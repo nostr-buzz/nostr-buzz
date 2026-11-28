@@ -8,6 +8,13 @@ import { cn } from '@/lib/utils';
 
 const COOLDOWN_MS = 8000;
 
+/** When each chat was last buzzed, so the countdown survives leaving and reopening the chat. */
+const buzzedAt = new Map<string, number>();
+
+function remainingCooldown(conversationId: string): number {
+  return Math.max(0, COOLDOWN_MS - (Date.now() - (buzzedAt.get(conversationId) ?? 0)));
+}
+
 interface BuzzButtonProps {
   conversationId: string;
   /** `icon`: round icon button · `pill`: compact labelled · `large`: full-width call to action */
@@ -20,18 +27,19 @@ interface BuzzButtonProps {
 export function BuzzButton({ conversationId, variant = 'pill', className, onBuzzed }: BuzzButtonProps) {
   const { sendBuzz, canEncrypt } = useDM();
   const { toast } = useToast();
-  const [coolingDown, setCoolingDown] = useState(false);
+  const [coolingDown, setCoolingDown] = useState(() => remainingCooldown(conversationId) > 0);
 
   useEffect(() => {
     if (!coolingDown) return;
-    const timer = window.setTimeout(() => setCoolingDown(false), COOLDOWN_MS);
+    const timer = window.setTimeout(() => setCoolingDown(false), remainingCooldown(conversationId));
     return () => window.clearTimeout(timer);
-  }, [coolingDown]);
+  }, [coolingDown, conversationId]);
 
   const disabled = coolingDown || !canEncrypt;
 
   const handleClick = () => {
     if (disabled) return;
+    buzzedAt.set(conversationId, Date.now());
     setCoolingDown(true);
     onBuzzed?.();
     sendBuzz(conversationId).catch((error: unknown) => {
@@ -43,18 +51,21 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     });
   };
 
+  const elapsed = COOLDOWN_MS - remainingCooldown(conversationId);
   const ring = coolingDown && (
-    <svg className="pointer-events-none absolute inset-0 size-full -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
+    <svg className="pointer-events-none absolute inset-0 size-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+      <circle cx="22" cy="22" r="19.5" fill="none" stroke="currentColor" strokeWidth="3" className="text-stone-950/15" />
       <circle
-        cx="20"
-        cy="20"
-        r="18"
+        cx="22"
+        cy="22"
+        r="19.5"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2.5"
+        strokeWidth="3"
+        strokeLinecap="round"
         pathLength={100}
-        className="buzz-cooldown-ring text-amber-700/70 dark:text-amber-200/70"
-        style={{ animationDuration: `${COOLDOWN_MS}ms` }}
+        className="buzz-cooldown-ring text-stone-950"
+        style={{ animationDuration: `${COOLDOWN_MS}ms`, animationDelay: `-${elapsed}ms` }}
       />
     </svg>
   );
@@ -90,12 +101,17 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         variant === 'icon'
           ? 'size-10 hover:bg-accent'
           : 'h-10 gap-1.5 bg-primary pr-4 pl-2 text-sm text-primary-foreground hover:bg-primary/90 active:scale-95',
-        coolingDown && 'opacity-70',
+        coolingDown && variant !== 'icon' && 'opacity-70',
         className,
       )}
     >
       {variant === 'icon' && ring}
-      <BeeMark className={cn('size-7 transition-transform group-hover:rotate-12 group-active:scale-90', !coolingDown && 'motion-safe:group-hover:bee-wiggle')} />
+      <BeeMark
+        className={cn(
+          'size-7 transition-[transform,opacity] group-hover:rotate-12 group-active:scale-90',
+          coolingDown ? 'scale-90 opacity-45' : 'motion-safe:group-hover:bee-wiggle',
+        )}
+      />
       {variant === 'pill' && <span>{coolingDown ? 'Buzzed' : 'Buzz'}</span>}
     </button>
   );

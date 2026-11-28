@@ -2,7 +2,6 @@ import { AlertTriangle, ArrowLeft, Bell, BellOff, Copy, Info, Lock, MoreVertical
 import { nip19 } from 'nostr-tools';
 import { useNavigate } from 'react-router-dom';
 
-import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -89,13 +88,6 @@ export function ConversationHeader({ conversation, onOpenInfo }: ConversationHea
             </span>
           </span>
         </button>
-
-        {!conversation.isSelf && !conversation.group?.removed && !conversation.group?.isMuted && (
-          <>
-            <BuzzButton conversationId={conversation.id} variant="icon" className="sm:hidden" />
-            <BuzzButton conversationId={conversation.id} variant="pill" className="hidden sm:inline-flex" />
-          </>
-        )}
 
         {canCall && (
           <>
