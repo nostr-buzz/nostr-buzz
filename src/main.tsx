@@ -12,6 +12,7 @@ import '@fontsource/poppins/800.css';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { recoverFromMissingChunks } from '@/lib/appUpdate';
+import { setupHaptics } from '@/lib/haptics';
 import { watchInstallPrompt } from '@/lib/install';
 import { registerServiceWorker } from '@/lib/push/client';
 import App from './App.tsx';
@@ -23,6 +24,8 @@ registerServiceWorker();
 recoverFromMissingChunks();
 // Lets the menu offer "Install app" where the browser supports it.
 watchInstallPrompt();
+// iPhone has no web vibration API: get ready to use the system haptic instead.
+setupHaptics();
 
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
