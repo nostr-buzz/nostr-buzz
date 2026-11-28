@@ -31,6 +31,13 @@ export function UpdateManager() {
   const update = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState);
   /** The version whose pill was closed; it still installs quietly later. */
   const [hidden, setHidden] = useState<string>();
+  const showPill = update.available && hidden !== update.latest;
+
+  // Lets other bottom notifications make room above the pill.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-notice-update', showPill);
+    return () => document.documentElement.removeAttribute('data-notice-update');
+  }, [showPill]);
 
   const sending = useMemo(
     () => conversations.some((conversation) => conversation.messages.slice(-5).some((message) => message.status === 'sending')),
@@ -94,10 +101,10 @@ export function UpdateManager() {
     };
   }, []);
 
-  if (!update.available || hidden === update.latest) return null;
+  if (!showPill) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[80] flex justify-center px-4 pb-[calc(var(--safe-bottom,0px)+1rem)]">
+    <div data-notice="update" className="pointer-events-none fixed inset-x-0 bottom-0 z-[80] flex justify-center px-4">
       <div className="pointer-events-auto flex items-center rounded-full border border-amber-300/70 bg-primary text-sm font-semibold text-primary-foreground shadow-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none">
         <button
           type="button"

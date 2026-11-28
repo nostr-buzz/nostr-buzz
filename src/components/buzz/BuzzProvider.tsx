@@ -118,10 +118,16 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   const author = useAuthor(toast.from);
   const name = toast.from ? displayName(toast.from, author.data?.metadata) : 'Someone';
 
+  // Lets other bottom notifications make room above this banner.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-notice-buzz', true);
+    return () => document.documentElement.removeAttribute('data-notice-buzz');
+  }, []);
+
   return (
     <>
       <div className="buzz-flash pointer-events-none fixed inset-0 z-[90]" aria-hidden="true" />
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex justify-center px-4 pb-[calc(var(--safe-bottom,0px)+1rem)]">
+      <div data-notice="buzz" className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex justify-center px-4">
         <div
           role="status"
           aria-live="assertive"

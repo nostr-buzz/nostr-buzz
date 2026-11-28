@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Generic hook for managing localStorage state
@@ -24,9 +24,16 @@ export function useLocalStorage<T>(
     }
   });
 
+  // The newest value, even before React re-renders, so back-to-back updates both apply.
+  const latest = useRef(state);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
+
   const setValue = (value: T | ((prev: T) => T)) => {
     try {
-      const valueToStore = value instanceof Function ? value(state) : value;
+      const valueToStore = value instanceof Function ? value(latest.current) : value;
+      latest.current = valueToStore;
       setState(valueToStore);
       localStorage.setItem(key, serialize(valueToStore));
     } catch (error) {

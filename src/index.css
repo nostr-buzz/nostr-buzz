@@ -502,6 +502,33 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* In-app notifications share the bottom edge: each one moves up above the ones below it. */
+:root {
+  --notice-base: calc(var(--safe-bottom, 0px) + 1rem);
+  --notice-update: 0px;
+  --notice-buzz: 0px;
+}
+
+:root[data-notice-update] {
+  --notice-update: 3.5rem;
+}
+
+:root[data-notice-buzz] {
+  --notice-buzz: 5.5rem;
+}
+
+[data-notice="update"] {
+  padding-bottom: var(--notice-base);
+}
+
+[data-notice="buzz"] {
+  padding-bottom: calc(var(--notice-base) + var(--notice-update));
+}
+
+[data-slot="toast-viewport"] {
+  padding-bottom: calc(var(--notice-base) + var(--notice-update) + var(--notice-buzz));
+}
+
 /* QR scanner: a line sweeping through the viewfinder */
 @keyframes qr-scan {
   0% { top: 8%; opacity: 0; }

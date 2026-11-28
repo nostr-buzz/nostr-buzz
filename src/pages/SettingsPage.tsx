@@ -199,12 +199,13 @@ function AppearanceSection() {
       <div className="border-t">
         <SettingSwitch
           label="Fill the whole screen"
-          description="For the installed app on iPhone. The app restarts to apply it."
+          description="For the installed app on iPhone. Turning it off restarts the app."
           checked={fullScreen}
           onCheckedChange={(value) => {
             setFullScreen(value);
-            // iOS keeps the taller layout until the page restarts, so apply either way with a fresh start.
-            if (isStandalone()) window.setTimeout(() => window.location.reload(), 200);
+            // Turning it on applies at once. iOS keeps the taller area until the page restarts,
+            // so turning it off needs a fresh start (saved first: the setter writes synchronously).
+            if (!value && isStandalone()) window.location.reload();
           }}
         />
       </div>

@@ -37,6 +37,8 @@ const MAX_INLINE_EVENT = 3400;
 const ALIVE_EVERY_MS = 45_000;
 const ALIVE_TIMEOUT_MS = 15_000;
 const ZERO_ID = '0'.repeat(64);
+/** How often to look again at a relay whose domain does not exist. */
+const DEAD_RELAY_RETRY_MS = 10 * 60 * 1000;
 const TWO_DAYS = 2 * 24 * 60 * 60;
 const SEEN_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const IGNORE_TTL_MS = 10 * 60 * 1000;
@@ -160,6 +162,7 @@ class RelayConnection {
       this.ws = ws;
       ws.addEventListener('open', () => {
         this.backoff = 1000;
+        this.reportedGone = false;
         this.subscribe();
         this.startAliveChecks(ws);
       });
@@ -167,7 +170,11 @@ class RelayConnection {
       ws.addEventListener('close', () => this.retry(ws));
       ws.addEventListener('error', () => this.retry(ws));
     } catch (error) {
-      log('Relay', this.url, 'unavailable:', error.message);
+      // A domain that does not exist will not come back soon: check rarely, and say so once.
+      const gone = error?.code === 'ENOTFOUND';
+      if (!gone || !this.reportedGone) log('Relay', this.url, gone ? 'does not exist; checking every 10 minutes' : `unavailable: ${error.message}`);
+      this.reportedGone = gone;
+      if (gone) this.backoff = DEAD_RELAY_RETRY_MS;
       this.retry(this.ws);
     }
   }
@@ -204,7 +211,7 @@ class RelayConnection {
       this.retryTimer = undefined;
       void this.connect();
     }, this.backoff);
-    this.backoff = Math.min(this.backoff * 2, 30_000);
+    this.backoff = this.backoff >= DEAD_RELAY_RETRY_MS ? this.backoff : Math.min(this.backoff * 2, 30_000);
   }
 
   setTargets(pubkeys, legacy) {
