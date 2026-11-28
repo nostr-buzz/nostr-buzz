@@ -37,7 +37,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
 import { normalizeRelayUrl } from '@/lib/sanitize';
-import { requestNotificationPermission, sendTestPush } from '@/lib/push/client';
+import { isStandalone, requestNotificationPermission, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
@@ -197,9 +197,13 @@ function AppearanceSection() {
       <div className="border-t">
         <SettingSwitch
           label="Fill the whole screen"
-          description="For the installed app on iPhone. Turn off if the message box gets hidden."
+          description="For the installed app on iPhone. The app restarts to apply it."
           checked={fullScreen}
-          onCheckedChange={setFullScreen}
+          onCheckedChange={(value) => {
+            setFullScreen(value);
+            // iOS keeps the taller layout until the page restarts, so apply either way with a fresh start.
+            if (isStandalone()) window.setTimeout(() => window.location.reload(), 200);
+          }}
         />
       </div>
     </Section>
