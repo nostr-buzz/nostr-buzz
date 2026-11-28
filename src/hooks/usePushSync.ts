@@ -18,11 +18,11 @@ import {
   PUSH_NAVIGATE_EVENT,
   PUSH_SERVER,
   type PushDelivery,
-  setUnreadBadge,
   subscribeDelivery,
   syncPush,
   writePushState,
 } from '@/lib/push/client';
+import { setUnreadBadge } from '@/lib/appBadge';
 import type { PushState } from '@/lib/push/store';
 
 const MAX_NAMES = 400;

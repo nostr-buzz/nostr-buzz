@@ -340,18 +340,3 @@ export async function closeNotifications(tag?: string): Promise<void> {
     // Not supported everywhere.
   }
 }
-
-/** Unread count on the installed app's icon. */
-export function setUnreadBadge(count: number): void {
-  void pushSet('badge', count);
-  try {
-    const nav = navigator as Navigator & {
-      setAppBadge?: (count?: number) => Promise<void>;
-      clearAppBadge?: () => Promise<void>;
-    };
-    if (count > 0) void nav.setAppBadge?.(count).catch(() => undefined);
-    else void nav.clearAppBadge?.().catch(() => undefined);
-  } catch {
-    // Badges are optional.
-  }
-}
