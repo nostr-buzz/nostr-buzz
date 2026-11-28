@@ -164,9 +164,18 @@ function parseEvent(value: unknown): NostrEvent | undefined {
 }
 
 /** Events too big for a push payload are fetched from the relay that had them. */
-function fetchEvent(id: string, relays: string[]): Promise<NostrEvent | undefined> {
-  const url = Array.isArray(relays) ? relays.map((relay) => normalizeRelayUrl(String(relay))).find((relay) => relay?.startsWith('wss://')) : undefined;
-  if (!url || !HEX64.test(id)) return Promise.resolve(undefined);
+/** Try each relay in turn: some only serve gift wraps after a login. */
+async function fetchEvent(id: string, relays: string[]): Promise<NostrEvent | undefined> {
+  if (!HEX64.test(id) || !Array.isArray(relays)) return undefined;
+  const urls = relays.map((relay) => normalizeRelayUrl(String(relay))).filter((relay): relay is string => !!relay?.startsWith('wss://'));
+  for (const url of urls.slice(0, 3)) {
+    const event = await fetchEventFrom(url, id);
+    if (event) return event;
+  }
+  return undefined;
+}
+
+function fetchEventFrom(url: string, id: string): Promise<NostrEvent | undefined> {
   return new Promise((resolve) => {
     let socket: WebSocket | undefined;
     const finish = (event?: NostrEvent) => {
@@ -178,7 +187,7 @@ function fetchEvent(id: string, relays: string[]): Promise<NostrEvent | undefine
       }
       resolve(event);
     };
-    const timer = setTimeout(() => finish(), 8000);
+    const timer = setTimeout(() => finish(), 5000);
     try {
       socket = new WebSocket(url);
       socket.onopen = () => socket?.send(JSON.stringify(['REQ', 'push', { ids: [id], limit: 1 }]));
@@ -188,7 +197,7 @@ function fetchEvent(id: string, relays: string[]): Promise<NostrEvent | undefine
         try {
           const data: unknown = JSON.parse(String(message.data));
           if (!Array.isArray(data)) return;
-          if (data[0] === 'EOSE') finish();
+          if (data[0] === 'EOSE' || data[0] === 'CLOSED') finish();
           if (data[0] !== 'EVENT') return;
           const event = parseEvent(data[2]);
           if (event?.id === id) finish(event);

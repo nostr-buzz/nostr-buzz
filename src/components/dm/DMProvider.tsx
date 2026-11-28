@@ -85,7 +85,7 @@ import {
   saveKeyring,
   signGroupState,
 } from '@/lib/groups/groups';
-import { closeNotifications, getDelivery, ignoreOwnWraps, quietWraps, showLocalNotification } from '@/lib/push/client';
+import { closeNotifications, getDelivery, ignoreOwnWraps, notifyPush, quietWraps, showLocalNotification } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
@@ -939,6 +939,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             await ignoreOwnWraps([wrap.id]);
           }
           const relays = await relaysFor(recipient);
+          // Push straight away: the relays may be ones the push server cannot read.
+          if (recipient !== me) notifyPush(wrap, relays);
           await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
         }),
       );
@@ -976,6 +978,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         knownIds.current.add(wrap.id);
         await ignoreOwnWraps([wrap.id]);
         const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6);
+        notifyPush(wrap, relays);
         await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
         store.patch(rumor.id, { status: 'sent' });
         const stored = store.get(rumor.id);
@@ -1107,7 +1110,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           const relays = await relaysFor(recipient);
           const sends = [nostr.event(wrap, { relays, signal: AbortSignal.timeout(10_000) })];
           if (opts.store && recipient === to) {
-            sends.push(nostr.event(wrapSeal(await sealRumor(signer, rumor, recipient), recipient), { relays, signal: AbortSignal.timeout(10_000) }));
+            const stored = wrapSeal(await sealRumor(signer, rumor, recipient), recipient);
+            notifyPush(stored, relays);
+            sends.push(nostr.event(stored, { relays, signal: AbortSignal.timeout(10_000) }));
           }
           await Promise.any(sends);
         }),

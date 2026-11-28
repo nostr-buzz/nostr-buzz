@@ -278,6 +278,22 @@ export async function ignoreOwnWraps(ids: string[]): Promise<void> {
 }
 
 /**
+ * Hand a gift wrap that is being sent right now to the push server, so the recipient's
+ * devices are alerted at once. This does not depend on the sender's own notification
+ * settings and never delays sending.
+ */
+export function notifyPush(event: { id: string; kind: number }, relays: string[]): void {
+  if (!PUSH_SERVER) return;
+  void fetch(`${PUSH_SERVER}/notify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event, relays: relays.slice(0, 4) }),
+    keepalive: true,
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => undefined);
+}
+
+/**
  * Ask the push server not to forward these events to anyone. Used for housekeeping
  * messages (read receipts) that should never show up as a notification.
  */

@@ -22,7 +22,9 @@ gift wraps.
 
 No new event kinds. An optional push server (see [`push-server/`](push-server/README.md)) subscribes to
 kind `1059` (and kind `4`) events `p`-tagged to a device's pubkeys and forwards each event unchanged
-inside a Web Push message. The service worker unwraps it locally, so the server never sees keys,
+inside a Web Push message. The sending app also hands each outgoing gift wrap straight to the push
+server (`POST /notify`), so delivery does not depend on the server being able to read the recipient's
+relays (many require NIP-42 AUTH). The service worker unwraps it locally, so the server never sees keys,
 senders or text. For logins without a local key (NIP-07, NIP-46) the notification only says "New message".
 
 ## Read receipts

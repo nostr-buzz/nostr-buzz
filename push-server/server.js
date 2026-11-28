@@ -32,7 +32,11 @@ const MAX_WATCH = 200;
 const MAX_RELAYS = 8;
 const MAX_BODY = 64 * 1024;
 /** Web Push payloads are capped near 4 KB; bigger events are fetched by the device. */
-const MAX_INLINE_EVENT = 2800;
+const MAX_INLINE_EVENT = 3400;
+/** How often each relay connection proves it is still alive. */
+const ALIVE_EVERY_MS = 45_000;
+const ALIVE_TIMEOUT_MS = 15_000;
+const ZERO_ID = '0'.repeat(64);
 const TWO_DAYS = 2 * 24 * 60 * 60;
 const SEEN_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 const IGNORE_TTL_MS = 10 * 60 * 1000;
@@ -136,9 +140,12 @@ class RelayConnection {
     this.legacy = new Set();
     /** Targets whose stored history we have already skipped on this relay. */
     this.primed = new Set();
-    this.requested = new Set();
+    this.requestedGift = new Set();
+    this.requestedLegacy = new Set();
+    /** Subscriptions this relay will never serve (login required, or kind not allowed). */
+    this.refused = { gift: false, legacy: false };
     this.generation = 0;
-    this.eose = false;
+    this.eose = { gift: false, legacy: false };
     this.backoff = 1000;
     this.closed = false;
     void this.connect();
@@ -154,6 +161,7 @@ class RelayConnection {
       ws.addEventListener('open', () => {
         this.backoff = 1000;
         this.subscribe();
+        this.startAliveChecks(ws);
       });
       ws.addEventListener('message', (message) => this.onMessage(message.data));
       ws.addEventListener('close', () => this.retry(ws));
@@ -164,8 +172,28 @@ class RelayConnection {
     }
   }
 
+  /**
+   * Some relays drop idle connections without closing them. Ask a tiny question now and
+   * then; no answer in time means the connection is dead, so open a new one.
+   */
+  startAliveChecks(ws) {
+    clearInterval(this.aliveTimer);
+    this.awaitingAlive = 0;
+    this.aliveTimer = setInterval(() => {
+      if (ws !== this.ws || ws.readyState !== WebSocket.OPEN) return;
+      if (this.awaitingAlive && Date.now() - this.awaitingAlive > ALIVE_TIMEOUT_MS) {
+        log('Relay', this.url, 'stopped answering; reconnecting');
+        this.retry(ws);
+        return;
+      }
+      this.awaitingAlive = Date.now();
+      ws.send(JSON.stringify(['REQ', 'alive', { ids: [ZERO_ID], limit: 1 }]));
+    }, ALIVE_EVERY_MS);
+  }
+
   retry(ws) {
     if (this.closed || ws !== this.ws || this.retryTimer) return;
+    clearInterval(this.aliveTimer);
     try {
       ws?.close();
     } catch {
@@ -176,7 +204,7 @@ class RelayConnection {
       this.retryTimer = undefined;
       void this.connect();
     }, this.backoff);
-    this.backoff = Math.min(this.backoff * 2, 60_000);
+    this.backoff = Math.min(this.backoff * 2, 30_000);
   }
 
   setTargets(pubkeys, legacy) {
@@ -190,20 +218,29 @@ class RelayConnection {
     if (!same) this.subscribe();
   }
 
+  /**
+   * Gift wraps and legacy DMs go in separate subscriptions: a relay that refuses one kind
+   * (several refuse kind 4) still serves the other.
+   */
   subscribe() {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    if (this.generation > 0) ws.send(JSON.stringify(['CLOSE', `buzz${this.generation}`]));
+    if (this.generation > 0) {
+      ws.send(JSON.stringify(['CLOSE', `buzz${this.generation}`]));
+      ws.send(JSON.stringify(['CLOSE', `buzz${this.generation}l`]));
+    }
     this.generation++;
-    this.eose = false;
-    this.requested = new Set([...this.pubkeys, ...[...this.legacy].map((p) => `4:${p}`)]);
-    if (this.pubkeys.size === 0 && this.legacy.size === 0) return;
+    this.eose = { gift: false, legacy: false };
     const now = Math.floor(Date.now() / 1000);
-    const filters = [];
     // Gift wraps carry a timestamp up to two days in the past (NIP-59).
-    if (this.pubkeys.size > 0) filters.push({ kinds: [1059], '#p': [...this.pubkeys], since: now - TWO_DAYS - 3600 });
-    if (this.legacy.size > 0) filters.push({ kinds: [4], '#p': [...this.legacy], since: now - 300 });
-    ws.send(JSON.stringify(['REQ', `buzz${this.generation}`, ...filters]));
+    if (this.pubkeys.size > 0 && !this.refused.gift) {
+      this.requestedGift = new Set(this.pubkeys);
+      ws.send(JSON.stringify(['REQ', `buzz${this.generation}`, { kinds: [1059], '#p': [...this.pubkeys], since: now - TWO_DAYS - 3600 }]));
+    }
+    if (this.legacy.size > 0 && !this.refused.legacy) {
+      this.requestedLegacy = new Set([...this.legacy].map((p) => `4:${p}`));
+      ws.send(JSON.stringify(['REQ', `buzz${this.generation}l`, { kinds: [4], '#p': [...this.legacy], since: now - 300 }]));
+    }
   }
 
   onMessage(data) {
@@ -214,48 +251,53 @@ class RelayConnection {
     } catch {
       return;
     }
-    if (!Array.isArray(message) || message[1] !== `buzz${this.generation}`) return;
+    if (!Array.isArray(message)) return;
+    if (message[1] === 'alive') {
+      if (message[0] === 'EOSE' || message[0] === 'CLOSED') {
+        this.awaitingAlive = 0;
+        if (message[0] === 'EOSE') this.ws?.send(JSON.stringify(['CLOSE', 'alive']));
+      }
+      return;
+    }
+    const which = message[1] === `buzz${this.generation}` ? 'gift' : message[1] === `buzz${this.generation}l` ? 'legacy' : undefined;
+    if (!which) return;
+    if (message[0] === 'CLOSED') {
+      const reason = String(message[2] ?? '');
+      if (reason.startsWith('auth-required')) {
+        // Only the recipient can read this relay; the sender's app notifies us directly instead.
+        if (!this.refused[which]) log('Relay', this.url, `needs login to read ${which} messages; relying on direct notifies`);
+        this.refused[which] = true;
+        return;
+      }
+      if (/bad req|invalid|not allowed|blocked|restricted|unsupported/i.test(reason)) {
+        // The relay will never accept this request; asking again would only loop.
+        if (!this.refused[which]) log('Relay', this.url, `refuses ${which} subscription:`, reason.slice(0, 80));
+        this.refused[which] = true;
+        return;
+      }
+      log('Relay', this.url, `closed ${which} subscription:`, reason.slice(0, 80));
+      setTimeout(() => this.subscribe(), 5000);
+      return;
+    }
     if (message[0] === 'EOSE') {
-      this.eose = true;
-      this.primed = this.requested;
+      this.eose[which] = true;
+      for (const key of which === 'gift' ? this.requestedGift : this.requestedLegacy) this.primed.add(key);
       return;
     }
     if (message[0] === 'EVENT') this.onEvent(message[2]);
   }
 
   onEvent(event) {
-    if (!event || typeof event !== 'object' || !HEX64.test(event.id) || !Array.isArray(event.tags)) return;
-    if (event.kind !== 1059 && event.kind !== 4) return;
-    if (seen.has(event.id)) return;
-    const targets = event.tags.filter((tag) => Array.isArray(tag) && tag[0] === 'p' && HEX64.test(tag[1])).map((tag) => tag[1]);
-    const wanted = targets.filter((p) => (event.kind === 4 ? legacyWatchers.has(p) : watchers.has(p)));
-    if (wanted.length === 0) return;
-    seen.set(event.id, Date.now());
-
     // Stored events replayed when we first ask about a pubkey are history, not news.
-    const key = (p) => (event.kind === 4 ? `4:${p}` : p);
-    const fresh = wanted.filter((p) => this.eose || this.primed.has(key(p)));
-    if (fresh.length === 0) return;
-    if (!verifyEvent(event)) return;
-
-    const tokens = new Set();
-    for (const p of fresh) {
-      for (const token of (event.kind === 4 ? legacyWatchers : watchers).get(p) ?? []) tokens.add(token);
-    }
-    const skipOwner = ignored.get(event.id)?.owner;
-    if (skipOwner === EVERYONE) return;
-    for (const token of tokens) {
-      const sub = subs.get(token);
-      if (!sub || sub.owner === skipOwner) continue;
-      // A legacy DM the user sent to themselves needs no alert.
-      if (event.kind === 4 && event.pubkey === sub.owner) continue;
-      void deliver(sub, eventPayload(event, this.url));
-    }
+    const legacy = event?.kind === 4;
+    const caughtUp = legacy ? this.eose.legacy : this.eose.gift;
+    forwardEvent(event, [this.url], (p) => caughtUp || this.primed.has(legacy ? `4:${p}` : p));
   }
 
   close() {
     this.closed = true;
     clearTimeout(this.retryTimer);
+    clearInterval(this.aliveTimer);
     try {
       this.ws?.close();
     } catch {
@@ -264,10 +306,43 @@ class RelayConnection {
   }
 }
 
-function eventPayload(event, relay) {
+/**
+ * Send an event to every device watching one of its recipients, once.
+ * `isFresh` filters out recipients for whom it is replayed history.
+ */
+function forwardEvent(event, sourceRelays, isFresh = () => true) {
+  if (!event || typeof event !== 'object' || !HEX64.test(event.id) || !Array.isArray(event.tags)) return false;
+  if (event.kind !== 1059 && event.kind !== 4) return false;
+  if (seen.has(event.id)) return false;
+  const targets = event.tags.filter((tag) => Array.isArray(tag) && tag[0] === 'p' && HEX64.test(tag[1])).map((tag) => tag[1]);
+  const wanted = targets.filter((p) => (event.kind === 4 ? legacyWatchers.has(p) : watchers.has(p)));
+  if (wanted.length === 0) return false;
+  if (!verifyEvent(event)) return false;
+  seen.set(event.id, Date.now());
+
+  const fresh = wanted.filter(isFresh);
+  if (fresh.length === 0) return false;
+  const tokens = new Set();
+  for (const p of fresh) {
+    for (const token of (event.kind === 4 ? legacyWatchers : watchers).get(p) ?? []) tokens.add(token);
+  }
+  const skipOwner = ignored.get(event.id)?.owner;
+  if (skipOwner === EVERYONE) return false;
+  const payload = eventPayload(event, sourceRelays);
+  for (const token of tokens) {
+    const sub = subs.get(token);
+    if (!sub || sub.owner === skipOwner) continue;
+    // A legacy DM the user sent to themselves needs no alert.
+    if (event.kind === 4 && event.pubkey === sub.owner) continue;
+    void deliver(sub, payload);
+  }
+  return true;
+}
+
+function eventPayload(event, relays) {
   const inline = JSON.stringify({ t: 'e', e: event });
   if (Buffer.byteLength(inline) <= MAX_INLINE_EVENT) return inline;
-  return JSON.stringify({ t: 'r', id: event.id, r: [relay] });
+  return JSON.stringify({ t: 'r', id: event.id, r: relays.slice(0, 3) });
 }
 
 async function deliver(sub, payload) {
@@ -518,6 +593,18 @@ const routes = {
     const at = Date.now();
     for (const id of ids) ignored.set(id, { owner: EVERYONE, at });
     return { ok: true };
+  },
+
+  /**
+   * The sender's app hands over a gift wrap it is publishing, so the recipient's devices
+   * hear about it at once, even when it only lands on relays we cannot read.
+   */
+  'POST /notify': (body) => {
+    const relayHints = [...new Set((Array.isArray(body.relays) ? body.relays : []).map(cleanRelay).filter(Boolean))].slice(0, 4);
+    const event = body.event;
+    if (!event || typeof event !== 'object' || event.kind !== 1059) throw new HttpError(400, 'Invalid event');
+    if (typeof event.content !== 'string' || event.content.length > 64 * 1024) throw new HttpError(400, 'Invalid event');
+    return { ok: true, forwarded: forwardEvent(event, relayHints) };
   },
 
   'POST /test': async (body) => {
