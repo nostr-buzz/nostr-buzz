@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { BeeMark } from '@/components/brand/Brand';
+import { HapticPress } from '@/components/HapticPress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
@@ -74,30 +75,28 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
 
   if (variant === 'large') {
     return (
-      <button
-        type="button"
-        onClick={handleClick}
+      <HapticPress
+        onPress={handleClick}
         disabled={disabled}
         aria-label={label}
         className={cn(
-          'group relative inline-flex h-12 items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-6 font-display text-base font-bold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none',
+          'group relative inline-flex h-12 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-6 font-display text-base font-bold text-primary-foreground transition-all select-none hover:bg-primary/90 active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
           className,
         )}
       >
         <BeeMark className="size-7 transition-transform group-hover:rotate-12 group-active:scale-90" />
         {coolingDown ? 'Buzzed!' : 'BUZZ!'}
-      </button>
+      </HapticPress>
     );
   }
 
   const button = (
-    <button
-      type="button"
-      onClick={handleClick}
+    <HapticPress
+      onPress={handleClick}
       disabled={disabled}
       aria-label={label}
       className={cn(
-        'group relative inline-flex shrink-0 items-center justify-center rounded-full font-display font-bold transition-all focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none disabled:cursor-not-allowed',
+        'group relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-display font-bold transition-all select-none focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none aria-disabled:cursor-not-allowed',
         variant === 'icon'
           ? 'size-10 hover:bg-accent'
           : 'h-10 gap-1.5 bg-primary pr-4 pl-2 text-sm text-primary-foreground hover:bg-primary/90 active:scale-95',
@@ -113,7 +112,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         )}
       />
       {variant === 'pill' && <span>{coolingDown ? 'Buzzed' : 'Buzz'}</span>}
-    </button>
+    </HapticPress>
   );
 
   return (

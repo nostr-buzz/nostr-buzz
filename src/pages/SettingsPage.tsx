@@ -16,7 +16,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { HapticPress } from '@/components/HapticPress';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -231,9 +233,9 @@ function BuzzSection() {
           <span className="block font-semibold">Test your buzz</span>
           <span className="text-muted-foreground">Try it on yourself.</span>
         </p>
-        <Button className="rounded-full" onClick={() => triggerBuzz({})}>
+        <HapticPress onPress={() => triggerBuzz({})} className={cn(buttonVariants(), 'cursor-pointer rounded-full select-none')}>
           Buzz me
-        </Button>
+        </HapticPress>
       </div>
       <SettingSwitch label="Buzz sound" checked={buzzSound} onCheckedChange={setBuzzSound} />
       <SettingSwitch label="Shake the screen" checked={buzzShake} onCheckedChange={setBuzzShake} />
@@ -241,9 +243,12 @@ function BuzzSection() {
       {support !== 'none' && (
         <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
           <SettingInline label="Test vibration" description="Tap to feel it" />
-          <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => hapticBuzz([200, 100, 200, 100, 300])}>
+          <HapticPress
+            onPress={() => hapticBuzz([200, 100, 200, 100, 300])}
+            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0 cursor-pointer rounded-full select-none')}
+          >
             Vibrate
-          </Button>
+          </HapticPress>
         </div>
       )}
     </Section>
