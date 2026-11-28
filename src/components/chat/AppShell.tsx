@@ -29,11 +29,11 @@ export function AppShell() {
   // Keep the composer right on top of the mobile keyboard.
   useEffect(() => (user ? trackVisualViewport() : undefined), [user]);
 
-  // Layout for iPhones that leave an unpainted strip at the bottom (can be turned off in settings).
+  // Optional layout for iPhones that leave an unpainted strip at the bottom (set in Settings).
   useEffect(() => {
-    document.documentElement.toggleAttribute('data-fill-screen', settings.fullScreen);
+    document.documentElement.toggleAttribute('data-fill-screen', settings.edgeToEdge);
     return () => document.documentElement.removeAttribute('data-fill-screen');
-  }, [settings.fullScreen]);
+  }, [settings.edgeToEdge]);
 
   if (!user) return <Landing />;
 

@@ -46,8 +46,8 @@ export interface ChatSettings {
   legacyDMs: boolean;
   /** Let people you don't follow (message requests) shake your app. */
   buzzFromStrangers: boolean;
-  /** Installed iPhone app: stretch the layout over the strip iOS leaves at the bottom. */
-  fullScreen: boolean;
+  /** Installed iPhone app: stretch the layout over the strip iOS leaves at the bottom. Off by default. */
+  edgeToEdge: boolean;
   /** Enter sends, Shift+Enter adds a new line (desktop). */
   enterToSend: boolean;
 }

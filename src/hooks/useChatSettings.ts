@@ -16,7 +16,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   readReceipts: true,
   legacyDMs: true,
   buzzFromStrangers: false,
-  fullScreen: true,
+  edgeToEdge: false,
   enterToSend: true,
 };
 

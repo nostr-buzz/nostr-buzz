@@ -169,8 +169,7 @@ function screenInfo(): { short: boolean; text: string } {
 
 function AppearanceSection() {
   const { theme, setTheme } = useTheme();
-  const [fullScreen, setFullScreen] = useSetting('fullScreen');
-  const [screen] = useState(screenInfo);
+  const [fullScreen, setFullScreen] = useSetting('edgeToEdge');
   return (
     <Section title="Appearance">
       <div className="flex flex-col gap-3 px-4 py-4">
@@ -194,16 +193,14 @@ function AppearanceSection() {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      {screen.short && (
-        <div className="border-t">
-          <SettingSwitch
-            label="Fill the whole screen"
-            description="Removes the empty strip at the bottom. Turn it off if the message box gets hidden."
-            checked={fullScreen}
-            onCheckedChange={setFullScreen}
-          />
-        </div>
-      )}
+      <div className="border-t">
+        <SettingSwitch
+          label="Fill the whole screen"
+          description="For the installed app on iPhone. Turn off if the message box gets hidden."
+          checked={fullScreen}
+          onCheckedChange={setFullScreen}
+        />
+      </div>
     </Section>
   );
 }
