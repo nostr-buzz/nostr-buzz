@@ -1,5 +1,5 @@
-import { RefreshCw } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useCalls } from '@/hooks/useCalls';
 import { useDM } from '@/hooks/useDM';
@@ -29,6 +29,8 @@ export function UpdateManager() {
   const { phase } = useCalls();
   const { toast } = useToast();
   const update = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState);
+  /** The version whose pill was closed; it still installs quietly later. */
+  const [hidden, setHidden] = useState<string>();
 
   const sending = useMemo(
     () => conversations.some((conversation) => conversation.messages.slice(-5).some((message) => message.status === 'sending')),
@@ -92,18 +94,28 @@ export function UpdateManager() {
     };
   }, []);
 
-  if (!update.available) return null;
+  if (!update.available || hidden === update.latest) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => applyUpdate()}
-        className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-300/70 bg-primary py-2 pr-4 pl-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform duration-300 animate-in fade-in slide-in-from-top-4 hover:scale-[1.03] active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:animate-none motion-reduce:transition-none"
-      >
-        <RefreshCw className="size-4" />
-        New version ready. Tap to update
-      </button>
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[80] flex justify-center px-4 pb-[calc(var(--safe-bottom,0px)+1rem)]">
+      <div className="pointer-events-auto flex items-center rounded-full border border-amber-300/70 bg-primary text-sm font-semibold text-primary-foreground shadow-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none">
+        <button
+          type="button"
+          onClick={() => applyUpdate()}
+          className="flex items-center gap-2 rounded-full py-2.5 pr-2 pl-4 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none"
+        >
+          <RefreshCw className="size-4" />
+          New version ready. Tap to update
+        </button>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={() => setHidden(update.latest)}
+          className="mr-1 flex size-9 items-center justify-center rounded-full hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
     </div>
   );
 }

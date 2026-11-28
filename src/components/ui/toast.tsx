@@ -16,7 +16,7 @@ function ToastViewport({
     <ToastPrimitives.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "fixed top-0 z-100 flex max-h-screen w-full flex-col-reverse p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col sm:pt-4 md:max-w-105",
+        "fixed inset-x-0 bottom-0 z-100 mx-auto flex max-h-screen w-full flex-col gap-2 px-4 pt-4 pb-[calc(var(--safe-bottom,0px)+1rem)] sm:left-auto sm:right-0 sm:mx-0 md:max-w-105",
         className
       )}
       {...props}
@@ -63,13 +63,14 @@ function ToastClose({
     <ToastPrimitives.Close
       data-slot="toast-close"
       className={cn(
-        "absolute right-2 top-2 rounded-md p-1 text-foreground/50 opacity-0 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-red-300 group-[.destructive]:hover:text-red-50 group-[.destructive]:focus:ring-red-400 group-[.destructive]:focus:ring-offset-red-600",
+        "absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-[.destructive]:text-white/80 group-[.destructive]:hover:bg-white/15 group-[.destructive]:hover:text-white",
         className
       )}
       toast-close=""
+      aria-label="Close"
       {...props}
     >
-      <X className="h-4 w-4" />
+      <X className="size-5" />
     </ToastPrimitives.Close>
   )
 }

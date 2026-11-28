@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { BUZZ_EVENT, BuzzContext, type BuzzContextValue, type BuzzEffectOptions } from '@/contexts/BuzzContext';
@@ -120,23 +121,35 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   return (
     <>
       <div className="buzz-flash pointer-events-none fixed inset-0 z-[90]" aria-hidden="true" />
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-[100] flex justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        <button
-          type="button"
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex justify-center px-4 pb-[calc(var(--safe-bottom,0px)+1rem)]">
+        <div
           role="status"
           aria-live="assertive"
-          onClick={() => {
-            if (toast.conversationId) navigate(conversationRoute(toast.conversationId));
-            onClose();
-          }}
-          className="buzz-toast-in pointer-events-auto flex max-w-sm items-center gap-3 rounded-2xl border border-amber-300/70 bg-amber-300 px-4 py-3 text-left text-stone-950 outline-none focus-visible:ring-4 focus-visible:ring-stone-950/40"
+          className="buzz-toast-in pointer-events-auto relative flex w-full max-w-sm items-center rounded-2xl border border-amber-300/70 bg-amber-300 text-stone-950 shadow-lg"
         >
-          <img src="/bee.png" alt="" className="bee-wiggle size-12 shrink-0 drop-shadow" />
-          <span className="min-w-0">
-            <span className="block font-display text-xl font-extrabold tracking-tight">BUZZ!!!</span>
-            <span className="block truncate text-sm font-medium">{name} buzzed you · tap to open</span>
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (toast.conversationId) navigate(conversationRoute(toast.conversationId));
+              onClose();
+            }}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pr-14 pl-4 text-left outline-none focus-visible:ring-4 focus-visible:ring-stone-950/40"
+          >
+            <img src="/bee.png" alt="" className="bee-wiggle size-12 shrink-0 drop-shadow" />
+            <span className="min-w-0">
+              <span className="block font-display text-xl font-extrabold tracking-tight">BUZZ!!!</span>
+              <span className="block truncate text-sm font-medium">{name} buzzed you · tap to open</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-stone-950/70 hover:bg-stone-950/10 hover:text-stone-950 focus-visible:ring-2 focus-visible:ring-stone-950/40 focus-visible:outline-none"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
       </div>
     </>
   );
