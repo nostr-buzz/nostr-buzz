@@ -1,15 +1,31 @@
 /**
- * A tiny "tick" for touch gestures (a swipe reaching its trigger point).
+ * Vibration for buzzes and gesture ticks.
  *
- * Android: the Vibration API. iOS has no such API, but toggling a native switch control
- * plays the system haptic (iOS 17.4+), so a hidden one is flipped. Fails silently elsewhere.
+ * - Android (and other browsers with the Vibration API): real vibration.
+ * - iPhone / iPad: there is no Vibration API on the web. Toggling a native switch control
+ *   (`<input type="checkbox" switch>`, iOS 17.4+) plays the system's light haptic, so a
+ *   hidden one is flipped. iOS only allows this while handling a tap, and only when
+ *   Settings → Sounds & Haptics → System Haptics is on.
+ * Everything fails silently: vibration is a nicety.
  */
 
-/**
- * One system haptic tap on iOS: toggle a native switch control that exists only for this
- * moment. A fresh, detached-looking control each time is the form known to work; a
- * reused or styled one does not reliably fire the haptic.
- */
+export type HapticSupport = 'vibration' | 'ios' | 'none';
+
+function isAppleTouch(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/** What this device can do, for the settings screen. */
+export function hapticSupport(): HapticSupport {
+  if (typeof navigator === 'undefined') return 'none';
+  // iOS may expose a vibrate() that does nothing, so the switch trick wins there.
+  if (isAppleTouch()) return 'ios';
+  if (typeof navigator.vibrate === 'function') return 'vibration';
+  return 'none';
+}
+
+/** One system haptic tap on iOS: flip a native switch that exists only for this moment. */
 function iosTick(): void {
   const label = document.createElement('label');
   label.ariaHidden = 'true';
@@ -23,46 +39,33 @@ function iosTick(): void {
   document.head.removeChild(label);
 }
 
-/**
- * A buzz you can feel. `pattern` is the usual vibration pattern (ms on, ms off, …).
- * Android vibrates for real. iOS cannot vibrate from the web, so it gets a quick run of
- * the system's small haptic taps for the same length of time; iOS only plays those while
- * handling a touch, so this mostly helps the person sending the buzz.
- */
-export function hapticBuzz(pattern: number[]): void {
+function safely(run: () => void): void {
   try {
-    if (typeof navigator === 'undefined') return;
-    if ('vibrate' in navigator) {
-      navigator.vibrate(pattern);
-      return;
-    }
-    if (typeof document === 'undefined') return;
-    const total = pattern.reduce((sum, part) => sum + part, 0);
-    const taps = Math.max(3, Math.min(10, Math.round(total / 110)));
-    iosTick();
-    for (let i = 1; i < taps; i++) {
-      window.setTimeout(() => {
-        try {
-          iosTick();
-        } catch {
-          // Haptics are a nicety.
-        }
-      }, i * 110);
-    }
+    run();
   } catch {
     // Haptics are a nicety.
   }
 }
 
-export function hapticTick(): void {
-  try {
-    if (typeof navigator === 'undefined') return;
-    if ('vibrate' in navigator) {
-      navigator.vibrate(8);
-      return;
-    }
-    if (typeof document !== 'undefined') iosTick();
-  } catch {
-    // Haptics are a nicety.
+/** A buzz you can feel. `pattern` is the usual vibration pattern (ms on, ms off, …). */
+export function hapticBuzz(pattern: number[]): void {
+  const support = hapticSupport();
+  if (support === 'vibration') {
+    safely(() => navigator.vibrate(pattern));
+    return;
   }
+  if (support !== 'ios') return;
+  // A run of taps for roughly as long as the pattern. The first one runs inside the tap
+  // that caused it; iOS honours the rest only for a short while after that tap.
+  const total = pattern.reduce((sum, part) => sum + part, 0);
+  const taps = Math.max(3, Math.min(10, Math.round(total / 110)));
+  safely(iosTick);
+  for (let i = 1; i < taps; i++) window.setTimeout(() => safely(iosTick), i * 110);
+}
+
+/** A tiny tick, e.g. when a swipe reaches its trigger point. */
+export function hapticTick(): void {
+  const support = hapticSupport();
+  if (support === 'vibration') safely(() => navigator.vibrate(8));
+  else if (support === 'ios') safely(iosTick);
 }

@@ -38,6 +38,7 @@ import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/r
 import { displayName, shortNpub } from '@/lib/format';
 import { normalizeRelayUrl } from '@/lib/sanitize';
 import { requestNotificationPermission, sendTestPush } from '@/lib/push/client';
+import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
@@ -205,11 +206,18 @@ function AppearanceSection() {
   );
 }
 
+const VIBRATION_TEXT: Record<HapticSupport, string> = {
+  vibration: 'When a buzz arrives or you send one',
+  ios: 'iPhone: light taps when you send a buzz. Needs System Haptics on.',
+  none: 'Not supported on this device',
+};
+
 function BuzzSection() {
   const { triggerBuzz } = useBuzz();
   const [buzzSound, setBuzzSound] = useSetting('buzzSound');
   const [buzzShake, setBuzzShake] = useSetting('buzzShake');
   const [vibrate, setVibrate] = useSetting('vibrate');
+  const [support] = useState(hapticSupport);
 
   return (
     <Section title="Buzz">
@@ -225,7 +233,15 @@ function BuzzSection() {
       </div>
       <SettingSwitch label="Buzz sound" checked={buzzSound} onCheckedChange={setBuzzSound} />
       <SettingSwitch label="Shake the screen" checked={buzzShake} onCheckedChange={setBuzzShake} />
-      <SettingSwitch label="Vibrate" description="On supported phones" checked={vibrate} onCheckedChange={setVibrate} />
+      <SettingSwitch label="Vibrate" description={VIBRATION_TEXT[support]} checked={vibrate} onCheckedChange={setVibrate} />
+      {support !== 'none' && (
+        <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
+          <SettingInline label="Test vibration" description="Tap to feel it" />
+          <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => hapticBuzz([200, 100, 200, 100, 300])}>
+            Vibrate
+          </Button>
+        </div>
+      )}
     </Section>
   );
 }
