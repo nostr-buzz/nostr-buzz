@@ -12,7 +12,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { useUpdateProfile } from '@/hooks/useUpdateProfile';
 import { useWallet } from '@/hooks/useWallet';
-import { SPARK_NETWORK } from '@/lib/wallet/sparkConfig';
 import type { LightningAddressService } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
@@ -36,13 +35,6 @@ function Point({ icon: Icon, title, children }: { icon: ComponentType<{ classNam
         <span className="block text-sm text-muted-foreground">{children}</span>
       </span>
     </li>
-  );
-}
-
-function TestNetworkNote() {
-  if (SPARK_NETWORK !== 'regtest') return null;
-  return (
-    <p className="rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-800 dark:text-sky-300">Test network: play money only.</p>
   );
 }
 
@@ -132,13 +124,12 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
                 Your sats are yours. Not even nostr.buzz can move them.
               </Point>
               <Point icon={Zap} title="Instant and cheap">
-                Lightning and Spark, powered by Breez.
+                Lightning and Spark, straight from your phone.
               </Point>
               <Point icon={ShieldAlert} title="12 words back it up">
                 Write them down. They are the only way back in.
               </Point>
             </ul>
-            <TestNetworkNote />
             <Button className="h-11 w-full rounded-full font-bold" onClick={() => void newPhrase()}>
               Create wallet
             </Button>
@@ -226,7 +217,6 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
           className="font-mono"
         />
         <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{count} words</p>
-        <TestNetworkNote />
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
           {busy && <Loader2 className="animate-spin" />}
@@ -296,7 +286,7 @@ function suggestUsername(name: unknown): string {
     .slice(0, 24);
 }
 
-/** The wallet's Lightning address (name@breez.tips): get one, put it on the profile, or remove it. */
+/** The wallet's Lightning address: get one, put it on the profile, or remove it. */
 export function LightningAddressDialog({
   open,
   onOpenChange,

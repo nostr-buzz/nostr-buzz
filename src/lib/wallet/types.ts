@@ -1,4 +1,4 @@
-/** What the wallet page and zaps need from any wallet (Nostr Wallet Connect or the built-in Breez wallet). */
+/** What the wallet page and zaps need from any wallet (Nostr Wallet Connect or the built-in Spark wallet). */
 export interface WalletTx {
   id: string;
   direction: 'incoming' | 'outgoing';
@@ -13,7 +13,7 @@ export interface WalletTx {
 /** Something changed in the wallet: a payment came in, went out, or a sync finished. */
 export type WalletEvent = { type: 'changed' } | { type: 'received'; sats: number };
 
-/** A Lightning address the wallet runs itself (the built-in wallet: name@breez.tips). */
+/** A Lightning address the wallet can register for the user. */
 export interface LightningAddressService {
   domain: string;
   get(): Promise<string | undefined>;

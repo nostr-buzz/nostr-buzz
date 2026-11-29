@@ -7,7 +7,7 @@ import { WalletContext, type WalletContextValue, type WalletKind } from '@/conte
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { NwcWallet, parseNwcUri } from '@/lib/wallet/nwc';
-import { deleteSparkData, SPARK_AVAILABLE, sparkStorageName } from '@/lib/wallet/sparkConfig';
+import { deleteLegacyWalletData } from '@/lib/wallet/sparkConfig';
 import { forgetWallet, readStoredWallet, saveWallet, unlockWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
 
@@ -42,7 +42,10 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     if (!user) throw new Error('You need to be logged in.');
     // The built-in wallet loads its engine only when it is used.
     const { SparkWallet } = await import('@/lib/wallet/spark');
-    return SparkWallet.connect(mnemonic, sparkStorageName(user.pubkey));
+    const wallet = await SparkWallet.connect(mnemonic);
+    // The engine used before kept a cache on the device; it is no longer needed.
+    void deleteLegacyWalletData(user.pubkey);
+    return wallet;
   }, [user]);
 
   const open = useCallback(
@@ -139,7 +142,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     await current.current?.close();
     current.current = null;
     forgetWallet(user.pubkey);
-    if (wasSpark) await deleteSparkData(sparkStorageName(user.pubkey));
+    if (wasSpark) await deleteLegacyWalletData(user.pubkey);
     setBackend(null);
     setConfigured(null);
     setStatus('idle');
@@ -177,7 +180,6 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       error,
       connect,
       connectNwc,
-      sparkAvailable: SPARK_AVAILABLE,
       createSpark,
       recoveryPhrase,
       disconnect,

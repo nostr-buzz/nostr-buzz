@@ -86,11 +86,6 @@ jobs:
           # Optional: URL of the push server (push-server/README.md). Without it,
           # notifications only work while the app is open.
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
-          # Optional: Breez API key (free from breez.technology). Turns on the built-in
-          # wallet on the Wallet page. Without it, people can still connect a wallet (NWC).
-          VITE_BREEZ_API_KEY: ${{ secrets.BREEZ_API_KEY }}
-          # Optional: our own Lightning address domain (e.g. wallet.nostr.buzz), once Breez allows it.
-          VITE_BREEZ_LNURL_DOMAIN: ${{ vars.BREEZ_LNURL_DOMAIN }}
           # Set only for a names-only refresh: keep the version that is live.
           APP_VERSION: ${{ needs.check.outputs.version }}
           APP_BUILT_AT: ${{ needs.check.outputs.built_at }}

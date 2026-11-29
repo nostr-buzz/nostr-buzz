@@ -26,7 +26,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
 import { timeAgo } from '@/lib/social/notes';
-import { SPARK_NETWORK } from '@/lib/wallet/sparkConfig';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
@@ -95,7 +94,6 @@ function SetupCard({
 }
 
 function WalletSetup() {
-  const { sparkAvailable } = useWallet();
   const [dialog, setDialog] = useState<'create' | 'restore' | 'connect' | null>(null);
   const toggle = (name: 'create' | 'restore' | 'connect') => (open: boolean) => setDialog(open ? name : null);
   return (
@@ -106,28 +104,24 @@ function WalletSetup() {
         <p className="mt-1 text-stone-900/80">Send, receive and zap with Lightning, right inside nostr.buzz.</p>
       </div>
 
-      {sparkAvailable && (
-        <SetupCard icon={Zap} title="Create a wallet" text="Built in, powered by Breez. Only you hold the keys." onClick={() => setDialog('create')} />
-      )}
+      <SetupCard icon={Zap} title="Create a wallet" text="Built in, on Spark. Only you hold the keys." onClick={() => setDialog('create')} />
       <SetupCard
         icon={Link2}
         title="Connect a wallet"
         text="Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect."
         onClick={() => setDialog('connect')}
       />
-      {sparkAvailable && (
-        <button
+      <button
           type="button"
           onClick={() => setDialog('restore')}
           className="mx-auto block rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Restore with a recovery phrase
         </button>
-      )}
 
       <ConnectNwcDialog open={dialog === 'connect'} onOpenChange={toggle('connect')} />
-      {sparkAvailable && <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />}
-      {sparkAvailable && <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />}
+      <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />
+      <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />
     </div>
   );
 }
@@ -266,9 +260,6 @@ function BalanceCard({ backend }: { backend: WalletBackend }) {
       <div className="flex items-center gap-2 text-sm text-white/70">
         <Wallet className="size-4" />
         <span className="min-w-0 flex-1 truncate">{backend.label}</span>
-        {backend.kind === 'spark' && SPARK_NETWORK === 'regtest' && (
-          <span className="rounded-full bg-sky-400/20 px-2 py-0.5 text-xs font-semibold text-sky-200">Test</span>
-        )}
         <button
           type="button"
           onClick={() => setHidden(!hidden)}

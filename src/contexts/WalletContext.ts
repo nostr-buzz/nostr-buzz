@@ -14,8 +14,6 @@ export interface WalletContextValue {
   connect(): Promise<WalletBackend>;
   /** Save and connect a Nostr Wallet Connect string (it is tested first). */
   connectNwc(uri: string): Promise<void>;
-  /** Whether this build offers the built-in wallet (Breez SDK, Spark). */
-  sparkAvailable: boolean;
   /** Open the built-in wallet for a recovery phrase (a new one, or one being restored), then save it. */
   createSpark(mnemonic: string): Promise<void>;
   /** The built-in wallet's recovery phrase, for a backup. */
