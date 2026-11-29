@@ -30,7 +30,7 @@ type Part =
   | { type: 'hashtag'; value: string };
 
 const TOKEN = /(https?:\/\/[^\s<>"']+|nostr:(?:npub1|nprofile1|note1|nevent1)[0-9a-z]+|#[\p{L}\p{N}_]{1,64})/giu;
-const IMAGE_URL = /\.(?:png|jpe?g|gif|webp|avif)(?:[?#]\S*)?$/i;
+const IMAGE_URL = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]\S*)?$/i;
 const VIDEO_URL = /\.(?:mp4|webm|mov|m4v)(?:[?#]\S*)?$/i;
 const AUDIO_URL = /\.(?:mp3|m4a|ogg|oga|opus|wav|flac|aac)(?:[?#]\S*)?$/i;
 const FILE_URL = /\.(?:pdf|zip|rar|7z|gz|tar|docx?|xlsx?|pptx?|odt|ods|txt|csv|epub)(?:[?#]\S*)?$/i;

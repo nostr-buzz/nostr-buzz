@@ -1,0 +1,338 @@
+import { Download, Loader2, Pause, Play, RotateCcw, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Slider } from '@/components/ui/slider';
+import { saveBlobUrl } from '@/lib/media/blobs';
+import { loadWaveform, placeholderPeaks, type Waveform } from '@/lib/media/waveform';
+import { cn } from '@/lib/utils';
+
+const RATES = [1, 1.5, 2, 0.75];
+const RATE_KEY = 'nostr-buzz:audio-rate';
+/** Players announce when they start, so only one plays at a time. */
+const PLAY_EVENT = 'nostr-buzz:audio-play';
+
+function savedRate(): number {
+  try {
+    const value = Number(localStorage.getItem(RATE_KEY));
+    return RATES.includes(value) ? value : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function clock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = String(whole % 60).padStart(2, '0');
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}
+
+/** iOS ignores the volume property (the hardware buttons set it), and touch screens have no hover. */
+function volumeAdjustable(): boolean {
+  try {
+    const probe = new Audio();
+    probe.volume = 0.5;
+    return probe.volume === 0.5 && window.matchMedia('(pointer: fine)').matches;
+  } catch {
+    return false;
+  }
+}
+
+interface AudioPlayerProps {
+  /** blob: URL; absent until the file is downloaded (`onRequestLoad` starts that). */
+  src?: string;
+  onRequestLoad?: () => void;
+  loading?: boolean;
+  /** 0..1 while downloading. */
+  loadProgress?: number;
+  error?: string;
+  /** File name for saving; shows a save button. */
+  name?: string;
+  /** Seed for the placeholder shape before the real waveform is known. */
+  seed?: string;
+  className?: string;
+}
+
+/**
+ * A voice-message style player: play and pause, a waveform you tap or drag to seek, time,
+ * playback speed, volume and save. Works from memory (blob:) only.
+ */
+export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress, error, name, seed, className }: AudioPlayerProps) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [rate, setRate] = useState(savedRate);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [wave, setWave] = useState<Waveform>();
+  const [wantsPlay, setWantsPlay] = useState(false);
+  const [seeking, setSeeking] = useState(false);
+  const [adjustable] = useState(volumeAdjustable);
+  const placeholder = useMemo(() => placeholderPeaks(seed ?? src ?? 'audio'), [seed, src]);
+
+  const total = Number.isFinite(duration) && duration > 0 ? duration : (wave?.duration ?? 0);
+  const peaks = wave?.peaks ?? placeholder;
+  const played = total > 0 ? Math.min(1, time / total) : 0;
+
+  // The real waveform, once the file is in memory.
+  useEffect(() => {
+    if (!src) return;
+    let active = true;
+    loadWaveform(src).then(
+      (result) => {
+        if (active) setWave(result);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [src]);
+
+  // Smooth progress while playing.
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = () => {
+      if (audio.current) setTime(audio.current.currentTime);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  // Another player started: pause this one.
+  useEffect(() => {
+    const onOther = (event: Event) => {
+      if ((event as CustomEvent<HTMLAudioElement>).detail !== audio.current) audio.current?.pause();
+    };
+    window.addEventListener(PLAY_EVENT, onOther);
+    return () => window.removeEventListener(PLAY_EVENT, onOther);
+  }, []);
+
+  const toggle = () => {
+    if (error && onRequestLoad) {
+      setWantsPlay(true);
+      onRequestLoad();
+      return;
+    }
+    const element = audio.current;
+    if (!src || !element) {
+      if (onRequestLoad && !loading) {
+        setWantsPlay(true);
+        onRequestLoad();
+      }
+      return;
+    }
+    if (element.paused) void element.play().catch(() => undefined);
+    else element.pause();
+  };
+
+  const seekTo = (fraction: number) => {
+    const element = audio.current;
+    if (!element || total <= 0) return;
+    const next = Math.min(total, Math.max(0, fraction * total));
+    element.currentTime = next;
+    setTime(next);
+  };
+
+  const fractionAt = (clientX: number) => {
+    const rect = track.current?.getBoundingClientRect();
+    return rect && rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+  };
+
+  const onTrackDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!src) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSeeking(true);
+    seekTo(fractionAt(event.clientX));
+  };
+
+  const onTrackKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const element = audio.current;
+    if (!element || total <= 0) return;
+    const jumps: Record<string, number> = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 30, PageDown: -30 };
+    if (event.key in jumps) seekTo((element.currentTime + jumps[event.key]) / total);
+    else if (event.key === 'Home') seekTo(0);
+    else if (event.key === 'End') seekTo(1);
+    else if (event.key === ' ' || event.key === 'Enter') toggle();
+    else return;
+    event.preventDefault();
+  };
+
+  const changeRate = () => {
+    const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+    setRate(next);
+    if (audio.current) audio.current.playbackRate = next;
+    try {
+      localStorage.setItem(RATE_KEY, String(next));
+    } catch {
+      // Remembering the speed is a convenience.
+    }
+  };
+
+  const changeVolume = (value: number) => {
+    setVolume(value);
+    setMuted(value === 0);
+    if (audio.current) {
+      audio.current.volume = value;
+      audio.current.muted = value === 0;
+    }
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    if (audio.current) audio.current.muted = next;
+  };
+
+  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  const busy = loading || (wantsPlay && !!src && !playing && !error);
+  const iconButton =
+    'flex size-8 shrink-0 items-center justify-center rounded-full opacity-75 transition hover:bg-current/10 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&_svg]:size-4';
+
+  return (
+    <div className={cn('flex w-72 max-w-full flex-col gap-1', className)}>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={error ? 'Try again' : playing ? 'Pause' : 'Play'}
+          className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none motion-reduce:transition-none"
+        >
+          {error ? (
+            <RotateCcw className="size-5" />
+          ) : busy ? (
+            loadProgress !== undefined && loading ? (
+              <span className="text-[11px] font-bold tabular-nums">{Math.round(loadProgress * 100)}%</span>
+            ) : (
+              <Loader2 className="size-5 animate-spin" />
+            )
+          ) : playing ? (
+            <Pause className="size-5 fill-current" />
+          ) : (
+            <Play className="ml-0.5 size-5 fill-current" />
+          )}
+        </button>
+
+        <div
+          ref={track}
+          role="slider"
+          tabIndex={src ? 0 : -1}
+          aria-label="Position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(total)}
+          aria-valuenow={Math.round(time)}
+          aria-valuetext={`${clock(time)} of ${clock(total)}`}
+          aria-disabled={!src}
+          onPointerDown={onTrackDown}
+          onPointerMove={(event) => seeking && seekTo(fractionAt(event.clientX))}
+          onPointerUp={() => setSeeking(false)}
+          onPointerCancel={() => setSeeking(false)}
+          onKeyDown={onTrackKey}
+          className={cn(
+            'flex h-9 min-w-0 flex-1 touch-none items-center gap-[2px] rounded-md select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            src ? 'cursor-pointer' : 'cursor-default',
+          )}
+        >
+          {peaks.map((peak, index) => (
+            <span
+              key={index}
+              className={cn(
+                'min-w-[2px] flex-1 rounded-full transition-colors duration-150',
+                (index + 0.5) / peaks.length <= played ? 'bg-current' : 'bg-current/25',
+                !wave && 'opacity-70',
+              )}
+              style={{ height: `${Math.round(peak * 100)}%` }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 pl-14 text-xs">
+        <span className="tabular-nums opacity-75" aria-live="off">
+          {error ? <span className="text-destructive">{error}</span> : `${clock(playing || time > 0 ? time : total)}${total > 0 && (playing || time > 0) ? ` / ${clock(total)}` : ''}`}
+        </span>
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={changeRate}
+          aria-label={`Playback speed ${rate}×`}
+          className="h-6 min-w-10 shrink-0 rounded-full bg-current/10 px-2 text-[11px] font-bold tabular-nums transition hover:bg-current/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {rate}×
+        </button>
+        {adjustable ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label="Volume" className={iconButton}>
+                <VolumeIcon />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent side="top" className="flex w-12 flex-col items-center gap-3 px-2 py-3">
+              <Slider
+                orientation="vertical"
+                min={0}
+                max={1}
+                step={0.05}
+                value={[muted ? 0 : volume]}
+                onValueChange={([value]) => changeVolume(value)}
+                aria-label="Volume"
+                className="min-h-28"
+              />
+              <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className={iconButton}>
+                {muted ? <VolumeX /> : <Volume2 />}
+              </button>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className={iconButton}>
+            <VolumeIcon />
+          </button>
+        )}
+        {name && src && (
+          <button type="button" onClick={() => saveBlobUrl(src, name)} aria-label="Save" className={iconButton}>
+            <Download />
+          </button>
+        )}
+      </div>
+
+      {src && (
+        <audio
+          ref={audio}
+          src={src}
+          preload="metadata"
+          onLoadedMetadata={(event) => {
+            event.currentTarget.playbackRate = rate;
+            setDuration(event.currentTarget.duration);
+          }}
+          onDurationChange={(event) => setDuration(event.currentTarget.duration)}
+          onCanPlay={(event) => {
+            if (!wantsPlay) return;
+            setWantsPlay(false);
+            void event.currentTarget.play().catch(() => undefined);
+          }}
+          onPlay={(event) => {
+            setPlaying(true);
+            window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: event.currentTarget }));
+          }}
+          onPause={() => setPlaying(false)}
+          onEnded={(event) => {
+            setPlaying(false);
+            event.currentTarget.currentTime = 0;
+            setTime(0);
+          }}
+          onTimeUpdate={(event) => {
+            if (!playing) setTime(event.currentTarget.currentTime);
+          }}
+          className="hidden"
+        />
+      )}
+    </div>
+  );
+}

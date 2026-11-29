@@ -1,6 +1,7 @@
-import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Music, Play, RotateCcw } from 'lucide-react';
+import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AvatarImage } from '@/components/ui/avatar';
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
@@ -160,25 +161,21 @@ export function BlobVideo({ src, poster, onExpand, className }: { src: string; p
   );
 }
 
-/** Audio in a post: tap to load it into memory, then it plays. */
+/** Audio in a post or chat link: the player downloads it into memory on the first play. */
 export function BlobAudio({ src }: { src: string }) {
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'audio', started);
-  if (media.src) return <audio src={media.src} controls autoPlay className="w-72 max-w-full" />;
   return (
-    <button
-      type="button"
-      onClick={() => (started ? media.retry() : setStarted(true))}
-      className="flex w-72 max-w-full items-center gap-3 rounded-xl border bg-muted/40 p-3 text-left text-sm transition-colors hover:bg-accent"
-    >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-        {started && !media.error ? <Loader2 className="size-5 animate-spin" /> : media.error ? <RotateCcw className="size-5" /> : <Music className="size-5" />}
-      </span>
-      <span className="min-w-0">
-        <span className="block font-medium">Audio</span>
-        <span className="block truncate text-xs text-muted-foreground">{media.error ? 'Could not load. Tap to retry.' : 'Tap to play'}</span>
-      </span>
-    </button>
+    <AudioPlayer
+      src={media.src}
+      loading={started && !media.src && !media.error}
+      loadProgress={media.progress}
+      error={media.error}
+      onRequestLoad={() => (started ? media.retry() : setStarted(true))}
+      name={fileNameFor(src)}
+      seed={src}
+      className="rounded-2xl border bg-muted/40 p-2.5"
+    />
   );
 }
 

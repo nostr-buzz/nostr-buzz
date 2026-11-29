@@ -41,13 +41,76 @@ export class MediaTooLargeError extends Error {
 
 type Progress = (loaded: number, total?: number) => void;
 
+const RASTER = /^image\/(?:jpeg|png|gif|webp|avif|bmp)$/;
+
+/** An SVG file? By its type, its name, or its first bytes (servers often send it as text). */
+async function isSvg(blob: Blob, type: string, url?: string): Promise<boolean> {
+  if (type === 'image/svg+xml') return true;
+  if (RASTER.test(type)) return false;
+  if (url && /\.svg(?:[?#]|$)/i.test(url)) return true;
+  const head = (await blob.slice(0, 1024).text()).trimStart().toLowerCase();
+  return head.startsWith('<svg') || ((head.startsWith('<?xml') || head.startsWith('<!doctype svg')) && head.includes('<svg'));
+}
+
+/** The drawing size of an SVG: its own size, else its viewBox, else a square. */
+function svgSize(markup: string, image: HTMLImageElement): { width: number; height: number } {
+  if (image.naturalWidth > 0 && image.naturalHeight > 0) return { width: image.naturalWidth, height: image.naturalHeight };
+  const box = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(markup);
+  const width = Number(box?.[1]);
+  const height = Number(box?.[2]);
+  return width > 0 && height > 0 ? { width, height } : { width: 1024, height: 1024 };
+}
+
+/**
+ * Draws an SVG into a PNG. It looks the same, but can never run code: SVG files may carry
+ * scripts, and blob: URLs share this site's origin. (Drawn as an <img>, the SVG itself runs
+ * nothing and loads nothing.)
+ */
+export async function rasterizeSvg(svg: Blob): Promise<Blob> {
+  const markup = await svg.text();
+  const source = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const size = svgSize(markup, image);
+    // Sharp on high-density screens: the long side between 512 and 2048 pixels.
+    const scale = Math.min(2048, Math.max(512, Math.max(size.width, size.height) * 2)) / Math.max(size.width, size.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(size.width * scale));
+    canvas.height = Math.max(1, Math.round(size.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error("This picture can't be shown.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("This picture can't be shown."))), 'image/png'),
+    );
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
+
+/** A picture ready to show: SVGs become PNGs, anything else keeps only a safe image type. */
+export async function toDisplayImage(blob: Blob, type: string | null | undefined, url?: string): Promise<Blob> {
+  const clean = (type ?? '').split(';')[0].trim().toLowerCase();
+  if (await isSvg(blob, clean, url)) return rasterizeSvg(blob);
+  return new Blob([blob], { type: safeMediaType(clean, 'image') });
+}
+
 /** Downloads a file with progress. Throws on HTTP errors, blocked sites and oversized files. */
 export async function downloadBlob(url: string, kind: MediaKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
+  const blob = await downloadRaw(url, kind, signal, onProgress);
+  return kind === 'image' ? toDisplayImage(blob, blob.type, url) : blob;
+}
+
+async function downloadRaw(url: string, kind: MediaKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
   const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error(`The server answered ${response.status}.`);
   const total = Number(response.headers.get('content-length')) || undefined;
   if (total && total > LIMITS[kind]) throw new MediaTooLargeError();
-  const type = safeMediaType(response.headers.get('content-type'), kind);
+  // Pictures keep their declared type for now: toDisplayImage decides what is safe to show.
+  const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  const type = kind === 'image' ? declared : safeMediaType(declared, kind);
   if (!response.body) return new Blob([await response.arrayBuffer()], { type });
 
   const reader = response.body.getReader();

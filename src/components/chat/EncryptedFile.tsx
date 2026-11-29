@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
@@ -10,7 +11,7 @@ import { getTagValue } from '@/lib/dm/conversation';
 import { decryptFile } from '@/lib/dm/fileCrypto';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
-import { fileNameFor, type MediaKind, safeMediaType } from '@/lib/media/blobs';
+import { fileNameFor, type MediaKind, safeMediaType, toDisplayImage } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -81,8 +82,10 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       const response = await fetch(remoteUrl, { signal });
       if (!response.ok) throw new Error(`Download failed (${response.status})`);
       const plain = await decryptFile(await response.arrayBuffer(), key, nonce);
-      // The sender chose this type; only a real media type may stay (blob: URLs share our origin).
-      const objectUrl = URL.createObjectURL(new Blob([plain], { type: safeMediaType(mimeType, kind) }));
+      // The sender chose this type; only a real media type may stay (blob: URLs share our origin),
+      // and SVG pictures are drawn into PNGs.
+      const blob = kind === 'image' ? await toDisplayImage(new Blob([plain]), mimeType) : new Blob([plain], { type: safeMediaType(mimeType, kind) });
+      const objectUrl = URL.createObjectURL(blob);
       objectUrls.set(message.id, objectUrl);
       return objectUrl;
     },
@@ -187,7 +190,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   }
 
   if (isAudio) {
-    return <audio src={src} controls preload="metadata" className="w-64 max-w-full" />;
+    return <AudioPlayer src={src} name={name} seed={message.id} />;
   }
 
   return (
