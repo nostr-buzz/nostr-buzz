@@ -952,14 +952,20 @@ function verifyHttpAuth(request, pathname, method, raw) {
 
 async function handleNip05(request, response, pathname, searchParams, headers, send) {
   if (request.method === 'GET' && pathname === '/.well-known/nostr.json') {
-    // NIP-05: anyone may read it, from any site. Only the asked-for name is returned.
-    const name = cleanNip05Name(searchParams.get('name'));
-    const entry = name ? nip05Names.get(name) : undefined;
+    // NIP-05: anyone may read it, from any site. With ?name= only that name is returned;
+    // without it, the whole list, which the site publishes as its own static nostr.json.
     response.writeHead(200, {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'public, max-age=300',
     });
+    if (!searchParams.has('name')) {
+      const names = Object.fromEntries([...nip05Names].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) => [name, entry.pubkey]));
+      response.end(JSON.stringify({ names }));
+      return true;
+    }
+    const name = cleanNip05Name(searchParams.get('name'));
+    const entry = name ? nip05Names.get(name) : undefined;
     response.end(JSON.stringify({ names: entry ? { [name]: entry.pubkey } : {} }));
     return true;
   }

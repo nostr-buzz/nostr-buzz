@@ -18,6 +18,11 @@ function buildInfo() {
       commit = "local";
     }
   }
+  // A rebuild that only refreshes data (like nostr.json) keeps the live version, so open
+  // tabs don't think there is an update.
+  if (process.env.APP_VERSION && process.env.APP_BUILT_AT) {
+    return { version: process.env.APP_VERSION, commit, builtAt: process.env.APP_BUILT_AT };
+  }
   const builtAt = new Date().toISOString();
   return { version: `${commit}-${Date.now().toString(36)}`, commit, builtAt };
 }
