@@ -61,7 +61,8 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
         </div>
       </SocialHeader>
 
-      {author.isLoading && !metadata ? (
+      {/* Only while the first try runs: someone with no profile yet (every new user) gets the header at once after that. */}
+      {author.isLoading && !metadata && author.failureCount === 0 ? (
         <div>
           <Skeleton className="aspect-[3/1] w-full rounded-none" />
           <div className="space-y-3 px-4 pb-4">
