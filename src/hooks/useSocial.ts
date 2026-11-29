@@ -341,12 +341,12 @@ export function useSocialActions() {
       refresh('stats');
       refresh('feed');
     },
-    async quote(target: NostrEvent, content: string, reference: string) {
+    async quote(target: NostrEvent, content: string, reference: string, extraTags: string[][] = []) {
       // NIP-18 quote: the reference sits in the text and in a `q` tag.
       const event = await publish({
         kind: NOTE,
         content: `${content.trim()}\n\nnostr:${reference}`,
-        tags: [...contentTags(content), ['q', target.id, '', target.pubkey], ['p', target.pubkey]],
+        tags: [...contentTags(content), ['q', target.id, '', target.pubkey], ['p', target.pubkey], ...extraTags],
       });
       refresh('feed');
       refresh('stats');
