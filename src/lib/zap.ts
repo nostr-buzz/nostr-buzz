@@ -1,0 +1,158 @@
+import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
+import { getSatoshisAmountFromBolt11 } from 'nostr-tools/nip57';
+
+/**
+ * Zaps (NIP-57): Lightning payments that come with a signed note, so everyone can see who zapped.
+ * The app asks the recipient's Lightning address (LNURL-pay) for an invoice, then pays it with a
+ * browser wallet (WebLN) or hands it to a wallet app.
+ */
+
+export interface LnurlPay {
+  callback: string;
+  /** Millisatoshis. */
+  minSendable: number;
+  maxSendable: number;
+  commentAllowed: number;
+  allowsNostr: boolean;
+}
+
+interface WebLN {
+  enable(): Promise<void>;
+  sendPayment(invoice: string): Promise<{ preimage: string }>;
+}
+
+declare global {
+  interface Window {
+    webln?: WebLN;
+  }
+}
+
+/** Only public https hosts: a profile must not make the app call into the user's own network. */
+function isPublicHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.internal')) return false;
+    // No IP literals (IPv4 or IPv6) and no single-label names.
+    if (/^[\d.]+$/.test(host) || host.includes(':') || host.startsWith('[') || !host.includes('.')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const BECH32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+
+/** Decode an LNURL (bech32, as in lud06) to its URL. */
+function decodeLnurl(value: string): string | undefined {
+  const text = value.trim().toLowerCase().replace(/^lightning:/, '');
+  const separator = text.lastIndexOf('1');
+  if (!text.startsWith('lnurl') || separator < 1) return undefined;
+  const data = text.slice(separator + 1, -6);
+  let bits = 0;
+  let buffer = 0;
+  const bytes: number[] = [];
+  for (const char of data) {
+    const index = BECH32.indexOf(char);
+    if (index === -1) return undefined;
+    buffer = (buffer << 5) | index;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 0xff);
+    }
+  }
+  try {
+    return new TextDecoder().decode(new Uint8Array(bytes));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The LNURL-pay address of a profile (lud16 `name@domain`, or an older lud06 LNURL). */
+export function lnurlOf(metadata: NostrMetadata | undefined): string | undefined {
+  const lud16 = metadata?.lud16?.trim();
+  if (lud16) {
+    const [name, domain] = lud16.split('@');
+    if (name && domain && /^[\w.+-]+$/.test(name)) {
+      const url = `https://${domain}/.well-known/lnurlp/${encodeURIComponent(name)}`;
+      if (isPublicHttpsUrl(url)) return url;
+    }
+  }
+  const lud06 = metadata?.lud06 ? decodeLnurl(metadata.lud06) : undefined;
+  return lud06 && isPublicHttpsUrl(lud06) ? lud06 : undefined;
+}
+
+export const canZap = (metadata: NostrMetadata | undefined): boolean => lnurlOf(metadata) !== undefined;
+
+export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<LnurlPay> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("Couldn't reach their Lightning wallet.");
+  const body = (await response.json()) as Partial<LnurlPay> & { tag?: string; status?: string; reason?: string };
+  if (body.status === 'ERROR') throw new Error(body.reason || 'Their wallet returned an error.');
+  if (body.tag !== 'payRequest' || typeof body.callback !== 'string' || !isPublicHttpsUrl(body.callback)) {
+    throw new Error("Their Lightning address doesn't accept payments.");
+  }
+  return {
+    callback: body.callback,
+    minSendable: Number(body.minSendable) || 1000,
+    maxSendable: Number(body.maxSendable) || 100_000_000_000,
+    commentAllowed: Number(body.commentAllowed) || 0,
+    allowsNostr: body.allowsNostr === true,
+  };
+}
+
+/** Ask the wallet for an invoice that carries the signed zap request. Returns a BOLT11 invoice. */
+export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | undefined, msats: number, comment?: string): Promise<string> {
+  if (msats < pay.minSendable || msats > pay.maxSendable) {
+    throw new Error(`Choose between ${Math.ceil(pay.minSendable / 1000)} and ${Math.floor(pay.maxSendable / 1000)} sats.`);
+  }
+  const url = new URL(pay.callback);
+  url.searchParams.set('amount', String(msats));
+  if (zapRequest) url.searchParams.set('nostr', JSON.stringify(zapRequest));
+  else if (comment && pay.commentAllowed > 0) url.searchParams.set('comment', comment.slice(0, pay.commentAllowed));
+  const response = await fetch(url);
+  const body = (await response.json()) as { pr?: string; status?: string; reason?: string };
+  if (body.status === 'ERROR' || typeof body.pr !== 'string') throw new Error(body.reason || "Their wallet didn't send an invoice.");
+  // The invoice must be for exactly the amount asked, or a wallet could overcharge.
+  if (getSatoshisAmountFromBolt11(body.pr) * 1000 !== msats) throw new Error('The invoice amount is wrong.');
+  return body.pr;
+}
+
+/** Pay with a browser wallet (Alby and others). Resolves to false when there is none. */
+export async function payWithWebLN(invoice: string): Promise<boolean> {
+  if (!window.webln) return false;
+  await window.webln.enable();
+  await window.webln.sendPayment(invoice);
+  return true;
+}
+
+/** Sats in a zap receipt (kind 9735), from its invoice. */
+export function zapReceiptSats(receipt: NostrEvent): number {
+  const bolt11 = receipt.tags.find(([name]) => name === 'bolt11')?.[1];
+  if (!bolt11) return 0;
+  try {
+    return getSatoshisAmountFromBolt11(bolt11);
+  } catch {
+    return 0;
+  }
+}
+
+/** Who sent a zap: the author of the zap request inside the receipt. */
+export function zapSender(receipt: NostrEvent): string | undefined {
+  const description = receipt.tags.find(([name]) => name === 'description')?.[1];
+  if (!description) return undefined;
+  try {
+    const request = JSON.parse(description) as { pubkey?: unknown };
+    return typeof request.pubkey === 'string' && /^[0-9a-f]{64}$/.test(request.pubkey) ? request.pubkey : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function formatSats(sats: number): string {
+  if (sats >= 1_000_000) return `${(sats / 1_000_000).toFixed(sats >= 10_000_000 ? 0 : 1)}M`;
+  if (sats >= 1000) return `${(sats / 1000).toFixed(sats >= 10_000 ? 0 : 1)}k`;
+  return String(sats);
+}

@@ -1,0 +1,52 @@
+import { UserCheck, UserPlus, Zap } from 'lucide-react';
+import { useState } from 'react';
+
+import { ZapDialog } from '@/components/social/ZapDialog';
+import { Button } from '@/components/ui/button';
+import { useAuthor } from '@/hooks/useAuthor';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useIsFollowing, useSetFollowing } from '@/hooks/useFollowActions';
+import { cn } from '@/lib/utils';
+import { canZap } from '@/lib/zap';
+
+/** Follow / Following. On hover, "Following" offers to unfollow (like X). */
+export function FollowButton({ pubkey, className }: { pubkey: string; className?: string }) {
+  const { user } = useCurrentUser();
+  const following = useIsFollowing(pubkey);
+  const { follow, unfollow } = useSetFollowing();
+  if (!user || user.pubkey === pubkey) return null;
+
+  return following ? (
+    <Button
+      variant="outline"
+      className={cn('group rounded-full hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive', className)}
+      onClick={() => unfollow(pubkey)}
+      aria-label="Following. Tap to unfollow"
+    >
+      <UserCheck className="group-hover:hidden" />
+      <span className="group-hover:hidden">Following</span>
+      <span className="hidden group-hover:inline">Unfollow</span>
+    </Button>
+  ) : (
+    <Button className={cn('rounded-full', className)} onClick={() => follow(pubkey)}>
+      <UserPlus /> Follow
+    </Button>
+  );
+}
+
+/** ⚡ Zap button, shown only when the person has a Lightning address. */
+export function ZapButton({ pubkey, className, label = 'Zap' }: { pubkey: string; className?: string; label?: string }) {
+  const { user } = useCurrentUser();
+  const author = useAuthor(pubkey);
+  const [open, setOpen] = useState(false);
+  if (!user || user.pubkey === pubkey || !canZap(author.data?.metadata)) return null;
+
+  return (
+    <>
+      <Button variant="outline" className={cn('rounded-full', className)} onClick={() => setOpen(true)}>
+        <Zap className="fill-amber-400 text-amber-500" /> {label}
+      </Button>
+      <ZapDialog pubkey={pubkey} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}

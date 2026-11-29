@@ -186,7 +186,9 @@ export function useSetBlocked() {
       return { previous };
     },
     onError: (_error, _input, context) => {
-      if (user) queryClient.setQueryData(queryKey(user.pubkey), context?.previous);
+      if (!user) return;
+      if (context?.previous) queryClient.setQueryData(queryKey(user.pubkey), context.previous);
+      else void queryClient.invalidateQueries({ queryKey: queryKey(user.pubkey) });
     },
     onSuccess: (data) => {
       if (!user) return;

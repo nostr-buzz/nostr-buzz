@@ -25,6 +25,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { BuzzButton } from '@/components/chat/BuzzButton';
+import { FollowButton, ZapButton } from '@/components/social/FollowButton';
 import { MessageText } from '@/components/chat/MessageText';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
@@ -166,6 +167,13 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
             <Copy /> Copy npub
           </Button>
         </div>
+
+        {!conversation.isSelf && !blocked && (
+          <div className="mt-2 flex gap-2 [&>*]:h-11 [&>*]:flex-1 [&>*]:rounded-xl">
+            <FollowButton pubkey={pubkey} />
+            <ZapButton pubkey={pubkey} />
+          </div>
+        )}
 
         <div className="mt-6 flex items-center gap-4 rounded-xl border p-4">
           <QRCodeCanvas value={`nostr:${npub}`} size={112} className="shrink-0 rounded-lg bg-white p-1" />
