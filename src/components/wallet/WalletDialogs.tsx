@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ClipboardPaste, Copy, Loader2 } from 'lucide-react';
-import { getSatoshisAmountFromBolt11 } from 'nostr-tools/nip57';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +9,7 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
+import { invoiceSats } from '@/lib/wallet/bolt11';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, lnurlOf } from '@/lib/zap';
 
@@ -132,7 +132,7 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
     if (/^ln(bc|tb|bcrt)[0-9a-z]+$/i.test(text)) {
       let sats: number;
       try {
-        sats = getSatoshisAmountFromBolt11(text.toLowerCase());
+        sats = invoiceSats(text);
       } catch {
         setError("This invoice can't be read.");
         return;

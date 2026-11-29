@@ -1,5 +1,6 @@
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
-import { getSatoshisAmountFromBolt11 } from 'nostr-tools/nip57';
+
+import { invoiceMsats, invoiceSats } from '@/lib/wallet/bolt11';
 
 /**
  * Zaps (NIP-57): Lightning payments that come with a signed note, so everyone can see who zapped.
@@ -116,7 +117,13 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
   const body = (await response.json()) as { pr?: string; status?: string; reason?: string };
   if (body.status === 'ERROR' || typeof body.pr !== 'string') throw new Error(body.reason || "Their wallet didn't send an invoice.");
   // The invoice must be for exactly the amount asked, or a wallet could overcharge.
-  if (getSatoshisAmountFromBolt11(body.pr) * 1000 !== msats) throw new Error('The invoice amount is wrong.');
+  let invoiceAmount: number;
+  try {
+    invoiceAmount = invoiceMsats(body.pr);
+  } catch {
+    throw new Error("Their wallet didn't send a valid invoice.");
+  }
+  if (invoiceAmount !== msats) throw new Error('The invoice amount is wrong.');
   return body.pr;
 }
 
@@ -133,7 +140,7 @@ export function zapReceiptSats(receipt: NostrEvent): number {
   const bolt11 = receipt.tags.find(([name]) => name === 'bolt11')?.[1];
   if (!bolt11) return 0;
   try {
-    return getSatoshisAmountFromBolt11(bolt11);
+    return invoiceSats(bolt11);
   } catch {
     return 0;
   }
