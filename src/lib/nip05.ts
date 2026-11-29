@@ -53,7 +53,29 @@ export function releaseNip05Name(signer: NostrSigner): Promise<{ ok: boolean }> 
   return signedPost('/nip05/release', {}, signer);
 }
 
-/** Does `nip05` (name@domain) point to `pubkey`? The standard NIP-05 check. */
+export interface LightningAddressInfo {
+  /** The key's name@NIP05_DOMAIN, if it has one. */
+  name: string | null;
+  /** name@NIP05_DOMAIN when it is also a Lightning address (linked to the built-in wallet). */
+  address: string | null;
+}
+
+export async function lookupLightningAddress(pubkey: string, signal?: AbortSignal): Promise<LightningAddressInfo> {
+  const response = await fetch(`${PUSH_SERVER}/lnaddr/lookup?pubkey=${pubkey}`, { signal });
+  if (!response.ok) throw new Error('Could not check your Lightning address.');
+  const body = (await response.json()) as { name?: unknown; address?: unknown };
+  return { name: typeof body.name === 'string' ? body.name : null, address: typeof body.address === 'string' ? body.address : null };
+}
+
+/** Make the key's name@NIP05_DOMAIN pay this Spark wallet (its identity public key). */
+export function linkLightningAddress(signer: NostrSigner, spark: string): Promise<{ name: string; address: string }> {
+  return signedPost('/lnaddr/register', { spark }, signer);
+}
+
+export function unlinkLightningAddress(signer: NostrSigner): Promise<{ ok: boolean }> {
+  return signedPost('/lnaddr/remove', {}, signer);
+}
+
 /**
  * Whether https://NIP05_DOMAIN/.well-known/nostr.json answers. Names given out before it does
  * wouldn't verify anywhere, so the app offers them only once it works.
@@ -69,6 +91,7 @@ export async function nip05DomainReady(signal?: AbortSignal): Promise<boolean> {
   }
 }
 
+/** Does `nip05` (name@domain) point to `pubkey`? The standard NIP-05 check. */
 export async function verifyNip05(nip05: string, pubkey: string, signal?: AbortSignal): Promise<boolean> {
   const [rawName, domain] = nip05.trim().toLowerCase().split('@');
   const name = rawName || '_';

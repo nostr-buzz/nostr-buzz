@@ -301,6 +301,9 @@ export function LightningAddressDialog({
   const queryClient = useQueryClient();
   const updateProfile = useUpdateProfile();
   const address = useQuery({ queryKey: ['wallet', 'address'], queryFn: () => addresses.get().then((value) => value ?? null), enabled: open });
+  // The name@nostr.buzz this account already holds becomes its Lightning address.
+  const owned = useQuery({ queryKey: ['wallet', 'owned-name'], queryFn: () => addresses.ownedName().then((value) => value ?? null), enabled: open });
+  const ownedName = owned.data ?? undefined;
   const [name, setName] = useState(() => suggestUsername(metadata?.name));
   const [free, setFree] = useState<'idle' | 'checking' | 'yes' | 'no' | 'invalid'>('idle');
   const [busy, setBusy] = useState<'register' | 'profile' | 'remove' | null>(null);
@@ -309,7 +312,7 @@ export function LightningAddressDialog({
 
   // Check the name a moment after typing stops.
   useEffect(() => {
-    if (!open || current || !name) return;
+    if (!open || current || ownedName || !name) return;
     let stopped = false;
     const timer = setTimeout(() => {
       if (!USERNAME.test(name) || /[._-]{2}/.test(name)) {
@@ -326,12 +329,13 @@ export function LightningAddressDialog({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [name, open, current, addresses]);
+  }, [name, open, current, ownedName, addresses]);
 
   const putOnProfile = async (value: string) => {
     setBusy('profile');
     try {
-      await updateProfile({ lud16: value });
+      // The same name is also a verified identity: use it when the profile has none.
+      await updateProfile({ lud16: value, ...(metadata?.nip05 ? {} : { nip05: value }) });
       toast({ title: 'Zaps now come to this wallet' });
     } catch (reason) {
       toast({ title: 'Could not update your profile', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
@@ -343,9 +347,10 @@ export function LightningAddressDialog({
   const register = async () => {
     setBusy('register');
     try {
-      const value = await addresses.register(name);
+      const value = await addresses.register(ownedName ?? name);
       queryClient.setQueryData(['wallet', 'address'], value);
-      toast({ title: `${value} is yours` });
+      queryClient.setQueryData(['wallet', 'owned-name'], value.split('@')[0]);
+      toast({ title: `${value} is yours`, description: 'Ready for payments in a few minutes.' });
     } catch (reason) {
       toast({ title: 'Could not get this address', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
     } finally {
@@ -367,7 +372,7 @@ export function LightningAddressDialog({
     try {
       // The address no longer works, so take it off the profile too.
       if (onProfile) await updateProfile({ lud16: undefined });
-      toast({ title: 'Address removed' });
+      toast({ title: 'Lightning address turned off' });
     } catch (reason) {
       toast({
         title: 'Address removed, but your profile still shows it',
@@ -384,10 +389,10 @@ export function LightningAddressDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Lightning address</DialogTitle>
-          <DialogDescription>An address like email, for receiving sats and zaps.</DialogDescription>
+          <DialogDescription>Your name for receiving sats and zaps.</DialogDescription>
         </DialogHeader>
 
-        {address.isLoading ? (
+        {address.isLoading || owned.isLoading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
@@ -414,7 +419,20 @@ export function LightningAddressDialog({
               </Button>
             )}
             <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
-              {busy === 'remove' ? <Loader2 className="animate-spin" /> : <Trash2 />} Remove address
+              {busy === 'remove' ? <Loader2 className="animate-spin" /> : <Trash2 />} Turn off
+            </Button>
+          </div>
+        ) : ownedName ? (
+          <div className="space-y-3">
+            <p className="flex items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 font-semibold" dir="ltr">
+              <AtSign className="size-5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">
+                {ownedName}@{addresses.domain}
+              </span>
+            </p>
+            <p className="text-sm text-muted-foreground">Receive sats and zaps with the name you already have.</p>
+            <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void register()}>
+              {busy === 'register' ? <Loader2 className="animate-spin" /> : <Zap />} Turn on
             </Button>
           </div>
         ) : (

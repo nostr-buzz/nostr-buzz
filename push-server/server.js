@@ -15,7 +15,8 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 
-import { verifyEvent } from 'nostr-tools/pure';
+import { generateSeedWords } from 'nostr-tools/nip06';
+import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
 
 /* --------------------------------- settings -------------------------------- */
@@ -881,6 +882,7 @@ const nip05ByPubkey = new Map([...nip05Names].map(([name, entry]) => [entry.pubk
 
 let nip05Timer;
 function saveNip05() {
+  requestSiteRefresh();
   nip05Timer ??= setTimeout(() => {
     nip05Timer = undefined;
     try {
@@ -950,6 +952,312 @@ function verifyHttpAuth(request, pathname, method, raw) {
   return event.pubkey;
 }
 
+/* ------------------------- Lightning addresses (LUD-16) ------------------------ */
+
+/**
+ * name@NIP05_DOMAIN is also a Lightning address once its owner links their built-in wallet
+ * (Spark). Invoices are created straight for that wallet (Spark's receiverIdentityPubkey), so
+ * the sats never pass through this server; its own Spark wallet only asks for the invoices and
+ * holds nothing. Zaps (NIP-57) get a receipt signed by this server's zap key once paid.
+ *
+ * The site (a static host) publishes /.well-known/lnurlp/<name> from /names/snapshot; the
+ * callback below is this server.
+ */
+const LIGHTNING_FILE = path.join(DATA_DIR, 'lightning.json');
+const SPARK_ID = /^0[23][0-9a-f]{64}$/;
+const LN_MIN_MSATS = 1_000;
+const LN_MAX_MSATS = 10_000_000_000;
+const ZAP_RELAYS = ['wss://relay.ditto.pub', 'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'];
+
+/** This server's own keys: a Spark wallet (asks for invoices) and the key that signs zap receipts. */
+function lightningKeys() {
+  let keys = readJson(LIGHTNING_FILE);
+  if (!keys?.mnemonic || !HEX64.test(keys?.zapKey ?? '')) {
+    keys = { mnemonic: generateSeedWords(), zapKey: Buffer.from(generateSecretKey()).toString('hex') };
+    writeJsonAtomic(LIGHTNING_FILE, keys, 0o600);
+  }
+  return keys;
+}
+const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
+const zapPubkey = getPublicKey(zapKey);
+
+let sparkWallet;
+/** Opened on first use; the SDK loads only then. */
+function invoiceWallet() {
+  sparkWallet ??= (async () => {
+    const { SparkWallet } = await import('@buildonspark/spark-sdk');
+    const { wallet } = await SparkWallet.initialize({ mnemonicOrSeed: lightningKeys().mnemonic, options: { network: 'MAINNET' } });
+    return wallet;
+  })().catch((error) => {
+    sparkWallet = undefined;
+    throw error;
+  });
+  return sparkWallet;
+}
+
+function lnMetadata(name) {
+  return JSON.stringify([
+    ['text/plain', `Pay ${name} on ${NIP05_DOMAIN}`],
+    ['text/identifier', `${name}@${NIP05_DOMAIN}`],
+  ]);
+}
+
+/** Where wallets ask for invoices: this server, as the outside world reaches it. */
+function publicBase(request) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  const host = String(request.headers['x-forwarded-host'] ?? request.headers.host ?? '').split(',')[0].trim();
+  return `https://${host}`;
+}
+
+function lnDescriptor(name, base) {
+  return {
+    tag: 'payRequest',
+    callback: `${base}/lnurlp/${name}/callback`,
+    minSendable: LN_MIN_MSATS,
+    maxSendable: LN_MAX_MSATS,
+    metadata: lnMetadata(name),
+    commentAllowed: 0,
+    allowsNostr: true,
+    nostrPubkey: zapPubkey,
+  };
+}
+
+/** Everything the site publishes: NIP-05 names and Lightning address descriptors. */
+function namesSnapshot(base) {
+  const names = {};
+  const lnurlp = {};
+  for (const [name, entry] of [...nip05Names].sort(([a], [b]) => a.localeCompare(b))) {
+    names[name] = entry.pubkey;
+    if (entry.spark) lnurlp[name] = lnDescriptor(name, base);
+  }
+  return { names, lnurlp };
+}
+
+/** A NIP-57 zap request for this recipient and amount, or an error message. */
+function checkZapRequest(text, recipient, msats) {
+  let event;
+  try {
+    event = JSON.parse(text);
+  } catch {
+    return 'The zap request is not valid JSON.';
+  }
+  if (!event || event.kind !== 9734 || !verifyEvent(event)) return 'The zap request is not signed.';
+  const tags = (name) => event.tags.filter((tag) => tag[0] === name);
+  if (tags('p').length !== 1 || tags('p')[0][1] !== recipient) return 'The zap request is for someone else.';
+  const amount = tags('amount')[0]?.[1];
+  if (amount !== undefined && Number(amount) !== msats) return 'The zap request amount does not match.';
+  if (tags('e').length > 1) return 'The zap request has more than one event.';
+  return event;
+}
+
+/** Zaps waiting to be paid: Spark receive request id -> what the receipt needs. */
+const pendingZaps = new Map();
+
+async function publishToRelays(event, relays) {
+  await Promise.all(
+    relays.map(
+      (url) =>
+        new Promise((resolve) => {
+          let socket;
+          const done = () => {
+            clearTimeout(timer);
+            try {
+              socket?.close();
+            } catch {
+              // Already closed.
+            }
+            resolve();
+          };
+          const timer = setTimeout(done, 8000);
+          try {
+            socket = new WebSocket(url);
+            socket.onopen = () => socket.send(JSON.stringify(['EVENT', event]));
+            socket.onmessage = (message) => {
+              if (String(message.data).startsWith('["OK"')) done();
+            };
+            socket.onerror = done;
+          } catch {
+            done();
+          }
+        }),
+    ),
+  );
+}
+
+let zapTimer;
+function watchZaps() {
+  zapTimer ??= setInterval(async () => {
+    if (!pendingZaps.size) {
+      clearInterval(zapTimer);
+      zapTimer = undefined;
+      return;
+    }
+    let wallet;
+    try {
+      wallet = await invoiceWallet();
+    } catch {
+      return;
+    }
+    for (const [id, zap] of pendingZaps) {
+      if (Date.now() > zap.expiresAt) {
+        pendingZaps.delete(id);
+        continue;
+      }
+      try {
+        const request = await wallet.getLightningReceiveRequest(id);
+        const status = String(request?.status ?? '');
+        if (status !== 'TRANSFER_COMPLETED' && status !== 'LIGHTNING_PAYMENT_RECEIVED') continue;
+        pendingZaps.delete(id);
+        const tags = [['p', zap.recipient], ['P', zap.request.pubkey], ['bolt11', zap.invoice], ['description', zap.text]];
+        for (const name of ['e', 'a', 'k']) {
+          const value = zap.request.tags.find((tag) => tag[0] === name)?.[1];
+          if (value) tags.push([name, value]);
+        }
+        if (request?.paymentPreimage) tags.push(['preimage', request.paymentPreimage]);
+        const receipt = finalizeEvent({ kind: 9735, created_at: Math.floor(Date.now() / 1000), content: '', tags }, zapKey);
+        const wanted = (zap.request.tags.find((tag) => tag[0] === 'relays') ?? []).slice(1).filter((url) => /^wss:\/\/[^\s/]+/.test(url));
+        await publishToRelays(receipt, [...new Set([...wanted.slice(0, 8), ...ZAP_RELAYS])]);
+        log('Zap receipt published for', zap.name);
+      } catch (error) {
+        log('Zap check failed', error);
+      }
+    }
+  }, 5000);
+  zapTimer.unref?.();
+}
+
+/**
+ * The site copies the name list as static files; a GitHub repository_dispatch (optional token)
+ * asks it to do that now instead of at its next scheduled check.
+ */
+let siteRefreshTimer;
+function requestSiteRefresh() {
+  const token = process.env.GITHUB_DISPATCH_TOKEN;
+  if (!token) return;
+  clearTimeout(siteRefreshTimer);
+  siteRefreshTimer = setTimeout(async () => {
+    try {
+      const repo = process.env.GITHUB_REPO ?? 'nostr-buzz/nostr-buzz-web';
+      const response = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'nostr-buzz-push' },
+        body: JSON.stringify({ event_type: 'names' }),
+      });
+      if (!response.ok) log('Site refresh request failed', response.status);
+    } catch (error) {
+      log('Site refresh request failed', error);
+    }
+  }, 15_000);
+}
+
+async function handleLightning(request, response, pathname, searchParams, headers, send) {
+  const open = () => {
+    headers['Access-Control-Allow-Origin'] = '*';
+  };
+  if (request.method === 'GET' && pathname === '/names/snapshot') {
+    open();
+    send(200, namesSnapshot(publicBase(request)));
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/lnaddr/lookup') {
+    const pubkey = String(searchParams.get('pubkey') ?? '');
+    const name = HEX64.test(pubkey) ? nip05ByPubkey.get(pubkey) : undefined;
+    const linked = name ? nip05Names.get(name)?.spark : undefined;
+    send(200, { domain: NIP05_DOMAIN, name: name ?? null, address: linked ? `${name}@${NIP05_DOMAIN}` : null });
+    return true;
+  }
+  if (request.method === 'POST' && (pathname === '/lnaddr/register' || pathname === '/lnaddr/remove')) {
+    const raw = await readRaw(request);
+    const pubkey = verifyHttpAuth(request, pathname, 'POST', raw);
+    const name = nip05ByPubkey.get(pubkey);
+    const entry = name ? nip05Names.get(name) : undefined;
+    if (pathname === '/lnaddr/remove') {
+      if (entry?.spark) {
+        delete entry.spark;
+        saveNip05();
+      }
+      send(200, { ok: true });
+      return true;
+    }
+    if (!name || !entry) throw new HttpError(409, `Get a name@${NIP05_DOMAIN} first.`);
+    let body;
+    try {
+      body = JSON.parse(raw.toString('utf8'));
+    } catch {
+      throw new HttpError(400, 'Invalid JSON');
+    }
+    const spark = String(body?.spark ?? '').toLowerCase();
+    if (!SPARK_ID.test(spark)) throw new HttpError(400, 'This is not a Spark wallet key.');
+    if (entry.spark !== spark) {
+      entry.spark = spark;
+      saveNip05();
+      log('Lightning address', name);
+    }
+    send(200, { name, address: `${name}@${NIP05_DOMAIN}` });
+    return true;
+  }
+  const described = /^\/\.well-known\/lnurlp\/([^/]+)$/.exec(pathname);
+  if (request.method === 'GET' && described) {
+    open();
+    const name = cleanNip05Name(decodeURIComponent(described[1]));
+    if (!name || !nip05Names.get(name)?.spark) {
+      send(404, { status: 'ERROR', reason: 'No such Lightning address.' });
+      return true;
+    }
+    send(200, lnDescriptor(name, publicBase(request)));
+    return true;
+  }
+  const callback = /^\/lnurlp\/([^/]+)\/callback$/.exec(pathname);
+  if (request.method === 'GET' && callback) {
+    open();
+    const name = cleanNip05Name(decodeURIComponent(callback[1]));
+    const entry = name ? nip05Names.get(name) : undefined;
+    if (!name || !entry?.spark) {
+      send(404, { status: 'ERROR', reason: 'No such Lightning address.' });
+      return true;
+    }
+    const msats = Number(searchParams.get('amount'));
+    if (!Number.isSafeInteger(msats) || msats < LN_MIN_MSATS || msats > LN_MAX_MSATS) {
+      send(400, { status: 'ERROR', reason: 'Amount out of range.' });
+      return true;
+    }
+    if (msats % 1000 !== 0) {
+      send(400, { status: 'ERROR', reason: 'Send whole sats.' });
+      return true;
+    }
+    const zapText = searchParams.get('nostr');
+    let zap;
+    if (zapText) {
+      zap = checkZapRequest(zapText, entry.pubkey, msats);
+      if (typeof zap === 'string') {
+        send(400, { status: 'ERROR', reason: zap });
+        return true;
+      }
+    }
+    const descriptionHash = crypto.createHash('sha256').update(zapText ?? lnMetadata(name)).digest('hex');
+    try {
+      const wallet = await invoiceWallet();
+      const created = await wallet.createLightningInvoice({
+        amountSats: msats / 1000,
+        descriptionHash,
+        receiverIdentityPubkey: entry.spark,
+        expirySeconds: 600,
+      });
+      const invoice = created.invoice.encodedInvoice;
+      if (zap) {
+        pendingZaps.set(created.id, { name, recipient: entry.pubkey, request: zap, text: zapText, invoice, expiresAt: Date.now() + 11 * 60_000 });
+        watchZaps();
+      }
+      send(200, { pr: invoice, routes: [] });
+    } catch (error) {
+      log('Invoice failed for', name, error);
+      send(502, { status: 'ERROR', reason: 'Could not create an invoice. Try again.' });
+    }
+    return true;
+  }
+  return false;
+}
+
 async function handleNip05(request, response, pathname, searchParams, headers, send) {
   if (request.method === 'GET' && pathname === '/.well-known/nostr.json') {
     // NIP-05: anyone may read it, from any site. With ?name= only that name is returned;
@@ -1005,8 +1313,9 @@ async function handleNip05(request, response, pathname, searchParams, headers, s
     }
     const status = nip05Status(name);
     if (!status.available) throw new HttpError(409, status.reason);
+    const previous = current ? nip05Names.get(current) : undefined;
     if (current) nip05Names.delete(current);
-    nip05Names.set(name, { pubkey, createdAt: Math.floor(Date.now() / 1000) });
+    nip05Names.set(name, { pubkey, createdAt: Math.floor(Date.now() / 1000), ...(previous?.spark ? { spark: previous.spark } : {}) });
     nip05ByPubkey.set(pubkey, name);
     saveNip05();
     log('NIP-05 name', name, current ? `(was ${current})` : '(new)');
@@ -1043,6 +1352,7 @@ const server = http.createServer(async (request, response) => {
     rateLimit(forwarded || request.socket.remoteAddress || '');
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
     if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
+    if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
     if (request.method === 'GET' && pathname === '/preview') {
       const preview = await linkPreview(searchParams.get('url'));
       headers['Cache-Control'] = 'public, max-age=3600';

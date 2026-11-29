@@ -7,6 +7,8 @@ import { WalletContext, type WalletContextValue, type WalletKind } from '@/conte
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { NwcWallet, parseNwcUri } from '@/lib/wallet/nwc';
+import { nip05ServiceAvailable } from '@/lib/nip05';
+import { nostrBuzzAddresses } from '@/lib/wallet/addresses';
 import { deleteLegacyWalletData } from '@/lib/wallet/sparkConfig';
 import { forgetWallet, readStoredWallet, saveWallet, unlockWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
@@ -45,6 +47,21 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     const wallet = await SparkWallet.connect(mnemonic);
     // The engine used before kept a cache on the device; it is no longer needed.
     void deleteLegacyWalletData(user.pubkey);
+    if (nip05ServiceAvailable()) {
+      // name@nostr.buzz pays this wallet; keep the wallet's copy of the address up to date.
+      const service = nostrBuzzAddresses(user.signer, user.pubkey, () => wallet.identityPubkey());
+      const remember = (address: string | undefined) => {
+        wallet.lightningAddress = address;
+        return address;
+      };
+      wallet.addresses = {
+        ...service,
+        get: () => service.get().then(remember),
+        register: (username) => service.register(username).then((address) => remember(address) ?? address),
+        remove: () => service.remove().then(() => void remember(undefined)),
+      };
+      void wallet.addresses.get().catch(() => undefined);
+    }
     return wallet;
   }, [user]);
 

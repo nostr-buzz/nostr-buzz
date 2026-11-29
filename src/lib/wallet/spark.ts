@@ -1,7 +1,7 @@
 import { SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
 
 import { invoiceExpiresAt } from '@/lib/wallet/bolt11';
-import type { WalletBackend, WalletEvent, WalletTx } from '@/lib/wallet/types';
+import type { LightningAddressService, WalletBackend, WalletEvent, WalletTx } from '@/lib/wallet/types';
 
 type SdkWallet = InstanceType<typeof SparkSdk>;
 type Transfer = Awaited<ReturnType<SdkWallet['getTransfers']>>['transfers'][number];
@@ -86,6 +86,9 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class SparkWallet implements WalletBackend {
   readonly kind = 'spark' as const;
   readonly label = 'nostr.buzz wallet';
+  /** Set by the app: name@nostr.buzz, served by our push server. */
+  lightningAddress?: string;
+  addresses?: LightningAddressService;
   private readonly listeners = new Set<(event: WalletEvent) => void>();
   private closed = false;
 
@@ -126,6 +129,11 @@ export class SparkWallet implements WalletBackend {
     this.wallet.on('transfer:claimed', this.onClaimed);
     this.wallet.on('balance:update', this.onChanged);
     this.wallet.on('deposit:confirmed', this.onChanged);
+  }
+
+  /** The wallet's public identity on Spark (what a Lightning address pays to). */
+  identityPubkey(): Promise<string> {
+    return this.wallet.getIdentityPublicKey();
   }
 
   subscribe(listener: (event: WalletEvent) => void): () => void {

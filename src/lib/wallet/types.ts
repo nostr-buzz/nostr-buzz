@@ -16,6 +16,8 @@ export type WalletEvent = { type: 'changed' } | { type: 'received'; sats: number
 /** A Lightning address the wallet can register for the user. */
 export interface LightningAddressService {
   domain: string;
+  /** The name the user already holds on this domain, if any. */
+  ownedName(): Promise<string | undefined>;
   get(): Promise<string | undefined>;
   available(username: string): Promise<boolean>;
   register(username: string): Promise<string>;

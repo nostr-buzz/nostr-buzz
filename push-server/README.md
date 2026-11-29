@@ -50,6 +50,9 @@ serverless platforms that sleep will miss messages.
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | generated | Set both to bring your own keys |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy so rate limits use `X-Forwarded-For` |
 | `NIP05_DOMAIN` | `nostr.buzz` | Domain of the free NIP-05 names (`name@NIP05_DOMAIN`) |
+| `PUBLIC_URL` | `https://` + request host | This server's public address, used in Lightning address callbacks |
+| `GITHUB_DISPATCH_TOKEN` | | Optional fine-grained token (this repo, Contents: read and write) so the site republishes names at once |
+| `GITHUB_REPO` | `nostr-buzz/nostr-buzz-web` | Repository that receives the `names` dispatch |
 | `MAX_SUBSCRIPTIONS` | `50000` | Upper bound on registered devices |
 | `TURN_URLS` / `TURN_SECRET` | none | Optional TURN relay for calls (coturn `use-auth-secret`), e.g. `turn:turn.example.com:3478` |
 
@@ -142,6 +145,26 @@ export default {
 ```
 
 The app shows the "Get a free name" panel only once this address answers.
+
+## Lightning addresses
+
+A free name is also a Lightning address (LUD-16) once its owner links the built-in wallet (Spark).
+Invoices are made straight for that wallet with Spark's `receiverIdentityPubkey`, so sats never pass
+through this server. Its own Spark wallet (`DATA_DIR/lightning.json`, keep it) only asks for invoices;
+the same file holds the key that signs zap receipts (NIP-57) once a zap is paid.
+
+| Method | Body | Purpose |
+| --- | --- | --- |
+| `POST /lnaddr/register` | `{ spark }` + NIP-98 | Link the caller's name to their Spark wallet (identity public key) |
+| `POST /lnaddr/remove` | `{}` + NIP-98 | Unlink it (the name stays) |
+| `GET /lnaddr/lookup?pubkey=` | | `{ name, address }` |
+| `GET /.well-known/lnurlp/<name>` | | LNURL-pay descriptor |
+| `GET /lnurlp/<name>/callback?amount=&nostr=` | | Invoice for that wallet (whole sats); `nostr` is a zap request |
+| `GET /names/snapshot` | | `{ names, lnurlp }` for the site to publish as static files |
+
+The site publishes the snapshot as `/.well-known/nostr.json`, `/.well-known/lnurlp/<name>` and
+`/.well-known/names.json` on every deploy, on a `names` repository dispatch (sent by this server when
+`GITHUB_DISPATCH_TOKEN` is set) and on a 5-minute schedule.
 
 ## Limits
 

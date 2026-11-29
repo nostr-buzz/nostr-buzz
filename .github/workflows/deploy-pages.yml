@@ -4,11 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Free names (name@nostr.buzz, NIP-05) must be answered by the site itself at
-  # /.well-known/nostr.json, so the site publishes the push server's list as a static file.
-  # Every 5 minutes this compares the two lists and redeploys only when they differ.
+  # Free names (name@nostr.buzz) are NIP-05 identities and Lightning addresses, which must be
+  # answered by the site itself (/.well-known/nostr.json, /.well-known/lnurlp/<name>), so the
+  # site publishes the push server's list as static files. The push server asks for a refresh
+  # when names change (repository_dispatch); every 5 minutes a check catches anything missed.
+  # Both redeploy only when the lists differ.
   schedule:
     - cron: '*/5 * * * *'
+  repository_dispatch:
+    types: [names]
 
 permissions:
   contents: read
@@ -34,13 +38,13 @@ jobs:
     steps:
       - id: check
         run: |
-          # Pushes and manual runs always deploy.
-          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Pushes and manual runs always deploy; scheduled and name-change runs only when needed.
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$GITHUB_EVENT_NAME" != "repository_dispatch" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           live=$(curl -fsS --max-time 15 "$SITE_URL/version.json?t=$(date +%s)") || live='{}'
           # The site is behind main (a deploy was skipped or replaced): deploy it now.
           if [ "$(jq -r '.commit // ""' <<<"$live")" != "${GITHUB_SHA::7}" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          fresh=$(curl -fsS --max-time 15 "$PUSH_SERVER_URL/.well-known/nostr.json" | jq -cS '.names | select(type == "object")') || fresh=''
-          current=$(curl -fsS --max-time 15 "$SITE_URL/.well-known/nostr.json?t=$(date +%s)" | jq -cS '.names') || current=''
+          fresh=$(curl -fsS --max-time 15 "$PUSH_SERVER_URL/names/snapshot" | jq -cS 'select((.names | type == "object") and (.lnurlp | type == "object"))') || fresh=''
+          current=$(curl -fsS --max-time 15 "$SITE_URL/.well-known/names.json?t=$(date +%s)" | jq -cS '.') || current=''
           if [ -z "$fresh" ] || [ "$fresh" = "$current" ]; then echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "Names changed: redeploying with the live version, so open tabs don't reload."
           {
@@ -64,18 +68,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The push server's names, or the ones already live when it can't be reached.
-      - name: Free names (NIP-05)
+      # The push server's names and Lightning addresses, or the ones already live when it
+      # can't be reached.
+      - name: Free names (NIP-05 and Lightning addresses)
         run: |
-          mkdir -p public/.well-known
-          for url in "$PUSH_SERVER_URL/.well-known/nostr.json" "$SITE_URL/.well-known/nostr.json"; do
-            if curl -fsS --max-time 15 "$url" -o nostr.json && jq -e '.names | type == "object"' nostr.json > /dev/null; then
-              jq -c '{names: .names}' nostr.json > public/.well-known/nostr.json
-              echo "Names from $url: $(jq '.names | length' nostr.json)"
+          mkdir -p public/.well-known/lnurlp
+          for url in "$PUSH_SERVER_URL/names/snapshot" "$SITE_URL/.well-known/names.json"; do
+            if curl -fsS --max-time 15 "$url" -o names.json && jq -e '(.names | type == "object") and (.lnurlp | type == "object")' names.json > /dev/null; then
+              jq -cS '.' names.json > public/.well-known/names.json
+              jq -c '{names: .names}' names.json > public/.well-known/nostr.json
+              for name in $(jq -r '.lnurlp | keys[]' names.json); do
+                if [[ "$name" =~ ^[a-z0-9][a-z0-9._-]{0,29}$ ]]; then
+                  jq -c --arg name "$name" '.lnurlp[$name]' names.json > "public/.well-known/lnurlp/$name"
+                fi
+              done
+              echo "From $url: $(jq '.names | length' names.json) names, $(jq '.lnurlp | length' names.json) Lightning addresses"
               break
             fi
           done
-          rm -f nostr.json
+          rm -f names.json
 
       # Type check, lint, unit tests and production build (also writes dist/404.html
       # so deep links like /chat/npub1… work on GitHub Pages). A names-only refresh
