@@ -1132,7 +1132,7 @@ function watchZaps() {
  */
 let siteRefreshTimer;
 /** Retry delays after a failed request (the network to GitHub is sometimes briefly unreachable). */
-const SITE_REFRESH_RETRIES = [60_000, 180_000, 600_000];
+const SITE_REFRESH_RETRIES = [20_000, 60_000, 120_000, 300_000, 600_000];
 
 async function sendSiteRefresh(token, attempt) {
   try {
