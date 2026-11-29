@@ -12,6 +12,8 @@ import JoinPage from "./pages/JoinPage";
 import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
 import SettingsPage from "./pages/SettingsPage";
+import WalletPage from "./pages/WalletPage";
+import { WalletProvider } from "./components/wallet/WalletProvider";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import SocialHome from "./pages/social/SocialHome";
 import { SocialLayout } from "./components/social/SocialLayout";
@@ -24,6 +26,7 @@ export function AppRouter() {
       <BuzzProvider>
         <DMProvider>
           {/* Voice and video calls: one call screen for the whole app. */}
+          <WalletProvider>
           <CallProvider>
             {/* Keeps open tabs and installed apps on the latest deployed version. */}
             <UpdateManager />
@@ -35,6 +38,8 @@ export function AppRouter() {
               </Route>
               {/* Settings are shared by Messenger and Social, so they have their own page. */}
               <Route path="/settings" element={<SettingsPage />} />
+              {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
+              <Route path="/wallet" element={<WalletPage />} />
               {/* Social: an X-style feed of public posts (switch from the logo menu). */}
               <Route element={<SocialLayout />}>
                 <Route path="/social" element={<SocialHome />} />
@@ -48,6 +53,7 @@ export function AppRouter() {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </CallProvider>
+          </WalletProvider>
         </DMProvider>
       </BuzzProvider>
     </BrowserRouter>

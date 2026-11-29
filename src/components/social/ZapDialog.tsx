@@ -1,5 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Loader2, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useState } from 'react';
@@ -13,6 +14,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { useWallet } from '@/hooks/useWallet';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { displayName } from '@/lib/format';
@@ -42,6 +44,8 @@ export function ZapDialog({
   const discovery = useDiscoveryRelays();
   const author = useAuthor(pubkey);
   const { toast } = useToast();
+  const wallet = useWallet();
+  const queryClient = useQueryClient();
   const [sats, setSats] = useState(1000);
   const [custom, setCustom] = useState('');
   const [comment, setComment] = useState('');
@@ -69,6 +73,18 @@ export function ZapDialog({
           )
         : undefined;
       const invoice = await fetchZapInvoice(pay, zapRequest, msats, comment);
+      // One tap: pay with the wallet connected in the Wallet app.
+      if (wallet.configured) {
+        try {
+          const backend = await wallet.connect();
+          await backend.payInvoice(invoice);
+          setStep({ name: 'done', sats: amount });
+          void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+          return;
+        } catch (error) {
+          toast({ title: "Your wallet couldn't pay", description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+        }
+      }
       try {
         if (await payWithWebLN(invoice)) {
           setStep({ name: 'done', sats: amount });
