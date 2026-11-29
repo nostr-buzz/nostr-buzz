@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Ban, Bell, BellOff, Copy, Info, Lock, MoreVertical, Phone, Pin, PinOff, ShieldCheck, Video } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Ban, Bell, BellOff, Copy, Info, Lock, MoreVertical, Phone, Pin, PinOff, Search, ShieldCheck, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -25,9 +25,11 @@ import { useOnline } from '@/lib/install';
 interface ConversationHeaderProps {
   conversation: Conversation;
   onOpenInfo: () => void;
+  /** Open the in-chat search bar. */
+  onSearch: () => void;
 }
 
-export function ConversationHeader({ conversation, onOpenInfo }: ConversationHeaderProps) {
+export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { isMuted, toggleMute, isPinned, togglePin } = useDM();
@@ -112,6 +114,10 @@ export function ConversationHeader({ conversation, onOpenInfo }: ConversationHea
           </>
         )}
 
+        <Button variant="ghost" size="icon" className="hidden shrink-0 rounded-full md:inline-flex" aria-label="Search this chat" onClick={onSearch}>
+          <Search className="size-5" />
+        </Button>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Chat options">
@@ -121,6 +127,9 @@ export function ConversationHeader({ conversation, onOpenInfo }: ConversationHea
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onSelect={onOpenInfo}>
               <Info /> {conversation.isGroup ? 'Group info' : 'View profile'}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onSearch}>
+              <Search /> Search
             </DropdownMenuItem>
             {canCall && (
               <>

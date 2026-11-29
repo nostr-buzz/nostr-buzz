@@ -21,6 +21,8 @@ interface MessageListProps {
   loading: boolean;
   onReply: (message: ChatMessage) => void;
   onEdit: (message: ChatMessage) => void;
+  /** Open scrolled to this message (from a search result), once it is loaded. */
+  jumpToId?: string;
 }
 
 function groupsWith(a: ChatMessage | undefined, b: ChatMessage | undefined): boolean {
@@ -34,7 +36,7 @@ function groupsWith(a: ChatMessage | undefined, b: ChatMessage | undefined): boo
   );
 }
 
-export function MessageList({ conversation, loading, onReply, onEdit }: MessageListProps) {
+export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }: MessageListProps) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -131,6 +133,14 @@ export function MessageList({ conversation, loading, onReply, onEdit }: MessageL
     window.addEventListener(JUMP_TO_MESSAGE_EVENT, listener);
     return () => window.removeEventListener(JUMP_TO_MESSAGE_EVENT, listener);
   }, []);
+
+  // Opened from a search result: go to that message as soon as it is in the list (once per id).
+  const handledJumpRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!jumpToId || handledJumpRef.current === jumpToId || !byId.has(jumpToId)) return;
+    handledJumpRef.current = jumpToId;
+    onJumpRequest(jumpToId);
+  }, [jumpToId, byId]);
 
   return (
     <div className="relative min-h-0 flex-1">

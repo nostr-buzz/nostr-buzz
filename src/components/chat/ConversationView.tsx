@@ -3,6 +3,7 @@ import { type DragEvent, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
+import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
 import { Composer } from '@/components/chat/Composer';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
 import { MessageList } from '@/components/chat/MessageList';
@@ -25,6 +26,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [searching, setSearching] = useState(false);
   const other = conversation && !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
   const blocked = useIsBlocked(other);
 
@@ -75,11 +77,16 @@ export function ConversationView({ conversationId }: { conversationId: string })
       }}
       onDrop={onDrop}
     >
-      <ConversationHeader conversation={displayed} onOpenInfo={() => setInfoOpen(true)} />
+      {searching ? (
+        <ChatSearchBar conversation={displayed} onClose={() => setSearching(false)} />
+      ) : (
+        <ConversationHeader conversation={displayed} onOpenInfo={() => setInfoOpen(true)} onSearch={() => setSearching(true)} />
+      )}
       <PinnedBar conversation={displayed} />
       <MessageList
         conversation={displayed}
         loading={status === 'loading'}
+        jumpToId={searchParams.get('m') ?? undefined}
         onReply={(message) => {
           setEditing(null);
           setReplyTo(message);

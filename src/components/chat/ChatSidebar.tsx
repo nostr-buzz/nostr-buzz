@@ -2,7 +2,7 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bookmark, LogOut, MessageSquarePlus, Moon, Download, ScanLine, Search, Settings, SquarePen, UserIcon, UserPlus, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import AuthDialog from '@/components/auth/AuthDialog';
@@ -12,6 +12,7 @@ import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { CallsList } from '@/components/chat/CallsList';
 import { ChatListItem } from '@/components/chat/ChatListItem';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
+import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
@@ -44,10 +45,11 @@ import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useTheme } from '@/hooks/useTheme';
 import { conversationRoute } from '@/lib/dm/conversation';
-import { type Conversation, DM_KIND } from '@/lib/dm/types';
+import type { Conversation } from '@/lib/dm/types';
 import { displayName, shortNpub } from '@/lib/format';
 import { promptInstall, useCanInstall, useOnline } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
+import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
 type Tab = 'chats' | 'calls' | 'requests';
@@ -71,21 +73,30 @@ export function ChatSidebar() {
   const tabs: Tab[] = ['chats', ...(callHistory.length > 0 ? (['calls'] as const) : []), ...(requestCount > 0 ? (['requests'] as const) : [])];
   const activeTab: Tab = tabs.includes(tab) ? tab : 'chats';
 
+  const tabList = useMemo(
+    () => conversations.filter((c) => (activeTab === 'requests' ? c.isRequest : !c.isRequest)),
+    [conversations, activeTab],
+  );
+
+  // Searching: chats whose name matches, then single messages that contain the text.
+  const deferredQuery = useDeferredValue(query.trim());
   const visible = useMemo(() => {
-    const list = conversations.filter((c) => (activeTab === 'requests' ? c.isRequest : !c.isRequest));
-    const needle = query.trim().toLowerCase();
-    if (!needle) return list;
+    const needle = foldText(deferredQuery);
+    if (!needle) return tabList;
     const nameOf = (pubkey: string) => {
       const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
-      return [metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' ').toLowerCase();
+      return foldText([metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
     };
-    return list.filter((c: Conversation) => {
+    return tabList.filter((c: Conversation) => {
       if (c.isSelf && 'saved messages'.includes(needle)) return true;
-      if (c.subject?.toLowerCase().includes(needle)) return true;
-      if (c.participants.some((p) => nameOf(p).includes(needle))) return true;
-      return c.messages.some((m) => m.kind !== DM_KIND.call && m.content.toLowerCase().includes(needle));
+      if (c.subject && foldText(c.subject).includes(needle)) return true;
+      return c.participants.some((p) => nameOf(p).includes(needle));
     });
-  }, [conversations, activeTab, query, queryClient]);
+  }, [tabList, deferredQuery, queryClient]);
+  const messageHits = useMemo(
+    () => (deferredQuery ? findMessageHits(tabList, deferredQuery) : []),
+    [tabList, deferredQuery],
+  );
 
   const loading = status === 'loading' && conversations.length === 0;
 
@@ -162,19 +173,27 @@ export function ChatSidebar() {
           <CallsList entries={callHistory} />
         ) : loading ? (
           <ChatListSkeleton />
-        ) : visible.length > 0 ? (
-          <ul className="space-y-0.5">
-            {activeTab === 'requests' && (
-              <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
-                People you don't follow. Reply to accept.
-              </li>
+        ) : visible.length > 0 || messageHits.length > 0 ? (
+          <>
+            {visible.length > 0 && (
+              <ul className="space-y-0.5">
+                {deferredQuery && messageHits.length > 0 && (
+                  <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">Chats</li>
+                )}
+                {activeTab === 'requests' && !deferredQuery && (
+                  <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
+                    People you don't follow. Reply to accept.
+                  </li>
+                )}
+                {visible.map((conversation) => (
+                  <li key={conversation.id}>
+                    <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
+                  </li>
+                ))}
+              </ul>
             )}
-            {visible.map((conversation) => (
-              <li key={conversation.id}>
-                <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
-              </li>
-            ))}
-          </ul>
+            <MessageSearchResults hits={messageHits} query={deferredQuery} />
+          </>
         ) : query ? (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">No results.</p>
         ) : (
