@@ -42,6 +42,7 @@ export interface ChatSettings {
   notificationPreviews: boolean;
   /** Let people see when their messages were read (two ticks). */
   readReceipts: boolean;
+  shareTyping: boolean;
   /** Also load legacy NIP-04 (kind 4) direct messages. */
   legacyDMs: boolean;
   /** Let people you don't follow (message requests) shake your app. */

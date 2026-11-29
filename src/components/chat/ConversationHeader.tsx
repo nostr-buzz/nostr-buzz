@@ -10,6 +10,7 @@ import {
   Download,
   Info,
   Lock,
+  Ellipsis,
   MoreVertical,
   Phone,
   Pin,
@@ -66,7 +67,7 @@ interface ConversationHeaderProps {
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive } = useDM();
+  const { typingPeer, isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive } = useDM();
   const archived = isArchived(conversation.id);
   const [timerOpen, setTimerOpen] = useState(false);
   // Legacy (NIP-04) chats can't carry it; a removed or muted group member can't post the change.
@@ -89,6 +90,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const noInbox = !!other && relayInfo.isSuccess && relayInfo.data.inbox.length === 0 && !conversation.usesLegacy;
 
   const online = useOnline();
+  const isTyping = online && !!other && typingPeer === other && !blocked;
   const subtitle = !online
     ? 'Waiting for network…'
     : conversation.isSelf
@@ -133,8 +135,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           <span className="min-w-0">
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-              <Lock className="size-3 shrink-0" />
-              <span className="truncate">{subtitle}</span>
+              {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
+              <span aria-live="polite" className="truncate">{isTyping ? 'Typing…' : subtitle}</span>
               {conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
                   <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}

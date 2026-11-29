@@ -42,6 +42,7 @@ const ChatSettingsSchema = z.object({
   pushNotifications: z.boolean(),
   notificationSound: z.boolean(),
   readReceipts: z.boolean(),
+  shareTyping: z.boolean(),
   edgeToEdge: z.boolean(),
   linkPreviews: z.boolean(),
 }).partial() satisfies z.ZodType<Partial<ChatSettings>>;

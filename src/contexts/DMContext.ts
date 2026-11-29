@@ -34,6 +34,8 @@ export interface DMContextValue {
   activeConversationId?: string;
   setActiveConversationId(id: string | undefined): void;
 
+  typingPeer?: string;
+  sendTyping(peer: string): Promise<void>;
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
   sendBuzz(conversationId: string): Promise<void>;
   sendFile(conversationId: string, file: File, opts?: SendOptions): Promise<void>;

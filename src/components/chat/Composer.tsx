@@ -38,7 +38,7 @@ interface ComposerProps {
  * changes so the initial text is picked up without effects.
  */
 export function Composer({ conversation, replyTo, editing, onCancelReply, onCancelEdit, subject }: ComposerProps) {
-  const { sendText, sendFile, editMessage, canEncrypt: signerCanEncrypt } = useDM();
+  const { sendTyping, sendText, sendFile, editMessage, canEncrypt: signerCanEncrypt } = useDM();
   const removed = !!conversation.group?.removed;
   const mutedHere = !!conversation.group?.isMuted;
   const canEncrypt = signerCanEncrypt && !removed && !mutedHere;
@@ -98,9 +98,16 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     if (replyTo || editing) textareaRef.current?.focus();
   }, [replyTo, editing]);
 
+  const nextTypingAt = useRef(0);
+  const typingInFlight = useRef(false);
   const update = (value: string) => {
     setText(value);
     if (!editing) saveDraft(conversation.id, value);
+    if (editing || !canEncrypt || conversation.isSelf || conversation.isGroup || !settings.shareTyping || !value.trim()) return;
+    if (typingInFlight.current || Date.now() < nextTypingAt.current) return;
+    nextTypingAt.current = Date.now() + 3000;
+    typingInFlight.current = true;
+    void sendTyping(conversation.id).finally(() => { typingInFlight.current = false; });
   };
 
   const fail = (title: string) => (error: unknown) =>

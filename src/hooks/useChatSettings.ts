@@ -14,6 +14,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   notificationSound: true,
   notificationPreviews: true,
   readReceipts: true,
+  shareTyping: true,
   legacyDMs: true,
   buzzFromStrangers: false,
   edgeToEdge: false,

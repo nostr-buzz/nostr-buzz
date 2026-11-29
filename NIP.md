@@ -69,6 +69,16 @@ No new tags. An @mention is a [NIP-27](https://github.com/nostr-protocol/nips/bl
 `nostr:npub1…` reference in the message text. No `p` tag is added, because in NIP-17 the `p` tags
 decide who is in the room. A message that mentions the user alerts even in a muted chat.
 
+## Typing indicators
+
+While composing a one-to-one DM, the client sends a NIP-38 status rumor (kind `30315`,
+`content: "typing"`, tags `["d", "typing"]` and `["p", "<recipient>"]`) sealed only for the
+recipient inside a NIP-59 ephemeral gift wrap (kind `21059`). It sends at most one pulse every
+three seconds. The recipient checks the authenticated sender and inner recipient and displays
+the status in the open chat for up to seven seconds from the rumor timestamp. A new incoming
+message supersedes the pulse. Typing signals bypass message history and push notifications.
+Senders can disable sharing under Settings → Chats → Typing indicator.
+
 ## Read receipts
 
 A read receipt is a custom rumor kind `9491`, sealed and gift-wrapped (kind `1059`) to the other person

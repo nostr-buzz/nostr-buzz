@@ -469,11 +469,18 @@ function ChatsSection() {
   const [enterToSend, setEnterToSend] = useSetting('enterToSend');
   const [strangers, setStrangers] = useSetting('buzzFromStrangers');
   const [legacy, setLegacy] = useSetting('legacyDMs');
+  const [shareTyping, setShareTyping] = useSetting('shareTyping');
   const [receipts, setReceipts] = useSetting('readReceipts');
 
   return (
     <Section title="Chats">
       <SettingSwitch label="Enter to send" description="Shift + Enter for a new line" checked={enterToSend} onCheckedChange={setEnterToSend} />
+      <SettingSwitch
+        label="Typing indicator"
+        description="Show when you’re typing in one-to-one chats"
+        checked={shareTyping}
+        onCheckedChange={setShareTyping}
+      />
       <SettingSwitch
         label="Read receipts"
         description="Show others two ticks when you read their messages"

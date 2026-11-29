@@ -93,6 +93,8 @@ import { closeNotifications, getDelivery, ignoreOwnWraps, notifyPush, quietWraps
 import { playMessageSound } from '@/lib/sounds';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
+const STATUS_KIND = 30315;
+const TYPING_SECONDS = 7;
 const BUZZ_COOLDOWN_MS = 8000;
 /** Receipts are only sent for messages this recent, so an old inbox doesn't send a flood. */
 const RECEIPT_WINDOW = 3 * 24 * 60 * 60;
@@ -563,6 +565,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const [status, setStatus] = useState<DMStatus>(me ? 'loading' : 'idle');
   const [prefs, setPrefs] = useState<DMPrefs>(() => loadPrefs(me));
   const [activeConversationId, setActiveConversationId] = useState<string>();
+  const [typing, setTyping] = useState<{ peer: string; at: number; expires: number }>();
+  useEffect(() => {
+    if (!typing) return;
+    const timer = setTimeout(() => setTyping(undefined), typing.expires * 1000 - Date.now());
+    return () => clearTimeout(timer);
+  }, [typing]);
   /** "Now" for disappearing messages; moves forward when the next one expires. */
   const [clock, setClock] = useState(nowSeconds);
   /** Keys for nostr.buzz groups (persisted; also restored from invites in DM history). */
@@ -715,6 +723,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   /* ----------------------------- incoming events ---------------------------- */
 
+  const receiveTyping = useEffectEvent((rumor: Rumor) => {
+    const peer = rumor.pubkey;
+    if (peer !== activeConversationId || peer === me || blocked.has(peer)) return;
+    const recipients = rumor.tags.filter(([name]) => name === 'p');
+    if (recipients.length !== 1 || recipients[0][1] !== me) return;
+    if (rumor.content !== 'typing' || !rumor.tags.some(([name, value]) => name === 'd' && value === 'typing')) return;
+    const now = nowSeconds();
+    const expires = Math.min(now, rumor.created_at) + TYPING_SECONDS;
+    if (expires <= now || rumor.created_at > now + TYPING_SECONDS) return;
+    setTyping((current) => current?.peer === peer && current.at >= rumor.created_at
+      ? current : { peer, at: rumor.created_at, expires });
+  });
+
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
     if (!me || message.pubkey === me) return;
     // No sound, notification, buzz or ringing from someone the user blocked.
@@ -811,19 +832,32 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const flushTimer = setInterval(flushCache, 1500);
     startedAt.current = nowSeconds();
 
+    const recentSignals = new Set<string>();
     const process = async (event: NostrEvent) => {
       if (knownIds.current.has(event.id)) return;
-      knownIds.current.add(event.id);
       if (event.kind === EPHEMERAL_WRAP_KIND) {
         try {
           if (!event.tags.some(([name, value]) => name === 'p' && value === me)) return;
-          const callSignal = parseCallSignal(await limit(() => unwrapGiftWrap(signer, event)));
-          if (callSignal && !signal.aborted) emitCallEvent({ kind: 'signal', signal: callSignal });
+          if (recentSignals.has(event.id)) return;
+          recentSignals.add(event.id);
+          if (recentSignals.size > 512) recentSignals.delete(recentSignals.values().next().value!);
+          const rumor = await limit(() => unwrapGiftWrap(signer, event));
+          if (signal.aborted) return;
+          if (rumor.kind === STATUS_KIND) {
+            receiveTyping(rumor);
+            return;
+          }
+          const callSignal = parseCallSignal(rumor);
+          if (callSignal) {
+            knownIds.current.add(event.id);
+            emitCallEvent({ kind: 'signal', signal: callSignal });
+          }
         } catch (error) {
-          if (!signal.aborted) console.debug('Could not read call signal', event.id, error);
+          if (!signal.aborted) console.debug('Could not read live chat signal', event.id, error);
         }
         return;
       }
+      knownIds.current.add(event.id);
       try {
         const message = await limit(() => decryptEvent(signer, event, me));
         if (!message || signal.aborted) return;
@@ -857,7 +891,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const subscribe = async () => {
       const filters: NostrFilter[] = [
         { kinds: [1059], '#p': [me], since: nowSeconds() - TWO_DAYS - 600 },
-        // Call signals: never stored by relays, so only live ones arrive.
+        // Call and typing signals arrive only on the live subscription.
         { kinds: [EPHEMERAL_WRAP_KIND], '#p': [me], since: nowSeconds() - TWO_DAYS - 600 },
       ];
       if (legacy) {
@@ -1189,6 +1223,20 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     },
     [conversationMap, me],
   );
+
+  const sendTyping = useCallback(async (peer: string) => {
+    if (!user?.signer.nip44 || !me || peer === me || blocked.has(peer) || !settings.shareTyping) return;
+    const rumor = createRumor({ pubkey: me, kind: STATUS_KIND, content: 'typing', tags: [['p', peer], ['d', 'typing']] });
+    try {
+      const relays = await relaysFor(peer);
+      const seal = await sealRumor(user.signer, rumor, peer);
+      if (nowSeconds() >= rumor.created_at + TYPING_SECONDS) return;
+      const wrap = wrapSeal(seal, peer, EPHEMERAL_WRAP_KIND);
+      await nostr.event(wrap, { relays, signal: AbortSignal.timeout(5000) });
+    } catch {
+      // Best effort. A missed pulse must never interrupt composing or sending a DM.
+    }
+  }, [user, me, blocked, settings.shareTyping, relaysFor, nostr]);
 
   const sendCallOffer = useCallback(
     (pubkey: string, callId: string, video: boolean, sdp: string) => sendRumor(pubkey, DM_KIND.call, sdp, callOfferTags(callId, video)),
@@ -1831,6 +1879,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     totalUnread,
   });
 
+  // A message supersedes earlier pulses even when decryptions finish out of order.
+  const lastPeerMessage = typing && conversationMap.get(typing.peer)?.messages.findLast((message) => message.pubkey === typing.peer);
+  const typingPeer = typing && typing.at > (lastPeerMessage?.created_at ?? 0) ? typing.peer : undefined;
+
   const value = useMemo<DMContextValue>(() => {
     return {
       enabled: !!me,
@@ -1844,6 +1896,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       getConversation,
       activeConversationId,
       setActiveConversationId,
+      typingPeer,
+      sendTyping,
       sendText,
       sendBuzz,
       sendFile,
@@ -1891,6 +1945,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     prefs,
     getConversation,
     activeConversationId,
+    typingPeer,
+    sendTyping,
     sendText,
     sendBuzz,
     sendFile,
