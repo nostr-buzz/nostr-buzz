@@ -1,4 +1,4 @@
-import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Trash2, Users, Video } from 'lucide-react';
+import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Star, StarOff, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -84,7 +84,8 @@ const DROPDOWN_KIT: MenuKit = { Item: DropdownMenuItem, Separator: DropdownMenuS
 
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
-  const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned } = useDM();
+  const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar } = useDM();
+  const starred = isStarred(message.id);
   const { toast } = useToast();
   const calls = useCalls();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -197,6 +198,11 @@ export function MessageBubble(props: MessageBubbleProps) {
         {canForward && (
           <Item onSelect={() => setForwarding(true)}>
             <Forward /> Forward
+          </Item>
+        )}
+        {!isLocal && !message.status && (
+          <Item onSelect={() => toggleStar(message)}>
+            {starred ? <StarOff /> : <Star />} {starred ? 'Unstar' : 'Star'}
           </Item>
         )}
         {canPin && groupId && (
@@ -366,6 +372,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         emojiOnly ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
       )}
     >
+      {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
       {isPinned && <Pin className="size-3" aria-label="Pinned" />}
       {edited && <span>edited</span>}
       <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
@@ -444,6 +451,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 <div className="relative">
                   <EncryptedFile message={message} />
                   <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[11px] leading-none whitespace-nowrap text-white backdrop-blur-sm select-none">
+                    {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
                     {isPinned && <Pin className="size-3" aria-label="Pinned" />}
                     <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
                     {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}

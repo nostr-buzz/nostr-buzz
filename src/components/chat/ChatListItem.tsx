@@ -1,4 +1,4 @@
-import { AlertCircle, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, Pin, PinOff } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, Pin, PinOff } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -45,7 +45,8 @@ interface SwipeAction {
 
 export function ChatListItem({ conversation, active }: { conversation: Conversation; active: boolean }) {
   const { user } = useCurrentUser();
-  const { isMuted, isPinned, toggleMute, togglePin, markRead } = useDM();
+  const { isMuted, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive } = useDM();
+  const archived = isArchived(conversation.id);
   const last = conversation.lastMessage;
   const mine = !!last && last.pubkey === user?.pubkey;
   const muted = isMuted(conversation.id);
@@ -74,6 +75,12 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   if (unread > 0) {
     trailing.push({ label: 'Read', icon: CheckCheck, className: 'bg-sky-700 text-white', run: () => markRead(conversation.id) });
   }
+  trailing.push({
+    label: archived ? 'Unarchive' : 'Archive',
+    icon: archived ? ArchiveRestore : Archive,
+    className: 'bg-emerald-700 text-white',
+    run: () => toggleArchive(conversation.id),
+  });
   if (!conversation.isSelf) {
     trailing.push({
       label: muted ? 'Unmute' : 'Mute',
@@ -283,6 +290,10 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                 Mark as read
               </ContextMenuItem>
             )}
+            <ContextMenuItem onSelect={() => toggleArchive(conversation.id)}>
+              {archived ? <ArchiveRestore /> : <Archive />}
+              {archived ? 'Unarchive' : 'Archive'}
+            </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
       </div>

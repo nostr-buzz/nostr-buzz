@@ -24,6 +24,10 @@ export interface DMContextValue {
   totalUnread: number;
   /** Number of conversations in the Requests tab. */
   requestCount: number;
+  /** Number of archived conversations. */
+  archivedCount: number;
+  /** Starred messages, most recently starred first. */
+  starred: { conversation: Conversation; message: ChatMessage }[];
   /** Look up a conversation (returns an empty one for new chats). */
   getConversation(id: string): Conversation;
 
@@ -49,6 +53,10 @@ export interface DMContextValue {
   toggleMute(conversationId: string): void;
   isPinned(conversationId: string): boolean;
   togglePin(conversationId: string): void;
+  isArchived(conversationId: string): boolean;
+  toggleArchive(conversationId: string): void;
+  isStarred(messageId: string): boolean;
+  toggleStar(message: ChatMessage): void;
   /** Forget decrypted messages cached on this device and reload them from relays. */
   clearLocalCache(): Promise<void>;
 

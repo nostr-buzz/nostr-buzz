@@ -1,6 +1,21 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bookmark, LogOut, MessageSquarePlus, Moon, Download, ScanLine, Search, Settings, SquarePen, UserIcon, UserPlus, WifiOff, X } from 'lucide-react';
+import {
+  Bookmark,
+  Download,
+  LogOut,
+  MessageSquarePlus,
+  Moon,
+  ScanLine,
+  Search,
+  Settings,
+  SquarePen,
+  Star,
+  UserIcon,
+  UserPlus,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -16,6 +31,7 @@ import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
+import { StarredDialog } from '@/components/chat/StarredDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import {
   AlertDialog,
@@ -52,10 +68,10 @@ import { isStandalone } from '@/lib/push/client';
 import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
-type Tab = 'chats' | 'calls' | 'requests';
+type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
 export function ChatSidebar() {
-  const { conversations, status, requestCount, activeConversationId } = useDM();
+  const { conversations, status, requestCount, archivedCount, isArchived, activeConversationId } = useDM();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('chats');
@@ -70,15 +86,23 @@ export function ChatSidebar() {
   }, [navigate]);
   const callHistory = useCallHistory(conversations);
   // Calls and Requests only get a tab once there is something in them.
-  const tabs: Tab[] = ['chats', ...(callHistory.length > 0 ? (['calls'] as const) : []), ...(requestCount > 0 ? (['requests'] as const) : [])];
+  const tabs: Tab[] = [
+    'chats',
+    ...(callHistory.length > 0 ? (['calls'] as const) : []),
+    ...(requestCount > 0 ? (['requests'] as const) : []),
+    ...(archivedCount > 0 ? (['archived'] as const) : []),
+  ];
   const activeTab: Tab = tabs.includes(tab) ? tab : 'chats';
 
   const tabList = useMemo(
-    () => conversations.filter((c) => (activeTab === 'requests' ? c.isRequest : !c.isRequest)),
-    [conversations, activeTab],
+    () =>
+      conversations.filter((c) =>
+        activeTab === 'archived' ? isArchived(c.id) : !isArchived(c.id) && (activeTab === 'requests' ? c.isRequest : !c.isRequest),
+      ),
+    [conversations, activeTab, isArchived],
   );
 
-  // Searching: chats whose name matches, then single messages that contain the text.
+  // Searching covers every chat (requests and archived too): names first, then single messages.
   const deferredQuery = useDeferredValue(query.trim());
   const visible = useMemo(() => {
     const needle = foldText(deferredQuery);
@@ -87,15 +111,15 @@ export function ChatSidebar() {
       const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
       return foldText([metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
     };
-    return tabList.filter((c: Conversation) => {
+    return conversations.filter((c: Conversation) => {
       if (c.isSelf && 'saved messages'.includes(needle)) return true;
       if (c.subject && foldText(c.subject).includes(needle)) return true;
       return c.participants.some((p) => nameOf(p).includes(needle));
     });
-  }, [tabList, deferredQuery, queryClient]);
+  }, [tabList, conversations, deferredQuery, queryClient]);
   const messageHits = useMemo(
-    () => (deferredQuery ? findMessageHits(tabList, deferredQuery) : []),
-    [tabList, deferredQuery],
+    () => (deferredQuery ? findMessageHits(conversations, deferredQuery) : []),
+    [conversations, deferredQuery],
   );
 
   const loading = status === 'loading' && conversations.length === 0;
@@ -150,7 +174,13 @@ export function ChatSidebar() {
                 activeTab === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-accent',
               )}
             >
-              {value === 'chats' ? 'Chats' : value === 'calls' ? 'Calls' : `Requests · ${requestCount}`}
+              {value === 'chats'
+                ? 'Chats'
+                : value === 'calls'
+                  ? 'Calls'
+                  : value === 'requests'
+                    ? `Requests · ${requestCount}`
+                    : `Archived · ${archivedCount}`}
             </button>
           ))}
         </div>
@@ -258,6 +288,7 @@ function MainMenu() {
   const navigate = useNavigate();
   const [authOpen, setAuthOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [starredOpen, setStarredOpen] = useState(false);
 
   if (!user) return null;
   const npub = nip19.npubEncode(user.pubkey);
@@ -291,6 +322,9 @@ function MainMenu() {
           <DropdownMenuItem onSelect={() => navigate(conversationRoute(user.pubkey))}>
             <Bookmark /> Saved messages
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setStarredOpen(true)}>
+            <Star /> Starred messages
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate('/settings')}>
             <Settings /> Settings
           </DropdownMenuItem>
@@ -322,6 +356,7 @@ function MainMenu() {
 
       <AuthDialog isOpen={authOpen} onClose={() => setAuthOpen(false)} />
       <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
+      <StarredDialog open={starredOpen} onOpenChange={setStarredOpen} />
 
       <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <AlertDialogContent>

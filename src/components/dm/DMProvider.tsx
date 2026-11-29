@@ -186,6 +186,10 @@ interface DMPrefs {
   receipts?: Record<string, number>;
   /** conversationId -> unix seconds the chat was deleted on this device (older messages stay hidden). */
   cleared?: Record<string, number>;
+  /** Chats moved out of the main list (they stay there when new messages arrive). */
+  archived?: string[];
+  /** Starred message id -> unix seconds it was starred. */
+  starred?: Record<string, number>;
 }
 
 const prefsSchema = z.object({
@@ -195,6 +199,8 @@ const prefsSchema = z.object({
   firstSeen: z.number(),
   receipts: z.record(z.string(), z.number()).optional(),
   cleared: z.record(z.string(), z.number()).optional(),
+  archived: z.array(z.string()).optional(),
+  starred: z.record(z.string(), z.number()).optional(),
 });
 
 const prefsKey = (pubkey: string) => `nostr-buzz:dm-prefs:${pubkey}`;
@@ -1678,6 +1684,27 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }));
   }, []);
 
+  const toggleArchive = useCallback((conversationId: string) => {
+    setPrefs((current) => {
+      const archived = current.archived ?? [];
+      return {
+        ...current,
+        archived: archived.includes(conversationId) ? archived.filter((id) => id !== conversationId) : [...archived, conversationId],
+        // An archived chat is not pinned.
+        pinned: current.pinned.filter((id) => id !== conversationId),
+      };
+    });
+  }, []);
+
+  const toggleStar = useCallback((message: ChatMessage) => {
+    setPrefs((current) => {
+      const starred = { ...current.starred };
+      if (starred[message.id]) delete starred[message.id];
+      else starred[message.id] = nowSeconds();
+      return { ...current, starred };
+    });
+  }, []);
+
   const toggleMute = useCallback((conversationId: string) => {
     setPrefs((current) => ({
       ...current,
@@ -1709,15 +1736,30 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [conversationMap, me],
   );
 
-  const { totalUnread, requestCount } = useMemo(() => {
+  const { totalUnread, requestCount, archivedCount } = useMemo(() => {
     let totalUnread = 0;
     let requestCount = 0;
+    let archivedCount = 0;
+    const archived = new Set(prefs.archived ?? []);
     for (const conversation of conversations) {
-      if (conversation.isRequest) requestCount++;
+      // Archived chats are out of sight: they don't add to the badge.
+      if (archived.has(conversation.id)) archivedCount++;
+      else if (conversation.isRequest) requestCount++;
       else if (!prefs.muted.includes(conversation.id)) totalUnread += conversation.unreadCount;
     }
-    return { totalUnread, requestCount };
-  }, [conversations, prefs.muted]);
+    return { totalUnread, requestCount, archivedCount };
+  }, [conversations, prefs.muted, prefs.archived]);
+
+  /** Starred messages that still exist (not deleted, blocked or cleared), most recently starred first. */
+  const starred = useMemo(() => {
+    const marks = prefs.starred ?? {};
+    if (Object.keys(marks).length === 0) return [];
+    const hits: { conversation: Conversation; message: ChatMessage }[] = [];
+    for (const conversation of conversations) {
+      for (const message of conversation.messages) if (marks[message.id]) hits.push({ conversation, message });
+    }
+    return hits.sort((a, b) => (marks[b.message.id] ?? 0) - (marks[a.message.id] ?? 0));
+  }, [conversations, prefs.starred]);
 
   const pushRelays = useMemo(() => readRelaysKey.split('|').filter(Boolean), [readRelaysKey]);
   const blockedList = useMemo(() => [...blocked], [blocked]);
@@ -1741,6 +1783,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       conversations,
       totalUnread,
       requestCount,
+      archivedCount,
+      starred,
       getConversation,
       activeConversationId,
       setActiveConversationId,
@@ -1759,6 +1803,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleMute,
       isPinned: (id) => prefs.pinned.includes(id),
       togglePin,
+      isArchived: (id) => !!prefs.archived?.includes(id),
+      toggleArchive,
+      isStarred: (id) => !!prefs.starred?.[id],
+      toggleStar,
       clearLocalCache,
       createGroup,
       updateGroup,
@@ -1781,6 +1829,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     conversations,
     totalUnread,
     requestCount,
+    archivedCount,
+    starred,
     prefs,
     getConversation,
     activeConversationId,
@@ -1797,6 +1847,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     deleteChat,
     toggleMute,
     togglePin,
+    toggleArchive,
+    toggleStar,
     clearLocalCache,
     createGroup,
     updateGroup,

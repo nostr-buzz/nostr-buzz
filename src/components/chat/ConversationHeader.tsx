@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Ban,
   Bell,
@@ -61,7 +63,8 @@ interface ConversationHeaderProps {
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { isMuted, toggleMute, isPinned, togglePin, deleteChat } = useDM();
+  const { isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive } = useDM();
+  const archived = isArchived(conversation.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // nostr.buzz groups are left from Group info instead.
   const canDeleteChat = !conversation.group && conversation.messages.length > 0;
@@ -186,6 +189,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             {!conversation.isSelf && (
               <DropdownMenuItem onSelect={() => toggleMute(conversation.id)}>
                 {muted ? <Bell /> : <BellOff />} {muted ? 'Unmute' : 'Mute notifications'}
+              </DropdownMenuItem>
+            )}
+            {(conversation.messages.length > 0 || conversation.group) && (
+              <DropdownMenuItem onSelect={() => toggleArchive(conversation.id)}>
+                {archived ? <ArchiveRestore /> : <Archive />} {archived ? 'Unarchive' : 'Archive chat'}
               </DropdownMenuItem>
             )}
             {conversation.messages.length > 0 && (
