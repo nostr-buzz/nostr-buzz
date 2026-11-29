@@ -590,7 +590,7 @@ function InviteLinkSection({ group }: { group: GroupView }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => void reset()}>
+            <AlertDialogAction variant="destructive" onClick={() => void reset()}>
               Reset
             </AlertDialogAction>
           </AlertDialogFooter>

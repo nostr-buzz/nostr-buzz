@@ -35,7 +35,7 @@ export function BlockDialog({ pubkey, open, onOpenChange }: { pubkey: string; op
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => block(pubkey)}>
+          <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>
             Block
           </AlertDialogAction>
         </AlertDialogFooter>

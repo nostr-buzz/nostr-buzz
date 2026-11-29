@@ -258,7 +258,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={remove}>
+          <AlertDialogAction variant="destructive" onClick={remove}>
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>
