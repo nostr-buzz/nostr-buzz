@@ -855,13 +855,168 @@ async function sendPreviewImage(value, response, baseHeaders) {
   response.end(result.body);
 }
 
+/* ---------------------------------- NIP-05 ---------------------------------- */
+
+/**
+ * Free NIP-05 names (name@NIP05_DOMAIN). Anyone can ask who a name belongs to; only the key
+ * owner can claim or release a name, proved with a NIP-98 signed request. One name per key:
+ * claiming a new one releases the old one.
+ *
+ * For identifiers on the site's own domain, https://NIP05_DOMAIN/.well-known/nostr.json must be
+ * answered by this server (NIP-05 does not allow redirects).
+ */
+const NIP05_DOMAIN = (process.env.NIP05_DOMAIN ?? 'nostr.buzz').toLowerCase();
+const NIP05_FILE = path.join(DATA_DIR, 'nip05.json');
+const NIP05_NAME = /^[a-z0-9][a-z0-9._-]{1,29}$/;
+const NIP05_RESERVED = new Set([
+  '_', 'abuse', 'admin', 'administrator', 'api', 'app', 'billing', 'buzz', 'contact', 'help', 'info', 'mail', 'me',
+  'mod', 'moderator', 'news', 'nostr', 'nostrbuzz', 'null', 'official', 'owner', 'postmaster', 'push', 'root',
+  'security', 'staff', 'support', 'system', 'team', 'undefined', 'wallet', 'webmaster', 'www',
+]);
+
+/** name -> { pubkey, createdAt } */
+const nip05Names = new Map(Object.entries(readJson(NIP05_FILE)?.names ?? {}));
+/** pubkey -> name */
+const nip05ByPubkey = new Map([...nip05Names].map(([name, entry]) => [entry.pubkey, name]));
+
+let nip05Timer;
+function saveNip05() {
+  nip05Timer ??= setTimeout(() => {
+    nip05Timer = undefined;
+    try {
+      writeJsonAtomic(NIP05_FILE, { names: Object.fromEntries(nip05Names) }, 0o600);
+    } catch (error) {
+      log('Could not save NIP-05 names', error);
+    }
+  }, 500);
+}
+
+function cleanNip05Name(value) {
+  const name = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!NIP05_NAME.test(name) || /[._-]{2}/.test(name) || /[._-]$/.test(name)) return undefined;
+  return name;
+}
+
+function nip05Status(name) {
+  if (!name) return { available: false, reason: 'Use 2 to 30 letters, numbers, dots, dashes or underscores.' };
+  if (NIP05_RESERVED.has(name)) return { available: false, reason: 'This name is reserved.' };
+  if (nip05Names.has(name)) return { available: false, reason: 'This name is taken.', pubkey: nip05Names.get(name).pubkey };
+  return { available: true };
+}
+
+function readRaw(request) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    request.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new HttpError(413, 'Body too large'));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on('end', () => resolve(Buffer.concat(chunks)));
+    request.on('error', () => reject(new HttpError(400, 'Bad request')));
+  });
+}
+
+/** Check a NIP-98 Authorization header for this exact request. Returns the signer's pubkey. */
+function verifyHttpAuth(request, pathname, method, raw) {
+  const header = String(request.headers.authorization ?? '');
+  if (!header.startsWith('Nostr ')) throw new HttpError(401, 'Sign the request (NIP-98).');
+  let event;
+  try {
+    event = JSON.parse(Buffer.from(header.slice(6), 'base64').toString('utf8'));
+  } catch {
+    throw new HttpError(401, 'Bad authorization.');
+  }
+  if (!event || event.kind !== 27235 || !verifyEvent(event)) throw new HttpError(401, 'Bad signature.');
+  if (Math.abs(Date.now() / 1000 - event.created_at) > 60) throw new HttpError(401, 'Signed too long ago. Check your clock.');
+  const tag = (name) => event.tags.find((item) => item[0] === name)?.[1];
+  let url;
+  try {
+    url = new URL(tag('u'));
+  } catch {
+    throw new HttpError(401, 'Bad authorization URL.');
+  }
+  const host = String(request.headers['x-forwarded-host'] ?? request.headers.host ?? '').toLowerCase();
+  if (url.pathname !== pathname || url.host.toLowerCase() !== host) throw new HttpError(401, 'Signed for another address.');
+  if (String(tag('method')).toUpperCase() !== method) throw new HttpError(401, 'Signed for another method.');
+  if (raw.length > 0 && tag('payload') !== crypto.createHash('sha256').update(raw).digest('hex')) {
+    throw new HttpError(401, 'Signed for another body.');
+  }
+  return event.pubkey;
+}
+
+async function handleNip05(request, response, pathname, searchParams, headers, send) {
+  if (request.method === 'GET' && pathname === '/.well-known/nostr.json') {
+    // NIP-05: anyone may read it, from any site. Only the asked-for name is returned.
+    const name = cleanNip05Name(searchParams.get('name'));
+    const entry = name ? nip05Names.get(name) : undefined;
+    response.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'public, max-age=300',
+    });
+    response.end(JSON.stringify({ names: entry ? { [name]: entry.pubkey } : {} }));
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/nip05/check') {
+    send(200, { domain: NIP05_DOMAIN, ...nip05Status(cleanNip05Name(searchParams.get('name'))) });
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/nip05/lookup') {
+    const pubkey = String(searchParams.get('pubkey') ?? '');
+    const name = HEX64.test(pubkey) ? nip05ByPubkey.get(pubkey) : undefined;
+    send(200, { domain: NIP05_DOMAIN, name: name ?? null });
+    return true;
+  }
+  if (request.method === 'POST' && (pathname === '/nip05/register' || pathname === '/nip05/release')) {
+    const raw = await readRaw(request);
+    const pubkey = verifyHttpAuth(request, pathname, 'POST', raw);
+    const current = nip05ByPubkey.get(pubkey);
+    if (pathname === '/nip05/release') {
+      if (current) {
+        nip05Names.delete(current);
+        nip05ByPubkey.delete(pubkey);
+        saveNip05();
+      }
+      send(200, { ok: true });
+      return true;
+    }
+    let body;
+    try {
+      body = JSON.parse(raw.toString('utf8'));
+    } catch {
+      throw new HttpError(400, 'Invalid JSON');
+    }
+    const name = cleanNip05Name(body?.name);
+    if (current && current === name) {
+      send(200, { name, nip05: `${name}@${NIP05_DOMAIN}` });
+      return true;
+    }
+    const status = nip05Status(name);
+    if (!status.available) throw new HttpError(409, status.reason);
+    if (current) nip05Names.delete(current);
+    nip05Names.set(name, { pubkey, createdAt: Math.floor(Date.now() / 1000) });
+    nip05ByPubkey.set(pubkey, name);
+    saveNip05();
+    log('NIP-05 name', name, current ? `(was ${current})` : '(new)');
+    send(200, { name, nip05: `${name}@${NIP05_DOMAIN}` });
+    return true;
+  }
+  return false;
+}
+
 function corsHeaders(request) {
   const origin = request.headers.origin;
   const allowed = ALLOWED_ORIGINS.includes('*') ? '*' : origin && ALLOWED_ORIGINS.includes(origin) ? origin : undefined;
   return {
     ...(allowed ? { 'Access-Control-Allow-Origin': allowed, Vary: 'Origin' } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
   };
 }
@@ -881,6 +1036,7 @@ const server = http.createServer(async (request, response) => {
     const forwarded = process.env.TRUST_PROXY === '1' ? String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
     rateLimit(forwarded || request.socket.remoteAddress || '');
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
     if (request.method === 'GET' && pathname === '/preview') {
       const preview = await linkPreview(searchParams.get('url'));
       headers['Cache-Control'] = 'public, max-age=3600';

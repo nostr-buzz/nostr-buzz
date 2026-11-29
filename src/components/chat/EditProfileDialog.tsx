@@ -7,6 +7,7 @@ import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } 
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { ImageCropDialog } from '@/components/profile/ImageCropDialog';
+import { Nip05Claim } from '@/components/profile/Nip05Claim';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -308,6 +309,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
               error={errors.nip05}
               dir="ltr"
             />
+            <Nip05Claim value={form.nip05} onUse={(nip05) => setForm((current) => ({ ...current, nip05 }))} />
           </div>
         </div>
       </div>

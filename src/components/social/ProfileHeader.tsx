@@ -1,4 +1,4 @@
-import { Bookmark, Copy, Link2, MessageCircle, Pencil, QrCode, Share2, ShieldCheck, Zap } from 'lucide-react';
+import { BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, QrCode, Share2, ShieldCheck, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,6 +17,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
+import { useNip05Verified } from '@/hooks/useNip05';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
@@ -76,6 +77,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
   const followsYou = !!user && !isMe && !!theirFollows.data?.includes(user.pubkey);
   const zappable = !!user && !isMe && !blocked && canZap(metadata);
   const page = variant === 'page';
+  const verified = useNip05Verified(metadata?.nip05, pubkey);
   // Many people use the same address for NIP-05 and Lightning: show it once.
   const lightning = metadata?.lud16 && metadata.lud16 !== metadata.nip05 ? metadata.lud16 : undefined;
 
@@ -133,6 +135,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
                 aria-label={`Copy npub (${shortNpub(pubkey)})`}
               >
                 <span className="truncate">{metadata?.nip05 ? prettyNip05(metadata.nip05) : shortNpub(pubkey)}</span>
+                {verified && <BadgeCheck className="size-4 shrink-0 fill-amber-400 text-background" aria-label="Verified address" />}
                 <Copy className="size-3.5 shrink-0 opacity-60" />
               </button>
               {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">Follows you</span>}

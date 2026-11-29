@@ -49,6 +49,7 @@ serverless platforms that sleep will miss messages.
 | `VAPID_SUBJECT` | `https://nostr.buzz` | Contact URL or `mailto:` sent to push services |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | generated | Set both to bring your own keys |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy so rate limits use `X-Forwarded-For` |
+| `NIP05_DOMAIN` | `nostr.buzz` | Domain of the free NIP-05 names (`name@NIP05_DOMAIN`) |
 | `MAX_SUBSCRIPTIONS` | `50000` | Upper bound on registered devices |
 | `TURN_URLS` / `TURN_SECRET` | none | Optional TURN relay for calls (coturn `use-auth-secret`), e.g. `turn:turn.example.com:3478` |
 
@@ -105,6 +106,23 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `POST /test` | `{ token }` | Send a test notification |
 | `GET /preview?url=` | | `{ url, title?, description?, site?, image? }` for a link, so the app never contacts the site itself |
 | `GET /preview/image?url=` | | The preview image (PNG, JPEG, GIF, WebP or AVIF, at most 3 MB) |
+
+## Free NIP-05 names
+
+Users can claim one free `name@NIP05_DOMAIN` from Edit profile. Names live in `DATA_DIR/nip05.json`.
+Claiming and releasing are signed with the user's key (NIP-98), so nobody else can take or drop a name.
+
+| Method | Body | Purpose |
+| --- | --- | --- |
+| `GET /.well-known/nostr.json?name=` | | NIP-05 lookup (open to every site); only the asked-for name is returned |
+| `GET /nip05/check?name=` | | `{ available, reason? }` |
+| `GET /nip05/lookup?pubkey=` | | `{ name }` the key holds, or `null` |
+| `POST /nip05/register` | `{ name }` + NIP-98 `Authorization` | Claim a name (replaces the key's old one) |
+| `POST /nip05/release` | `{}` + NIP-98 `Authorization` | Give the name back |
+
+NIP-05 does not allow redirects, so `https://NIP05_DOMAIN/.well-known/nostr.json` must be answered by this
+server itself. When the site is on GitHub Pages, put the domain behind the same proxy as this server (or a
+CDN rule) and send only `/.well-known/nostr.json` here; everything else keeps going to the site.
 
 ## Limits
 

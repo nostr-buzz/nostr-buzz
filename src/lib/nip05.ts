@@ -1,0 +1,66 @@
+import type { NostrSigner } from '@nostrify/nostrify';
+import { getToken } from 'nostr-tools/nip98';
+
+import { PUSH_SERVER } from '@/lib/push/client';
+
+/**
+ * Free NIP-05 names on nostr.buzz (name@nostr.buzz), run by the nostr.buzz server.
+ * Claiming and releasing are signed with the user's key (NIP-98), so only they can change their name.
+ */
+export const NIP05_DOMAIN = ((import.meta.env.VITE_NIP05_DOMAIN as string | undefined) || 'nostr.buzz').trim().toLowerCase();
+
+export const nip05ServiceAvailable = (): boolean => !!PUSH_SERVER;
+
+export const NIP05_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{1,29}$/;
+
+export interface Nip05Check {
+  available: boolean;
+  reason?: string;
+  pubkey?: string;
+}
+
+export async function checkNip05Name(name: string, signal?: AbortSignal): Promise<Nip05Check> {
+  const response = await fetch(`${PUSH_SERVER}/nip05/check?name=${encodeURIComponent(name)}`, { signal });
+  if (!response.ok) throw new Error("Couldn't check the name.");
+  return (await response.json()) as Nip05Check;
+}
+
+export async function lookupNip05Name(pubkey: string, signal?: AbortSignal): Promise<string | null> {
+  const response = await fetch(`${PUSH_SERVER}/nip05/lookup?pubkey=${pubkey}`, { signal });
+  if (!response.ok) return null;
+  const body = (await response.json()) as { name?: unknown };
+  return typeof body.name === 'string' ? body.name : null;
+}
+
+async function signedPost<T>(path: string, payload: Record<string, unknown>, signer: NostrSigner): Promise<T> {
+  const url = `${PUSH_SERVER}${path}`;
+  const authorization = await getToken(url, 'POST', (template) => signer.signEvent(template), true, payload);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: authorization },
+    body: JSON.stringify(payload),
+  });
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+  return body as T;
+}
+
+export function claimNip05Name(signer: NostrSigner, name: string): Promise<{ name: string; nip05: string }> {
+  return signedPost('/nip05/register', { name }, signer);
+}
+
+export function releaseNip05Name(signer: NostrSigner): Promise<{ ok: boolean }> {
+  return signedPost('/nip05/release', {}, signer);
+}
+
+/** Does `nip05` (name@domain) point to `pubkey`? The standard NIP-05 check. */
+export async function verifyNip05(nip05: string, pubkey: string, signal?: AbortSignal): Promise<boolean> {
+  const [rawName, domain] = nip05.trim().toLowerCase().split('@');
+  const name = rawName || '_';
+  // Only public domains: a profile must not make the app call into the reader's own network.
+  if (!domain || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || /^[\d.]+$/.test(domain) || domain.endsWith('.local')) return false;
+  const response = await fetch(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`, { signal });
+  if (!response.ok) return false;
+  const body = (await response.json()) as { names?: Record<string, unknown> };
+  return body.names?.[name] === pubkey;
+}
