@@ -32,8 +32,9 @@ export function AppRouter() {
               <Route element={<AppShell />}>
                 <Route path="/" element={<Index />} />
                 <Route path="/chat/:id" element={<ChatPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
               </Route>
+              {/* Settings are shared by Messenger and Social, so they have their own page. */}
+              <Route path="/settings" element={<SettingsPage />} />
               {/* Social: an X-style feed of public posts (switch from the logo menu). */}
               <Route element={<SocialLayout />}>
                 <Route path="/social" element={<SocialHome />} />

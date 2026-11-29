@@ -1,12 +1,15 @@
 import { ArrowLeft, Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
+import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
+import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
+import { AppSwitcher } from '@/components/social/AppSwitcher';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,32 +51,69 @@ import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
+/**
+ * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
+ * no social navigation. Settings are grouped by what they affect.
+ */
 export default function SettingsPage() {
   const navigate = useNavigate();
   const { user } = useCurrentUser();
-  if (!user) return null;
+  useSeoMeta({ title: 'Settings · nostr.buzz' });
+  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-muted/30">
-      <header className="app-bar gap-2 border-b bg-background/90 px-2 backdrop-blur-md md:px-6">
-        <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label="Back to chats" onClick={() => navigate('/')}>
-          <ArrowLeft className="size-5" />
-        </Button>
-        <h1 className="px-2 py-1.5 font-display text-xl font-bold">Settings</h1>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 pb-20">
-          <ProfileCard />
-          <AppearanceSection />
-          <BuzzSection />
-          <NotificationsSection />
-          <PrivacySection />
-          <InboxRelaysSection />
-          <NetworkRelaysSection />
-          <StorageSection />
-          <AboutSection />
+    <div className="min-h-dvh bg-muted/30">
+      <header className="sticky top-0 z-10 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-2 sm:px-4">
+          <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
+            <ArrowLeft className="size-5" />
+          </Button>
+          <h1 className="font-display text-xl font-bold">Settings</h1>
+          <AppSwitcher className="ml-auto" />
         </div>
+      </header>
+
+      {!user ? (
+        <main className="mx-auto max-w-2xl px-4 py-10">
+          <div className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
+            <p className="text-muted-foreground">Join to change your settings.</p>
+            <LoginArea className="mt-4 max-w-40" />
+          </div>
+        </main>
+      ) : (
+        <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+4rem)]">
+          <Group title="General" description="For Messenger and Social">
+            <ProfileCard />
+            <AppearanceSection />
+            <SafetySection />
+          </Group>
+          <Group title="Messenger" description="Private chats">
+            <BuzzSection />
+            <NotificationsSection />
+            <ChatsSection />
+            <InboxRelaysSection />
+          </Group>
+          <Group title="Network" description="Where your profile and posts are published">
+            <NetworkRelaysSection />
+          </Group>
+          <Group title="Account">
+            <StorageSection />
+            <AboutSection />
+          </Group>
+        </main>
+      )}
+    </div>
+  );
+}
+
+function Group({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-5">
+      <div className="px-1">
+        <h2 className="font-display text-2xl font-extrabold">{title}</h2>
+        {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
+      {children}
     </div>
   );
 }
@@ -84,7 +124,7 @@ function Section({ title, description, children }: { title: string; description?
   return (
     <section className="space-y-2">
       <div className="px-1">
-        <h2 className="font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{title}</h2>
+        <h3 className="font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
       <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">{children}</div>
@@ -169,7 +209,10 @@ function screenInfo(): { short: boolean; text: string } {
   const insets = `${Math.round(parseFloat(style.paddingTop))}/${Math.round(parseFloat(style.paddingBottom))}`;
   probe.remove();
   return {
-    short: document.documentElement.hasAttribute('data-short-viewport'),
+    // Measured here: this page is outside the messenger frame that marks the attribute.
+    short:
+      document.documentElement.hasAttribute('data-short-viewport') ||
+      (isStandalone() && window.matchMedia('(orientation: portrait)').matches && window.screen.height - window.innerHeight > 24),
     text: `Screen ${window.screen.width}×${window.screen.height} · app area ${window.innerWidth}×${window.innerHeight} · insets ${insets}`,
   };
 }
@@ -394,29 +437,48 @@ function NotificationsSection() {
   );
 }
 
-function PrivacySection() {
-  const [enterToSend, setEnterToSend] = useSetting('enterToSend');
-  const [strangers, setStrangers] = useSetting('buzzFromStrangers');
-  const [legacy, setLegacy] = useSetting('legacyDMs');
-  const [receipts, setReceipts] = useSetting('readReceipts');
+/** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
+function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
 
   return (
-    <Section title="Chats & privacy">
+    <Section title="Privacy & safety">
+      <SettingSwitch
+        label="Link previews"
+        description="Loaded by the nostr.buzz server, so sites don't see you"
+        checked={linkPreviews}
+        onCheckedChange={setLinkPreviews}
+      />
+      <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+        <SettingInline
+          label="Blocked"
+          description={blockedCount === 0 ? 'No one' : `${blockedCount} ${blockedCount === 1 ? 'person' : 'people'}, in chats and posts`}
+        />
+        <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setBlockedOpen(true)}>
+          Manage
+        </Button>
+      </div>
+      <BlockedPeopleDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
+    </Section>
+  );
+}
+
+function ChatsSection() {
+  const [enterToSend, setEnterToSend] = useSetting('enterToSend');
+  const [strangers, setStrangers] = useSetting('buzzFromStrangers');
+  const [legacy, setLegacy] = useSetting('legacyDMs');
+  const [receipts, setReceipts] = useSetting('readReceipts');
+
+  return (
+    <Section title="Chats">
       <SettingSwitch label="Enter to send" description="Shift + Enter for a new line" checked={enterToSend} onCheckedChange={setEnterToSend} />
       <SettingSwitch
         label="Read receipts"
         description="Show others two ticks when you read their messages"
         checked={receipts}
         onCheckedChange={setReceipts}
-      />
-      <SettingSwitch
-        label="Link previews"
-        description="Loaded by the nostr.buzz server, so sites don't see you"
-        checked={linkPreviews}
-        onCheckedChange={setLinkPreviews}
       />
       <SettingSwitch
         label="Buzzes from strangers"
@@ -430,16 +492,6 @@ function PrivacySection() {
         checked={legacy}
         onCheckedChange={setLegacy}
       />
-      <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
-        <SettingInline
-          label="Blocked"
-          description={blockedCount === 0 ? 'No one' : `${blockedCount} ${blockedCount === 1 ? 'person' : 'people'}`}
-        />
-        <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setBlockedOpen(true)}>
-          Manage
-        </Button>
-      </div>
-      <BlockedPeopleDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
     </Section>
   );
 }
@@ -742,7 +794,7 @@ function AboutSection() {
         <div>
           <Wordmark className="text-xl" />
           <p className="text-sm text-muted-foreground">
-            Private chats on Nostr.
+            Private chats and posts on Nostr.
           </p>
         </div>
       </div>

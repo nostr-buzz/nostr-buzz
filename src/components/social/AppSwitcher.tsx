@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from '@/lib/utils';
 
 /** The logo opens a menu to switch between the messenger and the social feed. */
-export function AppSwitcher({ current, className }: { current: 'messenger' | 'social'; className?: string }) {
+export function AppSwitcher({ current, className }: { current?: 'messenger' | 'social'; className?: string }) {
   const navigate = useNavigate();
   const item = (key: 'messenger' | 'social', to: string, icon: React.ReactNode, title: string, hint: string) => (
     <DropdownMenuItem onSelect={() => navigate(to)} className="gap-3 py-2.5">
