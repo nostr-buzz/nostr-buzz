@@ -124,6 +124,25 @@ NIP-05 does not allow redirects, so `https://NIP05_DOMAIN/.well-known/nostr.json
 server itself. When the site is on GitHub Pages, put the domain behind the same proxy as this server (or a
 CDN rule) and send only `/.well-known/nostr.json` here; everything else keeps going to the site.
 
+With Cloudflare (free plan): add the domain to Cloudflare, switch its nameservers at the registrar, keep
+the GitHub Pages records proxied (orange cloud), then create a Worker with the route
+`nostr.buzz/.well-known/nostr.json*`:
+
+```js
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const upstream = await fetch(`https://push.nostr.buzz/.well-known/nostr.json${url.search}`);
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=60' },
+    });
+  },
+};
+```
+
+The app shows the "Get a free name" panel only once this address answers.
+
 ## Limits
 
 - Relays that only serve gift wraps after NIP-42 AUTH (for example `auth.nostr1.com`) cannot be watched,
