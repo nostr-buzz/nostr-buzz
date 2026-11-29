@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, Loader2, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -27,6 +27,7 @@ import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
+import { useChatExport } from '@/hooks/useChatExport';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
@@ -645,6 +646,7 @@ function NetworkRelaysSection() {
 
 function StorageSection() {
   const { clearLocalCache } = useDM();
+  const { exportAll, chatCount } = useChatExport();
   const [confirm, setConfirm] = useState(false);
   const { logout } = useLoginActions();
   const navigate = useNavigate();
@@ -652,6 +654,12 @@ function StorageSection() {
 
   return (
     <Section title="Account & storage">
+      <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+        <SettingInline label="Export all chats" description="A backup file. It's not encrypted." />
+        <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
+          <Download /> Export
+        </Button>
+      </div>
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label="Clear message cache" description="Reload messages from relays" />
         <Button variant="outline" className="shrink-0" onClick={() => setConfirm(true)}>

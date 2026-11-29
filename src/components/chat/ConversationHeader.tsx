@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Ban, Bell, BellOff, Copy, Info, Lock, MoreVertical, Phone, Pin, PinOff, Search, ShieldCheck, Video } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Ban, Bell, BellOff, Copy, Download, Info, Lock, MoreVertical, Phone, Pin, PinOff, Search, ShieldCheck, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -16,6 +16,7 @@ import {
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
+import { useChatExport } from '@/hooks/useChatExport';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
@@ -40,6 +41,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const blocked = useIsBlocked(other);
   const { unblock } = useBlockActions();
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const { exportChat } = useChatExport();
   const canCall = !!other && !blocked && calls.supported && calls.phase === 'idle';
   const muted = isMuted(conversation.id);
   const pinned = isPinned(conversation.id);
@@ -153,6 +155,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             {!conversation.isSelf && (
               <DropdownMenuItem onSelect={() => toggleMute(conversation.id)}>
                 {muted ? <Bell /> : <BellOff />} {muted ? 'Unmute' : 'Mute notifications'}
+              </DropdownMenuItem>
+            )}
+            {conversation.messages.length > 0 && (
+              <DropdownMenuItem onSelect={() => void exportChat(conversation)}>
+                <Download /> Export chat
               </DropdownMenuItem>
             )}
             {other && (
