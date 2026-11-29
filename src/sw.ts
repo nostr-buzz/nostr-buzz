@@ -139,6 +139,9 @@ async function onPush(event: PushEvent): Promise<void> {
   if (!nostrEvent || !verifyEvent(nostrEvent)) return quiet();
 
   const alert = await buildAlert(nostrEvent, state);
+  // Already read on this device (the chat was opened after this message was sent): nothing new to tell.
+  // Calls are left alone: a call that was not answered still needs its "Missed call".
+  if (alert && !alert.callId && alert.at && (state.read?.[alert.tag] ?? 0) >= alert.at) return quiet();
   if (!alert) return quiet();
   await showAlert({ ...alert, sound: state.sound !== false });
 }

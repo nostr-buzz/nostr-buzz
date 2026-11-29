@@ -1652,6 +1652,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     muted: prefs.muted,
     groups: groupContexts,
     relays: pushRelays,
+    read: prefs.read,
     totalUnread,
   });
 

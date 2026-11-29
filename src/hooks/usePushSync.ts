@@ -40,6 +40,8 @@ interface PushSyncInput {
   groups: ReadonlyMap<string, { keys: GroupKeys; view: GroupView }>;
   /** Relays the app reads DMs from. */
   relays: string[];
+  /** Conversation id -> unix seconds read on this device. */
+  read: Record<string, number>;
   totalUnread: number;
 }
 
@@ -63,7 +65,7 @@ function useLocalSecret(me: string | undefined): string | undefined {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, groups, relays, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, groups, relays, read, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -119,6 +121,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         sound: settings.notificationSound,
         buzzFromStrangers: settings.buzzFromStrangers,
         muted,
+        read,
         known: [...known],
         names,
         groups: groupKeys,
@@ -126,7 +129,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
       });
     }, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient]);
+  }, [me, secret, conversations, follows, muted, read, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

@@ -23,6 +23,8 @@ export interface PushState {
   buzzFromStrangers: boolean;
   /** Muted conversation ids. */
   muted: string[];
+  /** Conversation id -> unix seconds up to which this device has read it. Newer messages still alert. */
+  read?: Record<string, number>;
   /** Pubkeys the user follows or already chats with. Others are message requests. */
   known: string[];
   /** Display info by pubkey or group id. */
