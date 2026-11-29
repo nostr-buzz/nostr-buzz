@@ -72,6 +72,8 @@ export interface Conversation {
   lastMessage?: ChatMessage;
   lastActivity: number;
   unreadCount: number;
+  /** Unread messages that @mention the current user. */
+  unreadMentions: number;
   subject?: string;
   /**
    * True when the user never replied and follows none of the participants.

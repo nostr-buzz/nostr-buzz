@@ -2,6 +2,7 @@ import { AlertCircle, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, 
 import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
+import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import {
   ContextMenu,
@@ -238,10 +239,18 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                             <AuthorName pubkey={last.pubkey} />:{' '}
                           </span>
                         )}
-                        {last ? messagePreview(last) : 'No messages yet'}
+                        {last ? <PreviewText text={messagePreview(last)} /> : 'No messages yet'}
                       </>
                     )}
                   </p>
+                  {conversation.unreadMentions > 0 && (
+                    <span
+                      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                      aria-label="You were mentioned"
+                    >
+                      @
+                    </span>
+                  )}
                   {unread > 0 ? (
                     <span
                       className={cn(

@@ -6,6 +6,7 @@ import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
 import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
 import { Composer } from '@/components/chat/Composer';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
+import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageList } from '@/components/chat/MessageList';
 import { ProfileSheet } from '@/components/chat/ProfileSheet';
 import { AuthorName } from '@/components/chat/UserAvatar';
@@ -165,7 +166,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
             Pinned{pinned.length > 1 ? ` ${current + 1}/${pinned.length}` : ''}
           </span>
           <span className="block truncate text-sm" dir="auto">
-            <AuthorName pubkey={message.pubkey} className="font-medium" />: {messagePreview(message)}
+            <AuthorName pubkey={message.pubkey} className="font-medium" />: <PreviewText text={messagePreview(message)} />
           </span>
         </span>
       </button>

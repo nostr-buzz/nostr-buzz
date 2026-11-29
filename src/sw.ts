@@ -22,6 +22,7 @@ import { unwrapGiftWrap } from '@/lib/dm/nip17';
 import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
 import { fromHex, isGroupJoin } from '@/lib/groups/groups';
+import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { base64UrlToBytes, pushGet, type PushPayload, pushSet, type PushState, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 
@@ -300,7 +301,8 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   // Blocked people never alert: not in a one-to-one chat, not in a group.
   if (state.blocked?.includes(rumor.pubkey) || state.blocked?.includes(conversationId)) return undefined;
   if (nowSeconds() - rumor.created_at > MAX_AGE_SECONDS) return undefined;
-  if (state.muted.includes(conversationId)) return undefined;
+  // Muted chats stay quiet, except for messages that @mention the user.
+  if (state.muted.includes(conversationId) && !mentionsPubkey(rumor.content, state.me)) return undefined;
 
   const isRoom = buzzGroup || conversationId.includes(',');
   const known = buzzGroup || state.known.includes(rumor.pubkey);
@@ -345,7 +347,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
   let text: string;
   if (rumor.kind === DM_KIND.chat || rumor.kind === DM_KIND.file) {
-    text = state.previews ? messagePreview(rumor) : 'New message';
+    text = state.previews ? readableMentions(messagePreview(rumor), (pubkey) => nameOf(state, pubkey)) : 'New message';
   } else if (rumor.kind === DM_KIND.reaction && !isRoom) {
     const emoji = rumor.content.trim();
     if (emoji === '-') return undefined;

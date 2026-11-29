@@ -41,6 +41,12 @@ Nothing from a blocked pubkey is shown or alerts: not in one-to-one chats, group
 push notifications, and group invites they send are ignored. Messages stay stored on the device, so
 unblocking brings them back.
 
+## Mentions
+
+No new tags. An @mention is a [NIP-27](https://github.com/nostr-protocol/nips/blob/master/27.md)
+`nostr:npub1…` reference in the message text. No `p` tag is added, because in NIP-17 the `p` tags
+decide who is in the room. A message that mentions the user alerts even in a muted chat.
+
 ## Read receipts
 
 A read receipt is a custom rumor kind `9491`, sealed and gift-wrapped (kind `1059`) to the other person

@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { BeeMark } from '@/components/brand/Brand';
 import { DeliveryIcon } from '@/components/chat/ChatListItem';
 import { EncryptedFile } from '@/components/chat/EncryptedFile';
+import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -420,7 +421,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 >
                   <AuthorName pubkey={replyTarget.pubkey} className="block truncate text-xs font-semibold text-amber-700 dark:text-amber-400" />
                   <span className="block truncate opacity-80" dir="auto">
-                    {messagePreview(replyTarget)}
+                    <PreviewText text={messagePreview(replyTarget)} />
                   </span>
                 </button>
               )}

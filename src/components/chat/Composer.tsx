@@ -1,8 +1,11 @@
+import type { NostrMetadata } from '@nostrify/nostrify';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, Paperclip, Pencil, Reply, SendHorizontal, Smile, X } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -11,7 +14,12 @@ import { useToast } from '@/hooks/useToast';
 import { messagePreview } from '@/lib/dm/conversation';
 import { loadDraft, saveDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
+import { displayName, shortNpub } from '@/lib/format';
+import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
+import { foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
+
+const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 interface ComposerProps {
@@ -39,6 +47,44 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
+  const queryClient = useQueryClient();
+  const listId = useId();
+  const [mentions, setMentions] = useState<Mention[]>([]);
+  const [mentionAt, setMentionAt] = useState<{ start: number; query: string }>();
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const nameOf = (pubkey: string) =>
+    displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
+  const suggestions =
+    conversation.isGroup && mentionAt
+      ? conversation.participants.filter((pubkey) => foldText(nameOf(pubkey)).includes(foldText(mentionAt.query))).slice(0, MAX_SUGGESTIONS)
+      : [];
+  const activeSuggestion = Math.min(mentionIndex, Math.max(0, suggestions.length - 1));
+
+  const trackMention = (value: string, caret: number | null) => {
+    const next = caret === null ? undefined : activeMentionQuery(value, caret);
+    if (next?.query !== mentionAt?.query) setMentionIndex(0);
+    setMentionAt(next);
+  };
+
+  const pickMention = (pubkey: string) => {
+    const element = textareaRef.current;
+    if (!mentionAt) return;
+    const caret = element?.selectionStart ?? text.length;
+    const name = nameOf(pubkey);
+    // Two members with the same name get told apart by their npub.
+    const taken = conversation.participants.some((other) => other !== pubkey && nameOf(other) === name);
+    const label = `@${taken ? `${name} ${shortNpub(pubkey)}` : name}`;
+    update(`${text.slice(0, mentionAt.start)}${label} ${text.slice(caret)}`);
+    setMentions((current) => [...current.filter((mention) => mention.label !== label), { label, pubkey }]);
+    setMentionAt(undefined);
+    const position = mentionAt.start + label.length + 1;
+    requestAnimationFrame(() => {
+      element?.focus();
+      element?.setSelectionRange(position, position);
+    });
+  };
+
   // Auto-grow the textarea with its content.
   useLayoutEffect(() => {
     const element = textareaRef.current;
@@ -60,9 +106,11 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
 
   const submit = () => {
-    const value = text.trim();
+    const value = encodeMentions(text.trim(), mentions);
     if (!value || !canEncrypt) return;
     setText('');
+    setMentions([]);
+    setMentionAt(undefined);
 
     if (editing) {
       onCancelEdit();
@@ -89,6 +137,24 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggestions.length > 0 && !event.nativeEvent.isComposing) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setMentionIndex((activeSuggestion + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+        event.preventDefault();
+        pickMention(suggestions[activeSuggestion]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMentionAt(undefined);
+        return;
+      }
+    }
     if (event.key === 'Escape') {
       if (editing) {
         setText('');
@@ -129,6 +195,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   return (
     <div className="border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="mx-auto max-w-4xl">
+        <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {context && (
           <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pr-1.5 pl-3">
             {editing ? <Pencil className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Reply className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
@@ -137,7 +204,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                 {editing ? 'Edit message' : <>Reply to <AuthorName pubkey={context.pubkey} /></>}
               </p>
               <p className="truncate text-sm text-muted-foreground" dir="auto">
-                {messagePreview(context)}
+                <PreviewText text={messagePreview(context)} />
               </p>
             </div>
             <Button
@@ -170,7 +237,15 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
               data-keyboard-anchor=""
               rows={1}
               value={text}
-              onChange={(event) => update(event.target.value)}
+              onChange={(event) => {
+                update(event.target.value);
+                trackMention(event.target.value, event.target.selectionStart);
+              }}
+              onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+              onBlur={() => setMentionAt(undefined)}
+              aria-autocomplete={conversation.isGroup ? 'list' : undefined}
+              aria-controls={suggestions.length > 0 ? listId : undefined}
+              aria-activedescendant={suggestions.length > 0 ? `${listId}-${activeSuggestion}` : undefined}
               onKeyDown={onKeyDown}
               onPaste={onPaste}
               dir="auto"

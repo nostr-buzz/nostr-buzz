@@ -62,6 +62,7 @@ import {
 import { DEFAULT_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/relays';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup, type Rumor, VISIBLE_KINDS } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
+import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import {
   decryptGroupState,
   fromHex,
@@ -227,6 +228,7 @@ function emptyConversation(id: string, me: string): Conversation {
     editedIds: new Set(),
     lastActivity: 0,
     unreadCount: 0,
+    unreadMentions: 0,
     isRequest: false,
     usesLegacy: false,
     peerReadUntil: 0,
@@ -312,8 +314,11 @@ function buildConversation(
   const lastMessage = messages.at(-1);
   const readAt = Math.max(prefs.read[id] ?? 0, prefs.firstSeen);
   let unreadCount = 0;
+  let unreadMentions = 0;
   for (const message of messages) {
-    if (message.pubkey !== me && message.created_at > readAt) unreadCount++;
+    if (message.pubkey === me || message.created_at <= readAt) continue;
+    unreadCount++;
+    if (mentionsPubkey(message.content, me)) unreadMentions++;
   }
   const iParticipated = list.some((message) => message.pubkey === me);
 
@@ -339,6 +344,7 @@ function buildConversation(
     lastMessage,
     lastActivity: lastMessage?.created_at ?? group?.keys.joinedAt ?? 0,
     unreadCount,
+    unreadMentions,
     subject,
     isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p)),
     usesLegacy: list.some((message) => message.protocol === 'nip04'),
@@ -651,7 +657,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const now = nowSeconds();
     // Only react to messages that arrived "live", not to history.
     const isFresh = message.created_at >= startedAt.current - 45 && message.created_at >= now - 120;
-    if (!isFresh || prefs.muted.includes(message.conversationId)) return;
+    // A muted chat stays quiet, except for messages that @mention the user.
+    const mentioned = mentionsPubkey(message.content, me);
+    if (!isFresh || (prefs.muted.includes(message.conversationId) && !mentioned)) return;
 
     const conversation = conversationMap.get(message.conversationId);
     const mutedAt = conversation?.group?.muted[message.pubkey];
@@ -691,7 +699,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (attending && activeConversationId === message.conversationId) return;
     // Away from the app the notification makes the sound; inside it, the in-app tone does.
     if (!attending && settings.notifications) {
-      const body = settings.notificationPreviews ? messagePreview(message) : 'New message';
+      const nameOf = (pubkey: string) =>
+        displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
+      const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : 'New message';
       void showLocalNotification(name, body, message.conversationId, route, !settings.notificationSound);
       if (getDelivery() !== 'off') return;
     }
