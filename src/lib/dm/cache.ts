@@ -1,3 +1,4 @@
+import { isExpired } from './disappearing';
 import type { ChatMessage } from './types';
 
 /**
@@ -93,6 +94,28 @@ export async function saveCachedMessages(
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/** Remove cached messages whose NIP-40 expiration has passed (disappearing messages). */
+export async function deleteExpiredMessages(owner: string, now: number): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const request = tx.objectStore(STORE).index('owner').openCursor(IDBKeyRange.only(owner));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (isExpired((cursor.value as CacheRecord).message, now)) cursor.delete();
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
     } catch {
       resolve();
     }

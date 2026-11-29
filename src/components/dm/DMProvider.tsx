@@ -36,7 +36,8 @@ import {
   parseCallSignal,
   RING_SECONDS,
 } from '@/lib/calls/protocol';
-import { clearCachedMessages, loadCachedMessages, saveCachedMessages } from '@/lib/dm/cache';
+import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, saveCachedMessages } from '@/lib/dm/cache';
+import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
 import {
   BUZZ_CONTENT,
   BUZZ_TAG,
@@ -256,6 +257,7 @@ function emptyConversation(id: string, me: string): Conversation {
     isRequest: false,
     usesLegacy: false,
     peerReadUntil: 0,
+    disappearAfter: 0,
   };
 }
 
@@ -277,6 +279,9 @@ function buildConversation(
   const iParticipated = list.some((message) => message.pubkey === me);
   // "Delete chat" hides everything up to that moment on this device; newer messages show again.
   const clearedAt = prefs.cleared?.[id] ?? 0;
+  // The newest timer message (from anyone in the chat) sets the disappearing messages timer.
+  let disappearAfter = 0;
+  for (const message of list) if (isTimerMessage(message)) disappearAfter = timerSeconds(message);
 
   // Deletions only apply to events by the same author (kind 5 semantics).
   const deletions = new Map<string, Set<string>>();
@@ -375,6 +380,7 @@ function buildConversation(
     isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p)),
     usesLegacy: list.some((message) => message.protocol === 'nip04'),
     peerReadUntil,
+    disappearAfter,
     group: group?.view,
   };
 }
@@ -387,10 +393,13 @@ function buildConversations(
   legacy: boolean,
   groupContexts: ReadonlyMap<string, GroupContext>,
   blocked: ReadonlySet<string>,
+  now: number,
 ): Conversation[] {
   const buckets = new Map<string, ChatMessage[]>();
   for (const message of all) {
     if (!legacy && message.protocol === 'nip04') continue;
+    // Disappearing messages that have expired (NIP-40).
+    if (isExpired(message, now)) continue;
     // Blocked people: nothing they send shows anywhere, and the one-to-one chat with them is hidden.
     // Their messages stay stored, so unblocking brings everything back.
     if (message.pubkey !== me && blocked.has(message.pubkey)) continue;
@@ -554,6 +563,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const [status, setStatus] = useState<DMStatus>(me ? 'loading' : 'idle');
   const [prefs, setPrefs] = useState<DMPrefs>(() => loadPrefs(me));
   const [activeConversationId, setActiveConversationId] = useState<string>();
+  /** "Now" for disappearing messages; moves forward when the next one expires. */
+  const [clock, setClock] = useState(nowSeconds);
   /** Keys for nostr.buzz groups (persisted; also restored from invites in DM history). */
   const [keyring, setKeyring] = useState<GroupKeyring>(() => loadKeyring(me));
   /** Latest decrypted state per group (`removed` when it's encrypted for a key we don't have). */
@@ -668,11 +679,39 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const conversations = useMemo(
-    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked) : []),
-    [snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked],
+    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked, clock) : []),
+    [snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked, clock],
   );
 
+  // Disappearing messages: wake up when the next one expires, then drop expired ones from memory and disk.
+  useEffect(() => {
+    if (!me) return;
+    let next = Infinity;
+    const expired: string[] = [];
+    for (const message of snapshot) {
+      const expiration = expirationOf(message);
+      if (expiration === undefined) continue;
+      if (expiration <= clock) expired.push(message.id);
+      else next = Math.min(next, expiration);
+    }
+    if (expired.length > 0) {
+      for (const id of expired) store.remove(id);
+      void deleteExpiredMessages(me, clock);
+    }
+    if (next === Infinity) return;
+    // setTimeout can't wait longer than ~24 days; check again at least every 6 hours.
+    const delay = Math.min((next - nowSeconds()) * 1000 + 500, 6 * 60 * 60 * 1000);
+    const timer = setTimeout(() => setClock(nowSeconds()), Math.max(0, delay));
+    return () => clearTimeout(timer);
+  }, [snapshot, clock, me, store]);
+
+  /** Each chat's disappearing messages timer, read by senders without re-creating them. */
+  const timersRef = useRef(new Map<string, number>());
+
   const conversationMap = useMemo(() => new Map(conversations.map((c) => [c.id, c])), [conversations]);
+  useEffect(() => {
+    timersRef.current = new Map(conversations.map((c) => [c.id, c.disappearAfter]));
+  }, [conversations]);
 
   /* ----------------------------- incoming events ---------------------------- */
 
@@ -743,7 +782,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void cachedRecords.then((records) => {
       if (cancelled) return;
       for (const record of records) knownIds.current.add(record.eventId);
-      const messages = records.map((record) => record.message);
+      // Disappearing messages that expired while the app was closed are not shown again.
+      const now = nowSeconds();
+      const messages = records.map((record) => record.message).filter((message) => !isExpired(message, now));
       store.upsert(messages, true);
       rememberInvites(messages);
       if (records.length > 0) setStatus('ready');
@@ -985,7 +1026,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         recipients.map(async (recipient) => {
           if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
           const seal = await sealRumor(signer, rumor, recipient);
-          const wrap = wrapSeal(seal, recipient);
+          const wrap = wrapSeal(seal, recipient, 1059, expirationOf(rumor));
           if (recipient === me) {
             knownIds.current.add(wrap.id);
             selfWrapId = wrap.id;
@@ -1028,7 +1069,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       try {
         if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
         const seal = await sealRumor(signer, rumor, keys.current);
-        const wrap = wrapSeal(seal, keys.current);
+        const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
         knownIds.current.add(wrap.id);
         await ignoreOwnWraps([wrap.id]);
         const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6);
@@ -1052,10 +1093,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       conversationId: string,
       kind: number,
       content: string,
-      extraTags: string[][],
-      opts?: { createdAt?: number; local?: Partial<ChatMessage> },
+      tagsIn: string[][],
+      opts?: { createdAt?: number; local?: Partial<ChatMessage>; ttl?: number },
     ): Promise<boolean> => {
       if (!me) throw new Error('You need to be logged in.');
+      // Disappearing messages: stamp the expiration (an edit keeps the one it already has).
+      const createdAt = opts?.createdAt ?? nowSeconds();
+      const ttl = opts?.ttl ?? timersRef.current.get(conversationId) ?? 0;
+      const extraTags =
+        ttl > 0 && !tagsIn.some(([name]) => name === 'expiration') ? [...tagsIn, ['expiration', String(createdAt + ttl)]] : tagsIn;
       const groupKeys = keyring[conversationId];
       if (isActiveGroup(groupKeys)) {
         const rumor = createRumor({
@@ -1063,7 +1109,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           kind,
           content,
           tags: [['p', conversationId], ...extraTags],
-          created_at: opts?.createdAt,
+          created_at: createdAt,
         });
         store.upsert(
           [{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...opts?.local }],
@@ -1073,7 +1119,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
       const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
       const pTags = (others.length > 0 ? others : [me]).map((p) => ['p', p]);
-      const rumor = createRumor({ pubkey: me, kind, content, tags: [...pTags, ...extraTags], created_at: opts?.createdAt });
+      const rumor = createRumor({ pubkey: me, kind, content, tags: [...pTags, ...extraTags], created_at: createdAt });
       store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...opts?.local }], true);
       return deliver(rumor, conversationId);
     },
@@ -1311,6 +1357,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       await sendRumor(target.conversationId, DM_KIND.chat, text, keep, { createdAt: target.created_at });
     },
     [me, sendRumor],
+  );
+
+  /** Turn disappearing messages on or off for a chat (tells everyone in it). */
+  const setDisappearing = useCallback(
+    async (conversationId: string, seconds: number) => {
+      const { content, tags } = timerMessage(seconds);
+      // The setting itself never disappears, so the chat keeps showing what it is.
+      await sendRumor(conversationId, DM_KIND.chat, content, tags, { ttl: 0 });
+    },
+    [sendRumor],
   );
 
   const forwardMessage = useCallback(
@@ -1799,6 +1855,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       discardMessage,
       markRead,
       deleteChat,
+      setDisappearing,
       isMuted: (id) => prefs.muted.includes(id),
       toggleMute,
       isPinned: (id) => prefs.pinned.includes(id),
@@ -1845,6 +1902,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     discardMessage,
     markRead,
     deleteChat,
+    setDisappearing,
     toggleMute,
     togglePin,
     toggleArchive,

@@ -1,4 +1,4 @@
-import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Star, StarOff, Trash2, Users, Video } from 'lucide-react';
+import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -40,6 +40,7 @@ import { useSwipe } from '@/hooks/useSwipe';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -86,6 +87,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
   const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar } = useDM();
   const starred = isStarred(message.id);
+  const expiresAt = expirationOf(message);
   const { toast } = useToast();
   const calls = useCalls();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -265,6 +267,22 @@ export function MessageBubble(props: MessageBubbleProps) {
     </>
   );
 
+  /* -------------------------- disappearing messages --------------------------- */
+  if (isTimerMessage(message)) {
+    const seconds = timerSeconds(message);
+    return (
+      <div id={`msg-${message.id}`} className="flex justify-center px-4 py-2">
+        <span className="flex max-w-full items-center gap-1.5 rounded-full border bg-background/90 px-3 py-1 text-xs text-muted-foreground">
+          <Timer className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <span className="min-w-0 truncate">
+            {mine ? 'You' : <AuthorName pubkey={message.pubkey} className="font-medium" />}{' '}
+            {seconds > 0 ? `set messages to disappear after ${timerLabel(seconds)}` : 'turned off disappearing messages'}
+          </span>
+        </span>
+      </div>
+    );
+  }
+
   /* ---------------------------------- calls ---------------------------------- */
   if (isCallOffer(message)) {
     const video = isVideoCall(message);
@@ -372,6 +390,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         emojiOnly ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
       )}
     >
+      {expiresAt !== undefined && <Timer className="size-3" aria-label="Disappearing message" />}
       {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
       {isPinned && <Pin className="size-3" aria-label="Pinned" />}
       {edited && <span>edited</span>}

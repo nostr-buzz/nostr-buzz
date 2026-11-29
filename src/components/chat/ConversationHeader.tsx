@@ -16,6 +16,7 @@ import {
   PinOff,
   Search,
   ShieldCheck,
+  Timer,
   Trash2,
   Video,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
+import { DisappearingDialog } from '@/components/chat/DisappearingDialog';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import {
   AlertDialog,
@@ -50,6 +52,7 @@ import { useChatExport } from '@/hooks/useChatExport';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 
@@ -65,6 +68,9 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const { toast } = useToast();
   const { isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive } = useDM();
   const archived = isArchived(conversation.id);
+  const [timerOpen, setTimerOpen] = useState(false);
+  // Legacy (NIP-04) chats can't carry it; a removed or muted group member can't post the change.
+  const canSetTimer = !conversation.usesLegacy && !conversation.group?.removed && !conversation.group?.isMuted;
   const [confirmDelete, setConfirmDelete] = useState(false);
   // nostr.buzz groups are left from Group info instead.
   const canDeleteChat = !conversation.group && conversation.messages.length > 0;
@@ -129,6 +135,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               <Lock className="size-3 shrink-0" />
               <span className="truncate">{subtitle}</span>
+              {conversation.disappearAfter > 0 && (
+                <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
+                  <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}
+                </span>
+              )}
             </span>
           </span>
         </button>
@@ -182,6 +193,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 <Copy /> Copy npub
               </DropdownMenuItem>
             )}
+            {canSetTimer && (
+              <DropdownMenuItem onSelect={() => setTimerOpen(true)}>
+                <Timer /> Disappearing messages
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => togglePin(conversation.id)}>
               {pinned ? <PinOff /> : <Pin />} {pinned ? 'Unpin chat' : 'Pin chat'}
@@ -224,6 +240,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         </DropdownMenu>
       </header>
       {other && <BlockDialog pubkey={other} open={confirmBlock} onOpenChange={setConfirmBlock} />}
+      <DisappearingDialog conversation={conversation} open={timerOpen} onOpenChange={setTimerOpen} />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>

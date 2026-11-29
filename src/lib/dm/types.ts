@@ -83,6 +83,8 @@ export interface Conversation {
   usesLegacy: boolean;
   /** Unix seconds up to which the other person has read this chat (one-to-one chats; 0 if unknown). */
   peerReadUntil: number;
+  /** Disappearing messages timer in seconds (0 = off), set by the newest timer message. */
+  disappearAfter: number;
   /** Set for nostr.buzz groups (groups with their own npub). */
   group?: GroupView;
 }

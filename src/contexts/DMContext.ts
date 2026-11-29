@@ -49,6 +49,8 @@ export interface DMContextValue {
   markRead(conversationId: string): void;
   /** Remove a chat and its history from this device. New messages bring it back. */
   deleteChat(conversationId: string): void;
+  /** Set the chat's disappearing messages timer in seconds (0 = off). Everyone in the chat sees it. */
+  setDisappearing(conversationId: string, seconds: number): Promise<void>;
   isMuted(conversationId: string): boolean;
   toggleMute(conversationId: string): void;
   isPinned(conversationId: string): boolean;
