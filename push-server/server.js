@@ -1131,23 +1131,40 @@ function watchZaps() {
  * asks it to do that now instead of at its next scheduled check.
  */
 let siteRefreshTimer;
+/** Retry delays after a failed request (the network to GitHub is sometimes briefly unreachable). */
+const SITE_REFRESH_RETRIES = [60_000, 180_000, 600_000];
+
+async function sendSiteRefresh(token, attempt) {
+  try {
+    const repo = process.env.GITHUB_REPO ?? 'nostr-buzz/nostr-buzz-web';
+    const response = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'nostr-buzz-push' },
+      body: JSON.stringify({ event_type: 'names' }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.ok) return;
+    // A bad or expired token won't get better by retrying.
+    if (response.status === 401 || response.status === 403 || response.status === 404) {
+      log('Site refresh refused; check GITHUB_DISPATCH_TOKEN', response.status);
+      return;
+    }
+    throw new Error(`GitHub answered ${response.status}`);
+  } catch (error) {
+    const delay = SITE_REFRESH_RETRIES[attempt];
+    log('Site refresh request failed', delay ? `(retrying in ${delay / 1000}s)` : '(giving up; the schedule will catch it)', error instanceof Error ? error.message : error);
+    if (delay) {
+      clearTimeout(siteRefreshTimer);
+      siteRefreshTimer = setTimeout(() => void sendSiteRefresh(token, attempt + 1), delay);
+    }
+  }
+}
+
 function requestSiteRefresh() {
   const token = process.env.GITHUB_DISPATCH_TOKEN;
   if (!token) return;
   clearTimeout(siteRefreshTimer);
-  siteRefreshTimer = setTimeout(async () => {
-    try {
-      const repo = process.env.GITHUB_REPO ?? 'nostr-buzz/nostr-buzz-web';
-      const response = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'nostr-buzz-push' },
-        body: JSON.stringify({ event_type: 'names' }),
-      });
-      if (!response.ok) log('Site refresh request failed', response.status);
-    } catch (error) {
-      log('Site refresh request failed', error);
-    }
-  }, 15_000);
+  siteRefreshTimer = setTimeout(() => void sendSiteRefresh(token, 0), 15_000);
 }
 
 async function handleLightning(request, response, pathname, searchParams, headers, send) {
