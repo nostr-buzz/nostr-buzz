@@ -12,6 +12,9 @@ import JoinPage from "./pages/JoinPage";
 import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
 import SettingsPage from "./pages/SettingsPage";
+import NotificationsPage from "./pages/social/NotificationsPage";
+import SocialHome from "./pages/social/SocialHome";
+import { SocialLayout } from "./components/social/SocialLayout";
 
 export function AppRouter() {
   return (
@@ -30,6 +33,11 @@ export function AppRouter() {
                 <Route path="/" element={<Index />} />
                 <Route path="/chat/:id" element={<ChatPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+              </Route>
+              {/* Social: an X-style feed of public posts (switch from the logo menu). */}
+              <Route element={<SocialLayout />}>
+                <Route path="/social" element={<SocialHome />} />
+                <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>
               {/* Group invite links: /join/<group npub>#k=… */}
               <Route path="/join/:npub" element={<JoinPage />} />

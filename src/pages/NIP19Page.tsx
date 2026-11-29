@@ -3,7 +3,9 @@ import { nip19 } from 'nostr-tools';
 import { Link, useParams } from 'react-router-dom';
 
 import { BeeMark } from '@/components/brand/Brand';
+import { SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
+import { PostPage } from './social/PostPage';
 import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
@@ -29,7 +31,19 @@ export function NIP19Page() {
       return <ProfilePage pubkey={decoded.data.pubkey} />;
 
     case 'note':
+      return (
+        <SocialLayout>
+          <PostPage id={decoded.data} />
+        </SocialLayout>
+      );
+
     case 'nevent':
+      return (
+        <SocialLayout>
+          <PostPage id={decoded.data.id} relays={decoded.data.relays} />
+        </SocialLayout>
+      );
+
     case 'naddr':
       return <ExternalContent identifier={identifier} />;
 
@@ -38,13 +52,13 @@ export function NIP19Page() {
   }
 }
 
-/** nostr.buzz is a messenger, so public posts are handed off to a general Nostr viewer. */
+/** Long-form and other addressable content is handed off to a general Nostr viewer. */
 function ExternalContent({ identifier }: { identifier: string }) {
   return (
     <div className="chat-wallpaper flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-md rounded-3xl border bg-background p-8 text-center shadow-lg">
         <BeeMark className="mx-auto size-16" />
-        <h1 className="mt-4 font-display text-2xl font-bold">Public Nostr post</h1>
+        <h1 className="mt-4 font-display text-2xl font-bold">Nostr article</h1>
         <p className="mt-2 text-muted-foreground">Open it in a Nostr viewer.</p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button asChild className="rounded-full">

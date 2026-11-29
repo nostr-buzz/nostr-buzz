@@ -8,6 +8,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { Logo } from '@/components/brand/Brand';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { FollowButton, ZapButton } from '@/components/social/FollowButton';
+import { ProfilePosts } from '@/components/social/ProfilePosts';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { MessageText } from '@/components/chat/MessageText';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -155,6 +156,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
             </div>
           </div>
         </article>
+        <ProfilePosts pubkey={pubkey} />
       </main>
 
       {isMe && <EditProfileDialog open={editOpen} onOpenChange={setEditOpen} />}

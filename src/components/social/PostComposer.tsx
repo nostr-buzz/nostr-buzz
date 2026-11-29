@@ -1,0 +1,218 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+import { ImagePlus, Loader2, X } from 'lucide-react';
+import { nip19 } from 'nostr-tools';
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
+
+import { LoginArea } from '@/components/auth/LoginArea';
+import { MessageText } from '@/components/chat/MessageText';
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useSocialActions } from '@/hooks/useSocial';
+import { useToast } from '@/hooks/useToast';
+import { useUploadFile } from '@/hooks/useUploadFile';
+import { cn } from '@/lib/utils';
+
+const MAX_IMAGES = 4;
+
+interface Upload {
+  url: string;
+  /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). */
+  tags: string[][];
+}
+
+interface PostComposerProps {
+  replyTo?: NostrEvent;
+  quote?: NostrEvent;
+  onDone?: () => void;
+  autoFocus?: boolean;
+  className?: string;
+}
+
+/** Write a post, a reply or a quote, with up to four photos. */
+export function PostComposer({ replyTo, quote, onDone, autoFocus, className }: PostComposerProps) {
+  const { user } = useCurrentUser();
+  const actions = useSocialActions();
+  const upload = useUploadFile();
+  const { toast } = useToast();
+  const [text, setText] = useState('');
+  const [images, setImages] = useState<Upload[]>([]);
+  const [busy, setBusy] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    const element = textareaRef.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(element.scrollHeight, 320)}px`;
+  }, [text]);
+
+  if (!user) {
+    return (
+      <div className={cn('flex items-center justify-between gap-4 border-b px-4 py-4', className)}>
+        <p className="text-sm text-muted-foreground">Join to post, reply and like.</p>
+        <LoginArea className="max-w-40" />
+      </div>
+    );
+  }
+
+  const canPost = (text.trim().length > 0 || images.length > 0) && !busy && !upload.isPending;
+
+  const addImages = async (files: File[]) => {
+    for (const file of files.slice(0, MAX_IMAGES - images.length)) {
+      if (!file.type.startsWith('image/')) continue;
+      try {
+        const tags = await upload.mutateAsync(file);
+        const url = tags.find(([name]) => name === 'url')?.[1];
+        if (url) setImages((current) => [...current, { url, tags }]);
+      } catch (error) {
+        toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      }
+    }
+  };
+
+  const submit = async () => {
+    if (!canPost) return;
+    setBusy(true);
+    const content = [text.trim(), ...images.map((image) => image.url)].filter(Boolean).join('\n');
+    const imeta = images.map((image) => ['imeta', ...image.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
+    try {
+      if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }));
+      else if (replyTo) await actions.reply(replyTo, content, imeta);
+      else await actions.post(content, imeta);
+      setText('');
+      setImages([]);
+      toast({ title: replyTo ? 'Replied' : 'Posted' });
+      onDone?.();
+    } catch (error) {
+      toast({ title: 'Could not post', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void submit();
+    }
+  };
+
+  return (
+    <div className={cn('flex gap-3 px-4 py-3', className)}>
+      <UserAvatar pubkey={user.pubkey} className="size-10 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <textarea
+          ref={textareaRef}
+          // The composer opens because the user chose to write.
+          autoFocus={autoFocus}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files];
+            if (files.length > 0) {
+              event.preventDefault();
+              void addImages(files);
+            }
+          }}
+          rows={2}
+          dir="auto"
+          placeholder={replyTo ? 'Post your reply' : quote ? 'Add a comment' : "What's happening?"}
+          aria-label={replyTo ? 'Reply' : 'Post'}
+          className="w-full resize-none bg-transparent py-2 text-lg leading-7 outline-none placeholder:text-muted-foreground"
+        />
+
+        {images.length > 0 && (
+          <div className={cn('mt-2 grid gap-2', images.length > 1 && 'grid-cols-2')}>
+            {images.map((image) => (
+              <div key={image.url} className="relative overflow-hidden rounded-xl border">
+                <img src={image.url} alt="" className="max-h-64 w-full object-cover" />
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  onClick={() => setImages((current) => current.filter((item) => item.url !== image.url))}
+                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {quote && (
+          <div className="mt-2 rounded-xl border px-3 py-2 text-sm">
+            <AuthorName pubkey={quote.pubkey} className="font-bold" />
+            <MessageText content={quote.content} previews={false} className="mt-0.5 line-clamp-3 text-muted-foreground" />
+          </div>
+        )}
+
+        <div className="mt-2 flex items-center justify-between border-t pt-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+            aria-label="Add photos"
+            disabled={images.length >= MAX_IMAGES || upload.isPending}
+            onClick={() => fileRef.current?.click()}
+          >
+            {upload.isPending ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            tabIndex={-1}
+            onChange={(event) => {
+              void addImages([...(event.target.files ?? [])]);
+              event.target.value = '';
+            }}
+          />
+          <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
+            {busy && <Loader2 className="animate-spin" />}
+            {replyTo ? 'Reply' : 'Post'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The composer in a dialog: new post (mobile button), reply or quote. */
+export function ComposeDialog({
+  open,
+  onOpenChange,
+  replyTo,
+  quote,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  replyTo?: NostrEvent;
+  quote?: NostrEvent;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 p-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
+        <DialogHeader className="px-4 pt-4">
+          <DialogTitle>{replyTo ? 'Reply' : quote ? 'Quote' : 'New post'}</DialogTitle>
+          <DialogDescription className="sr-only">Write and publish to Nostr.</DialogDescription>
+        </DialogHeader>
+        {replyTo && (
+          <div className="flex gap-3 px-4 pt-3">
+            <UserAvatar pubkey={replyTo.pubkey} className="size-10 shrink-0" />
+            <div className="min-w-0">
+              <AuthorName pubkey={replyTo.pubkey} className="font-bold" />
+              <MessageText content={replyTo.content} previews={false} className="line-clamp-4 text-[15px] text-muted-foreground" />
+            </div>
+          </div>
+        )}
+        <PostComposer replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
+      </DialogContent>
+    </Dialog>
+  );
+}

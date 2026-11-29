@@ -18,11 +18,10 @@ import {
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import AuthDialog from '@/components/auth/AuthDialog';
 import { Bee3D } from '@/components/brand/Bee3D';
-import { Logo } from '@/components/brand/Brand';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { CallsList } from '@/components/chat/CallsList';
 import { ChatListItem } from '@/components/chat/ChatListItem';
@@ -32,6 +31,7 @@ import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
 import { StarredDialog } from '@/components/chat/StarredDialog';
+import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import {
   AlertDialog,
@@ -127,9 +127,7 @@ export function ChatSidebar() {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-1 px-3">
-        <Link to="/" className="mr-auto rounded-lg px-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <Logo markClassName="size-7" />
-        </Link>
+        <AppSwitcher current="messenger" className="mr-auto" />
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Scan QR code" onClick={() => setScannerOpen(true)}>
           <ScanLine className="size-5" />
         </Button>
