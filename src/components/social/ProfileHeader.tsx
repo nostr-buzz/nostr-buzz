@@ -1,0 +1,243 @@
+import { Bookmark, Copy, Link2, MessageCircle, Pencil, QrCode, Share2, ShieldCheck, Zap } from 'lucide-react';
+import { nip19 } from 'nostr-tools';
+import { type ComponentType, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { LoginArea } from '@/components/auth/LoginArea';
+import { BuzzButton } from '@/components/chat/BuzzButton';
+import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
+import { MessageText } from '@/components/chat/MessageText';
+import { UserAvatar } from '@/components/chat/UserAvatar';
+import { FollowButton } from '@/components/social/FollowButton';
+import { ZapDialog } from '@/components/social/ZapDialog';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { QRCodeCanvas } from '@/components/ui/qrcode';
+import { useAuthor } from '@/hooks/useAuthor';
+import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useFollows } from '@/hooks/useFollows';
+import { useToast } from '@/hooks/useToast';
+import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { displayName, shortNpub } from '@/lib/format';
+import { sanitizeUrl } from '@/lib/sanitize';
+import { cn } from '@/lib/utils';
+import { canZap } from '@/lib/zap';
+
+/** "_@domain.com" is the domain's own name: show just the domain. */
+function prettyNip05(nip05: string): string {
+  return nip05.startsWith('_@') ? nip05.slice(2) : nip05;
+}
+
+function Tile({
+  icon: Icon,
+  label,
+  onClick,
+  iconClassName,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  onClick: () => void;
+  iconClassName?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border bg-card px-2 py-2.5 text-xs font-semibold transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <Icon className={cn('size-6', iconClassName)} />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+/**
+ * Banner, avatar, name with the Follow button opposite it, bio, links, and quick actions.
+ * Used on the full profile page and in the profile panel of a chat.
+ */
+export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'page' | 'sheet' }) {
+  const { user } = useCurrentUser();
+  const author = useAuthor(pubkey);
+  const theirFollows = useFollows(pubkey);
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const isMe = user?.pubkey === pubkey;
+  const blocked = useIsBlocked(user && !isMe ? pubkey : undefined);
+  const { unblock } = useBlockActions();
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | null>(null);
+
+  const metadata = author.data?.metadata;
+  const name = displayName(pubkey, metadata);
+  const npub = nip19.npubEncode(pubkey);
+  const banner = sanitizeUrl(metadata?.banner);
+  const website = sanitizeUrl(metadata?.website);
+  const chatId = user ? conversationIdFromParticipants([pubkey], user.pubkey) : undefined;
+  const followsYou = !!user && !isMe && !!theirFollows.data?.includes(user.pubkey);
+  const zappable = !!user && !isMe && !blocked && canZap(metadata);
+  const page = variant === 'page';
+  // Many people use the same address for NIP-05 and Lightning: show it once.
+  const lightning = metadata?.lud16 && metadata.lud16 !== metadata.nip05 ? metadata.lud16 : undefined;
+
+  const copyNpub = async () => {
+    try {
+      await navigator.clipboard.writeText(npub);
+      toast({ title: 'npub copied' });
+    } catch {
+      toast({ title: 'Could not copy', variant: 'destructive' });
+    }
+  };
+
+  // What sits opposite the name.
+  const primary = isMe ? (
+    <Button variant="outline" className="h-9 rounded-full px-4 font-bold" onClick={() => setDialog('edit')}>
+      <Pencil /> Edit profile
+    </Button>
+  ) : blocked ? (
+    <Button variant="outline" className="h-9 rounded-full px-4 font-bold" onClick={() => unblock(pubkey)}>
+      <ShieldCheck /> Unblock
+    </Button>
+  ) : user ? (
+    <FollowButton pubkey={pubkey} icon={false} className="h-9 min-w-24 px-5 font-bold" />
+  ) : page ? (
+    <LoginArea className="max-w-32" />
+  ) : null;
+
+  return (
+    <div>
+      <div
+        className={cn(
+          'w-full overflow-hidden bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600',
+          page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]',
+        )}
+      >
+        {banner && <img src={banner} alt="" className="size-full object-cover" />}
+      </div>
+
+      <div className="px-4 sm:px-5">
+        <UserAvatar
+          pubkey={pubkey}
+          className={cn('relative ring-4 ring-background', page ? '-mt-[11%] size-20 text-3xl sm:size-32 sm:text-5xl' : '-mt-10 size-20 text-3xl')}
+        />
+
+        <div className="mt-2 flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-xl leading-tight font-extrabold break-words sm:text-2xl" dir="auto">
+              {name}
+            </h2>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
+              <button
+                type="button"
+                onClick={() => void copyNpub()}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                aria-label={`Copy npub (${shortNpub(pubkey)})`}
+              >
+                <span className="truncate">{metadata?.nip05 ? prettyNip05(metadata.nip05) : shortNpub(pubkey)}</span>
+                <Copy className="size-3.5 shrink-0 opacity-60" />
+              </button>
+              {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">Follows you</span>}
+            </div>
+          </div>
+          {primary && <div className="shrink-0 pt-0.5">{primary}</div>}
+        </div>
+
+        {metadata?.about && <MessageText content={metadata.about} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
+
+        {(website || lightning) && (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
+            {website && (
+              <a
+                href={website}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="inline-flex min-w-0 items-center gap-1 text-amber-700 hover:underline dark:text-amber-400"
+              >
+                <Link2 className="size-4 shrink-0" />
+                <span className="truncate">{website.replace(/^https:\/\//, '').replace(/\/$/, '')}</span>
+              </a>
+            )}
+            {lightning && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <Zap className="size-4 shrink-0" />
+                <span className="truncate">{lightning}</span>
+              </span>
+            )}
+          </div>
+        )}
+
+        {theirFollows.data && (
+          <p className="mt-3 text-sm">
+            <span className="font-bold">{theirFollows.data.length.toLocaleString()}</span> <span className="text-muted-foreground">Following</span>
+          </p>
+        )}
+
+        <div className="mt-4 flex gap-2">
+          {page && user && !isMe && !blocked && chatId && (
+            <Tile icon={MessageCircle} label="Message" onClick={() => navigate(conversationRoute(chatId))} />
+          )}
+          {page && user && isMe && <Tile icon={Bookmark} label="Saved" onClick={() => navigate(conversationRoute(user.pubkey))} />}
+          {user && !isMe && !blocked && chatId && <BuzzButton conversationId={chatId} variant="tile" className="min-w-0 flex-1" />}
+          {zappable && <Tile icon={Zap} label="Zap" iconClassName="fill-amber-400 text-amber-500" onClick={() => setDialog('zap')} />}
+          <Tile icon={QrCode} label="Share" onClick={() => setDialog('share')} />
+        </div>
+      </div>
+
+      {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} onClose={() => setDialog(null)} />}
+      {dialog === 'zap' && <ZapDialog pubkey={pubkey} open onOpenChange={(open) => !open && setDialog(null)} />}
+      {isMe && <EditProfileDialog open={dialog === 'edit'} onOpenChange={(open) => !open && setDialog(null)} />}
+    </div>
+  );
+}
+
+/** QR code and links for a profile. */
+function ShareProfileDialog({ pubkey, name, onClose }: { pubkey: string; name: string; onClose: () => void }) {
+  const { toast } = useToast();
+  const npub = nip19.npubEncode(pubkey);
+  const link = `${window.location.origin}/${npub}`;
+
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast({ title: `${label} copied` });
+    } catch {
+      toast({ title: 'Could not copy', variant: 'destructive' });
+    }
+  };
+
+  const share = async () => {
+    try {
+      await navigator.share({ title: name, url: link });
+    } catch {
+      // Share sheet closed.
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader className="items-center text-center">
+          <UserAvatar pubkey={pubkey} className="size-14" />
+          <DialogTitle dir="auto">{name}</DialogTitle>
+          <DialogDescription>Scan to chat on nostr.buzz or any Nostr app.</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-4">
+          <QRCodeCanvas value={`nostr:${npub}`} size={208} className="rounded-2xl bg-white p-2.5" />
+          <p className="max-w-full font-mono text-xs break-all text-muted-foreground">{npub}</p>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <Button variant="outline" className="rounded-xl" onClick={() => void copy(npub, 'npub')}>
+              <Copy /> Copy npub
+            </Button>
+            <Button variant="outline" className="rounded-xl" onClick={() => void copy(link, 'Link')}>
+              <Link2 /> Copy link
+            </Button>
+          </div>
+          {typeof navigator.share === 'function' && (
+            <Button className="w-full rounded-xl" onClick={() => void share()}>
+              <Share2 /> Share
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

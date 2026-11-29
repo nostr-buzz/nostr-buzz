@@ -18,8 +18,8 @@ function remainingCooldown(conversationId: string): number {
 
 interface BuzzButtonProps {
   conversationId: string;
-  /** `icon`: round icon button · `pill`: compact labelled · `large`: full-width call to action */
-  variant?: 'icon' | 'pill' | 'large';
+  /** `icon`: round icon button · `pill`: compact labelled · `large`: full-width call to action · `tile`: icon over label */
+  variant?: 'icon' | 'pill' | 'large' | 'tile';
   className?: string;
   onBuzzed?: () => void;
 }
@@ -86,6 +86,23 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       >
         <BeeMark className="size-7 transition-transform group-hover:rotate-12 group-active:scale-90" />
         {coolingDown ? 'Buzzed!' : 'BUZZ!'}
+      </HapticPress>
+    );
+  }
+
+  if (variant === 'tile') {
+    return (
+      <HapticPress
+        onPress={handleClick}
+        disabled={disabled}
+        aria-label={label}
+        className={cn(
+          'group relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card px-2 py-2.5 text-xs font-semibold transition-colors select-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
+          className,
+        )}
+      >
+        <BeeMark className="size-6 transition-transform group-hover:rotate-12 group-active:scale-90" />
+        {coolingDown ? 'Buzzed' : 'BUZZ'}
       </HapticPress>
     );
   }

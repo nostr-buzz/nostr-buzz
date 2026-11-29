@@ -1,15 +1,18 @@
 import {
   Ban,
+  Bell,
   Camera,
+  ChevronRight,
   Copy,
-  ExternalLink,
   Link2,
   Loader2,
   LogOut,
   MessageSquare,
   MessageSquareOff,
   MoreVertical,
+  Newspaper,
   Pencil,
+  Pin,
   RotateCcw,
   Share2,
   ShieldCheck,
@@ -17,16 +20,14 @@ import {
   UserMinus,
   UserPlus,
   Users,
-  Zap,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
+import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
-import { FollowButton, ZapButton } from '@/components/social/FollowButton';
-import { MessageText } from '@/components/chat/MessageText';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -50,7 +51,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -64,6 +64,7 @@ import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conv
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
+import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 
 interface ProfileSheetProps {
@@ -93,18 +94,22 @@ export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetP
   );
 }
 
+const ROW = 'flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] font-medium transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none';
+
 function ChatToggles({ conversation }: { conversation: Conversation }) {
   const { isMuted, toggleMute, isPinned, togglePin } = useDM();
   return (
-    <div className="divide-y rounded-xl border">
+    <div className="divide-y overflow-hidden rounded-xl border bg-card">
       {!conversation.isSelf && (
-        <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-medium">
-          Notifications
+        <label className={cn(ROW, 'cursor-pointer')}>
+          <Bell className="size-5 text-muted-foreground" />
+          <span className="flex-1">Notifications</span>
           <Switch checked={!isMuted(conversation.id)} onCheckedChange={() => toggleMute(conversation.id)} />
         </label>
       )}
-      <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-medium">
-        Pin chat to top
+      <label className={cn(ROW, 'cursor-pointer')}>
+        <Pin className="size-5 text-muted-foreground" />
+        <span className="flex-1">Pin chat to top</span>
         <Switch checked={isPinned(conversation.id)} onCheckedChange={() => togglePin(conversation.id)} />
       </label>
     </div>
@@ -113,24 +118,11 @@ function ChatToggles({ conversation }: { conversation: Conversation }) {
 
 function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Conversation }) {
   const author = useAuthor(pubkey);
-  const { toast } = useToast();
-  const metadata = author.data?.metadata;
-  const banner = sanitizeUrl(metadata?.banner);
-  const website = sanitizeUrl(metadata?.website);
-  const name = conversation.isSelf ? 'Saved messages' : displayName(pubkey, metadata);
+  const name = conversation.isSelf ? 'Saved messages' : displayName(pubkey, author.data?.metadata);
   const npub = nip19.npubEncode(pubkey);
   const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
   const { unblock } = useBlockActions();
   const [confirmBlock, setConfirmBlock] = useState(false);
-
-  const copy = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast({ title: `${label} copied` });
-    } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
-    }
-  };
 
   return (
     <>
@@ -138,72 +130,33 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
         <SheetTitle>{name}</SheetTitle>
         <SheetDescription>Profile and chat settings</SheetDescription>
       </SheetHeader>
-      <div className="relative h-[calc(9rem+env(safe-area-inset-top))] shrink-0 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600">
-        {banner && <img src={banner} alt="" className="size-full object-cover" />}
+
+      <ProfileHeader pubkey={pubkey} variant="sheet" />
+
+      <div className="space-y-3 px-4 pt-6 pb-10 sm:px-5">
+        <ChatToggles conversation={conversation} />
+
+        <div className="divide-y overflow-hidden rounded-xl border bg-card">
+          <Link to={`/${npub}`} className={ROW}>
+            <Newspaper className="size-5 text-muted-foreground" />
+            <span className="flex-1">Posts and full profile</span>
+            <ChevronRight className="size-5 text-muted-foreground" />
+          </Link>
+          {!conversation.isSelf &&
+            (blocked ? (
+              <button type="button" className={ROW} onClick={() => unblock(pubkey)}>
+                <ShieldCheck className="size-5 text-muted-foreground" />
+                <span className="flex-1">Unblock</span>
+              </button>
+            ) : (
+              <button type="button" className={cn(ROW, 'text-destructive')} onClick={() => setConfirmBlock(true)}>
+                <Ban className="size-5" />
+                <span className="flex-1">Block</span>
+              </button>
+            ))}
+        </div>
       </div>
-      <div className="-mt-12 px-6 pb-8">
-        <UserAvatar pubkey={pubkey} className="size-24 text-3xl ring-4 ring-background" />
-        <h2 className="mt-3 font-display text-2xl font-bold break-words" dir="auto">
-          {conversation.isSelf ? displayName(pubkey, metadata) : name}
-        </h2>
-        {metadata?.nip05 && <p className="truncate text-sm text-muted-foreground">{metadata.nip05}</p>}
-        {metadata?.about && <MessageText content={metadata.about} previews={false} className="mt-3 text-sm" />}
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {website && (
-            <a href={website} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-medium text-amber-700 hover:underline dark:text-amber-400">
-              <ExternalLink className="size-3.5" /> {website.replace(/^https:\/\//, '').replace(/\/$/, '')}
-            </a>
-          )}
-          {metadata?.lud16 && (
-            <span className="inline-flex items-center gap-1 text-muted-foreground">
-              <Zap className="size-3.5" /> {metadata.lud16}
-            </span>
-          )}
-        </div>
-
-        <div className="mt-5 flex gap-2">
-          {!conversation.isSelf && !blocked && <BuzzButton conversationId={conversation.id} variant="large" className="flex-1" />}
-          <Button variant="outline" className="h-12 rounded-xl" onClick={() => void copy(npub, 'npub')}>
-            <Copy /> Copy npub
-          </Button>
-        </div>
-
-        {!conversation.isSelf && !blocked && (
-          <div className="mt-2 flex gap-2 [&>*]:h-11 [&>*]:flex-1 [&>*]:rounded-xl">
-            <FollowButton pubkey={pubkey} />
-            <ZapButton pubkey={pubkey} />
-          </div>
-        )}
-
-        <div className="mt-6 flex items-center gap-4 rounded-xl border p-4">
-          <QRCodeCanvas value={`nostr:${npub}`} size={112} className="shrink-0 rounded-lg bg-white p-1" />
-          <p className="min-w-0 font-mono text-xs break-all text-muted-foreground">{npub}</p>
-        </div>
-
-        <div className="mt-6">
-          <ChatToggles conversation={conversation} />
-        </div>
-
-        <Button variant="link" asChild className="mt-4 px-0">
-          <Link to={`/${npub}`}>Open full profile</Link>
-        </Button>
-
-        {!conversation.isSelf &&
-          (blocked ? (
-            <Button variant="outline" className="mt-4 h-11 w-full rounded-xl" onClick={() => unblock(pubkey)}>
-              <ShieldCheck /> Unblock
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              className="mt-4 h-11 w-full rounded-xl text-destructive hover:text-destructive"
-              onClick={() => setConfirmBlock(true)}
-            >
-              <Ban /> Block
-            </Button>
-          ))}
-        {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
-      </div>
+      {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );
 }

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
 /** Follow / Following. On hover, "Following" offers to unfollow (like X). */
-export function FollowButton({ pubkey, className }: { pubkey: string; className?: string }) {
+export function FollowButton({ pubkey, className, icon = true }: { pubkey: string; className?: string; icon?: boolean }) {
   const { user } = useCurrentUser();
   const following = useIsFollowing(pubkey);
   const { follow, unfollow } = useSetFollowing();
@@ -23,13 +23,13 @@ export function FollowButton({ pubkey, className }: { pubkey: string; className?
       onClick={() => unfollow(pubkey)}
       aria-label="Following. Tap to unfollow"
     >
-      <UserCheck className="group-hover:hidden" />
+      {icon && <UserCheck className="group-hover:hidden" />}
       <span className="group-hover:hidden">Following</span>
       <span className="hidden group-hover:inline">Unfollow</span>
     </Button>
   ) : (
     <Button className={cn('rounded-full', className)} onClick={() => follow(pubkey)}>
-      <UserPlus /> Follow
+      {icon && <UserPlus />} Follow
     </Button>
   );
 }

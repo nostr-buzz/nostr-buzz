@@ -9,6 +9,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { uniqueRelays } from '@/lib/dm/relays';
+import { queryRelays } from '@/lib/social/queryRelays';
 import {
   contentTags,
   isProbablySpam,
@@ -127,10 +128,7 @@ export function useFeed(mode: FeedMode) {
         filters = [];
         for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) filters.push({ ...base, authors: authors.slice(i, i + AUTHOR_CHUNK) });
       }
-      const events = await nostr.query(filters, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        relays: authors ? relays : GLOBAL_RELAYS,
-      });
+      const events = await queryRelays(nostr, authors ? relays : GLOBAL_RELAYS, filters, signal);
       const posts = newestFirst(events);
       // The next page starts below everything fetched, even posts filtered out of Global.
       const next = pageParam(posts);
@@ -152,10 +150,7 @@ export function useProfileFeed(pubkey: string) {
     queryKey: ['social', 'profile-feed', pubkey],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
-      const events = await nostr.query([{ kinds: [NOTE, REPOST], authors: [pubkey], limit: 30, ...(until ? { until } : {}) }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        relays,
-      });
+      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST], authors: [pubkey], limit: 30, ...(until ? { until } : {}) }], signal);
       return newestFirst(events);
     },
     getNextPageParam: (last) => pageParam(last),
@@ -191,10 +186,7 @@ export function usePostStats(ids: string[]) {
     enabled: key.length > 0,
     staleTime: 60 * 1000,
     queryFn: async ({ signal }) => {
-      const events = await nostr.query([{ kinds: [NOTE, REPOST, REACTION, ZAP_RECEIPT], '#e': key, limit: Math.min(2000, key.length * 40) }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        relays,
-      });
+      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST, REACTION, ZAP_RECEIPT], '#e': key, limit: Math.min(2000, key.length * 40) }], signal);
       const stats = new Map<string, PostStats>(key.map((id) => [id, { ...EMPTY_STATS }]));
       for (const event of events) {
         if (event.kind === NOTE) {
@@ -237,10 +229,7 @@ export function useNote(id: string | undefined, hints: string[] = []) {
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
       if (!id) return null;
-      const events = await nostr.query([{ ids: [id], limit: 1 }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        relays: uniqueRelays([...hints, ...relays]),
-      });
+      const events = await queryRelays(nostr, uniqueRelays([...hints, ...relays]), [{ ids: [id], limit: 1 }], signal);
       return events.find((event) => event.id === id) ?? null;
     },
   });
@@ -256,10 +245,7 @@ export function useReplies(id: string | undefined) {
     staleTime: 30 * 1000,
     queryFn: async ({ signal }) => {
       if (!id) return [];
-      const events = await nostr.query([{ kinds: [NOTE], '#e': [id], limit: 300 }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        relays,
-      });
+      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE], '#e': [id], limit: 300 }], signal);
       return newestFirst(events)
         .filter((event) => replyInfo(event).parentId === id)
         .reverse();
@@ -295,10 +281,7 @@ export function useSocialNotifications() {
     refetchInterval: 60 * 1000,
     queryFn: async ({ signal }) => {
       if (!user) return [];
-      const events = await nostr.query([{ kinds: [NOTE, REPOST, REACTION, ZAP_RECEIPT], '#p': [user.pubkey], limit: 150 }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        relays,
-      });
+      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST, REACTION, ZAP_RECEIPT], '#p': [user.pubkey], limit: 150 }], signal);
       const items: SocialNotification[] = [];
       for (const event of newestFirst(events)) {
         if (event.kind === ZAP_RECEIPT) {
