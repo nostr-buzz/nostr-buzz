@@ -50,6 +50,8 @@ export interface ChatSettings {
   edgeToEdge: boolean;
   /** Enter sends, Shift+Enter adds a new line (desktop). */
   enterToSend: boolean;
+  /** Show a card for links in messages (fetched by the nostr.buzz server, not this device). */
+  linkPreviews: boolean;
 }
 
 export interface AppConfig {

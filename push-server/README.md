@@ -19,6 +19,7 @@ The server never receives private keys or message text.
 - Which pubkey belongs to which push subscription, and which relays it reads.
 - When an encrypted event for that pubkey arrives (not who sent it, not what it says).
 - The ids of gift wraps a user published themselves (sent so their own devices are not alerted).
+- Links whose preview the app asks for (`/preview`), but not who sent them or in which chat.
 
 ## Run it
 
@@ -102,6 +103,8 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `POST /notify` | `{ event, relays[] }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read) |
 | `POST /quiet` | `{ ids[] }` | Never forward these event ids (read receipts) |
 | `POST /test` | `{ token }` | Send a test notification |
+| `GET /preview?url=` | | `{ url, title?, description?, site?, image? }` for a link, so the app never contacts the site itself |
+| `GET /preview/image?url=` | | The preview image (PNG, JPEG, GIF, WebP or AVIF, at most 3 MB) |
 
 ## Limits
 
@@ -109,3 +112,5 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
   because the server has no key to authenticate with. Keep at least one open inbox relay.
 - Push endpoints must belong to Google, Mozilla, Apple or Microsoft push services.
 - Relay URLs must be public `wss://` hosts.
+- Link previews only fetch public `http(s)` hosts on ports 80 and 443. Every connection and redirect is checked
+  against private addresses, pages are read up to 512 KB, and each fetch stops after 6 seconds.

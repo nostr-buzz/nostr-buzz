@@ -399,6 +399,7 @@ function PrivacySection() {
   const [strangers, setStrangers] = useSetting('buzzFromStrangers');
   const [legacy, setLegacy] = useSetting('legacyDMs');
   const [receipts, setReceipts] = useSetting('readReceipts');
+  const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
 
@@ -410,6 +411,12 @@ function PrivacySection() {
         description="Show others two ticks when you read their messages"
         checked={receipts}
         onCheckedChange={setReceipts}
+      />
+      <SettingSwitch
+        label="Link previews"
+        description="Loaded by the nostr.buzz server, so sites don't see you"
+        checked={linkPreviews}
+        onCheckedChange={setLinkPreviews}
       />
       <SettingSwitch
         label="Buzzes from strangers"

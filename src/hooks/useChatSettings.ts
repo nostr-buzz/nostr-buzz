@@ -18,6 +18,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   buzzFromStrangers: false,
   edgeToEdge: false,
   enterToSend: true,
+  linkPreviews: true,
 };
 
 /** Chat preferences merged with defaults, plus a partial updater. */

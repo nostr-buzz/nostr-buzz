@@ -1,0 +1,42 @@
+import { z } from 'zod';
+
+import { PUSH_SERVER } from '@/lib/push/client';
+import { sanitizeUrl } from '@/lib/sanitize';
+
+/**
+ * Link previews come from the nostr.buzz server (`/preview`), which fetches the page itself, so
+ * websites never see the reader's IP address. Images go through the same server (`/preview/image`).
+ */
+export interface LinkPreview {
+  url: string;
+  title?: string;
+  description?: string;
+  site?: string;
+  image?: string;
+}
+
+const previewSchema = z.object({
+  url: z.string(),
+  title: z.string().max(400).optional(),
+  description: z.string().max(600).optional(),
+  site: z.string().max(200).optional(),
+  image: z.string().max(2000).optional(),
+});
+
+export const linkPreviewsAvailable = (): boolean => !!PUSH_SERVER;
+
+export async function fetchLinkPreview(url: string, signal?: AbortSignal): Promise<LinkPreview | null> {
+  if (!PUSH_SERVER) return null;
+  const response = await fetch(`${PUSH_SERVER}/preview?url=${encodeURIComponent(url)}`, { signal });
+  if (!response.ok) return null;
+  const parsed = previewSchema.safeParse(await response.json());
+  if (!parsed.success || (!parsed.data.title && !parsed.data.description)) return null;
+  return parsed.data;
+}
+
+/** The preview image, loaded through the server (only https images are shown). */
+export function previewImageUrl(image: string | undefined): string | undefined {
+  const safe = sanitizeUrl(image);
+  if (!safe || !PUSH_SERVER) return undefined;
+  return `${PUSH_SERVER}/preview/image?url=${encodeURIComponent(safe)}`;
+}

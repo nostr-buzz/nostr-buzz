@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -622,6 +623,238 @@ const routes = {
   },
 };
 
+/* ------------------------------- link previews ------------------------------ */
+
+/**
+ * Link previews are fetched here, not by the app, so opening a chat never tells a website the
+ * reader's IP address. Only public http(s) hosts are fetched: every connection checks the address
+ * it actually connects to (no DNS rebinding), redirects are followed by hand and checked again,
+ * and sizes and times are capped.
+ */
+const PREVIEW_TIMEOUT_MS = 6000;
+const MAX_PREVIEW_HTML = 512 * 1024;
+const MAX_PREVIEW_IMAGE = 3 * 1024 * 1024;
+const PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_PREVIEW_CACHE = 1000;
+const MAX_PREVIEW_FETCHES = 16;
+const PREVIEW_IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif)$/;
+const PREVIEW_AGENT = 'Mozilla/5.0 (compatible; nostr.buzz link preview; +https://nostr.buzz)';
+
+/** url -> { at, value } */
+const previewCache = new Map();
+let previewFetches = 0;
+
+/** DNS lookup that refuses private addresses, used for the connection itself. */
+function publicLookup(hostname, options, callback) {
+  dns.lookup(hostname, { all: true }).then(
+    (addresses) => {
+      if (!ALLOW_PRIVATE && (addresses.length === 0 || addresses.some(({ address }) => isPrivateAddress(address)))) {
+        callback(new Error('Refusing a private address'));
+        return;
+      }
+      if (options?.all) callback(null, addresses);
+      else callback(null, addresses[0].address, addresses[0].family);
+    },
+    (error) => callback(error),
+  );
+}
+
+function cleanPreviewUrl(value) {
+  if (typeof value !== 'string' || value.length > 2000) return undefined;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+    if (url.username || url.password) return undefined;
+    if (url.port && url.port !== '80' && url.port !== '443') return undefined;
+    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!ALLOW_PRIVATE) {
+      if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localhost')) return undefined;
+      // IP literals skip the DNS check, so test them here.
+      if (net.isIP(host) ? isPrivateAddress(host) : !host.includes('.')) return undefined;
+    }
+    url.hash = '';
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+/** One GET with a byte cap. `truncate` keeps the first `maxBytes` instead of failing (HTML heads). */
+function fetchOnce(url, { maxBytes, truncate, accept }) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const client = target.protocol === 'https:' ? https : http;
+    const request = client.get(
+      target,
+      {
+        lookup: publicLookup,
+        timeout: PREVIEW_TIMEOUT_MS,
+        headers: { 'User-Agent': PREVIEW_AGENT, Accept: accept, 'Accept-Language': 'en,*;q=0.5' },
+      },
+      (response) => {
+        const status = response.statusCode ?? 0;
+        if (status >= 300 && status < 400 && response.headers.location) {
+          response.resume();
+          resolve({ status, location: new URL(response.headers.location, target).href });
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolve({ status, headers: response.headers, body: Buffer.concat(chunks), url });
+        };
+        response.on('data', (chunk) => {
+          if (done) return;
+          size += chunk.length;
+          if (size > maxBytes) {
+            if (!truncate) {
+              done = true;
+              response.destroy();
+              reject(new HttpError(413, 'Too large'));
+              return;
+            }
+            chunks.push(chunk.subarray(0, chunk.length - (size - maxBytes)));
+            response.destroy();
+            finish();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on('end', finish);
+        response.on('error', (error) => (done ? undefined : reject(error)));
+      },
+    );
+    request.on('timeout', () => request.destroy(new Error('Timed out')));
+    request.on('error', reject);
+  });
+}
+
+async function fetchPublic(value, options) {
+  let url = cleanPreviewUrl(value);
+  for (let hop = 0; url && hop < 4; hop++) {
+    let result;
+    try {
+      result = await fetchOnce(url, options);
+    } catch (error) {
+      // Unreachable, too slow, or a host that resolves to a private address.
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(422, 'Could not load link');
+    }
+    if (!result.location) return result;
+    url = cleanPreviewUrl(result.location);
+  }
+  throw new HttpError(422, 'Link not allowed');
+}
+
+async function withPreviewSlot(task) {
+  if (previewFetches >= MAX_PREVIEW_FETCHES) throw new HttpError(503, 'Busy');
+  previewFetches++;
+  try {
+    return await task();
+  } finally {
+    previewFetches--;
+  }
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function decodeEntities(text) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code) => {
+    const lower = code.toLowerCase();
+    if (lower.startsWith('#x')) return String.fromCodePoint(parseInt(lower.slice(2), 16) || 32);
+    if (lower.startsWith('#')) return String.fromCodePoint(Number(lower.slice(1)) || 32);
+    return ENTITIES[lower] ?? whole;
+  });
+}
+
+function clip(text, max) {
+  if (!text) return undefined;
+  const clean = decodeEntities(text).replace(/\s+/g, ' ').trim();
+  if (!clean) return undefined;
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
+function decodeHtml(body, contentType) {
+  const head = body.subarray(0, 2048).toString('latin1');
+  const charset =
+    /charset=["']?([\w-]+)/i.exec(contentType ?? '')?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? 'utf-8';
+  try {
+    return new TextDecoder(charset).decode(body);
+  } catch {
+    return new TextDecoder('utf-8').decode(body);
+  }
+}
+
+function readMeta(html) {
+  const meta = new Map();
+  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+    const attribute = (name) => {
+      const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+      return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
+    };
+    const key = (attribute('property') ?? attribute('name'))?.toLowerCase();
+    const content = attribute('content');
+    if (key && content && !meta.has(key)) meta.set(key, content);
+  }
+  return meta;
+}
+
+async function linkPreview(value) {
+  const url = cleanPreviewUrl(value);
+  if (!url) throw new HttpError(400, 'Bad link');
+  const cached = previewCache.get(url);
+  if (cached && Date.now() - cached.at < PREVIEW_TTL_MS) return cached.value;
+
+  const result = await withPreviewSlot(() =>
+    fetchPublic(url, { maxBytes: MAX_PREVIEW_HTML, truncate: true, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' }),
+  );
+  let preview = { url };
+  const type = String(result.headers?.['content-type'] ?? '');
+  if (result.status >= 200 && result.status < 300 && /text\/html|application\/xhtml\+xml/i.test(type)) {
+    const html = decodeHtml(result.body, type);
+    const meta = readMeta(html);
+    const title = clip(meta.get('og:title') ?? meta.get('twitter:title') ?? /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1], 200);
+    const description = clip(meta.get('og:description') ?? meta.get('twitter:description') ?? meta.get('description'), 300);
+    const site = clip(meta.get('og:site_name'), 80) ?? new URL(result.url).hostname.replace(/^www\./, '');
+    const rawImage = meta.get('og:image:secure_url') ?? meta.get('og:image') ?? meta.get('twitter:image');
+    let image;
+    if (rawImage) {
+      try {
+        image = cleanPreviewUrl(new URL(decodeEntities(rawImage), result.url).href);
+      } catch {
+        image = undefined;
+      }
+    }
+    if (title || description) preview = { url, title, description, site, image };
+  }
+
+  previewCache.set(url, { at: Date.now(), value: preview });
+  if (previewCache.size > MAX_PREVIEW_CACHE) previewCache.delete(previewCache.keys().next().value);
+  return preview;
+}
+
+async function sendPreviewImage(value, response, baseHeaders) {
+  const url = cleanPreviewUrl(value);
+  if (!url) throw new HttpError(400, 'Bad link');
+  const result = await withPreviewSlot(() =>
+    fetchPublic(url, { maxBytes: MAX_PREVIEW_IMAGE, truncate: false, accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif' }),
+  );
+  const type = String(result.headers?.['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (result.status < 200 || result.status >= 300 || !PREVIEW_IMAGE_TYPES.test(type)) throw new HttpError(415, 'Not an image');
+  response.writeHead(200, {
+    ...baseHeaders,
+    'Content-Type': type,
+    'Content-Length': result.body.length,
+    'Cache-Control': 'public, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cross-Origin-Resource-Policy': 'cross-origin',
+  });
+  response.end(result.body);
+}
+
 function corsHeaders(request) {
   const origin = request.headers.origin;
   const allowed = ALLOWED_ORIGINS.includes('*') ? '*' : origin && ALLOWED_ORIGINS.includes(origin) ? origin : undefined;
@@ -647,7 +880,17 @@ const server = http.createServer(async (request, response) => {
     }
     const forwarded = process.env.TRUST_PROXY === '1' ? String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
     rateLimit(forwarded || request.socket.remoteAddress || '');
-    const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+    const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    if (request.method === 'GET' && pathname === '/preview') {
+      const preview = await linkPreview(searchParams.get('url'));
+      headers['Cache-Control'] = 'public, max-age=3600';
+      send(200, preview);
+      return;
+    }
+    if (request.method === 'GET' && pathname === '/preview/image') {
+      await sendPreviewImage(searchParams.get('url'), response, corsHeaders(request));
+      return;
+    }
     const handler = routes[`${request.method} ${pathname}`];
     if (!handler) throw new HttpError(404, 'Not found');
     const body = request.method === 'POST' ? await readBody(request) : {};

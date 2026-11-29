@@ -43,6 +43,7 @@ const ChatSettingsSchema = z.object({
   notificationSound: z.boolean(),
   readReceipts: z.boolean(),
   edgeToEdge: z.boolean(),
+  linkPreviews: z.boolean(),
 }).partial() satisfies z.ZodType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation

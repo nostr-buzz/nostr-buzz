@@ -2,6 +2,7 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
+import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
@@ -57,7 +58,7 @@ function prettyUrl(url: string): string {
 interface MessageTextProps {
   content: string;
   className?: string;
-  /** Show inline previews for image links. */
+  /** Show inline previews for image links and a card for the first web link. */
   previews?: boolean;
 }
 
@@ -69,6 +70,10 @@ export function MessageText({ content, className, previews = true }: MessageText
     : [];
   const onlyImages =
     images.length > 0 && parts.every((part) => (part.type === 'url' && part.image) || (part.type === 'text' && !part.value.trim()));
+  // One card for the first web link (not an image), like other messengers.
+  const linkCard = previews
+    ? parts.find((part): part is Extract<Part, { type: 'url' }> => part.type === 'url' && !part.image && !!part.safe)?.safe
+    : undefined;
 
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'text') return part.value;
@@ -118,6 +123,7 @@ export function MessageText({ content, className, previews = true }: MessageText
           ))}
         </div>
       )}
+      {linkCard && <LinkPreviewCard url={linkCard} />}
     </div>
   );
 }
