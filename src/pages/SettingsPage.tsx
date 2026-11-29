@@ -29,6 +29,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
@@ -173,6 +174,7 @@ function screenInfo(): { short: boolean; text: string } {
 function AppearanceSection() {
   const { theme, setTheme } = useTheme();
   const [fullScreen, setFullScreen] = useSetting('edgeToEdge');
+  const isMobile = useIsMobile();
   return (
     <Section title="Appearance">
       <div className="flex flex-col gap-3 px-4 py-4">
@@ -196,19 +198,21 @@ function AppearanceSection() {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <div className="border-t">
-        <SettingSwitch
-          label="Fill the whole screen"
-          description="For the installed app on iPhone. Turning it off restarts the app."
-          checked={fullScreen}
-          onCheckedChange={(value) => {
-            setFullScreen(value);
-            // Turning it on applies at once. iOS keeps the taller area until the page restarts,
-            // so turning it off needs a fresh start (saved first: the setter writes synchronously).
-            if (!value && isStandalone()) window.location.reload();
-          }}
-        />
-      </div>
+      {isMobile && (
+        <div className="border-t">
+          <SettingSwitch
+            label="Fill the whole screen"
+            description="For the installed app on iPhone. Turning it off restarts the app."
+            checked={fullScreen}
+            onCheckedChange={(value) => {
+              setFullScreen(value);
+              // Turning it on applies at once. iOS keeps the taller area until the page restarts,
+              // so turning it off needs a fresh start (saved first: the setter writes synchronously).
+              if (!value && isStandalone()) window.location.reload();
+            }}
+          />
+        </div>
+      )}
     </Section>
   );
 }

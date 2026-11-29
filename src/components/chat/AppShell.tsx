@@ -7,6 +7,7 @@ import { Landing } from '@/components/landing/Landing';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
 import { trackVisualViewport } from '@/lib/visualViewport';
 
@@ -18,6 +19,7 @@ export function AppShell() {
   const { user } = useCurrentUser();
   const { totalUnread } = useDM();
   const { settings } = useChatSettings();
+  const isMobile = useIsMobile();
   const location = useLocation();
   const navigationType = useNavigationType();
 
@@ -30,10 +32,12 @@ export function AppShell() {
   useEffect(() => (user ? trackVisualViewport() : undefined), [user]);
 
   // Optional layout for iPhones that leave an unpainted strip at the bottom (set in Settings).
+  // Phones only: the setting is hidden on desktop, so a stored value must not apply there.
+  const fillScreen = settings.edgeToEdge && isMobile;
   useEffect(() => {
-    document.documentElement.toggleAttribute('data-fill-screen', settings.edgeToEdge);
+    document.documentElement.toggleAttribute('data-fill-screen', fillScreen);
     return () => document.documentElement.removeAttribute('data-fill-screen');
-  }, [settings.edgeToEdge]);
+  }, [fillScreen]);
 
   if (!user) return <Landing />;
 
