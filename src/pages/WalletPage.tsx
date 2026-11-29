@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Eye, EyeOff, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
+import { type ComponentType, useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -17,12 +17,16 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
 import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet/WalletDialogs';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
 import { timeAgo } from '@/lib/social/notes';
+import { SPARK_NETWORK } from '@/lib/wallet/sparkConfig';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
@@ -61,8 +65,39 @@ export default function WalletPage() {
   );
 }
 
+function SetupCard({
+  icon: Icon,
+  title,
+  text,
+  onClick,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  text: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-600 dark:text-amber-400">
+        <Icon className="size-6" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-muted-foreground">{text}</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
 function WalletSetup() {
-  const [connectOpen, setConnectOpen] = useState(false);
+  const { sparkAvailable } = useWallet();
+  const [dialog, setDialog] = useState<'create' | 'restore' | 'connect' | null>(null);
+  const toggle = (name: 'create' | 'restore' | 'connect') => (open: boolean) => setDialog(open ? name : null);
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 p-6 text-stone-950 shadow-sm">
@@ -71,29 +106,67 @@ function WalletSetup() {
         <p className="mt-1 text-stone-900/80">Send, receive and zap with Lightning, right inside nostr.buzz.</p>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setConnectOpen(true)}
-        className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      >
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-600 dark:text-amber-400">
-          <Link2 className="size-6" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Connect a wallet</span>
-          <span className="block text-sm text-muted-foreground">Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect.</span>
-        </span>
-      </button>
+      {sparkAvailable && (
+        <SetupCard icon={Zap} title="Create a wallet" text="Built in, powered by Breez. Only you hold the keys." onClick={() => setDialog('create')} />
+      )}
+      <SetupCard
+        icon={Link2}
+        title="Connect a wallet"
+        text="Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect."
+        onClick={() => setDialog('connect')}
+      />
+      {sparkAvailable && (
+        <button
+          type="button"
+          onClick={() => setDialog('restore')}
+          className="mx-auto block rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          Restore with a recovery phrase
+        </button>
+      )}
 
-      <ConnectNwcDialog open={connectOpen} onOpenChange={setConnectOpen} />
+      <ConnectNwcDialog open={dialog === 'connect'} onOpenChange={toggle('connect')} />
+      {sparkAvailable && <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />}
+      {sparkAvailable && <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />}
     </div>
+  );
+}
+
+/** The address that pays this wallet: registered with the built-in wallet, or given by the NWC string. */
+function useWalletAddress(backend: WalletBackend) {
+  return useQuery({
+    queryKey: ['wallet', 'address'],
+    queryFn: async () => (backend.addresses ? ((await backend.addresses.get()) ?? null) : (backend.lightningAddress ?? null)),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+function Row({ icon: Icon, title, value, onClick }: { icon: ComponentType<{ className?: string }>; title: string; value: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground/80">
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{title}</span>
+        <span className="block truncate text-sm text-muted-foreground" dir="auto">
+          {value}
+        </span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+    </button>
   );
 }
 
 function WalletHome() {
   const wallet = useWallet();
-  const { connect, backend, status, error } = wallet;
-  const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | null>(null);
+  const { connect, backend, status, error, configured } = wallet;
+  const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | null>(null);
 
   // Open the saved wallet when the page is shown.
   useEffect(() => {
@@ -105,15 +178,21 @@ function WalletHome() {
       <div className="rounded-2xl border bg-card p-6 text-center">
         <p className="font-semibold">The wallet couldn't be opened</p>
         <p className="mt-1 text-sm text-muted-foreground">{error}</p>
-        <div className="mt-4 flex justify-center gap-2">
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button variant="outline" className="rounded-full" onClick={() => void connect().catch(() => undefined)}>
             <RefreshCw /> Try again
           </Button>
+          {configured === 'spark' && (
+            <Button variant="outline" className="rounded-full" onClick={() => setDialog('phrase')}>
+              <KeyRound /> Recovery phrase
+            </Button>
+          )}
           <Button variant="ghost" className="rounded-full text-destructive hover:text-destructive" onClick={() => setDialog('disconnect')}>
             <LogOut /> Disconnect
           </Button>
         </div>
         <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
+        {configured === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
       </div>
     );
   }
@@ -139,6 +218,7 @@ function WalletHome() {
           <ArrowUpRight /> Send
         </Button>
       </div>
+      {backend.kind === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
       <History backend={backend} />
       <Button variant="ghost" className="w-full rounded-full text-muted-foreground" onClick={() => setDialog('disconnect')}>
         <LogOut /> Disconnect wallet
@@ -147,12 +227,35 @@ function WalletHome() {
       <SendDialog open={dialog === 'send'} onOpenChange={(open) => setDialog(open ? 'send' : null)} backend={backend} />
       <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />
       <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
+      {backend.addresses && (
+        <LightningAddressDialog addresses={backend.addresses} open={dialog === 'address'} onOpenChange={(open) => setDialog(open ? 'address' : null)} />
+      )}
+      {backend.kind === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
+    </div>
+  );
+}
+
+/** Built-in wallet only: its Lightning address and the recovery phrase backup. */
+function SparkRows({ backend, onOpen }: { backend: WalletBackend; onOpen: (dialog: 'address' | 'phrase') => void }) {
+  const address = useWalletAddress(backend);
+  return (
+    <div className="divide-y overflow-hidden rounded-2xl border bg-card">
+      {backend.addresses && (
+        <Row
+          icon={Zap}
+          title="Lightning address"
+          value={address.isLoading ? '…' : (address.data ?? 'Get one for zaps')}
+          onClick={() => onOpen('address')}
+        />
+      )}
+      <Row icon={KeyRound} title="Recovery phrase" value="Back up your wallet" onClick={() => onOpen('phrase')} />
     </div>
   );
 }
 
 function BalanceCard({ backend }: { backend: WalletBackend }) {
   const [hidden, setHidden] = useLocalStorage('nostr-buzz:wallet-hidden', false);
+  const address = useWalletAddress(backend);
   const balance = useQuery({
     queryKey: ['wallet', 'balance', backend.kind],
     queryFn: () => backend.getBalance(),
@@ -163,6 +266,9 @@ function BalanceCard({ backend }: { backend: WalletBackend }) {
       <div className="flex items-center gap-2 text-sm text-white/70">
         <Wallet className="size-4" />
         <span className="min-w-0 flex-1 truncate">{backend.label}</span>
+        {backend.kind === 'spark' && SPARK_NETWORK === 'regtest' && (
+          <span className="rounded-full bg-sky-400/20 px-2 py-0.5 text-xs font-semibold text-sky-200">Test</span>
+        )}
         <button
           type="button"
           onClick={() => setHidden(!hidden)}
@@ -177,9 +283,9 @@ function BalanceCard({ backend }: { backend: WalletBackend }) {
         <span className="ml-2 text-xl font-bold text-amber-400">sats</span>
       </p>
       {balance.isError && <p className="mt-2 text-sm text-red-300">{balance.error instanceof Error ? balance.error.message : 'Could not load the balance.'}</p>}
-      {backend.lightningAddress && (
+      {address.data && (
         <p className="mt-3 truncate text-sm text-white/70" dir="ltr">
-          ⚡ {backend.lightningAddress}
+          ⚡ {address.data}
         </p>
       )}
       <Zap className="pointer-events-none absolute -right-6 -bottom-8 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
@@ -253,21 +359,40 @@ function History({ backend }: { backend: WalletBackend }) {
 
 function DisconnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { disconnect, configured } = useWallet();
+  const checkboxId = useId();
+  const [hasPhrase, setHasPhrase] = useState(false);
+  const builtIn = configured === 'spark';
+  const toggle = (value: boolean) => {
+    onOpenChange(value);
+    if (!value) setHasPhrase(false);
+  };
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open={open} onOpenChange={toggle}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Disconnect the wallet?</AlertDialogTitle>
+          <AlertDialogTitle>{builtIn ? 'Remove the wallet?' : 'Disconnect the wallet?'}</AlertDialogTitle>
           <AlertDialogDescription>
-            {configured === 'spark'
-              ? 'It is removed from this device. You need your recovery phrase to get it back.'
+            {builtIn
+              ? 'It is removed from this device. Without your recovery phrase, any sats in it are lost for good.'
               : 'The connection is removed from this device. Your funds stay in your wallet.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {builtIn && (
+          <div className="flex items-start gap-3 rounded-xl border p-3">
+            <Checkbox id={checkboxId} checked={hasPhrase} onCheckedChange={(value) => setHasPhrase(value === true)} className="mt-0.5" />
+            <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
+              I have my recovery phrase written down.
+            </Label>
+          </div>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => void disconnect()}>
-            Disconnect
+          <AlertDialogAction
+            disabled={builtIn && !hasPhrase}
+            variant="destructive"
+            onClick={() => void disconnect()}
+          >
+            {builtIn ? 'Remove' : 'Disconnect'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

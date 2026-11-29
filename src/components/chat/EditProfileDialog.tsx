@@ -1,8 +1,4 @@
-import type { NostrEvent } from '@nostrify/nostrify';
-import { useNostr } from '@nostrify/react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Camera, Loader2, X } from 'lucide-react';
-import { verifyEvent } from 'nostr-tools';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -20,13 +16,10 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { useUpdateProfile } from '@/hooks/useUpdateProfile';
 import { useUploadFile } from '@/hooks/useUploadFile';
-import { nowSeconds } from '@/lib/dm/nip17';
-import { uniqueRelays } from '@/lib/dm/relays';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -109,11 +102,8 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
 
 function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void; onSaved: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const { user, metadata } = useCurrentUser();
-  const { nostr } = useNostr();
-  const { config } = useAppContext();
-  const discovery = useDiscoveryRelays();
   const upload = useUploadFile();
-  const queryClient = useQueryClient();
+  const updateProfile = useUpdateProfile();
   const { toast } = useToast();
   const pictureInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
@@ -188,37 +178,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     if (!dirty || hasErrors || busy) return;
     setSaving(true);
     try {
-      const relays = uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]);
-      // Start from the newest profile, so fields other apps added are kept.
-      const events = await nostr.query([{ kinds: [0], authors: [user.pubkey], limit: 1 }], { signal: AbortSignal.timeout(6000), relays });
-      const cached = queryClient.getQueryData<{ event?: NostrEvent }>(['nostr', 'author', user.pubkey])?.event;
-      const latest = [...events, ...(cached ? [cached] : [])]
-        .filter((event) => event.kind === 0 && event.pubkey === user.pubkey && verifyEvent(event))
-        .sort((a, b) => b.created_at - a.created_at)[0];
-
-      let base: Record<string, unknown> = {};
-      try {
-        const parsed: unknown = latest ? JSON.parse(latest.content) : {};
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) base = parsed as Record<string, unknown>;
-      } catch {
-        base = {};
-      }
-      const next: Record<string, unknown> = { ...base };
-      for (const field of FIELDS) {
-        const value = field === 'website' ? (website ?? '') : form[field].trim();
-        if (value) next[field] = value;
-        else delete next[field];
-      }
-
-      const event = await user.signer.signEvent({
-        kind: 0,
-        content: JSON.stringify(next),
-        tags: latest?.tags ?? [],
-        created_at: Math.max(nowSeconds(), (latest?.created_at ?? 0) + 1),
-      });
-      await nostr.event(event, { relays, signal: AbortSignal.timeout(10_000) });
-      queryClient.setQueryData(['nostr', 'author', user.pubkey], { event, metadata: next });
-      await queryClient.invalidateQueries({ queryKey: ['nostr', 'logins'] });
+      await updateProfile(Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])));
       toast({ title: 'Profile saved' });
       onSaved();
     } catch (error) {

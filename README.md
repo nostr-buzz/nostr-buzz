@@ -18,6 +18,8 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 📞 **Voice and video calls**: one-to-one, peer to peer and encrypted; rings even when the app is closed, with a Calls tab for history
 - 🔔 **Push notifications**: messages and buzzes reach you even with the app closed, decrypted on your device
 - 🔄 **Updates itself**: open tabs and installed apps move to each new release on their own, without losing drafts
+- ⚡ **Wallet**: connect any Nostr Wallet Connect wallet (Alby Hub, Primal, Coinos…) or create a built-in, self-custodial wallet (Breez SDK on Spark) with a recovery phrase and a Lightning address; send, receive and zap in one tap
+- 🪪 **Free name@nostr.buzz addresses** (NIP-05), served by the push server
 - 📷 **Scan to chat**: scan someone's QR code with the in-app camera (or from a photo), and show your own
 - 📱 **Feels native on phones**: swipe a chat to pin, mute or mark it read, swipe a message to reply, app icon badge
 - 🌍 **RTL friendly**: Persian/Arabic messages render right-to-left with the Vazirmatn font
@@ -53,5 +55,17 @@ repository variable `PUSH_SERVER_URL` (Settings → Secrets and variables → Ac
 HTTPS URL and redeploy. Without it, notifications work only while the app is open.
 
 On iPhone and iPad, notifications work after the app is added to the Home Screen.
+
+### Built-in wallet (Breez SDK)
+
+The Wallet page can create a self-custodial wallet that runs in the browser with the
+[Breez SDK](https://github.com/breez/spark-sdk) (Spark, no node or server). It is offered only when the build
+has a Breez API key: get one free at https://breez.technology/request-api-key and add it as the repository
+secret `BREEZ_API_KEY`, then redeploy. Without it, people can still connect a wallet with NWC.
+
+- Its engine is WebAssembly (about 13 MB, loaded only when someone opens the built-in wallet), so the
+  Content Security Policy in `index.html` must allow `'wasm-unsafe-eval'` in `script-src`.
+- For testing with play money, run with `VITE_BREEZ_NETWORK=regtest` (no API key needed).
+- The recovery phrase is stored on the device, encrypted to the user's Nostr key (NIP-44).
 
 The previous static landing page is kept in [`docs/`](docs/).

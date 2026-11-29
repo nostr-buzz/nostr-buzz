@@ -10,6 +10,18 @@ export interface WalletTx {
   status: 'completed' | 'pending' | 'failed';
 }
 
+/** Something changed in the wallet: a payment came in, went out, or a sync finished. */
+export type WalletEvent = { type: 'changed' } | { type: 'received'; sats: number };
+
+/** A Lightning address the wallet runs itself (the built-in wallet: name@breez.tips). */
+export interface LightningAddressService {
+  domain: string;
+  get(): Promise<string | undefined>;
+  available(username: string): Promise<boolean>;
+  register(username: string): Promise<string>;
+  remove(): Promise<void>;
+}
+
 export interface WalletBackend {
   kind: 'nwc' | 'spark';
   /** Shown in the UI, e.g. "Alby Hub" or "nostr.buzz wallet". */
@@ -17,8 +29,15 @@ export interface WalletBackend {
   /** A Lightning address that pays this wallet, when there is one. */
   lightningAddress?: string;
   getBalance(): Promise<number>;
-  payInvoice(invoice: string): Promise<{ feeSats?: number }>;
+  /** `pending`: sent, but the network hasn't confirmed it yet. */
+  payInvoice(invoice: string): Promise<{ feeSats?: number; pending?: boolean }>;
   makeInvoice(sats: number, description?: string): Promise<string>;
   listTransactions(limit?: number): Promise<WalletTx[]>;
+  /** The fee for paying this invoice, when the wallet can tell before paying. */
+  estimateFee?(invoice: string): Promise<number>;
+  /** Live updates, for wallets that push them. Returns a function that stops them. */
+  subscribe?(listener: (event: WalletEvent) => void): () => void;
+  /** A Lightning address the wallet can register for the user. */
+  addresses?: LightningAddressService;
   close(): Promise<void>;
 }

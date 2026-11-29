@@ -1,0 +1,481 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AtSign, Check, Copy, Eye, KeyRound, Loader2, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
+import { type ComponentType, type ReactNode, useEffect, useId, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useToast } from '@/hooks/useToast';
+import { useUpdateProfile } from '@/hooks/useUpdateProfile';
+import { useWallet } from '@/hooks/useWallet';
+import { SPARK_NETWORK } from '@/lib/wallet/sparkConfig';
+import type { LightningAddressService } from '@/lib/wallet/types';
+import { cn } from '@/lib/utils';
+
+async function copyText(value: string, toast: ReturnType<typeof useToast>['toast'], label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast({ title: label });
+  } catch {
+    toast({ title: 'Could not copy', variant: 'destructive' });
+  }
+}
+
+function Point({ icon: Icon, title, children }: { icon: ComponentType<{ className?: string }>; title: string; children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-600 dark:text-amber-400">
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-muted-foreground">{children}</span>
+      </span>
+    </li>
+  );
+}
+
+function TestNetworkNote() {
+  if (SPARK_NETWORK !== 'regtest') return null;
+  return (
+    <p className="rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-800 dark:text-sky-300">Test network: play money only.</p>
+  );
+}
+
+/** The 12 words, numbered, hidden until the user asks to see them. */
+function PhraseGrid({ words }: { words: string[] }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <ol className={cn('grid grid-cols-3 gap-2 transition', !shown && 'pointer-events-none blur-md select-none')} aria-hidden={!shown}>
+        {words.map((word, index) => (
+          <li key={index} className="flex min-w-0 items-baseline gap-1.5 rounded-lg border bg-muted/40 px-2 py-2">
+            <span className="w-5 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+            <span className="truncate font-mono text-sm font-semibold" dir="ltr">
+              {word}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {!shown && (
+        <button
+          type="button"
+          onClick={() => setShown(true)}
+          className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl bg-background/40 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <Eye className="size-5" />
+          Tap to show
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Create the built-in wallet: what it is, then the recovery phrase to write down. */
+export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { createSpark } = useWallet();
+  const { toast } = useToast();
+  const checkboxId = useId();
+  const [words, setWords] = useState<string[]>([]);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const reset = () => {
+    setWords([]);
+    setSaved(false);
+    setError(undefined);
+  };
+
+  const close = (value: boolean) => {
+    if (busy) return;
+    onOpenChange(value);
+    if (!value) reset();
+  };
+
+  const newPhrase = async () => {
+    // The word list loads only when a wallet is created.
+    const { generateSeedWords } = await import('nostr-tools/nip06');
+    setWords(generateSeedWords().split(' '));
+  };
+
+  const finish = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await createSpark(words.join(' '));
+      toast({ title: 'Your wallet is ready ⚡' });
+      onOpenChange(false);
+      reset();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not create the wallet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-md">
+        {words.length === 0 ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Create a wallet</DialogTitle>
+              <DialogDescription>A Bitcoin wallet that lives in nostr.buzz.</DialogDescription>
+            </DialogHeader>
+            <ul className="space-y-4">
+              <Point icon={KeyRound} title="Only you hold the keys">
+                Your sats are yours. Not even nostr.buzz can move them.
+              </Point>
+              <Point icon={Zap} title="Instant and cheap">
+                Lightning and Spark, powered by Breez.
+              </Point>
+              <Point icon={ShieldAlert} title="12 words back it up">
+                Write them down. They are the only way back in.
+              </Point>
+            </ul>
+            <TestNetworkNote />
+            <Button className="h-11 w-full rounded-full font-bold" onClick={() => void newPhrase()}>
+              Create wallet
+            </Button>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Your recovery phrase</DialogTitle>
+              <DialogDescription>Write these words down in order. Anyone with them can take your sats.</DialogDescription>
+            </DialogHeader>
+            <PhraseGrid words={words} />
+            <Button variant="ghost" size="sm" className="self-start rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
+              <Copy /> Copy
+            </Button>
+            <div className="flex items-start gap-3 rounded-xl border p-3">
+              <Checkbox id={checkboxId} checked={saved} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
+              <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
+                I wrote down these {words.length} words and keep them safe.
+              </Label>
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
+              {busy && <Loader2 className="animate-spin" />}
+              {busy ? 'Setting up…' : 'Continue'}
+            </Button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Bring a built-in wallet back with its recovery phrase. */
+export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { createSpark } = useWallet();
+  const { toast } = useToast();
+  const [phrase, setPhrase] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const count = phrase.trim() ? phrase.trim().split(/\s+/).length : 0;
+
+  const close = (value: boolean) => {
+    if (busy) return;
+    onOpenChange(value);
+    if (!value) {
+      setPhrase('');
+      setError(undefined);
+    }
+  };
+
+  const restore = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await createSpark(phrase);
+      toast({ title: 'Wallet restored' });
+      onOpenChange(false);
+      setPhrase('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not restore the wallet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Restore a wallet</DialogTitle>
+          <DialogDescription>Type your 12 or 24 words, in order, with a space between them.</DialogDescription>
+        </DialogHeader>
+        <Textarea
+          value={phrase}
+          onChange={(event) => setPhrase(event.target.value)}
+          rows={4}
+          dir="ltr"
+          spellCheck={false}
+          autoCapitalize="none"
+          autoComplete="off"
+          autoCorrect="off"
+          placeholder="word word word …"
+          aria-label="Recovery phrase"
+          aria-invalid={!!error}
+          className="font-mono"
+        />
+        <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{count} words</p>
+        <TestNetworkNote />
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
+          {busy && <Loader2 className="animate-spin" />}
+          {busy ? 'Restoring…' : 'Restore'}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Shows the built-in wallet's recovery phrase, for a backup. */
+export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { recoveryPhrase } = useWallet();
+  const { toast } = useToast();
+  // Kept only while the dialog is open, never in a shared cache.
+  const [phrase, setPhrase] = useState<{ words?: string[]; error?: string }>({});
+
+  useEffect(() => {
+    if (!open) return;
+    let stopped = false;
+    recoveryPhrase().then(
+      (value) => !stopped && setPhrase({ words: value.split(' ') }),
+      (error: unknown) => !stopped && setPhrase({ error: error instanceof Error ? error.message : 'Could not unlock it.' }),
+    );
+    return () => {
+      stopped = true;
+      setPhrase({});
+    };
+  }, [open, recoveryPhrase]);
+  const words = phrase.words ?? [];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Recovery phrase</DialogTitle>
+          <DialogDescription>Only look at this in private. Anyone with these words can take your sats.</DialogDescription>
+        </DialogHeader>
+        {phrase.error ? (
+          <p className="text-sm text-destructive">{phrase.error}</p>
+        ) : !phrase.words ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <>
+            <PhraseGrid words={words} />
+            <Button variant="outline" className="rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
+              <Copy /> Copy
+            </Button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const USERNAME = /^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/;
+
+/** A starting suggestion from the profile name: "Milad R." → "miladr". */
+function suggestUsername(name: unknown): string {
+  if (typeof name !== 'string') return '';
+  return name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 24);
+}
+
+/** The wallet's Lightning address (name@breez.tips): get one, put it on the profile, or remove it. */
+export function LightningAddressDialog({
+  open,
+  onOpenChange,
+  addresses,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  addresses: LightningAddressService;
+}) {
+  const { metadata } = useCurrentUser();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const updateProfile = useUpdateProfile();
+  const address = useQuery({ queryKey: ['wallet', 'address'], queryFn: () => addresses.get().then((value) => value ?? null), enabled: open });
+  const [name, setName] = useState(() => suggestUsername(metadata?.name));
+  const [free, setFree] = useState<'idle' | 'checking' | 'yes' | 'no' | 'invalid'>('idle');
+  const [busy, setBusy] = useState<'register' | 'profile' | 'remove' | null>(null);
+  const current = address.data ?? undefined;
+  const onProfile = !!current && metadata?.lud16?.toLowerCase() === current.toLowerCase();
+
+  // Check the name a moment after typing stops.
+  useEffect(() => {
+    if (!open || current || !name) return;
+    let stopped = false;
+    const timer = setTimeout(() => {
+      if (!USERNAME.test(name) || /[._-]{2}/.test(name)) {
+        setFree('invalid');
+        return;
+      }
+      setFree('checking');
+      addresses.available(name).then(
+        (yes) => !stopped && setFree(yes ? 'yes' : 'no'),
+        () => !stopped && setFree('idle'),
+      );
+    }, 400);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [name, open, current, addresses]);
+
+  const putOnProfile = async (value: string) => {
+    setBusy('profile');
+    try {
+      await updateProfile({ lud16: value });
+      toast({ title: 'Zaps now come to this wallet' });
+    } catch (reason) {
+      toast({ title: 'Could not update your profile', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const register = async () => {
+    setBusy('register');
+    try {
+      const value = await addresses.register(name);
+      queryClient.setQueryData(['wallet', 'address'], value);
+      toast({ title: `${value} is yours` });
+    } catch (reason) {
+      toast({ title: 'Could not get this address', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    setBusy('remove');
+    try {
+      await addresses.remove();
+    } catch (reason) {
+      toast({ title: 'Could not remove it', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+      setBusy(null);
+      return;
+    }
+    queryClient.setQueryData(['wallet', 'address'], null);
+    setFree('idle');
+    try {
+      // The address no longer works, so take it off the profile too.
+      if (onProfile) await updateProfile({ lud16: undefined });
+      toast({ title: 'Address removed' });
+    } catch (reason) {
+      toast({
+        title: 'Address removed, but your profile still shows it',
+        description: reason instanceof Error ? reason.message : 'Edit your profile to remove it.',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Lightning address</DialogTitle>
+          <DialogDescription>An address like email, for receiving sats and zaps.</DialogDescription>
+        </DialogHeader>
+
+        {address.isLoading ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : current ? (
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => void copyText(current, toast, 'Address copied')}
+              className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+              <span className="min-w-0 flex-1 truncate font-semibold" dir="ltr">
+                {current}
+              </span>
+              <Copy className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+            {onProfile ? (
+              <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
+                <Check className="size-4" /> On your profile. Zaps come here.
+              </p>
+            ) : (
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void putOnProfile(current)}>
+                {busy === 'profile' ? <Loader2 className="animate-spin" /> : <UserRound />} Use on my profile
+              </Button>
+            )}
+            <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
+              {busy === 'remove' ? <Loader2 className="animate-spin" /> : <Trash2 />} Remove address
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex h-12 items-center rounded-xl border bg-background pr-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
+              <AtSign className="ml-3 size-4 shrink-0 text-muted-foreground" />
+              <Input
+                value={name}
+                onChange={(event) => {
+                  setFree('idle');
+                  setName(event.target.value.toLowerCase().replace(/\s/g, '').slice(0, 30));
+                }}
+                aria-label="Name"
+                placeholder="name"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+              />
+              <span className="shrink-0 text-sm text-muted-foreground">@{addresses.domain}</span>
+            </div>
+            <p
+              className={cn(
+                'flex min-h-5 items-center gap-1.5 text-sm',
+                free === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : free === 'no' || free === 'invalid' ? 'text-destructive' : 'text-muted-foreground',
+              )}
+              aria-live="polite"
+            >
+              {free === 'checking' && (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Checking…
+                </>
+              )}
+              {free === 'yes' && (
+                <>
+                  <Check className="size-4" /> Available
+                </>
+              )}
+              {free === 'no' && (
+                <>
+                  <X className="size-4" /> Taken. Try another.
+                </>
+              )}
+              {free === 'invalid' && 'Use 3 to 30 letters, numbers, dots, dashes or underscores.'}
+            </p>
+            <Button className="h-11 w-full rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy} onClick={() => void register()}>
+              {busy === 'register' && <Loader2 className="animate-spin" />} Get {name ? `${name}@${addresses.domain}` : 'address'}
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

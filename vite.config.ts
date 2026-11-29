@@ -95,6 +95,10 @@ export default defineConfig(() => ({
     __APP_VERSION__: JSON.stringify(info.version),
     __APP_BUILT_AT__: JSON.stringify(info.builtAt),
   },
+  // The Breez SDK finds its .wasm file next to itself; pre-bundling would move it.
+  optimizeDeps: {
+    exclude: ["@breeztech/breez-sdk-spark"],
+  },
   plugins: [
     react(),
     tailwindcss(),

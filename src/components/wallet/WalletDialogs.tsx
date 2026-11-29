@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ClipboardPaste, Copy, Loader2 } from 'lucide-react';
 import { getSatoshisAmountFromBolt11 } from 'nostr-tools/nip57';
 import { useEffect, useState } from 'react';
@@ -103,7 +103,7 @@ type SendStep =
   | { name: 'amount'; lnurl: string; label: string }
   | { name: 'confirm'; invoice: string; sats: number; label: string }
   | { name: 'paying'; sats: number }
-  | { name: 'done'; sats: number; feeSats?: number };
+  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean };
 
 /** Pay a Lightning invoice, a Lightning address or an LNURL. */
 export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend }) {
@@ -173,7 +173,7 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
     setError(undefined);
     try {
       const result = await backend.payInvoice(invoice);
-      setStep({ name: 'done', sats, feeSats: result.feeSats });
+      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending });
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The payment failed.');
@@ -243,6 +243,7 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
               {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">sats</span>
             </p>
             {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">To {step.label}</p>}
+            {step.name === 'confirm' && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button
               className="h-12 w-full rounded-full text-base font-bold"
@@ -260,7 +261,10 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
             <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
               <Check className="size-7" />
             </span>
-            <p className="font-display text-xl font-bold">Sent {step.sats.toLocaleString()} sats</p>
+            <p className="font-display text-xl font-bold">
+              {step.pending ? 'Sending' : 'Sent'} {step.sats.toLocaleString()} sats
+            </p>
+            {step.pending && <p className="text-sm text-muted-foreground">It will finish in a moment.</p>}
             {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">Fee: {step.feeSats.toLocaleString()} sats</p>}
             <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
               Done
@@ -270,6 +274,19 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The fee the wallet expects, shown before paying. */
+function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string }) {
+  const fee = useQuery({
+    queryKey: ['wallet', 'fee', invoice],
+    queryFn: () => backend.estimateFee?.(invoice) ?? Promise.resolve(0),
+    staleTime: 30_000,
+    retry: false,
+  });
+  if (fee.isLoading) return <p className="text-sm text-muted-foreground">Checking the fee…</p>;
+  if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : "This invoice can't be paid."}</p>;
+  return <p className="text-sm text-muted-foreground">{fee.data ? `Fee: ${fee.data.toLocaleString()} sats` : 'No fee'}</p>;
 }
 
 /** Create an invoice to get paid, and notice when it is paid. */
