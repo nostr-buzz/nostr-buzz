@@ -35,19 +35,34 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { compactCount, contentWarning, isReply, postRoute, REPOST, repostedEvent, repostedId, shareUrl, timeAgo } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
+import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, formatSats } from '@/lib/zap';
 
-/** Image links of a post, from its NIP-92 imeta tags (Blossom URLs often have no file extension). */
-function imetaImages(event: NostrEvent): ReadonlySet<string> {
-  const urls = new Set<string>();
+interface PostMedia {
+  images: ReadonlySet<string>;
+  videos: ReadonlySet<string>;
+  /** A video's cover picture (imeta `image`). */
+  posters: ReadonlyMap<string, string>;
+}
+
+/** Media links of a post, from its NIP-92 imeta tags (Blossom URLs often have no file extension). */
+function imetaMedia(event: NostrEvent): PostMedia {
+  const images = new Set<string>();
+  const videos = new Set<string>();
+  const posters = new Map<string, string>();
   for (const tag of event.tags) {
     if (tag[0] !== 'imeta') continue;
     const fields = new Map(tag.slice(1).map((field) => [field.slice(0, field.indexOf(' ')), field.slice(field.indexOf(' ') + 1)]));
     const url = fields.get('url');
     const mime = fields.get('m');
-    if (url && (!mime || mime.startsWith('image/'))) urls.add(url);
+    if (!url) continue;
+    if (mime?.startsWith('video/')) {
+      videos.add(url);
+      const poster = sanitizeUrl(fields.get('image'));
+      if (poster) posters.set(url, poster);
+    } else if (!mime || mime.startsWith('image/')) images.add(url);
   }
-  return urls;
+  return { images, videos, posters };
 }
 
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
@@ -107,7 +122,7 @@ export function PostCard({ event, stats, variant = 'feed', header, threadLine }:
   const postStats = stats ?? own.data?.get(event.id) ?? EMPTY_STATS;
   const metadata = author.data?.metadata;
   const npub = nip19.npubEncode(event.pubkey);
-  const images = useMemo(() => imetaImages(event), [event]);
+  const media = useMemo(() => imetaMedia(event), [event]);
   const warning = contentWarning(event);
   const [revealed, setRevealed] = useState(false);
   const replyTo = isReply(event) ? event.tags.find(([name]) => name === 'p')?.[1] : undefined;
@@ -174,7 +189,9 @@ export function PostCard({ event, stats, variant = 'feed', header, threadLine }:
           ) : (
             <MessageText
               content={event.content}
-              imageUrls={images}
+              imageUrls={media.images}
+              videoUrls={media.videos}
+              posters={media.posters}
               hashtags
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
@@ -419,9 +436,11 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
       tabIndex={0}
       onClick={(clickEvent) => {
         clickEvent.stopPropagation();
+        // Photos, videos and links inside the quote do their own thing.
+        if (isInteractive(clickEvent.target)) return;
         navigate(postRoute(event));
       }}
-      onKeyDown={(keyEvent) => keyEvent.key === 'Enter' && navigate(postRoute(event))}
+      onKeyDown={(keyEvent) => keyEvent.key === 'Enter' && keyEvent.target === keyEvent.currentTarget && navigate(postRoute(event))}
       className="cursor-pointer rounded-xl border px-3 py-2 transition-colors hover:bg-accent/40"
     >
       <div className="flex items-center gap-1.5 text-sm">
@@ -429,7 +448,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <AuthorName pubkey={event.pubkey} className="min-w-0 truncate font-bold" />
         <span className="shrink-0 text-muted-foreground">· {timeAgo(event.created_at)}</span>
       </div>
-      <MessageText content={event.content} imageUrls={imetaImages(event)} hashtags className="mt-1 line-clamp-6 text-sm" />
+      <MessageText content={event.content} imageUrls={imetaMedia(event).images} videoUrls={imetaMedia(event).videos} hashtags className="mt-1 line-clamp-6 text-sm" />
     </div>
   );
 }

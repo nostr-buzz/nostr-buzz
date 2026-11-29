@@ -66,6 +66,7 @@ import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { BlobImage } from '@/components/media/BlobMedia';
 
 interface ProfileSheetProps {
   conversation: Conversation;
@@ -466,7 +467,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
       <div className="flex items-center gap-4">
         <div className="relative">
           {preview ? (
-            <img src={preview} alt="" className="size-20 rounded-full object-cover" />
+            <BlobImage src={preview} lazy={false} className="size-20 rounded-full" imgClassName="size-full rounded-full object-cover" />
           ) : (
             <div className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900">
               <Users className="size-9" />

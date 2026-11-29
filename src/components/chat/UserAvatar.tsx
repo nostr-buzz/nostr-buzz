@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBlobUrl } from '@/hooks/useBlobUrl';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -20,7 +21,9 @@ function colorFor(pubkey: string): string {
 export function UserAvatar({ pubkey, className }: { pubkey: string; className?: string }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
-  const src = sanitizeUrl(metadata?.picture);
+  // Shown from memory (blob:), so the picture's address isn't on the page.
+  const picture = useBlobUrl(sanitizeUrl(metadata?.picture), 'image');
+  const src = picture.src;
   const name = metadata?.display_name?.trim() || metadata?.name?.trim();
   // Only show an initial for real names; "npub1…" would make everyone an "N".
   const initial = name ? [...name][0]?.toUpperCase() : undefined;
@@ -39,6 +42,23 @@ export function UserAvatar({ pubkey, className }: { pubkey: string; className?: 
   );
 }
 
+/** A named group's picture, from memory (blob:); the group icon until it loads or when there is none. */
+function GroupAvatar({ picture, className }: { picture?: string; className?: string }) {
+  const media = useBlobUrl(picture, 'image');
+  if (media.src) return <img src={media.src} alt="" className={cn('size-10 shrink-0 rounded-full object-cover', className)} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900',
+        className,
+      )}
+    >
+      <Users className="size-[45%]" />
+    </div>
+  );
+}
+
 export function ConversationAvatar({ conversation, className }: { conversation: Conversation; className?: string }) {
   if (conversation.isSelf) {
     return (
@@ -54,23 +74,7 @@ export function ConversationAvatar({ conversation, className }: { conversation: 
     );
   }
 
-  if (conversation.group) {
-    const picture = sanitizeUrl(conversation.group.picture);
-    if (picture) {
-      return <img src={picture} alt="" className={cn('size-10 shrink-0 rounded-full object-cover', className)} />;
-    }
-    return (
-      <div
-        aria-hidden="true"
-        className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900',
-          className,
-        )}
-      >
-        <Users className="size-[45%]" />
-      </div>
-    );
-  }
+  if (conversation.group) return <GroupAvatar picture={sanitizeUrl(conversation.group.picture)} className={className} />;
 
   if (conversation.isGroup && conversation.participants.length > 1) {
     const [first, second] = conversation.participants;

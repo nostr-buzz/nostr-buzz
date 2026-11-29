@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Download, FileIcon, Loader2, Lock } from 'lucide-react';
+import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useBlobUrl } from '@/hooks/useBlobUrl';
+import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { getTagValue } from '@/lib/dm/conversation';
 import { decryptFile } from '@/lib/dm/fileCrypto';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
+import { fileNameFor, type MediaKind, safeMediaType } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -56,8 +58,10 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   const encrypted = !!(key && nonce);
   const supported = !encrypted || !algorithm || algorithm === 'aes-gcm';
 
+  const viewer = useMediaViewer();
+  const kind: MediaKind = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : mimeType.startsWith('audio/') ? 'audio' : 'file';
+  const name = fileNameFor('', mimeType, message.id.slice(0, 8));
   const [manual, setManual] = useState(false);
-  const [lightbox, setLightbox] = useState(false);
   /** Real size of a picture that came without a `dim` tag, known once it has loaded. */
   const [loadedDim, setLoadedDim] = useState<{ width: number; height: number }>();
   const box = mediaBox(dim ?? loadedDim);
@@ -77,13 +81,16 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       const response = await fetch(remoteUrl, { signal });
       if (!response.ok) throw new Error(`Download failed (${response.status})`);
       const plain = await decryptFile(await response.arrayBuffer(), key, nonce);
-      const objectUrl = URL.createObjectURL(new Blob([plain], { type: mimeType }));
+      // The sender chose this type; only a real media type may stay (blob: URLs share our origin).
+      const objectUrl = URL.createObjectURL(new Blob([plain], { type: safeMediaType(mimeType, kind) }));
       objectUrls.set(message.id, objectUrl);
       return objectUrl;
     },
   });
 
-  const src = message.localPreviewUrl ?? (encrypted ? query.data : remoteUrl);
+  // Files from apps that don't encrypt are still shown from memory, never from their address.
+  const plain = useBlobUrl(!encrypted && !message.localPreviewUrl ? remoteUrl : undefined, kind, supported && (autoDownload || manual));
+  const src = message.localPreviewUrl ?? (encrypted ? query.data : plain.src);
   const uploading = message.status === 'sending' && !!message.localPreviewUrl;
   const isImage = mimeType.startsWith('image/');
   const isVideo = mimeType.startsWith('video/');
@@ -97,12 +104,12 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   }
 
   if (!src) {
-    if (query.isError) {
+    if (query.isError || plain.error) {
       return (
         <div className="flex items-center gap-2 rounded-lg bg-black/5 p-3 text-sm dark:bg-white/5">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
           <span className="flex-1">Couldn't load file.</span>
-          <Button size="xs" variant="outline" onClick={() => void query.refetch()}>
+          <Button size="xs" variant="outline" onClick={() => (encrypted ? void query.refetch() : plain.retry())}>
             Retry
           </Button>
         </div>
@@ -138,7 +145,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       <>
         <button
           type="button"
-          onClick={() => setLightbox(true)}
+          onClick={() => viewer.open([{ kind: 'image', src, name }])}
           className="relative block max-w-full overflow-hidden rounded-xl bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5"
           style={boxStyle}
           aria-label="Open photo"
@@ -159,26 +166,24 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
             </span>
           )}
         </button>
-        <Dialog open={lightbox} onOpenChange={setLightbox}>
-          <DialogContent className="max-w-[min(64rem,calc(100vw-1rem))] gap-3 border-none bg-black/95 p-2 sm:max-w-[min(64rem,calc(100vw-2rem))] [&_[data-slot=dialog-close]]:bg-black/50 [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]:hover]:bg-white/20">
-            <DialogTitle className="sr-only">Photo</DialogTitle>
-            <DialogDescription className="sr-only">Encrypted photo shared in this chat</DialogDescription>
-            <img src={src} alt="" className="max-h-[80dvh] w-full rounded-md object-contain" />
-            <div className="flex justify-end">
-              <Button asChild size="sm" variant="secondary">
-                <a href={src} download={`nostr-buzz-${message.id.slice(0, 8)}`}>
-                  <Download /> Save
-                </a>
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
       </>
     );
   }
 
   if (isVideo) {
-    return <video src={src} controls playsInline preload="metadata" className="max-w-full rounded-xl bg-black object-contain" style={boxStyle} />;
+    return (
+      <div className="group relative max-w-full" style={boxStyle}>
+        <video src={src} controls playsInline preload="metadata" className="size-full rounded-xl bg-black object-contain" />
+        <button
+          type="button"
+          aria-label="Full screen"
+          onClick={() => viewer.open([{ kind: 'video', src, name }])}
+          className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+        >
+          <Maximize2 className="size-4" />
+        </button>
+      </div>
+    );
   }
 
   if (isAudio) {
@@ -188,7 +193,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   return (
     <a
       href={src}
-      download={`nostr-buzz-${message.id.slice(0, 8)}`}
+      download={name}
       className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-black/5 p-3 text-sm transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">

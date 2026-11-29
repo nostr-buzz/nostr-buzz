@@ -14,6 +14,7 @@ import NotFound from "./pages/NotFound";
 import SettingsPage from "./pages/SettingsPage";
 import WalletPage from "./pages/WalletPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
+import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import SocialHome from "./pages/social/SocialHome";
 import { SocialLayout } from "./components/social/SocialLayout";
@@ -28,6 +29,8 @@ export function AppRouter() {
           {/* Voice and video calls: one call screen for the whole app. */}
           <WalletProvider>
           <CallProvider>
+          {/* Pictures and videos open full screen inside the app, from memory (blob:). */}
+          <MediaViewerProvider>
             {/* Keeps open tabs and installed apps on the latest deployed version. */}
             <UpdateManager />
             <Routes>
@@ -52,6 +55,7 @@ export function AppRouter() {
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+          </MediaViewerProvider>
           </CallProvider>
           </WalletProvider>
         </DMProvider>

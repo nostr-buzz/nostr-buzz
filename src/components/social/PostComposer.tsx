@@ -12,6 +12,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { BlobImage } from '@/components/media/BlobMedia';
 import { cn } from '@/lib/utils';
 
 const MAX_IMAGES = 4;
@@ -129,7 +130,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, className }: P
           <div className={cn('mt-2 grid gap-2', images.length > 1 && 'grid-cols-2')}>
             {images.map((image) => (
               <div key={image.url} className="relative overflow-hidden rounded-xl border">
-                <img src={image.url} alt="" className="max-h-64 w-full object-cover" />
+                <BlobImage src={image.url} lazy={false} className="max-h-64 w-full" imgClassName="max-h-64 w-full object-cover" />
                 <button
                   type="button"
                   aria-label="Remove photo"

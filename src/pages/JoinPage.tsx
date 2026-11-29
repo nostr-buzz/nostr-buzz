@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Logo } from '@/components/brand/Brand';
+import { BlobImage } from '@/components/media/BlobMedia';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -105,7 +106,7 @@ export default function JoinPage() {
           ) : (
             <>
               {picture ? (
-                <img src={picture} alt="" className="mx-auto size-24 rounded-full object-cover" />
+                <BlobImage src={picture} lazy={false} className="mx-auto size-24 rounded-full" imgClassName="size-full rounded-full object-cover" />
               ) : (
                 <div className="mx-auto flex size-24 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900">
                   <Users className="size-10" />

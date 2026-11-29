@@ -8,6 +8,7 @@ import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { MessageText } from '@/components/chat/MessageText';
 import { UserAvatar } from '@/components/chat/UserAvatar';
+import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
+import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
@@ -72,6 +74,8 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
   const name = displayName(pubkey, metadata);
   const npub = nip19.npubEncode(pubkey);
   const banner = sanitizeUrl(metadata?.banner);
+  const picture = sanitizeUrl(metadata?.picture);
+  const viewer = useMediaViewer();
   const website = sanitizeUrl(metadata?.website);
   const chatId = user ? conversationIdFromParticipants([pubkey], user.pubkey) : undefined;
   const followsYou = !!user && !isMe && !!theirFollows.data?.includes(user.pubkey);
@@ -113,14 +117,31 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]',
         )}
       >
-        {banner && <img src={banner} alt="" className="size-full object-cover" />}
+        {banner && (
+          <button
+            type="button"
+            aria-label="Open banner"
+            onClick={() => viewer.open([{ kind: 'image', src: banner }])}
+            className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <BlobImage src={banner} lazy={false} className="size-full" fallback={<span />} />
+          </button>
+        )}
       </div>
 
       <div className="px-4 sm:px-5">
-        <UserAvatar
-          pubkey={pubkey}
-          className={cn('relative ring-4 ring-background', page ? '-mt-[11%] size-20 text-3xl sm:size-32 sm:text-5xl' : '-mt-10 size-20 text-3xl')}
-        />
+        <button
+          type="button"
+          aria-label="Open profile photo"
+          disabled={!picture}
+          onClick={() => picture && viewer.open([{ kind: 'image', src: picture }])}
+          className={cn(
+            'relative block w-fit rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default',
+            page ? '-mt-[11%]' : '-mt-10',
+          )}
+        >
+          <UserAvatar pubkey={pubkey} className={cn('ring-4 ring-background', page ? 'size-20 text-3xl sm:size-32 sm:text-5xl' : 'size-20 text-3xl')} />
+        </button>
 
         <div className="mt-2 flex items-start gap-3">
           <div className="min-w-0 flex-1">

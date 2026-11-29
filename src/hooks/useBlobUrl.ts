@@ -1,0 +1,74 @@
+import { type RefObject, useCallback, useEffect, useState } from 'react';
+
+import { acquireBlobUrl, type MediaKind, peekBlobUrl, releaseBlobUrl } from '@/lib/media/blobs';
+
+interface BlobState {
+  key?: string;
+  src?: string;
+  error?: string;
+  progress?: number;
+}
+
+export interface BlobMedia {
+  /** blob: URL to show, once downloaded. */
+  src?: string;
+  loading: boolean;
+  error?: string;
+  /** 0..1 while a large file downloads, when its size is known. */
+  progress?: number;
+  retry: () => void;
+}
+
+/** Downloads `url` and gives a blob: URL for it, so the page never shows the original address. */
+export function useBlobUrl(url: string | undefined, kind: MediaKind, enabled = true): BlobMedia {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<BlobState>({});
+  const key = url && enabled ? `${kind} ${url} ${attempt}` : undefined;
+
+  useEffect(() => {
+    if (!url || !enabled) return;
+    let active = true;
+    const stateKey = `${kind} ${url} ${attempt}`;
+    const onProgress = (progress: number) => {
+      if (active) setState((current) => ({ ...current, key: stateKey, progress }));
+    };
+    acquireBlobUrl(url, kind, onProgress).then(
+      (src) => {
+        if (active) setState({ key: stateKey, src });
+      },
+      (error: unknown) => {
+        if (active) setState({ key: stateKey, error: error instanceof Error ? error.message : 'Could not load it.' });
+      },
+    );
+    return () => {
+      active = false;
+      releaseBlobUrl(url, kind, onProgress);
+    };
+  }, [url, kind, enabled, attempt]);
+
+  const current = state.key === key ? state : {};
+  const src = current.src ?? (url && enabled ? peekBlobUrl(url, kind) : undefined);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { src, loading: !!key && !src && !current.error, error: current.error, progress: current.progress, retry };
+}
+
+/** True once the element comes near the screen (and stays true), so feeds load media lazily. */
+export function useNearViewport(ref: RefObject<Element | null>, rootMargin = '800px'): boolean {
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const element = ref.current;
+    if (near || !element) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, near, rootMargin]);
+  return near;
+}

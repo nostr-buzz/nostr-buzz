@@ -2,6 +2,7 @@ import { Camera, Loader2, X } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
+import { BlobImage } from '@/components/media/BlobMedia';
 import { ImageCropDialog } from '@/components/profile/ImageCropDialog';
 import { Nip05Claim } from '@/components/profile/Nip05Claim';
 import {
@@ -208,7 +209,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Banner: the whole area is the button. */}
         <div className="relative aspect-[3/1] bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600">
-          {banner && <img src={banner} alt="" className="size-full object-cover" />}
+          {banner && <BlobImage key={banner} src={banner} lazy={false} className="size-full" fallback={<span />} />}
           <div className="absolute inset-0 flex items-center justify-center gap-3 bg-black/30">
             <OverlayButton label="Change banner" onClick={() => bannerInput.current?.click()} busy={uploading.banner}>
               <Camera className="size-5" />
@@ -230,7 +231,14 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         <div className="px-4 sm:px-5">
           <div className="relative -mt-12 size-24 rounded-full ring-4 ring-background sm:-mt-14 sm:size-28">
             {picture ? (
-              <img src={picture} alt="" className="size-full rounded-full object-cover" />
+              <BlobImage
+                key={picture}
+                src={picture}
+                lazy={false}
+                className="size-full rounded-full"
+                imgClassName="size-full rounded-full object-cover"
+                fallback={<UserAvatar pubkey={user.pubkey} className="size-full text-3xl" />}
+              />
             ) : (
               <UserAvatar pubkey={user.pubkey} className="size-full text-3xl" />
             )}

@@ -8,7 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar.tsx';
+import { BlobAvatarImage } from '@/components/media/BlobMedia';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { useLoggedInAccounts, type Account } from '@/hooks/useLoggedInAccounts';
 
@@ -34,7 +35,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
       <DropdownMenuTrigger asChild>
         <button className='flex items-center gap-2 h-10 p-1 pr-2.5 rounded-full hover:bg-accent transition-all text-foreground'>
           <Avatar className='w-8 h-8'>
-            <AvatarImage
+            <BlobAvatarImage
               src={currentUser.metadata.picture}
               alt={isCurrentUserPending ? '' : getDisplayName(currentUser)}
             />
@@ -53,7 +54,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
         <DropdownMenuItem asChild className='flex items-center gap-2 cursor-pointer p-2 rounded-md'>
           <Link to={`/${nip19.npubEncode(currentUser.pubkey)}`}>
             <Avatar className='w-8 h-8'>
-              <AvatarImage
+              <BlobAvatarImage
                 src={currentUser.metadata.picture}
                 alt={isCurrentUserPending ? '' : getDisplayName(currentUser)}
               />
@@ -83,7 +84,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
               className='flex items-center gap-2 cursor-pointer p-2 rounded-md'
             >
               <Avatar className='w-8 h-8'>
-                <AvatarImage
+                <BlobAvatarImage
                   src={user.metadata.picture}
                   alt={isPending ? '' : getDisplayName(user)}
                 />

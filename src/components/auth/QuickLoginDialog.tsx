@@ -8,7 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { BlobAvatarImage } from '@/components/media/BlobMedia';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useLoginActions } from '@/hooks/useLoginActions';
@@ -73,7 +74,7 @@ export function QuickLoginDialog({
           ) : (
             <>
               <Avatar className="size-20">
-                <AvatarImage src={picture} alt={displayName} />
+                <BlobAvatarImage src={picture} alt={displayName} />
                 <AvatarFallback className="text-xl">
                   {displayName.slice(0, 2).toUpperCase()}
                 </AvatarFallback>
