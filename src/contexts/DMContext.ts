@@ -43,6 +43,8 @@ export interface DMContextValue {
   discardMessage(message: ChatMessage): void;
 
   markRead(conversationId: string): void;
+  /** Remove a chat and its history from this device. New messages bring it back. */
+  deleteChat(conversationId: string): void;
   isMuted(conversationId: string): boolean;
   toggleMute(conversationId: string): void;
   isPinned(conversationId: string): boolean;

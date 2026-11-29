@@ -1,10 +1,38 @@
-import { AlertTriangle, ArrowLeft, Ban, Bell, BellOff, Copy, Download, Info, Lock, MoreVertical, Phone, Pin, PinOff, Search, ShieldCheck, Video } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Ban,
+  Bell,
+  BellOff,
+  Copy,
+  Download,
+  Info,
+  Lock,
+  MoreVertical,
+  Phone,
+  Pin,
+  PinOff,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Video,
+} from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -33,7 +61,10 @@ interface ConversationHeaderProps {
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { isMuted, toggleMute, isPinned, togglePin } = useDM();
+  const { isMuted, toggleMute, isPinned, togglePin, deleteChat } = useDM();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // nostr.buzz groups are left from Group info instead.
+  const canDeleteChat = !conversation.group && conversation.messages.length > 0;
   const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
   const author = useAuthor(other);
   const relayInfo = useDMRelayInfo(other);
@@ -162,6 +193,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 <Download /> Export chat
               </DropdownMenuItem>
             )}
+            {canDeleteChat && (
+              <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
+                <Trash2 /> Delete chat
+              </DropdownMenuItem>
+            )}
             {other && (
               <>
                 <DropdownMenuSeparator />
@@ -180,6 +216,26 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         </DropdownMenu>
       </header>
       {other && <BlockDialog pubkey={other} open={confirmBlock} onOpenChange={setConfirmBlock} />}
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this chat?</AlertDialogTitle>
+            <AlertDialogDescription>Removed from this device only. New messages will show up again.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={() => {
+                deleteChat(conversation.id);
+                navigate('/');
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {noInbox && other && (
         <div

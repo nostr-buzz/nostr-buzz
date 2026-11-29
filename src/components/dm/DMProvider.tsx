@@ -50,6 +50,7 @@ import {
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
 import { encryptFile } from '@/lib/dm/fileCrypto';
+import { saveDraft } from '@/lib/drafts';
 import {
   createLimiter,
   createRumor,
@@ -183,6 +184,8 @@ interface DMPrefs {
   firstSeen: number;
   /** conversationId -> newest message time a read receipt was sent for. */
   receipts?: Record<string, number>;
+  /** conversationId -> unix seconds the chat was deleted on this device (older messages stay hidden). */
+  cleared?: Record<string, number>;
 }
 
 const prefsSchema = z.object({
@@ -191,6 +194,7 @@ const prefsSchema = z.object({
   pinned: z.array(z.string()),
   firstSeen: z.number(),
   receipts: z.record(z.string(), z.number()).optional(),
+  cleared: z.record(z.string(), z.number()).optional(),
 });
 
 const prefsKey = (pubkey: string) => `nostr-buzz:dm-prefs:${pubkey}`;
@@ -264,6 +268,9 @@ function buildConversation(
   group?: GroupContext,
 ): Conversation {
   list.sort(byTime);
+  const iParticipated = list.some((message) => message.pubkey === me);
+  // "Delete chat" hides everything up to that moment on this device; newer messages show again.
+  const clearedAt = prefs.cleared?.[id] ?? 0;
 
   // Deletions only apply to events by the same author (kind 5 semantics).
   const deletions = new Map<string, Set<string>>();
@@ -289,7 +296,7 @@ function buildConversation(
   const messages: ChatMessage[] = [];
   const deletedSlots = new Set<string>();
   for (const message of list) {
-    if (!VISIBLE_KINDS.has(message.kind)) continue;
+    if (!VISIBLE_KINDS.has(message.kind) || message.created_at <= clearedAt) continue;
     if (isDeleted(message)) deletedSlots.add(`${message.pubkey}:${message.created_at}`);
     else messages.push(message);
   }
@@ -334,7 +341,6 @@ function buildConversation(
     unreadCount++;
     if (mentionsPubkey(message.content, me)) unreadMentions++;
   }
-  const iParticipated = list.some((message) => message.pubkey === me);
 
   // Read receipts from the other person in a one-to-one chat.
   let peerReadUntil = 0;
@@ -1660,6 +1666,18 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     });
   }, []);
 
+  const deleteChat = useCallback((conversationId: string) => {
+    const now = nowSeconds();
+    void closeNotifications(conversationId);
+    saveDraft(conversationId, '');
+    setPrefs((current) => ({
+      ...current,
+      cleared: { ...current.cleared, [conversationId]: now },
+      read: { ...current.read, [conversationId]: now },
+      pinned: current.pinned.filter((id) => id !== conversationId),
+    }));
+  }, []);
+
   const toggleMute = useCallback((conversationId: string) => {
     setPrefs((current) => ({
       ...current,
@@ -1736,6 +1754,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       retryMessage,
       discardMessage,
       markRead,
+      deleteChat,
       isMuted: (id) => prefs.muted.includes(id),
       toggleMute,
       isPinned: (id) => prefs.pinned.includes(id),
@@ -1775,6 +1794,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     retryMessage,
     discardMessage,
     markRead,
+    deleteChat,
     toggleMute,
     togglePin,
     clearLocalCache,
