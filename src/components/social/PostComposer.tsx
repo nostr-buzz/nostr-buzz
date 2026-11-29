@@ -177,7 +177,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, className }: P
           dir="auto"
           placeholder={replyTo ? 'Post your reply' : quote ? 'Add a comment' : "What's happening?"}
           aria-label={replyTo ? 'Reply' : 'Post'}
-          className="w-full resize-none bg-transparent py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
 
         {images.length > 0 && (
