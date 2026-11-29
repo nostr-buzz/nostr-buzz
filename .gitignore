@@ -5,3 +5,9 @@ dist
 *.tsbuildinfo
 .tsbuildinfo
 push-server/data
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Written by the deploy workflow from the push server (NIP-05)
+public/.well-known/nostr.json
