@@ -9,6 +9,12 @@ export const SPARK_NETWORK: 'mainnet' | 'regtest' = import.meta.env.VITE_BREEZ_N
 /** Free from https://breez.technology/request-api-key. Required on mainnet. */
 export const BREEZ_API_KEY = (import.meta.env.VITE_BREEZ_API_KEY ?? '').trim();
 
+/**
+ * Our own domain for Lightning addresses (name@wallet.nostr.buzz) instead of breez.tips. It must
+ * point to Breez (CNAME to breez.tips) and Breez must have allowed it. Mainnet only.
+ */
+export const BREEZ_LNURL_DOMAIN = (import.meta.env.VITE_BREEZ_LNURL_DOMAIN ?? '').trim().toLowerCase();
+
 /** Whether this build can offer the built-in wallet. */
 export const SPARK_AVAILABLE = SPARK_NETWORK === 'regtest' || BREEZ_API_KEY.length > 0;
 

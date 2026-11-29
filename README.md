@@ -66,6 +66,9 @@ secret `BREEZ_API_KEY`, then redeploy. Without it, people can still connect a wa
 - Its engine is WebAssembly (about 13 MB, loaded only when someone opens the built-in wallet), so the
   Content Security Policy in `index.html` must allow `'wasm-unsafe-eval'` in `script-src`.
 - For testing with play money, run with `VITE_BREEZ_NETWORK=regtest` (no API key needed).
+- Lightning addresses default to `name@breez.tips`. For our own domain, point it to Breez with a CNAME
+  (`wallet.nostr.buzz` → `breez.tips`), ask Breez (contact@breez.technology) to allow it, then set the
+  repository variable `BREEZ_LNURL_DOMAIN` to it and redeploy.
 - The recovery phrase is stored on the device, encrypted to the user's Nostr key (NIP-44).
 
 The previous static landing page is kept in [`docs/`](docs/).

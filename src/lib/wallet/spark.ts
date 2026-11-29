@@ -1,6 +1,6 @@
 import initBreez, { type BreezSdk, connect, defaultConfig, type Payment, type SdkEvent } from '@breeztech/breez-sdk-spark/web';
 
-import { BREEZ_API_KEY, SPARK_NETWORK } from '@/lib/wallet/sparkConfig';
+import { BREEZ_API_KEY, BREEZ_LNURL_DOMAIN, SPARK_NETWORK } from '@/lib/wallet/sparkConfig';
 import type { LightningAddressService, WalletBackend, WalletEvent, WalletTx } from '@/lib/wallet/types';
 
 let engine: Promise<void> | undefined;
@@ -93,6 +93,7 @@ export class SparkWallet implements WalletBackend {
     await loadEngine();
     const config = defaultConfig(SPARK_NETWORK);
     if (BREEZ_API_KEY) config.apiKey = BREEZ_API_KEY;
+    if (BREEZ_LNURL_DOMAIN && SPARK_NETWORK === 'mainnet') config.lnurlDomain = BREEZ_LNURL_DOMAIN;
     // Pay other Spark wallets directly when an invoice allows it: instant and free.
     config.preferSparkOverLightning = true;
     let sdk: BreezSdk;
