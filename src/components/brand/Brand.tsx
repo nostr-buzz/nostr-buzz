@@ -23,11 +23,11 @@ export function Wordmark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className, markClassName }: { className?: string; markClassName?: string }) {
+export function Logo({ className, markClassName, wordmarkClassName }: { className?: string; markClassName?: string; wordmarkClassName?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
       <BeeMark className={cn('size-8', markClassName)} />
-      <Wordmark className="text-xl" />
+      <Wordmark className={cn('text-xl', wordmarkClassName)} />
     </span>
   );
 }

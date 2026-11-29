@@ -51,13 +51,15 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
       <div className="mx-auto flex max-w-[1100px] justify-center">
         {/* Side navigation (tablet and desktop). */}
         <aside className="sticky top-0 hidden h-dvh w-20 shrink-0 flex-col items-center gap-1 px-2 py-3 md:flex xl:w-64 xl:items-stretch">
-          <AppSwitcher current="social" className="mb-3 xl:self-start" />
+          <AppSwitcher current="social" collapsible className="mb-3 xl:self-start" />
           <nav aria-label="Social" className="flex flex-col gap-1">
             {[...items, ...(user ? [{ to: '/settings', label: 'Settings', icon: Settings }] : [])].map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                // The label is hidden while the sidebar shows icons only.
+                aria-label={item.badge ? `${item.label} (${item.badge} new)` : item.label}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-4 rounded-full p-3 text-xl transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none xl:pr-6',

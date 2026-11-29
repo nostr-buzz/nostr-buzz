@@ -5,19 +5,21 @@ import { Logo } from '@/components/brand/Brand';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-/** The logo opens a menu to switch between the messenger and the social feed. */
+/** The logo opens a menu to switch between the messenger, the social feed and the wallet. */
 type App = 'messenger' | 'social' | 'wallet';
 
-export function AppSwitcher({ current, className }: { current?: App; className?: string }) {
+/**
+ * `collapsible`: in a sidebar that shrinks to icons below the xl breakpoint, show only the bee
+ * there and the full logo when the sidebar is wide.
+ */
+export function AppSwitcher({ current, className, collapsible = false }: { current?: App; className?: string; collapsible?: boolean }) {
   const navigate = useNavigate();
   const item = (key: App, to: string, icon: React.ReactNode, title: string, hint: string) => (
-    <DropdownMenuItem onSelect={() => navigate(to)} className="gap-3 py-2.5">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-amber-700 dark:text-amber-300">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{title}</span>
-        <span className="block text-xs text-muted-foreground">{hint}</span>
-      </span>
-      {current === key && <Check className="text-amber-600 dark:text-amber-400" aria-label="Current" />}
+    <DropdownMenuItem onSelect={() => navigate(to)} className="gap-3 py-2 whitespace-nowrap">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-amber-700 dark:text-amber-300">{icon}</span>
+      <span className="w-22 shrink-0 font-semibold">{title}</span>
+      <span className="flex-1 text-xs text-muted-foreground">{hint}</span>
+      {current === key ? <Check className="text-amber-600 dark:text-amber-400" aria-label="Current" /> : <span className="size-4" aria-hidden="true" />}
     </DropdownMenuItem>
   );
 
@@ -32,14 +34,14 @@ export function AppSwitcher({ current, className }: { current?: App; className?:
             className,
           )}
         >
-          <Logo markClassName="size-7" />
-          <ChevronDown className="size-4 text-muted-foreground" />
+          <Logo markClassName="size-7" wordmarkClassName={collapsible ? 'hidden xl:inline' : undefined} />
+          <ChevronDown className={cn('size-4 text-muted-foreground', collapsible && 'hidden xl:block')} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64 p-1.5">
-        {item('messenger', '/', <MessageCircle className="size-5" />, 'Messenger', 'Private, encrypted chats')}
-        {item('social', '/social', <Newspaper className="size-5" />, 'Social', 'Posts from people you follow')}
-        {item('wallet', '/wallet', <Wallet className="size-5" />, 'Wallet', 'Send, receive and zap with Lightning')}
+      <DropdownMenuContent align="start" className="w-auto min-w-64 p-1.5">
+        {item('messenger', '/', <MessageCircle className="size-[18px]" />, 'Messenger', 'Private chats')}
+        {item('social', '/social', <Newspaper className="size-[18px]" />, 'Social', 'Posts and people')}
+        {item('wallet', '/wallet', <Wallet className="size-[18px]" />, 'Wallet', 'Sats and zaps')}
       </DropdownMenuContent>
     </DropdownMenu>
   );
