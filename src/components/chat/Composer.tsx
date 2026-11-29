@@ -1,6 +1,6 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Paperclip, Pencil, Reply, SendHorizontal, Smile, X } from 'lucide-react';
+import { Check, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
+import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { messagePreview } from '@/lib/dm/conversation';
 import { loadDraft, saveDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
@@ -136,6 +137,10 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     if (replyTo) onCancelReply();
   };
 
+  // Voice messages: tap the mic, then send or cancel. Sent like any other encrypted file.
+  const [canRecord] = useState(voiceRecordingSupported);
+  const voice = useVoiceRecorder((file) => sendFiles([file]));
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (suggestions.length > 0 && !event.nativeEvent.isComposing) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -224,6 +229,14 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
           </div>
         )}
 
+        {voice.phase !== 'idle' ? (
+          <VoiceRecordingBar
+            seconds={voice.seconds}
+            starting={voice.phase === 'starting'}
+            onCancel={voice.cancel}
+            onSend={voice.send}
+          />
+        ) : (
         <div className="flex items-end gap-1 md:gap-1.5">
           <EmojiPicker onSelect={insertEmoji}>
             <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground" aria-label="Insert emoji" disabled={!canEncrypt}>
@@ -287,6 +300,18 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                   event.target.value = '';
                 }}
               />
+              {canRecord && !hasText && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0 rounded-full text-muted-foreground"
+                  aria-label="Record voice message"
+                  disabled={!canEncrypt}
+                  onClick={() => voice.start().catch(fail('Could not record'))}
+                >
+                  <Mic className="size-6" />
+                </Button>
+              )}
             </>
           )}
 
@@ -304,7 +329,38 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
             <BuzzButton conversationId={conversation.id} variant="icon" className="size-11 bg-primary text-primary-foreground hover:bg-primary/90" />
           )}
         </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+function VoiceRecordingBar({
+  seconds,
+  starting,
+  onCancel,
+  onSend,
+}: {
+  seconds: number;
+  starting: boolean;
+  onCancel: () => void;
+  onSend: () => void;
+}) {
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const nearLimit = MAX_VOICE_SECONDS - seconds <= 15;
+  return (
+    <div className="flex items-center gap-1 md:gap-1.5">
+      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label="Cancel recording" onClick={onCancel}>
+        <Trash2 className="size-5" />
+      </Button>
+      <div role="status" aria-live="polite" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card px-4 shadow-sm">
+        <span className="size-2.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" aria-hidden="true" />
+        <span className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>{time}</span>
+        <span className="truncate text-sm text-muted-foreground">{starting ? 'Starting…' : 'Recording'}</span>
+      </div>
+      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label="Send voice message" disabled={starting} onClick={onSend}>
+        <SendHorizontal className="size-5" />
+      </Button>
     </div>
   );
 }
