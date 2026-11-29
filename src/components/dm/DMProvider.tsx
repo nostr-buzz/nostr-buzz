@@ -94,6 +94,20 @@ const TWO_DAYS = 2 * 24 * 60 * 60;
 const BUZZ_COOLDOWN_MS = 8000;
 /** Receipts are only sent for messages this recent, so an old inbox doesn't send a flood. */
 const RECEIPT_WINDOW = 3 * 24 * 60 * 60;
+/** File tags a forwarded file keeps (not reply, subject or room tags). */
+const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
+  'file-type',
+  'encryption-algorithm',
+  'decryption-key',
+  'decryption-nonce',
+  'x',
+  'ox',
+  'size',
+  'dim',
+  'blurhash',
+  'thumb',
+  'alt',
+]);
 const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.reaction, DM_KIND.deletion, DM_KIND.call, DM_KIND.read]);
 
 /* -------------------------------------------------------------------------- */
@@ -1287,6 +1301,21 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, sendRumor],
   );
 
+  const forwardMessage = useCallback(
+    async (message: ChatMessage, conversationId: string) => {
+      if (message.kind === DM_KIND.file) {
+        // Same encrypted upload, same key: only a new message pointing at it is sent.
+        if (shouldUseLegacy(conversationId)) throw new Error("Files can't be sent to this chat.");
+        const tags = message.tags.filter(([name]) => FORWARDED_FILE_TAGS.has(name));
+        await sendRumor(conversationId, DM_KIND.file, message.content, tags);
+        return;
+      }
+      if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error("This message can't be forwarded.");
+      await sendText(conversationId, message.content);
+    },
+    [shouldUseLegacy, sendRumor, sendText],
+  );
+
   const retryMessage = useCallback(
     async (message: ChatMessage) => {
       if (message.id.startsWith('local-')) return;
@@ -1703,6 +1732,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleReaction,
       deleteMessage,
       editMessage,
+      forwardMessage,
       retryMessage,
       discardMessage,
       markRead,
@@ -1741,6 +1771,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     toggleReaction,
     deleteMessage,
     editMessage,
+    forwardMessage,
     retryMessage,
     discardMessage,
     markRead,

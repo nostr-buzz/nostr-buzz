@@ -36,6 +36,8 @@ export interface DMContextValue {
   toggleReaction(target: ChatMessage, emoji: string): Promise<void>;
   deleteMessage(target: ChatMessage): Promise<void>;
   editMessage(target: ChatMessage, content: string): Promise<void>;
+  /** Send a copy of a text or file message to another chat (files are not uploaded again). */
+  forwardMessage(message: ChatMessage, conversationId: string): Promise<void>;
   retryMessage(message: ChatMessage): Promise<void>;
   /** Drop a failed local message (e.g. an upload that never finished). */
   discardMessage(message: ChatMessage): void;

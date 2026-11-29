@@ -1,0 +1,82 @@
+import type { NostrMetadata } from '@nostrify/nostrify';
+import { useQueryClient } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { useDM } from '@/hooks/useDM';
+import { useToast } from '@/hooks/useToast';
+import type { ChatMessage } from '@/lib/dm/types';
+import { displayName } from '@/lib/format';
+import { foldText } from '@/lib/search';
+
+/** Pick a chat to forward a message to. */
+export function ForwardDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
+  const { conversations, forwardMessage } = useDM();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [query, setQuery] = useState('');
+
+  const targets = useMemo(() => {
+    // Only chats the user can post in.
+    const list = conversations.filter((c) => !c.isRequest && !c.group?.removed && !c.group?.isMuted);
+    const needle = foldText(query.trim());
+    if (!needle) return list;
+    const nameOf = (pubkey: string) =>
+      foldText(displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
+    return list.filter(
+      (c) =>
+        (c.isSelf && 'saved messages'.includes(needle)) ||
+        (c.subject && foldText(c.subject).includes(needle)) ||
+        c.participants.some((pubkey) => nameOf(pubkey).includes(needle)),
+    );
+  }, [conversations, query, queryClient]);
+
+  const forward = (conversationId: string) => {
+    onClose();
+    forwardMessage(message, conversationId).then(
+      () => toast({ title: 'Forwarded' }),
+      (error: unknown) =>
+        toast({ title: 'Could not forward', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[85dvh] gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="border-b px-6 pt-6 pb-4">
+          <DialogTitle>Forward to</DialogTitle>
+          <DialogDescription className="sr-only">Pick a chat to send a copy of this message to.</DialogDescription>
+          <div className="relative mt-2">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search"
+              aria-label="Search chats"
+              dir="auto"
+              className="h-10 rounded-full border-transparent bg-muted pl-9 shadow-none focus-visible:bg-background"
+            />
+          </div>
+        </DialogHeader>
+        <ul className="max-h-[60dvh] overflow-y-auto p-2 scrollbar-thin">
+          {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No chats found.</li>}
+          {targets.map((conversation) => (
+            <li key={conversation.id}>
+              <button
+                type="button"
+                onClick={() => forward(conversation.id)}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <ConversationAvatar conversation={conversation} className="size-11 shrink-0" />
+                <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-medium" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}

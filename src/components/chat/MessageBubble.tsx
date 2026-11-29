@@ -1,4 +1,4 @@
-import { Copy, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Trash2, Users, Video } from 'lucide-react';
+import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { BeeMark } from '@/components/brand/Brand';
 import { DeliveryIcon } from '@/components/chat/ChatListItem';
 import { EncryptedFile } from '@/components/chat/EncryptedFile';
+import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
@@ -39,6 +40,7 @@ import { useSwipe } from '@/hooks/useSwipe';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { searchableText } from '@/lib/search';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
@@ -98,6 +100,9 @@ export function MessageBubble(props: MessageBubbleProps) {
   const groupId = conversation.group?.id;
   const canPin = canModerate && isNip17 && !isLocal && !message.status;
   const canReply = !isLocal && message.status !== 'failed';
+  // Text and files can be forwarded (not calls, buzzes or group invites).
+  const canForward = !isLocal && !message.status && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
+  const [forwarding, setForwarding] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
 
   // Swipe left to reply (touch). The row follows the finger, then springs back.
@@ -189,6 +194,11 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Reply /> Reply
           </Item>
         )}
+        {canForward && (
+          <Item onSelect={() => setForwarding(true)}>
+            <Forward /> Forward
+          </Item>
+        )}
         {canPin && groupId && (
           <Item
             onSelect={() =>
@@ -230,6 +240,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   };
 
   const confirmDialog = (
+    <>
+    {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -244,6 +256,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    </>
   );
 
   /* ---------------------------------- calls ---------------------------------- */
