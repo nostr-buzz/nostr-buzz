@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useNip05DomainReady } from '@/hooks/useNip05';
 import { useToast } from '@/hooks/useToast';
 import { checkNip05Name, claimNip05Name, lookupNip05Name, NIP05_DOMAIN, NIP05_NAME_PATTERN, nip05ServiceAvailable, releaseNip05Name } from '@/lib/nip05';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const [busy, setBusy] = useState(false);
   const pubkey = user?.pubkey;
+  const domainReady = useNip05DomainReady();
 
   // The name this account already holds here, if any.
   useEffect(() => {
@@ -54,7 +56,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
     };
   }, [name, open, pubkey]);
 
-  if (!user || !nip05ServiceAvailable()) return null;
+  if (!user || !nip05ServiceAvailable() || !domainReady) return null;
   const ownedAddress = owned ? `${owned}@${NIP05_DOMAIN}` : undefined;
 
   const claim = async () => {

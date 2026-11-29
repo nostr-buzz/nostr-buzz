@@ -54,6 +54,21 @@ export function releaseNip05Name(signer: NostrSigner): Promise<{ ok: boolean }> 
 }
 
 /** Does `nip05` (name@domain) point to `pubkey`? The standard NIP-05 check. */
+/**
+ * Whether https://NIP05_DOMAIN/.well-known/nostr.json answers. Names given out before it does
+ * wouldn't verify anywhere, so the app offers them only once it works.
+ */
+export async function nip05DomainReady(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(`https://${NIP05_DOMAIN}/.well-known/nostr.json?name=_`, { signal });
+    if (!response.ok) return false;
+    const body = (await response.json()) as { names?: unknown };
+    return !!body.names && typeof body.names === 'object';
+  } catch {
+    return false;
+  }
+}
+
 export async function verifyNip05(nip05: string, pubkey: string, signal?: AbortSignal): Promise<boolean> {
   const [rawName, domain] = nip05.trim().toLowerCase().split('@');
   const name = rawName || '_';
