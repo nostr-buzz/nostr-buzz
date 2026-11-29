@@ -4,6 +4,7 @@ import { type ReactNode, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
+import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -24,6 +25,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useBlockedSet } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -396,6 +398,8 @@ function PrivacySection() {
   const [strangers, setStrangers] = useSetting('buzzFromStrangers');
   const [legacy, setLegacy] = useSetting('legacyDMs');
   const [receipts, setReceipts] = useSetting('readReceipts');
+  const blockedCount = useBlockedSet().size;
+  const [blockedOpen, setBlockedOpen] = useState(false);
 
   return (
     <Section title="Chats & privacy">
@@ -418,6 +422,16 @@ function PrivacySection() {
         checked={legacy}
         onCheckedChange={setLegacy}
       />
+      <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
+        <SettingInline
+          label="Blocked"
+          description={blockedCount === 0 ? 'No one' : `${blockedCount} ${blockedCount === 1 ? 'person' : 'people'}`}
+        />
+        <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setBlockedOpen(true)}>
+          Manage
+        </Button>
+      </div>
+      <BlockedPeopleDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
     </Section>
   );
 }

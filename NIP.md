@@ -27,6 +27,20 @@ server (`POST /notify`), so delivery does not depend on the server being able to
 relays (many require NIP-42 AUTH). The service worker unwraps it locally, so the server never sees keys,
 senders or text. For logins without a local key (NIP-07, NIP-46) the notification only says "New message".
 
+## Blocking
+
+No new event kinds. Blocking uses the standard [NIP-51](https://github.com/nostr-protocol/nips/blob/master/51.md)
+mute list (kind `10000`), so it is shared with the user's other devices and other clients. New blocks are
+added as private items (`["p", <pubkey>]` inside the NIP-44 encrypted `content`), so nobody can see who a
+user blocked. Every `p` in the list, public or private, counts as blocked. Before writing, the client
+re-reads the newest list and keeps every other item (hashtags, words, threads, public mutes); a list
+whose private part it cannot decrypt is never overwritten. Older NIP-04 encrypted lists (`?iv=`) are read
+and rewritten with NIP-44.
+
+Nothing from a blocked pubkey is shown or alerts: not in one-to-one chats, groups, buzzes, calls or
+push notifications, and group invites they send are ignored. Messages stay stored on the device, so
+unblocking brings them back.
+
 ## Read receipts
 
 A read receipt is a custom rumor kind `9491`, sealed and gift-wrapped (kind `1059`) to the other person

@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Copy, ExternalLink, MessageCircle, Pencil, Zap } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, MessageCircle, Pencil, ShieldCheck, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
@@ -34,6 +35,8 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   const website = sanitizeUrl(metadata?.website);
   const isMe = user?.pubkey === pubkey;
   const conversationId = user ? conversationIdFromParticipants([pubkey], user.pubkey) : undefined;
+  const blocked = useIsBlocked(isMe ? undefined : pubkey);
+  const { unblock } = useBlockActions();
 
   useSeoMeta({
     title: `${name} · nostr.buzz`,
@@ -118,7 +121,12 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
                       <MessageCircle /> {isMe ? 'Saved messages' : 'Message'}
                     </Link>
                   </Button>
-                  {!isMe && (
+                  {!isMe && blocked && (
+                    <Button variant="outline" className="h-12 rounded-xl" onClick={() => unblock(pubkey)}>
+                      <ShieldCheck /> Unblock
+                    </Button>
+                  )}
+                  {!isMe && !blocked && (
                     <BuzzButton
                       conversationId={conversationId}
                       variant="large"

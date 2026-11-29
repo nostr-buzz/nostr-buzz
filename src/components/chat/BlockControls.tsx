@@ -1,0 +1,121 @@
+import { Ban, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAuthor } from '@/hooks/useAuthor';
+import { useBlockActions, useBlockList } from '@/hooks/useBlockList';
+import { displayName } from '@/lib/format';
+
+/** "Block X?" confirmation. */
+export function BlockDialog({ pubkey, open, onOpenChange }: { pubkey: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const author = useAuthor(pubkey);
+  const { block } = useBlockActions();
+  const name = displayName(pubkey, author.data?.metadata);
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Block <span dir="auto">{name}</span>?
+          </AlertDialogTitle>
+          <AlertDialogDescription>No messages, buzzes or calls from them. They won't be told.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => block(pubkey)}>
+            Block
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Shown instead of the composer in a chat with someone the user blocked. */
+export function BlockedNotice({ pubkey }: { pubkey: string }) {
+  const { unblock, pending } = useBlockActions();
+  return (
+    <div className="border-t bg-background/90 px-4 pt-3 pb-[max(0.75rem,var(--safe-bottom))] backdrop-blur-md">
+      <div className="mx-auto flex max-w-4xl items-center gap-3">
+        <Ban className="size-5 shrink-0 text-destructive" aria-hidden="true" />
+        <p className="min-w-0 flex-1 text-sm">
+          You blocked <AuthorName pubkey={pubkey} className="font-semibold" />.
+        </p>
+        <Button variant="outline" className="shrink-0 rounded-full" disabled={pending} onClick={() => unblock(pubkey)}>
+          <ShieldCheck /> Unblock
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Everyone the user blocked, with a way to unblock each. */
+export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { data } = useBlockList();
+  const { unblock } = useBlockActions();
+  const pubkeys = data?.pubkeys ?? [];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85dvh] gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="border-b px-6 pt-6 pb-4">
+          <DialogTitle>Blocked</DialogTitle>
+          <DialogDescription>Saved in your Nostr mute list, so it works on every device.</DialogDescription>
+        </DialogHeader>
+        <div className="max-h-[60dvh] overflow-y-auto scrollbar-thin">
+          {data?.unreadable && (
+            <p className="mx-6 mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-400/10">
+              Some blocks are encrypted and this login can't read them.
+            </p>
+          )}
+          {pubkeys.length === 0 ? (
+            <p className="px-6 py-10 text-center text-muted-foreground">No one is blocked.</p>
+          ) : (
+            <ul className="divide-y">
+              {pubkeys.map((pubkey) => (
+                <li key={pubkey} className="flex items-center gap-3 px-6 py-3">
+                  <UserAvatar pubkey={pubkey} className="size-10" />
+                  <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium" />
+                  <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => unblock(pubkey)}>
+                    Unblock
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Above the composer in a message request: a quick way to block a stranger. */
+export function RequestNotice({ pubkey }: { pubkey: string }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="border-t bg-amber-50 px-4 py-2.5 dark:bg-amber-400/10">
+      <div className="mx-auto flex max-w-4xl items-center gap-3">
+        <p className="min-w-0 flex-1 text-sm">
+          <AuthorName pubkey={pubkey} className="font-semibold" /> isn't in your contacts. Reply to accept.
+        </p>
+        <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-destructive hover:text-destructive" onClick={() => setConfirm(true)}>
+          <Ban /> Block
+        </Button>
+      </div>
+      <BlockDialog pubkey={pubkey} open={confirm} onOpenChange={setConfirm} />
+    </div>
+  );
+}

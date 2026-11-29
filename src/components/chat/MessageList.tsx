@@ -3,6 +3,7 @@ import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, 
 
 import { Bee3D } from '@/components/brand/Bee3D';
 import { BuzzButton } from '@/components/chat/BuzzButton';
+import { useIsBlocked } from '@/hooks/useBlockList';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -250,6 +251,8 @@ function MessagesSkeleton() {
 }
 
 function EmptyConversation({ conversation }: { conversation: Conversation }) {
+  const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
+  const blocked = useIsBlocked(other);
   return (
     <div className="flex flex-1 items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm rounded-3xl border bg-background/90 p-6 text-center shadow-sm backdrop-blur">
@@ -264,9 +267,11 @@ function EmptyConversation({ conversation }: { conversation: Conversation }) {
         <p className="mt-2 text-sm text-muted-foreground">
           {conversation.isSelf
             ? 'Private notes only you can read.'
-            : 'Say hi 👋 or send a BUZZ!'}
+            : blocked
+              ? 'Blocked. Unblock to see this chat again.'
+              : 'Say hi 👋 or send a BUZZ!'}
         </p>
-        {!conversation.isSelf && <BuzzButton conversationId={conversation.id} variant="large" className="mt-5 w-full" />}
+        {!conversation.isSelf && !blocked && <BuzzButton conversationId={conversation.id} variant="large" className="mt-5 w-full" />}
         <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
           <Lock className="size-3" /> End-to-end encrypted
         </p>

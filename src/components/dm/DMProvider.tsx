@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { DMContext, type DMContextValue, type DMStatus, type SendOptions } from '@/contexts/DMContext';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useBlockedSet } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -353,10 +354,15 @@ function buildConversations(
   prefs: DMPrefs,
   legacy: boolean,
   groupContexts: ReadonlyMap<string, GroupContext>,
+  blocked: ReadonlySet<string>,
 ): Conversation[] {
   const buckets = new Map<string, ChatMessage[]>();
   for (const message of all) {
     if (!legacy && message.protocol === 'nip04') continue;
+    // Blocked people: nothing they send shows anywhere, and the one-to-one chat with them is hidden.
+    // Their messages stay stored, so unblocking brings everything back.
+    if (message.pubkey !== me && blocked.has(message.pubkey)) continue;
+    if (blocked.has(message.conversationId)) continue;
     // Group key backups the user sends to themselves stay out of "Saved messages".
     if (message.conversationId === me && isGroupInvite(message)) continue;
     if (message.via) {
@@ -506,6 +512,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const { triggerBuzz } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
   const follows = useFollows(me);
+  const blocked = useBlockedSet();
   const myRelays = useQuery({ ...dmRelayInfoQueryOptions(nostr, me ?? '', discoveryRelays), enabled: !!me });
 
   const [store] = useState(() => new MessageStore());
@@ -597,10 +604,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }
   }, []);
 
+  // Read by callbacks that live for the whole session (group invites from blocked people are ignored).
+  const blockedRef = useRef(blocked);
+  useEffect(() => {
+    blockedRef.current = blocked;
+  }, [blocked]);
+
   const rememberInvites = useCallback((messages: ChatMessage[]) => {
-    const invites = messages.map(parseInvite).filter((invite) => invite !== undefined);
+    const invites = messages
+      .filter((message) => message.pubkey === me || !blockedRef.current.has(message.pubkey))
+      .map(parseInvite)
+      .filter((invite) => invite !== undefined);
     if (invites.length > 0) setKeyring((current) => invites.reduce(mergeInvite, current));
-  }, []);
+  }, [me]);
 
   const followSet = useMemo(() => new Set(follows.data ?? []), [follows.data]);
 
@@ -620,8 +636,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const conversations = useMemo(
-    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts) : []),
-    [snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts],
+    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked) : []),
+    [snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked],
   );
 
   const conversationMap = useMemo(() => new Map(conversations.map((c) => [c.id, c])), [conversations]);
@@ -630,6 +646,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
     if (!me || message.pubkey === me) return;
+    // No sound, notification, buzz or ringing from someone the user blocked.
+    if (blocked.has(message.pubkey)) return;
     const now = nowSeconds();
     // Only react to messages that arrived "live", not to history.
     const isFresh = message.created_at >= startedAt.current - 45 && message.created_at >= now - 120;
@@ -1645,6 +1663,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   }, [conversations, prefs.muted]);
 
   const pushRelays = useMemo(() => readRelaysKey.split('|').filter(Boolean), [readRelaysKey]);
+  const blockedList = useMemo(() => [...blocked], [blocked]);
   usePushSync({
     me,
     conversations,
@@ -1653,6 +1672,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     groups: groupContexts,
     relays: pushRelays,
     read: prefs.read,
+    blocked: blockedList,
     totalUnread,
   });
 

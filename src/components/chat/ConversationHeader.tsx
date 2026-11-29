@@ -1,7 +1,9 @@
-import { AlertTriangle, ArrowLeft, Bell, BellOff, Copy, Info, Lock, MoreVertical, Phone, Pin, PinOff, Video } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Ban, Bell, BellOff, Copy, Info, Lock, MoreVertical, Phone, Pin, PinOff, ShieldCheck, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { BlockDialog } from '@/components/chat/BlockControls';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
@@ -32,7 +35,10 @@ export function ConversationHeader({ conversation, onOpenInfo }: ConversationHea
   const author = useAuthor(other);
   const relayInfo = useDMRelayInfo(other);
   const calls = useCalls();
-  const canCall = !!other && calls.supported && calls.phase === 'idle';
+  const blocked = useIsBlocked(other);
+  const { unblock } = useBlockActions();
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const canCall = !!other && !blocked && calls.supported && calls.phase === 'idle';
   const muted = isMuted(conversation.id);
   const pinned = isPinned(conversation.id);
 
@@ -140,9 +146,24 @@ export function ConversationHeader({ conversation, onOpenInfo }: ConversationHea
                 {muted ? <Bell /> : <BellOff />} {muted ? 'Unmute' : 'Mute notifications'}
               </DropdownMenuItem>
             )}
+            {other && (
+              <>
+                <DropdownMenuSeparator />
+                {blocked ? (
+                  <DropdownMenuItem onSelect={() => unblock(other)}>
+                    <ShieldCheck /> Unblock
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
+                    <Ban /> Block
+                  </DropdownMenuItem>
+                )}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      {other && <BlockDialog pubkey={other} open={confirmBlock} onOpenChange={setConfirmBlock} />}
 
       {noInbox && other && (
         <div

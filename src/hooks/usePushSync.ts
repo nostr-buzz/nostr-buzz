@@ -42,6 +42,8 @@ interface PushSyncInput {
   relays: string[];
   /** Conversation id -> unix seconds read on this device. */
   read: Record<string, number>;
+  /** Pubkeys the user blocked: never notify about them. */
+  blocked: string[];
   totalUnread: number;
 }
 
@@ -65,7 +67,7 @@ function useLocalSecret(me: string | undefined): string | undefined {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, groups, relays, read, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, groups, relays, read, blocked, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -122,14 +124,15 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         buzzFromStrangers: settings.buzzFromStrangers,
         muted,
         read,
-        known: [...known],
+        blocked,
+        known: [...known].filter((pubkey) => !blocked.includes(pubkey)),
         names,
         groups: groupKeys,
         groupMuted,
       });
     }, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, read, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient]);
+  }, [me, secret, conversations, follows, muted, read, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

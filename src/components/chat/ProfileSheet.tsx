@@ -1,4 +1,5 @@
 import {
+  Ban,
   Camera,
   Copy,
   ExternalLink,
@@ -22,6 +23,7 @@ import { nip19 } from 'nostr-tools';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { BlockDialog } from '@/components/chat/BlockControls';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { MessageText } from '@/components/chat/MessageText';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
@@ -52,6 +54,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
@@ -115,6 +118,9 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
   const website = sanitizeUrl(metadata?.website);
   const name = conversation.isSelf ? 'Saved messages' : displayName(pubkey, metadata);
   const npub = nip19.npubEncode(pubkey);
+  const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
+  const { unblock } = useBlockActions();
+  const [confirmBlock, setConfirmBlock] = useState(false);
 
   const copy = async (value: string, label: string) => {
     try {
@@ -155,7 +161,7 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
         </div>
 
         <div className="mt-5 flex gap-2">
-          {!conversation.isSelf && <BuzzButton conversationId={conversation.id} variant="large" className="flex-1" />}
+          {!conversation.isSelf && !blocked && <BuzzButton conversationId={conversation.id} variant="large" className="flex-1" />}
           <Button variant="outline" className="h-12 rounded-xl" onClick={() => void copy(npub, 'npub')}>
             <Copy /> Copy npub
           </Button>
@@ -173,6 +179,22 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
         <Button variant="link" asChild className="mt-4 px-0">
           <Link to={`/${npub}`}>Open full profile</Link>
         </Button>
+
+        {!conversation.isSelf &&
+          (blocked ? (
+            <Button variant="outline" className="mt-4 h-11 w-full rounded-xl" onClick={() => unblock(pubkey)}>
+              <ShieldCheck /> Unblock
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              className="mt-4 h-11 w-full rounded-xl text-destructive hover:text-destructive"
+              onClick={() => setConfirmBlock(true)}
+            >
+              <Ban /> Block
+            </Button>
+          ))}
+        {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
       </div>
     </>
   );

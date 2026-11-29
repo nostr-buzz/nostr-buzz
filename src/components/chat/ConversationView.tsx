@@ -2,12 +2,14 @@ import { ImageUp, Pin, X } from 'lucide-react';
 import { type DragEvent, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
 import { Composer } from '@/components/chat/Composer';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
 import { MessageList } from '@/components/chat/MessageList';
 import { ProfileSheet } from '@/components/chat/ProfileSheet';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
+import { useIsBlocked } from '@/hooks/useBlockList';
 import { useConversation, useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
@@ -23,6 +25,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const other = conversation && !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
+  const blocked = useIsBlocked(other);
 
   useEffect(() => {
     setActiveConversationId(conversationId);
@@ -49,7 +53,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    if (!canEncrypt) return;
+    if (!canEncrypt || blocked) return;
     for (const file of event.dataTransfer.files) {
       sendFile(conversationId, file, { subject: pendingSubject }).catch((error: unknown) =>
         toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
@@ -61,7 +65,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
     <div
       className="chat-wallpaper relative flex h-full min-h-0 flex-1 flex-col"
       onDragOver={(event) => {
-        if (event.dataTransfer.types.includes('Files')) {
+        if (!blocked && event.dataTransfer.types.includes('Files')) {
           event.preventDefault();
           setDragging(true);
         }
@@ -85,15 +89,22 @@ export function ConversationView({ conversationId }: { conversationId: string })
           setEditing(message);
         }}
       />
-      <Composer
-        key={`${conversationId}:${editing?.id ?? ''}`}
-        conversation={displayed}
-        replyTo={replyTo}
-        editing={editing}
-        onCancelReply={() => setReplyTo(null)}
-        onCancelEdit={() => setEditing(null)}
-        subject={pendingSubject}
-      />
+      {other && blocked ? (
+        <BlockedNotice pubkey={other} />
+      ) : (
+        <>
+          {other && conversation.isRequest && <RequestNotice pubkey={other} />}
+          <Composer
+            key={`${conversationId}:${editing?.id ?? ''}`}
+            conversation={displayed}
+            replyTo={replyTo}
+            editing={editing}
+            onCancelReply={() => setReplyTo(null)}
+            onCancelEdit={() => setEditing(null)}
+            subject={pendingSubject}
+          />
+        </>
+      )}
       <ProfileSheet conversation={displayed} open={infoOpen} onOpenChange={setInfoOpen} />
 
       {dragging && (

@@ -229,6 +229,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
 
   if (event.kind === DM_KIND.legacy) {
     if (!targets.includes(state.me) || event.pubkey === state.me) return undefined;
+    if (state.blocked?.includes(event.pubkey)) return undefined;
     if (nowSeconds() - event.created_at > MAX_AGE_SECONDS) return undefined;
     if (state.muted.includes(event.pubkey) || !state.known.includes(event.pubkey)) return undefined;
     if (!state.secret) return genericAlert();
@@ -274,6 +275,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
 async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | undefined> {
   const signal = parseCallSignal(rumor);
   if (!signal || signal.type !== 'hangup' || signal.from === state.me) return undefined;
+  if (state.blocked?.includes(signal.from)) return undefined;
   const shown = await self.registration.getNotifications({ tag: signal.from });
   const ringing = shown.find((item) => (item.data as NotificationData | undefined)?.callId === signal.callId);
   if (!ringing) return undefined;
@@ -295,6 +297,8 @@ function genericAlert(): Alert {
 
 function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzzGroup: boolean): Alert | undefined {
   if (rumor.pubkey === state.me) return undefined;
+  // Blocked people never alert: not in a one-to-one chat, not in a group.
+  if (state.blocked?.includes(rumor.pubkey) || state.blocked?.includes(conversationId)) return undefined;
   if (nowSeconds() - rumor.created_at > MAX_AGE_SECONDS) return undefined;
   if (state.muted.includes(conversationId)) return undefined;
 
