@@ -9,82 +9,10 @@ import { BlobAudio, BlobImage, BlobVideo, RemoteFileCard } from '@/components/me
 import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
-import { sanitizeUrl } from '@/lib/sanitize';
+import { type Part, type QuoteRef, tokenize, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
-/** A `nostr:note1…` / `nostr:nevent1…` reference in a post, shown as a quote card. */
-export interface QuoteRef {
-  /** The bech32 identifier (without `nostr:`). */
-  reference: string;
-  id: string;
-  relays: string[];
-}
-
-type UrlPart = { type: 'url'; value: string; safe?: string; media?: MediaKind };
-
-type Part =
-  | { type: 'text'; value: string }
-  | UrlPart
-  | { type: 'mention'; value: string; pubkey: string }
-  | { type: 'quote'; value: string; quote: QuoteRef }
-  | { type: 'hashtag'; value: string };
-
-const TOKEN = /(https?:\/\/[^\s<>"']+|nostr:(?:npub1|nprofile1|note1|nevent1)[0-9a-z]+|#[\p{L}\p{N}_]{1,64})/giu;
-const IMAGE_URL = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]\S*)?$/i;
-const VIDEO_URL = /\.(?:mp4|webm|mov|m4v)(?:[?#]\S*)?$/i;
-const AUDIO_URL = /\.(?:mp3|m4a|ogg|oga|opus|wav|flac|aac)(?:[?#]\S*)?$/i;
-const FILE_URL = /\.(?:pdf|zip|rar|7z|gz|tar|docx?|xlsx?|pptx?|odt|ods|txt|csv|epub)(?:[?#]\S*)?$/i;
-const TRAILING_PUNCTUATION = /[.,!?;:)\]}'"]+$/;
-
-function mediaOf(url: string, imageUrls?: ReadonlySet<string>, videoUrls?: ReadonlySet<string>): MediaKind | undefined {
-  if (IMAGE_URL.test(url) || imageUrls?.has(url)) return 'image';
-  if (VIDEO_URL.test(url) || videoUrls?.has(url)) return 'video';
-  if (AUDIO_URL.test(url)) return 'audio';
-  if (FILE_URL.test(url)) return 'file';
-  return undefined;
-}
-
-function tokenize(content: string, imageUrls?: ReadonlySet<string>, videoUrls?: ReadonlySet<string>): Part[] {
-  const parts: Part[] = [];
-  let last = 0;
-  for (const match of content.matchAll(TOKEN)) {
-    const index = match.index ?? 0;
-    let token = match[0];
-    let trailing = '';
-    const punctuation = token.match(TRAILING_PUNCTUATION);
-    if (punctuation && token.startsWith('http')) {
-      trailing = punctuation[0];
-      token = token.slice(0, -trailing.length);
-    }
-    if (index > last) parts.push({ type: 'text', value: content.slice(last, index) });
-
-    if (token.startsWith('#')) {
-      // A hashtag only at the start of a word (not in "a#b").
-      const before = index > 0 ? content[index - 1] : ' ';
-      parts.push(/\s/.test(before) ? { type: 'hashtag', value: token } : { type: 'text', value: token });
-    } else if (token.startsWith('nostr:')) {
-      try {
-        const decoded = nip19.decode(token.slice(6));
-        if (decoded.type === 'npub') parts.push({ type: 'mention', value: token, pubkey: decoded.data });
-        else if (decoded.type === 'nprofile') parts.push({ type: 'mention', value: token, pubkey: decoded.data.pubkey });
-        else if (decoded.type === 'note') parts.push({ type: 'quote', value: token, quote: { reference: token.slice(6), id: decoded.data, relays: [] } });
-        else if (decoded.type === 'nevent') {
-          parts.push({ type: 'quote', value: token, quote: { reference: token.slice(6), id: decoded.data.id, relays: decoded.data.relays ?? [] } });
-        } else parts.push({ type: 'text', value: token });
-      } catch {
-        parts.push({ type: 'text', value: token });
-      }
-    } else {
-      const safe = sanitizeUrl(token);
-      parts.push({ type: 'url', value: token, safe, media: safe ? mediaOf(token, imageUrls, videoUrls) : undefined });
-    }
-
-    if (trailing) parts.push({ type: 'text', value: trailing });
-    last = index + match[0].length;
-  }
-  if (last < content.length) parts.push({ type: 'text', value: content.slice(last) });
-  return parts;
-}
+export type { QuoteRef } from '@/lib/messageParts';
 
 function prettyUrl(url: string): string {
   return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -105,13 +33,15 @@ interface MessageTextProps {
   renderQuote?: (quote: QuoteRef) => ReactNode;
   /** Color #hashtags. */
   hashtags?: boolean;
+  /** Inside a chat bubble: media is smaller, and audio and files sit in the bubble without their own frame. */
+  compact?: boolean;
 }
 
 /**
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false }: MessageTextProps) {
+export function MessageText({ content, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false, compact = false }: MessageTextProps) {
   const viewer = useMediaViewer();
   const parts = useMemo(() => tokenize(content, imageUrls, videoUrls), [content, imageUrls, videoUrls]);
   const quotes = renderQuote ? parts.filter((part): part is Extract<Part, { type: 'quote' }> => part.type === 'quote').slice(0, 2) : [];
@@ -205,7 +135,7 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
         </p>
       )}
       {images.length > 0 && (
-        <div className={cn('grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', images.length > 1 && 'grid-cols-2')}>
+        <div className={cn('grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', images.length > 1 && 'grid-cols-2', compact && 'w-72 max-w-full')}>
           {images.map((image, index) => (
             <button
               key={`${image.safe}-${index}`}
@@ -214,7 +144,7 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
               aria-label={images.length > 1 ? `Open photo ${index + 1} of ${images.length}` : 'Open photo'}
               className={cn(
                 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5',
-                images.length > 1 ? 'aspect-square' : 'min-h-40',
+                images.length > 1 ? 'aspect-square' : compact ? 'min-h-24' : 'min-h-40',
                 images.length === 3 && index === 0 && 'row-span-2 aspect-auto',
               )}
             >
@@ -223,7 +153,7 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
                 className="size-full"
                 imgClassName={cn(
                   'w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-                  images.length > 1 ? 'h-full' : 'max-h-[28rem]',
+                  images.length > 1 ? 'h-full' : compact ? 'max-h-80' : 'max-h-[28rem]',
                 )}
               />
             </button>
@@ -231,15 +161,21 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
         </div>
       )}
       {videos.map((video) => (
-        <BlobVideo key={video.safe} src={video.safe} poster={posters?.get(video.safe)} onExpand={() => openAt(video.safe)} className="mt-1.5" />
+        <BlobVideo
+          key={video.safe}
+          src={video.safe}
+          poster={posters?.get(video.safe)}
+          onExpand={() => openAt(video.safe)}
+          className={cn(!onlyMedia && 'mt-1.5', compact && 'w-72 max-w-full')}
+        />
       ))}
       {(audios.length > 0 || files.length > 0) && (
-        <div className="mt-1.5 flex flex-col gap-1.5">
+        <div className={cn('flex flex-col gap-1.5', !onlyMedia && 'mt-1.5')}>
           {audios.map((audio) => (
-            <BlobAudio key={audio.safe} src={audio.safe} />
+            <BlobAudio key={audio.safe} src={audio.safe} framed={!compact} />
           ))}
           {files.map((file) => (
-            <RemoteFileCard key={file.safe} src={file.safe} />
+            <RemoteFileCard key={file.safe} src={file.safe} framed={!compact} />
           ))}
         </div>
       )}

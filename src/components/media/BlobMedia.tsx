@@ -162,7 +162,7 @@ export function BlobVideo({ src, poster, onExpand, className }: { src: string; p
 }
 
 /** Audio in a post or chat link: the player downloads it into memory on the first play. */
-export function BlobAudio({ src }: { src: string }) {
+export function BlobAudio({ src, framed = true }: { src: string; framed?: boolean }) {
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'audio', started);
   return (
@@ -174,7 +174,7 @@ export function BlobAudio({ src }: { src: string }) {
       onRequestLoad={() => (started ? media.retry() : setStarted(true))}
       name={fileNameFor(src)}
       seed={src}
-      className="rounded-2xl border bg-muted/40 p-2.5"
+      className={framed ? 'rounded-2xl border bg-muted/40 p-2.5' : 'py-0.5'}
     />
   );
 }
@@ -182,7 +182,7 @@ export function BlobAudio({ src }: { src: string }) {
 const ARCHIVE = /\.(?:zip|rar|7z|gz|tar)$/i;
 
 /** A file link in a post: downloads into memory (with progress) and saves under its own name. */
-export function RemoteFileCard({ src }: { src: string }) {
+export function RemoteFileCard({ src, framed = true }: { src: string; framed?: boolean }) {
   const name = fileNameFor(src);
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'file', started);
@@ -214,7 +214,10 @@ export function RemoteFileCard({ src }: { src: string }) {
         else if (started) media.retry();
         else setStarted(true);
       }}
-      className="flex w-72 max-w-full items-center gap-3 rounded-xl border bg-muted/40 p-3 text-left text-sm transition-colors hover:bg-accent"
+      className={cn(
+        'flex w-72 max-w-full items-center gap-3 rounded-xl p-3 text-left text-sm transition-colors',
+        framed ? 'border bg-muted/40 hover:bg-accent' : 'bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10',
+      )}
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
         {started && !media.src && !media.error ? (

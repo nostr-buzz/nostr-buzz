@@ -47,6 +47,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { formatMessageTime, isEmojiOnly } from '@/lib/format';
 import { hapticTick } from '@/lib/haptics';
+import { mediaLayoutOf } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
@@ -380,6 +381,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   /* ------------------------------ regular bubble ----------------------------- */
   const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content);
   const isPhoto = message.kind === DM_KIND.file && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
+  const mediaLayout = message.kind === DM_KIND.file || emojiOnly ? { hasMedia: false, onlyMedia: false } : mediaLayoutOf(message.content);
   const showAuthor = conversation.isGroup && !mine && first;
   const showAvatar = conversation.isGroup && !mine;
 
@@ -440,6 +442,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                   last && (mine ? 'rounded-br-md' : 'rounded-bl-md'),
                 ],
                 message.kind === DM_KIND.file && (isPhoto ? 'p-1' : 'p-1.5'),
+                // A message that is only a picture, video, audio or file gets a thin frame.
+                message.kind !== DM_KIND.file && mediaLayout.onlyMedia && 'p-1'
               )}
             >
               {showAuthor && (
@@ -489,10 +493,18 @@ export function MessageBubble(props: MessageBubbleProps) {
                   {meta}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-end gap-x-2 text-base leading-snug">
-                  <MessageText content={message.content} className="min-w-0 grow" />
-                  {meta}
-                </div>
+                mediaLayout.hasMedia ? (
+                  // Media takes the bubble's width; the time goes underneath, never beside it.
+                  <div className="flex flex-col gap-1 text-base leading-snug">
+                    <MessageText content={message.content} compact className="min-w-0" />
+                    <span className={cn('self-end', mediaLayout.onlyMedia && 'px-1.5 pb-0.5')}>{meta}</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-end gap-x-2 text-base leading-snug">
+                    <MessageText content={message.content} className="min-w-0 grow" />
+                    {meta}
+                  </div>
+                )
               )}
             </div>
           </ContextMenuTrigger>
