@@ -96,6 +96,10 @@ export default defineConfig(() => ({
     host: "::",
     port: 8080,
   },
+  // Prebundle the lazy wallet and its history dependencies in the same optimizer run.
+  optimizeDeps: {
+    include: ["@buildonspark/spark-sdk", "@buildonspark/spark-sdk/proto/spark", "@buildonspark/spark-sdk/types"],
+  },
   define: {
     __APP_VERSION__: JSON.stringify(info.version),
     __APP_BUILT_AT__: JSON.stringify(info.builtAt),
