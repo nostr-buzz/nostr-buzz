@@ -62,7 +62,7 @@ export default function SettingsPage() {
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (
-    <div className="h-[var(--page-height,100dvh)] overflow-y-auto bg-muted/30">
+    <div className="min-h-dvh bg-muted/30">
       <header className="sticky top-0 z-10 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-2 sm:px-4">
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
@@ -209,6 +209,7 @@ function screenInfo(): { short: boolean; text: string } {
   const insets = `${Math.round(parseFloat(style.paddingTop))}/${Math.round(parseFloat(style.paddingBottom))}`;
   probe.remove();
   return {
+    // Measured here: this page is outside the messenger frame that marks the attribute.
     short:
       document.documentElement.hasAttribute('data-short-viewport') ||
       (isStandalone() && window.matchMedia('(orientation: portrait)').matches && window.screen.height - window.innerHeight > 24),

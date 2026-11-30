@@ -1,7 +1,5 @@
-import { ReactNode, useEffect, useLayoutEffect } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { z } from 'zod';
-import { useIsMobile } from '@/hooks/useIsMobile';
-import { trackViewportGeometry } from '@/lib/visualViewport';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
 
@@ -92,16 +90,6 @@ export function AppProvider(props: AppProviderProps) {
 
   // Apply theme effects to document
   useApplyTheme(config.theme);
-
-  // Settings, chat and wallet must share the same viewport across route changes.
-  useLayoutEffect(trackViewportGeometry, []);
-  const isMobile = useIsMobile();
-  const fillScreen = isMobile && config.chat?.edgeToEdge === true;
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.toggleAttribute('data-fill-screen', fillScreen);
-    return () => root.removeAttribute('data-fill-screen');
-  }, [fillScreen]);
 
   return (
     <AppContext.Provider value={appContextValue}>

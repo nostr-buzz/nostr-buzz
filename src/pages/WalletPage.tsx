@@ -40,7 +40,7 @@ export default function WalletPage() {
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (
-    <div className="wallet-page flex h-[var(--page-height,100dvh)] flex-col bg-muted/30">
+    <div className="wallet-page flex h-dvh flex-col bg-muted/30">
       <header className="z-10 shrink-0 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-xl items-center gap-2 px-2 sm:px-4">
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
