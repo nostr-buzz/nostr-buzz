@@ -7,6 +7,7 @@
  *
  * It must run as one always-on process (it keeps relay WebSockets open).
  */
+import { fork } from 'node:child_process';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
@@ -981,18 +982,38 @@ function lightningKeys() {
 const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 
-let sparkWallet;
-/** Opened on first use; the SDK loads only then. */
-function invoiceWallet() {
-  sparkWallet ??= (async () => {
-    const { SparkWallet } = await import('@buildonspark/spark-sdk');
-    const { wallet } = await SparkWallet.initialize({ mnemonicOrSeed: lightningKeys().mnemonic, options: { network: 'MAINNET' } });
-    return wallet;
-  })().catch((error) => {
-    sparkWallet = undefined;
-    throw error;
+let sparkWorker;
+/** Isolate Spark's deadline-sensitive gRPC authentication from relay reconnects and DNS lookups. */
+function callSpark(method, params) {
+  if (!sparkWorker) {
+    const child = fork(new URL('./spark-invoices.js', import.meta.url), [LIGHTNING_FILE]);
+    const pending = new Map();
+    sparkWorker = { child, pending };
+    child.on('message', ({ id, result, error }) => {
+      const call = pending.get(id);
+      if (!call) return;
+      if (error) call.reject(new Error(error));
+      else call.resolve(result);
+    });
+    const stopped = () => {
+      if (sparkWorker?.child === child) sparkWorker = undefined;
+      for (const call of pending.values()) call.reject(new Error('Spark invoice service disconnected.'));
+    };
+    child.on('error', stopped);
+    child.once('disconnect', stopped);
+  }
+  const { child, pending } = sparkWorker;
+  const id = crypto.randomUUID();
+  const { promise, resolve, reject } = Promise.withResolvers();
+  pending.set(id, { resolve, reject });
+  const timer = setTimeout(() => reject(new Error('Spark invoice service timed out.')), 60_000);
+  child.send({ id, method, params }, (error) => {
+    if (error) reject(error);
   });
-  return sparkWallet;
+  return promise.finally(() => {
+    clearTimeout(timer);
+    pending.delete(id);
+  });
 }
 
 function lnMetadata(name) {
@@ -1086,25 +1107,15 @@ async function publishToRelays(event, relays) {
 
 let zapTimer;
 function watchZaps() {
-  zapTimer ??= setInterval(async () => {
-    if (!pendingZaps.size) {
-      clearInterval(zapTimer);
-      zapTimer = undefined;
-      return;
-    }
-    let wallet;
-    try {
-      wallet = await invoiceWallet();
-    } catch {
-      return;
-    }
+  if (zapTimer) return;
+  zapTimer = setTimeout(async () => {
     for (const [id, zap] of pendingZaps) {
       if (Date.now() > zap.expiresAt) {
         pendingZaps.delete(id);
         continue;
       }
       try {
-        const request = await wallet.getLightningReceiveRequest(id);
+        const request = await callSpark('status', id);
         const status = String(request?.status ?? '');
         if (status !== 'TRANSFER_COMPLETED' && status !== 'LIGHTNING_PAYMENT_RECEIVED') continue;
         pendingZaps.delete(id);
@@ -1122,6 +1133,8 @@ function watchZaps() {
         log('Zap check failed', error);
       }
     }
+    zapTimer = undefined;
+    if (pendingZaps.size) watchZaps();
   }, 5000);
   zapTimer.unref?.();
 }
@@ -1253,14 +1266,13 @@ async function handleLightning(request, response, pathname, searchParams, header
     }
     const descriptionHash = crypto.createHash('sha256').update(zapText ?? lnMetadata(name)).digest('hex');
     try {
-      const wallet = await invoiceWallet();
-      const created = await wallet.createLightningInvoice({
+      const created = await callSpark('invoice', {
         amountSats: msats / 1000,
         descriptionHash,
         receiverIdentityPubkey: entry.spark,
         expirySeconds: 600,
       });
-      const invoice = created.invoice.encodedInvoice;
+      const invoice = created.invoice;
       if (zap) {
         pendingZaps.set(created.id, { name, recipient: entry.pubkey, request: zap, text: zapText, invoice, expiresAt: Date.now() + 11 * 60_000 });
         watchZaps();
