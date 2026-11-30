@@ -1,0 +1,152 @@
+import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import type { WalletBackend } from '@/lib/wallet/types';
+
+export class NwcMethodError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = 'NwcMethodError';
+  }
+}
+
+export function sparkNwcMethods(allowPayments: boolean): string[] {
+  const methods = ['get_info', 'get_balance', 'make_invoice'];
+  if (allowPayments === true) methods.push('pay_invoice');
+  return methods;
+}
+
+const HEX32 = /^[a-f\d]{64}$/i;
+const now = () => Math.floor(Date.now() / 1000);
+
+function wholeSats(msats: unknown): number {
+  if (typeof msats !== 'number' || !Number.isSafeInteger(msats) || msats <= 0 || msats % 1000 !== 0) {
+    throw new NwcMethodError('OTHER', 'Spark requires a positive amount in whole satoshis, expressed in millisatoshis.');
+  }
+  return msats / 1000;
+}
+
+function liveInvoice(value: unknown, errorCode: string) {
+  if (typeof value !== 'string') throw new NwcMethodError(errorCode, 'A Lightning invoice is required.');
+  let decoded: ReturnType<typeof decodeMainnetInvoice>;
+  try {
+    decoded = decodeMainnetInvoice(value);
+  } catch {
+    throw new NwcMethodError(errorCode, 'Invalid mainnet BOLT11 invoice.');
+  }
+  if (decoded.expiresAt <= now()) throw new NwcMethodError(errorCode, 'This invoice has expired.');
+  return decoded;
+}
+
+async function makeInvoice(wallet: WalletBackend, params: Record<string, unknown>) {
+  const sats = wholeSats(params.amount);
+  const { description, description_hash: hash, expiry, metadata } = params;
+  if (description !== undefined && (typeof description !== 'string' || new TextEncoder().encode(description).length > 639)) {
+    throw new NwcMethodError('OTHER', 'Invoice descriptions must be text of at most 639 bytes.');
+  }
+  if (hash !== undefined && (typeof hash !== 'string' || !HEX32.test(hash) || description !== undefined)) {
+    throw new NwcMethodError('OTHER', 'Supply either a description or a 32-byte hexadecimal description hash.');
+  }
+  if (expiry !== undefined && (typeof expiry !== 'number' || !Number.isSafeInteger(expiry) || expiry <= 0)) {
+    throw new NwcMethodError('OTHER', 'Expiry must be a positive integer in seconds.');
+  }
+  if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))) {
+    throw new NwcMethodError('OTHER', 'Invoice metadata must be an object.');
+  }
+
+  const descriptionHash = hash?.toLowerCase();
+  const invoice = liveInvoice(await wallet.makeInvoice(sats, description, { descriptionHash, expirySeconds: expiry }), 'INTERNAL');
+  if (invoice.msats !== params.amount ||
+      (description !== undefined && description !== invoice.description) ||
+      (hash !== undefined && invoice.descriptionHash !== descriptionHash) ||
+      (expiry !== undefined && invoice.expiresAt - invoice.createdAt !== expiry)) {
+    throw new NwcMethodError('INTERNAL', 'The issued invoice differs from the requested terms.');
+  }
+  return {
+    type: 'incoming',
+    state: 'pending',
+    invoice: invoice.invoice,
+    payment_hash: invoice.paymentHash,
+    amount: invoice.msats,
+    fees_paid: 0,
+    created_at: invoice.createdAt,
+    expires_at: invoice.expiresAt,
+    ...(invoice.description === undefined ? {} : { description: invoice.description }),
+    ...(invoice.descriptionHash === undefined ? {} : { description_hash: invoice.descriptionHash }),
+    metadata: metadata ?? {},
+  };
+}
+
+type ApprovePayment = (invoice: string, sats: number, feeSats: number) => Promise<void>;
+
+async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>, approvePayment: ApprovePayment) {
+  if (typeof approvePayment !== 'function') throw new NwcMethodError('RESTRICTED', 'Payment approval is required.');
+  const { invoice, msats, expiresAt, paymentHash } = liveInvoice(params.invoice, 'OTHER');
+  const sats = wholeSats(params.amount === undefined ? msats : params.amount);
+  if (msats && sats * 1000 !== msats) throw new NwcMethodError('OTHER', 'Amount differs from the invoice.');
+  const amountSatsToSend = msats ? undefined : sats;
+  if (!wallet.estimateFee) throw new NwcMethodError('INTERNAL', 'A fee quote is required before payment.');
+  const maxFeeSats = await wallet.estimateFee(invoice, amountSatsToSend);
+  if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0 || !Number.isSafeInteger(maxFeeSats * 1000)) {
+    throw new NwcMethodError('INTERNAL', 'Invalid Spark fee quote.');
+  }
+  if (expiresAt <= now()) throw new NwcMethodError('OTHER', 'This invoice has expired.');
+  const options = { maxFeeSats, amountSatsToSend };
+
+  try {
+    await approvePayment(invoice, sats, maxFeeSats);
+  } catch (error) {
+    if (error instanceof NwcMethodError) throw error;
+    throw new NwcMethodError('RESTRICTED', 'Payment was not approved.');
+  }
+  const payment = await wallet.payInvoice(invoice, options);
+
+  const preimage = verifiedPreimage(payment.preimage, paymentHash);
+  if (payment.pending || !preimage) {
+    throw new NwcMethodError('INTERNAL', 'Payment has no verified settlement proof. Check wallet activity before retrying.');
+  }
+  const feesPaid = payment.feeMsats ?? (payment.feeSats === undefined ? undefined : payment.feeSats * 1000);
+  return {
+    preimage,
+    ...(feesPaid !== undefined && Number.isSafeInteger(feesPaid) && feesPaid >= 0 ? { fees_paid: feesPaid } : {}),
+  };
+}
+
+/** Execute a decrypted NIP-47 request and return its result, or throw an error for the response envelope. */
+export async function runSparkNwcMethod(
+  wallet: WalletBackend, method: string, params: Record<string, unknown>, allowPayments: boolean, approvePayment: ApprovePayment,
+): Promise<Record<string, unknown>> {
+  if (wallet.kind !== 'spark') throw new NwcMethodError('RESTRICTED', 'This connection requires a Spark wallet.');
+  try {
+    switch (method) {
+      case 'get_info': {
+        if (!wallet.getInfo) throw new NwcMethodError('INTERNAL', 'Spark wallet information is unavailable.');
+        const { pubkey, blockHeight, blockHash } = await wallet.getInfo();
+        return {
+          alias: wallet.label, color: '#fabc23', pubkey, network: 'mainnet', block_height: blockHeight, block_hash: blockHash,
+          methods: sparkNwcMethods(allowPayments),
+        };
+      }
+      case 'get_balance': {
+        const sats = await wallet.getBalance();
+        if (!Number.isSafeInteger(sats) || sats < 0 || !Number.isSafeInteger(sats * 1000)) {
+          throw new NwcMethodError('INTERNAL', 'Invalid Spark balance.');
+        }
+        return { balance: sats * 1000 };
+      }
+      case 'make_invoice':
+        return await makeInvoice(wallet, params);
+      case 'pay_invoice':
+        if (allowPayments !== true) throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');
+        return await payInvoice(wallet, params, approvePayment);
+      default:
+        throw new NwcMethodError('NOT_IMPLEMENTED', 'Unknown wallet method.');
+    }
+  } catch (error) {
+    if (error instanceof NwcMethodError) throw error;
+    if (method === 'pay_invoice' && error instanceof Error) {
+      if (/not enough sats|insufficient balance/i.test(error.message)) throw new NwcMethodError('INSUFFICIENT_BALANCE', 'Not enough sats in the wallet.');
+      if (/may still be going through/i.test(error.message)) throw new NwcMethodError('INTERNAL', 'Payment outcome unknown. Check wallet activity before retrying.');
+      throw new NwcMethodError('PAYMENT_FAILED', 'Spark could not complete the payment.');
+    }
+    throw new NwcMethodError('INTERNAL', 'Spark could not complete the request.');
+  }
+}

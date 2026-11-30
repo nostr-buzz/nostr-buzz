@@ -1,0 +1,89 @@
+import { NSecSigner } from '@nostrify/nostrify';
+import { hex } from '@scure/base';
+import { generateSecretKey, getPublicKey } from 'nostr-tools';
+
+import { readStoredWallet } from '@/lib/wallet/storage';
+
+export const NWC_RELAY = 'wss://relay.getalby.com/v1';
+const publicKey = /^[0-9a-f]{64}$/;
+const encoder = new TextEncoder();
+
+export interface SparkConnection {
+  id: string;
+  client: string;
+  name: string;
+  allowPayments: boolean;
+}
+
+export interface SparkConnectionIdentity {
+  account: string;
+  instance: string;
+  key: CryptoKey;
+}
+
+export function supportsSparkConnections() {
+  return !!(globalThis.crypto?.subtle && globalThis.navigator?.locks);
+}
+
+export async function sparkConnectionIdentity(account: string, instance: string, phrase: string): Promise<SparkConnectionIdentity> {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(phrase), 'HKDF', false, ['deriveBits']);
+  return { account, instance, key };
+}
+
+export function walletIsCurrent({ account, instance }: SparkConnectionIdentity) {
+  const stored = readStoredWallet(account);
+  return stored?.kind === 'spark' && stored.instance === instance;
+}
+
+export function grantPrefix(account: string, instance: string) {
+  return `nostr-buzz:nwc:${account}:${instance}:app:`;
+}
+
+export function readGrant(identity: SparkConnectionIdentity, id: string): SparkConnection | undefined {
+  const raw = localStorage.getItem(grantPrefix(identity.account, identity.instance) + id);
+  if (!raw) return;
+  try {
+    const grant = JSON.parse(raw) as Partial<SparkConnection> | null;
+    if (grant?.id === id && publicKey.test(id) && typeof grant.client === 'string' && publicKey.test(grant.client) &&
+      typeof grant.name === 'string' && typeof grant.allowPayments === 'boolean') return grant as SparkConnection;
+  } catch { /* Ignore malformed local records. */ }
+}
+
+export function listGrants(identity: SparkConnectionIdentity): SparkConnection[] {
+  if (!walletIsCurrent(identity)) return [];
+  const prefix = grantPrefix(identity.account, identity.instance);
+  return Object.keys(localStorage).filter(key => key.startsWith(prefix))
+    .flatMap(key => readGrant(identity, key.slice(prefix.length)) ?? [])
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+// Only the public grant is stored. The client gets its own random secret once, and the
+// separate service signer can only be reconstructed with this unlocked wallet.
+export async function serviceSigner(identity: SparkConnectionIdentity, client: string) {
+  const bits = await crypto.subtle.deriveBits({
+    name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(client),
+    info: encoder.encode(`nostr.buzz/NIP-47/service/v1/${identity.account}/${identity.instance}`),
+  }, identity.key, 256);
+  return new NSecSigner(new Uint8Array(bits));
+}
+
+export async function newGrant(identity: SparkConnectionIdentity, name: string, allowPayments: boolean) {
+  name = name.trim();
+  if (!name || name.length > 64) throw new Error('Enter an app name of up to 64 characters.');
+  const secret = generateSecretKey();
+  const client = getPublicKey(secret);
+  const signer = await serviceSigner(identity, client);
+  const id = await signer.getPublicKey();
+  const grant: SparkConnection = { id, client, name, allowPayments };
+  const params = new URLSearchParams({ relay: NWC_RELAY, secret: hex.encode(secret) });
+  return { grant, signer, uri: `nostr+walletconnect://${id}?${params}` };
+}
+
+export function journalKey(id: string) {
+  return 'nostr-buzz:nwc:receipts:' + id;
+}
+
+export function revokeGrant(account: string, instance: string, id: string) {
+  localStorage.removeItem(grantPrefix(account, instance) + id);
+  localStorage.removeItem(journalKey(id));
+}

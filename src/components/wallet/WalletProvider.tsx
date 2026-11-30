@@ -3,6 +3,7 @@ import type { NUser } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { SparkConnectionsProvider } from '@/components/wallet/SparkConnectionsProvider';
 import { WalletContext, type WalletContextValue, type WalletKind } from '@/contexts/WalletContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
@@ -10,6 +11,7 @@ import { NwcWallet, parseNwcUri } from '@/lib/wallet/nwc';
 import { nip05ServiceAvailable } from '@/lib/nip05';
 import { nostrBuzzAddresses } from '@/lib/wallet/addresses';
 import { deleteLegacyWalletData } from '@/lib/wallet/sparkConfig';
+import { grantPrefix, revokeGrant, sparkConnectionIdentity, supportsSparkConnections, type SparkConnectionIdentity } from '@/lib/wallet/sparkConnections';
 import { forgetWallet, readStoredWallet, saveWallet, unlockWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
 
@@ -39,12 +41,16 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const connecting = useRef<Promise<WalletBackend> | null>(null);
   const current = useRef<WalletBackend | null>(null);
   const unmounted = useRef(false);
+  const [identities] = useState(() => new WeakMap<WalletBackend, SparkConnectionIdentity>());
 
-  const openSpark = useCallback(async (mnemonic: string): Promise<WalletBackend> => {
+  const openSpark = useCallback(async (mnemonic: string, instance: string): Promise<WalletBackend> => {
     if (!user) throw new Error('You need to be logged in.');
     // The built-in wallet loads its engine only when it is used.
     const { SparkWallet } = await import('@/lib/wallet/spark');
     const wallet = await SparkWallet.connect(mnemonic);
+    if (supportsSparkConnections()) {
+      identities.set(wallet, await sparkConnectionIdentity(user.pubkey, instance, mnemonic));
+    }
     // The engine used before kept a cache on the device; it is no longer needed.
     void deleteLegacyWalletData(user.pubkey);
     if (nip05ServiceAvailable()) {
@@ -63,11 +69,11 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       void wallet.addresses.get().catch(() => undefined);
     }
     return wallet;
-  }, [user]);
+  }, [user, identities]);
 
   const open = useCallback(
-    (kind: WalletKind, secret: string): Promise<WalletBackend> =>
-      kind === 'nwc' ? Promise.resolve(new NwcWallet(nostr, parseNwcUri(secret))) : openSpark(secret),
+    (kind: WalletKind, secret: string, instance: string): Promise<WalletBackend> =>
+      kind === 'nwc' ? Promise.resolve(new NwcWallet(nostr, parseNwcUri(secret))) : openSpark(secret, instance),
     [nostr, openSpark],
   );
 
@@ -95,11 +101,10 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     setError(undefined);
     connecting.current = (async () => {
       try {
-        const wallet = await open(stored.kind, await unlockWallet(user, stored));
-        if (unmounted.current) {
-          // The account changed while it was opening.
+        const wallet = await open(stored.kind, await unlockWallet(user, stored), stored.instance);
+        if (unmounted.current || readStoredWallet(user.pubkey)?.instance !== stored.instance) {
           await wallet.close();
-          throw new Error('The account changed.');
+          throw new Error('The wallet changed while opening.');
         }
         current.current = wallet;
         setBackend(wallet);
@@ -134,9 +139,10 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       const phrase = cleanPhrase(mnemonic);
       const { validateWords } = await import('nostr-tools/nip06');
       if (!validateWords(phrase)) throw new Error("These words aren't a valid recovery phrase. Check each word and the order.");
-      const wallet = await openSpark(phrase);
+      const instance = crypto.randomUUID();
+      const wallet = await openSpark(phrase, instance);
       try {
-        await saveWallet(user, 'spark', phrase);
+        await saveWallet(user, 'spark', phrase, instance);
       } catch (reason) {
         await wallet.close();
         throw reason;
@@ -155,10 +161,17 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
 
   const disconnect = useCallback(async () => {
     if (!user) return;
-    const wasSpark = readStoredWallet(user.pubkey)?.kind === 'spark' || current.current?.kind === 'spark';
+    const stored = readStoredWallet(user.pubkey);
+    const wasSpark = stored?.kind === 'spark' || current.current?.kind === 'spark';
+    forgetWallet(user.pubkey);
+    if (stored?.kind === 'spark') {
+      const prefix = grantPrefix(user.pubkey, stored.instance);
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(prefix)) revokeGrant(user.pubkey, stored.instance, key.slice(prefix.length));
+      }
+    }
     await current.current?.close();
     current.current = null;
-    forgetWallet(user.pubkey);
     if (wasSpark) await deleteLegacyWalletData(user.pubkey);
     setBackend(null);
     setConfigured(null);
@@ -166,6 +179,16 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     setError(undefined);
     queryClient.removeQueries({ queryKey: ['wallet'] });
   }, [user, queryClient]);
+
+  // Resume previously paired apps after a reload, including on chat and social routes.
+  useEffect(() => {
+    const stored = user && readStoredWallet(user.pubkey);
+    if (!user || stored?.kind !== 'spark' || !supportsSparkConnections()) return;
+    const prefix = grantPrefix(user.pubkey, stored.instance);
+    if (!Object.keys(localStorage).some(key => key.startsWith(prefix))) return;
+    const timer = window.setTimeout(() => void connect().catch(() => undefined), 0);
+    return () => window.clearTimeout(timer);
+  }, [user, connect]);
 
   // Wallets that push updates (the built-in one) refresh the page and announce payments.
   useEffect(() => {
@@ -204,5 +227,11 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     [configured, backend, status, error, connect, connectNwc, createSpark, recoveryPhrase, disconnect],
   );
 
-  return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
+  return (
+    <WalletContext.Provider value={value}>
+      <SparkConnectionsProvider wallet={backend} identity={backend ? identities.get(backend) : undefined}>
+        {children}
+      </SparkConnectionsProvider>
+    </WalletContext.Provider>
+  );
 }

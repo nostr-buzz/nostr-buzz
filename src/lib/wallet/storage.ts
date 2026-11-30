@@ -11,6 +11,7 @@ interface StoredWallet {
   secret: string;
   encrypted: boolean;
   createdAt: number;
+  instance: string;
 }
 
 const key = (pubkey: string) => `nostr-buzz:wallet:${pubkey}`;
@@ -21,16 +22,18 @@ export function readStoredWallet(pubkey: string): StoredWallet | null {
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<StoredWallet>;
     if ((value.kind !== 'nwc' && value.kind !== 'spark') || typeof value.secret !== 'string') return null;
-    return { kind: value.kind, secret: value.secret, encrypted: value.encrypted === true, createdAt: Number(value.createdAt) || 0 };
+    const createdAt = Number(value.createdAt) || 0;
+    return { kind: value.kind, secret: value.secret, encrypted: value.encrypted === true, createdAt,
+      instance: typeof value.instance === 'string' ? value.instance : `legacy-${createdAt}` };
   } catch {
     return null;
   }
 }
 
-export async function saveWallet(user: NUser, kind: WalletKind, plain: string): Promise<void> {
+export async function saveWallet(user: NUser, kind: WalletKind, plain: string, instance: string = crypto.randomUUID()): Promise<void> {
   const nip44 = user.signer.nip44;
   const secret = nip44 ? await nip44.encrypt(user.pubkey, plain) : plain;
-  localStorage.setItem(key(user.pubkey), JSON.stringify({ kind, secret, encrypted: !!nip44, createdAt: Math.floor(Date.now() / 1000) }));
+  localStorage.setItem(key(user.pubkey), JSON.stringify({ kind, secret, encrypted: !!nip44, instance, createdAt: Math.floor(Date.now() / 1000) }));
 }
 
 export async function unlockWallet(user: NUser, stored: StoredWallet): Promise<string> {

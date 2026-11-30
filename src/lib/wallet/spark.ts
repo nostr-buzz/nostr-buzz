@@ -1,7 +1,10 @@
-import { SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
+import { getElectrsUrl, SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
+import { sha256 } from '@noble/hashes/sha2.js';
 
-import { invoiceExpiresAt } from '@/lib/wallet/bolt11';
-import type { LightningAddressService, WalletBackend, WalletEvent, WalletTx } from '@/lib/wallet/types';
+import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import type {
+  LightningAddressService, WalletBackend, WalletEvent, WalletInvoiceOptions, WalletPaymentOptions, WalletPaymentResult, WalletTx,
+} from '@/lib/wallet/types';
 
 type SdkWallet = InstanceType<typeof SparkSdk>;
 type Transfer = Awaited<ReturnType<SdkWallet['getTransfers']>>['transfers'][number];
@@ -38,20 +41,22 @@ function friendly(error: unknown, fallback: string): Error {
  * The same invoice always gets the same payment id (a UUID made from its hash), so if a send
  * is retried after a timeout, Spark finds the first attempt instead of paying twice.
  */
-async function paymentKey(invoice: string): Promise<string> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(invoice.trim().toLowerCase())));
+function paymentKey(invoice: string): string {
+  const hash = sha256(new TextEncoder().encode(invoice.trim().toLowerCase()));
   hash[6] = (hash[6] & 0x0f) | 0x40;
   hash[8] = (hash[8] & 0x3f) | 0x80;
   const hex = Array.from(hash.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-function satsOf(amount: { originalValue: number; originalUnit: unknown } | undefined): number | undefined {
+const MSATS_PER_CURRENCY_UNIT: Record<string, number> = {
+  BITCOIN: 1e11, MILLIBITCOIN: 1e8, MICROBITCOIN: 1e5, NANOBITCOIN: 100, SATOSHI: 1000, MILLISATOSHI: 1,
+};
+
+function feeInMsats(amount: { originalValue: number; originalUnit: string } | undefined): number | undefined {
   if (!amount) return undefined;
-  const unit = String(amount.originalUnit);
-  if (unit === 'MILLISATOSHI') return Math.ceil(amount.originalValue / 1000);
-  if (unit === 'BITCOIN') return Math.round(amount.originalValue * 100_000_000);
-  return amount.originalValue;
+  const msats = amount.originalValue * MSATS_PER_CURRENCY_UNIT[amount.originalUnit];
+  return Number.isSafeInteger(msats) && msats >= 0 ? msats : undefined;
 }
 
 /** Invoice notes are limited to 120 bytes. */
@@ -146,29 +151,46 @@ export class SparkWallet implements WalletBackend {
     return Number(satsBalance.available);
   }
 
-  private checkNotExpired(invoice: string): void {
-    const expiresAt = invoiceExpiresAt(invoice);
-    if (expiresAt !== undefined && expiresAt * 1000 < Date.now() + 15_000) throw new Error('This invoice has expired.');
+  async getInfo() {
+    const response = await fetch(`${getElectrsUrl('MAINNET')}/blocks`, { signal: AbortSignal.timeout(5000), credentials: 'omit' });
+    if (!response.ok) throw new Error('Could not read the Bitcoin chain tip.');
+    const blocks: unknown = await response.json();
+    const tip: unknown = Array.isArray(blocks) ? blocks[0] : undefined;
+    if (!tip || typeof tip !== 'object' ||
+        !('height' in tip) || typeof tip.height !== 'number' || !Number.isSafeInteger(tip.height) || tip.height < 0 ||
+        !('id' in tip) || typeof tip.id !== 'string' || !/^[0-9a-f]{64}$/.test(tip.id)) {
+      throw new Error('Invalid Bitcoin chain tip.');
+    }
+    return { pubkey: await this.identityPubkey(), blockHeight: tip.height, blockHash: tip.id };
   }
 
-  async estimateFee(invoice: string): Promise<number> {
-    this.checkNotExpired(invoice);
+  private payableInvoice(invoice: string) {
+    const decoded = decodeMainnetInvoice(invoice);
+    if (decoded.expiresAt <= (Date.now() + 15_000) / 1000) throw new Error('This invoice has expired.');
+    return decoded;
+  }
+
+  async estimateFee(invoice: string, amountSatsToSend?: number): Promise<number> {
+    const decoded = this.payableInvoice(invoice);
     try {
-      return await this.wallet.getLightningSendFeeEstimate({ encodedInvoice: invoice });
+      return await this.wallet.getLightningSendFeeEstimate({ encodedInvoice: decoded.invoice, amountSats: amountSatsToSend });
     } catch (error) {
       throw friendly(error, "This invoice can't be paid.");
     }
   }
 
-  async payInvoice(invoice: string): Promise<{ feeSats?: number; pending?: boolean }> {
-    const fee = await this.estimateFee(invoice);
+  async payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult> {
+    const maxFeeSats = options ? options.maxFeeSats : Math.ceil((await this.estimateFee(invoice)) * 1.1) + 1;
+    if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
+    const decoded = this.payableInvoice(invoice);
     let result: SendResult;
     try {
       result = await this.wallet.payLightningInvoice({
-        invoice,
-        maxFeeSats: Math.ceil(fee * 1.1) + 1,
-        preferSpark: true,
-        transferId: await paymentKey(invoice),
+        invoice: decoded.invoice,
+        maxFeeSats,
+        preferSpark: !options, // A direct Spark transfer has no Lightning preimage.
+        amountSatsToSend: options?.amountSatsToSend,
+        transferId: paymentKey(decoded.invoice),
       });
     } catch (error) {
       // After a timeout the payment may still go through: don't call it a failure.
@@ -184,17 +206,29 @@ export class SparkWallet implements WalletBackend {
 
     // A Lightning payment: give it a few seconds to settle.
     let request = result;
-    for (let attempt = 0; attempt < 20 && !SEND_OK.has(String(request.status)) && !SEND_FAILED.has(String(request.status)); attempt++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (SEND_FAILED.has(request.status) || (SEND_OK.has(request.status) && (!options || request.paymentPreimage))) break;
       await wait(1500);
       request = (await this.wallet.getLightningSendRequest(request.id).catch(() => null)) ?? request;
     }
     if (SEND_FAILED.has(String(request.status))) throw new Error('The payment failed. The sats stay in your wallet.');
-    return { feeSats: satsOf(request.fee), pending: !SEND_OK.has(String(request.status)) };
+    const feeMsats = feeInMsats(request.fee);
+    return {
+      feeMsats,
+      feeSats: feeMsats === undefined ? undefined : Math.ceil(feeMsats / 1000),
+      preimage: SEND_OK.has(request.status) ? verifiedPreimage(request.paymentPreimage, decoded.paymentHash) : undefined,
+      pending: !SEND_OK.has(request.status),
+    };
   }
 
-  async makeInvoice(sats: number, description?: string): Promise<string> {
+  async makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string> {
     try {
-      const request = await this.wallet.createLightningInvoice({ amountSats: sats, memo: shortMemo(description), expirySeconds: 60 * 60 });
+      const request = await this.wallet.createLightningInvoice({
+        amountSats: sats,
+        memo: options ? description : shortMemo(description),
+        descriptionHash: options?.descriptionHash,
+        expirySeconds: options?.expirySeconds ?? 3600,
+      });
       return request.invoice.encodedInvoice;
     } catch (error) {
       throw friendly(error, 'Could not create an invoice.');

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
-import { type ComponentType, useEffect, useId, useState } from 'react';
+import { type ComponentProps, type ComponentType, useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDialog';
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
 import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet/WalletDialogs';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -136,11 +137,16 @@ function useWalletAddress(backend: WalletBackend) {
   });
 }
 
-function Row({ icon: Icon, title, value, onClick }: { icon: ComponentType<{ className?: string }>; title: string; value: string; onClick: () => void }) {
+function Row({
+  icon: Icon,
+  title,
+  value,
+  ...buttonProps
+}: ComponentProps<'button'> & { icon: ComponentType<{ className?: string }>; title: string; value: string }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      {...buttonProps}
       className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground/80">
@@ -229,7 +235,7 @@ function WalletHome() {
   );
 }
 
-/** Built-in wallet only: its Lightning address and the recovery phrase backup. */
+/** Settings for the built-in wallet. */
 function SparkRows({ backend, onOpen }: { backend: WalletBackend; onOpen: (dialog: 'address' | 'phrase') => void }) {
   const address = useWalletAddress(backend);
   return (
@@ -242,6 +248,9 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend; onOpen: (dialo
           onClick={() => onOpen('address')}
         />
       )}
+      <SparkConnectionsDialog>
+        <Row icon={Link2} title="Connected apps" value="Manage Nostr Wallet Connect access" />
+      </SparkConnectionsDialog>
       <Row icon={KeyRound} title="Recovery phrase" value="Back up your wallet" onClick={() => onOpen('phrase')} />
     </div>
   );
