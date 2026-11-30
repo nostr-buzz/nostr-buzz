@@ -59,16 +59,12 @@ interface Service {
   signal: AbortSignal;
 }
 
-/** Called serially by the one tab holding the connection lock. Only ciphertext is journaled. */
-export async function respondToSparkRequest(service: Service, event: NostrEvent): Promise<NostrEvent | undefined> {
+async function respondToSparkRequest(service: Service, event: NostrEvent,
+  request: NonNullable<Awaited<ReturnType<typeof readSparkRequest>>>, mutating: boolean): Promise<NostrEvent | undefined> {
   const { grant, signer, wallet, signal } = service;
   const active = (requireHistory = false) => !signal.aborted && service.active(requireHistory);
-  if (!active()) return;
-  const request = await readSparkRequest(grant, signer, event);
-  if (!request) return;
   const { method, params, until } = request;
   const requireHistory = method === 'list_transactions' && grant.allowHistory;
-  const mutating = method === 'pay_invoice' || method === 'make_invoice';
   const key = journalKey(grant.id);
   let receipts: Receipt[] = [];
   let reserved = false;
@@ -130,6 +126,8 @@ export async function serveSparkConnection(identity: SparkConnectionIdentity, id
     if (await signer.getPublicKey() !== grant.id) return;
     while (!signal.aborted && active()) {
       const relay = new NRelay1(NWC_RELAY);
+      const pending = new Set<Promise<void>>();
+      let lastWrite = Promise.resolve();
       try {
         const filter = { kinds: [23194], authors: [grant.client], '#p': [grant.id], since: now() - requestLifetime };
         for await (const message of relay.req([filter], { signal })) {
@@ -137,14 +135,27 @@ export async function serveSparkConnection(identity: SparkConnectionIdentity, id
           if (message[0] !== 'EVENT') continue;
           const currentGrant = readGrant(identity, id);
           if (!currentGrant) break;
-          const response = await respondToSparkRequest({ grant: currentGrant, signer, wallet, active, approve, signal }, message[2]).catch(() => undefined);
-          if (response && active() && !signal.aborted) {
-            await relay.event(response, { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) }).catch(() => undefined);
-          }
+          const event = message[2];
+          const request = await readSparkRequest(currentGrant, signer, event).catch(() => undefined);
+          if (!request) continue;
+          const mutating = request.method === 'pay_invoice' || request.method === 'make_invoice';
+          const respond = async () => {
+            const response = await respondToSparkRequest({ grant: currentGrant, signer, wallet, active, approve, signal }, event, request, mutating);
+            if (response && active() && !signal.aborted) {
+              await relay.event(response, { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
+            }
+          };
+          // Keep writes and their replay journal serial. Reads can proceed during a payment prompt or a slow history page.
+          const task = (mutating ? lastWrite.then(respond) : respond()).catch(() => undefined);
+          if (mutating) lastWrite = task;
+          pending.add(task);
+          void task.then(() => pending.delete(task));
+          if (pending.size >= 8) await Promise.race(pending);
         }
       } catch {
         // A transport failure can end the iterator. Open a fresh subscription below.
       } finally {
+        await Promise.all(pending);
         await relay.close();
       }
       if (!signal.aborted && active()) await new Promise<void>(resolve => setTimeout(resolve, 2000));

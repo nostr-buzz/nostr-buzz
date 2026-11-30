@@ -245,9 +245,9 @@ export async function listSparkLightningTransactions(wallet: HistoryWallet, quer
   let identity: string | undefined;
   // Advance each source until both have passed the requested window, including all ties at its boundary.
   while (sources.some(source => source.remainingThrough >= cutoff)) {
-    for (const source of sources) {
-      if (source.remainingThrough < cutoff) continue;
-      const page = await source.pages.next();
+    const pages = await Promise.all(sources.filter(source => source.remainingThrough >= cutoff)
+      .map(async source => ({ source, page: await source.pages.next() })));
+    for (const { source, page } of pages) {
       if (page.done) {
         source.remainingThrough = -Infinity;
         continue;
