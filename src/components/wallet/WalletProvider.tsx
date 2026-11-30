@@ -124,10 +124,12 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const connectNwc = useCallback(
     async (uri: string) => {
       if (!user) throw new Error('You need to be logged in.');
+      if (current.current || readStoredWallet(user.pubkey)) throw new Error('Disconnect the current wallet before pairing another.');
       const wallet = new NwcWallet(nostr, parseNwcUri(uri));
       // Make sure it works before saving it.
       await wallet.getBalance();
-      await saveWallet(user, 'nwc', uri.trim());
+      if (unmounted.current) throw new Error('The account changed. Reopen the wallet to pair again.');
+      await saveWallet(user, 'nwc', uri.trim(), undefined, () => !unmounted.current);
       await activate(wallet, 'nwc');
     },
     [user, nostr, activate],
@@ -142,7 +144,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       const instance = crypto.randomUUID();
       const wallet = await openSpark(phrase, instance);
       try {
-        await saveWallet(user, 'spark', phrase, instance);
+        await saveWallet(user, 'spark', phrase, instance, () => !unmounted.current);
       } catch (reason) {
         await wallet.close();
         throw reason;

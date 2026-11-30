@@ -30,10 +30,20 @@ export function readStoredWallet(pubkey: string): StoredWallet | null {
   }
 }
 
-export async function saveWallet(user: NUser, kind: WalletKind, plain: string, instance: string = crypto.randomUUID()): Promise<void> {
+/** Setup writes a new slot only. Encryption can yield to an account change or setup in another tab. */
+export async function saveWallet(
+  user: NUser, kind: WalletKind, plain: string, instance: string = crypto.randomUUID(), isActive?: () => boolean,
+): Promise<void> {
   const nip44 = user.signer.nip44;
   const secret = nip44 ? await nip44.encrypt(user.pubkey, plain) : plain;
-  localStorage.setItem(key(user.pubkey), JSON.stringify({ kind, secret, encrypted: !!nip44, instance, createdAt: Math.floor(Date.now() / 1000) }));
+  const slot = key(user.pubkey);
+  const save = () => {
+    if (isActive && !isActive()) throw new Error('The account changed. Reopen the wallet to pair again.');
+    if (readStoredWallet(user.pubkey)) throw new Error('A wallet is already saved for this account. Reload the wallet page to manage it.');
+    localStorage.setItem(slot, JSON.stringify({ kind, secret, encrypted: !!nip44, instance, createdAt: Math.floor(Date.now() / 1000) }));
+  };
+  if (navigator.locks) await navigator.locks.request(slot, save);
+  else save();
 }
 
 export async function unlockWallet(user: NUser, stored: StoredWallet): Promise<string> {
