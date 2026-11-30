@@ -58,6 +58,66 @@ serverless platforms that sleep will miss messages.
 
 Keep `DATA_DIR/vapid.json`. If the VAPID keys change, every device has to subscribe again.
 
+## Back up the address service
+
+Run `backup.sh` on the machine keeping the backups. It reads the running Linux Compose service over
+SSH, validates its persisted JSON files and writes an age-encrypted archive. Each archive includes
+the name registry and Spark recipient mappings, invoice and zap-signing keys, push subscriptions
+and VAPID keys, plus the deployed source, Docker configuration and private `.env`.
+
+On the backup Mac, install `age` and verify the SSH host key and key-based login. Create an age
+identity once and keep a separate offline copy. To take a backup from the repository root:
+
+```bash
+umask 077
+mkdir -p "$HOME/.config/nostr-buzz"
+key="$HOME/.config/nostr-buzz/recovery.agekey"
+# For first-time setup only, before any archives have been made:
+# age-keygen -o "$key"
+push-server/backup.sh root@SOURCE_HOST "$(age-keygen -y "$key")" "$HOME/Documents/nostr-buzz"
+```
+
+The configured Mac LaunchAgent `com.nostr-buzz.push-backup` runs daily at 09:00 local time in
+the signed-in user's session. The Mac needs network access to the source. The agent uses the
+public age recipient. Its schedule is in `~/Library/LaunchAgents/com.nostr-buzz.push-backup.plist`
+and its logs are in `~/Library/Logs/nostr-buzz-backup/`. After changing the backup script, copy it
+to `~/Library/Application Support/nostr-buzz-backup/backup.sh`. To run the scheduled job on demand:
+
+```bash
+launchctl kickstart "gui/$(id -u)/com.nostr-buzz.push-backup"
+launchctl print "gui/$(id -u)/com.nostr-buzz.push-backup"
+```
+
+## Recover the address service on a new server
+
+Use a Linux host with Docker Engine, the Compose plugin, Python 3, Bash and gzip. Choose a fresh
+deployment directory and Compose volume. For a planned move, pause incoming writes, allow pending
+updates to flush and take a final backup while the old container is still running. After a crash,
+use the latest completed archive. A normal restart reuses the existing Docker volume.
+
+From the backup Mac, replace the archive filename and SSH destination below. The first command
+with `age -d` verifies the entire ciphertext before streaming it to the new machine.
+
+```bash
+set -o pipefail
+archive="$HOME/Documents/nostr-buzz/ARCHIVE.tar.gz.age"
+key="$HOME/.config/nostr-buzz/recovery.agekey"
+age -d -i "$key" "$archive" > /dev/null &&
+  scp push-server/restore.sh root@NEW_HOST:nostr-buzz-restore.sh &&
+  age -d -i "$key" "$archive" | ssh root@NEW_HOST 'bash ~/nostr-buzz-restore.sh /opt/nostr-buzz-push'
+```
+
+The restore checks each file's SHA-256, seeds the Docker volume, and leaves the new service ready
+to start. On the new host, set up the `proxy` Docker network, HTTPS reverse proxy and certificate
+for the existing `push.nostr.buzz` hostname. Take the old service offline before enabling the
+replacement. In the restored directory run `docker compose -p nostr-buzz-push up -d --build`,
+route the push hostname to the new host, and check `/health`, `/names/snapshot` and a known
+`/.well-known/lnurlp/<name>`. Preserve the site's existing `.well-known` publishing setup.
+Update the SSH destination and verified host key on the backup Mac before the next backup.
+
+The archive covers the address service. Users' wallet recovery phrases are held on their own
+devices. Pending zap receipt jobs live in process memory and are lost when that process stops.
+
 ## Connect the web app
 
 Build the app with the server's public URL:
