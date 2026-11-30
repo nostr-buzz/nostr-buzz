@@ -40,7 +40,17 @@ function scrollArea(target: EventTarget | null, vertical: boolean): HTMLElement 
   return null;
 }
 
-function trackViewportGeometry(afterUpdate: () => void): () => void {
+function onViewportChange(listener: () => void): () => void {
+  const viewport = window.visualViewport;
+  viewport?.addEventListener('resize', listener);
+  viewport?.addEventListener('scroll', listener);
+  return () => {
+    viewport?.removeEventListener('resize', listener);
+    viewport?.removeEventListener('scroll', listener);
+  };
+}
+
+export function trackViewportGeometry(): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
 
@@ -61,8 +71,10 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
     // Some iOS versions give an installed app a drawing area shorter than the screen:
     // content starts under the status bar, but the height is not extended to match, so a
     // strip at the bottom (where the home indicator is) cannot be painted at all.
-    if (standalone && !keyboard && window.matchMedia('(orientation: portrait)').matches) {
-      const missing = Math.round(window.screen.height - window.innerHeight);
+    if (!keyboard) {
+      const missing = standalone && window.matchMedia('(orientation: portrait)').matches
+        ? Math.round(window.screen.height - window.innerHeight)
+        : 0;
       root.toggleAttribute('data-short-viewport', missing > 24);
       root.style.setProperty('--viewport-missing', `${Math.max(0, missing)}px`);
     }
@@ -77,16 +89,10 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
     root.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
   };
 
-  const onChange = () => {
-    update();
-    afterUpdate();
-  };
   update();
-  viewport?.addEventListener('resize', onChange);
-  viewport?.addEventListener('scroll', onChange);
+  const unsubscribe = onViewportChange(update);
   return () => {
-    viewport?.removeEventListener('resize', onChange);
-    viewport?.removeEventListener('scroll', onChange);
+    unsubscribe();
     root.style.removeProperty('--vv-height');
     root.style.removeProperty('--vv-top');
     root.removeAttribute('data-keyboard');
@@ -97,7 +103,7 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
 
 /** Wallet forms live in Radix portals. Scroll the field inside its own dialog after it resizes. */
 export function trackDialogViewport(): () => void {
-  return trackViewportGeometry(() => {
+  return onViewportChange(() => {
     const field = document.activeElement;
     if (!isTextField(field)) return;
     const dialog = field.closest<HTMLElement>('[role="dialog"]');
@@ -127,7 +133,7 @@ export function trackVisualViewport(): () => void {
       focused.scrollIntoView({ block: 'nearest' });
     }
   };
-  const onViewportChange = () => {
+  const adjustChatScroll = () => {
     resetScroll();
     revealFocused();
   };
@@ -180,14 +186,14 @@ export function trackVisualViewport(): () => void {
     requestAnimationFrame(() => requestAnimationFrame(() => field.style.removeProperty('transform')));
   };
 
-  const stopGeometry = trackViewportGeometry(onViewportChange);
+  const stopTrackingScroll = onViewportChange(adjustChatScroll);
   window.addEventListener('scroll', resetScroll);
   document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
   document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
   document.addEventListener('touchend', onTouchEnd, { passive: false, capture: true });
 
   return () => {
-    stopGeometry();
+    stopTrackingScroll();
     window.removeEventListener('scroll', resetScroll);
     document.removeEventListener('touchstart', onTouchStart, { capture: true });
     document.removeEventListener('touchmove', onTouchMove, { capture: true });

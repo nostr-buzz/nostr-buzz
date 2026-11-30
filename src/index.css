@@ -349,6 +349,7 @@
  * the app out in it (instead of in the short fixed viewport), so the strip gets painted.
  */
 :root[data-short-viewport][data-fill-screen]:not([data-keyboard]) {
+  --page-height: calc(100dvh + var(--viewport-missing, 0px));
   min-height: calc(100% + var(--viewport-missing, 0px));
   overflow: visible;
   --safe-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 22px));
@@ -361,7 +362,7 @@
 
 :root[data-short-viewport][data-fill-screen]:not([data-keyboard]) .app-viewport {
   position: absolute;
-  height: calc(100dvh + var(--viewport-missing, 0px));
+  height: var(--page-height);
 }
 
 /* ------------------------------------------------------------------ */
