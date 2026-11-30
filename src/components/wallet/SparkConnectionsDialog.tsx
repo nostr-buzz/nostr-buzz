@@ -1,5 +1,5 @@
 import { Copy, Loader2, Pencil } from 'lucide-react';
-import { type FormEvent, type ReactElement, useId, useRef, useState } from 'react';
+import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -9,6 +9,7 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Switch } from '@/components/ui/switch';
 import { useSparkConnections } from '@/hooks/useSparkConnections';
 import type { PaymentMode } from '@/lib/wallet/sparkConnections';
+import type { PairingStatus } from '@/lib/wallet/sparkMobilePairing';
 
 const paymentModes = {
   blocked: { label: 'Block payments', status: 'Payments blocked' },
@@ -63,7 +64,7 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('blocked');
   const [editing, setEditing] = useState<{ id: string; mode: PaymentMode } | null>(null);
   const [allowHistory, setAllowHistory] = useState(true);
-  const [link, setLink] = useState('');
+  const [pairing, setPairing] = useState<{ id: string; name: string; link?: string }>();
   const [feedback, setFeedback] = useState('');
   const titleRef = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
@@ -75,7 +76,8 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
     setCreating(true);
     setFeedback('');
     try {
-      setLink(await create(name.trim(), { paymentMode, allowHistory }));
+      const link = await create(name.trim(), { paymentMode, allowHistory });
+      setPairing({ id: new URL(link).hostname, name: name.trim(), link });
     } catch (error) {
       setFeedback(error instanceof Error && error.message ? error.message : 'Could not create the connection. Try again.');
     } finally {
@@ -105,8 +107,8 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
         titleRef.current?.focus();
       }}
     >
-      {link ? (
-        <PairingDetails name={name.trim()} link={link} />
+      {pairing && connections.some(app => app.id === pairing.id) ? (
+        <PairingDetails {...pairing} />
       ) : (
         <>
           <DialogHeader>
@@ -162,6 +164,9 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                       onCheckedChange={allowHistory => void updateAccess(app.id, { allowHistory }).catch(() => setFeedback('Could not change history access. Try again.'))}
                     />
                   </label>
+                  <Button variant="outline" className="col-span-2" onClick={() => setPairing({ id: app.id, name: app.name })}>
+                    Retry pairing on this phone
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -211,10 +216,20 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
   );
 }
 
-function PairingDetails({ name, link }: { name: string; link: string }) {
+function PairingDetails({ id, name, link }: { id: string; name: string; link?: string }) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const { preparePairing } = useSparkConnections();
+  const [status, setStatus] = useState<PairingStatus>('preparing');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const update = (value: PairingStatus) => { if (!controller.signal.aborted) setStatus(value); };
+    void preparePairing(id, controller.signal, update).catch(() => update('unavailable'));
+    return () => controller.abort();
+  }, [id, preparePairing, attempt]);
 
   async function copyLink() {
+    if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
       setCopyState('copied');
@@ -228,21 +243,30 @@ function PairingDetails({ name, link }: { name: string; link: string }) {
       <DialogHeader>
         <DialogTitle className="wrap-anywhere">Connect <bdi>{name}</bdi></DialogTitle>
         <DialogDescription>
-          On this device, copy the link into the app’s Nostr Wallet Connect settings. On another device, scan the QR code.
-          Keep both private. Anyone with the link has this app’s access.
+          {link ? 'Copy the link into the app’s Nostr Wallet Connect settings, or scan the QR code on another device. Anyone with the link has this app’s access.'
+            : 'Use the link you previously copied for this app.'}
         </DialogDescription>
       </DialogHeader>
-      <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
+      <p role="status" className="rounded-xl bg-muted p-3 text-sm">
+        {status === 'preparing' && 'Preparing this phone for pairing…'}
+        {status === 'ready' && 'Ready. Leave this screen open and switch to your wallet app within two minutes.'}
+        {status === 'ended' && 'The mobile pairing window has ended.'}
+        {status === 'unavailable' && 'Mobile pairing is unavailable. Keep this wallet visible and connect from another device.'}
+      </p>
+      {(status === 'ended' || status === 'unavailable') && (
+        <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>Prepare again</Button>
+      )}
+      {link && status !== 'preparing' && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
         <QRCodeCanvas value={link} size={256} className="block max-w-full" />
-      </div>
-      <Button autoFocus className="h-11 w-full rounded-full" onClick={copyLink}>
+      </div>}
+      {link && <Button autoFocus disabled={status === 'preparing'} className="h-11 w-full rounded-full" onClick={copyLink}>
         <Copy /> Copy link
-      </Button>
+      </Button>}
       <p role="status" className="text-sm empty:hidden">
         {copyState === 'copied' && 'Link copied.'}
         {copyState === 'manual' && 'Clipboard unavailable. Select the link below and copy it manually.'}
       </p>
-      {copyState === 'manual' && (
+      {link && copyState === 'manual' && (
         <Input
           readOnly
           value={link}

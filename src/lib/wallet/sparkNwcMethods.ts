@@ -17,6 +17,15 @@ export function sparkNwcMethods(access: SparkAccess): string[] {
 }
 
 const HEX32 = /^[a-f\d]{64}$/i;
+export async function sparkNwcInfo(wallet: WalletBackend, access: SparkAccess) {
+  if (!wallet.getInfo) throw new NwcMethodError('INTERNAL', 'Spark wallet information is unavailable.');
+  const { pubkey, blockHeight, blockHash } = await wallet.getInfo();
+  return {
+    alias: wallet.label, color: '#fabc23', pubkey, network: 'mainnet', block_height: blockHeight, block_hash: blockHash,
+    methods: sparkNwcMethods(access), extensions: access.allowHistory ? ['05'] : [],
+  };
+}
+
 const now = () => Math.floor(Date.now() / 1000);
 
 function wholeSats(msats: unknown): number {
@@ -154,14 +163,8 @@ export async function runSparkNwcMethod(
   if (wallet.kind !== 'spark') throw new NwcMethodError('RESTRICTED', 'This connection requires a Spark wallet.');
   try {
     switch (method) {
-      case 'get_info': {
-        if (!wallet.getInfo) throw new NwcMethodError('INTERNAL', 'Spark wallet information is unavailable.');
-        const { pubkey, blockHeight, blockHash } = await wallet.getInfo();
-        return {
-          alias: wallet.label, color: '#fabc23', pubkey, network: 'mainnet', block_height: blockHeight, block_hash: blockHash,
-          methods: sparkNwcMethods(access), extensions: access.allowHistory ? ['05'] : [],
-        };
-      }
+      case 'get_info':
+        return await sparkNwcInfo(wallet, access);
       case 'get_balance': {
         const sats = await wallet.getBalance();
         if (!Number.isSafeInteger(sats) || sats < 0 || !Number.isSafeInteger(sats * 1000)) {

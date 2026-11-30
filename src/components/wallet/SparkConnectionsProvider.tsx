@@ -6,10 +6,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { SparkConnectionsContext } from '@/hooks/useSparkConnections';
 import {
-  grantPrefix, listGrants, newGrant, readGrant, revokeGrant, walletIsCurrent,
+  grantPrefix, listGrants, newGrant, readGrant, revokeGrant, stopMobilePairing, walletIsCurrent,
   type SparkAccess, type SparkConnection, type SparkConnectionIdentity,
 } from '@/lib/wallet/sparkConnections';
 import { NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
+import { prepareMobilePairing, type PairingStatus } from '@/lib/wallet/sparkMobilePairing';
 import { announceConnection, type ApproveSparkPayment, refreshSparkConnectionInfo, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
 import type { WalletBackend } from '@/lib/wallet/types';
 
@@ -104,6 +105,10 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
     window.dispatchEvent(new Event(changed));
     return uri;
   };
+  const preparePairing = useCallback(async (id: string, signal: AbortSignal, onStatus: (status: PairingStatus) => void) => {
+    if (!identity || !wallet) throw new Error('Open your Spark wallet to pair.');
+    await prepareMobilePairing(identity, wallet, id, signal, onStatus);
+  }, [identity, wallet]);
   async function updateAccess(id: string, change: Partial<SparkAccess>) {
     if (!identity) throw new Error('Open your Spark wallet to change access.');
     await navigator.locks.request('nostr-buzz:nwc:edit:' + id, () => {
@@ -114,6 +119,7 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
       if (grant.paymentMode === paymentMode && grant.allowHistory === allowHistory) return;
       const infoUpdatedAt = Math.max(Math.floor(Date.now() / 1000), grant.infoUpdatedAt ?? 0) + 1;
       localStorage.setItem(grantPrefix(identity.account, identity.instance) + id, JSON.stringify({ ...grant, paymentMode, allowHistory, infoUpdatedAt }));
+      stopMobilePairing(id);
       window.dispatchEvent(new Event(changed));
     });
   }
@@ -125,7 +131,7 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
   }
 
   return (
-    <SparkConnectionsContext.Provider value={{ available: !!identity && walletIsCurrent(identity), connections, create, updateAccess, revoke }}>
+    <SparkConnectionsContext.Provider value={{ available: !!identity && walletIsCurrent(identity), connections, create, preparePairing, updateAccess, revoke }}>
       {children}
       {identity && wallet && connections.map(grant => (
         <ConnectionListener key={grant.id} {...grant} identity={identity} wallet={wallet} approve={approve} />

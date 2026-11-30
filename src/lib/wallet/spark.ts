@@ -133,7 +133,12 @@ export class SparkWallet implements WalletBackend {
   }
 
   async getInfo() {
-    const response = await fetch(`${getElectrsUrl('MAINNET')}/blocks`, { signal: AbortSignal.timeout(5000), credentials: 'omit' });
+    const [pubkey, tip] = await Promise.all([this.identityPubkey(), this.chainTip().catch(() => undefined)]);
+    return { pubkey, ...tip };
+  }
+
+  private async chainTip() {
+    const response = await fetch(`${getElectrsUrl('MAINNET')}/blocks`, { signal: AbortSignal.timeout(2000), credentials: 'omit' });
     if (!response.ok) throw new Error('Could not read the Bitcoin chain tip.');
     const blocks: unknown = await response.json();
     const tip: unknown = Array.isArray(blocks) ? blocks[0] : undefined;
@@ -142,7 +147,7 @@ export class SparkWallet implements WalletBackend {
         !('id' in tip) || typeof tip.id !== 'string' || !/^[0-9a-f]{64}$/.test(tip.id)) {
       throw new Error('Invalid Bitcoin chain tip.');
     }
-    return { pubkey: await this.identityPubkey(), blockHeight: tip.height, blockHash: tip.id };
+    return { blockHeight: tip.height, blockHash: tip.id };
   }
 
   private payableInvoice(invoice: string) {

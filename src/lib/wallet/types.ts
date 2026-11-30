@@ -80,7 +80,7 @@ export interface WalletBackend {
   /** A Lightning address that pays this wallet, when there is one. */
   lightningAddress?: string;
   getBalance(): Promise<number>;
-  getInfo?(): Promise<{ pubkey: string; blockHeight: number; blockHash: string }>;
+  getInfo?(): Promise<{ pubkey: string; blockHeight?: number; blockHash?: string }>;
   /** `pending`: sent, but the network hasn't confirmed it yet. */
   payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult>;
   makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string>;

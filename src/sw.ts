@@ -25,6 +25,7 @@ import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { base64UrlToBytes, pushGet, type PushPayload, pushSet, type PushState, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
+import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -90,6 +91,15 @@ self.addEventListener('install', () => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('message', (event) => {
+  const source = event.source;
+  if (!source || !('url' in source) || source.type !== 'window' || new URL(source.url).origin !== self.location.origin) return;
+  if (event.data?.type === 'stop-spark-pairing') stopPairingSession(event.data.id);
+  if (event.data?.type === 'spark-pairing' && event.ports[0]) {
+    event.waitUntil(serveMobilePairing(event.data, event.ports[0]).catch(() => undefined));
+  }
 });
 
 // Always ask the network for the app's HTML, so a reload after a deploy gets the new

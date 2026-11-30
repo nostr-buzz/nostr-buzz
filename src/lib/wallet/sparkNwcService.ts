@@ -1,5 +1,5 @@
 import { NRelay1, type NostrEvent, type NSecSigner } from '@nostrify/nostrify';
-import { verifyEvent } from 'nostr-tools';
+import { readSparkRequest, requestLifetime, signSparkReply } from '@/lib/wallet/sparkNwcEvents';
 
 import {
   journalKey, NWC_RELAY, readGrant, serviceSigner, type PaymentMode, type SparkConnection, type SparkConnectionIdentity, walletIsCurrent,
@@ -8,7 +8,6 @@ import { NwcMethodError, runSparkNwcMethod, sparkNwcMethods } from '@/lib/wallet
 import type { WalletBackend } from '@/lib/wallet/types';
 
 const now = () => Math.floor(Date.now() / 1000);
-const lifetime = 120;
 
 export type ApproveSparkPayment = (details: {
   id: string; app: string; invoice: string; sats: number; feeSats: number;
@@ -63,22 +62,12 @@ interface Service {
 /** Called serially by the one tab holding the connection lock. Only ciphertext is journaled. */
 export async function respondToSparkRequest(service: Service, event: NostrEvent): Promise<NostrEvent | undefined> {
   const { grant, signer, wallet, signal } = service;
-  const recipients = event.tags.filter(([tag]) => tag === 'p');
-  const expiration = event.tags.find(([tag]) => tag === 'expiration');
-  const until = Math.min(event.created_at + lifetime, expiration ? Number(expiration[1]) : Infinity);
   const active = (requireHistory = false) => !signal.aborted && service.active(requireHistory);
-  if (event.kind !== 23194 || event.pubkey !== grant.client || recipients.length !== 1 || recipients[0][1] !== grant.id ||
-      event.content.length > 100_000 || !Number.isSafeInteger(until) || until <= now() ||
-      event.created_at > now() + 30 || !active() || !verifyEvent(event)) return;
-
-  const scheme = event.tags.find(([tag]) => tag === 'encryption')?.[1] ?? 'nip04';
-  if (scheme !== 'nip44_v2' && scheme !== 'nip04') return;
-  const cipher = scheme === 'nip04' ? signer.nip04 : signer.nip44;
-  const request: unknown = JSON.parse(await cipher.decrypt(grant.client, event.content));
-  if (!request || typeof request !== 'object' || !('method' in request) || typeof request.method !== 'string') return;
-  const method = request.method;
+  if (!active()) return;
+  const request = await readSparkRequest(grant, signer, event);
+  if (!request) return;
+  const { method, params, until } = request;
   const requireHistory = method === 'list_transactions' && grant.allowHistory;
-  const params = 'params' in request ? request.params : {};
   const mutating = method === 'pay_invoice' || method === 'make_invoice';
   const key = journalKey(grant.id);
   let receipts: Receipt[] = [];
@@ -118,11 +107,7 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
       : { code: 'INTERNAL', message: 'The wallet could not complete the request.' };
   }
   if (!active(requireHistory)) return;
-  const content = await cipher.encrypt(grant.client, JSON.stringify({ result_type: method, result, error }));
-  const response = await signer.signEvent({
-    kind: 23195, created_at: now(), content,
-    tags: [['p', grant.client], ['e', event.id], ['encryption', scheme]],
-  });
+  const response = await signSparkReply(grant, signer, event, request, result, error);
   if (!active(requireHistory)) return;
   if (reserved) {
     receipts[receipts.length - 1].response = response;
@@ -146,7 +131,7 @@ export async function serveSparkConnection(identity: SparkConnectionIdentity, id
     while (!signal.aborted && active()) {
       const relay = new NRelay1(NWC_RELAY);
       try {
-        const filter = { kinds: [23194], authors: [grant.client], '#p': [grant.id], since: now() - lifetime };
+        const filter = { kinds: [23194], authors: [grant.client], '#p': [grant.id], since: now() - requestLifetime };
         for await (const message of relay.req([filter], { signal })) {
           if (message[0] === 'CLOSED' || !active()) break;
           if (message[0] !== 'EVENT') continue;

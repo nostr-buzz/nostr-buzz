@@ -79,12 +79,16 @@ export function listGrants(identity: SparkConnectionIdentity): SparkConnection[]
 
 // Only the public grant is stored. The client gets its own random secret once, and the
 // separate service signer can only be reconstructed with this unlocked wallet.
-export async function serviceSigner(identity: SparkConnectionIdentity, client: string) {
+export async function serviceSigningKey(identity: SparkConnectionIdentity, client: string) {
   const bits = await crypto.subtle.deriveBits({
     name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(client),
     info: encoder.encode(`nostr.buzz/NIP-47/service/v1/${identity.account}/${identity.instance}`),
   }, identity.key, 256);
-  return new NSecSigner(new Uint8Array(bits));
+  return new Uint8Array(bits);
+}
+
+export async function serviceSigner(identity: SparkConnectionIdentity, client: string) {
+  return new NSecSigner(await serviceSigningKey(identity, client));
 }
 
 export async function newGrant(identity: SparkConnectionIdentity, name: string, access: SparkAccess) {
@@ -103,7 +107,15 @@ export function journalKey(id: string) {
   return 'nostr-buzz:nwc:receipts:' + id;
 }
 
+// An edit or revocation may come from another tab while the pairing page is frozen.
+export function stopMobilePairing(id: string) {
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker.getRegistration().then(reg => reg?.active?.postMessage({ type: 'stop-spark-pairing', id })).catch(() => undefined);
+  }
+}
+
 export function revokeGrant(account: string, instance: string, id: string) {
   localStorage.removeItem(grantPrefix(account, instance) + id);
   localStorage.removeItem(journalKey(id));
+  stopMobilePairing(id);
 }
