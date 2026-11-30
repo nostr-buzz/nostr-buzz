@@ -19,6 +19,7 @@ import NotificationsPage from "./pages/social/NotificationsPage";
 import PeoplePage from "./pages/social/PeoplePage";
 import SocialHome from "./pages/social/SocialHome";
 import { SocialLayout } from "./components/social/SocialLayout";
+import { IncomingZaps } from "./components/social/IncomingZaps";
 
 export function AppRouter() {
   return (
@@ -34,6 +35,7 @@ export function AppRouter() {
           <MediaViewerProvider>
             {/* Keeps open tabs and installed apps on the latest deployed version. */}
             <UpdateManager />
+            <IncomingZaps />
             <Routes>
               {/* Messenger layout: chat list + active pane (landing page when logged out) */}
               <Route element={<AppShell />}>

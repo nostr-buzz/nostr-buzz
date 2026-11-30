@@ -357,12 +357,12 @@ function NotificationsSection() {
       ? 'Not supported in this browser.'
       : push.permission === 'denied'
         ? 'Blocked. Allow notifications in your browser settings.'
-        : 'Messages and buzzes';
+        : 'Messages, buzzes and incoming zaps';
 
   const pushStatus = !push.serverConfigured
     ? 'Not available in this build'
     : !on || !pushEnabled
-      ? 'Get messages when nostr.buzz is closed'
+      ? 'Get notifications when nostr.buzz is closed'
       : push.delivery === 'push'
         ? 'On. This device is registered.'
         : push.delivery === 'error'

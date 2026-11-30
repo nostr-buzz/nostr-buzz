@@ -2,7 +2,7 @@
  * Page-side notification plumbing: the service worker, the Web Push subscription,
  * the push server registration, local notifications and the app icon badge.
  */
-import { base64UrlToBytes, type PushRegistration, pushSet, type PushState, type WorkerMessage } from './store';
+import { base64UrlToBytes, type PushRegistration, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
 const DEFAULT_PUSH_SERVER = 'https://push.nostr.buzz';
@@ -17,6 +17,8 @@ export const PUSH_SERVER = ((value: string) => (value === 'off' ? '' : value.rep
 
 /** Window event (detail = path) fired when a notification asks the app to open a chat. */
 export const PUSH_NAVIGATE_EVENT = 'nostr-buzz:navigate';
+/** A focused page may claim and present this receipt after checking its active account and settings. */
+export const PUSH_ZAP_EVENT = 'nostr-buzz:zap';
 
 const TOKEN_KEY = 'nostr-buzz:push-token';
 const SYNCED_KEY = 'nostr-buzz:push-synced';
@@ -98,8 +100,11 @@ export function registerServiceWorker(): void {
   registered = true;
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent<WorkerMessage | undefined>) => {
     const data = event.data;
-    if (data?.type === 'navigate' && typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')) {
-      window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: data.url }));
+    if (data?.type === 'navigate') {
+      const url = safeNotificationPath(data.url);
+      if (url) window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: url }));
+    } else if (data?.type === 'zap') {
+      window.dispatchEvent(new CustomEvent(PUSH_ZAP_EVENT, { detail: { owner: data.owner, receipt: data.receipt } }));
     }
   });
   const register = () => {
@@ -170,6 +175,8 @@ export interface PushTarget {
   watch: string[];
   relays: string[];
   legacy: boolean;
+  zapIssuers?: string[];
+  zapRelays?: string[];
 }
 
 let queue: Promise<void> = Promise.resolve();
@@ -221,6 +228,10 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
     watch: [...new Set(target.watch)].sort(),
     relays: [...new Set(target.relays)].sort(),
     legacy: target.legacy,
+    ...(target.zapIssuers?.length && target.zapRelays?.length ? {
+      zapIssuers: [...new Set(target.zapIssuers)].sort(),
+      zapRelays: [...new Set(target.zapRelays)].sort(),
+    } : {}),
   };
   const fingerprint = JSON.stringify([PUSH_SERVER, subscription.endpoint, body]);
   if (!recentlySynced(fingerprint)) {
@@ -326,7 +337,8 @@ export function writePushState(state: PushState | undefined): Promise<void> {
  */
 export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false): Promise<void> {
   if (delivery === 'push' || notificationPermission() !== 'granted') return;
-  const options = { body, tag, icon: ICON, badge: BADGE, silent, data: { url, lines: [body] } };
+  const path = safeNotificationPath(url) ?? '/';
+  const options = { body, tag, icon: ICON, badge: BADGE, silent, data: { url: path, lines: [body] } };
   try {
     // Mobile browsers only allow notifications from a service worker.
     const registration = await getRegistration();
@@ -337,7 +349,7 @@ export async function showLocalNotification(title: string, body: string, tag: st
     const notification = new Notification(title, options);
     notification.onclick = () => {
       window.focus();
-      window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: url }));
+      window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: path }));
       notification.close();
     };
   } catch {

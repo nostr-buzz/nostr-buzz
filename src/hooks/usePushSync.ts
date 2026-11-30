@@ -2,10 +2,13 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { useAppContext } from '@/hooks/useAppContext';
+import { useZapIssuers } from '@/hooks/useZapIssuers';
+import { uniqueRelays } from '@/lib/dm/relays';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import { type GroupKeys, type GroupView, toHex } from '@/lib/groups/groups';
@@ -28,6 +31,15 @@ import type { PushState } from '@/lib/push/store';
 const MAX_NAMES = 400;
 /** The push server accepts at most this many relays per device. */
 const MAX_PUSH_RELAYS = 8;
+/** Public relays used by the nostr.buzz LNURL provider to publish receipts. */
+const RECEIPT_RELAYS = ['wss://relay.dreamith.to/', 'wss://relay.ditto.pub/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.primal.net/'];
+
+/** The server rejects the entire registration if a public receipt relay is invalid. */
+function publicPushRelay(normalized: string): boolean {
+  const url = new URL(normalized);
+  return url.protocol === 'wss:' && normalized.length <= 200 && !url.username && !url.password
+    && url.hostname.includes('.') && !url.hostname.endsWith('.local') && !url.hostname.endsWith('.internal');
+}
 
 interface PushSyncInput {
   /** Active account, if any. */
@@ -69,9 +81,19 @@ function useLocalSecret(me: string | undefined): string | undefined {
  */
 export function usePushSync({ me, conversations, follows, muted, groups, relays, read, blocked, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
+  const { config } = useAppContext();
+  const { data: issuers } = useZapIssuers();
+  const zapIssuers = me && settings.notifications && settings.pushNotifications
+    ? [...new Set(issuers)].filter(key => /^[0-9a-f]{64}$/.test(key)).sort().slice(0, 4) : [];
+  const issuerKey = zapIssuers.join(',');
+  const zapRelays = useMemo(() => uniqueRelays([
+    ...RECEIPT_RELAYS, ...config.relayMetadata.relays.filter(relay => relay.read).map(relay => relay.url),
+  ]).filter(publicPushRelay).slice(0, MAX_PUSH_RELAYS), [config.relayMetadata]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const secret = useLocalSecret(me);
+  const previousPolicy = useRef('');
+  const policy = JSON.stringify([me, settings.notifications, settings.notificationPreviews, settings.notificationSound, issuerKey, blocked]);
 
   // A tapped notification asks the already open app to show a chat.
   useEffect(() => {
@@ -86,10 +108,11 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
   // Mirror account context for the service worker.
   useEffect(() => {
     if (!me) {
+      previousPolicy.current = '';
       void writePushState(undefined);
       return;
     }
-    const timer = setTimeout(() => {
+    const write = () => {
       const names: PushState['names'] = {};
       const known = new Set(follows);
       const remember = (pubkey: string) => {
@@ -125,14 +148,22 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         muted,
         read,
         blocked,
+        ...(issuerKey && { zapIssuers: issuerKey.split(',') }),
         known: [...known].filter((pubkey) => !blocked.includes(pubkey)),
         names,
         groups: groupKeys,
         groupMuted,
       });
-    }, 800);
+    };
+    // Switch accounts, trust lists and privacy settings immediately. Coalesce chat updates.
+    if (previousPolicy.current !== policy) {
+      previousPolicy.current = policy;
+      write();
+      return;
+    }
+    const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, read, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient]);
+  }, [me, secret, conversations, follows, muted, read, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient, issuerKey, policy]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {
@@ -151,8 +182,9 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
       watch,
       relays: [...new Set([...relays, ...groupRelays])].slice(0, MAX_PUSH_RELAYS),
       legacy: settings.legacyDMs,
+      ...(issuerKey && { zapIssuers: issuerKey.split(','), zapRelays }),
     });
-  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs]);
+  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays]);
 
   useEffect(() => {
     const timer = setTimeout(() => void syncPush(target ? JSON.parse(target) : undefined), target ? 1500 : 0);

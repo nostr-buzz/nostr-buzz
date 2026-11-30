@@ -1,3 +1,4 @@
+import { schnorr } from '@noble/curves/secp256k1.js';
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
 import { NIP05_DOMAIN, NIP05_NAME_PATTERN } from '@/lib/nip05';
@@ -17,6 +18,8 @@ export interface LnurlPay {
   maxSendable: number;
   commentAllowed: number;
   allowsNostr: boolean;
+  /** BIP-340 key authorized by this LNURL-pay service to issue NIP-57 receipts. */
+  nostrPubkey?: string;
 }
 
 interface WebLN {
@@ -89,6 +92,16 @@ export function lnurlOf(metadata: NostrMetadata | undefined): string | undefined
 
 export const canZap = (metadata: NostrMetadata | undefined): boolean => lnurlOf(metadata) !== undefined;
 
+function receiptIssuer(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/i.test(value)) return;
+  try {
+    schnorr.utils.lift_x(BigInt('0x' + value));
+    return value.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
 export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<LnurlPay> {
   let response = await fetch(url, { signal });
   // A newly linked name can be active before GitHub Pages publishes its descriptor.
@@ -114,6 +127,7 @@ export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<
     commentAllowed: typeof body.commentAllowed === 'number' && Number.isSafeInteger(body.commentAllowed) && body.commentAllowed > 0
       ? body.commentAllowed : 0,
     allowsNostr: body.allowsNostr === true,
+    nostrPubkey: body.allowsNostr === true ? receiptIssuer(body.nostrPubkey) : undefined,
   };
 }
 

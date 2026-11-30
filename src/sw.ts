@@ -23,8 +23,9 @@ import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
 import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
-import { base64UrlToBytes, pushGet, type PushPayload, pushSet, type PushState, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
+import { parseZapNotification } from '@/lib/social/zapNotification';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -35,6 +36,8 @@ const BADGE = '/icons/badge-96.png';
 const HEX64 = /^[0-9a-f]{64}$/;
 /** Pushes can be delayed while a phone sleeps; older messages are not news any more. */
 const MAX_AGE_SECONDS = 30 * 60;
+/** Matches the receipt catch-up window on the push server. */
+const ZAP_MAX_AGE_SECONDS = 5 * 60;
 const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
 const QUIET_TAG = 'nostr-buzz-quiet';
@@ -83,7 +86,7 @@ interface Alert {
  * WebKit (Safari, every iOS browser) revokes a push subscription after a few pushes that
  * show nothing. Other browsers allow silent pushes within a budget.
  */
-const mustAlwaysShow = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(self.navigator.userAgent);
+const mustAlwaysShow = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg\/|Android/.test(self.navigator.userAgent);
 
 self.addEventListener('install', () => {
   void self.skipWaiting();
@@ -144,13 +147,18 @@ async function onPush(event: PushEvent): Promise<void> {
 
   const state = await pushGet('state');
   if (!state?.enabled) return quiet();
+  const inline = payload.t === 'e' ? parseEvent(payload.e) : undefined;
+  if (inline?.kind === 9735) return deliverZap(inline, state.me);
 
   // A window the user is looking at already shows the message and plays its sound.
   // A visible tab is not enough: on a desktop it stays "visible" behind other apps.
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  if (windows.some((client) => client.visibilityState === 'visible' && client.focused)) return quiet();
+  const focused = windows.some((client) => client.visibilityState === 'visible' && client.focused);
+  if (focused && !(payload.t === 'r' && state.zapIssuers?.length)) return quiet();
 
-  const nostrEvent = payload.t === 'e' ? parseEvent(payload.e) : payload.t === 'r' ? await fetchEvent(payload.id, payload.r) : undefined;
+  const nostrEvent = inline ?? (payload.t === 'r' ? await fetchEvent(payload.id, payload.r) : undefined);
+  if (nostrEvent?.kind === 9735) return deliverZap(nostrEvent, state.me);
+  if (focused) return quiet();
   if (!nostrEvent || !verifyEvent(nostrEvent)) return quiet();
 
   const alert = await buildAlert(nostrEvent, state);
@@ -159,6 +167,34 @@ async function onPush(event: PushEvent): Promise<void> {
   if (alert && !alert.callId && alert.at && (state.read?.[alert.tag] ?? 0) >= alert.at) return quiet();
   if (!alert) return quiet();
   await showAlert({ ...alert, sound: state.sound !== false });
+}
+
+function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | undefined) {
+  const now = nowSeconds();
+  if (!state?.enabled || state.me !== owner || !state.zapIssuers?.length ||
+    !Number.isSafeInteger(receipt.created_at) || receipt.created_at < now - ZAP_MAX_AGE_SECONDS || receipt.created_at > now + 60) return;
+  return parseZapNotification(receipt, owner, state.zapIssuers, new Set([...(state.blocked ?? []), owner]));
+}
+
+async function deliverZap(receipt: NostrEvent, owner: string): Promise<void> {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  // A pointer fetch or a window lookup can outlive a change of account or settings.
+  const zap = verifiedZap(receipt, owner, await pushGet('state'));
+  if (!zap) return quiet();
+  const focused = windows.find(client => client.focused && client.visibilityState === 'visible');
+  if (focused) {
+    focused.postMessage({ type: 'zap', owner, receipt } satisfies WorkerMessage);
+    return quiet();
+  }
+  if (!await claimZapAlert(owner, zap.paymentHash)) return quiet();
+  const latest = await pushGet('state');
+  if (!latest || !verifiedZap(receipt, owner, latest)) return quiet();
+  const { title, body, url } = formatZapAlert(zap, latest.previews, latest.names?.[zap.actor]?.name);
+  await self.registration.showNotification(title, {
+    body, icon: ICON, badge: BADGE, silent: latest.sound !== true,
+    tag: 'zap:' + owner + ':' + zap.paymentHash,
+    data: { url, lines: [] } satisfies NotificationData,
+  });
 }
 
 /* --------------------------------- decoding -------------------------------- */
@@ -444,7 +480,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
   const data = event.notification.data as NotificationData | undefined;
-  const url = typeof data?.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//') ? data.url : '/';
+  const url = safeNotificationPath(data?.url) ?? '/';
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -465,14 +501,23 @@ self.addEventListener('pushsubscriptionchange', (event) => {
     (async () => {
       const registration = await pushGet('registration');
       if (!registration) return;
+      const state = await pushGet('state');
+      if (!state?.enabled || state.me !== registration.body.owner) return;
       const subscription = await self.registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: base64UrlToBytes(registration.vapidKey),
       });
+      const current = await pushGet('registration');
+      const latest = await pushGet('state');
+      if (!latest?.enabled || !current || current.body.owner !== latest.me || current.body.owner !== registration.body.owner
+        || current.server !== registration.server || current.vapidKey !== registration.vapidKey) return;
+      const { zapIssuers, zapRelays, ...body } = current.body;
+      const trusted = zapIssuers?.filter(key => latest.zapIssuers?.includes(key));
       await fetch(`${registration.server}/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...registration.body, subscription: subscription.toJSON() }),
+        body: JSON.stringify({ ...body, ...(trusted?.length && zapRelays?.length ? { zapIssuers: trusted, zapRelays } : {}),
+          subscription: subscription.toJSON() }),
       });
     })().catch((error: unknown) => console.debug('Could not renew push subscription', error)),
   );

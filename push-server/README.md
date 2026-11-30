@@ -1,6 +1,6 @@
 # nostr.buzz push server
 
-This service delivers encrypted DM notifications, manages nostr.buzz names and Lightning
+This service delivers encrypted DM notifications and incoming zap notifications, manages nostr.buzz names and Lightning
 addresses, and provides the preview and call endpoints listed below.
 
 Web Push wakes the app for an encrypted DM in four steps.
@@ -14,10 +14,38 @@ Web Push wakes the app for an encrypted DM in four steps.
 
 DM decryption keys and DM plaintext stay on the recipient's devices.
 
+### Incoming zap push
+
+Devices can include two optional fields in their existing `POST /subscribe` registration.
+
+| Field | Value |
+| --- | --- |
+| `zapIssuers` | Up to four lowercase, 64-character hex `nostrPubkey` values from the recipient's selected Lightning address providers. An omitted or empty list turns off zap push. |
+| `zapRelays` | Up to eight public `wss://` receipt relays. An omitted list uses the service's receipt publication relays. An empty list turns off zap push. |
+
+Re-registering the same token replaces its settings. A device can use `/unsubscribe` or
+send `enabled: false` to `/subscribe` to disable all push. Existing registrations remain
+DM-only until they supply issuers. DM and group watches use only the existing `relays` list.
+Zap watches use kind `9735`, the selected signers and the account's own `p` tag.
+
+The service verifies the receipt signature, recipient and issuer before sending it to
+each eligible device. A new or reconnected relay subscription catches up on at most 32
+receipts from the past five minutes. The same age check applies to live events, with
+60 seconds of clock skew allowed for future timestamps. Small receipts use `{t:'e',e}`.
+Receipts over the 3,400-byte inline payload limit use `{t:'r',id,r}` with the relay that
+supplied the event. The push subscription file keeps the last 64 successful receipt IDs
+per participating device for restart deduplication.
+
+The nostr.buzz Lightning provider publishes to the zap request's receipt relays and to
+relay.ditto.pub, relay.damus.io, nos.lol, relay.primal.net and relay.dreamith.to.
+If a device selects this provider and its receipt relays have no overlap with those
+destinations, the server also watches relay.dreamith.to for receipts.
+
 ## What the server can see
 
 - Which pubkey belongs to which push subscription, and which relays it reads.
 - When an encrypted event arrives and the pubkeys on its outer envelope.
+- For zap notifications, the chosen provider pubkeys and public receipt events on the selected relays.
 - The ids of gift wraps a user published themselves (sent so their own devices are not alerted).
 - Links whose preview the app asks for (`/preview`), but not who sent them or in which chat.
 - For a Lightning address, its Nostr owner, linked Spark identity, requested amount, issued invoice

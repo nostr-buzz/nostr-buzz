@@ -1,6 +1,6 @@
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
@@ -8,8 +8,10 @@ import { useBlockedSet } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
+import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { queryRelays } from '@/lib/social/queryRelays';
+import { parseZapNotification } from '@/lib/social/zapNotification';
 import {
   contentTags,
   isProbablySpam,
@@ -265,6 +267,13 @@ export interface SocialNotification {
   /** The user's post it is about. */
   targetId?: string;
   sats?: number;
+  comment?: string;
+  anonymous?: boolean;
+  paymentHash?: string;
+}
+
+export function zapActivityKey(owner: string | undefined, issuers: readonly string[] | undefined) {
+  return ['social', 'received-zaps', owner ?? '', issuers ?? []] as const;
 }
 
 /** Replies, mentions, reposts, likes and zaps for the user. */
@@ -274,6 +283,13 @@ export function useSocialNotifications() {
   const relays = useSocialRelays();
   const blocked = useBlockedSet();
   const trusted = useTrusted();
+  const { data: issuers, isPending: resolvingIssuers } = useZapIssuers();
+  // The account-wide receipt subscription supplies both history and live updates.
+  const zaps = useQuery<SocialNotification[]>({ queryKey: zapActivityKey(user?.pubkey, issuers), queryFn: skipToken });
+  // Anonymous rows omit the request author's key. Reapply later blocks to the signed request.
+  const visibleZaps = useMemo(() => (zaps.data ?? []).filter(item =>
+    !item.anonymous || !blocked.size || (user && issuers && parseZapNotification(item.event, user.pubkey, issuers, blocked))),
+  [zaps.data, blocked, user, issuers]);
   const query = useQuery({
     queryKey: ['social', 'notifications', user?.pubkey ?? ''],
     enabled: !!user,
@@ -281,14 +297,9 @@ export function useSocialNotifications() {
     refetchInterval: 60 * 1000,
     queryFn: async ({ signal }) => {
       if (!user) return [];
-      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST, REACTION, ZAP_RECEIPT], '#p': [user.pubkey], limit: 150 }], signal);
+      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST, REACTION], '#p': [user.pubkey], limit: 150 }], signal);
       const items: SocialNotification[] = [];
       for (const event of newestFirst(events)) {
-        if (event.kind === ZAP_RECEIPT) {
-          const sender = zapSender(event);
-          if (sender && sender !== user.pubkey) items.push({ event, type: 'zap', actor: sender, targetId: targetId(event), sats: zapReceiptSats(event) });
-          continue;
-        }
         if (event.pubkey === user.pubkey) continue;
         if (event.kind === REPOST) items.push({ event, type: 'repost', actor: event.pubkey, targetId: repostedId(event) });
         else if (event.kind === REACTION) {
@@ -299,10 +310,13 @@ export function useSocialNotifications() {
     },
   });
   const items = useMemo(
-    () => (query.data ?? []).filter((item) => !blocked.has(item.actor) && !(item.event.kind === NOTE && isProbablySpam(item.event, trusted))),
-    [query.data, blocked, trusted],
+    () => [...(query.data ?? []), ...visibleZaps]
+      .filter((item) => !blocked.has(item.actor) && !(item.event.kind === NOTE && isProbablySpam(item.event, trusted)))
+      .sort((a, b) => b.event.created_at - a.event.created_at),
+    [query.data, visibleZaps, blocked, trusted],
   );
-  return { ...query, items };
+  const loadingZaps = !!user && (resolvingIssuers || (!!issuers?.length && zaps.isPending));
+  return { ...query, items, isLoading: query.isLoading || loadingZaps };
 }
 
 /** Post, reply, like, repost, quote and delete. */

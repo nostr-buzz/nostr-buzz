@@ -1,3 +1,8 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+import { nip19 } from 'nostr-tools';
+import { shortNpub } from '@/lib/format';
+import type { ZapNotification } from '@/lib/social/zapNotification';
+
 /**
  * Small IndexedDB key-value store shared by the page and the service worker.
  *
@@ -27,6 +32,8 @@ export interface PushState {
   read?: Record<string, number>;
   /** Pubkeys the user blocked (NIP-51 mute list): their messages never alert. */
   blocked?: string[];
+  /** Receipt signers trusted for this owner's zap pushes. Absent on older or opted-out devices. */
+  zapIssuers?: string[];
   /** Pubkeys the user follows or already chats with. Others are message requests. */
   known: string[];
   /** Display info by pubkey or group id. */
@@ -47,6 +54,9 @@ export interface PushRegistration {
     watch: string[];
     relays: string[];
     legacy: boolean;
+    zapIssuers?: string[];
+    /** Public receipt subscriptions only. DM/group keys belong exclusively on relays above. */
+    zapRelays?: string[];
   };
 }
 
@@ -114,8 +124,54 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
   });
 }
 
+/**
+ * One display per payment and account across windows and the worker. add() is unique
+ * across IndexedDB transactions. Only a committed insert wins, including after restart.
+ */
+export async function claimZapAlert(owner: string, hash: string): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/i.test(owner) || !/^[0-9a-f]{64}$/i.test(hash)) return false;
+  try {
+    const db = await openDb();
+    if (!db) return false;
+    // Keep neither the wallet's payment hashes nor a list of its amounts in this store.
+    const key = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(owner.toLowerCase() + '/' + hash.toLowerCase()));
+    return await new Promise<boolean>((resolve) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.oncomplete = () => resolve(true);
+      tx.onabort = tx.onerror = () => resolve(false);
+      tx.objectStore(STORE).add(1, ['zap-alert', key]);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export function formatZapAlert(zap: ZapNotification, previews: boolean, actorName?: string) {
+  const url = zap.targetId && /^[0-9a-f]{64}$/i.test(zap.targetId)
+    ? '/' + nip19.noteEncode(zap.targetId) : '/social/notifications';
+  if (!previews) return { title: 'nostr.buzz', body: 'You received a zap.', url };
+  const sender = zap.anonymous ? 'Anonymous' : actorName?.trim().slice(0, 80) || (zap.actor ? shortNpub(zap.actor) : 'Someone');
+  const comment = !zap.anonymous && zap.comment.trim().replace(/\s+/g, ' ').slice(0, 160);
+  return {
+    title: `Received ${zap.sats.toLocaleString()} ${zap.sats === 1 ? 'sat' : 'sats'}`,
+    body: comment ? `${sender}: ${comment}` : `${sender} zapped you.`,
+    url,
+  };
+}
+
+/** Keep native clicks on the same origin, including paths parsed as authorities by URL. */
+export function safeNotificationPath(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return;
+  try {
+    const target = new URL(value, location.origin);
+    if (target.origin === location.origin && !target.pathname.startsWith('//')) {
+      return target.pathname + target.search + target.hash;
+    }
+  } catch { /* Malformed navigation target. */ }
+}
+
 /** Messages the service worker posts to open windows. */
-export type WorkerMessage = { type: 'navigate'; url: string };
+export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent };
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =
