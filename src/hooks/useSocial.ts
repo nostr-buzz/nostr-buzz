@@ -1,6 +1,7 @@
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { verifyEvent } from 'nostr-tools/pure';
 import { useMemo } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
@@ -11,7 +12,7 @@ import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { queryRelays } from '@/lib/social/queryRelays';
-import { parseZapNotification } from '@/lib/social/zapNotification';
+import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   contentTags,
   isProbablySpam,
@@ -26,7 +27,6 @@ import {
   targetId,
   ZAP_RECEIPT,
 } from '@/lib/social/notes';
-import { zapReceiptSats, zapSender } from '@/lib/zap';
 
 /** Big public relays that carry most people's posts, on top of the user's own read relays. */
 const SOCIAL_RELAYS = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/'];
@@ -44,6 +44,12 @@ export function useSocialRelays(): string[] {
     () => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.read).map((relay) => relay.url), ...SOCIAL_RELAYS]),
     [config.relayMetadata],
   );
+}
+
+/** Include the built-in Lightning provider's publication relays even with custom NIP-65 read relays. */
+export function useZapRelays(): string[] {
+  const social = useSocialRelays();
+  return useMemo(() => uniqueRelays([...social, 'wss://relay.ditto.pub/', 'wss://relay.dreamith.to/']), [social]);
 }
 
 function newestFirst(events: NostrEvent[]): NostrEvent[] {
@@ -162,34 +168,41 @@ export function useProfileFeed(pubkey: string) {
   return { ...query, events };
 }
 
-export interface PostStats {
+export type PostZap = NonNullable<ReturnType<typeof parseSocialZapReceipt>>;
+
+interface PostInteractions {
   replies: number;
   reposts: number;
   likes: number;
-  zapSats: number;
   /** The user's own like (kind 7), so it can be undone. */
   myLike?: NostrEvent;
   reposted: boolean;
-  zapped: boolean;
 }
 
-export const EMPTY_STATS: PostStats = { replies: 0, reposts: 0, likes: 0, zapSats: 0, reposted: false, zapped: false };
+const EMPTY_INTERACTIONS: PostInteractions = { replies: 0, reposts: 0, likes: 0, reposted: false };
 
-/** Reply, repost, like and zap counts for a set of posts, in one request. */
-export function usePostStats(ids: string[]) {
+export interface PostStats extends PostInteractions {
+  zaps: PostZap[];
+}
+
+/** Fetch by note ID in batches. Resolve the recipient only from the actual note being displayed. */
+export function usePostStats(ids: string[], visible = true) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const relays = useSocialRelays();
+  const zapRelays = useZapRelays();
+  const blocked = useBlockedSet();
+  const { data: issuers } = useZapIssuers();
   const trusted = useTrusted();
   const key = [...new Set(ids)].sort();
-  return useQuery({
+  const interactions = useQuery({
     // Who counts as trusted changes which replies are counted.
-    queryKey: ['social', 'stats', key.join(','), trusted.size],
+    queryKey: ['social', 'stats', 'interactions', key, user?.pubkey, trusted.size, relays],
     enabled: key.length > 0,
     staleTime: 60 * 1000,
     queryFn: async ({ signal }) => {
-      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST, REACTION, ZAP_RECEIPT], '#e': key, limit: Math.min(2000, key.length * 40) }], signal);
-      const stats = new Map<string, PostStats>(key.map((id) => [id, { ...EMPTY_STATS }]));
+      const events = await queryRelays(nostr, relays, [{ kinds: [NOTE, REPOST, REACTION], '#e': key, limit: Math.min(2000, key.length * 40) }], signal);
+      const stats = new Map<string, PostInteractions>(key.map((id) => [id, { ...EMPTY_INTERACTIONS }]));
       for (const event of events) {
         if (event.kind === NOTE) {
           if (isProbablySpam(event, trusted)) continue;
@@ -208,17 +221,70 @@ export function usePostStats(ids: string[]) {
             entry.likes++;
             if (event.pubkey === user?.pubkey) entry.myLike = event;
           }
-        } else if (event.kind === ZAP_RECEIPT) {
-          const entry = stats.get(targetId(event) ?? '');
-          if (entry) {
-            entry.zapSats += zapReceiptSats(event);
-            if (zapSender(event) === user?.pubkey) entry.zapped = true;
-          }
         }
       }
       return stats;
     },
   });
+  const receipts = useQuery({
+    queryKey: ['social', 'stats', 'receipts', key, zapRelays],
+    enabled: key.length > 0 && visible,
+    staleTime: 15_000,
+    refetchInterval: visible ? 30_000 : false,
+    queryFn: async ({ signal }) => {
+      const until = Math.floor(Date.now() / 1000) + 60;
+      const events = await queryRelays(nostr, zapRelays, [
+        { kinds: [ZAP_RECEIPT], '#e': key, until, limit: Math.min(500, key.length * 30) },
+      ], signal);
+      return events.filter(event => event.kind === ZAP_RECEIPT && event.created_at <= until);
+    },
+  });
+
+  const byNote = useMemo(() => {
+    const grouped = new Map<string, NostrEvent[]>();
+    for (const event of newestFirst(receipts.data ?? [])) {
+      const targets = event.tags.filter(([name]) => name === 'e');
+      if (targets.length !== 1 || event.tags.filter(([name]) => name === 'p').length !== 1) continue;
+      const id = targets[0][1];
+      const group = grouped.get(id);
+      if (group) group.push(event);
+      else grouped.set(id, [event]);
+    }
+    return grouped;
+  }, [receipts.data]);
+
+  const counts = interactions.data;
+  const viewer = user?.pubkey;
+  const forPost = useMemo(() => (post: Pick<NostrEvent, 'id' | 'pubkey'>, externalIssuer?: string): PostStats => {
+    const authorized = post.pubkey === viewer ? issuers ?? [] : externalIssuer ? [externalIssuer] : [];
+    const candidates = [];
+    for (const receipt of byNote.get(post.id) ?? []) {
+      const zap = parseSocialZapReceipt(receipt, post.pubkey, authorized, blocked);
+      if (zap?.targetId === post.id) candidates.push({ zap, at: receipt.created_at });
+    }
+    // Prefer an authorized provider's receipt if another signer reported the same request or hash.
+    candidates.sort((a, b) => Number(b.zap.verified) - Number(a.zap.verified) || b.at - a.at);
+    const hashes = new Set<string>();
+    const requests = new Set<string>();
+    const unique = candidates.filter(({ zap }) => {
+      if (hashes.has(zap.paymentHash) || (!zap.verified && requests.has(zap.requestId))) return false;
+      hashes.add(zap.paymentHash);
+      requests.add(zap.requestId);
+      return true;
+    });
+    return {
+      ...(counts?.get(post.id) ?? EMPTY_INTERACTIONS),
+      zaps: unique.sort((a, b) => b.at - a.at).map(({ zap }) => zap),
+    };
+  }, [counts, byNote, viewer, issuers, blocked]);
+
+  const needsExternalIssuer = useMemo(() => (post: Pick<NostrEvent, 'id' | 'pubkey'>) =>
+    post.pubkey !== viewer && !blocked.has(post.pubkey) && (byNote.get(post.id) ?? []).some(receipt =>
+      receipt.tags.some(([name, value]) => name === 'p' && value === post.pubkey) &&
+      receipt.tags.some(([name, value]) => name === 'bolt11' && !!value) &&
+      receipt.tags.some(([name, value]) => name === 'description' && !!value) && verifyEvent(receipt)),
+  [byNote, viewer, blocked]);
+  return { forPost, needsExternalIssuer };
 }
 
 /** One post by id (thread pages, reposts that only point at the post, quotes). */
@@ -270,6 +336,8 @@ export interface SocialNotification {
   comment?: string;
   anonymous?: boolean;
   paymentHash?: string;
+  requestId?: string;
+  verified?: boolean;
 }
 
 export function zapActivityKey(owner: string | undefined, issuers: readonly string[] | undefined) {
@@ -283,12 +351,12 @@ export function useSocialNotifications() {
   const relays = useSocialRelays();
   const blocked = useBlockedSet();
   const trusted = useTrusted();
-  const { data: issuers, isPending: resolvingIssuers } = useZapIssuers();
+  const { data: issuers } = useZapIssuers();
   // The account-wide receipt subscription supplies both history and live updates.
   const zaps = useQuery<SocialNotification[]>({ queryKey: zapActivityKey(user?.pubkey, issuers), queryFn: skipToken });
   // Anonymous rows omit the request author's key. Reapply later blocks to the signed request.
   const visibleZaps = useMemo(() => (zaps.data ?? []).filter(item =>
-    !item.anonymous || !blocked.size || (user && issuers && parseZapNotification(item.event, user.pubkey, issuers, blocked))),
+    !item.anonymous || !blocked.size || (user && parseSocialZapReceipt(item.event, user.pubkey, issuers ?? [], blocked))),
   [zaps.data, blocked, user, issuers]);
   const query = useQuery({
     queryKey: ['social', 'notifications', user?.pubkey ?? ''],
@@ -315,7 +383,7 @@ export function useSocialNotifications() {
       .sort((a, b) => b.event.created_at - a.event.created_at),
     [query.data, visibleZaps, blocked, trusted],
   );
-  const loadingZaps = !!user && (resolvingIssuers || (!!issuers?.length && zaps.isPending));
+  const loadingZaps = !!user && zaps.isPending;
   return { ...query, items, isLoading: query.isLoading || loadingZaps };
 }
 

@@ -58,10 +58,10 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
               Show the start of this thread
             </Link>
           )}
-          {parent.data && <PostCard event={parent.data} stats={stats.data?.get(parent.data.id)} threadLine />}
-          <PostCard event={event} stats={stats.data?.get(event.id)} variant="focus" />
+          {parent.data && <PostCard event={parent.data} stats={stats} threadLine />}
+          <PostCard event={event} stats={stats} variant="focus" />
           <PostComposer replyTo={event} className="border-b" />
-          {replies.isLoading ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats.data?.get(reply.id)} />)}
+          {replies.isLoading ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats} />)}
         </>
       )}
     </>

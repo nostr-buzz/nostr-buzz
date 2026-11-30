@@ -1,4 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, type ReactNode, useMemo, useState } from 'react';
@@ -29,14 +30,15 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { EMPTY_STATS, type PostStats, usePostStats, useNote, useSocialActions } from '@/hooks/useSocial';
+import { type PostStats, type PostZap, usePostStats, useNote, useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
+import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { compactCount, contentWarning, isReply, postRoute, REPOST, repostedEvent, repostedId, shareUrl, timeAgo } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
-import { canZap, formatSats } from '@/lib/zap';
+import { canZap, fetchLnurlPay } from '@/lib/zap';
 
 interface PostMedia {
   images: ReadonlySet<string>;
@@ -71,12 +73,12 @@ function isInteractive(target: EventTarget | null): boolean {
 }
 
 /** A feed entry: a post, or a repost of one. */
-export function FeedItem({ event, stats }: { event: NostrEvent; stats?: Map<string, PostStats> }) {
+export function FeedItem({ event, stats }: { event: NostrEvent; stats: ReturnType<typeof usePostStats> }) {
   if (event.kind === REPOST) return <RepostItem repost={event} stats={stats} />;
-  return <PostCard event={event} stats={stats?.get(event.id)} />;
+  return <PostCard event={event} stats={stats} />;
 }
 
-function RepostItem({ repost, stats }: { repost: NostrEvent; stats?: Map<string, PostStats> }) {
+function RepostItem({ repost, stats }: { repost: NostrEvent; stats: ReturnType<typeof usePostStats> }) {
   const embedded = useMemo(() => repostedEvent(repost), [repost]);
   const fetched = useNote(embedded ? undefined : repostedId(repost));
   const inner = embedded ?? fetched.data ?? undefined;
@@ -89,7 +91,7 @@ function RepostItem({ repost, stats }: { repost: NostrEvent; stats?: Map<string,
     </Link>
   );
   if (!inner) return fetched.isLoading ? <PostSkeleton /> : null;
-  return <PostCard event={inner} stats={stats?.get(inner.id)} header={header} />;
+  return <PostCard event={inner} stats={stats} header={header} />;
 }
 
 export function PostSkeleton() {
@@ -107,7 +109,7 @@ export function PostSkeleton() {
 
 interface PostCardProps {
   event: NostrEvent;
-  stats?: PostStats;
+  stats?: ReturnType<typeof usePostStats>;
   /** "focus": the main post of a thread page (larger, not clickable). */
   variant?: 'feed' | 'focus';
   header?: ReactNode;
@@ -115,11 +117,31 @@ interface PostCardProps {
   threadLine?: boolean;
 }
 
-export function PostCard({ event, stats, variant = 'feed', header, threadLine }: PostCardProps) {
+export function PostCard(props: PostCardProps) {
+  return props.stats ? <PostContent {...props} stats={props.stats} /> : <StandalonePost {...props} />;
+}
+
+function StandalonePost(props: PostCardProps) {
+  const stats = usePostStats([props.event.id]);
+  return <PostContent {...props} stats={stats} />;
+}
+
+function PostContent({ event, stats, variant = 'feed', header, threadLine }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
   const navigate = useNavigate();
   const author = useAuthor(event.pubkey);
-  const own = usePostStats(stats ? [] : [event.id]);
-  const postStats = stats ?? own.data?.get(event.id) ?? EMPTY_STATS;
+  const { forPost, needsExternalIssuer } = stats;
+  const profile = author.data?.event;
+  const descriptorUrl = useMemo(() => needsExternalIssuer(event) ? signedProfileUrl(profile, event.pubkey) : undefined,
+    [profile, event, needsExternalIssuer]);
+  const { data: descriptor } = useQuery({
+    queryKey: ['lnurl-pay', descriptorUrl],
+    queryFn: descriptorUrl ? ({ signal }) => fetchLnurlPay(descriptorUrl, AbortSignal.any([signal, AbortSignal.timeout(6000)])) : skipToken,
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const issuer = descriptorUrl && descriptor?.allowsNostr ? descriptor.nostrPubkey : undefined;
+  const postStats = useMemo(() => forPost(event, issuer), [forPost, event, issuer]);
   const metadata = author.data?.metadata;
   const npub = nip19.npubEncode(event.pubkey);
   const media = useMemo(() => imetaMedia(event), [event]);
@@ -207,9 +229,55 @@ export function PostCard({ event, stats, variant = 'feed', header, threadLine }:
           )}
 
           <PostActions event={event} stats={postStats} canZapAuthor={canZap(metadata)} />
+          {postStats.zaps.length > 0 && <PostZaps key={event.id} zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>
     </article>
+  );
+}
+
+function PostZaps({ zaps, focus }: { zaps: PostZap[]; focus: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const preview = focus ? 5 : 2;
+  const visible = expanded ? zaps : zaps.slice(0, preview);
+  const verifiedMsats = zaps.reduce((sum, zap) => sum + (zap.verified ? Math.round(zap.sats * 1000) : 0), 0);
+
+  return (
+    <section aria-label="Zap activity" className="mt-1 border-t pt-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2 font-semibold">
+        <span className="inline-flex items-center gap-1"><Zap aria-hidden="true" className="size-3.5 text-amber-700 dark:text-amber-400" />Zaps</span>
+        {Number.isSafeInteger(verifiedMsats) && verifiedMsats > 0 && (
+          <span className="font-normal text-muted-foreground">
+            {(verifiedMsats / 1000).toLocaleString()} {verifiedMsats === 1000 ? 'sat' : 'sats'} verified
+          </span>
+        )}
+      </div>
+      <ul className="mt-1 space-y-1.5">
+        {visible.map(zap => (
+          <li key={zap.paymentHash} className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              {zap.anonymous ? <span>Anonymous</span> : (
+                <Link to={`/${nip19.npubEncode(zap.actor)}`} className="max-w-full truncate font-medium hover:underline" dir="auto">
+                  <AuthorName pubkey={zap.actor} />
+                </Link>
+              )}
+              <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {zap.sats === 1 ? 'sat' : 'sats'}</span>
+              {!zap.verified && (
+                <span className="text-xs text-muted-foreground" title="This signed public receipt could not be confirmed with the recipient’s current wallet.">
+                  Reported zap
+                </span>
+              )}
+            </div>
+            {!zap.anonymous && zap.comment && <p dir="auto" className={cn('whitespace-pre-wrap wrap-anywhere text-muted-foreground', !focus && 'line-clamp-2')}>{zap.comment}</p>}
+          </li>
+        ))}
+      </ul>
+      {zaps.length > preview && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="mt-1 rounded py-1 font-medium hover:underline">
+          {expanded ? 'Show fewer zaps' : `Show ${zaps.length - preview} more ${zaps.length - preview === 1 ? 'zap' : 'zaps'}`}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -226,6 +294,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const likes = stats.likes + (liked === true && !stats.myLike ? 1 : 0) - (liked === false && stats.myLike ? 1 : 0);
   const isReposted = reposted || stats.reposted;
   const reposts = stats.reposts + (reposted && !stats.reposted ? 1 : 0);
+  const zapped = !!user && stats.zaps.some(zap => zap.verified && !zap.anonymous && zap.actor === user.pubkey);
 
   const fail = (title: string) => (error: unknown) =>
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -311,13 +380,12 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
 
       <button
         type="button"
-        aria-label={`Zap (${stats.zapSats} sats)`}
+        aria-label="Send a zap"
         disabled={!canZapAuthor || user?.pubkey === event.pubkey}
-        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-500 disabled:opacity-40', stats.zapped && 'text-amber-500')}
+        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-500 disabled:opacity-40', zapped && 'text-amber-500')}
         onClick={() => !needLogin() && setDialog('zap')}
       >
-        <Zap className={cn('size-[18px]', stats.zapped && 'fill-current')} />
-        {stats.zapSats > 0 && formatSats(stats.zapSats)}
+        <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
       </button>
 
       <button type="button" aria-label="Share" className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => void share()}>

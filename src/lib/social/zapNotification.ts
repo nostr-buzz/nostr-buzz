@@ -61,14 +61,12 @@ function consistentTarget(request: NostrEvent, receipt: NostrEvent): boolean {
   return (n >= 30000 && n < 40000) || ((n === 0 || n === 3 || (n >= 10000 && n < 20000)) && !parts[2]);
 }
 
-/**
- * Authenticate a mainnet receipt against the recipient's independently discovered issuers.
- * An optional block list applies to the signed public request key before anonymous details are erased.
- */
-export function parseZapNotification(receipt: NostrEvent, owner: string, issuers: readonly string[],
-  blocked?: ReadonlySet<string>): ZapNotification | undefined {
+function parseReceipt(receipt: NostrEvent, owner: string, issuers: readonly string[],
+  blocked: ReadonlySet<string> | undefined, use: 'notification' | 'social') {
   try {
-    if (!HEX64.test(owner) || !issuers.includes(receipt.pubkey) || !signed(receipt, 9735) || value(receipt, 'p') !== owner) return;
+    const authorized = issuers.includes(receipt.pubkey);
+    if (!HEX64.test(owner) || (use === 'notification' && !authorized) ||
+        !signed(receipt, 9735) || value(receipt, 'p') !== owner) return;
     const raw = value(receipt, 'description');
     const invoice = value(receipt, 'bolt11');
     if (!raw || raw.length > 32_768 || !invoice || invoice.length > 16_384 || !/^lnbc/i.test(invoice) || invoice !== invoice.trim()) return;
@@ -80,16 +78,39 @@ export function parseZapNotification(receipt: NostrEvent, owner: string, issuers
     if ((issuer && issuer !== receipt.pubkey) || (payer && payer !== request.pubkey) || !consistentTarget(request, receipt)) return;
 
     const { paymentHash, descriptionHash, msats } = decodeMainnetInvoice(invoice);
-    if (msats <= 0 || descriptionHash !== hex.encode(sha256(new TextEncoder().encode(raw)))) return;
+    if (msats <= 0 || (descriptionHash !== undefined && descriptionHash !== hex.encode(sha256(new TextEncoder().encode(raw))))) return;
     const amount = value(request, 'amount');
     const preimage = value(receipt, 'preimage');
     if ((amount && amount !== String(msats)) || (preimage && !verifiedPreimage(preimage, paymentHash))) return;
 
+    const verified = authorized && descriptionHash !== undefined;
+    if (use === 'notification' && !verified) return;
+    if (use === 'social') {
+      // Without a request commitment, require a preimage and either the request amount or the receipt's signed payer tag.
+      if (descriptionHash === undefined && (!preimage || (!amount && !payer))) return;
+      const receiptAmount = value(receipt, 'amount');
+      if (receiptAmount && receiptAmount !== String(msats)) return;
+    }
+
     const anonymous = request.tags.some(([name]) => name === 'anon') || receipt.tags.some(([name]) => name === 'anon');
     const targetId = value(request, 'e');
-    return { paymentHash, actor: anonymous ? '' : request.pubkey, anonymous, sats: msats / 1000,
+    const zap: ZapNotification = { paymentHash, actor: anonymous ? '' : request.pubkey, anonymous, sats: msats / 1000,
       comment: anonymous ? '' : request.content.trim(), ...(targetId && { targetId }) };
+    return { zap, verified, requestId: request.id };
   } catch {
     return undefined;
   }
+}
+
+/** Only a current authorized issuer and an invoice committed to the signed request can trigger an alert. */
+export function parseZapNotification(receipt: NostrEvent, owner: string, issuers: readonly string[],
+  blocked?: ReadonlySet<string>): ZapNotification | undefined {
+  return parseReceipt(receipt, owner, issuers, blocked, 'notification')?.zap;
+}
+
+/** A signed social report can carry an optional request amount. The signed invoice supplies the displayed amount. */
+export function parseSocialZapReceipt(receipt: NostrEvent, owner: string, issuers: readonly string[],
+  blocked?: ReadonlySet<string>): (ZapNotification & { verified: boolean; requestId: string }) | undefined {
+  const parsed = parseReceipt(receipt, owner, issuers, blocked, 'social');
+  if (parsed) return { ...parsed.zap, verified: parsed.verified, requestId: parsed.requestId };
 }

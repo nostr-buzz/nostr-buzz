@@ -7,7 +7,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { lookupLightningAddress, NIP05_DOMAIN, NIP05_NAME_PATTERN, nip05ServiceAvailable } from '@/lib/nip05';
 import { fetchLnurlPay, lnurlOf, type LnurlPay } from '@/lib/zap';
 
-function signedProfileUrl(event?: NostrEvent, owner?: string): string | undefined {
+export function signedProfileUrl(event?: NostrEvent, owner?: string): string | undefined {
   if (!event || event.kind !== 0 || event.pubkey !== owner || !verifyEvent({ ...event, [verifiedSymbol]: undefined })) return;
   try {
     return lnurlOf(JSON.parse(event.content) as NostrMetadata);

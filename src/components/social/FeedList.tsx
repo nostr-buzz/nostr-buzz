@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { Loader2 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { FeedItem, PostSkeleton } from '@/components/social/PostCard';
 import { Button } from '@/components/ui/button';
@@ -14,13 +14,21 @@ const statsId = (event: NostrEvent) => (event.kind === REPOST ? (repostedEvent(e
 
 /** Stats are fetched per block of 40 posts, so loading more doesn't refetch the ones above. */
 function FeedChunk({ events }: { events: NostrEvent[] }) {
-  const stats = usePostStats(events.map(statsId));
+  const element = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (!element.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '600px' });
+    observer.observe(element.current);
+    return () => observer.disconnect();
+  }, []);
+  const stats = usePostStats(events.map(statsId), visible);
   return (
-    <>
+    <div ref={element}>
       {events.map((event) => (
-        <FeedItem key={event.id} event={event} stats={stats.data} />
+        <FeedItem key={event.id} event={event} stats={stats} />
       ))}
-    </>
+    </div>
   );
 }
 

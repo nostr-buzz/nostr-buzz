@@ -1,5 +1,11 @@
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
+import { bech32, hex } from '@scure/base';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
 import { fetchLnurlPay } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
@@ -35,4 +41,134 @@ it.each([
   vi.stubGlobal('fetch', fetch);
   await expect(fetchLnurlPay(url)).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+const payerKey = generateSecretKey();
+const providerKey = generateSecretKey();
+const owner = getPublicKey(generateSecretKey());
+const issuer = getPublicKey(providerKey);
+const payer = getPublicKey(payerKey);
+const preimage = new Uint8Array(32).fill(7);
+const target = 'ab'.repeat(32);
+const targetTags = [['p', owner], ['e', target]];
+const amountTag = ['amount', '42000'];
+const proofTag = ['preimage', hex.encode(preimage)];
+const comment = '[هدیه] مرسی 💛';
+const timestamp = 1_700_000_000;
+
+function request(tags = [...targetTags, amountTag]) {
+  return finalizeEvent({ kind: 9734, created_at: timestamp, content: comment, tags }, payerKey);
+}
+
+// Sign a 42-sat BOLT11 with an explicit payee key so the decoder also checks its signature.
+function invoice(tag: 'd' | 'h', text: string) {
+  const hrp = 'lnbc420n';
+  const words = [1, 2, 3, 4, 5, 6, 7];
+  const field = (name: string, bytes: Uint8Array) => {
+    const data = bech32.toWords(bytes);
+    words.push('qpzry9x8gf2tvdw0s3jn54khce6mua7l'.indexOf(name), data.length >> 5, data.length & 31, ...data);
+  };
+  field('p', sha256(preimage));
+  field('s', new Uint8Array(32).fill(1));
+  field('n', secp256k1.getPublicKey(providerKey));
+  field(tag, tag === 'h' ? sha256(utf8ToBytes(text)) : utf8ToBytes(text));
+  const padded = words.concat(Array<number>((8 - words.length % 8) % 8).fill(0));
+  const payload = bech32.fromWords(padded).slice(0, Math.ceil(words.length * 5 / 8));
+  const digest = sha256(concatBytes(utf8ToBytes(hrp), payload));
+  const sig = secp256k1.sign(digest, providerKey, { format: 'recovered', prehash: false });
+  return bech32.encode(hrp, [...words, ...bech32.toWords(concatBytes(sig.slice(1), sig.slice(0, 1)))], false);
+}
+
+function receipt(raw: string, bolt11: string, tags: string[][] = []) {
+  return finalizeEvent({ kind: 9735, created_at: timestamp, content: '',
+    tags: [...targetTags, ['description', raw], ['bolt11', bolt11], ...tags] }, providerKey);
+}
+
+it('keeps the alert contract and identifies a committed social request across issuer rotation', () => {
+  const signed = request();
+  const raw = JSON.stringify(signed);
+  const event = receipt(raw, invoice('h', raw));
+  const zap = { paymentHash: hex.encode(sha256(preimage)), actor: payer, anonymous: false, sats: 42, comment, targetId: target };
+  expect(parseZapNotification(event, owner, [issuer])).toEqual(zap);
+  expect(parseSocialZapReceipt(event, owner, [issuer])).toEqual({ ...zap, verified: true, requestId: signed.id });
+  expect(parseSocialZapReceipt(event, owner, [])).toEqual({ ...zap, verified: false, requestId: signed.id });
+  expect(parseZapNotification(event, owner, [])).toBeUndefined();
+});
+
+it.each(['', 'Legacy memo'])('requires a matching preimage for a signed plain-description invoice (%j)', memo => {
+  const signed = request();
+  const raw = JSON.stringify(signed);
+  const bolt11 = invoice('d', memo);
+  const historic = receipt(raw, bolt11, [proofTag]);
+  for (const issuers of [[], [issuer]]) {
+    expect(parseSocialZapReceipt(historic, owner, issuers)).toMatchObject({ verified: false, requestId: signed.id, comment });
+    expect(parseSocialZapReceipt(receipt(raw, bolt11), owner, issuers)).toBeUndefined();
+    expect(parseZapNotification(historic, owner, issuers)).toBeUndefined();
+  }
+});
+
+it('accepts an omitted request amount when the invoice commits to that exact request', () => {
+  const signed = request(targetTags);
+  const raw = JSON.stringify(signed);
+  const bolt11 = invoice('h', raw);
+  const event = receipt(raw, bolt11);
+  expect(parseSocialZapReceipt(event, owner, [])).toMatchObject({ verified: false, sats: 42, requestId: signed.id });
+  expect(parseSocialZapReceipt(event, owner, [issuer])?.verified).toBe(true);
+  expect(parseZapNotification(event, owner, [])).toBeUndefined();
+  expect(parseZapNotification(event, owner, [issuer])?.sats).toBe(42);
+  expect(parseSocialZapReceipt(receipt(raw + ' ', bolt11, [proofTag, ['P', payer]]), owner, [])).toBeUndefined();
+});
+
+it('requires both the named payer and the matching preimage for a legacy receipt without a request amount', () => {
+  const signed = request(targetTags);
+  const raw = JSON.stringify(signed);
+  const bolt11 = invoice('d', '');
+  const payerTag = ['P', payer];
+  const event = receipt(raw, bolt11, [payerTag, proofTag]);
+  for (const issuers of [[], [issuer]]) {
+    expect(parseSocialZapReceipt(event, owner, issuers)).toMatchObject({ verified: false, sats: 42, requestId: signed.id });
+    expect(parseZapNotification(event, owner, issuers)).toBeUndefined();
+  }
+  for (const tags of [[proofTag], [payerTag], [['P', owner], proofTag], [payerTag, ['preimage', '00'.repeat(32)]]]) {
+    expect(parseSocialZapReceipt(receipt(raw, bolt11, tags), owner, [])).toBeUndefined();
+  }
+});
+
+it('rejects wrong or duplicate request amounts even with a named payer and matching preimage', () => {
+  for (const tags of [[...targetTags, ['amount', '41000']], [...targetTags, amountTag, amountTag]]) {
+    const raw = JSON.stringify(request(tags));
+    for (const bolt11 of [invoice('h', raw), invoice('d', '')]) {
+      const event = receipt(raw, bolt11, [proofTag, ['P', payer]]);
+      expect(parseSocialZapReceipt(event, owner, [])).toBeUndefined();
+      expect(parseSocialZapReceipt(event, owner, [issuer])).toBeUndefined();
+    }
+  }
+});
+
+it('rejects contradictory commitments, proofs, identity and target tags even for social activity', () => {
+  const raw = JSON.stringify(request());
+  const bolt11 = invoice('h', raw);
+  for (const event of [
+    receipt(raw + ' ', bolt11, [proofTag]),
+    receipt(raw, bolt11, [['preimage', '00'.repeat(32)]]),
+    receipt(raw, bolt11, [proofTag, proofTag]),
+    receipt(raw, bolt11, [['P', owner]]),
+    receipt(raw, bolt11, [['amount', '1']]),
+    receipt(raw, bolt11, [['e', target]]),
+    receipt(JSON.stringify(request([['p', payer], ['e', target], amountTag])), invoice('d', ''), [proofTag]),
+    receipt(JSON.stringify(request([...targetTags, amountTag, ['P', owner]])), invoice('d', ''), [proofTag]),
+    receipt(JSON.stringify({ ...request(), sig: '0'.repeat(128) }), invoice('d', ''), [proofTag]),
+    { ...receipt(raw, bolt11), content: 'tampered' },
+  ]) {
+    expect(parseSocialZapReceipt(event, owner, [])).toBeUndefined();
+  }
+});
+
+it('redacts and blocks an anonymous social request before exposing its activity', () => {
+  const signed = request([...targetTags, amountTag, ['anon', 'encrypted data']]);
+  const event = receipt(JSON.stringify(signed), invoice('d', ''), [proofTag, ['P', payer]]);
+  expect(parseSocialZapReceipt(event, owner, [])).toMatchObject({
+    verified: false, requestId: signed.id, anonymous: true, actor: '', comment: '',
+  });
+  expect(parseSocialZapReceipt(event, owner, [], new Set([payer]))).toBeUndefined();
 });
