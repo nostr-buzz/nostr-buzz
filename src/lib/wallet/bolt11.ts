@@ -82,6 +82,28 @@ function hashField(words: number[] | undefined): string {
   return hex.encode(bech32.fromWords(words));
 }
 
+/** Exact payment hash of a checksummed BOLT11, including test networks and pre-payment-secret invoices. */
+export function invoicePaymentHash(invoice: string): string | undefined {
+  try {
+    const { fields, prefix } = decodeFields(invoice);
+    prefixMsats(prefix);
+    return hashField(fields.get('p'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The BOLT11 h field commits to the exact UTF-8 description supplied by the payer. */
+export function invoiceCommitsToDescription(invoice: string, description: string): boolean {
+  try {
+    const { fields } = decodeFields(invoice);
+    if (fields.has('d')) return false;
+    return hashField(fields.get('h')) === hex.encode(sha256(new TextEncoder().encode(description)));
+  } catch {
+    return false;
+  }
+}
+
 function checkRequiredFeatures(words: number[]): void {
   for (let bit = 0; bit < words.length * 5; bit += 2) {
     const word = words[words.length - 1 - Math.floor(bit / 5)];

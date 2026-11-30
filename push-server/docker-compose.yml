@@ -24,6 +24,7 @@ services:
       TURN_SECRET: ${TURN_SECRET:-}
       # Optional: lets this server ask the site to republish names at once (see README).
       GITHUB_DISPATCH_TOKEN: ${GITHUB_DISPATCH_TOKEN:-}
+      WALLET_HOST_HISTORY_PUBKEY: ${WALLET_HOST_HISTORY_PUBKEY:-}
     volumes:
       - push-data:/data
     stop_grace_period: 15s

@@ -1,9 +1,9 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Loader2, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -19,27 +19,32 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { displayName } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
+import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { fetchLnurlPay, fetchZapInvoice, lnurlOf, payWithWebLN } from '@/lib/zap';
 
 const PRESETS = [21, 100, 500, 1000, 5000, 21000];
 
-type Step = { name: 'amount' } | { name: 'working' } | { name: 'invoice'; invoice: string; sats: number } | { name: 'done'; sats: number };
+type Prepared = { invoice: string; sats: number; note: PaymentNote; omitWalletMetadata?: boolean };
+type Step = { name: 'amount' } | { name: 'working' }
+  | ({ name: 'invoice'; issue?: string; retry?: boolean } & Prepared)
+  | { name: 'done'; sats: number; pending?: boolean; alreadyPaid?: boolean; feedback?: string; sharingFeedback?: string };
 
-/** Zap a person (or one of their posts) with Lightning. */
-export function ZapDialog({
-  pubkey,
-  event,
-  open,
-  onOpenChange,
-}: {
+interface ZapDialogProps {
   pubkey: string;
-  /** The post being zapped, if any. */
   event?: NostrEvent;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { nostr } = useNostr();
+  onOpenChange(open: boolean): void;
+}
+
+/** A new recipient or account starts with an empty draft. */
+export function ZapDialog(props: ZapDialogProps) {
   const { user } = useCurrentUser();
+  return props.open ? <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.event?.id])} {...props} user={user} /> : null;
+}
+
+function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
+  const { nostr } = useNostr();
   const { config } = useAppContext();
   const discovery = useDiscoveryRelays();
   const author = useAuthor(pubkey);
@@ -48,55 +53,100 @@ export function ZapDialog({
   const queryClient = useQueryClient();
   const [sats, setSats] = useState(1000);
   const [custom, setCustom] = useState('');
-  const [comment, setComment] = useState('');
+  const [draft, setDraft] = useState({ audience: '', text: '' });
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
   const relays = uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]).slice(0, 5);
 
+  const lnurl = lnurlOf(author.data?.metadata);
+  const descriptor = useQuery({
+    queryKey: ['lnurl-pay', lnurl],
+    queryFn: ({ signal }) => fetchLnurlPay(lnurl!, AbortSignal.any([signal, AbortSignal.timeout(10_000)])),
+    enabled: !!lnurl && !!user,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const pay = descriptor.data;
+  const delivery = pay?.allowsNostr ? 'zap' : pay?.commentAllowed ? 'comment' : 'local';
+  const audience = JSON.stringify([lnurl, pay?.callback, delivery]);
+  const comment = draft.audience === audience ? draft.text : '';
+  const noteLabel = delivery === 'zap' ? 'Public zap message' : delivery === 'comment' ? 'Comment to recipient' : 'Private history note';
+  const active = useRef<AbortController | null>(null);
+  const [openingKind] = useState(wallet.configured);
+  const openingWallet = useRef(wallet.backend);
+  useLayoutEffect(() => {
+    // Unlocking may supply the first backend. A replacement needs a fresh draft.
+    if (wallet.configured !== openingKind || (openingWallet.current && openingWallet.current !== wallet.backend)) {
+      active.current?.abort();
+      onOpenChange(false);
+    } else openingWallet.current = wallet.backend;
+  }, [wallet.configured, wallet.backend, openingKind, onOpenChange]);
+  useLayoutEffect(() => () => active.current?.abort(), []);
+
   const close = (value: boolean) => {
-    onOpenChange(value);
-    if (!value) setStep({ name: 'amount' });
+    if (!active.current) onOpenChange(value);
   };
 
-  const zap = async () => {
-    const lnurl = lnurlOf(author.data?.metadata);
-    if (!user || !lnurl || !(amount > 0)) return;
+  const zap = async (prepared?: Prepared) => {
+    if (active.current || !user || !pay || !(amount > 0)) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
     setStep({ name: 'working' });
     try {
-      const pay = await fetchLnurlPay(lnurl, AbortSignal.timeout(10_000));
-      const msats = amount * 1000;
-      // A signed zap request makes it a public zap; wallets without Nostr support get a plain payment.
-      const zapRequest = pay.allowsNostr
-        ? await user.signer.signEvent(
-            makeZapRequest(event ? { event, amount: msats, comment, relays } : { pubkey, amount: msats, comment, relays }),
-          )
-        : undefined;
-      const invoice = await fetchZapInvoice(pay, zapRequest, msats, comment);
-      // One tap: pay with the wallet connected in the Wallet app.
+      let payment = prepared;
+      if (!payment) {
+        const msats = amount * 1000;
+        const text = comment.trim() && (delivery !== 'local' || wallet.configured) ? comment : '';
+        const request = pay.allowsNostr
+          ? await user.signer.signEvent(makeZapRequest(event ? { event, amount: msats, comment: text, relays } : { pubkey, amount: msats, comment: text, relays }))
+          : undefined;
+        signal.throwIfAborted();
+        if (request && request.pubkey !== user.pubkey) throw new Error('The signing account changed. Reopen this zap.');
+        if (request && request.content !== text) throw new Error('The signer changed your zap message. Review it and try again.');
+        const invoice = await fetchZapInvoice(pay, request, msats, text, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+        const note: PaymentNote = request ? { comment: text, nostr: request }
+          : pay.commentAllowed && text ? { comment: text } : text;
+        payment = { invoice, sats: amount, note };
+      }
+      signal.throwIfAborted();
       if (wallet.configured) {
         try {
           const backend = await wallet.connect();
-          await backend.payInvoice(invoice);
-          setStep({ name: 'done', sats: amount });
+          signal.throwIfAborted();
+          if (openingWallet.current && openingWallet.current !== backend) throw new Error('The active wallet changed. Reopen this zap.');
+          const result = await payInvoiceWithNote(backend, payment.invoice, payment.note, payment.omitWalletMetadata);
+          if (signal.aborted) return;
+          setStep({ name: 'done', sats: payment.sats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-          return;
         } catch (error) {
-          toast({ title: "Your wallet couldn't pay", description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+          if (signal.aborted) return;
+          if (alreadyPaid(error)) setStep({ name: 'done', sats: payment.sats, alreadyPaid: true });
+          else setStep({ ...payment, name: 'invoice', retry: true, omitWalletMetadata: payment.omitWalletMetadata || error instanceof NwcMetadataRejectedError,
+            issue: error instanceof Error ? error.message : 'Your wallet could not pay.' });
         }
+        return;
       }
       try {
-        if (await payWithWebLN(invoice)) {
-          setStep({ name: 'done', sats: amount });
+        if (await payWithWebLN(payment.invoice, signal)) {
+          if (!signal.aborted) setStep({ name: 'done', sats: payment.sats });
           return;
         }
-      } catch {
-        // The browser wallet was closed or failed: show the invoice instead.
+      } catch (error) {
+        if (signal.aborted) return;
+        if (alreadyPaid(error)) setStep({ name: 'done', sats: payment.sats, alreadyPaid: true });
+        else if (uncertainPayment(error)) setStep({ name: 'done', sats: payment.sats, pending: true });
+        else setStep({ name: 'invoice', ...payment, issue: error instanceof Error ? error.message : 'Your browser wallet could not pay.' });
+        return;
       }
-      setStep({ name: 'invoice', invoice, sats: amount });
+      setStep({ name: 'invoice', ...payment });
     } catch (error) {
+      if (signal.aborted) return;
       setStep({ name: 'amount' });
       toast({ title: 'Could not zap', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      active.current = null;
     }
   };
 
@@ -110,6 +160,7 @@ export function ZapDialog({
       try {
         const filter = { kinds: [9735], '#p': [pubkey], since: nowSeconds() - 120 };
         for await (const message of nostr.req([filter], { signal: controller.signal, relays })) {
+          if (controller.signal.aborted) return;
           if (message[0] !== 'EVENT') continue;
           if (message[2].tags.some(([tagName, value]) => tagName === 'bolt11' && value === invoice)) {
             setStep({ name: 'done', sats: invoiceSats });
@@ -136,7 +187,8 @@ export function ZapDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-sm" showCloseButton={step.name !== 'working'}
+        onTouchStartCapture={e => { if (active.current) e.stopPropagation(); }}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap className="size-5 fill-amber-400 text-amber-500" /> Zap <span dir="auto" className="truncate">{name}</span>
@@ -145,7 +197,7 @@ export function ZapDialog({
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
-          <div className="space-y-4">
+          <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
             <div className="grid grid-cols-3 gap-2">
               {PRESETS.map((preset) => (
                 <button
@@ -171,26 +223,39 @@ export function ZapDialog({
               value={custom}
               onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
             />
-            <Input
-              placeholder="Comment (optional)"
-              aria-label="Comment"
-              maxLength={140}
-              value={comment}
-              dir="auto"
-              onChange={(eventChange) => setComment(eventChange.target.value)}
-            />
-            <Button className="h-11 w-full rounded-xl" disabled={!user || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
+            {pay && (delivery !== 'local' || wallet.configured) && (
+              <div className="space-y-1">
+                <Input placeholder={noteLabel + ' (optional)'} aria-label={noteLabel} aria-describedby="zap-message-help"
+                  maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value })} />
+                <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? 'Your signed message can appear in the public zap receipt.'
+                  : delivery === 'comment' ? `Shared with the recipient’s wallet. Up to ${pay.commentAllowed} characters.`
+                  : 'This recipient doesn’t accept comments. Your note stays in your wallet history on this device.'}
+                  {wallet.configured && delivery !== 'local' && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
+              </div>
+            )}
+            {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">This recipient doesn’t accept comments.</p>}
+            {descriptor.isError && (
+              <div role="alert" className="space-y-1 text-sm">
+                <p>{descriptor.error.message}</p>
+                <Button variant="outline" onClick={() => void descriptor.refetch()}>Retry wallet lookup</Button>
+              </div>
+            )}
+            <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
               {step.name === 'working' ? <Loader2 className="animate-spin" /> : <Zap />}
               {user ? `Zap ${amount > 0 ? amount.toLocaleString() : ''} sats` : 'Log in to zap'}
             </Button>
-          </div>
+          </fieldset>
         )}
 
         {step.name === 'invoice' && (
           <div className="flex flex-col items-center gap-4">
+            {step.issue && <p role="alert" className="text-sm text-destructive">{step.issue}</p>}
+            {step.retry && <Button variant="outline" className="w-full" onClick={() => void zap(step)}>
+              {step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Retry with connected wallet'}
+            </Button>}
             <QRCodeCanvas value={`lightning:${step.invoice}`} size={220} className="rounded-xl bg-white p-2" />
             <p className="text-center text-sm text-muted-foreground">
-              Pay {step.sats.toLocaleString()} sats with any Lightning wallet. This closes by itself once it's paid.
+              Pay {step.sats.toLocaleString()} sats with a Lightning wallet.{step.retry && step.note && ' Payments made elsewhere do not save a history note here.'}
             </p>
             <div className="flex w-full gap-2">
               <Button asChild className="h-11 flex-1 rounded-xl">
@@ -210,7 +275,10 @@ export function ZapDialog({
             <span className="flex size-14 items-center justify-center rounded-full bg-amber-400 text-stone-950">
               <Check className="size-7" />
             </span>
-            <p className="font-display text-lg font-bold">Zapped {step.sats.toLocaleString()} sats</p>
+            <p className="font-display text-lg font-bold">{step.alreadyPaid ? 'Invoice already paid' : `${step.pending ? 'Sending' : 'Zapped'} ${step.sats.toLocaleString()} sats`}</p>
+            {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
+            {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
+            {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
             <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
               Done
             </Button>

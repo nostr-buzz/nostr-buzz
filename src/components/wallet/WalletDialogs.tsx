@@ -1,7 +1,7 @@
 import { bech32 } from '@scure/base';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { QrScanner } from '@/components/QrScanner';
@@ -13,6 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
 import { invoiceExpiresAt, invoiceMsats } from '@/lib/wallet/bolt11';
+import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
+import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, lnurlOf } from '@/lib/zap';
 
@@ -104,9 +106,9 @@ export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpen
 type SendStep =
   | { name: 'input' }
   | { name: 'amount'; lnurl: string; label: string }
-  | { name: 'confirm'; invoice: string; sats: number; label: string }
+  | { name: 'confirm'; invoice: string; sats: number; label: string; lnurlNote?: { text: string; shared: boolean }; omitWalletMetadata?: boolean }
   | { name: 'paying'; sats: number }
-  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean };
+  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; feedback?: string; sharingFeedback?: string };
 
 function invoiceError(invoice: string): string | undefined {
   const expiresAt = invoiceExpiresAt(invoice);
@@ -196,7 +198,13 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
 }
 
 /** Pay a Lightning invoice, a Lightning address or an LNURL. */
-export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend }) {
+type SendDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend };
+
+export function SendDialog(props: SendDialogProps) {
+  return props.open ? <OpenSendDialog {...props} /> : null;
+}
+
+function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
   const queryClient = useQueryClient();
   const [input, setInput] = useState('');
   const [amount, setAmount] = useState('');
@@ -207,15 +215,15 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
   const opener = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
+  const active = useRef<AbortController | null>(null);
+  const [openingWallet] = useState(backend);
+  useLayoutEffect(() => {
+    if (backend !== openingWallet) onOpenChange(false);
+  }, [backend, openingWallet, onOpenChange]);
+  useLayoutEffect(() => () => active.current?.abort(), [backend]);
+
   const close = (value: boolean) => {
-    onOpenChange(value);
-    if (!value) {
-      setStep({ name: 'input' });
-      setInput('');
-      setAmount('');
-      setComment('');
-      setError(undefined);
-    }
+    if (!active.current) onOpenChange(value);
   };
 
   const next = () => {
@@ -229,38 +237,60 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
 
   const getInvoice = async (lnurl: string, label: string) => {
     const sats = Math.floor(Number(amount));
-    if (!(sats > 0)) return;
+    if (!(sats > 0) || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     setBusy(true);
     setError(undefined);
     try {
-      const pay = await fetchLnurlPay(lnurl, AbortSignal.timeout(10_000));
-      const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, comment.trim() || undefined);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+      const pay = await fetchLnurlPay(lnurl, signal);
+      const text = comment.trim();
+      const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, text, signal);
+      if (controller.signal.aborted) return;
       const problem = invoiceError(invoice);
       if (problem) throw new Error(problem);
-      setStep({ name: 'confirm', invoice, sats, label });
+      setStep({ name: 'confirm', invoice, sats, label, lnurlNote: { text, shared: pay.commentAllowed > 0 } });
     } catch (reason) {
+      if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason.message : 'Could not get an invoice.');
     } finally {
+      active.current = null;
       setBusy(false);
     }
   };
 
-  const pay = async (invoice: string, sats: number, label: string) => {
+  const pay = async (confirmation: Extract<SendStep, { name: 'confirm' }>) => {
+    if (active.current) return;
+    const { invoice, sats, lnurlNote } = confirmation;
     const problem = invoiceError(invoice);
     if (problem) {
       setError(problem);
+      setComment('');
       setStep({ name: 'input' });
       return;
     }
+    const controller = new AbortController();
+    active.current = controller;
     setStep({ name: 'paying', sats });
     setError(undefined);
     try {
-      const result = await backend.payInvoice(invoice);
-      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending });
+      const note = lnurlNote?.shared && lnurlNote.text ? { comment: lnurlNote.text } : lnurlNote?.text ?? comment.trim();
+      const result = await payInvoiceWithNote(backend, invoice, note, confirmation.omitWalletMetadata);
+      if (controller.signal.aborted) return;
+      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
     } catch (reason) {
+      if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason.message : 'The payment failed.');
-      setStep({ name: 'confirm', invoice, sats, label });
+      if (alreadyPaid(reason)) {
+        setInput('');
+        setComment('');
+        setStep({ name: 'input' });
+      } else if (reason instanceof NwcMetadataRejectedError) setStep({ ...confirmation, omitWalletMetadata: true });
+      else setStep(confirmation);
+    } finally {
+      active.current = null;
     }
   };
 
@@ -268,6 +298,8 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
         className="sm:max-w-md"
+        showCloseButton={!busy && step.name !== 'paying'}
+        onTouchStartCapture={event => { if (active.current) event.stopPropagation(); }}
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           if (window.matchMedia('(pointer: coarse)').matches) {
@@ -332,11 +364,13 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
               inputMode="numeric"
               placeholder="Amount in sats"
               aria-label="Amount in sats"
+              disabled={busy}
               value={amount}
               onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
               className="h-12 text-lg"
             />
-            <Input placeholder="Note (optional)" aria-label="Note" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
+            <Input disabled={busy} placeholder="Note (optional)" aria-label="Note" aria-describedby="send-comment-help" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
+            <p id="send-comment-help" className="text-xs text-muted-foreground">Continuing shares your note with the recipient’s wallet if it accepts comments.</p>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
               {busy && <Loader2 className="animate-spin" />} Continue
@@ -350,15 +384,30 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
               {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">sats</span>
             </p>
             {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">To {step.label}</p>}
+            {step.name === 'confirm' && (step.lnurlNote ? step.lnurlNote.text && (
+              <div className="space-y-1">
+                <p dir="auto" className="break-words text-sm">{step.lnurlNote.text}</p>
+                <p className="text-xs text-muted-foreground">{step.lnurlNote.shared
+                  ? 'Comment sent to the recipient’s wallet.'
+                  : 'This recipient doesn’t accept comments. Your note will be saved on this device when you pay.'}
+                  {step.lnurlNote.shared && !step.omitWalletMetadata && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
+              </div>
+            ) : (
+              <div className="space-y-1 text-left">
+                <Input placeholder="Private history note (optional)" aria-label="Private history note" aria-describedby="send-private-help"
+                  maxLength={140} value={comment} onChange={event => setComment(event.target.value)} dir="auto" />
+                <p id="send-private-help" className="text-xs text-muted-foreground">Stays in your wallet history on this device.</p>
+              </div>
+            ))}
             {step.name === 'confirm' && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button
               className="h-12 w-full rounded-full text-base font-bold"
               disabled={step.name === 'paying'}
-              onClick={() => step.name === 'confirm' && void pay(step.invoice, step.sats, step.label)}
+              onClick={() => step.name === 'confirm' && void pay(step)}
             >
               {step.name === 'paying' && <Loader2 className="animate-spin" />}
-              {step.name === 'paying' ? 'Paying…' : 'Pay'}
+              {step.name === 'paying' ? 'Paying…' : step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Pay'}
             </Button>
           </div>
         )}
@@ -371,7 +420,9 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
             <p className="font-display text-xl font-bold">
               {step.pending ? 'Sending' : 'Sent'} {step.sats.toLocaleString()} sats
             </p>
-            {step.pending && <p className="text-sm text-muted-foreground">It will finish in a moment.</p>}
+            {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
+            {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
+            {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
             {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">Fee: {step.feeSats.toLocaleString()} sats</p>}
             <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
               Done

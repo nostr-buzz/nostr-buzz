@@ -33,6 +33,8 @@ export function openAccounts(path, vault, maxWallets) {
   const owned = db.prepare('SELECT owner FROM wallets WHERE wallet=?');
   const find = db.prepare('SELECT wallet, ' + publicGrant + ' FROM grants WHERE id=?');
   const grants = db.prepare('SELECT ' + publicGrant + ' FROM grants WHERE wallet=? ORDER BY name,id');
+  const scope = db.prepare(`SELECT w.owner,w.wallet,g.id,g.client,g.mode AS paymentMode,g.history
+    FROM wallets w JOIN grants g ON g.wallet=w.wallet WHERE w.wallet=? AND g.id=?`);
 
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -51,6 +53,10 @@ export function openAccounts(path, vault, maxWallets) {
 
   return {
     wallets: () => db.prepare('SELECT wallet FROM wallets').all().map(row => row.wallet),
+    grantScope(wallet, id) {
+      const row = scope.get(wallet, id);
+      if (row) return { ...row, allowHistory: row.history === 1 };
+    },
     list(owner, wallet) {
       checkWallet(wallet);
       return owned.get(wallet)?.owner === owner ? list(wallet) : [];

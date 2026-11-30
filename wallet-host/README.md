@@ -12,6 +12,7 @@ This service keeps an enrolled nostr.buzz Spark wallet connected to Nostr Wallet
 | Public route | `https://push.nostr.buzz/wallet-host/`, browser origin `https://nostr.buzz` |
 | Persistent state | Host `./data` → `/data`, including accounts, grants, revocations and request receipts |
 | Master key | Host `./secrets/wallet.key` → `/run/secrets/wallet.key`, read-only, exactly 32 raw bytes |
+| Shared history | `HOST_HISTORY_URL` defaults to `https://push.nostr.buzz/lnaddr/messages/host`. The outgoing write endpoint appends `/outgoing`. |
 
 The browser derives the mainnet Spark account at `m/8797555'/1'` and encrypts its extended private key for the host. The runtime checks the key's encoding, depth and child index and derives the compressed identity before opening the wallet. The account key grants signing authority over the **whole Spark account**. Per-connection payment and history permissions are enforced by the host. Treat the database and its separate master key as wallet custody material.
 
@@ -45,7 +46,7 @@ install -m 0644 wallet-host/compose.yml "$host_dir/compose.yml"
 install -m 0644 package.json package-lock.json "$host_dir/source/"
 install -m 0644 scripts/build-spark-host.mjs "$host_dir/source/scripts/"
 install -m 0644 src/lib/wallet/*.ts "$host_dir/source/src/lib/wallet/"
-install -m 0644 wallet-host/Dockerfile wallet-host/Dockerfile.dockerignore wallet-host/accounts.mjs wallet-host/http.mjs \
+install -m 0644 wallet-host/Dockerfile wallet-host/Dockerfile.dockerignore wallet-host/accounts.mjs wallet-host/history.mjs wallet-host/http.mjs \
   wallet-host/journal.mjs wallet-host/server.mjs wallet-host/supervisor.mjs \
   wallet-host/vault.mjs wallet-host/worker.mjs "$host_dir/source/wallet-host/"
 cd "$host_dir"
@@ -77,6 +78,14 @@ curl -fsS https://push.nostr.buzz/wallet-host/health
 ```
 
 Health returns `{"ok":true}` when the HTTP service is accepting requests. The signed enrollment response confirms worker and relay readiness. The image builds the shared Vite SSR entry at `/app/dist-wallet-host/index.mjs`, then installs the pruned repository production modules alongside it. Node resolves the SDK's Node entry, its version-matched BIP32 implementation, and its bundled signing/primitives bindings inside Linux.
+
+## Shared notes in Alby Go
+
+Read `historyReaderPubkey` from `GET /wallet-host/config` and configure the push service's `WALLET_HOST_HISTORY_PUBKEY` with this public key. The enrollment transport key is also returned by this endpoint. The parent derives a separate history signing key from the existing master key, so existing grants and connection URIs continue to work.
+
+The parent authenticates the original NWC request, checks the worker revision, and reads the current grant and wallet owner from the accounts database. It sends a NIP-98 POST signed for the exact URL and request body. History reads carry wallet-scoped directional hash, Spark invoice, or transfer references. An automatic payment grant may contribute its own submitted outgoing note. Reading notes requires the history permission. The host batches up to 96 references per POST under a two-second enrichment deadline. An unavailable notes service leaves ordinary wallet history accessible.
+
+Alby Go displays the invoice description in its list when present and shows the shared note in the transaction detail's Comment field. For an empty or structured description, Alby Go displays the shared comment directly in the list. A settled incoming Spark credit can enter history when the receiving service confirms its issued payment hash for that transfer. A Spark invoice fallback also requires the SDK’s finalized transfer UUID to match. An outgoing note can annotate an existing SDK payment row by transfer UUID. The sender’s note alone supplies no settlement proof. [Alby Go transaction row](https://github.com/getAlby/go/blob/4e1ff455313d99978e085ec196dc29750d1a10b5/components/TransactionItem.tsx) · [Alby Go detail](https://github.com/getAlby/go/blob/4e1ff455313d99978e085ec196dc29750d1a10b5/pages/Transaction.tsx)
 
 ## Backup and recovery
 

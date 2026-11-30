@@ -3,7 +3,7 @@
  *
  * Watches Nostr relays for gift wraps (kind 1059) and legacy DMs (kind 4) addressed to
  * registered pubkeys and forwards them, still encrypted, as Web Push messages. The service
- * worker on the device decrypts them. This server never sees keys or message text.
+ * worker on the device decrypts DMs. Lightning address callbacks separately receive payer comments.
  *
  * It must run as one always-on process (it keeps relay WebSockets open).
  */
@@ -19,6 +19,7 @@ import path from 'node:path';
 import { generateSeedWords } from 'nostr-tools/nip06';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
+import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 
 /* --------------------------------- settings -------------------------------- */
 
@@ -56,6 +57,10 @@ const TURN_SECRET = process.env.TURN_SECRET ?? '';
 const STUN_URLS = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
 
 const HEX64 = /^[0-9a-f]{64}$/;
+const historyReaderPubkey = (process.env.WALLET_HOST_HISTORY_PUBKEY ?? '').trim();
+if (historyReaderPubkey && !HEX64.test(historyReaderPubkey)) throw new Error('Invalid WALLET_HOST_HISTORY_PUBKEY.');
+// A privileged signature must name the operator-configured origin, independent of forwarded headers.
+const historyHostBase = (process.env.PUBLIC_URL || `https://${process.env.VIRTUAL_HOST || 'push.nostr.buzz'}`).replace(/\/$/, '');
 /** Only real browser push services may be used as endpoints (prevents SSRF). */
 const PUSH_HOSTS = [
   'fcm.googleapis.com',
@@ -484,9 +489,10 @@ const isKey = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{16,200}$/.
 /* ----------------------------------- HTTP ----------------------------------- */
 
 class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -926,28 +932,35 @@ function readRaw(request) {
 }
 
 /** Check a NIP-98 Authorization header for this exact request. Returns the signer's pubkey. */
-function verifyHttpAuth(request, pathname, method, raw) {
+function verifyHttpAuth(request, pathname, method, raw, exactUrl) {
   const header = String(request.headers.authorization ?? '');
   if (!header.startsWith('Nostr ')) throw new HttpError(401, 'Sign the request (NIP-98).');
   let event;
   try {
     event = JSON.parse(Buffer.from(header.slice(6), 'base64').toString('utf8'));
+    if (event.kind !== 27235 || !verifyEvent(event)) throw new Error();
   } catch {
     throw new HttpError(401, 'Bad authorization.');
   }
-  if (!event || event.kind !== 27235 || !verifyEvent(event)) throw new HttpError(401, 'Bad signature.');
-  if (Math.abs(Date.now() / 1000 - event.created_at) > 60) throw new HttpError(401, 'Signed too long ago. Check your clock.');
-  const tag = (name) => event.tags.find((item) => item[0] === name)?.[1];
-  let url;
-  try {
-    url = new URL(tag('u'));
-  } catch {
-    throw new HttpError(401, 'Bad authorization URL.');
+  if (!Number.isSafeInteger(event.created_at) || Math.abs(Date.now() / 1000 - event.created_at) > 60) throw new HttpError(401, 'Signed too long ago. Check your clock.');
+  const tag = name => {
+    const matches = event.tags.filter(item => item[0] === name);
+    return matches.length === 1 ? matches[0][1] : undefined;
+  };
+  if (exactUrl) {
+    if (request.url !== pathname || tag('u') !== exactUrl || tag('method') !== method) throw new HttpError(401, 'Signed for another request.');
+  } else {
+    let url;
+    try {
+      url = new URL(tag('u'));
+    } catch {
+      throw new HttpError(401, 'Bad authorization URL.');
+    }
+    const host = String(request.headers['x-forwarded-host'] ?? request.headers.host ?? '').toLowerCase();
+    if (url.pathname !== pathname || url.host.toLowerCase() !== host) throw new HttpError(401, 'Signed for another address.');
+    if (String(tag('method')).toUpperCase() !== method) throw new HttpError(401, 'Signed for another method.');
   }
-  const host = String(request.headers['x-forwarded-host'] ?? request.headers.host ?? '').toLowerCase();
-  if (url.pathname !== pathname || url.host.toLowerCase() !== host) throw new HttpError(401, 'Signed for another address.');
-  if (String(tag('method')).toUpperCase() !== method) throw new HttpError(401, 'Signed for another method.');
-  if (raw.length > 0 && tag('payload') !== crypto.createHash('sha256').update(raw).digest('hex')) {
+  if ((exactUrl || raw.length > 0) && tag('payload') !== crypto.createHash('sha256').update(raw).digest('hex')) {
     throw new HttpError(401, 'Signed for another body.');
   }
   return event.pubkey;
@@ -981,12 +994,58 @@ function lightningKeys() {
 }
 const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
+const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
+// Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
+const sessionKey = crypto.randomBytes(32);
+const sessionMac = (scope, challenge, access) => crypto.createHmac('sha256', sessionKey)
+  .update((access === 'outgoing' ? 'outgoing/' : '') + scope + '.' + challenge).digest('hex');
+const sessionLifetime = 8 * 60 * 60_000;
+
+function readMessageSession(request, access) {
+  const match = /^Bearer (([a-f0-9]{64})\.(0[23][a-f0-9]{64})\.(\d{13}))\.([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(request.headers.authorization ?? '');
+  const unauthorized = () => new HttpError(401, 'Authorize this wallet history session.');
+  if (!match) throw unauthorized();
+  const [, scope, owner, spark, expiresAt, mac, secret] = match;
+  const challenge = crypto.createHash('sha256').update(secret).digest('hex');
+  const expected = sessionMac(scope, challenge, access);
+  if (Number(expiresAt) <= Date.now() || !crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(mac, 'hex'))) throw unauthorized();
+  return { owner, spark };
+}
+
+function parseMessageBody(raw) {
+  try {
+    const body = JSON.parse(raw.toString('utf8'));
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch { /* Malformed JSON. */ }
+  throw new HttpError(400, 'Invalid message request.');
+}
+
+function messageRefs(refs) {
+  if (!Array.isArray(refs) || refs.length > MAX_REFS || !refs.every(ref => typeof ref === 'string' && HEX64.test(ref))) {
+    throw new HttpError(400, 'Invalid message references.');
+  }
+  return [...new Set(refs)];
+}
+
+function saveOutgoing(owner, spark, body, admission) {
+  const { paymentHash, transferId, message } = body;
+  if (Object.keys(body).some(key => !['paymentHash', 'transferId', 'message'].includes(key)) ||
+      typeof paymentHash !== 'string' || !HEX64.test(paymentHash) ||
+      (transferId !== undefined && (typeof transferId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(transferId))) ||
+      typeof message !== 'string' || !message.trim() || !message.isWellFormed() || Buffer.byteLength(message, 'utf8') > 4096) {
+    throw new HttpError(400, 'Expected an exact payment hash, optional Spark transfer UUID and up to 4096 bytes of message text.');
+  }
+  const result = received.saveOutgoing(owner, spark, { paymentHash, transferId, message }, admission);
+  if (result === 'conflict') throw new HttpError(409, 'An earlier shared message or transfer association was kept.');
+  if (result === 'limited') throw new HttpError(429, 'Daily limit for new shared messages reached.', 'DAILY_NOTE_LIMIT');
+  return { ok: true };
+}
 
 let sparkWorker;
 /** Isolate Spark's deadline-sensitive gRPC authentication from relay reconnects and DNS lookups. */
 function callSpark(method, params) {
   if (!sparkWorker) {
-    const child = fork(new URL('./spark-invoices.js', import.meta.url), [LIGHTNING_FILE]);
+    const child = fork(new URL('./spark-invoices.js', import.meta.url), [LIGHTNING_FILE], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
     const pending = new Map();
     sparkWorker = { child, pending };
     child.on('message', ({ id, result, error }) => {
@@ -1037,7 +1096,7 @@ function lnDescriptor(name, base) {
     minSendable: LN_MIN_MSATS,
     maxSendable: LN_MAX_MSATS,
     metadata: lnMetadata(name),
-    commentAllowed: 0,
+    commentAllowed: COMMENT_LIMIT,
     allowsNostr: true,
     nostrPubkey: zapPubkey,
   };
@@ -1071,73 +1130,71 @@ function checkZapRequest(text, recipient, msats) {
   return event;
 }
 
-/** Zaps waiting to be paid: Spark receive request id -> what the receipt needs. */
-const pendingZaps = new Map();
 
-async function publishToRelays(event, relays) {
-  await Promise.all(
-    relays.map(
-      (url) =>
-        new Promise((resolve) => {
-          let socket;
-          const done = () => {
-            clearTimeout(timer);
-            try {
-              socket?.close();
-            } catch {
-              // Already closed.
-            }
-            resolve();
-          };
-          const timer = setTimeout(done, 8000);
-          try {
-            socket = new WebSocket(url);
-            socket.onopen = () => socket.send(JSON.stringify(['EVENT', event]));
-            socket.onmessage = (message) => {
-              if (String(message.data).startsWith('["OK"')) done();
-            };
-            socket.onerror = done;
-          } catch {
-            done();
-          }
-        }),
-    ),
-  );
-}
-
-let zapTimer;
-function watchZaps() {
-  if (zapTimer) return;
-  zapTimer = setTimeout(async () => {
-    for (const [id, zap] of pendingZaps) {
-      if (Date.now() > zap.expiresAt) {
-        pendingZaps.delete(id);
-        continue;
-      }
-      try {
-        const request = await callSpark('status', id);
-        const status = String(request?.status ?? '');
-        if (status !== 'TRANSFER_COMPLETED' && status !== 'LIGHTNING_PAYMENT_RECEIVED') continue;
-        pendingZaps.delete(id);
-        const tags = [['p', zap.recipient], ['P', zap.request.pubkey], ['bolt11', zap.invoice], ['description', zap.text]];
-        for (const name of ['e', 'a', 'k']) {
-          const value = zap.request.tags.find((tag) => tag[0] === name)?.[1];
-          if (value) tags.push([name, value]);
-        }
-        if (request?.paymentPreimage) tags.push(['preimage', request.paymentPreimage]);
-        const receipt = finalizeEvent({ kind: 9735, created_at: Math.floor(Date.now() / 1000), content: '', tags }, zapKey);
-        const wanted = (zap.request.tags.find((tag) => tag[0] === 'relays') ?? []).slice(1).filter((url) => /^wss:\/\/[^\s/]+/.test(url));
-        await publishToRelays(receipt, [...new Set([...wanted.slice(0, 8), ...ZAP_RELAYS])]);
-        log('Zap receipt published for', zap.name);
-      } catch (error) {
-        log('Zap check failed', error);
-      }
+function deliverZap(receipt, url, timeout) {
+  return new Promise(resolve => {
+    let socket;
+    let finished = false;
+    const done = accepted => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try { socket?.close(); } catch { /* Already closed. */ }
+      resolve(accepted);
+    };
+    const timer = setTimeout(() => done(false), Math.min(timeout, 8000));
+    try {
+      socket = new WebSocket(url);
+      socket.onopen = () => {
+        try { socket.send(JSON.stringify(['EVENT', receipt])); }
+        catch { done(false); }
+      };
+      socket.onmessage = ({ data }) => {
+        if (typeof data !== 'string' || data.length > 4096) return;
+        let ack;
+        try { ack = JSON.parse(data); } catch { return; }
+        if (!Array.isArray(ack) || ack.length !== 4 || ack[0] !== 'OK' || ack[1] !== receipt.id ||
+            typeof ack[2] !== 'boolean' || typeof ack[3] !== 'string') return;
+        done(ack[2] || ack[3].startsWith('duplicate:'));
+      };
+      socket.onerror = socket.onclose = () => done(false);
+    } catch {
+      done(false);
     }
-    zapTimer = undefined;
-    if (pendingZaps.size) watchZaps();
-  }, 5000);
-  zapTimer.unref?.();
+  });
 }
+
+function makeZapDelivery(recipient, job, preimage, settledAt) {
+  const request = JSON.parse(job.zapText);
+  const tags = [['p', recipient], ['P', request.pubkey], ['bolt11', job.invoice], ['description', job.zapText]];
+  for (const name of ['e', 'a', 'k']) {
+    const value = request.tags.find(tag => tag[0] === name)?.[1];
+    if (value) tags.push([name, value]);
+  }
+  if (preimage) tags.push(['preimage', preimage]);
+  const receipt = finalizeEvent({ kind: 9735, created_at: Math.floor(settledAt / 1000), content: '', tags }, zapKey);
+  const wanted = (request.tags.find(tag => tag[0] === 'relays') ?? []).slice(1).filter(url => /^wss:\/\/[^\s/]+/.test(url));
+  return { receipt, relays: [...new Set([...wanted.slice(0, 8), ...ZAP_RELAYS])] };
+}
+
+function pollEveryThreeSeconds(task, failure) {
+  let running = false;
+  setInterval(async () => {
+    if (running) return;
+    running = true;
+    try { await task(); }
+    catch { log(failure); }
+    finally { running = false; }
+  }, 3000).unref();
+}
+pollEveryThreeSeconds(
+  () => received.poll(({ id, hash, fallback }, spark) => callSpark('status', { id, hash, fallback, spark }), makeZapDelivery),
+  'Could not check received payments.',
+);
+pollEveryThreeSeconds(
+  () => received.deliver(deliverZap, () => log('Zap receipt reached its delivery deadline. Outstanding relays retained in the outbox.')),
+  'Could not check zap delivery.',
+);
 
 /**
  * The site copies the name list as static files; a GitHub repository_dispatch (optional token)
@@ -1180,10 +1237,65 @@ function requestSiteRefresh() {
   siteRefreshTimer = setTimeout(() => void sendSiteRefresh(token, 0), 15_000);
 }
 
+// Shared across IPs and wallets. Bound unauthenticated signature checks and calls to Spark even behind a proxy.
+let callbackCredits = 32;
+let refillAt = Date.now();
+function acceptCallback() {
+  const now = Date.now();
+  callbackCredits = Math.min(32, callbackCredits + Math.max(0, now - refillAt) / 250);
+  refillAt = now;
+  if (callbackCredits < 1) return false;
+  callbackCredits--;
+  return true;
+}
+
 async function handleLightning(request, response, pathname, searchParams, headers, send) {
   const open = () => {
     headers['Access-Control-Allow-Origin'] = '*';
   };
+  if (request.method === 'POST' && pathname === '/lnaddr/messages/session') {
+    const raw = await readRaw(request);
+    const body = parseMessageBody(raw);
+    if (body.access !== undefined && body.access !== 'outgoing') throw new HttpError(400, 'Invalid message session access.');
+    const owner = verifyHttpAuth(request, pathname, 'POST', raw, body.access && publicBase(request) + pathname);
+    if (body?.owner !== owner || typeof body.spark !== 'string' || !SPARK_ID.test(body.spark) ||
+        typeof body.challenge !== 'string' || !HEX64.test(body.challenge)) throw new HttpError(403, 'Wrong wallet scope.');
+    const expiresAt = Date.now() + sessionLifetime;
+    const scope = [owner, body.spark, expiresAt].join('.');
+    send(200, { token: scope + '.' + sessionMac(scope, body.challenge, body.access), expiresAt });
+    return true;
+  }
+  if (request.method === 'POST' && pathname === '/lnaddr/messages') {
+    const { owner, spark } = readMessageSession(request, 'read');
+    const { refs } = await readBody(request);
+    send(200, { messages: received.lookup(owner, spark, messageRefs(refs)) });
+    return true;
+  }
+  if (request.method === 'POST' && pathname === '/lnaddr/messages/outgoing') {
+    const { owner, spark } = readMessageSession(request, 'outgoing');
+    const body = await readBody(request);
+    const linked = nip05Names.get(nip05ByPubkey.get(owner));
+    const registered = linked?.pubkey === owner && linked.spark === spark;
+    send(200, saveOutgoing(owner, spark, body, registered ? 'registered' : 'unregistered'));
+    return true;
+  }
+  if (request.method === 'POST' && (pathname === '/lnaddr/messages/host' || pathname === '/lnaddr/messages/host/outgoing')) {
+    if (!historyReaderPubkey) throw new HttpError(404, 'Hosted history is disabled.');
+    const raw = await readRaw(request);
+    const signer = verifyHttpAuth(request, pathname, 'POST', raw, historyHostBase + pathname);
+    if (signer !== historyReaderPubkey) throw new HttpError(403, 'Unauthorized wallet host.');
+    const { owner, spark, ...body } = parseMessageBody(raw);
+    if (typeof owner !== 'string' || !HEX64.test(owner) || typeof spark !== 'string' || !SPARK_ID.test(spark)) {
+      throw new HttpError(400, 'Invalid hosted wallet scope.');
+    }
+    if (pathname === '/lnaddr/messages/host/outgoing') {
+      send(200, saveOutgoing(owner, spark, body, 'host'));
+    } else {
+      if (Object.keys(body).length !== 1) throw new HttpError(400, 'Expected message references.');
+      send(200, { messages: received.lookup(owner, spark, messageRefs(body.refs), true) });
+    }
+    return true;
+  }
   if (request.method === 'GET' && pathname === '/names/snapshot') {
     open();
     send(200, namesSnapshot(publicBase(request)));
@@ -1256,6 +1368,17 @@ async function handleLightning(request, response, pathname, searchParams, header
       return true;
     }
     const zapText = searchParams.get('nostr');
+    const comment = searchParams.get('comment') ?? '';
+    const tracked = Boolean(comment || zapText !== null);
+    if (tracked && !acceptCallback()) {
+      send(429, { status: 'ERROR', reason: 'Too many invoice requests. Try again later.' });
+      return true;
+    }
+    if ([...comment].length > COMMENT_LIMIT || searchParams.getAll('comment').length > 1 ||
+        searchParams.getAll('nostr').length > 1 || (zapText !== null && (!zapText || Buffer.byteLength(zapText) > 8192))) {
+      send(400, { status: 'ERROR', reason: 'Invalid comment or zap request length.' });
+      return true;
+    }
     let zap;
     if (zapText) {
       zap = checkZapRequest(zapText, entry.pubkey, msats);
@@ -1264,23 +1387,29 @@ async function handleLightning(request, response, pathname, searchParams, header
         return true;
       }
     }
+    // Snapshot the address before awaiting the issuer. A simultaneous relink must never move this note.
+    const { pubkey: owner, spark } = entry;
+    const message = [...new Set([zap?.content, comment].filter(Boolean))].join('\n');
+    const release = tracked ? received.reserve(spark) : undefined;
+    if (tracked && !release) {
+      send(429, { status: 'ERROR', reason: 'Invoice service busy. Try again later.' });
+      return true;
+    }
     const descriptionHash = crypto.createHash('sha256').update(zapText ?? lnMetadata(name)).digest('hex');
     try {
-      const created = await callSpark('invoice', {
+      const created = await callSpark(tracked ? 'trackedInvoice' : 'invoice', {
         amountSats: msats / 1000,
         descriptionHash,
-        receiverIdentityPubkey: entry.spark,
+        receiverIdentityPubkey: spark,
         expirySeconds: 600,
       });
-      const invoice = created.invoice;
-      if (zap) {
-        pendingZaps.set(created.id, { name, recipient: entry.pubkey, request: zap, text: zapText, invoice, expiresAt: Date.now() + 11 * 60_000 });
-        watchZaps();
-      }
-      send(200, { pr: invoice, routes: [] });
-    } catch (error) {
-      log('Invoice failed for', name, error);
+      if (message || zap) received.add(owner, spark, created, message, zapText);
+      send(200, { pr: created.invoice, routes: [] });
+    } catch {
+      log('Lightning address invoice creation failed.');
       send(502, { status: 'ERROR', reason: 'Could not create an invoice. Try again.' });
+    } finally {
+      release?.();
     }
     return true;
   }
@@ -1397,7 +1526,7 @@ const server = http.createServer(async (request, response) => {
     const body = request.method === 'POST' ? await readBody(request) : {};
     send(200, await handler(body));
   } catch (error) {
-    if (error instanceof HttpError) send(error.status, { error: error.message });
+    if (error instanceof HttpError) send(error.status, { error: error.message, code: error.code });
     else {
       log('Request failed', error);
       send(500, { error: 'Internal error' });

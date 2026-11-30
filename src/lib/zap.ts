@@ -2,7 +2,7 @@ import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
 import { NIP05_DOMAIN, NIP05_NAME_PATTERN } from '@/lib/nip05';
 import { PUSH_SERVER } from '@/lib/push/client';
-import { invoiceMsats, invoiceSats } from '@/lib/wallet/bolt11';
+import { invoiceCommitsToDescription, invoiceMsats, invoiceSats } from '@/lib/wallet/bolt11';
 
 /**
  * Zaps (NIP-57): Lightning payments that come with a signed note, so everyone can see who zapped.
@@ -111,21 +111,26 @@ export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<
     callback: body.callback,
     minSendable: Number(body.minSendable) || 1000,
     maxSendable: Number(body.maxSendable) || 100_000_000_000,
-    commentAllowed: Number(body.commentAllowed) || 0,
+    commentAllowed: typeof body.commentAllowed === 'number' && Number.isSafeInteger(body.commentAllowed) && body.commentAllowed > 0
+      ? body.commentAllowed : 0,
     allowsNostr: body.allowsNostr === true,
   };
 }
 
 /** Ask the wallet for an invoice that carries the signed zap request. Returns a BOLT11 invoice. */
-export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | undefined, msats: number, comment?: string): Promise<string> {
+export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | undefined, msats: number, comment?: string, signal?: AbortSignal): Promise<string> {
   if (msats < pay.minSendable || msats > pay.maxSendable) {
     throw new Error(`Choose between ${Math.ceil(pay.minSendable / 1000)} and ${Math.floor(pay.maxSendable / 1000)} sats.`);
   }
   const url = new URL(pay.callback);
   url.searchParams.set('amount', String(msats));
-  if (zapRequest) url.searchParams.set('nostr', JSON.stringify(zapRequest));
-  else if (comment && pay.commentAllowed > 0) url.searchParams.set('comment', comment.slice(0, pay.commentAllowed));
-  const response = await fetch(url);
+  const signedJson = zapRequest && JSON.stringify(zapRequest);
+  if (signedJson !== undefined) url.searchParams.set('nostr', signedJson);
+  else if (comment && pay.commentAllowed > 0) {
+    if (Array.from(comment).length > pay.commentAllowed) throw new Error(`This recipient accepts comments up to ${pay.commentAllowed} characters. Shorten your note to continue.`);
+    url.searchParams.set('comment', comment);
+  }
+  const response = await fetch(url, { signal });
   const body = (await response.json()) as { pr?: string; status?: string; reason?: string };
   if (body.status === 'ERROR' || typeof body.pr !== 'string') throw new Error(body.reason || "Their wallet didn't send an invoice.");
   // The invoice must be for exactly the amount asked, or a wallet could overcharge.
@@ -136,13 +141,17 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
     throw new Error("Their wallet didn't send a valid invoice.");
   }
   if (invoiceAmount !== msats) throw new Error('The invoice amount is wrong.');
+  if (signedJson !== undefined && !invoiceCommitsToDescription(body.pr, signedJson)) {
+    throw new Error("The recipient's invoice doesn't match your signed zap request.");
+  }
   return body.pr;
 }
 
 /** Pay with a browser wallet (Alby and others). Resolves to false when there is none. */
-export async function payWithWebLN(invoice: string): Promise<boolean> {
+export async function payWithWebLN(invoice: string, signal?: AbortSignal): Promise<boolean> {
   if (!window.webln) return false;
   await window.webln.enable();
+  signal?.throwIfAborted();
   await window.webln.sendPayment(invoice);
   return true;
 }

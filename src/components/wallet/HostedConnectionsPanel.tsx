@@ -236,7 +236,7 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
             <Switch checked={allowHistory} onCheckedChange={setAllowHistory} disabled={busy} aria-describedby={field + '-history'} />
           </label>
           <p id={field + '-history'} className="text-sm text-muted-foreground">
-            Includes incoming and outgoing payment notifications for this wallet.
+            Includes shared payment and zap messages, plus incoming and outgoing payment notifications.
           </p>
           <div className="space-y-1">
             <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">

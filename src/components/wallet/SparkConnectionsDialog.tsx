@@ -217,7 +217,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
               <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
                 <div className="space-y-1">
                   <Label htmlFor={historyId}>Share transaction history</Label>
-                  <p id={`${historyId}-hint`} className="text-sm text-muted-foreground">Let this app read your Lightning invoices and payments.</p>
+                  <p id={`${historyId}-hint`} className="text-sm text-muted-foreground">Let this app read your Lightning invoices, payments, and shared payment or zap messages.</p>
                 </div>
                 <Switch id={historyId} checked={allowHistory} onCheckedChange={setAllowHistory}
                   aria-describedby={`${historyId}-hint`} disabled={creating} />

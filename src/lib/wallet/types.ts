@@ -1,3 +1,5 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+
 /** What the wallet page and zaps need from any wallet (Nostr Wallet Connect or the built-in Spark wallet). */
 export interface WalletTx {
   id: string;
@@ -5,6 +7,11 @@ export interface WalletTx {
   amountSats: number;
   feeSats?: number;
   description?: string;
+  /** Human-readable payer message returned by the wallet. */
+  message?: string;
+  paymentHash?: string;
+  descriptionHash?: string;
+  sparkInvoice?: string;
   /** Unix seconds. */
   createdAt: number;
   status: 'completed' | 'pending' | 'failed';
@@ -24,19 +31,28 @@ export interface LightningAddressService {
   remove(): Promise<void>;
 }
 
+export type WalletMessageRow = Pick<WalletTx, 'id' | 'direction' | 'paymentHash' | 'sparkInvoice'>;
+
 export interface WalletPaymentOptions {
   /** Hard fee limit already approved for a Lightning payment requiring proof of settlement. */
-  maxFeeSats: number;
+  maxFeeSats?: number;
   /** Only for an amountless BOLT11 invoice. */
   amountSatsToSend?: number;
+  /** NWC-06 metadata already shared with the recipient when requesting this invoice. */
+  metadata?: { comment: string; nostr?: NostrEvent };
 }
 
 export interface WalletPaymentResult {
+  paymentHash?: string;
+  /** Spark transfer identifier for a payment made with a direct fallback. */
+  transferId?: string;
   feeSats?: number;
   /** Exact fee for protocols which account in millisatoshis. */
   feeMsats?: number;
   preimage?: string;
   pending?: boolean;
+  /** Whether the NWC payment request included the supplied recipient-shared metadata. */
+  metadataSent?: boolean;
 }
 
 export interface WalletInvoiceOptions {
@@ -101,9 +117,12 @@ export interface WalletBackend {
   getInfo?(): Promise<{ pubkey: string; blockHeight?: number; blockHash?: string }>;
   /** `pending`: sent, but the network hasn't confirmed it yet. */
   payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult>;
+  saveSharedOutgoingMessage?(note: { paymentHash: string; transferId?: string; message: string }): Promise<void>;
   makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string>;
   holdInvoices?: SparkHoldBackend;
   listTransactions(limit?: number): Promise<WalletTx[]>;
+  /** Shared payer messages for this account and wallet, indexed by the caller's transaction row ID. */
+  historyMessages?(rows: WalletMessageRow[], signal?: AbortSignal): Promise<Map<string, string>>;
   listLightningTransactions?(query: WalletHistoryQuery): Promise<LightningHistoryRecord[]>;
   /** The fee for paying this invoice, when the wallet can tell before paying. */
   estimateFee?(invoice: string, amountSatsToSend?: number): Promise<number>;

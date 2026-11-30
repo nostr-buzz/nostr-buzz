@@ -40,18 +40,22 @@ stage = Path(sys.argv[1])
 files = {'data/' + f for f in ('nip05.json', 'lightning.json', 'subscriptions.json', 'vapid.json')}
 files.update('service/' + f for f in ('server.js', 'spark-invoices.js', 'Dockerfile', 'docker-compose.yml',
                                      '.env', 'package.json', 'package-lock.json'))
+# Archives predating wallet messages contain neither the module nor the database.
+messages = {'service/received-messages.js', 'data/received.sqlite'}
 seen = set()
 with tarfile.open(stage / 'archive.gz', 'r:gz') as archive:
     for member in archive:
         if member.isdir() and member.name in {'data', 'service'}:
             continue
-        if member.name not in files | {'SHA256SUMS'} or member.name in seen or not member.isreg():
+        if member.name not in files | messages | {'SHA256SUMS'} or member.name in seen or not member.isreg():
             raise SystemExit('Unexpected backup entry')
         seen.add(member.name)
         target = stage / member.name
         target.parent.mkdir(exist_ok=True)
         with archive.extractfile(member) as src, target.open('xb') as dst:
             shutil.copyfileobj(src, dst)
+if seen & messages:
+    files.update(messages)
 if seen != files | {'SHA256SUMS'}:
     raise SystemExit('Incomplete backup')
 sums = dict()
@@ -76,7 +80,7 @@ fi
 owned=true
 COPYFILE_DISABLE=1 tar -C "$stage/data" -cf - . | docker run --rm -i --network none \
   --mount "type=volume,src=$volume,dst=/restore,volume-nocopy" alpine:3.22 \
-  sh -ec 'cd /restore; tar -xf -; chown -R 1000:1000 .; chmod 700 .; chmod 600 ./*.json'
+  sh -ec 'cd /restore; tar -xf -; chown -R 1000:1000 .; chmod 700 .; chmod 600 ./*'
 
 # Docker builds copy these source files as root, then run Node as uid 1000.
 chmod 644 "$stage/service/"*

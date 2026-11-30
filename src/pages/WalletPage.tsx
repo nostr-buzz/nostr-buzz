@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
-import { type ComponentProps, type ComponentType, useEffect, useId, useState } from 'react';
+import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -26,7 +26,10 @@ import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
+import { useWalletZapMessages } from '@/hooks/useWalletZapMessages';
 import { timeAgo } from '@/lib/social/notes';
+import { outgoingNote, paymentNotesVersion, subscribePaymentNotes } from '@/lib/wallet/paymentNotes';
+import { readStoredWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
@@ -294,9 +297,23 @@ function BalanceCard({ backend }: { backend: WalletBackend }) {
 }
 
 function History({ backend }: { backend: WalletBackend }) {
+  const { user } = useCurrentUser();
+  const scope = [backend.kind, user?.pubkey, user && readStoredWallet(user.pubkey)?.instance];
   const txs = useQuery({
-    queryKey: ['wallet', 'txs', backend.kind],
+    queryKey: ['wallet', 'txs', ...scope],
     queryFn: () => backend.listTransactions(30),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const zaps = useWalletZapMessages(user?.pubkey, txs.data);
+  useSyncExternalStore(subscribePaymentNotes, paymentNotesVersion);
+  const rows = txs.data?.filter(tx => tx.status === 'completed' && !tx.message && !outgoingNote(backend, tx)) ?? [];
+  const readMessages = backend.historyMessages;
+  const shared = useQuery({
+    queryKey: ['wallet', 'shared-messages', ...scope, rows.map(tx => [tx.direction, tx.id, tx.paymentHash, tx.sparkInvoice])],
+    enabled: !!readMessages && rows.length > 0,
+    queryFn: async ({ signal }) => Object.fromEntries(await readMessages!(rows, signal)),
+    // A new credit can appear before the address server confirms its invoice.
     refetchInterval: 30_000,
     retry: false,
   });
@@ -318,8 +335,10 @@ function History({ backend }: { backend: WalletBackend }) {
           <ul className="divide-y">
             {txs.data.map((tx) => {
               const incoming = tx.direction === 'incoming';
+              const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id];
+              const title = tx.description && tx.description !== message ? tx.description : (incoming ? 'Received' : 'Sent');
               return (
-                <li key={tx.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={tx.direction + ':' + tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3">
                   <span
                     className={cn(
                       'flex size-10 shrink-0 items-center justify-center rounded-full',
@@ -329,8 +348,8 @@ function History({ backend }: { backend: WalletBackend }) {
                     {incoming ? <ArrowDownLeft className="size-5" /> : <ArrowUpRight className="size-5" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium" dir="auto">
-                      {tx.description || (incoming ? 'Received' : 'Sent')}
+                    <span dir="auto" className="block font-medium wrap-anywhere">
+                      {title}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {timeAgo(tx.createdAt)}
@@ -347,6 +366,7 @@ function History({ backend }: { backend: WalletBackend }) {
                     {incoming ? '+' : '−'}
                     {tx.amountSats.toLocaleString()}
                   </span>
+                  {message && <p dir="auto" className="col-span-2 col-start-2 mt-1 min-w-0 text-start text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{message}</p>}
                 </li>
               );
             })}

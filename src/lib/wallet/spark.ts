@@ -1,9 +1,13 @@
-import { getElectrsUrl, type SparkSigner, SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
+import { decodeSparkAddress, getElectrsUrl, type SparkSigner, SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
+import type { LightningReceiveRequest, LightningSendRequest } from '@buildonspark/spark-sdk/types';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { hex } from '@scure/base';
+import { type NostrEvent, nip57 } from 'nostr-tools';
 
-import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import { decodeMainnetInvoice, readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 import { listSparkLightningTransactions, sparkAmountMsats, sparkSendState } from '@/lib/wallet/sparkHistory';
 import { sparkHoldBackend } from './sparkHoldInvoices';
+import type { SharedHistoryLookup } from './sparkSharedHistory';
 import type {
   LightningAddressService, WalletBackend, WalletEvent, WalletHistoryQuery, WalletInvoiceOptions, WalletPaymentOptions, WalletPaymentResult, WalletTx,
 } from '@/lib/wallet/types';
@@ -49,19 +53,83 @@ function shortMemo(text: string | undefined): string | undefined {
   return memo || undefined;
 }
 
-function describe(transfer: Transfer): string | undefined {
-  const type = String(transfer.type);
-  if (type === 'COOPERATIVE_EXIT') return 'Bitcoin withdrawal';
-  if (type === 'UTXO_SWAP') return 'Bitcoin deposit';
-  return memoOf(transfer.userRequest);
+function trimmedText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim() || undefined : undefined;
 }
 
-/** The note on a received Lightning invoice, when the transfer carries one. */
-function memoOf(request: unknown): string | undefined {
-  if (!request || typeof request !== 'object' || !('invoice' in request)) return undefined;
-  const invoice = request.invoice;
-  if (!invoice || typeof invoice !== 'object' || !('memo' in invoice)) return undefined;
-  return typeof invoice.memo === 'string' && invoice.memo ? invoice.memo : undefined;
+function parseMemoJson(text: string): unknown {
+  if (!/^[{["]/.test(text.trimStart())) return;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function invoiceMemo(raw: string | undefined, amount: number, descriptionHash?: string): Pick<WalletTx, 'message' | 'description'> {
+  if (typeof raw !== 'string') return {};
+  const text = raw.trim();
+  if (!text) return {};
+  const data = parseMemoJson(text);
+  if (!data || typeof data !== 'object') {
+    if (typeof data === 'string' && typeof parseMemoJson(data) === 'object') return {};
+    const literal = typeof data === 'string' ? data.trim() : text;
+    if (/^(?:[\da-f]{64}|(?:lightning:)?ln(?:bc|tb|bcrt)\w+|(?:spark|sp)1\w+)$/i.test(literal)) return {};
+    return { description: text };
+  }
+  try {
+    // Some providers retain the LNURL metadata or signed request as the invoice memo.
+    if (descriptionHash && hex.encode(sha256(new TextEncoder().encode(raw))) !== descriptionHash) return {};
+    if (Array.isArray(data)) return { description: trimmedText(data.find(entry => Array.isArray(entry) && entry[0] === 'text/plain')?.[1]) };
+    if (!('kind' in data) || data.kind !== 9734 || nip57.validateZapRequest(raw) !== null) return {};
+    const { tags, content } = data as NostrEvent;
+    const amounts = tags.filter(([t]) => t === 'amount');
+    if (tags.filter(([t]) => t === 'p').length === 1 && tags.filter(([t]) => t === 'e').length <= 1 &&
+        (amounts.length === 0 || (amounts.length === 1 && amounts[0][1] === String(amount)))) return { message: trimmedText(content) };
+  } catch { /* Unrecognized structured memos are omitted from the activity feed. */ }
+  return {};
+}
+
+function sparkInvoiceDetails(encoded?: string) {
+  if (!encoded) return;
+  try {
+    const fields = decodeSparkAddress(encoded, 'MAINNET').sparkInvoiceFields;
+    if (fields?.paymentType?.type === 'sats') {
+      const { description } = invoiceMemo(fields.memo, (fields.paymentType.amount ?? 0) * 1000);
+      return { sparkInvoice: encoded.toLowerCase(), description };
+    }
+  } catch {
+    // Old transfers can carry a plain address or an unrecognized fallback.
+  }
+}
+
+function historyDetails(transfer: Transfer): Pick<WalletTx, 'paymentHash' | 'descriptionHash' | 'sparkInvoice' | 'description' | 'message'> {
+  if (transfer.type === 'COOPERATIVE_EXIT') return { description: 'Bitcoin withdrawal' };
+  if (transfer.type === 'UTXO_SWAP') return { description: 'Bitcoin deposit' };
+  const direct = sparkInvoiceDetails(transfer.sparkInvoice);
+  const request = transfer.userRequest;
+  if (!request || transfer.type !== 'PREIMAGE_SWAP') return direct ?? {};
+  // Omit<UserRequestType, 'transfer'> in the SDK erases the variant-specific fields.
+  const received = transfer.transferDirection === 'INCOMING' && 'invoice' in request && (!request.typename || request.typename === 'LightningReceiveRequest')
+    ? (request as LightningReceiveRequest) : undefined;
+  const sent = transfer.transferDirection === 'OUTGOING' && 'encodedInvoice' in request && (!request.typename || request.typename === 'LightningSendRequest')
+    ? (request as LightningSendRequest) : undefined;
+  const encoded = received?.invoice?.encodedInvoice ?? sent?.encodedInvoice;
+  const invoice = encoded ? readHistoryInvoice(encoded) : undefined;
+  const reported = received?.invoice?.paymentHash;
+  const hash = reported && /^[a-f\d]{64}$/i.test(reported) ? reported.toLowerCase() : undefined;
+  if (invoice && hash && invoice.paymentHash !== hash) return { ...direct, paymentHash: hash };
+  const fallback = direct ?? sparkInvoiceDetails(received?.sparkInvoice ?? invoice?.sparkInvoice);
+  const amount = invoice?.msats || (transfer.transferDirection === 'INCOMING' ? transfer.valueReceivedByWallet : transfer.valueSentByWallet) * 1000;
+  const terms = invoiceMemo(invoice?.description, amount);
+  const memo = invoiceMemo(received?.invoice?.memo, amount, invoice?.descriptionHash);
+  return {
+    ...fallback,
+    paymentHash: invoice?.paymentHash ?? hash,
+    descriptionHash: invoice?.description === undefined ? invoice?.descriptionHash : undefined,
+    message: terms.message ?? memo.message,
+    description: terms.description ?? memo.description ?? fallback?.description,
+  };
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -176,7 +244,9 @@ export class SparkWallet implements WalletBackend {
   }
 
   async payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult> {
-    const maxFeeSats = options ? options.maxFeeSats : Math.ceil((await this.estimateFee(invoice)) * 1.1) + 1;
+    const approvedFee = options?.maxFeeSats;
+    const requirePreimage = approvedFee !== undefined;
+    const maxFeeSats = requirePreimage ? approvedFee : Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
     if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
     const decoded = this.payableInvoice(invoice);
     let result: SendResult;
@@ -184,7 +254,7 @@ export class SparkWallet implements WalletBackend {
       result = await this.wallet.payLightningInvoice({
         invoice: decoded.invoice,
         maxFeeSats,
-        preferSpark: !options, // A direct Spark transfer has no Lightning preimage.
+        preferSpark: !requirePreimage, // A direct Spark transfer has no Lightning preimage.
         amountSatsToSend: options?.amountSatsToSend,
         transferId: paymentKey(decoded.invoice),
       });
@@ -198,13 +268,13 @@ export class SparkWallet implements WalletBackend {
     }
 
     // Paid straight to another Spark wallet: instant and free.
-    if (!('encodedInvoice' in result)) return { feeSats: 0 };
+    if (!('encodedInvoice' in result)) return { feeSats: 0, transferId: result.id, paymentHash: decoded.paymentHash };
 
     // A Lightning payment: give it a few seconds to settle.
     let request = result;
     for (let attempt = 0; attempt < 20; attempt++) {
       const state = sparkSendState(request.status);
-      if (state === 'failed' || (state === 'settled' && (!options || request.paymentPreimage))) break;
+      if (state === 'failed' || (state === 'settled' && (!requirePreimage || request.paymentPreimage))) break;
       await wait(1500);
       request = (await this.wallet.getLightningSendRequest(request.id).catch(() => null)) ?? request;
     }
@@ -212,6 +282,8 @@ export class SparkWallet implements WalletBackend {
     if (state === 'failed') throw new Error('The payment failed. The sats stay in your wallet.');
     const feeMsats = sparkAmountMsats(request.fee);
     return {
+      transferId: request.transfer?.sparkId,
+      paymentHash: decoded.paymentHash,
       feeMsats,
       feeSats: feeMsats === undefined ? undefined : Math.ceil(feeMsats / 1000),
       preimage: state === 'settled' ? verifiedPreimage(request.paymentPreimage, decoded.paymentHash) : undefined,
@@ -245,7 +317,7 @@ export class SparkWallet implements WalletBackend {
           id: transfer.id,
           direction: incoming ? 'incoming' : 'outgoing',
           amountSats: incoming ? transfer.valueReceivedByWallet : transfer.valueSentByWallet,
-          description: describe(transfer),
+          ...historyDetails(transfer),
           createdAt: Math.floor((transfer.createdTime?.getTime() ?? Date.now()) / 1000),
           status:
             status === 'TRANSFER_STATUS_COMPLETED'
@@ -257,8 +329,8 @@ export class SparkWallet implements WalletBackend {
       });
   }
 
-  listLightningTransactions(query: WalletHistoryQuery) {
-    return listSparkLightningTransactions(this.wallet, query);
+  listLightningTransactions(query: WalletHistoryQuery, lookup?: SharedHistoryLookup) {
+    return listSparkLightningTransactions(this.wallet, query, lookup);
   }
 
   async close(): Promise<void> {

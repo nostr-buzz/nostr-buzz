@@ -7,6 +7,10 @@ import { hex } from '@scure/base';
 
 import { readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 import { sparkHoldAccepted } from './sparkHoldInvoices';
+import {
+  applyHistoryComments, enrichSharedHistory, historyRowRefs, lookupSharedHistory,
+  rememberHistoryRefs, sharedHistoryRefs, type SharedHistoryLookup, type SharedHistoryMatch, type SharedHistoryRef,
+} from './sparkSharedHistory';
 import type { LightningHistoryRecord, WalletHistoryQuery } from '@/lib/wallet/types';
 
 type HistoryWallet = Pick<SparkWallet, 'getUserRequests' | 'getTransfers' | 'querySparkInvoices' | 'getTransfer' | 'getIdentityPublicKey' | 'queryHTLC'>;
@@ -108,7 +112,7 @@ function candidate(request: LightningRequest, created_at: number, now: number, t
   const settled = state === 'settled';
   const updated = credited && transfer?.updatedTime ? Math.floor(transfer.updatedTime.getTime() / 1000)
     : requestState === 'settled' ? seconds(request.updatedAt) : undefined;
-  return {
+  const item: Candidate = {
     id: request.id, invoiceAmount, walletCredit: credited,
     sparkInvoice: incoming && !settled ? request.sparkInvoice ?? details?.sparkInvoice : undefined,
     record: {
@@ -119,6 +123,8 @@ function candidate(request: LightningRequest, created_at: number, now: number, t
       preimage: requestState === 'settled' ? verifiedPreimage(request.paymentPreimage, payment_hash) : undefined,
     },
   };
+  rememberHistoryRefs(item.record, transfer?.id ?? request.transfer?.sparkId, ('sparkInvoice' in request ? request.sparkInvoice : undefined) ?? details?.sparkInvoice);
+  return item;
 }
 
 /** The SDK's read methods don't take an AbortSignal. Stop waiting for the current read and issuing further reads. */
@@ -132,6 +138,10 @@ async function read<T>(signal: AbortSignal, operation: () => Promise<T>): Promis
   } finally {
     signal.removeEventListener('abort', abort);
   }
+}
+
+function transferUuid(bytes: Uint8Array) {
+  if (bytes.length === 16) return hex.encode(bytes).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
 }
 
 async function applySparkFulfillments(wallet: HistoryWallet, candidates: Candidate[], signal: AbortSignal) {
@@ -153,10 +163,11 @@ async function applySparkFulfillments(wallet: HistoryWallet, candidates: Candida
     // A Spark fulfillment has no Lightning settlement timestamp or Lightning preimage.
     item.record.state = 'settled';
     item.record.amount = item.invoiceAmount;
-    if (item.invoiceAmount > 0) continue;
     const leg = match.transferType;
-    if (leg?.$case !== 'satsTransfer' || leg.satsTransfer.transferId.length !== 16) continue;
-    const id = hex.encode(leg.satsTransfer.transferId).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+    const id = leg?.$case === 'satsTransfer' && transferUuid(leg.satsTransfer.transferId);
+    if (!id) continue;
+    rememberHistoryRefs(item.record, id, item.sparkInvoice);
+    if (item.invoiceAmount > 0) continue;
     const transfer = await read(signal, () => wallet.getTransfer(id));
     const msats = (transfer?.valueReceivedByWallet ?? 0) * 1000;
     if (Number.isSafeInteger(msats) && msats > 0) {
@@ -175,6 +186,7 @@ function compare(a: Candidate, b: Candidate): number {
 
 interface HistoryPage {
   entries: { request: LightningRequest; transfer?: WalletTransfer }[];
+  direct?: DirectCredit[];
   /** Upper bound on invoice/request creation time in pages still to be read. */
   remainingThrough: number;
 }
@@ -209,7 +221,15 @@ async function* requestPages(wallet: HistoryWallet, type: WalletHistoryQuery['ty
   }
 }
 
-async function* recipientPages(wallet: HistoryWallet, signal: AbortSignal): AsyncGenerator<HistoryPage> {
+interface DirectCredit {
+  id: string;
+  sparkInvoice?: string;
+  amount: number;
+  created_at: number;
+  settled_at?: number;
+}
+
+async function* recipientPages(wallet: HistoryWallet, signal: AbortSignal, includeDirect: boolean): AsyncGenerator<HistoryPage> {
   // Anchor numeric SDK offsets against new arrivals. An invoice inside the user's interval
   // may have been paid after 'until', so only apply that upper bound to the linked request.
   const snapshot = new Date(Date.now() + 1);
@@ -225,14 +245,48 @@ async function* recipientPages(wallet: HistoryWallet, signal: AbortSignal): Asyn
     // Spark orders transfers by creation time descending. The linked receive request precedes the transfer.
     const last = page.transfers.at(-1)?.createdTime;
     const more = page.offset !== -1;
-    yield { entries, remainingThrough: more ? (last ? Math.floor(last.getTime() / 1000) : Infinity) : -Infinity };
+    const direct = includeDirect ? page.transfers.flatMap(t => {
+      if (t.type !== 'TRANSFER' || t.transferDirection !== 'INCOMING' || t.status !== 'TRANSFER_STATUS_COMPLETED' || !t.createdTime) return [];
+      const amount = t.valueReceivedByWallet * 1000;
+      const created_at = Math.floor(t.createdTime.getTime() / 1000);
+      const settled_at = Math.floor((t.updatedTime?.getTime() ?? NaN) / 1000);
+      return Number.isSafeInteger(amount) && amount > 0 && Number.isSafeInteger(created_at)
+        ? [{ id: t.id, sparkInvoice: t.sparkInvoice, amount, created_at, settled_at: settled_at >= created_at ? settled_at : undefined }] : [];
+    }) : undefined;
+    yield { entries, direct,
+      remainingThrough: more ? (last ? Math.floor(last.getTime() / 1000) : Infinity) : -Infinity };
     if (!more) return;
     if (!Number.isSafeInteger(page.offset) || page.offset <= offset || !page.transfers.length) throw new Error('Spark transfer pagination did not advance.');
     offset = page.offset;
   }
 }
 
-export async function listSparkLightningTransactions(wallet: HistoryWallet, query: WalletHistoryQuery): Promise<LightningHistoryRecord[]> {
+async function directPayments(wallet: HistoryWallet, rows: { row: DirectCredit; refs: SharedHistoryRef[] }[],
+  query: WalletHistoryQuery, match: SharedHistoryMatch, signal: AbortSignal) {
+  const hits = rows.map(({ row, refs }) => ({ row, hit: refs.map(ref => match([ref], query.paymentHash)).find(hit => hit?.paymentHash) }));
+  const invoices = [...new Set(hits.flatMap(({ hit }) => hit?.kind === 'invoice' && hit.paymentHash ? [hit.value] : []))];
+  const finalized = new Map<string, string>();
+  if (invoices.length) {
+    const { invoiceStatuses } = await read(signal, () => wallet.querySparkInvoices(invoices));
+    for (const status of invoiceStatuses) {
+      const leg = status.transferType;
+      const id = leg?.$case === 'satsTransfer' && transferUuid(leg.satsTransfer.transferId);
+      if (id && status.status === InvoiceStatus.FINALIZED) finalized.set(status.invoice, id);
+    }
+  }
+  return hits.flatMap(({ row, hit }) => {
+    // Only the issuer's confirmed incoming transfer binding can recover a BOLT11 payment hash.
+    // An outgoing annotation, including one signed by the owner, cannot establish settlement.
+    const hash = hit?.paymentHash?.toLowerCase();
+    if (!hit || !hash || !/^[a-f0-9]{64}$/.test(hash) || (query.paymentHash && query.paymentHash !== hash)) return [];
+    if (hit.kind === 'invoice' && finalized.get(hit.value) !== row.id) return [];
+    const record: LightningHistoryRecord = { type: 'incoming', state: 'settled', payment_hash: hash, amount: row.amount,
+      fees_paid: 0, created_at: row.created_at, settled_at: row.settled_at };
+    return [{ record, id: row.id, invoiceAmount: row.amount, walletCredit: true, message: hit.message }];
+  });
+}
+
+export async function listSparkLightningTransactions(wallet: HistoryWallet, query: WalletHistoryQuery, lookup?: SharedHistoryLookup): Promise<LightningHistoryRecord[]> {
   const signal = query.signal ?? AbortSignal.timeout(30_000);
   signal.throwIfAborted();
   if (!query.limit || query.from > query.until) return [];
@@ -242,7 +296,8 @@ export async function listSparkLightningTransactions(wallet: HistoryWallet, quer
   const now = Math.floor(Date.now() / 1000);
   const needed = query.offset + query.limit;
   const streams = [requestPages(wallet, query.type, signal)];
-  if (query.type !== 'outgoing') streams.push(recipientPages(wallet, signal));
+  const direct: DirectCredit[] = [];
+  if (query.type !== 'outgoing') streams.push(recipientPages(wallet, signal, !!lookup && !issuedHoldId));
   const sources = streams.map(pages => ({ pages, remainingThrough: Infinity }));
   let byHash = new Map<string, Candidate>();
   let cutoff = query.from;
@@ -278,21 +333,48 @@ export async function listSparkLightningTransactions(wallet: HistoryWallet, quer
         candidates.push(item);
       }
       await applySparkFulfillments(wallet, candidates, signal);
+      if (page.value.direct) direct.push(...page.value.direct.filter(row => row.created_at >= cutoff && row.created_at <= query.until));
       for (const item of candidates) {
         const record = item.record;
         if (record.state === 'settled') {
           if (!record.amount) continue;
         } else if (!(record.type === 'incoming' ? query.unpaid : query.unpaidOutgoing)) continue;
-        const existing = byHash.get(record.payment_hash);
-        if (!existing || compare(item, existing) < 0) byHash.set(record.payment_hash, item);
+        const key = record.type + '/' + record.payment_hash;
+        const existing = byHash.get(key);
+        if (!existing || compare(item, existing) < 0) byHash.set(key, item);
       }
       if (byHash.size >= needed) {
         const best = [...byHash.values()].sort(compare).slice(0, needed);
         cutoff = best[best.length - 1].record.created_at;
-        byHash = new Map(best.map(item => [item.record.payment_hash, item]));
+        byHash = new Map(best.map(item => [item.record.type + '/' + item.record.payment_hash, item]));
       }
     }
   }
   signal.throwIfAborted();
-  return [...byHash.values()].sort(compare).slice(query.offset).map(item => item.record);
+  const page = (items: Map<string, Candidate>) => [...items.values()].sort(compare).slice(query.offset, needed).map(item => item.record);
+  const ordinary = page(byHash);
+  if (!lookup) return ordinary;
+  // Optional reads get their own total budget, including a slow or unresponsive bridge.
+  const optional = AbortSignal.any([signal, AbortSignal.timeout(2000)]);
+  try {
+    return await read(optional, async () => {
+      const credits = direct.filter(row => row.created_at >= cutoff)
+        .map(row => ({ row, refs: sharedHistoryRefs('incoming', undefined, row.id, row.sparkInvoice) }));
+      if (!credits.length) return enrichSharedHistory(ordinary, lookup, optional);
+      const refs = credits.flatMap(credit => credit.refs);
+      for (const item of byHash.values()) refs.push(...historyRowRefs(item.record));
+      const match = await lookupSharedHistory(refs, lookup, optional);
+      const notes = new Map<LightningHistoryRecord, string>();
+      for (const item of await directPayments(wallet, credits, query, match, optional)) {
+        const key = 'incoming/' + item.record.payment_hash;
+        const existing = byHash.get(key);
+        if (!existing) byHash.set(key, item);
+        notes.set(existing?.record ?? item.record, item.message);
+      }
+      return applyHistoryComments(page(byHash), match, notes);
+    });
+  } catch {
+    signal.throwIfAborted();
+    return ordinary;
+  }
 }

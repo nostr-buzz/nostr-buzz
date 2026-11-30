@@ -1,6 +1,8 @@
 import { decodeMainnetInvoice, readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 import type { SparkAccess } from '@/lib/wallet/sparkConnections';
-import type { WalletBackend, WalletHistoryQuery } from '@/lib/wallet/types';
+import type { LightningHistoryRecord, WalletBackend, WalletHistoryQuery } from '@/lib/wallet/types';
+import { withSharedComment } from './sparkSharedHistory';
+import { boundedNwcMetadata, paymentMetadataMessage } from './zapMessage';
 
 export class NwcMethodError extends Error {
   constructor(readonly code: string, message: string) {
@@ -100,7 +102,7 @@ async function makeInvoice(wallet: WalletBackend, params: Record<string, unknown
     expires_at: invoice.expiresAt,
     ...(invoice.description === undefined ? {} : { description: invoice.description }),
     ...(invoice.descriptionHash === undefined ? {} : { description_hash: invoice.descriptionHash }),
-    metadata: metadata ?? {},
+    metadata: boundedNwcMetadata(metadata),
   };
 }
 
@@ -128,11 +130,47 @@ function historyQuery(params: Record<string, unknown>, signal?: AbortSignal): Wa
   };
 }
 
-export async function listNwcTransactions(wallet: Pick<WalletBackend, 'listLightningTransactions'>, params: Record<string, unknown>, signal?: AbortSignal) {
+type HistoryWallet = Pick<WalletBackend, 'listLightningTransactions' | 'historyMessages'>;
+
+/** A signer prompt or unavailable notes service should not delay a settled payment reply or a history page. */
+async function optionalAnnotation<T>(operation: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
+  const timeout = AbortSignal.timeout(2000);
+  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  if (stop.aborted) return;
+  let interrupted: (() => void) | undefined;
+  const done = new Promise<undefined>(resolve => {
+    interrupted = () => resolve(undefined);
+    stop.addEventListener('abort', interrupted, { once: true });
+  });
+  try {
+    return await Promise.race([operation(stop), done]);
+  } catch {
+    return undefined;
+  } finally {
+    if (interrupted) stop.removeEventListener('abort', interrupted);
+  }
+}
+
+export async function withNwcHistoryMessages(wallet: HistoryWallet, records: LightningHistoryRecord[], signal?: AbortSignal) {
+  const read = wallet.historyMessages;
+  if (!read) return records;
+  const rows = records.filter(tx => tx.state === 'settled').map(tx => ({
+    id: tx.type + ':' + tx.payment_hash, direction: tx.type, paymentHash: tx.payment_hash,
+  }));
+  if (!rows.length) return records;
+  const messages = await optionalAnnotation(stop => read.call(wallet, rows, stop), signal);
+  if (!messages?.size) return records;
+  return records.map(tx => {
+    const comment = messages.get(tx.type + ':' + tx.payment_hash);
+    return comment ? withSharedComment(tx, comment) : tx;
+  });
+}
+
+export async function listNwcTransactions(wallet: HistoryWallet, params: Record<string, unknown>, signal?: AbortSignal) {
   if (!wallet.listLightningTransactions) throw new NwcMethodError('INTERNAL', 'Spark history is unavailable.');
   const query = historyQuery(params, signal);
   if (!query.limit || query.from > query.until) return { transactions: [] };
-  const transactions = await wallet.listLightningTransactions(query);
+  const transactions = await withNwcHistoryMessages(wallet, await wallet.listLightningTransactions(query), signal);
   // Leave room for encryption padding and the signed event on relays with a 64 KiB limit.
   const fits = (rows: typeof transactions) => new TextEncoder().encode(JSON.stringify(rows)).length <= 40_000;
   if (fits(transactions)) return { transactions };
@@ -141,7 +179,7 @@ export async function listNwcTransactions(wallet: Pick<WalletBackend, 'listLight
   throw new NwcMethodError('OTHER', 'Request a smaller page of transaction history.');
 }
 
-export async function lookupNwcInvoice(wallet: Pick<WalletBackend, 'listLightningTransactions'>, params: Record<string, unknown>,
+export async function lookupNwcInvoice(wallet: HistoryWallet, params: Record<string, unknown>,
   signal?: AbortSignal, ownsHold?: (hash: string) => boolean) {
   const hash = params.payment_hash;
   const invoice = params.invoice;
@@ -158,7 +196,9 @@ export async function lookupNwcInvoice(wallet: Pick<WalletBackend, 'listLightnin
     from: 0, until: now(), offset: 0, limit: 1, unpaid: true, unpaidOutgoing: true, paymentHash, signal,
   });
   if (!record || record.payment_hash !== paymentHash) throw new NwcMethodError('NOT_FOUND', 'Invoice not found in this wallet.');
-  return { ...record };
+  if (ownsHold) return { ...record };
+  const [transaction] = await withNwcHistoryMessages(wallet, [record], signal);
+  return { ...transaction };
 }
 
 export function nwcBalance(sats: number) {
@@ -169,7 +209,7 @@ export function nwcBalance(sats: number) {
 }
 
 async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>, authorizePayment: AuthorizePayment) {
-  const { invoice, msats, expiresAt, paymentHash } = liveInvoice(params.invoice, 'OTHER');
+  const { invoice, msats, expiresAt, paymentHash, descriptionHash } = liveInvoice(params.invoice, 'OTHER');
   const sats = wholeSats(params.amount === undefined ? msats : params.amount);
   if (msats && sats * 1000 !== msats) throw new NwcMethodError('OTHER', 'Amount differs from the invoice.');
   const amountSatsToSend = msats ? undefined : sats;
@@ -191,6 +231,14 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
   const payment = await wallet.payInvoice(invoice, options);
 
   const preimage = verifiedPreimage(payment.preimage, paymentHash);
+  // A note is an annotation on the submitted payment. A history storage error must never invite a second debit.
+  const save = wallet.saveSharedOutgoingMessage;
+  if (save && (preimage || payment.pending)) {
+    await optionalAnnotation(async () => {
+      const message = paymentMetadataMessage(params.metadata, sats * 1000, descriptionHash);
+      if (message) await save.call(wallet, { paymentHash, transferId: payment.transferId, message });
+    });
+  }
   if (payment.pending || !preimage) {
     throw new NwcMethodError('INTERNAL', 'Payment has no verified settlement proof. Check wallet activity before retrying.');
   }

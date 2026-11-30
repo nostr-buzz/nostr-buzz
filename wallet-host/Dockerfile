@@ -13,7 +13,7 @@ ENV NODE_ENV=production
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist-wallet-host ./dist-wallet-host
-COPY wallet-host/accounts.mjs wallet-host/http.mjs wallet-host/journal.mjs wallet-host/server.mjs \
+COPY wallet-host/accounts.mjs wallet-host/history.mjs wallet-host/http.mjs wallet-host/journal.mjs wallet-host/server.mjs \
      wallet-host/supervisor.mjs wallet-host/vault.mjs wallet-host/worker.mjs ./wallet-host/
 USER node
 RUN node --check wallet-host/server.mjs && node --check wallet-host/worker.mjs \

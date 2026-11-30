@@ -18,12 +18,32 @@ let lease;
 let parentPid;
 let announcement;
 const sessions = new Map();
+const historyCalls = new Map();
+let nextCall = 0;
 
 function send(message) {
   if (!process.connected) fail();
   process.send({ ...message, revision }, error => { if (error) fail(); });
 }
 setInterval(() => send({ type: 'heartbeat' }), 10_000).unref();
+
+function callHistory(session, event, action, payload, signal) {
+  if (sessions.get(session.spec.id) !== session || session.controller.signal.aborted || signal?.aborted ||
+      historyCalls.size >= 32 || process.ppid !== parentPid) return Promise.resolve([]);
+  const call = ++nextCall;
+  const lifetime = AbortSignal.any([session.controller.signal, AbortSignal.timeout(2500), ...(signal ? [signal] : [])]);
+  return new Promise(resolve => {
+    const done = hits => {
+      historyCalls.delete(call);
+      lifetime.removeEventListener('abort', abort);
+      resolve(hits);
+    };
+    const abort = () => done([]);
+    historyCalls.set(call, done);
+    lifetime.addEventListener('abort', abort, { once: true });
+    send({ type: 'history', id: session.spec.id, call, event, action, ...payload });
+  });
+}
 
 async function open(message) {
   parentPid = message.parentPid;
@@ -106,6 +126,9 @@ async function serve(session) {
   await serveHostedConnection({
     wallet, grant, signer, signal, store: openJournal(receipts, grant.id),
     notificationStore: grant.allowHistory === true ? notificationsFor(grant.id) : undefined,
+    historyLookup: grant.allowHistory === true ? (event, refs, signal) => callHistory(session, event, 'lookup', { refs }, signal) : undefined,
+    saveOutgoing: grant.paymentMode === 'automatic' ? (event, note, index, signal) =>
+      callHistory(session, event, 'outgoing', { note, index }, signal).then(() => {}) : undefined,
     holdStore: grant.allowHolds === true ? openSparkHoldStore(lease, walletIdentity, grant.id) : undefined,
     isActive: () => !signal.aborted && sessions.get(grant.id) === session && process.connected && process.ppid === parentPid,
     onReady: () => mark(true), onOffline: () => mark(false), onStalled: fail,
@@ -121,7 +144,12 @@ function sameGrant(a, b) {
 // Synchronous removal is the acceptance boundary. Do not await SDK startup, a
 // relay ACK, or an already submitted payment before aborting an obsolete grant.
 process.on('message', message => {
+  if (message?.type === 'historyResult') {
+    if (message.revision === revision) historyCalls.get(message.call)?.(message.hits);
+    return;
+  }
   if (!Number.isSafeInteger(message.revision) || message.revision <= revision) fail();
+  for (const finish of historyCalls.values()) finish([]);
   revision = message.revision;
   const desired = new Map(message.grants.map(g => [g.id, g]));
   for (const [id, session] of sessions) {

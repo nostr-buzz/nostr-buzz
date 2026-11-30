@@ -1,13 +1,34 @@
 import { createRequire } from 'node:module';
 import { DefaultSparkSigner, type DerivedHDKey } from '@buildonspark/spark-sdk';
-import { NSecSigner } from '@nostrify/nostrify';
+import { NSecSigner, type NostrEvent } from '@nostrify/nostrify';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { hex } from '@scure/base';
 
 import { SparkWallet } from './spark';
+import { readHistoryInvoice } from './bolt11';
+import type { SparkConnection } from './sparkConnections';
+import { hostedBatchItems } from './sparkHostedBatch';
+import { readSparkRequest } from './sparkNwcEvents';
+import { paymentMetadataMessage } from './zapMessage';
 
 export { serveHostedConnection } from './sparkHostedRelay';
 export { openSparkHoldStore, runSparkHoldMethod } from './sparkHoldInvoices';
+
+/** The supervisor verifies the app's signed request itself before using its independent HTTP identity. */
+export async function authorizeHistoryRequest(grant: SparkConnection, signer: NSecSigner, event: NostrEvent,
+  note?: { paymentHash: string; message: string }, index?: number) {
+  const req = await readSparkRequest(grant, signer, event);
+  if (!req) return;
+  if (!note) return grant.allowHistory && (req.method === 'list_transactions' || req.method === 'lookup_invoice') ? req.until : undefined;
+  if (grant.paymentMode !== 'automatic') return;
+  const item = req.method === 'multi_pay_invoice' && index !== undefined ? hostedBatchItems(req.params)?.[index] : undefined;
+  const params: unknown = item && !item.problem ? item.params : req.method === 'pay_invoice' && index === undefined ? req.params : undefined;
+  if (!params || typeof params !== 'object' || !('invoice' in params) || typeof params.invoice !== 'string' || !('metadata' in params)) return;
+  const invoice = readHistoryInvoice(params.invoice);
+  if (!invoice || invoice.paymentHash !== note.paymentHash) return;
+  const amount = invoice.msats || ('amount' in params && typeof params.amount === 'number' ? params.amount : 0);
+  if (note.message && paymentMetadataMessage(params.metadata, amount, invoice.descriptionHash) === note.message) return req.until;
+}
 
 /** v1 enrollment payload. The frontend exports only m/8797555'/1' as a mainnet xprv. */
 export interface HostedCredential { accountKey: string }

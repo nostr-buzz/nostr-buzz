@@ -33,7 +33,7 @@ function launch(wallet, dataDir) {
 }
 
 /** loadWallet synchronously reads the most recent committed snapshot. Call reconcile after each commit. */
-export function createSupervisor({ dataDir, loadWallet }) {
+export function createSupervisor({ dataDir, loadWallet, history }) {
   dataDir = realpathSync(dataDir);
   // Two HTTP supervisors could otherwise acknowledge one another's stale workers.
   const lease = new DatabaseSync(join(dataDir, 'supervisor.lock'));
@@ -68,7 +68,7 @@ export function createSupervisor({ dataDir, loadWallet }) {
   function start(state) {
     const child = launch(state.wallet, dataDir);
     const stopped = Promise.withResolvers();
-    const worker = { child, stopped: stopped.promise };
+    const worker = { child, stopped: stopped.promise, historyCalls: 0 };
     state.worker = worker;
     function fence() {
       if (state.worker !== worker || worker.stopping) return;
@@ -87,7 +87,17 @@ export function createSupervisor({ dataDir, loadWallet }) {
         return;
       }
       if (message?.revision !== state.revision) return;
-      if (message.type === 'applied') {
+      if (message.type === 'history') {
+        const { revision, call, id } = message;
+        const current = () => !closed && !state.dirty && !state.sync && state.worker === worker && !worker.stopping &&
+          state.revision === revision && state.ids.has(id) && child.connected;
+        if (!Number.isSafeInteger(call) || !current() || worker.historyCalls >= 32 || !history) return;
+        worker.historyCalls++;
+        void history(state.wallet, message, current, state.epoch.signal).catch(() => []).then(hits => {
+          if (current()) child.send({ type: 'historyResult', revision, call, hits }, () => {});
+        }).finally(() => { worker.historyCalls--; });
+        return;
+      } else if (message.type === 'applied') {
         state.ready = new Set(message.ready.filter(id => state.ids.has(id)));
         worker.ack?.resolve();
       } else if (state.ids.has(message.id)) {
@@ -170,6 +180,8 @@ export function createSupervisor({ dataDir, loadWallet }) {
       states.set(wallet, state);
     }
     state.dirty = true;
+    state.epoch?.abort();
+    state.epoch = new AbortController();
     state.sync ??= Promise.resolve().then(async () => {
       try {
         while (state.dirty && !closed) {
@@ -206,6 +218,7 @@ export function createSupervisor({ dataDir, loadWallet }) {
   async function close() {
     closed = true;
     await Promise.all(Array.from(states.values(), async state => {
+      state.epoch?.abort();
       clearTimeout(state.retry);
       notify(state);
       await stop(state.worker);

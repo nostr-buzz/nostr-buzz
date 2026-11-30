@@ -16,6 +16,7 @@ services:
       DATA_DIR: /data
       MASTER_KEY_FILE: /run/secrets/wallet.key
       PUBLIC_ORIGIN: https://push.nostr.buzz
+      HOST_HISTORY_URL: ${HOST_HISTORY_URL:-https://push.nostr.buzz/lnaddr/messages/host}
       BROWSER_ORIGIN: https://nostr.buzz
       PORT: "8788"
       VIRTUAL_HOST: push.nostr.buzz

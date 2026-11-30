@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openAccounts } from './accounts.mjs';
 import { HttpError, readSignedPost } from './http.mjs';
+import { historyBridge } from './history.mjs';
 import { createSupervisor } from './supervisor.mjs';
 import { openVault } from './vault.mjs';
 
@@ -25,9 +26,9 @@ export function startHost(env) {
   const browserOrigin = origin(env.BROWSER_ORIGIN);
   const maxWallets = Number(env.MAX_WALLETS ?? 32);
   if (!Number.isSafeInteger(maxWallets) || maxWallets < 1) throw new Error('Invalid wallet capacity.');
-  const vault = openVault(env.MASTER_KEY_FILE);
+  const vault = openVault(env.MASTER_KEY_FILE, env.HOST_HISTORY_URL);
   const accounts = openAccounts(join(env.DATA_DIR, 'accounts.sqlite'), vault, maxWallets);
-  const supervisor = createSupervisor({ dataDir: env.DATA_DIR, loadWallet: accounts.loadWallet });
+  const supervisor = createSupervisor({ dataDir: env.DATA_DIR, loadWallet: accounts.loadWallet, history: historyBridge(accounts, vault) });
   const creations = new Map();
   const enrollments = new Map();
   let pending = 0;
@@ -64,7 +65,7 @@ export function startHost(env) {
     }
     const path = req.url.slice(base.length);
     if (req.method === 'GET' && path === 'health') return { ok: !stopping };
-    if (req.method === 'GET' && path === 'config') return { transportPubkey: vault.transportPubkey };
+    if (req.method === 'GET' && path === 'config') return { transportPubkey: vault.transportPubkey, historyReaderPubkey: vault.historyReaderPubkey };
     if (req.method !== 'POST' || !['create', 'list', 'revoke'].includes(path)) throw new HttpError(405, 'Unsupported method.');
     if (stopping) throw new HttpError(503, 'The wallet host is restarting. Retry shortly.');
     const { owner, body } = await readSignedPost(req, publicOrigin + req.url);

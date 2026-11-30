@@ -23,13 +23,28 @@ deployment=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.proje
 stage=$(mktemp -d /dev/shm/nostr-buzz.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 mkdir "$stage/service" "$stage/data"
-for f in Dockerfile package.json package-lock.json server.js spark-invoices.js docker-compose.yml .env; do
+for f in Dockerfile package.json package-lock.json server.js spark-invoices.js received-messages.js docker-compose.yml .env; do
   cp -- "$deployment/$f" "$stage/service/$f"
 done
 # The service writes each independent JSON store by atomic rename. Read only
 # the committed files, never a temporary file being written or a stale backup.
 docker exec "$id" tar -C /data -cf - nip05.json lightning.json vapid.json subscriptions.json |
   tar -C "$stage/data" -xf -
+# VACUUM INTO produces a consistent database snapshot including committed WAL pages.
+docker exec "$id" node --input-type=module -e '
+  import { DatabaseSync } from "node:sqlite";
+  import { createReadStream, mkdtempSync, rmSync } from "node:fs";
+  import { pipeline } from "node:stream/promises";
+  process.umask(0o077);
+  const tmp = mkdtempSync("/tmp/received-backup-");
+  try {
+    const db = new DatabaseSync("/data/received.sqlite", { readOnly: true });
+    db.exec("PRAGMA busy_timeout=10000");
+    db.prepare("VACUUM INTO ?").run(tmp + "/snapshot");
+    db.close();
+    await pipeline(createReadStream(tmp + "/snapshot"), process.stdout);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+' > "$stage/data/received.sqlite"
 cd "$stage"
 python3 - <<'PY'
 import json
@@ -46,8 +61,8 @@ if not (isinstance(read('nip05.json')['names'], dict)
         and push['publicKey'] and push['privateKey']):
     raise SystemExit('Incomplete push service data')
 PY
-sha256sum data/*.json service/* service/.env > SHA256SUMS
-tar -czf - SHA256SUMS data service
+sha256sum data/* service/* service/.env > SHA256SUMS
+tar -cf - SHA256SUMS data service | gzip -c
 SNAPSHOT
 
 # Publish atomically, without replacing an older archive or keeping a partial transfer.

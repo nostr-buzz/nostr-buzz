@@ -1,4 +1,4 @@
-import { NwcMethodError, nwcBalance } from '@/lib/wallet/sparkNwcMethods';
+import { NwcMethodError, nwcBalance, withNwcHistoryMessages } from '@/lib/wallet/sparkNwcMethods';
 import type { LightningHistoryRecord, WalletBackend, WalletHistoryQuery } from '@/lib/wallet/types';
 
 const historyLimit = 200;
@@ -17,8 +17,9 @@ export async function readAccountSnapshot(wallet: WalletBackend, allowHistory: b
   const balance = wallet.getBalance().then(sats => { if (!deadline.aborted) snapshot.balance = nwcBalance(sats); });
   const history = allowHistory && wallet.listLightningTransactions?.({
     from: 0, until: Math.floor(asOf / 1000), offset: 0, limit: historyLimit + 1, unpaid: true, unpaidOutgoing: true, signal: deadline,
-  }).then(rows => {
-    if (!deadline.aborted) snapshot.history = { rows: rows.slice(0, historyLimit), complete: rows.length <= historyLimit };
+  }).then(async rows => {
+    const page = await withNwcHistoryMessages(wallet, rows.slice(0, historyLimit), deadline);
+    if (!deadline.aborted) snapshot.history = { rows: page, complete: rows.length <= historyLimit };
   });
   let stop!: () => void;
   try {

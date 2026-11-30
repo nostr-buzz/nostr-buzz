@@ -1,9 +1,9 @@
 # nostr.buzz push server
 
-Delivers notifications while the app is closed.
+This service delivers encrypted DM notifications, manages nostr.buzz names and Lightning
+addresses, and provides the preview and call endpoints listed below.
 
-Browsers only wake a closed web app for a Web Push message, and a Web Push message has to be sent by a
-server. This small Node service does that and nothing else:
+Web Push wakes the app for an encrypted DM in four steps.
 
 1. A device registers its push subscription and the pubkeys it wants to hear about
    (the user's pubkey and the keys of their groups).
@@ -12,18 +12,25 @@ server. This small Node service does that and nothing else:
 3. Each new event is forwarded, **still encrypted**, as a Web Push message.
 4. The service worker on the device decrypts it and shows the notification.
 
-The server never receives private keys or message text.
+DM decryption keys and DM plaintext stay on the recipient's devices.
 
 ## What the server can see
 
 - Which pubkey belongs to which push subscription, and which relays it reads.
-- When an encrypted event for that pubkey arrives (not who sent it, not what it says).
+- When an encrypted event arrives and the pubkeys on its outer envelope.
 - The ids of gift wraps a user published themselves (sent so their own devices are not alerted).
 - Links whose preview the app asks for (`/preview`), but not who sent them or in which chat.
+- For a Lightning address, its Nostr owner, linked Spark identity, requested amount, issued invoice
+  and payment status. The server receives LNURL comments and signed zap requests in plaintext,
+  encrypts the stored wallet messages, and can decrypt them for the authenticated history lookup.
+  A public zap receipt includes the signed zap request and its comment.
+- For outgoing payments, the service receives the message the sender chose to share, its payment
+  hash and an optional Spark transfer ID. Wallet readers such as Alby Go can display the message
+  through a hosted connection with history access. Device-private notes stay on the device.
 
 ## Run it
 
-Needs Node 22 or newer and a disk that survives restarts.
+Needs Node 22.13 or newer and a disk that survives restarts.
 
 ```bash
 cd push-server
@@ -44,7 +51,7 @@ serverless platforms that sleep will miss messages.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `8787` | HTTP port |
-| `DATA_DIR` | `./data` | Where subscriptions and the VAPID keys are stored |
+| `DATA_DIR` | `./data` | Persistent directory for subscriptions, service keys, names and the wallet receipt database |
 | `ALLOWED_ORIGINS` | `*` | Comma separated origins allowed to call the API, e.g. `https://nostr.buzz` |
 | `VAPID_SUBJECT` | `https://nostr.buzz` | Contact URL or `mailto:` sent to push services |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | generated | Set both to bring your own keys |
@@ -52,6 +59,7 @@ serverless platforms that sleep will miss messages.
 | `NIP05_DOMAIN` | `nostr.buzz` | Domain of the free NIP-05 names (`name@NIP05_DOMAIN`) |
 | `PUBLIC_URL` | `https://` + request host | This server's public address, used in Lightning address callbacks |
 | `GITHUB_DISPATCH_TOKEN` | | Optional fine-grained token (this repo, Contents: read and write) so the site republishes names at once |
+| `WALLET_HOST_HISTORY_PUBKEY` | disabled | Admin-pinned 64-character lowercase hex Nostr **public** key for the two wallet-host message routes |
 | `GITHUB_REPO` | `nostr-buzz/nostr-buzz-web` | Repository that receives the `names` dispatch |
 | `MAX_SUBSCRIPTIONS` | `50000` | Upper bound on registered devices |
 | `TURN_URLS` / `TURN_SECRET` | none | Optional TURN relay for calls (coturn `use-auth-secret`), e.g. `turn:turn.example.com:3478` |
@@ -63,7 +71,8 @@ Keep `DATA_DIR/vapid.json`. If the VAPID keys change, every device has to subscr
 Run `backup.sh` on the machine keeping the backups. It reads the running Linux Compose service over
 SSH, validates its persisted JSON files and writes an age-encrypted archive. Each archive includes
 the name registry and Spark recipient mappings, invoice and zap-signing keys, push subscriptions
-and VAPID keys, plus the deployed source, Docker configuration and private `.env`.
+and VAPID keys, a consistent SQLite snapshot of wallet messages and pending settlement and
+delivery jobs, plus the deployed source, Docker configuration and private `.env`.
 
 On the backup Mac, install `age` and verify the SSH host key and key-based login. Create an age
 identity once and keep a separate offline copy. To take a backup from the repository root:
@@ -116,7 +125,7 @@ route the push hostname to the new host, and check `/health`, `/names/snapshot` 
 Update the SSH destination and verified host key on the backup Mac before the next backup.
 
 The archive covers the address service. Users' wallet recovery phrases are held on their own
-devices. Pending zap receipt jobs live in process memory and are lost when that process stops.
+devices. The service resumes pending payment checks from the restored database. Older archives restore with their original source and contain no wallet messages.
 
 ## Connect the web app
 
@@ -219,12 +228,130 @@ the same file holds the key that signs zap receipts (NIP-57) once a zap is paid.
 | `POST /lnaddr/remove` | `{}` + NIP-98 | Unlink it (the name stays) |
 | `GET /lnaddr/lookup?pubkey=` | | `{ name, address }` |
 | `GET /.well-known/lnurlp/<name>` | | LNURL-pay descriptor |
-| `GET /lnurlp/<name>/callback?amount=&nostr=` | | Invoice for that wallet (whole sats); `nostr` is a zap request |
+| `GET /lnurlp/<name>/callback?amount=&comment=&nostr=` | | Invoice for that wallet (whole sats); `nostr` is a zap request |
 | `GET /names/snapshot` | | `{ names, lnurlp }` for the site to publish as static files |
+
+The descriptor advertises a LUD-12 maximum of 140 Unicode code points. A normal invoice commits
+to the exact descriptor metadata bytes. A zap invoice commits to the exact decoded, signed zap
+request bytes. Its receipt publishes that same request, including its public zap comment. A separate
+LNURL comment stays private to the history lookup. The service receives callback query parameters
+over HTTPS. Callback URLs carry payer text. Configure every TLS terminator, reverse proxy and CDN
+to omit the query string from stored access and error logs.
+
+| Method | Request | Result |
+| --- | --- | --- |
+| `POST /lnaddr/messages/session` | NIP-98 over `{owner,spark,challenge}`, optionally `access: "outgoing"` | Read or outgoing-write session scoped to the signer, wallet and challenge, for 8 hours or until restart |
+| `POST /lnaddr/messages` | Read bearer and `{refs: string[]}` | `{messages: [{ref,message}]}` for exact requested incoming or outgoing references |
+| `POST /lnaddr/messages/outgoing` | Outgoing-write bearer and `{paymentHash,transferId?,message}` | `{ok:true}` after a durable write |
+| `POST /lnaddr/messages/host` | Pinned host NIP-98 over `{owner,spark,refs}` | Scoped matches as above, with optional `paymentHash` on a service-confirmed incoming transfer or Spark invoice match |
+| `POST /lnaddr/messages/host/outgoing` | Pinned host NIP-98 over `{owner,spark,paymentHash,transferId?,message}` | `{ok:true}` after a durable write on behalf of a paying grant |
+
+The client generates a random 32-byte secret, encodes it as lowercase hex, and sends its
+SHA-256 (over that UTF-8 hex string) as `challenge`. The lookup bearer is `<token>.<secret>`.
+
+Each reference is lowercase hex SHA-256 of the UTF-8 string
+`nostr.buzz/received/v1/<owner>/<spark>/<kind>/<value>` with lowercase identifiers and kind
+`hash`, `invoice` or `transfer` for incoming payments, and `outgoing-hash` or
+`outgoing-transfer` for outgoing payments. Lookups take at most 96 digests. A caller with
+a 256 KiB response limit can request ten digests per batch to allow for 4,096-byte
+messages and JSON escaping.
+References alone grant no access. Each record keeps its
+issuance-time owner and wallet even if the name is released or reassigned. Store
+`DATA_DIR/received.sqlite` together with `lightning.json`. AES-256-GCM protects note and job
+contents at rest with a purpose-specific key derived from the service's existing zap secret.
+The running service can decrypt them. The browser keeps separate read and write bearers in memory.
+
+Outgoing shared messages accept up to 4,096 UTF-8 bytes of nonblank text, a lowercase
+64-hex payment hash and an optional Spark transfer UUID. The browser derives the write
+scope from its signed session. Addressless wallets can write. The first message wins.
+An exact retry succeeds, and a retry with the same text can attach a missing transfer ID.
+A conflicting message or alias returns 409. Only a new note consumes admission capacity.
+At either daily limit the write returns HTTP 429 with code `DAILY_NOTE_LIMIT`.
+Capacity reopens as individual admissions reach 24 hours of age. Archived messages stay
+readable indefinitely, including while new writes are rate-limited.
+
+| Writer at admission | New notes per owner in 24h | New notes across this class in 24h |
+| --- | --- | --- |
+| Browser without a matching registered address | 128 | 1,024 |
+| Browser with a matching registered address | 128 | 4,096 |
+| Pinned wallet host | 256 | 8,192 |
+
+The browser signature identifies the Nostr owner. Its shared message annotates an existing
+wallet-history row when an exact reference matches. It provides no independent proof of
+payment or Spark key ownership. Rotating Spark identities uses the same owner's quota.
+Push keeps outgoing messages in a separate encrypted table in `received.sqlite`. The
+existing online SQLite backup includes it. Upgrading a restored older database creates
+the empty table and preserves incoming history.
+
+For hosted access, set only the public pin in the push Compose `.env`. Both host routes
+are disabled when it is empty. The host signs a fresh NIP-98 event for each POST, including
+the exact URL, method and SHA-256 of the raw JSON body. The URL uses the configured
+`PUBLIC_URL`, or HTTPS with the Compose `VIRTUAL_HOST` (default `push.nostr.buzz`).
+The host parent must authorize history access for the requested owner and wallet before a
+read, and verify the paying grant and actual outgoing payment before a write. These routes
+return no credentials. Changing the pin changes which host may act for registered and
+addressless wallets.
+
+Every outgoing match returns exactly `{ref,message}`, including messages written by the
+pinned host. A direct outgoing Spark transfer can therefore carry an annotation without
+acquiring a Lightning payment hash or settlement proof. Only a host read matching an
+incoming transfer or Spark invoice may receive `{ref,message,paymentHash}`. This hash comes
+from the original service-issued BOLT11 after confirmed settlement. Older rows whose
+original hash is unavailable return the message alone. Browser reads always return
+`{ref,message}`.
+
+Spark settlement checks resume after restart. Confirmed messages persist. An exact provider
+transfer ID (including a finalized per-invoice Spark fallback when present) can identify a
+history row that lacks its payment hash. A ten-minute invoice becomes eligible for removal
+after 15 minutes, once Spark confirms it is unpaid or failed and any direct fallback also
+has a definite unpaid outcome. Indeterminate jobs survive restarts and backup restores.
+After a day the worker checks them hourly until Spark supplies a definite outcome. They
+continue to count toward the limit of 64 jobs per Spark wallet and 1024 across the service.
+Ordinary invoices without a message or zap do not consume a queue slot.
+
+Payment confirmation and the signed public zap receipt commit together before relay I/O.
+A separate worker retries each outstanding relay for up to 24 hours, accepting a matching
+positive NIP-01 `OK` or an explicit matching `duplicate:` acknowledgment. A restart uses
+the same signed event. After the deadline the service logs the failure and retains the
+encrypted receipt with its outstanding destinations in the backup. Operators can count these
+with `SELECT count(*) FROM zap_outbox WHERE due IS NULL` in the receipt database.
 
 The site publishes the snapshot as `/.well-known/nostr.json`, `/.well-known/lnurlp/<name>` and
 `/.well-known/names.json` on every deploy, on a `names` repository dispatch (sent by this server when
 `GITHUB_DISPATCH_TOKEN` is set) and on a 5-minute schedule.
+
+### Protect the HTTPS callback on nginx-proxy
+
+For the Compose deployment above, inspect the HTTPS `server_name push.nostr.buzz` block with
+`docker exec nginx-proxy nginx -T`. In the proxy's persistent `vhost.d` mount, append the
+following to `push.nostr.buzz`. This is the HTTPS server-level include. The callback location
+sits alongside the wallet-host and other locations. Preserve the vhost's existing directives.
+For another deployment, use its hostname, generated upstream and keepalive setting.
+
+```nginx
+# /etc/nginx/vhost.d/push.nostr.buzz
+location ~ ^/lnurlp/[^/]+/callback$ {
+    access_log off;
+    error_log /dev/null crit;
+    proxy_pass http://push.nostr.buzz;
+    set $upstream_keepalive true;
+}
+```
+
+The URI-less `proxy_pass` forwards the original path and query to the push service.
+The location discards its error stream because nginx upstream errors can include the
+entire request line. Access-log formatting alone cannot redact those errors. Apply equivalent
+redaction at any outer proxy, HTTP redirect or collector that records requests before HTTPS
+location selection. [nginx-proxy per-vhost configuration](https://github.com/nginx-proxy/nginx-proxy/blob/main/docs/README.md#per-virtual_host)
+
+When adding the include file for the first time, regenerate the nginx-proxy config using the
+deployment's docker-gen workflow. For an existing include, validate and reload with
+`docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload`.
+Confirm with `nginx -T` that the callback location is present on the HTTPS vhost. Request
+`/health?probe=<unique-control>` and then `/lnurlp/<linked-name>/callback?amount=0&comment=<unique-marker>`
+over HTTPS. A linked name returns HTTP 400 before invoice creation. Verify that the control
+appears in the access log and that the callback marker is absent from the access log, error
+log and downstream collectors. In staging, repeat with the upstream unavailable to check 502s.
 
 ## Limits
 

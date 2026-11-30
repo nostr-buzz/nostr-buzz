@@ -6,7 +6,8 @@ import { NwcMethodError, runSparkNwcMethod, sparkNwcAnnouncement } from '@/lib/w
 import { hostedBatchItems, type HostedBatchItem } from '@/lib/wallet/sparkHostedBatch';
 import { runSparkHoldMethod, type openSparkHoldStore } from '@/lib/wallet/sparkHoldInvoices';
 import { serveSparkNotifications, type HostedNotificationStore } from '@/lib/wallet/sparkNwcNotifications';
-import type { WalletBackend } from '@/lib/wallet/types';
+import type { LightningHistoryRecord, WalletBackend, WalletHistoryQuery, WalletPaymentResult } from '@/lib/wallet/types';
+import type { SharedHistoryHit, SharedHistoryLookup, SharedHistoryRef } from './sparkSharedHistory';
 
 export type HostedReservation = 'reserved' | 'pending' | 'limited' | NostrEvent;
 
@@ -19,7 +20,9 @@ export interface HostedRelayStore {
 }
 
 export interface HostedConnectionOptions {
-  wallet: WalletBackend;
+  wallet: WalletBackend & {
+    listLightningTransactions?(query: WalletHistoryQuery, lookup?: SharedHistoryLookup): Promise<LightningHistoryRecord[]>;
+  };
   grant: SparkConnection;
   signer: NSecSigner;
   /** Abort on shutdown, revocation, or a change to the grant. */
@@ -29,6 +32,8 @@ export interface HostedConnectionOptions {
   store: HostedRelayStore;
   notificationStore?: HostedNotificationStore;
   holdStore?: ReturnType<typeof openSparkHoldStore>;
+  historyLookup?(event: NostrEvent, refs: SharedHistoryRef[], signal?: AbortSignal): Promise<SharedHistoryHit[]>;
+  saveOutgoing?(event: NostrEvent, note: Parameters<NonNullable<WalletBackend['saveSharedOutgoingMessage']>>[0], index?: number, signal?: AbortSignal): Promise<void>;
   relayUrl?: string;
   /** Called once per connection after the relay acknowledges the info event and sends EOSE. */
   onReady?: () => void;
@@ -56,15 +61,17 @@ function serializeWrite(wallet: WalletBackend, run: () => Promise<void>) {
 }
 
 /** Check again at the actual SDK call, including after the asynchronous fee quote and authorization. */
-function guardedWallet(wallet: WalletBackend, check: () => void, holdStore?: HostedConnectionOptions['holdStore']): WalletBackend {
+function guardedWallet(wallet: HostedConnectionOptions['wallet'], check: () => void, holdStore?: HostedConnectionOptions['holdStore'],
+  lookup?: SharedHistoryLookup, save?: WalletBackend['saveSharedOutgoingMessage']): WalletBackend {
   const holds = wallet.holdInvoices;
   const list = wallet.listLightningTransactions?.bind(wallet);
+  let submitted: WalletPaymentResult | undefined;
   return {
     kind: wallet.kind, label: wallet.label,
     getInfo: wallet.getInfo?.bind(wallet),
     getBalance: wallet.getBalance.bind(wallet),
     listTransactions: wallet.listTransactions.bind(wallet),
-    listLightningTransactions: list && (query => list({ ...query, holdRequestId: holdStore?.requestId })),
+    listLightningTransactions: list && (query => { check(); return list({ ...query, holdRequestId: holdStore?.requestId }, lookup); }),
     estimateFee: wallet.estimateFee?.bind(wallet),
     subscribe: wallet.subscribe?.bind(wallet),
     holdInvoices: holds && holdStore ? {
@@ -75,12 +82,18 @@ function guardedWallet(wallet: WalletBackend, check: () => void, holdStore?: Hos
     } : undefined,
     close: wallet.close.bind(wallet),
     makeInvoice: (...args) => { check(); return wallet.makeInvoice(...args); },
-    payInvoice: (...args) => { check(); return wallet.payInvoice(...args); },
+    payInvoice: async (...args) => { check(); submitted = await wallet.payInvoice(...args); return submitted; },
+    saveSharedOutgoingMessage: save && (async note => {
+      check();
+      if (!submitted || note.paymentHash !== submitted.paymentHash || note.transferId !== submitted.transferId) return;
+      submitted = undefined;
+      await save(note);
+    }),
   };
 }
 
 async function respond(
-  { wallet, grant, signer, signal, store, isActive, holdStore }: HostedConnectionOptions, event: NostrEvent,
+  { wallet, grant, signer, signal, store, isActive, holdStore, historyLookup, saveOutgoing }: HostedConnectionOptions, event: NostrEvent,
   request: Request, mutation: boolean, connection: AbortSignal, item?: HostedBatchItem,
 ): Promise<NostrEvent | undefined> {
   const { until } = request;
@@ -116,12 +129,17 @@ async function respond(
     }
     if (item?.problem) throw new NwcMethodError('OTHER', item.problem);
     const deadline = AbortSignal.timeout(Math.max(0, (until - now()) * 1000));
-    const scoped = mutation || holdStore ? guardedWallet(wallet, check, holdStore) : wallet;
+    const active = AbortSignal.any([connection, deadline]);
+    const lookup: SharedHistoryLookup | undefined = grant.allowHistory && historyLookup && (method === 'list_transactions' || method === 'lookup_invoice')
+      ? ((refs, signal) => { check(); return historyLookup(event, refs, signal ? AbortSignal.any([active, signal]) : active); }) : undefined;
+    const save: WalletBackend['saveSharedOutgoingMessage'] = method === 'pay_invoice' && reserved && grant.paymentMode === 'automatic' && saveOutgoing
+      ? (note => saveOutgoing(event, note, item?.index, active)) : undefined;
+    const scoped = guardedWallet(wallet, check, holdStore, lookup, save);
     if (isHold(method) && holdStore) {
       result = await runSparkHoldMethod(scoped, method, params as Record<string, unknown>, holdStore, check);
     } else {
       result = await runSparkNwcMethod(scoped, method, params as Record<string, unknown>, grant, async () => { check(); },
-        AbortSignal.any([connection, deadline]), true, holdStore);
+        active, true, holdStore);
     }
   } catch (reason) {
     error = reason instanceof NwcMethodError ? { code: reason.code, message: reason.message }

@@ -1,8 +1,9 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { getPublicKey, nip44 } from 'nostr-tools';
+import { historyClient } from './history.mjs';
 
-export function openVault(keyFile) {
+export function openVault(keyFile, historyUrl) {
   const master = readFileSync(keyFile);
   if (master.length !== 32) throw new Error('A separate 32-byte wallet-host master key is required.');
   const derive = (purpose, salt = '') => Buffer.from(hkdfSync('sha256', master, salt, 'nostr.buzz/wallet-host/v1/' + purpose, 32));
@@ -10,6 +11,7 @@ export function openVault(keyFile) {
   const dataKey = derive('storage');
   const transportPubkey = getPublicKey(transport);
   return {
+    ...historyClient(derive('history-reader'), historyUrl),
     transportPubkey,
     unpack(publicKey, ciphertext) {
       const conversation = nip44.v2.utils.getConversationKey(transport, publicKey);

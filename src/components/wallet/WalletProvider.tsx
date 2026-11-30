@@ -1,6 +1,8 @@
 import { useNostr } from '@nostrify/react';
 import type { NUser } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
+import { hex } from '@scure/base';
+import { getPublicKey } from 'nostr-tools';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { SparkConnectionsProvider } from '@/components/wallet/SparkConnectionsProvider';
@@ -8,6 +10,8 @@ import { WalletContext, type WalletContextValue, type WalletKind } from '@/conte
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { NwcWallet, parseNwcUri } from '@/lib/wallet/nwc';
+import { bindPaymentNotes } from '@/lib/wallet/paymentNotes';
+import { lookupReceivedMessages, saveSharedOutgoingMessage } from '@/lib/wallet/receivedMessages';
 import { nip05ServiceAvailable } from '@/lib/nip05';
 import { nostrBuzzAddresses } from '@/lib/wallet/addresses';
 import { deleteLegacyWalletData } from '@/lib/wallet/sparkConfig';
@@ -48,12 +52,17 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     // The built-in wallet loads its engine only when it is used.
     const { SparkWallet } = await import('@/lib/wallet/spark');
     const wallet = await SparkWallet.connect(mnemonic);
+    const sparkIdentity = await wallet.identityPubkey();
+    bindPaymentNotes(wallet, user.pubkey, sparkIdentity);
     if (supportsSparkConnections()) {
       identities.set(wallet, await sparkConnectionIdentity(user.pubkey, instance, mnemonic));
     }
     // The engine used before kept a cache on the device; it is no longer needed.
     void deleteLegacyWalletData(user.pubkey);
     if (nip05ServiceAvailable()) {
+      const backend: WalletBackend = wallet;
+      backend.historyMessages = (rows, signal) => lookupReceivedMessages(user.signer, user.pubkey, sparkIdentity, rows, signal);
+      backend.saveSharedOutgoingMessage = note => saveSharedOutgoingMessage(user.signer, user.pubkey, sparkIdentity, note);
       // name@nostr.buzz pays this wallet; keep the wallet's copy of the address up to date.
       const service = nostrBuzzAddresses(user.signer, user.pubkey, () => wallet.identityPubkey());
       const remember = (address: string | undefined) => {
@@ -71,10 +80,20 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     return wallet;
   }, [user, identities]);
 
+  const openNwc = useCallback((uri: string) => {
+    if (!user) throw new Error('You need to be logged in.');
+    const connection = parseNwcUri(uri);
+    const wallet = new NwcWallet(nostr, connection);
+    // A custodial service can reuse its public key across multiple accounts.
+    const client = getPublicKey(hex.decode(connection.secret));
+    bindPaymentNotes(wallet, user.pubkey, connection.walletPubkey + '/' + client);
+    return wallet;
+  }, [nostr, user]);
+
   const open = useCallback(
     (kind: WalletKind, secret: string, instance: string): Promise<WalletBackend> =>
-      kind === 'nwc' ? Promise.resolve(new NwcWallet(nostr, parseNwcUri(secret))) : openSpark(secret, instance),
-    [nostr, openSpark],
+      kind === 'nwc' ? Promise.resolve(openNwc(secret)) : openSpark(secret, instance),
+    [openNwc, openSpark],
   );
 
   /** Make `wallet` the active one, closing the one before it. */
@@ -125,14 +144,14 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     async (uri: string) => {
       if (!user) throw new Error('You need to be logged in.');
       if (current.current || readStoredWallet(user.pubkey)) throw new Error('Disconnect the current wallet before pairing another.');
-      const wallet = new NwcWallet(nostr, parseNwcUri(uri));
+      const wallet = openNwc(uri);
       // Make sure it works before saving it.
       await wallet.getBalance();
       if (unmounted.current) throw new Error('The account changed. Reopen the wallet to pair again.');
       await saveWallet(user, 'nwc', uri.trim(), undefined, () => !unmounted.current);
       await activate(wallet, 'nwc');
     },
-    [user, nostr, activate],
+    [user, openNwc, activate],
   );
 
   const createSpark = useCallback(

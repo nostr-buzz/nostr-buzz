@@ -1,9 +1,11 @@
 import { type NostrEvent, NSecSigner } from '@nostrify/nostrify';
 import type { useNostr } from '@nostrify/react';
 import { verifyEvent } from 'nostr-tools';
+import { boundedNwcMetadata, zapMessage } from './zapMessage';
 
 import { normalizeRelayUrl } from '@/lib/sanitize';
-import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
+import { invoicePaymentHash, readHistoryInvoice } from '@/lib/wallet/bolt11';
+import type { WalletBackend, WalletPaymentOptions, WalletPaymentResult, WalletTx } from '@/lib/wallet/types';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
 
@@ -44,6 +46,25 @@ interface NwcError {
   message: string;
 }
 
+export class NwcMetadataRejectedError extends Error {
+  constructor() {
+    super('Your wallet declined the optional payment metadata. You can pay this invoice without sending the metadata to your wallet.');
+  }
+}
+
+function paymentError({ code, message }: NwcError, hasMetadata: boolean): Error | undefined {
+  if (code === 'ALREADY_PAID' || /already[ _-](?:paid|settled)/i.test(message)) return new Error('This invoice was already paid.');
+  if (/OUTCOME_UNKNOWN|DUPLICATE_PAYMENT/.test(code) || /outcome (?:is )?unknown|unknown (?:payment )?outcome|payment (?:is )?(?:already )?in progress/i.test(message)) {
+    return new Error('Payment outcome unknown. Check your wallet history.');
+  }
+  const unsupportedMetadata = /metadata/i.test(message) && /unsupported|not supported|not accept|not implemented|unexpected|unknown (?:field|parameter|metadata)/i.test(message);
+  if (hasMetadata && (code === 'UNSUPPORTED_METADATA' || unsupportedMetadata)) {
+    if (['UNSUPPORTED_METADATA', 'BAD_REQUEST', 'NOT_IMPLEMENTED', 'INVALID_PARAMS'].includes(code)) return new NwcMetadataRejectedError();
+    // An error while saving optional metadata can occur after a debit.
+    return new Error('Payment outcome unknown. Check your wallet history.');
+  }
+}
+
 const ERROR_TEXT: Record<string, string> = {
   INSUFFICIENT_BALANCE: 'Not enough sats in the wallet.',
   QUOTA_EXCEEDED: 'This connection reached its spending limit.',
@@ -53,6 +74,82 @@ const ERROR_TEXT: Record<string, string> = {
   PAYMENT_FAILED: 'The payment failed.',
   NOT_IMPLEMENTED: "The wallet doesn't support this.",
 };
+
+interface NwcTransaction {
+  type: WalletTx['direction'];
+  description?: string;
+  description_hash?: string;
+  payment_hash?: string;
+  invoice?: string;
+  amount: number;
+  fees_paid?: number;
+  created_at: number;
+  settled_at?: number | null;
+  state?: string;
+  metadata?: unknown;
+}
+
+function hash32(value: unknown): string | undefined {
+  if (typeof value === 'string' && /^[a-f\d]{64}$/i.test(value)) return value.toLowerCase();
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function trimmedText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim() || undefined : undefined;
+}
+
+function parseStructured(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  if (!/^[{["]/.test(value.trimStart())) return;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function invoiceDescription(value: unknown): string | undefined {
+  const text = trimmedText(value);
+  if (!text) return;
+  const data = parseStructured(text);
+  if (Array.isArray(data)) return trimmedText(data.find(entry => Array.isArray(entry) && entry[0] === 'text/plain')?.[1]);
+  if (record(data) || (typeof data === 'string' && typeof parseStructured(data) === 'object')) return;
+  const literal = typeof data === 'string' ? data.trim() : text;
+  if (!/^(?:[a-f\d]{64,}|(?:lightning:)?ln(?:bc|tb|bcrt)\w+|(?:spark|sp)1\w+)$/i.test(literal)) return text;
+}
+
+function historyTransaction(tx: NwcTransaction, index: number): WalletTx {
+  const invoice = typeof tx.invoice === 'string' ? readHistoryInvoice(tx.invoice) : undefined;
+  const invoiceHash = invoice?.paymentHash ?? (typeof tx.invoice === 'string' ? invoicePaymentHash(tx.invoice) : undefined);
+  const reported = hash32(tx.payment_hash);
+  const commitment = hash32(tx.description_hash);
+  const paymentHash = reported ?? invoiceHash;
+  // Only join receipt hashes from the same record. Some older wallets return only the fields.
+  const conflict = (reported && invoiceHash && reported !== invoiceHash) || (invoice &&
+    ((commitment && commitment !== invoice.descriptionHash) || (invoice.description !== undefined && invoice.descriptionHash !== undefined)));
+  const descriptionHash = conflict ? undefined : invoice?.descriptionHash ?? commitment;
+  const metadata = boundedNwcMetadata(tx.metadata);
+  const payer = record(metadata.payer_data) ? metadata.payer_data : {};
+  const recipient = record(metadata.recipient_data) ? metadata.recipient_data : {};
+  const zap = !conflict ? zapMessage(tx.description, tx.amount, descriptionHash) ?? zapMessage(metadata.nostr, tx.amount, descriptionHash)
+    ?? zapMessage(invoice?.description, tx.amount, descriptionHash) : undefined;
+  const name = tx.type === 'incoming' ? trimmedText(payer.name) : trimmedText(recipient.identifier);
+  return {
+    id: `${tx.type}:${paymentHash ?? `${tx.created_at}-${index}`}`,
+    paymentHash, descriptionHash, direction: tx.type,
+    amountSats: Math.floor(tx.amount / 1000),
+    feeSats: tx.fees_paid ? Math.ceil(tx.fees_paid / 1000) : undefined,
+    message: zap ?? trimmedText(metadata.comment) ?? trimmedText(metadata.message) ?? trimmedText(payer.message),
+    description: invoiceDescription(tx.description) ?? (!conflict ? invoiceDescription(invoice?.description) : undefined)
+      ?? (name ? `${tx.type === 'incoming' ? 'From' : 'To'} ${name}` : undefined),
+    createdAt: tx.created_at,
+    status: tx.state === 'expired' || tx.state === 'failed' ? 'failed'
+      : !tx.settled_at && (tx.state === 'pending' || tx.state === 'accepted') ? 'pending' : 'completed',
+  };
+}
 
 /** A wallet reached over Nostr Wallet Connect (NIP-47): Alby Hub, Primal, Coinos and others. */
 export class NwcWallet implements WalletBackend {
@@ -79,7 +176,7 @@ export class NwcWallet implements WalletBackend {
           relays: this.connection.relays,
           signal: AbortSignal.timeout(5000),
         });
-        const info = events[0];
+        const info = events.find(e => e.kind === INFO && e.pubkey === this.connection.walletPubkey && verifyEvent(e));
         const supported = info?.tags.find(([name]) => name === 'encryption')?.[1]?.split(/\s+/) ?? [];
         return supported.includes('nip44_v2') ? 'nip44_v2' : 'nip04';
       } catch {
@@ -111,7 +208,13 @@ export class NwcWallet implements WalletBackend {
           relays: this.connection.relays,
           signal: controller.signal,
         })) {
-          if (message[0] === 'EVENT' && message[2].pubkey === wallet && verifyEvent(message[2])) return message[2];
+          if (message[0] !== 'EVENT') continue;
+          const reply = message[2];
+          if (reply.kind !== RESPONSE || reply.pubkey !== wallet || !verifyEvent(reply)) continue;
+          const refs = reply.tags.filter(([name]) => name === 'e');
+          const recipients = reply.tags.filter(([name]) => name === 'p');
+          if (refs.length === 1 && refs[0][1] === event.id &&
+              (recipients.length === 0 || (recipients.length === 1 && recipients[0][1] === event.pubkey))) return reply;
         }
         throw new Error('The wallet did not answer.');
       })();
@@ -122,8 +225,17 @@ export class NwcWallet implements WalletBackend {
         scheme === 'nip44_v2' || !response.content.includes('?iv=')
           ? await this.signer.nip44.decrypt(wallet, response.content).catch(() => this.signer.nip04.decrypt(wallet, response.content))
           : await this.signer.nip04.decrypt(wallet, response.content);
-      const body = JSON.parse(plain) as { result?: T; error?: NwcError | null };
-      if (body.error) throw new Error(ERROR_TEXT[body.error.code] ?? body.error.message ?? 'The wallet returned an error.');
+      const body = JSON.parse(plain) as { result_type?: string; result?: T; error?: NwcError | null };
+      if (body.result_type !== undefined && body.result_type !== method) throw new Error('The wallet answered a different request.');
+      if (body.error) {
+        const { code, message } = body.error;
+        if (method === 'pay_invoice') {
+          if (body.result != null) throw new Error('Payment outcome unknown. Check your wallet history.');
+          const specific = paymentError(body.error, !!params.metadata);
+          if (specific) throw specific;
+        }
+        throw new Error(ERROR_TEXT[code] ?? message ?? 'The wallet returned an error.');
+      }
       if (body.result === undefined) throw new Error('The wallet sent an empty answer.');
       return body.result;
     } catch (error) {
@@ -140,9 +252,23 @@ export class NwcWallet implements WalletBackend {
     return Math.floor(result.balance / 1000);
   }
 
-  async payInvoice(invoice: string): Promise<{ feeSats?: number }> {
-    const result = await this.request<{ preimage: string; fees_paid?: number }>('pay_invoice', { invoice }, 90_000);
-    return { feeSats: result.fees_paid !== undefined ? Math.ceil(result.fees_paid / 1000) : undefined };
+  async payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult> {
+    const params: { invoice: string; metadata?: WalletPaymentOptions['metadata'] } = { invoice };
+    const shared = options?.metadata;
+    if (shared) {
+      // Bound the encoded object, including JSON escaping and multibyte text.
+      const fits = (metadata: NonNullable<typeof shared>) => new TextEncoder().encode(JSON.stringify(metadata)).length <= 4096;
+      const comment = { comment: shared.comment };
+      const zap = shared.nostr && { ...comment, nostr: shared.nostr };
+      if (zap && fits(zap)) params.metadata = zap;
+      else if (comment.comment && fits(comment)) params.metadata = comment;
+    }
+    const result = await this.request<{ preimage: string; fees_paid?: number }>('pay_invoice', params, 90_000);
+    return {
+      paymentHash: invoicePaymentHash(invoice),
+      feeSats: result.fees_paid !== undefined ? Math.ceil(result.fees_paid / 1000) : undefined,
+      ...(shared && { metadataSent: !!params.metadata }),
+    };
   }
 
   async makeInvoice(sats: number, description?: string): Promise<string> {
@@ -151,27 +277,9 @@ export class NwcWallet implements WalletBackend {
   }
 
   async listTransactions(limit = 30): Promise<WalletTx[]> {
-    const result = await this.request<{
-      transactions: {
-        type: 'incoming' | 'outgoing';
-        description?: string;
-        payment_hash?: string;
-        amount: number;
-        fees_paid?: number;
-        created_at: number;
-        settled_at?: number | null;
-        state?: string;
-      }[];
-    }>('list_transactions', { limit });
-    return result.transactions.map((tx, index) => ({
-      id: tx.payment_hash ?? `${tx.created_at}-${index}`,
-      direction: tx.type,
-      amountSats: Math.floor(tx.amount / 1000),
-      feeSats: tx.fees_paid ? Math.ceil(tx.fees_paid / 1000) : undefined,
-      description: tx.description || undefined,
-      createdAt: tx.created_at,
-      status: tx.state === 'failed' ? 'failed' : tx.settled_at || tx.state === 'settled' ? 'completed' : tx.state === 'pending' ? 'pending' : 'completed',
-    }));
+    const result = await this.request<{ transactions: NwcTransaction[] }>('list_transactions', { limit });
+    return result.transactions.flatMap((tx, index) =>
+      tx && (tx.type === 'incoming' || tx.type === 'outgoing') ? [historyTransaction(tx, index)] : []);
   }
 
   async close(): Promise<void> {
