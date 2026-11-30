@@ -95,18 +95,55 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
   };
 }
 
-/** Wallet forms live in Radix portals. Scroll the field inside its own dialog after it resizes. */
+/** Position wallet dialogs inside the visible viewport, including when a keyboard is already open. */
 export function trackDialogViewport(): () => void {
-  return trackViewportGeometry(() => {
+  const root = document.documentElement;
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+
+  let frame = 0;
+  let lastHeight = 0;
+  let revealOnFocus = false;
+  const update = () => {
+    frame = 0;
+    const height = viewport.height;
+    root.style.setProperty('--wallet-view-height', `${height}px`);
+    root.style.setProperty('--wallet-view-top', `${viewport.offsetTop}px`);
+
+    // A pan or a swipe may move the viewport without resizing it. Let the user
+    // scroll past the focused input to reach the actions at the end of the form.
+    const reveal = revealOnFocus || height !== lastHeight;
+    lastHeight = height;
+    revealOnFocus = false;
     const field = document.activeElement;
-    if (!isTextField(field)) return;
+    if (!reveal || !isTextField(field)) return;
     const dialog = field.closest<HTMLElement>('[role="dialog"]');
     if (!dialog) return;
     const bounds = dialog.getBoundingClientRect();
     const rect = field.getBoundingClientRect();
     if (rect.top < bounds.top) dialog.scrollTop += rect.top - bounds.top - 8;
     else if (rect.bottom > bounds.bottom) dialog.scrollTop += rect.bottom - bounds.bottom + 8;
-  });
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(update);
+  };
+  const onFocus = () => {
+    revealOnFocus = true;
+    schedule();
+  };
+
+  update();
+  viewport.addEventListener('resize', schedule);
+  viewport.addEventListener('scroll', schedule);
+  document.addEventListener('focusin', onFocus);
+  return () => {
+    cancelAnimationFrame(frame);
+    viewport.removeEventListener('resize', schedule);
+    viewport.removeEventListener('scroll', schedule);
+    document.removeEventListener('focusin', onFocus);
+    root.style.removeProperty('--wallet-view-top');
+    root.style.removeProperty('--wallet-view-height');
+  };
 }
 
 export function trackVisualViewport(): () => void {

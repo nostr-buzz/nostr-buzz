@@ -447,21 +447,6 @@
   max-height: calc(var(--vv-height, 100dvh) - 1rem);
 }
 
-/* Keep short landscape wallet forms scrollable as well as portrait sheets. */
-:root:has(.wallet-page) :is([role="dialog"], [role="alertdialog"]) {
-  max-height: calc(var(--vv-height, 100dvh) - 1rem);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  transition-property: transform, opacity;
-}
-
-/* A smaller focused field makes Safari zoom and pan away from the form. */
-@media (pointer: coarse) {
-  :root:has(.wallet-page) [role="dialog"] :is(input, textarea) {
-    font-size: max(1rem, 16px);
-  }
-}
-
 /* On phones, dialogs are bottom sheets: full width, rounded top, sliding up from the edge. */
 @media (width < 40rem) {
   [data-slot="dialog-content"] {
@@ -509,6 +494,36 @@
     bottom: auto;
     max-height: calc(var(--vv-height, 100dvh) - max(0.5rem, env(safe-area-inset-top, 0px)));
     border-bottom-width: 0;
+  }
+}
+
+/* Wallet forms follow the visible area directly, even across rotation or a compact keyboard. */
+:root:has(.wallet-page) :is([role="dialog"], [role="alertdialog"]) {
+  top: calc(var(--wallet-view-top, 0px) + var(--wallet-view-height, 100dvh) / 2);
+  max-height: calc(var(--wallet-view-height, 100dvh) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 0.5rem;
+  transition-property: transform, opacity;
+}
+
+@media (width < 40rem) {
+  :root:has(.wallet-page) [data-slot="dialog-content"] {
+    top: auto;
+    bottom: calc(100% - var(--wallet-view-top, 0px) - var(--wallet-view-height, 100dvh));
+    max-height: calc(var(--wallet-view-height, 100dvh) - max(0.5rem, env(safe-area-inset-top, 0px)));
+  }
+}
+
+@media (pointer: coarse) {
+  :root:has(.wallet-page) [role="dialog"] :is(input, textarea) {
+    font-size: max(1rem, 16px);
+  }
+
+  /* A long pasted invoice must still leave room to scroll the surrounding form. */
+  :root:has(.wallet-page) [role="dialog"] textarea {
+    max-height: min(12rem, calc(var(--wallet-view-height, 100dvh) / 2));
+    overflow-y: auto;
   }
 }
 

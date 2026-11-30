@@ -40,8 +40,8 @@ export default function WalletPage() {
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (
-    <div className="wallet-page flex h-dvh flex-col bg-muted/30">
-      <header className="z-10 shrink-0 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <div className="wallet-page min-h-dvh bg-muted/30">
+      <header className="sticky top-0 z-10 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-xl items-center gap-2 px-2 sm:px-4">
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
             <ArrowLeft className="size-5" />
@@ -50,19 +50,17 @@ export default function WalletPage() {
           <AppSwitcher current="wallet" className="ml-auto" />
         </div>
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+3rem)]">
-          {!user ? (
-            <div className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
-              <p className="text-muted-foreground">Join to use a wallet.</p>
-              <LoginArea className="mt-4 max-w-40" />
-            </div>
-          ) : wallet.configured ? (
-            <WalletHome />
-          ) : (
-            <WalletSetup />
-          )}
-        </div>
+      <main className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+3rem)]">
+        {!user ? (
+          <div className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
+            <p className="text-muted-foreground">Join to use a wallet.</p>
+            <LoginArea className="mt-4 max-w-40" />
+          </div>
+        ) : wallet.configured ? (
+          <WalletHome />
+        ) : (
+          <WalletSetup />
+        )}
       </main>
     </div>
   );
