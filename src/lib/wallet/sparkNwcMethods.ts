@@ -11,7 +11,7 @@ export class NwcMethodError extends Error {
 
 export function sparkNwcMethods(access: SparkAccess): string[] {
   const methods = ['get_info', 'get_balance', 'make_invoice'];
-  if (access.allowPayments) methods.push('pay_invoice');
+  if (access.paymentMode === 'ask' || access.paymentMode === 'automatic') methods.push('pay_invoice');
   if (access.allowHistory) methods.push('list_transactions');
   return methods;
 }
@@ -77,7 +77,7 @@ async function makeInvoice(wallet: WalletBackend, params: Record<string, unknown
   };
 }
 
-type ApprovePayment = (invoice: string, sats: number, feeSats: number) => Promise<void>;
+type AuthorizePayment = (invoice: string, sats: number, feeSats: number) => Promise<void>;
 
 function historyQuery(params: Record<string, unknown>, signal?: AbortSignal): WalletHistoryQuery {
   function integer(key: string, fallback: number) {
@@ -114,8 +114,7 @@ async function listTransactions(wallet: WalletBackend, params: Record<string, un
   throw new NwcMethodError('OTHER', 'Request a smaller page of transaction history.');
 }
 
-async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>, approvePayment: ApprovePayment) {
-  if (typeof approvePayment !== 'function') throw new NwcMethodError('RESTRICTED', 'Payment approval is required.');
+async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>, authorizePayment: AuthorizePayment) {
   const { invoice, msats, expiresAt, paymentHash } = liveInvoice(params.invoice, 'OTHER');
   const sats = wholeSats(params.amount === undefined ? msats : params.amount);
   if (msats && sats * 1000 !== msats) throw new NwcMethodError('OTHER', 'Amount differs from the invoice.');
@@ -129,11 +128,12 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
   const options = { maxFeeSats, amountSatsToSend };
 
   try {
-    await approvePayment(invoice, sats, maxFeeSats);
+    await authorizePayment(invoice, sats, maxFeeSats);
   } catch (error) {
     if (error instanceof NwcMethodError) throw error;
     throw new NwcMethodError('RESTRICTED', 'Payment was not approved.');
   }
+  if (expiresAt <= now()) throw new NwcMethodError('OTHER', 'This invoice has expired.');
   const payment = await wallet.payInvoice(invoice, options);
 
   const preimage = verifiedPreimage(payment.preimage, paymentHash);
@@ -149,7 +149,7 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
 
 /** Execute a decrypted NIP-47 request and return its result, or throw an error for the response envelope. */
 export async function runSparkNwcMethod(
-  wallet: WalletBackend, method: string, params: Record<string, unknown>, access: SparkAccess, approvePayment: ApprovePayment, signal?: AbortSignal,
+  wallet: WalletBackend, method: string, params: Record<string, unknown>, access: SparkAccess, authorizePayment: AuthorizePayment, signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   if (wallet.kind !== 'spark') throw new NwcMethodError('RESTRICTED', 'This connection requires a Spark wallet.');
   try {
@@ -175,8 +175,10 @@ export async function runSparkNwcMethod(
         if (!access.allowHistory) throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
         return await listTransactions(wallet, params, signal);
       case 'pay_invoice':
-        if (!access.allowPayments) throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');
-        return await payInvoice(wallet, params, approvePayment);
+        if (access.paymentMode !== 'ask' && access.paymentMode !== 'automatic') {
+          throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');
+        }
+        return await payInvoice(wallet, params, authorizePayment);
       default:
         throw new NwcMethodError('NOT_IMPLEMENTED', 'Unknown wallet method.');
     }

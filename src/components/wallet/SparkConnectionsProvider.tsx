@@ -58,6 +58,13 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   useEffect(() => {
+    const prompt = pending.current;
+    if (prompt && !connections.some(app => app.id === prompt.details.id && app.paymentMode === 'ask')) {
+      prompt.finish(false);
+    }
+  }, [connections]);
+
+  useEffect(() => {
     const controller = new AbortController();
     session.current = controller;
     return () => {
@@ -97,14 +104,16 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
     window.dispatchEvent(new Event(changed));
     return uri;
   };
-  async function setHistory(id: string, enabled: boolean) {
+  async function updateAccess(id: string, change: Partial<SparkAccess>) {
     if (!identity) throw new Error('Open your Spark wallet to change access.');
     await navigator.locks.request('nostr-buzz:nwc:edit:' + id, () => {
       const grant = readGrant(identity, id);
       if (!grant || !walletIsCurrent(identity)) throw new Error('This connection is no longer active.');
-      if (grant.allowHistory === enabled) return;
+      const paymentMode = change.paymentMode ?? grant.paymentMode;
+      const allowHistory = change.allowHistory ?? grant.allowHistory;
+      if (grant.paymentMode === paymentMode && grant.allowHistory === allowHistory) return;
       const infoUpdatedAt = Math.max(Math.floor(Date.now() / 1000), grant.infoUpdatedAt ?? 0) + 1;
-      localStorage.setItem(grantPrefix(identity.account, identity.instance) + id, JSON.stringify({ ...grant, allowHistory: enabled, infoUpdatedAt }));
+      localStorage.setItem(grantPrefix(identity.account, identity.instance) + id, JSON.stringify({ ...grant, paymentMode, allowHistory, infoUpdatedAt }));
       window.dispatchEvent(new Event(changed));
     });
   }
@@ -116,7 +125,7 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
   }
 
   return (
-    <SparkConnectionsContext.Provider value={{ available: !!identity && walletIsCurrent(identity), connections, create, setHistory, revoke }}>
+    <SparkConnectionsContext.Provider value={{ available: !!identity && walletIsCurrent(identity), connections, create, updateAccess, revoke }}>
       {children}
       {identity && wallet && connections.map(grant => (
         <ConnectionListener key={grant.id} {...grant} identity={identity} wallet={wallet} approve={approve} />

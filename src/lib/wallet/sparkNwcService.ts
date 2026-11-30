@@ -2,7 +2,7 @@ import { NRelay1, type NostrEvent, type NSecSigner } from '@nostrify/nostrify';
 import { verifyEvent } from 'nostr-tools';
 
 import {
-  journalKey, NWC_RELAY, readGrant, serviceSigner, type SparkConnection, type SparkConnectionIdentity, walletIsCurrent,
+  journalKey, NWC_RELAY, readGrant, serviceSigner, type PaymentMode, type SparkConnection, type SparkConnectionIdentity, walletIsCurrent,
 } from '@/lib/wallet/sparkConnections';
 import { NwcMethodError, runSparkNwcMethod, sparkNwcMethods } from '@/lib/wallet/sparkNwcMethods';
 import type { WalletBackend } from '@/lib/wallet/types';
@@ -11,7 +11,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const lifetime = 120;
 
 export type ApproveSparkPayment = (details: {
-  app: string; invoice: string; sats: number; feeSats: number;
+  id: string; app: string; invoice: string; sats: number; feeSats: number;
 }, signal: AbortSignal) => Promise<void>;
 
 export async function announceConnection(signer: NSecSigner, grant: SparkConnection, signal: AbortSignal) {
@@ -55,7 +55,7 @@ interface Service {
   grant: SparkConnection;
   signer: NSecSigner;
   wallet: WalletBackend;
-  active(requireHistory?: boolean): boolean;
+  active(requireHistory?: boolean, paymentMode?: PaymentMode): boolean;
   approve: ApproveSparkPayment;
   signal: AbortSignal;
 }
@@ -101,10 +101,17 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
     const historySignal = requireHistory ? AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, (until - now()) * 1000))]) : undefined;
     result = await runSparkNwcMethod(wallet, method, params as Record<string, unknown>, grant, async (invoice, sats, feeSats) => {
       const remaining = (until - now()) * 1000;
-      if (remaining <= 0 || !active()) throw new NwcMethodError('RESTRICTED', 'The payment request is no longer active.');
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
-      await service.approve({ app: grant.name, invoice, sats, feeSats }, deadline);
-      if (deadline.aborted || !active() || until <= now()) throw new NwcMethodError('RESTRICTED', 'The payment request is no longer active.');
+      const checkPaymentAccess = () => {
+        if (signal.aborted || until <= now() || !service.active(false, grant.paymentMode)) {
+          throw new NwcMethodError('RESTRICTED', 'The payment request expired or its access changed.');
+        }
+      };
+      checkPaymentAccess();
+      if (grant.paymentMode === 'ask') {
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
+        await service.approve({ id: grant.id, app: grant.name, invoice, sats, feeSats }, deadline);
+        checkPaymentAccess();
+      }
     }, historySignal);
   } catch (reason) {
     error = reason instanceof NwcMethodError ? { code: reason.code, message: reason.message }
@@ -128,9 +135,10 @@ export async function serveSparkConnection(identity: SparkConnectionIdentity, id
   approve: ApproveSparkPayment, signal: AbortSignal) {
   const grant = readGrant(identity, id);
   if (!grant) return;
-  const active = (requireHistory = false) => {
+  const active = (requireHistory = false, paymentMode?: PaymentMode) => {
     const saved = readGrant(identity, id);
-    return saved?.client === grant.client && saved.allowPayments === grant.allowPayments && (!requireHistory || saved.allowHistory) && walletIsCurrent(identity);
+    return saved?.client === grant.client && (!requireHistory || saved.allowHistory) &&
+      (paymentMode === undefined || saved.paymentMode === paymentMode) && walletIsCurrent(identity);
   };
   await navigator.locks.request('nostr-buzz:nwc:serve:' + grant.id, { signal }, async () => {
     const signer = await serviceSigner(identity, grant.client);

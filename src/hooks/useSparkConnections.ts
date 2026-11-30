@@ -6,7 +6,7 @@ export interface SparkConnections {
   connections: readonly SparkConnection[];
   available: boolean;
   create(name: string, access: SparkAccess): Promise<string>;
-  setHistory(id: string, enabled: boolean): Promise<void>;
+  updateAccess(id: string, change: Partial<SparkAccess>): Promise<void>;
   revoke(id: string): Promise<void>;
 }
 

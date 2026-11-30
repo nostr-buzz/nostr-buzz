@@ -8,8 +8,10 @@ export const NWC_RELAY = 'wss://relay.getalby.com/v1';
 const publicKey = /^[0-9a-f]{64}$/;
 const encoder = new TextEncoder();
 
+export type PaymentMode = 'blocked' | 'ask' | 'automatic';
+
 export interface SparkAccess {
-  allowPayments: boolean;
+  paymentMode: PaymentMode;
   allowHistory: boolean;
 }
 
@@ -49,11 +51,17 @@ export function readGrant(identity: SparkConnectionIdentity, id: string): SparkC
   const raw = localStorage.getItem(grantPrefix(identity.account, identity.instance) + id);
   if (!raw) return;
   try {
-    const grant = JSON.parse(raw) as Partial<SparkConnection> | null;
+    const grant = JSON.parse(raw) as (Partial<SparkConnection> & { allowPayments?: boolean }) | null;
     if (grant?.id === id && publicKey.test(id) && typeof grant.client === 'string' && publicKey.test(grant.client) &&
-      typeof grant.name === 'string' && typeof grant.allowPayments === 'boolean') {
+      typeof grant.name === 'string') {
+      let paymentMode = grant.paymentMode;
+      // The old switch only ever authorized payments after individual approval.
+      if (paymentMode === undefined && typeof grant.allowPayments === 'boolean') {
+        paymentMode = grant.allowPayments ? 'ask' : 'blocked';
+      }
+      if (paymentMode !== 'blocked' && paymentMode !== 'ask' && paymentMode !== 'automatic') return;
       return {
-        id, client: grant.client, name: grant.name, allowPayments: grant.allowPayments,
+        id, client: grant.client, name: grant.name, paymentMode,
         allowHistory: grant.allowHistory === true,
         infoUpdatedAt: Number.isSafeInteger(grant.infoUpdatedAt) ? grant.infoUpdatedAt : undefined,
       };

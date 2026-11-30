@@ -1,4 +1,4 @@
-import { Copy, Loader2 } from 'lucide-react';
+import { Copy, Loader2, Pencil } from 'lucide-react';
 import { type FormEvent, type ReactElement, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,43 @@ import { Label } from '@/components/ui/label';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Switch } from '@/components/ui/switch';
 import { useSparkConnections } from '@/hooks/useSparkConnections';
+import type { PaymentMode } from '@/lib/wallet/sparkConnections';
+
+const paymentModes = {
+  blocked: { label: 'Block payments', status: 'Payments blocked' },
+  ask: { label: 'Ask me before each payment', status: 'Each payment needs approval' },
+  automatic: { label: 'Allow automatic payments', status: 'Automatic payments allowed' },
+} satisfies Record<PaymentMode, { label: string; status: string }>;
+
+function PaymentAccessField({ value, onChange, disabled }: {
+  value: PaymentMode; onChange: (mode: PaymentMode) => void; disabled?: boolean;
+}) {
+  const group = useId();
+  return (
+    <fieldset disabled={disabled} className="min-w-0 space-y-2">
+      <legend className="text-sm font-medium">Payment access</legend>
+      <div className="divide-y rounded-xl border">
+        {(['blocked', 'ask', 'automatic'] as const).map(mode => (
+          <label key={mode} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
+            <input
+              type="radio" name={group} value={mode} checked={value === mode} onChange={() => onChange(mode)}
+              aria-labelledby={group + mode} aria-describedby={mode === 'automatic' ? group + '-limit' : undefined}
+              className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            />
+            <span className="text-sm">
+              <span id={group + mode} className="font-medium">{paymentModes[mode].label}</span>
+              {mode === 'automatic' && (
+                <span id={group + '-limit'} className="block text-muted-foreground">
+                  This app can spend your entire available balance without asking.
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function SparkConnectionsDialog({ children }: { children: ReactElement }) {
   const [open, setOpen] = useState(false);
@@ -21,15 +58,15 @@ export function SparkConnectionsDialog({ children }: { children: ReactElement })
 }
 
 function ConnectionsContent({ creating, setCreating }: { creating: boolean; setCreating: (value: boolean) => void }) {
-  const { connections, create, setHistory, revoke, available } = useSparkConnections();
+  const { connections, create, updateAccess, revoke, available } = useSparkConnections();
   const [name, setName] = useState('');
-  const [allowPayments, setAllowPayments] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('blocked');
+  const [editing, setEditing] = useState<{ id: string; mode: PaymentMode } | null>(null);
   const [allowHistory, setAllowHistory] = useState(true);
   const [link, setLink] = useState('');
   const [feedback, setFeedback] = useState('');
   const titleRef = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
-  const paymentsId = useId();
   const historyId = useId();
 
   async function createConnection(event: FormEvent<HTMLFormElement>) {
@@ -38,7 +75,7 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
     setCreating(true);
     setFeedback('');
     try {
-      setLink(await create(name.trim(), { allowPayments, allowHistory }));
+      setLink(await create(name.trim(), { paymentMode, allowHistory }));
     } catch (error) {
       setFeedback(error instanceof Error && error.message ? error.message : 'Could not create the connection. Try again.');
     } finally {
@@ -76,7 +113,6 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
             <DialogTitle ref={titleRef} tabIndex={-1}>Connected apps</DialogTitle>
             <DialogDescription>
               Apps can check your balance and create invoices while nostr.buzz is open with this Spark wallet active.
-              Bring nostr.buzz to the foreground to approve each payment.
             </DialogDescription>
           </DialogHeader>
           {connections.length ? (
@@ -85,9 +121,14 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                 <li key={app.id} className="grid grid-cols-[1fr_auto] items-center gap-3 p-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold wrap-anywhere" dir="auto">{app.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {app.allowPayments ? 'Each payment needs approval' : 'Spending off'}
-                    </p>
+                    <button type="button"
+                      className="flex min-h-11 items-center gap-2 text-start text-sm text-muted-foreground hover:text-foreground"
+                      aria-label={`Edit payment access for ${app.name}: ${paymentModes[app.paymentMode].status}`}
+                      aria-expanded={editing?.id === app.id}
+                      onClick={() => setEditing(editing?.id === app.id ? null : { id: app.id, mode: app.paymentMode })}
+                    >
+                      {paymentModes[app.paymentMode].status} <Pencil className="size-3.5 shrink-0" />
+                    </button>
                   </div>
                   <Button
                     variant="outline"
@@ -97,12 +138,28 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                   >
                     Revoke
                   </Button>
+                  {editing?.id === app.id && (
+                    <div className="col-span-2 space-y-2">
+                      <PaymentAccessField value={editing.mode} onChange={mode => setEditing({ id: app.id, mode })} />
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                        <Button disabled={editing.mode === app.paymentMode} onClick={async () => {
+                          try {
+                            await updateAccess(app.id, { paymentMode: editing.mode });
+                            setEditing(null);
+                          } catch {
+                            setFeedback('Could not change payment access. Try again.');
+                          }
+                        }}>Save access</Button>
+                      </div>
+                    </div>
+                  )}
                   <label className="col-span-2 flex min-h-9 items-center justify-between gap-3 text-sm">
                     Share transaction history
                     <Switch
                       aria-label={`Share transaction history with ${app.name}`}
                       checked={app.allowHistory}
-                      onCheckedChange={enabled => void setHistory(app.id, enabled).catch(() => setFeedback('Could not change history access. Try again.'))}
+                      onCheckedChange={allowHistory => void updateAccess(app.id, { allowHistory }).catch(() => setFeedback('Could not change history access. Try again.'))}
                     />
                   </label>
                 </li>
@@ -136,19 +193,7 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                 <Switch id={historyId} checked={allowHistory} onCheckedChange={setAllowHistory}
                   aria-describedby={`${historyId}-hint`} disabled={creating} />
               </div>
-              <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
-                <div className="space-y-1">
-                  <Label htmlFor={paymentsId}>Allow payment requests</Label>
-                  <p id={`${paymentsId}-hint`} className="text-sm text-muted-foreground">You must approve every payment.</p>
-                </div>
-                <Switch
-                  id={paymentsId}
-                  checked={allowPayments}
-                  onCheckedChange={setAllowPayments}
-                  aria-describedby={`${paymentsId}-hint`}
-                  disabled={creating}
-                />
-              </div>
+              <PaymentAccessField value={paymentMode} onChange={setPaymentMode} disabled={creating} />
               <Button type="submit" disabled={!name.trim() || creating} className="h-11 w-full rounded-full">
                 {creating && <Loader2 className="motion-safe:animate-spin" />}
                 {creating ? 'Waiting for wallet relay…' : 'Create connection'}
