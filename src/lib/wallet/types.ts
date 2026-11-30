@@ -44,6 +44,35 @@ export interface WalletInvoiceOptions {
   descriptionHash?: string;
 }
 
+/** Normalized NWC-05 filters. Both ends of the creation-time interval are inclusive. */
+export interface WalletHistoryQuery {
+  from: number;
+  until: number;
+  offset: number;
+  limit: number;
+  unpaid: boolean;
+  unpaidOutgoing: boolean;
+  type?: 'incoming' | 'outgoing';
+  signal?: AbortSignal;
+}
+
+/** NWC-05 BOLT11 record. Amounts are millisatoshis and timestamps are Unix seconds. */
+export interface LightningHistoryRecord {
+  type: 'incoming' | 'outgoing';
+  state: 'pending' | 'settled' | 'accepted' | 'expired' | 'failed';
+  payment_hash: string;
+  amount: number;
+  fees_paid: number;
+  created_at: number;
+  invoice?: string;
+  description?: string;
+  description_hash?: string;
+  expires_at?: number;
+  settled_at?: number;
+  preimage?: string;
+  metadata?: Record<string, unknown>;
+}
+
 export interface WalletBackend {
   kind: 'nwc' | 'spark';
   /** Shown in the UI, e.g. "Alby Hub" or "nostr.buzz wallet". */
@@ -56,6 +85,7 @@ export interface WalletBackend {
   payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult>;
   makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string>;
   listTransactions(limit?: number): Promise<WalletTx[]>;
+  listLightningTransactions?(query: WalletHistoryQuery): Promise<LightningHistoryRecord[]>;
   /** The fee for paying this invoice, when the wallet can tell before paying. */
   estimateFee?(invoice: string, amountSatsToSend?: number): Promise<number>;
   /** Live updates, for wallets that push them. Returns a function that stops them. */

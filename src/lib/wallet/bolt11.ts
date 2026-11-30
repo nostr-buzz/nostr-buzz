@@ -55,6 +55,9 @@ function decodeFields(invoice: string) {
     if ('psdhxn9'.includes(tag)) {
       if (fields.has(tag)) throw new Error('Duplicate invoice field.');
       fields.set(tag, data.slice(i, i + length));
+    } else if (tag === 'f' && length > 1 && data[i] === 31 && !fields.has('f')) {
+      // Spark encodes its invoice as UTF-8 after fallback version 31. BOLT11 permits multiple fallbacks.
+      fields.set(tag, data.slice(i + 1, i + length));
     }
     i += length;
   }
@@ -95,19 +98,37 @@ export function verifiedPreimage(value: unknown, paymentHash: string): string | 
   return hex.encode(sha256(hex.decode(preimage))) === paymentHash ? preimage : undefined;
 }
 
-/** Read the signed terms before asking the user to approve a mainnet Lightning payment. */
-export function decodeMainnetInvoice(encoded: string) {
-  const { invoice, prefix, words, data, fields, createdAt, expiresAt } = decodeFields(encoded);
+function mainnetTerms({ invoice, prefix, fields, createdAt, expiresAt }: ReturnType<typeof decodeFields>) {
   if (!/^lnbc(?:\d|$)/.test(prefix)) throw new Error('A Bitcoin mainnet Lightning invoice is required.');
   const msats = prefixMsats(prefix);
   const paymentHash = hashField(fields.get('p'));
-  hashField(fields.get('s'));
-  checkRequiredFeatures(fields.get('9') ?? []);
   const d = fields.get('d');
   const h = fields.get('h');
-  if (!!d === !!h) throw new Error('An invoice must have a description or a description hash.');
   const description = d ? new TextDecoder('utf-8', { fatal: true }).decode(bech32.fromWords(d)) : undefined;
   const descriptionHash = h ? hashField(h) : undefined;
+  return { invoice, msats, paymentHash, description, descriptionHash, createdAt, expiresAt };
+}
+
+/** Read a checksummed invoice from authenticated wallet history, including invoices predating payment secrets. */
+export function readHistoryInvoice(encoded: string) {
+  try {
+    const decoded = decodeFields(encoded);
+    const fallback = decoded.fields.get('f');
+    const bytes = fallback && bech32.fromWordsUnsafe(fallback);
+    return { ...mainnetTerms(decoded), sparkInvoice: bytes ? new TextDecoder().decode(bytes) : undefined };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Read the signed terms before asking the user to approve a mainnet Lightning payment. */
+export function decodeMainnetInvoice(encoded: string) {
+  const decoded = decodeFields(encoded);
+  const { prefix, words, data, fields } = decoded;
+  const terms = mainnetTerms(decoded);
+  hashField(fields.get('s'));
+  checkRequiredFeatures(fields.get('9') ?? []);
+  if (fields.has('d') === fields.has('h')) throw new Error('An invoice must have a description or a description hash.');
 
   // The signature covers the HRP and all signed bits, zero-padded to the next byte.
   const padded = data.concat(Array<number>((8 - data.length % 8) % 8).fill(0));
@@ -121,7 +142,7 @@ export function decodeMainnetInvoice(encoded: string) {
     throw new Error('Invalid invoice payee signature.');
   }
 
-  return { invoice, msats, paymentHash, description, descriptionHash, createdAt, expiresAt };
+  return terms;
 }
 
 /** The amount of a Lightning invoice in whole sats (rounded down), 0 when it has none. */

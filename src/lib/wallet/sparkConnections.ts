@@ -8,11 +8,17 @@ export const NWC_RELAY = 'wss://relay.getalby.com/v1';
 const publicKey = /^[0-9a-f]{64}$/;
 const encoder = new TextEncoder();
 
-export interface SparkConnection {
+export interface SparkAccess {
+  allowPayments: boolean;
+  allowHistory: boolean;
+}
+
+export interface SparkConnection extends SparkAccess {
   id: string;
   client: string;
   name: string;
-  allowPayments: boolean;
+  /** NIP-01 replacement timestamp after a change to an existing connection. */
+  infoUpdatedAt?: number;
 }
 
 export interface SparkConnectionIdentity {
@@ -45,7 +51,13 @@ export function readGrant(identity: SparkConnectionIdentity, id: string): SparkC
   try {
     const grant = JSON.parse(raw) as Partial<SparkConnection> | null;
     if (grant?.id === id && publicKey.test(id) && typeof grant.client === 'string' && publicKey.test(grant.client) &&
-      typeof grant.name === 'string' && typeof grant.allowPayments === 'boolean') return grant as SparkConnection;
+      typeof grant.name === 'string' && typeof grant.allowPayments === 'boolean') {
+      return {
+        id, client: grant.client, name: grant.name, allowPayments: grant.allowPayments,
+        allowHistory: grant.allowHistory === true,
+        infoUpdatedAt: Number.isSafeInteger(grant.infoUpdatedAt) ? grant.infoUpdatedAt : undefined,
+      };
+    }
   } catch { /* Ignore malformed local records. */ }
 }
 
@@ -67,14 +79,14 @@ export async function serviceSigner(identity: SparkConnectionIdentity, client: s
   return new NSecSigner(new Uint8Array(bits));
 }
 
-export async function newGrant(identity: SparkConnectionIdentity, name: string, allowPayments: boolean) {
+export async function newGrant(identity: SparkConnectionIdentity, name: string, access: SparkAccess) {
   name = name.trim();
   if (!name || name.length > 64) throw new Error('Enter an app name of up to 64 characters.');
   const secret = generateSecretKey();
   const client = getPublicKey(secret);
   const signer = await serviceSigner(identity, client);
   const id = await signer.getPublicKey();
-  const grant: SparkConnection = { id, client, name, allowPayments };
+  const grant: SparkConnection = { id, client, name, ...access };
   const params = new URLSearchParams({ relay: NWC_RELAY, secret: hex.encode(secret) });
   return { grant, signer, uri: `nostr+walletconnect://${id}?${params}` };
 }

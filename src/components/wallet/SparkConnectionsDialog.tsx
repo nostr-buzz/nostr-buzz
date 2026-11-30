@@ -21,14 +21,16 @@ export function SparkConnectionsDialog({ children }: { children: ReactElement })
 }
 
 function ConnectionsContent({ creating, setCreating }: { creating: boolean; setCreating: (value: boolean) => void }) {
-  const { connections, create, revoke, available } = useSparkConnections();
+  const { connections, create, setHistory, revoke, available } = useSparkConnections();
   const [name, setName] = useState('');
   const [allowPayments, setAllowPayments] = useState(false);
+  const [allowHistory, setAllowHistory] = useState(true);
   const [link, setLink] = useState('');
   const [feedback, setFeedback] = useState('');
   const titleRef = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
   const paymentsId = useId();
+  const historyId = useId();
 
   async function createConnection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,7 +38,7 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
     setCreating(true);
     setFeedback('');
     try {
-      setLink(await create(name.trim(), allowPayments));
+      setLink(await create(name.trim(), { allowPayments, allowHistory }));
     } catch (error) {
       setFeedback(error instanceof Error && error.message ? error.message : 'Could not create the connection. Try again.');
     } finally {
@@ -44,9 +46,9 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
     }
   }
 
-  function revokeConnection(id: string, appName: string) {
+  async function revokeConnection(id: string, appName: string) {
     try {
-      revoke(id);
+      await revoke(id);
       setFeedback(`Access revoked for ${appName}.`);
     } catch {
       setFeedback('Could not revoke access. Try again.');
@@ -80,7 +82,7 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
           {connections.length ? (
             <ul aria-label="Connected apps" className="divide-y rounded-xl border">
               {connections.map((app) => (
-                <li key={app.id} className="flex items-center gap-3 p-3">
+                <li key={app.id} className="grid grid-cols-[1fr_auto] items-center gap-3 p-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold wrap-anywhere" dir="auto">{app.name}</p>
                     <p className="text-sm text-muted-foreground">
@@ -91,10 +93,18 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                     variant="outline"
                     className="h-11 shrink-0 rounded-full"
                     aria-label={`Revoke access for ${app.name}`}
-                    onClick={() => revokeConnection(app.id, app.name)}
+                    onClick={() => void revokeConnection(app.id, app.name)}
                   >
                     Revoke
                   </Button>
+                  <label className="col-span-2 flex min-h-9 items-center justify-between gap-3 text-sm">
+                    Share transaction history
+                    <Switch
+                      aria-label={`Share transaction history with ${app.name}`}
+                      checked={app.allowHistory}
+                      onCheckedChange={enabled => void setHistory(app.id, enabled).catch(() => setFeedback('Could not change history access. Try again.'))}
+                    />
+                  </label>
                 </li>
               ))}
             </ul>
@@ -117,6 +127,14 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                   placeholder="e.g. Podcast player"
                   className="h-11"
                 />
+              </div>
+              <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
+                <div className="space-y-1">
+                  <Label htmlFor={historyId}>Share transaction history</Label>
+                  <p id={`${historyId}-hint`} className="text-sm text-muted-foreground">Let this app read your Lightning invoices and payments.</p>
+                </div>
+                <Switch id={historyId} checked={allowHistory} onCheckedChange={setAllowHistory}
+                  aria-describedby={`${historyId}-hint`} disabled={creating} />
               </div>
               <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
                 <div className="space-y-1">

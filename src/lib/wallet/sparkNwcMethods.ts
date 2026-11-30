@@ -1,5 +1,6 @@
 import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
-import type { WalletBackend } from '@/lib/wallet/types';
+import type { SparkAccess } from '@/lib/wallet/sparkConnections';
+import type { WalletBackend, WalletHistoryQuery } from '@/lib/wallet/types';
 
 export class NwcMethodError extends Error {
   constructor(readonly code: string, message: string) {
@@ -8,9 +9,10 @@ export class NwcMethodError extends Error {
   }
 }
 
-export function sparkNwcMethods(allowPayments: boolean): string[] {
+export function sparkNwcMethods(access: SparkAccess): string[] {
   const methods = ['get_info', 'get_balance', 'make_invoice'];
-  if (allowPayments === true) methods.push('pay_invoice');
+  if (access.allowPayments) methods.push('pay_invoice');
+  if (access.allowHistory) methods.push('list_transactions');
   return methods;
 }
 
@@ -77,6 +79,41 @@ async function makeInvoice(wallet: WalletBackend, params: Record<string, unknown
 
 type ApprovePayment = (invoice: string, sats: number, feeSats: number) => Promise<void>;
 
+function historyQuery(params: Record<string, unknown>, signal?: AbortSignal): WalletHistoryQuery {
+  function integer(key: string, fallback: number) {
+    const value = params[key];
+    if (value === undefined) return fallback;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+      throw new NwcMethodError('OTHER', `${key} must be a nonnegative integer.`);
+    }
+    return value;
+  }
+  for (const key of ['unpaid', 'unpaid_incoming', 'unpaid_outgoing']) {
+    if (params[key] !== undefined && typeof params[key] !== 'boolean') throw new NwcMethodError('OTHER', `${key} must be a boolean.`);
+  }
+  const { type } = params;
+  if (type !== undefined && type !== 'incoming' && type !== 'outgoing') throw new NwcMethodError('OTHER', 'Unknown transaction type.');
+  return {
+    from: integer('from', 0), until: integer('until', now()), type, offset: integer('offset', 0),
+    limit: Math.min(integer('limit', 20), 100),
+    unpaid: params.unpaid === true || params.unpaid_incoming === true,
+    unpaidOutgoing: params.unpaid === true || params.unpaid_outgoing === true, signal,
+  };
+}
+
+async function listTransactions(wallet: WalletBackend, params: Record<string, unknown>, signal?: AbortSignal) {
+  if (!wallet.listLightningTransactions) throw new NwcMethodError('INTERNAL', 'Spark history is unavailable.');
+  const query = historyQuery(params, signal);
+  if (!query.limit || query.from > query.until) return { transactions: [] };
+  const transactions = await wallet.listLightningTransactions(query);
+  // Leave room for encryption padding and the signed event on relays with a 64 KiB limit.
+  const fits = (rows: typeof transactions) => new TextEncoder().encode(JSON.stringify(rows)).length <= 40_000;
+  if (fits(transactions)) return { transactions };
+  const summaries = transactions.map(({ invoice: _invoice, ...summary }) => summary);
+  if (fits(summaries)) return { transactions: summaries };
+  throw new NwcMethodError('OTHER', 'Request a smaller page of transaction history.');
+}
+
 async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>, approvePayment: ApprovePayment) {
   if (typeof approvePayment !== 'function') throw new NwcMethodError('RESTRICTED', 'Payment approval is required.');
   const { invoice, msats, expiresAt, paymentHash } = liveInvoice(params.invoice, 'OTHER');
@@ -112,7 +149,7 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
 
 /** Execute a decrypted NIP-47 request and return its result, or throw an error for the response envelope. */
 export async function runSparkNwcMethod(
-  wallet: WalletBackend, method: string, params: Record<string, unknown>, allowPayments: boolean, approvePayment: ApprovePayment,
+  wallet: WalletBackend, method: string, params: Record<string, unknown>, access: SparkAccess, approvePayment: ApprovePayment, signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   if (wallet.kind !== 'spark') throw new NwcMethodError('RESTRICTED', 'This connection requires a Spark wallet.');
   try {
@@ -122,7 +159,7 @@ export async function runSparkNwcMethod(
         const { pubkey, blockHeight, blockHash } = await wallet.getInfo();
         return {
           alias: wallet.label, color: '#fabc23', pubkey, network: 'mainnet', block_height: blockHeight, block_hash: blockHash,
-          methods: sparkNwcMethods(allowPayments),
+          methods: sparkNwcMethods(access), extensions: access.allowHistory ? ['05'] : [],
         };
       }
       case 'get_balance': {
@@ -134,8 +171,11 @@ export async function runSparkNwcMethod(
       }
       case 'make_invoice':
         return await makeInvoice(wallet, params);
+      case 'list_transactions':
+        if (!access.allowHistory) throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
+        return await listTransactions(wallet, params, signal);
       case 'pay_invoice':
-        if (allowPayments !== true) throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');
+        if (!access.allowPayments) throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');
         return await payInvoice(wallet, params, approvePayment);
       default:
         throw new NwcMethodError('NOT_IMPLEMENTED', 'Unknown wallet method.');

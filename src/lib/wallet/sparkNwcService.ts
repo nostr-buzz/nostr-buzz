@@ -18,12 +18,30 @@ export async function announceConnection(signer: NSecSigner, grant: SparkConnect
   const relay = new NRelay1(NWC_RELAY);
   try {
     const info = await signer.signEvent({
-      kind: 13194, created_at: now(), tags: [['encryption', 'nip44_v2 nip04']],
-      content: sparkNwcMethods(grant.allowPayments).join(' '),
+      kind: 13194, created_at: grant.infoUpdatedAt ?? now(),
+      tags: [['encryption', 'nip44_v2 nip04'], ...(grant.allowHistory ? [['extensions', '05']] : [])],
+      content: sparkNwcMethods(grant).join(' '),
     });
     await relay.event(info, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) });
   } finally {
     await relay.close();
+  }
+}
+
+/** Retry an edited grant after a relay outage, including when its wallet next opens. */
+export async function refreshSparkConnectionInfo(identity: SparkConnectionIdentity, id: string, updatedAt: number, signal: AbortSignal) {
+  const grant = readGrant(identity, id);
+  if (!grant) return;
+  const signer = await serviceSigner(identity, grant.client);
+  if (await signer.getPublicKey() !== id) return;
+  while (!signal.aborted && walletIsCurrent(identity) && readGrant(identity, id)?.infoUpdatedAt === updatedAt) {
+    try {
+      await announceConnection(signer, grant, signal);
+      return;
+    } catch (reason) {
+      if (signal.aborted || (reason instanceof Error && reason.message.startsWith('duplicate:'))) return;
+      await new Promise<void>(resolve => setTimeout(resolve, 10000));
+    }
   }
 }
 
@@ -37,7 +55,7 @@ interface Service {
   grant: SparkConnection;
   signer: NSecSigner;
   wallet: WalletBackend;
-  active(): boolean;
+  active(requireHistory?: boolean): boolean;
   approve: ApproveSparkPayment;
   signal: AbortSignal;
 }
@@ -48,7 +66,7 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
   const recipients = event.tags.filter(([tag]) => tag === 'p');
   const expiration = event.tags.find(([tag]) => tag === 'expiration');
   const until = Math.min(event.created_at + lifetime, expiration ? Number(expiration[1]) : Infinity);
-  const active = () => !signal.aborted && service.active();
+  const active = (requireHistory = false) => !signal.aborted && service.active(requireHistory);
   if (event.kind !== 23194 || event.pubkey !== grant.client || recipients.length !== 1 || recipients[0][1] !== grant.id ||
       event.content.length > 100_000 || !Number.isSafeInteger(until) || until <= now() ||
       event.created_at > now() + 30 || !active() || !verifyEvent(event)) return;
@@ -59,6 +77,7 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
   const request: unknown = JSON.parse(await cipher.decrypt(grant.client, event.content));
   if (!request || typeof request !== 'object' || !('method' in request) || typeof request.method !== 'string') return;
   const method = request.method;
+  const requireHistory = method === 'list_transactions' && grant.allowHistory;
   const params = 'params' in request ? request.params : {};
   const mutating = method === 'pay_invoice' || method === 'make_invoice';
   const key = journalKey(grant.id);
@@ -67,7 +86,7 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
   let result: Record<string, unknown> | null = null;
   let error: { code: string; message: string } | null = null;
   try {
-    if (!active() || until <= now()) return;
+    if (!active(requireHistory) || until <= now()) return;
     if (!params || typeof params !== 'object' || Array.isArray(params)) throw new NwcMethodError('OTHER', 'Invalid parameters.');
     if (mutating) {
       receipts = (JSON.parse(localStorage.getItem(key) ?? '[]') as Receipt[]).filter(receipt => receipt.until > now());
@@ -79,24 +98,25 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
       localStorage.setItem(key, JSON.stringify(receipts));
       reserved = true;
     }
-    result = await runSparkNwcMethod(wallet, method, params as Record<string, unknown>, grant.allowPayments, async (invoice, sats, feeSats) => {
+    const historySignal = requireHistory ? AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, (until - now()) * 1000))]) : undefined;
+    result = await runSparkNwcMethod(wallet, method, params as Record<string, unknown>, grant, async (invoice, sats, feeSats) => {
       const remaining = (until - now()) * 1000;
       if (remaining <= 0 || !active()) throw new NwcMethodError('RESTRICTED', 'The payment request is no longer active.');
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
       await service.approve({ app: grant.name, invoice, sats, feeSats }, deadline);
       if (deadline.aborted || !active() || until <= now()) throw new NwcMethodError('RESTRICTED', 'The payment request is no longer active.');
-    });
+    }, historySignal);
   } catch (reason) {
     error = reason instanceof NwcMethodError ? { code: reason.code, message: reason.message }
       : { code: 'INTERNAL', message: 'The wallet could not complete the request.' };
   }
-  if (!active()) return;
+  if (!active(requireHistory)) return;
   const content = await cipher.encrypt(grant.client, JSON.stringify({ result_type: method, result, error }));
   const response = await signer.signEvent({
     kind: 23195, created_at: now(), content,
     tags: [['p', grant.client], ['e', event.id], ['encryption', scheme]],
   });
-  if (!active()) return;
+  if (!active(requireHistory)) return;
   if (reserved) {
     receipts[receipts.length - 1].response = response;
     localStorage.setItem(key, JSON.stringify(receipts));
@@ -104,11 +124,13 @@ export async function respondToSparkRequest(service: Service, event: NostrEvent)
   return response;
 }
 
-export async function serveSparkConnection(identity: SparkConnectionIdentity, grant: SparkConnection, wallet: WalletBackend,
+export async function serveSparkConnection(identity: SparkConnectionIdentity, id: string, wallet: WalletBackend,
   approve: ApproveSparkPayment, signal: AbortSignal) {
-  const active = () => {
-    const saved = readGrant(identity, grant.id);
-    return saved?.client === grant.client && saved.allowPayments === grant.allowPayments && walletIsCurrent(identity);
+  const grant = readGrant(identity, id);
+  if (!grant) return;
+  const active = (requireHistory = false) => {
+    const saved = readGrant(identity, id);
+    return saved?.client === grant.client && saved.allowPayments === grant.allowPayments && (!requireHistory || saved.allowHistory) && walletIsCurrent(identity);
   };
   await navigator.locks.request('nostr-buzz:nwc:serve:' + grant.id, { signal }, async () => {
     const signer = await serviceSigner(identity, grant.client);
@@ -120,7 +142,9 @@ export async function serveSparkConnection(identity: SparkConnectionIdentity, gr
         for await (const message of relay.req([filter], { signal })) {
           if (message[0] === 'CLOSED' || !active()) break;
           if (message[0] !== 'EVENT') continue;
-          const response = await respondToSparkRequest({ grant, signer, wallet, active, approve, signal }, message[2]).catch(() => undefined);
+          const currentGrant = readGrant(identity, id);
+          if (!currentGrant) break;
+          const response = await respondToSparkRequest({ grant: currentGrant, signer, wallet, active, approve, signal }, message[2]).catch(() => undefined);
           if (response && active() && !signal.aborted) {
             await relay.event(response, { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) }).catch(() => undefined);
           }

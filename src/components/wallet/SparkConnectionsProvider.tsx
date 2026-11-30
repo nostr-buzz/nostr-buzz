@@ -6,11 +6,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { SparkConnectionsContext } from '@/hooks/useSparkConnections';
 import {
-  grantPrefix, listGrants, newGrant, revokeGrant, walletIsCurrent,
-  type SparkConnection, type SparkConnectionIdentity,
+  grantPrefix, listGrants, newGrant, readGrant, revokeGrant, walletIsCurrent,
+  type SparkAccess, type SparkConnection, type SparkConnectionIdentity,
 } from '@/lib/wallet/sparkConnections';
 import { NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
-import { announceConnection, type ApproveSparkPayment, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
+import { announceConnection, type ApproveSparkPayment, refreshSparkConnectionInfo, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
 import type { WalletBackend } from '@/lib/wallet/types';
 
 const changed = 'nostr-buzz:nwc-apps-changed';
@@ -26,14 +26,20 @@ function subscribe(notify: () => void) {
   };
 }
 
-function ConnectionListener({ wallet, identity, id, client, name, allowPayments, approve }: SparkConnection & {
+function ConnectionListener({ wallet, identity, id, infoUpdatedAt, approve }: SparkConnection & {
   wallet: WalletBackend; identity: SparkConnectionIdentity; approve: ApproveSparkPayment;
 }) {
   useEffect(() => {
     const controller = new AbortController();
-    void serveSparkConnection(identity, { id, client, name, allowPayments }, wallet, approve, controller.signal).catch(() => undefined);
+    void serveSparkConnection(identity, id, wallet, approve, controller.signal).catch(() => undefined);
     return () => controller.abort();
-  }, [identity, wallet, id, client, name, allowPayments, approve]);
+  }, [identity, wallet, id, approve]);
+  useEffect(() => {
+    if (!infoUpdatedAt) return;
+    const controller = new AbortController();
+    void refreshSparkConnectionInfo(identity, id, infoUpdatedAt, controller.signal).catch(() => undefined);
+    return () => controller.abort();
+  }, [identity, id, infoUpdatedAt]);
   return null;
 }
 
@@ -77,10 +83,10 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
     setConfirmation(pending.current);
   }), []);
 
-  const create = async (name: string, allowPayments: boolean) => {
+  const create = async (name: string, access: SparkAccess) => {
     const signal = session.current?.signal;
     if (!identity || !signal || signal.aborted || !walletIsCurrent(identity)) throw new Error('Open your Spark wallet to connect an app.');
-    const { grant, signer, uri } = await newGrant(identity, name, allowPayments);
+    const { grant, signer, uri } = await newGrant(identity, name, access);
     try {
       await announceConnection(signer, grant, signal);
     } catch {
@@ -91,14 +97,26 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
     window.dispatchEvent(new Event(changed));
     return uri;
   };
-  function revoke(id: string) {
+  async function setHistory(id: string, enabled: boolean) {
+    if (!identity) throw new Error('Open your Spark wallet to change access.');
+    await navigator.locks.request('nostr-buzz:nwc:edit:' + id, () => {
+      const grant = readGrant(identity, id);
+      if (!grant || !walletIsCurrent(identity)) throw new Error('This connection is no longer active.');
+      if (grant.allowHistory === enabled) return;
+      const infoUpdatedAt = Math.max(Math.floor(Date.now() / 1000), grant.infoUpdatedAt ?? 0) + 1;
+      localStorage.setItem(grantPrefix(identity.account, identity.instance) + id, JSON.stringify({ ...grant, allowHistory: enabled, infoUpdatedAt }));
+      window.dispatchEvent(new Event(changed));
+    });
+  }
+
+  async function revoke(id: string) {
     if (!identity) return;
-    revokeGrant(identity.account, identity.instance, id);
+    await navigator.locks.request('nostr-buzz:nwc:edit:' + id, () => revokeGrant(identity.account, identity.instance, id));
     window.dispatchEvent(new Event(changed));
   }
 
   return (
-    <SparkConnectionsContext.Provider value={{ available: !!identity && walletIsCurrent(identity), connections, create, revoke }}>
+    <SparkConnectionsContext.Provider value={{ available: !!identity && walletIsCurrent(identity), connections, create, setHistory, revoke }}>
       {children}
       {identity && wallet && connections.map(grant => (
         <ConnectionListener key={grant.id} {...grant} identity={identity} wallet={wallet} approve={approve} />

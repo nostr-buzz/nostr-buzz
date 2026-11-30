@@ -1,12 +1,13 @@
 import { createContext, useContext } from 'react';
 
-import type { SparkConnection } from '@/lib/wallet/sparkConnections';
+import type { SparkAccess, SparkConnection } from '@/lib/wallet/sparkConnections';
 
 export interface SparkConnections {
   connections: readonly SparkConnection[];
   available: boolean;
-  create(name: string, allowPayments: boolean): Promise<string>;
-  revoke(id: string): void;
+  create(name: string, access: SparkAccess): Promise<string>;
+  setHistory(id: string, enabled: boolean): Promise<void>;
+  revoke(id: string): Promise<void>;
 }
 
 export const SparkConnectionsContext = createContext<SparkConnections | undefined>(undefined);

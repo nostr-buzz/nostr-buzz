@@ -2,8 +2,9 @@ import { getElectrsUrl, SparkWallet as SparkSdk } from '@buildonspark/spark-sdk'
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import { listSparkLightningTransactions, sparkAmountMsats, sparkSendState } from '@/lib/wallet/sparkHistory';
 import type {
-  LightningAddressService, WalletBackend, WalletEvent, WalletInvoiceOptions, WalletPaymentOptions, WalletPaymentResult, WalletTx,
+  LightningAddressService, WalletBackend, WalletEvent, WalletHistoryQuery, WalletInvoiceOptions, WalletPaymentOptions, WalletPaymentResult, WalletTx,
 } from '@/lib/wallet/types';
 
 type SdkWallet = InstanceType<typeof SparkSdk>;
@@ -13,16 +14,6 @@ type SendResult = Awaited<ReturnType<SdkWallet['payLightningInvoice']>>;
 /** Spark's account for mainnet wallets (also what earlier versions of the app used). */
 const MAINNET_ACCOUNT = 1;
 
-const SEND_OK = new Set(['LIGHTNING_PAYMENT_SUCCEEDED', 'PREIMAGE_PROVIDED', 'TRANSFER_COMPLETED']);
-const SEND_FAILED = new Set([
-  'LIGHTNING_PAYMENT_FAILED',
-  'TRANSFER_FAILED',
-  'USER_TRANSFER_VALIDATION_FAILED',
-  'PREIMAGE_PROVIDING_FAILED',
-  'PENDING_USER_SWAP_RETURN',
-  'USER_SWAP_RETURNED',
-  'USER_SWAP_RETURN_FAILED',
-]);
 /** Payments people make; internal swaps that reorganize the wallet's coins are left out. */
 const SHOWN_TYPES = new Set(['TRANSFER', 'PREIMAGE_SWAP', 'COOPERATIVE_EXIT', 'UTXO_SWAP']);
 
@@ -47,16 +38,6 @@ function paymentKey(invoice: string): string {
   hash[8] = (hash[8] & 0x3f) | 0x80;
   const hex = Array.from(hash.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-
-const MSATS_PER_CURRENCY_UNIT: Record<string, number> = {
-  BITCOIN: 1e11, MILLIBITCOIN: 1e8, MICROBITCOIN: 1e5, NANOBITCOIN: 100, SATOSHI: 1000, MILLISATOSHI: 1,
-};
-
-function feeInMsats(amount: { originalValue: number; originalUnit: string } | undefined): number | undefined {
-  if (!amount) return undefined;
-  const msats = amount.originalValue * MSATS_PER_CURRENCY_UNIT[amount.originalUnit];
-  return Number.isSafeInteger(msats) && msats >= 0 ? msats : undefined;
 }
 
 /** Invoice notes are limited to 120 bytes. */
@@ -207,17 +188,19 @@ export class SparkWallet implements WalletBackend {
     // A Lightning payment: give it a few seconds to settle.
     let request = result;
     for (let attempt = 0; attempt < 20; attempt++) {
-      if (SEND_FAILED.has(request.status) || (SEND_OK.has(request.status) && (!options || request.paymentPreimage))) break;
+      const state = sparkSendState(request.status);
+      if (state === 'failed' || (state === 'settled' && (!options || request.paymentPreimage))) break;
       await wait(1500);
       request = (await this.wallet.getLightningSendRequest(request.id).catch(() => null)) ?? request;
     }
-    if (SEND_FAILED.has(String(request.status))) throw new Error('The payment failed. The sats stay in your wallet.');
-    const feeMsats = feeInMsats(request.fee);
+    const state = sparkSendState(request.status);
+    if (state === 'failed') throw new Error('The payment failed. The sats stay in your wallet.');
+    const feeMsats = sparkAmountMsats(request.fee);
     return {
       feeMsats,
       feeSats: feeMsats === undefined ? undefined : Math.ceil(feeMsats / 1000),
-      preimage: SEND_OK.has(request.status) ? verifiedPreimage(request.paymentPreimage, decoded.paymentHash) : undefined,
-      pending: !SEND_OK.has(request.status),
+      preimage: state === 'settled' ? verifiedPreimage(request.paymentPreimage, decoded.paymentHash) : undefined,
+      pending: state !== 'settled',
     };
   }
 
@@ -257,6 +240,10 @@ export class SparkWallet implements WalletBackend {
                 : 'pending',
         };
       });
+  }
+
+  listLightningTransactions(query: WalletHistoryQuery) {
+    return listSparkLightningTransactions(this.wallet, query);
   }
 
   async close(): Promise<void> {
