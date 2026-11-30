@@ -1,15 +1,18 @@
+import { bech32 } from '@scure/base';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ClipboardPaste, Copy, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, Check, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
+import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
-import { invoiceSats } from '@/lib/wallet/bolt11';
+import { invoiceExpiresAt, invoiceMsats } from '@/lib/wallet/bolt11';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, lnurlOf } from '@/lib/zap';
 
@@ -105,6 +108,93 @@ type SendStep =
   | { name: 'paying'; sats: number }
   | { name: 'done'; sats: number; feeSats?: number; pending?: boolean };
 
+function invoiceError(invoice: string): string | undefined {
+  const expiresAt = invoiceExpiresAt(invoice);
+  if (expiresAt === undefined) return "This invoice can't be read.";
+  if (expiresAt <= Date.now() / 1000) return 'This invoice has expired. Ask for a new one.';
+}
+
+/** Read a destination locally. BIP21's Lightning option contains a BOLT11 invoice. */
+function paymentRequest(raw: string): { value: string; step: Extract<SendStep, { name: 'amount' | 'confirm' }> } {
+  const trimmed = raw.trim();
+  let value = trimmed.replace(/^lightning:(?:\/\/)?/i, '');
+  const bitcoin = /^bitcoin:/i.test(trimmed);
+  if (bitcoin) {
+    const invoices: string[] = [];
+    for (const [key, param] of new URL(trimmed).searchParams) {
+      if (/^(?:req-)?lightning$/i.test(key)) invoices.push(param);
+      else if (/^req-/i.test(key)) throw new Error('This Bitcoin request has unsupported required options.');
+    }
+    if (invoices.length !== 1 || !invoices[0]) throw new Error('Choose a Bitcoin QR with a single Lightning invoice.');
+    value = invoices[0];
+  }
+  if (/^ln(?:bc|tb|sb)[0-9a-z]+$/i.test(value)) {
+    const problem = invoiceError(value);
+    if (problem) throw new Error(problem);
+    const sats = invoiceMsats(value) / 1000;
+    if (!sats) throw new Error('This invoice has no amount. Ask for one with an amount.');
+    const invoice = value.toLowerCase();
+    return { value: invoice, step: { name: 'confirm', invoice, sats, label: 'Lightning invoice' } };
+  }
+  if (bitcoin) throw new Error('The Lightning option must contain a Lightning invoice.');
+  const address = ADDRESS.test(value) ? value : undefined;
+  const lud06 = /^lnurl1/i.test(value) && bech32.decodeUnsafe(value, false)?.prefix === 'lnurl' ? value : undefined;
+  const lnurl = lnurlOf({ lud16: address, lud06 });
+  if (!lnurl) throw new Error('Use a Lightning invoice, Lightning address or LNURL-pay code.');
+  return { value, step: { name: 'amount', lnurl, label: address ?? new URL(lnurl).hostname } };
+}
+
+function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  // A same-URL history entry lets the device Back button return to the draft.
+  const [openedFrom, setOpenedFrom] = useState<string>();
+  const scanning = openedFrom !== undefined && location.state?.walletScanFrom === openedFrom;
+  const toggle = (open: boolean) => {
+    if (open) {
+      setOpenedFrom(location.key);
+      void navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
+        state: { ...location.state, walletScanFrom: location.key },
+      });
+    } else if (scanning) {
+      setOpenedFrom(undefined);
+      void navigate(-1);
+    }
+  };
+
+  const onText = (text: string) => {
+    try {
+      const { value } = paymentRequest(text);
+      onResult(value);
+      toggle(false);
+    } catch (reason) {
+      return reason instanceof Error ? reason.message : 'Could not read that payment request.';
+    }
+  };
+
+  return (
+    <Dialog open={scanning} onOpenChange={toggle}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" className="h-11 rounded-full"><ScanLine /> Scan QR</Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={false} className="flex h-[min(40rem,calc(100dvh-1rem))] flex-col gap-0 overflow-y-auto p-0 sm:max-w-md">
+        <DialogHeader className="shrink-0 px-4 pt-4 pb-3 text-left">
+          <div className="flex items-center gap-2">
+            <DialogClose asChild>
+              <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label="Back to Send"><ArrowLeft /></Button>
+            </DialogClose>
+            <DialogTitle>Scan a payment</DialogTitle>
+          </div>
+          <DialogDescription>
+            Use your camera or a photo of a Lightning invoice, address or LNURL-pay code. Bitcoin QRs need a Lightning invoice.
+          </DialogDescription>
+        </DialogHeader>
+        {scanning && <QrScanner onText={onText} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Pay a Lightning invoice, a Lightning address or an LNURL. */
 export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend }) {
   const queryClient = useQueryClient();
@@ -114,6 +204,8 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<SendStep>({ name: 'input' });
+  const opener = useRef<HTMLElement | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   const close = (value: boolean) => {
     onOpenChange(value);
@@ -128,28 +220,11 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
 
   const next = () => {
     setError(undefined);
-    const text = input.trim().replace(/^lightning:/i, '');
-    if (/^ln(bc|tb|bcrt)[0-9a-z]+$/i.test(text)) {
-      let sats: number;
-      try {
-        sats = invoiceSats(text);
-      } catch {
-        setError("This invoice can't be read.");
-        return;
-      }
-      if (!sats) {
-        setError('This invoice has no amount. Ask for one with an amount.');
-        return;
-      }
-      setStep({ name: 'confirm', invoice: text.toLowerCase(), sats, label: 'Lightning invoice' });
-      return;
+    try {
+      setStep(paymentRequest(input).step);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not read that payment request.');
     }
-    const lnurl = ADDRESS.test(text) ? lnurlOf({ lud16: text }) : /^lnurl/i.test(text) ? lnurlOf({ lud06: text }) : undefined;
-    if (!lnurl) {
-      setError('Paste a Lightning invoice or address (name@wallet.com).');
-      return;
-    }
-    setStep({ name: 'amount', lnurl, label: ADDRESS.test(text) ? text : 'LNURL' });
   };
 
   const getInvoice = async (lnurl: string, label: string) => {
@@ -160,6 +235,8 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
     try {
       const pay = await fetchLnurlPay(lnurl, AbortSignal.timeout(10_000));
       const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, comment.trim() || undefined);
+      const problem = invoiceError(invoice);
+      if (problem) throw new Error(problem);
       setStep({ name: 'confirm', invoice, sats, label });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not get an invoice.');
@@ -169,6 +246,12 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
   };
 
   const pay = async (invoice: string, sats: number, label: string) => {
+    const problem = invoiceError(invoice);
+    if (problem) {
+      setError(problem);
+      setStep({ name: 'input' });
+      return;
+    }
     setStep({ name: 'paying', sats });
     setError(undefined);
     try {
@@ -183,9 +266,24 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          if (window.matchMedia('(pointer: coarse)').matches) {
+            event.preventDefault();
+            title.current?.focus();
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          if (opener.current?.isConnected) {
+            event.preventDefault();
+            opener.current.focus({ preventScroll: true });
+          }
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>Send</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1}>Send</DialogTitle>
           <DialogDescription className="sr-only">Pay a Lightning invoice or address.</DialogDescription>
         </DialogHeader>
 
@@ -202,12 +300,21 @@ export function SendDialog({ open, onOpenChange, backend }: { open: boolean; onO
               aria-invalid={!!error}
               className="font-mono text-sm"
             />
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="flex gap-2">
-              <Button variant="outline" className="rounded-full" onClick={() => void readClipboard().then((text) => text && setInput(text))}>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <div className="flex flex-wrap gap-2">
+              {/* Touch events from the portaled scanner reach this sheet too. Only the scanner should handle its swipe. */}
+              {open && (
+                <div onTouchStart={(event) => event.stopPropagation()}>
+                  <ScanPaymentButton onResult={(value) => {
+                    setInput(value);
+                    setError(undefined);
+                  }} />
+                </div>
+              )}
+              <Button variant="outline" className="h-11 rounded-full" onClick={() => void readClipboard().then((text) => text && setInput(text))}>
                 <ClipboardPaste /> Paste
               </Button>
-              <Button className="flex-1 rounded-full font-bold" disabled={!input.trim()} onClick={next}>
+              <Button className="h-11 flex-1 rounded-full font-bold" disabled={!input.trim()} onClick={next}>
                 Next
               </Button>
             </div>
