@@ -1,4 +1,4 @@
-import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import { decodeMainnetInvoice, readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 import type { SparkAccess } from '@/lib/wallet/sparkConnections';
 import type { WalletBackend, WalletHistoryQuery } from '@/lib/wallet/types';
 
@@ -9,20 +9,38 @@ export class NwcMethodError extends Error {
   }
 }
 
-export function sparkNwcMethods(access: SparkAccess): string[] {
-  const methods = ['get_info', 'get_balance', 'make_invoice'];
+export function sparkNwcDiscovery(access: SparkAccess, hosted = false) {
+  const methods = ['get_info', 'get_balance', 'get_budget', 'make_invoice'];
+  const extensions = ['13'];
   if (access.paymentMode === 'ask' || access.paymentMode === 'automatic') methods.push('pay_invoice');
-  if (access.allowHistory) methods.push('list_transactions');
-  return methods;
+  if (hosted && access.paymentMode === 'automatic') methods.push('multi_pay_invoice');
+  if (hosted && access.allowHolds) methods.push('make_hold_invoice', 'settle_hold_invoice');
+  if (access.allowHistory) {
+    methods.push('list_transactions');
+    extensions.push('05');
+  }
+  if (access.allowHistory || (hosted && access.allowHolds)) methods.push('lookup_invoice');
+  const notifications = hosted && access.allowHistory ? ['payment_received', 'payment_sent'] : undefined;
+  if (notifications) extensions.push('02');
+  return { methods, extensions: extensions.sort(), ...(notifications ? { notifications } : {}) };
+}
+
+export function sparkNwcAnnouncement(access: SparkAccess, hosted = false) {
+  const { methods, extensions, notifications } = sparkNwcDiscovery(access, hosted);
+  return {
+    content: methods.join(' '),
+    tags: [['encryption', 'nip44_v2 nip04'], ['extensions', extensions.join(' ')],
+      ...(notifications ? [['notifications', notifications.join(' ')]] : [])],
+  };
 }
 
 const HEX32 = /^[a-f\d]{64}$/i;
-export async function sparkNwcInfo(wallet: WalletBackend, access: SparkAccess) {
+export async function sparkNwcInfo(wallet: WalletBackend, access: SparkAccess, hosted = false) {
   if (!wallet.getInfo) throw new NwcMethodError('INTERNAL', 'Spark wallet information is unavailable.');
   const { pubkey, blockHeight, blockHash } = await wallet.getInfo();
   return {
     alias: wallet.label, color: '#fabc23', pubkey, network: 'mainnet', block_height: blockHeight, block_hash: blockHash,
-    methods: sparkNwcMethods(access), extensions: access.allowHistory ? ['05'] : [],
+    ...sparkNwcDiscovery(access, hosted),
   };
 }
 
@@ -123,6 +141,26 @@ export async function listNwcTransactions(wallet: Pick<WalletBackend, 'listLight
   throw new NwcMethodError('OTHER', 'Request a smaller page of transaction history.');
 }
 
+export async function lookupNwcInvoice(wallet: Pick<WalletBackend, 'listLightningTransactions'>, params: Record<string, unknown>,
+  signal?: AbortSignal, ownsHold?: (hash: string) => boolean) {
+  const hash = params.payment_hash;
+  const invoice = params.invoice;
+  const invoiceHash = typeof invoice === 'string' ? readHistoryInvoice(invoice)?.paymentHash : undefined;
+  if ((hash !== undefined && (typeof hash !== 'string' || !HEX32.test(hash))) ||
+      (invoice !== undefined && !invoiceHash) || (hash === undefined && !invoiceHash)) {
+    throw new NwcMethodError('OTHER', 'Supply a valid payment hash or BOLT11 invoice.');
+  }
+  const paymentHash = typeof hash === 'string' ? hash.toLowerCase() : invoiceHash;
+  if (invoiceHash && invoiceHash !== paymentHash) throw new NwcMethodError('OTHER', 'The invoice and payment hash do not match.');
+  if (ownsHold && (!paymentHash || !ownsHold(paymentHash))) throw new NwcMethodError('NOT_FOUND', 'No hold invoice for this connection.');
+  if (!wallet.listLightningTransactions) throw new NwcMethodError('INTERNAL', 'Spark history is unavailable.');
+  const [record] = await wallet.listLightningTransactions({
+    from: 0, until: now(), offset: 0, limit: 1, unpaid: true, unpaidOutgoing: true, paymentHash, signal,
+  });
+  if (!record || record.payment_hash !== paymentHash) throw new NwcMethodError('NOT_FOUND', 'Invoice not found in this wallet.');
+  return { ...record };
+}
+
 export function nwcBalance(sats: number) {
   if (!Number.isSafeInteger(sats) || sats < 0 || !Number.isSafeInteger(sats * 1000)) {
     throw new NwcMethodError('INTERNAL', 'Invalid Spark balance.');
@@ -165,13 +203,17 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
 
 /** Execute a decrypted NIP-47 request and return its result, or throw an error for the response envelope. */
 export async function runSparkNwcMethod(
-  wallet: WalletBackend, method: string, params: Record<string, unknown>, access: SparkAccess, authorizePayment: AuthorizePayment, signal?: AbortSignal,
+  wallet: WalletBackend, method: string, params: Record<string, unknown>, access: SparkAccess, authorizePayment: AuthorizePayment,
+  signal?: AbortSignal, hosted = false, holdStore?: { requestId(hash: string): string | undefined },
 ): Promise<Record<string, unknown>> {
   if (wallet.kind !== 'spark') throw new NwcMethodError('RESTRICTED', 'This connection requires a Spark wallet.');
   try {
     switch (method) {
       case 'get_info':
-        return await sparkNwcInfo(wallet, access);
+        return await sparkNwcInfo(wallet, access, hosted);
+      case 'get_budget':
+        // NWC-13 requires an empty object for a connection without a configured spending limit.
+        return {};
       case 'get_balance':
         return nwcBalance(await wallet.getBalance());
       case 'make_invoice':
@@ -179,11 +221,20 @@ export async function runSparkNwcMethod(
       case 'list_transactions':
         if (!access.allowHistory) throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
         return await listNwcTransactions(wallet, params, signal);
+      case 'lookup_invoice':
+        if (access.allowHistory) return await lookupNwcInvoice(wallet, params, signal);
+        if (hosted && access.allowHolds && holdStore) return await lookupNwcInvoice(wallet, params, signal, hash => !!holdStore.requestId(hash));
+        throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
       case 'pay_invoice':
         if (access.paymentMode !== 'ask' && access.paymentMode !== 'automatic') {
           throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');
         }
         return await payInvoice(wallet, params, authorizePayment);
+      case 'pay_keysend':
+      case 'multi_pay_keysend':
+        throw new NwcMethodError('NOT_IMPLEMENTED', 'Spark requires a BOLT11 invoice for Lightning payments to another wallet.');
+      case 'cancel_hold_invoice':
+        throw new NwcMethodError('NOT_IMPLEMENTED', 'This Spark provider does not offer early cancellation of a Lightning hold invoice.');
       default:
         throw new NwcMethodError('NOT_IMPLEMENTED', 'Unknown wallet method.');
     }

@@ -44,6 +44,21 @@ export interface WalletInvoiceOptions {
   descriptionHash?: string;
 }
 
+export interface SparkHoldTerms {
+  sats: number;
+  paymentHash: string;
+  expirySeconds: number;
+  description?: string;
+  descriptionHash?: string;
+}
+
+export interface SparkHoldBackend {
+  identity(): Promise<string>;
+  create(terms: SparkHoldTerms): Promise<{ requestId: string; invoice: string }>;
+  inspect(requestId: string, paymentHash: string): Promise<'settled' | 'settling' | 'accepted' | 'pending' | 'failed'>;
+  claim(preimage: string): Promise<void>;
+}
+
 /** Normalized NWC-05 filters. Both ends of the creation-time interval are inclusive. */
 export interface WalletHistoryQuery {
   from: number;
@@ -52,6 +67,9 @@ export interface WalletHistoryQuery {
   limit: number;
   unpaid: boolean;
   unpaidOutgoing: boolean;
+  paymentHash?: string;
+  /** The current grant's durable receipt, if it issued this hold invoice. */
+  holdRequestId?(paymentHash: string): string | undefined;
   type?: 'incoming' | 'outgoing';
   signal?: AbortSignal;
 }
@@ -84,6 +102,7 @@ export interface WalletBackend {
   /** `pending`: sent, but the network hasn't confirmed it yet. */
   payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult>;
   makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string>;
+  holdInvoices?: SparkHoldBackend;
   listTransactions(limit?: number): Promise<WalletTx[]>;
   listLightningTransactions?(query: WalletHistoryQuery): Promise<LightningHistoryRecord[]>;
   /** The fee for paying this invoice, when the wallet can tell before paying. */

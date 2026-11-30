@@ -35,27 +35,15 @@ async function copy(value: string, toast: ReturnType<typeof useToast>['toast'], 
   }
 }
 
-/** Import the private connection supplied by the wallet owner. */
-export function ConnectNwcDialog({ open, onOpenChange, albyHub = false }: {
-  open: boolean; onOpenChange: (open: boolean) => void; albyHub?: boolean;
-}) {
-  const { configured, connectNwc } = useWallet();
+/** Paste a Nostr Wallet Connect string from Alby Hub, Primal, Coinos and others. */
+export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { connectNwc } = useWallet();
   const { toast } = useToast();
   const [uri, setUri] = useState('');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const close = (next: boolean) => {
-    if (busy) return;
-    if (!next) {
-      setUri('');
-      setError(undefined);
-    }
-    onOpenChange(next);
-  };
-
   const connect = async () => {
-    if (configured || busy || !uri.trim()) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -71,60 +59,43 @@ export function ConnectNwcDialog({ open, onOpenChange, albyHub = false }: {
   };
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md" showCloseButton={!busy}
-        onTouchStartCapture={event => { if (busy) event.stopPropagation(); }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{albyHub ? 'Pair with Alby Hub' : 'Connect a wallet'}</DialogTitle>
+          <DialogTitle>Connect a wallet</DialogTitle>
           <DialogDescription>
-            {albyHub ? 'Use a private connection issued by a running Alby Hub.'
-              : 'Create a Nostr Wallet Connect connection in your wallet and paste its secret here.'}
+            In your wallet, create a Nostr Wallet Connect (NWC) connection and paste it here. It is stored encrypted on this device.
           </DialogDescription>
         </DialogHeader>
-        {albyHub && (
-          <div className="space-y-3 text-sm">
-            <p><strong>Own a Hub?</strong> Open Connections, choose Add Connection and name it nostr.buzz.
-              Allow balance checks for pairing. Choose the payment permissions and budget you want, then copy the connection secret.</p>
-            <p><strong>Joining someone’s Hub?</strong> Ask its owner for your own sub-wallet connection secret.
-              The owner manages its funds and can see its transactions.</p>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              <a href="https://getalby.com/alby-hub" target="_blank" rel="noopener noreferrer" className="underline">Set up Alby Hub</a>
-              <a href="https://guides.getalby.com/user-guide/alby-hub/sub-wallets" target="_blank" rel="noopener noreferrer" className="underline">Sub-wallet guide</a>
-            </div>
-          </div>
-        )}
-        {configured ? (
-          <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            {configured === 'spark'
-              ? 'This account already uses a Spark wallet on this device. To switch, back up its recovery phrase and use Disconnect wallet first.'
-              : 'This account already has a connected wallet on this device. To switch, use Disconnect wallet first.'}
-          </div>
-        ) : (
-          <form className="space-y-3" onSubmit={event => { event.preventDefault(); void connect(); }}>
-            <label className="block space-y-2 text-sm font-medium">
-              <span>{albyHub ? 'Hub connection secret' : 'Connection string'}</span>
-              <Input
-                type="password" value={uri} onChange={event => setUri(event.target.value)}
-                dir="ltr" spellCheck={false} autoComplete="off" autoCapitalize="none" autoCorrect="off"
-                placeholder="nostr+walletconnect://…" disabled={busy} aria-invalid={!!error}
-              />
-            </label>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" disabled={busy} className="rounded-full" onClick={async () => {
-                const text = await readClipboard();
-                if (text) { setUri(text); setError(undefined); }
-                else setError('Paste the connection secret directly into the field.');
-              }}>
-                <ClipboardPaste /> Paste
-              </Button>
-              <Button type="submit" className="flex-1 rounded-full font-bold" disabled={!uri.trim() || busy}>
-                {busy && <Loader2 className="motion-safe:animate-spin" />}
-                {busy ? 'Checking balance…' : 'Connect wallet'}
-              </Button>
-            </div>
-          </form>
-        )}
+        <div className="space-y-2">
+          <Textarea
+            value={uri}
+            onChange={(event) => setUri(event.target.value)}
+            rows={4}
+            dir="ltr"
+            spellCheck={false}
+            placeholder="nostr+walletconnect://…"
+            aria-label="Connection string"
+            aria-invalid={!!error}
+            className="font-mono text-xs"
+          />
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <p className="text-xs text-muted-foreground">
+            Works with{' '}
+            <a href="https://albyhub.com" target="_blank" rel="noopener noreferrer" className="underline">
+              Alby Hub
+            </a>
+            , Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" className="rounded-full" onClick={() => void readClipboard().then((text) => text && setUri(text))}>
+            <ClipboardPaste /> Paste
+          </Button>
+          <Button className="flex-1 rounded-full font-bold" disabled={!uri.trim() || busy} onClick={() => void connect()}>
+            {busy && <Loader2 className="animate-spin" />} Connect
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -1,0 +1,45 @@
+name: nostr-buzz-wallet-host
+
+services:
+  host:
+    build:
+      context: ./source
+      dockerfile: wallet-host/Dockerfile
+    image: nostr-buzz-wallet-host:local
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    stop_grace_period: 60s
+    networks: [proxy]
+    expose: ["8788"]
+    environment:
+      DATA_DIR: /data
+      MASTER_KEY_FILE: /run/secrets/wallet.key
+      PUBLIC_ORIGIN: https://push.nostr.buzz
+      BROWSER_ORIGIN: https://nostr.buzz
+      PORT: "8788"
+      VIRTUAL_HOST: push.nostr.buzz
+      VIRTUAL_PATH: /wallet-host/
+      VIRTUAL_PORT: "8788"
+      VIRTUAL_PROTO: http
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./secrets/wallet.key
+        target: /run/secrets/wallet.key
+        read_only: true
+        bind: {create_host_path: false}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  proxy:
+    external: true
+    name: proxy

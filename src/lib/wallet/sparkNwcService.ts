@@ -4,7 +4,7 @@ import { readSparkRequest, requestLifetime, signSparkReply } from '@/lib/wallet/
 import {
   journalKey, NWC_RELAY, readGrant, serviceSigner, type PaymentMode, type SparkConnection, type SparkConnectionIdentity, walletIsCurrent,
 } from '@/lib/wallet/sparkConnections';
-import { NwcMethodError, runSparkNwcMethod, sparkNwcMethods } from '@/lib/wallet/sparkNwcMethods';
+import { NwcMethodError, runSparkNwcMethod, sparkNwcAnnouncement } from '@/lib/wallet/sparkNwcMethods';
 import type { WalletBackend } from '@/lib/wallet/types';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -18,8 +18,7 @@ export async function announceConnection(signer: NSecSigner, grant: SparkConnect
   try {
     const info = await signer.signEvent({
       kind: 13194, created_at: grant.infoUpdatedAt ?? now(),
-      tags: [['encryption', 'nip44_v2 nip04'], ...(grant.allowHistory ? [['extensions', '05']] : [])],
-      content: sparkNwcMethods(grant).join(' '),
+      ...sparkNwcAnnouncement(grant),
     });
     await relay.event(info, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) });
   } finally {
@@ -64,7 +63,7 @@ async function respondToSparkRequest(service: Service, event: NostrEvent,
   const { grant, signer, wallet, signal } = service;
   const active = (requireHistory = false) => !signal.aborted && service.active(requireHistory);
   const { method, params, until } = request;
-  const requireHistory = method === 'list_transactions' && grant.allowHistory;
+  const requireHistory = (method === 'list_transactions' || method === 'lookup_invoice') && grant.allowHistory;
   const key = journalKey(grant.id);
   let receipts: Receipt[] = [];
   let reserved = false;

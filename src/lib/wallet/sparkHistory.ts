@@ -6,9 +6,10 @@ import {
 import { hex } from '@scure/base';
 
 import { readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import { sparkHoldAccepted } from './sparkHoldInvoices';
 import type { LightningHistoryRecord, WalletHistoryQuery } from '@/lib/wallet/types';
 
-type HistoryWallet = Pick<SparkWallet, 'getUserRequests' | 'getTransfers' | 'querySparkInvoices' | 'getTransfer' | 'getIdentityPublicKey'>;
+type HistoryWallet = Pick<SparkWallet, 'getUserRequests' | 'getTransfers' | 'querySparkInvoices' | 'getTransfer' | 'getIdentityPublicKey' | 'queryHTLC'>;
 type LightningRequest = LightningReceiveRequest | LightningSendRequest;
 type State = LightningHistoryRecord['state'];
 
@@ -264,7 +265,13 @@ export async function listSparkLightningTransactions(wallet: HistoryWallet, quer
           if (identity.toLowerCase() !== request.receiverIdentityPublicKey.toLowerCase()) continue;
         }
         const item = candidate(request, time, now, transfer);
-        if (item) candidates.push(item);
+        if (!item || (query.paymentHash && item.record.payment_hash !== query.paymentHash)) continue;
+        if (incoming && query.unpaid && (item.record.state === 'pending' || item.record.state === 'expired') &&
+            query.holdRequestId?.(item.record.payment_hash) === request.id &&
+            await read(signal, () => sparkHoldAccepted(wallet, request))) {
+          item.record.state = 'accepted';
+        }
+        candidates.push(item);
       }
       await applySparkFulfillments(wallet, candidates, signal);
       for (const item of candidates) {

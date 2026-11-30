@@ -1,0 +1,49 @@
+import { Copy } from 'lucide-react';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { DialogClose } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { QRCodeCanvas } from '@/components/ui/qrcode';
+
+export function WalletPairingLink({ link, preparing = false }: { link?: string; preparing?: boolean }) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
+
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopyState('copied');
+    } catch {
+      setCopyState('manual');
+    }
+  }
+
+  return (
+    <>
+      {link && !preparing && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
+        <QRCodeCanvas value={link} size={256} className="block max-w-full" />
+      </div>}
+      {link && <Button autoFocus disabled={preparing} className="h-11 w-full rounded-full" onClick={copyLink}>
+        <Copy /> Copy link
+      </Button>}
+      <p role="status" className="text-sm empty:hidden">
+        {copyState === 'copied' && 'Link copied.'}
+        {copyState === 'manual' && 'Clipboard unavailable. Select the link below and copy it manually.'}
+      </p>
+      {link && copyState === 'manual' && (
+        <Input
+          readOnly
+          value={link}
+          aria-label="Private connection link"
+          dir="ltr"
+          spellCheck={false}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      )}
+      <DialogClose asChild>
+        <Button variant="outline" className="h-11 rounded-full">Done</Button>
+      </DialogClose>
+    </>
+  );
+}

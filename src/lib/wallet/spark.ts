@@ -1,8 +1,9 @@
-import { getElectrsUrl, SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
+import { getElectrsUrl, type SparkSigner, SparkWallet as SparkSdk } from '@buildonspark/spark-sdk';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 import { listSparkLightningTransactions, sparkAmountMsats, sparkSendState } from '@/lib/wallet/sparkHistory';
+import { sparkHoldBackend } from './sparkHoldInvoices';
 import type {
   LightningAddressService, WalletBackend, WalletEvent, WalletHistoryQuery, WalletInvoiceOptions, WalletPaymentOptions, WalletPaymentResult, WalletTx,
 } from '@/lib/wallet/types';
@@ -78,13 +79,22 @@ export class SparkWallet implements WalletBackend {
   private readonly listeners = new Set<(event: WalletEvent) => void>();
   private closed = false;
 
-  private constructor(private readonly wallet: SdkWallet) {}
+  readonly holdInvoices;
 
-  /** Opens (or creates) the wallet for this recovery phrase. */
-  static async connect(mnemonic: string): Promise<SparkWallet> {
+  private constructor(private readonly wallet: SdkWallet) {
+    this.holdInvoices = sparkHoldBackend(wallet);
+  }
+
+  /** Opens the app account with recovery words or a signer that already holds its Spark keys. */
+  static async connect(source: string | SparkSigner): Promise<SparkWallet> {
     let sdk: SdkWallet;
     try {
-      ({ wallet: sdk } = await SparkSdk.initialize({ mnemonicOrSeed: mnemonic, accountNumber: MAINNET_ACCOUNT, options: { network: 'MAINNET' } }));
+      const credentials = typeof source === 'string' ? { mnemonicOrSeed: source } : { signer: source };
+      ({ wallet: sdk } = await SparkSdk.initialize({
+        ...credentials,
+        accountNumber: MAINNET_ACCOUNT,
+        options: { network: 'MAINNET', signerWithPreExistingKeys: typeof source !== 'string' },
+      }));
     } catch (error) {
       throw friendly(error, "The wallet couldn't be opened. Try again.");
     }

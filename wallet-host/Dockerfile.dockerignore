@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!scripts/
+!scripts/build-spark-host.mjs
+!src/
+!src/lib/
+!src/lib/wallet/
+!src/lib/wallet/*.ts
+!wallet-host/
+!wallet-host/*.mjs
+!wallet-host/Dockerfile

@@ -1,12 +1,14 @@
-import { Copy, Loader2, Pencil } from 'lucide-react';
+import { Loader2, Pencil } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { HostedConnectionsPanel } from '@/components/wallet/HostedConnectionsPanel';
+import { WalletPairingLink } from '@/components/wallet/WalletPairingLink';
 import { useSparkConnections } from '@/hooks/useSparkConnections';
 import type { PaymentMode } from '@/lib/wallet/sparkConnections';
 import { pairingLifetimeMs, type PairingStatus, type PairingUpdate, type SyncDetails } from '@/lib/wallet/sparkMobilePairing';
@@ -58,7 +60,41 @@ export function SparkConnectionsDialog({ children }: { children: ReactElement })
   );
 }
 
-function ConnectionsContent({ creating, setCreating }: { creating: boolean; setCreating: (value: boolean) => void }) {
+interface CreationState { creating: boolean; setCreating: (value: boolean) => void }
+
+function ConnectionsContent(props: CreationState) {
+  const { creating } = props;
+  const deviceTab = useRef<HTMLButtonElement>(null);
+  return (
+    <DialogContent
+      className="sm:max-w-md"
+      showCloseButton={!creating}
+      onTouchStartCapture={(event) => {
+        // The mobile sheet animates away before it requests a close.
+        if (creating) event.stopPropagation();
+      }}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        deviceTab.current?.focus();
+      }}
+    >
+      <Tabs defaultValue="device" className="gap-4">
+        <TabsList aria-label="Connection host" className="mt-4 w-full">
+          <TabsTrigger value="device" ref={deviceTab} disabled={creating}>This device</TabsTrigger>
+          <TabsTrigger value="hosted" disabled={creating}>Hosted by nostr.buzz</TabsTrigger>
+        </TabsList>
+        <TabsContent value="device" className="grid min-w-0 gap-4">
+          <DeviceConnectionsContent {...props} />
+        </TabsContent>
+        <TabsContent value="hosted" className="grid min-w-0 gap-4">
+          <HostedConnectionsPanel {...props} />
+        </TabsContent>
+      </Tabs>
+    </DialogContent>
+  );
+}
+
+function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
   const { connections, create, updateAccess, revoke, available } = useSparkConnections();
   const [name, setName] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('blocked');
@@ -66,7 +102,6 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
   const [allowHistory, setAllowHistory] = useState(true);
   const [pairing, setPairing] = useState<{ id: string; name: string; link?: string }>();
   const [feedback, setFeedback] = useState('');
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
   const historyId = useId();
 
@@ -95,24 +130,13 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
   }
 
   return (
-    <DialogContent
-      className="sm:max-w-md"
-      showCloseButton={!creating}
-      onTouchStartCapture={(event) => {
-        // The mobile sheet animates away before it requests a close.
-        if (creating) event.stopPropagation();
-      }}
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        titleRef.current?.focus();
-      }}
-    >
+    <>
       {pairing && connections.some(app => app.id === pairing.id) ? (
         <PairingDetails {...pairing} />
       ) : (
         <>
           <DialogHeader>
-            <DialogTitle ref={titleRef} tabIndex={-1}>Connected apps</DialogTitle>
+            <DialogTitle>Connected apps</DialogTitle>
             <DialogDescription>
               Apps can check your balance and create invoices while nostr.buzz is open with this Spark wallet active.
             </DialogDescription>
@@ -212,12 +236,11 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
           <p role="status" className="text-sm empty:hidden">{feedback}</p>
         </>
       )}
-    </DialogContent>
+    </>
   );
 }
 
 function PairingDetails({ id, name, link }: { id: string; name: string; link?: string }) {
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const { preparePairing } = useSparkConnections();
   const [status, setStatus] = useState<PairingStatus>('preparing');
   const [sync, setSync] = useState<SyncDetails>();
@@ -242,16 +265,6 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
     document.addEventListener('visibilitychange', onReturn);
     return () => document.removeEventListener('visibilitychange', onReturn);
   }, [status, sync]);
-
-  async function copyLink() {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopyState('copied');
-    } catch {
-      setCopyState('manual');
-    }
-  }
 
   return (
     <>
@@ -283,29 +296,7 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
       {(status === 'ended' || status === 'unavailable' || status === 'ready') && (
         <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>Sync again</Button>
       )}
-      {link && status !== 'preparing' && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
-        <QRCodeCanvas value={link} size={256} className="block max-w-full" />
-      </div>}
-      {link && <Button autoFocus disabled={status === 'preparing'} className="h-11 w-full rounded-full" onClick={copyLink}>
-        <Copy /> Copy link
-      </Button>}
-      <p role="status" className="text-sm empty:hidden">
-        {copyState === 'copied' && 'Link copied.'}
-        {copyState === 'manual' && 'Clipboard unavailable. Select the link below and copy it manually.'}
-      </p>
-      {link && copyState === 'manual' && (
-        <Input
-          readOnly
-          value={link}
-          aria-label="Private connection link"
-          dir="ltr"
-          spellCheck={false}
-          onFocus={(event) => event.currentTarget.select()}
-        />
-      )}
-      <DialogClose asChild>
-        <Button variant="outline" className="h-11 rounded-full">Done</Button>
-      </DialogClose>
+      <WalletPairingLink link={link} preparing={status === 'preparing'} />
     </>
   );
 }

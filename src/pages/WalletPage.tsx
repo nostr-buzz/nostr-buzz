@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Cable, ChevronRight, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlbySubwalletDialog } from '@/components/wallet/AlbySubwalletDialog';
 import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDialog';
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
 import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet/WalletDialogs';
@@ -107,11 +106,10 @@ function WalletSetup() {
       </div>
 
       <SetupCard icon={Zap} title="Create a wallet" text="Built in, on Spark. Only you hold the keys." onClick={() => setDialog('create')} />
-      <AlbyHubEntry />
       <SetupCard
         icon={Link2}
-        title="Connect another wallet"
-        text="Use Nostr Wallet Connect with Primal, Coinos or another wallet."
+        title="Connect a wallet"
+        text="Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect."
         onClick={() => setDialog('connect')}
       />
       <button
@@ -126,22 +124,6 @@ function WalletSetup() {
       <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />
       <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />
     </div>
-  );
-}
-
-function AlbyHubEntry() {
-  const [dialog, setDialog] = useState<'subwallet' | 'manual' | null>(null);
-  return (
-    <>
-      <SetupCard
-        icon={Cable}
-        title="Alby Hub subwallet"
-        text="Create or reopen a separate wallet for Alby Go, or pair your own Hub."
-        onClick={() => setDialog('subwallet')}
-      />
-      {dialog === 'subwallet' && <AlbySubwalletDialog onClose={() => setDialog(null)} onManual={() => setDialog('manual')} />}
-      {dialog === 'manual' && <ConnectNwcDialog albyHub open onOpenChange={open => { if (!open) setDialog(null); }} />}
-    </>
   );
 }
 
@@ -209,7 +191,6 @@ function WalletHome() {
             <LogOut /> Disconnect
           </Button>
         </div>
-        <AlbyHubEntry key="alby-hub" />
         <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
         {configured === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
       </div>
@@ -218,12 +199,10 @@ function WalletHome() {
 
   if (!backend) {
     return (
-      <div className="space-y-4">
-        <div aria-busy="true" className="space-y-4">
-          <Skeleton className="h-44 w-full rounded-3xl" />
-          <Skeleton className="h-12 w-full rounded-full" />
-        </div>
-        <AlbyHubEntry key="alby-hub" />
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-44 w-full rounded-3xl" />
+        <Skeleton className="h-12 w-full rounded-full" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
       </div>
     );
   }
@@ -240,7 +219,6 @@ function WalletHome() {
         </Button>
       </div>
       {backend.kind === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
-      <AlbyHubEntry key="alby-hub" />
       <History backend={backend} />
       <Button variant="ghost" className="w-full rounded-full text-muted-foreground" onClick={() => setDialog('disconnect')}>
         <LogOut /> Disconnect wallet

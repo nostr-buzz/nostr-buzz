@@ -2,7 +2,7 @@ import { NRelay1, NSecSigner } from '@nostrify/nostrify';
 
 import { NWC_RELAY } from '@/lib/wallet/sparkConnections';
 import { snapshotTransactions } from '@/lib/wallet/sparkAccountSnapshot';
-import { listNwcTransactions, NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
+import { listNwcTransactions, lookupNwcInvoice, NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
 import { pairingLifetimeMs, type MobilePairing } from '@/lib/wallet/sparkMobilePairing';
 import { readSparkRequest, signSparkReply } from '@/lib/wallet/sparkNwcEvents';
 
@@ -36,20 +36,22 @@ export async function serveMobilePairing({ grant, signingKey, info, snapshot }: 
         const request = await readSparkRequest(grant, signer, event).catch(() => undefined);
         if (!request || signal.aborted) continue;
         const { method, params } = request;
-        if (method !== 'get_info' && method !== 'get_balance' && method !== 'list_transactions') continue;
-        if (method !== 'get_info' && (!snapshot || !await isBackground())) continue;
+        if (!['get_info', 'get_budget', 'get_balance', 'list_transactions', 'lookup_invoice'].includes(method)) continue;
+        if (method !== 'get_info' && method !== 'get_budget' && (!snapshot || !await isBackground())) continue;
         let result: Record<string, unknown> | null = null;
         let error: { code: string; message: string } | null = null;
         try {
           if (!params || typeof params !== 'object' || Array.isArray(params)) throw new NwcMethodError('OTHER', 'Invalid parameters.');
           if (method === 'get_info') result = info;
+          else if (method === 'get_budget') result = {};
           else if (method === 'get_balance') {
             if (!snapshot?.balance) throw new NwcMethodError('INTERNAL', 'Open nostr.buzz and sync the balance again.');
             result = snapshot.balance;
           } else {
             if (!grant.allowHistory) throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
             if (!snapshot) continue;
-            result = await listNwcTransactions({
+            const read = method === 'lookup_invoice' ? lookupNwcInvoice : listNwcTransactions;
+            result = await read({
               listLightningTransactions: async query => snapshotTransactions(snapshot, query),
             }, params as Record<string, unknown>, signal);
           }

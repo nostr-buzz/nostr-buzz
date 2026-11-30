@@ -26,11 +26,11 @@ export async function readSparkRequest(grant: SparkConnection, signer: NSecSigne
 
 export async function signSparkReply(grant: SparkConnection, signer: NSecSigner, event: NostrEvent,
   request: NonNullable<Awaited<ReturnType<typeof readSparkRequest>>>, result: Record<string, unknown> | null,
-  error: { code: string; message: string } | null) {
+  error: { code: string; message: string } | null, itemId?: string) {
   const { scheme, cipher, method } = request;
   const content = await cipher.encrypt(grant.client, JSON.stringify({ result_type: method, result, error }));
   return signer.signEvent({
     kind: 23195, created_at: now(), content,
-    tags: [['p', grant.client], ['e', event.id], ['encryption', scheme]],
+    tags: [['p', grant.client], ['e', event.id], ['encryption', scheme], ...(itemId === undefined ? [] : [['d', itemId]])],
   });
 }

@@ -13,6 +13,8 @@ export type PaymentMode = 'blocked' | 'ask' | 'automatic';
 export interface SparkAccess {
   paymentMode: PaymentMode;
   allowHistory: boolean;
+  /** Hosted grants may explicitly enable the hold operations supported by Spark. */
+  allowHolds?: boolean;
 }
 
 export interface SparkConnection extends SparkAccess {

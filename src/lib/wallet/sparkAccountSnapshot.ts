@@ -41,6 +41,7 @@ export function snapshotTransactions(snapshot: SparkAccountSnapshot, query: Wall
   const history = snapshot.history;
   if (!history) throw new NwcMethodError('INTERNAL', 'Open nostr.buzz and sync transaction history again.');
   const rows = history.rows.filter(row =>
+    (!query.paymentHash || row.payment_hash === query.paymentHash) &&
     row.created_at >= query.from && row.created_at <= query.until &&
     (!query.type || row.type === query.type) &&
     (row.state === 'settled' || (row.type === 'incoming' ? query.unpaid : query.unpaidOutgoing)));
