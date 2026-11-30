@@ -16,6 +16,7 @@ import WalletPage from "./pages/WalletPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
+import PeoplePage from "./pages/social/PeoplePage";
 import SocialHome from "./pages/social/SocialHome";
 import { SocialLayout } from "./components/social/SocialLayout";
 
@@ -46,6 +47,7 @@ export function AppRouter() {
               {/* Social: an X-style feed of public posts (switch from the logo menu). */}
               <Route element={<SocialLayout />}>
                 <Route path="/social" element={<SocialHome />} />
+                <Route path="/social/people" element={<PeoplePage />} />
                 <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>
               {/* Group invite links: /join/<group npub>#k=… */}

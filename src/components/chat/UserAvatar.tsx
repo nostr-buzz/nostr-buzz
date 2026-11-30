@@ -1,3 +1,4 @@
+import type { NostrMetadata } from '@nostrify/nostrify';
 import { Bookmark, UserIcon, Users } from 'lucide-react';
 import { Fragment } from 'react';
 
@@ -20,7 +21,10 @@ function colorFor(pubkey: string): string {
 
 export function UserAvatar({ pubkey, className }: { pubkey: string; className?: string }) {
   const author = useAuthor(pubkey);
-  const metadata = author.data?.metadata;
+  return <ProfileAvatar pubkey={pubkey} metadata={author.data?.metadata} className={className} />;
+}
+
+export function ProfileAvatar({ pubkey, metadata, className }: { pubkey: string; metadata?: NostrMetadata; className?: string }) {
   // Shown from memory (blob:), so the picture's address isn't on the page.
   const picture = useBlobUrl(sanitizeUrl(metadata?.picture), 'image');
   const src = picture.src;

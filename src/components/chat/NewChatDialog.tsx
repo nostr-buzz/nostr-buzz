@@ -1,4 +1,4 @@
-import { NIP05, type NostrEvent, type NostrMetadata, NSchema as n } from '@nostrify/nostrify';
+import { NIP05, type NostrMetadata } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Bookmark, Check, Loader2, ScanLine, Search, Users, X } from 'lucide-react';
@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
-import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { type ContactProfile as Candidate, parseMetadata, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useFollows } from '@/hooks/useFollows';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
@@ -24,11 +24,6 @@ import { cn } from '@/lib/utils';
 const HEX64 = /^[0-9a-f]{64}$/;
 const SEARCH_RELAYS = ['wss://relay.ditto.pub/', 'wss://search.nos.today/'];
 
-interface Candidate {
-  pubkey: string;
-  metadata?: NostrMetadata;
-}
-
 function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -36,46 +31,6 @@ function useDebounced<T>(value: T, delay: number): T {
     return () => window.clearTimeout(timer);
   }, [value, delay]);
   return debounced;
-}
-
-function parseMetadata(event: NostrEvent): NostrMetadata | undefined {
-  const parsed = n.json().pipe(n.metadata()).safeParse(event.content);
-  return parsed.success ? parsed.data : undefined;
-}
-
-/** Profiles of everyone the user follows (also seeds the author cache). */
-function useContactProfiles(pubkeys: string[] | undefined) {
-  const { nostr } = useNostr();
-  const relays = useDiscoveryRelays();
-  const queryClient = useQueryClient();
-
-  return useQuery({
-    queryKey: ['nostr', 'contact-profiles', pubkeys?.length ?? 0, pubkeys?.[0] ?? ''],
-    enabled: !!pubkeys && pubkeys.length > 0,
-    staleTime: 10 * 60 * 1000,
-    queryFn: async ({ signal }): Promise<Candidate[]> => {
-      const list = (pubkeys ?? []).slice(0, 600);
-      const filters = [];
-      for (let i = 0; i < list.length; i += 150) {
-        const chunk = list.slice(i, i + 150);
-        filters.push({ kinds: [0], authors: chunk, limit: chunk.length });
-      }
-      const events = await nostr.query(filters, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]), relays });
-      const latest = new Map<string, NostrEvent>();
-      for (const event of events) {
-        const current = latest.get(event.pubkey);
-        if (!current || current.created_at < event.created_at) latest.set(event.pubkey, event);
-      }
-      return list.map((pubkey) => {
-        const event = latest.get(pubkey);
-        const metadata = event ? parseMetadata(event) : undefined;
-        if (event && !queryClient.getQueryData(['nostr', 'author', pubkey])) {
-          queryClient.setQueryData(['nostr', 'author', pubkey], { event, metadata });
-        }
-        return { pubkey, metadata };
-      });
-    },
-  });
 }
 
 /** Turns "npub…", "nprofile…", hex or "name@domain" into a pubkey. */
@@ -173,7 +128,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
   const { toast } = useToast();
   const navigate = useNavigate();
   const follows = useFollows(user?.pubkey);
-  const contacts = useContactProfiles(follows.data);
+  const contacts = useContactProfiles(follows.data?.slice(0, 600));
 
   const [mode, setMode] = useState<'direct' | 'group'>(pick ? 'group' : 'direct');
   const [input, setInput] = useState('');

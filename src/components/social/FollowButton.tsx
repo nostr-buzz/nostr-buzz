@@ -13,7 +13,7 @@ import { canZap } from '@/lib/zap';
 export function FollowButton({ pubkey, className, icon = true }: { pubkey: string; className?: string; icon?: boolean }) {
   const { user } = useCurrentUser();
   const following = useIsFollowing(pubkey);
-  const { follow, unfollow } = useSetFollowing();
+  const { follow, unfollow, pending } = useSetFollowing();
   if (!user || user.pubkey === pubkey) return null;
 
   return following ? (
@@ -21,6 +21,7 @@ export function FollowButton({ pubkey, className, icon = true }: { pubkey: strin
       variant="outline"
       className={cn('group rounded-full hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive', className)}
       onClick={() => unfollow(pubkey)}
+      disabled={pending}
       aria-label="Following. Tap to unfollow"
     >
       {icon && <UserCheck className="group-hover:hidden" />}
@@ -28,7 +29,7 @@ export function FollowButton({ pubkey, className, icon = true }: { pubkey: strin
       <span className="hidden group-hover:inline">Unfollow</span>
     </Button>
   ) : (
-    <Button className={cn('rounded-full', className)} onClick={() => follow(pubkey)}>
+    <Button className={cn('rounded-full', className)} disabled={pending} onClick={() => follow(pubkey)}>
       {icon && <UserPlus />} Follow
     </Button>
   );

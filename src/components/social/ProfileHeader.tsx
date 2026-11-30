@@ -1,7 +1,7 @@
 import { BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, QrCode, Share2, ShieldCheck, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -189,11 +189,12 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           </div>
         )}
 
-        {theirFollows.data && (
-          <p className="mt-3 text-sm">
-            <span className="font-bold">{theirFollows.data.length.toLocaleString()}</span> <span className="text-muted-foreground">Following</span>
-          </p>
-        )}
+        <nav aria-label="Profile connections" className="mt-2 flex items-center gap-4 text-sm">
+          <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}Following
+          </Link>
+          <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">Followers</Link>
+        </nav>
 
         <div className="mt-4 flex gap-2">
           {page && user && !isMe && !blocked && chatId && (

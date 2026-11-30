@@ -90,8 +90,9 @@ export function useSetFollowing() {
       }
       toast({ title: 'Could not update', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     },
-    onSuccess: (pubkeys) => {
+    onSuccess: (pubkeys, { pubkey }) => {
       if (user) queryClient.setQueryData(followsKey(user.pubkey), pubkeys);
+      void queryClient.invalidateQueries({ queryKey: ['nostr', 'followers', pubkey] });
     },
   });
 

@@ -1,16 +1,18 @@
 import { ExternalLink } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { BeeMark } from '@/components/brand/Brand';
 import { SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { PostPage } from './social/PostPage';
+import PeoplePage from './social/PeoplePage';
 import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
+  const [params] = useSearchParams();
 
   if (!identifier) {
     return <NotFound />;
@@ -25,10 +27,13 @@ export function NIP19Page() {
 
   switch (decoded.type) {
     case 'npub':
-      return <ProfilePage pubkey={decoded.data} />;
-
-    case 'nprofile':
-      return <ProfilePage pubkey={decoded.data.pubkey} />;
+    case 'nprofile': {
+      const pubkey = decoded.type === 'npub' ? decoded.data : decoded.data.pubkey;
+      const list = params.get('list');
+      return list === 'following' || list === 'followers'
+        ? <SocialLayout><PeoplePage pubkey={pubkey} /></SocialLayout>
+        : <ProfilePage pubkey={pubkey} />;
+    }
 
     case 'note':
       return (

@@ -1,4 +1,4 @@
-import { Bell, Home, MessageCircle, PenSquare, Settings, User } from 'lucide-react';
+import { Bell, Home, MessageCircle, PenSquare, Settings, User, Users } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
+import { SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
@@ -41,6 +42,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
 
   const items: NavItem[] = [
     { to: '/social', label: 'Home', icon: Home, end: true },
+    { to: '/social/people', label: 'People', icon: Users },
     ...(user ? [{ to: '/social/notifications', label: 'Notifications', icon: Bell, badge: unseen }] : []),
     { to: '/', label: 'Messages', icon: MessageCircle, badge: user ? totalUnread : undefined, end: true },
     ...(npub ? [{ to: `/${npub}`, label: 'Profile', icon: User }] : []),
@@ -48,7 +50,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-background">
-      <div className="mx-auto flex max-w-[1100px] justify-center">
+      <div className="mx-auto flex max-w-7xl justify-center">
         {/* Side navigation (tablet and desktop). */}
         <aside className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-20 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-y-contain px-2 py-3 md:flex xl:w-64 xl:items-stretch [&>*]:shrink-0">
           <AppSwitcher current="social" collapsible className="mb-3 xl:self-start" />
@@ -60,10 +62,11 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
                 end={item.end}
                 // The label is hidden while the sidebar shows icons only.
                 aria-label={item.badge ? `${item.label} (${item.badge} new)` : item.label}
+                title={item.label}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-4 rounded-full p-3 text-xl transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none xl:pr-6',
-                    isActive && 'font-bold',
+                    isActive && 'bg-accent font-bold',
                   )
                 }
               >
@@ -98,6 +101,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
         </aside>
 
         <main className="min-h-dvh w-full max-w-[600px] min-w-0 border-x pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">{children ?? <Outlet />}</main>
+        <SocialSidebar />
       </div>
 
       {/* Phones: bottom bar and a compose button. */}
