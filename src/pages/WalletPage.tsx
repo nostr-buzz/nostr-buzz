@@ -40,7 +40,7 @@ export default function WalletPage() {
 
   return (
     <div className="wallet-page min-h-dvh bg-muted/30">
-      <header className="sticky top-0 z-10 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <header className="sticky top-0 z-10 border-b bg-card pt-[env(safe-area-inset-top)] dark:bg-background/90 dark:backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-xl items-center gap-2 px-2 sm:px-4">
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
             <ArrowLeft className="size-5" />
@@ -265,30 +265,30 @@ function BalanceCard({ backend }: { backend: WalletBackend }) {
     refetchInterval: 30_000,
   });
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-stone-900 to-stone-800 p-6 text-white shadow-md dark:from-stone-800 dark:to-stone-900">
-      <div className="flex items-center gap-2 text-sm text-white/70">
+    <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
         <Wallet className="size-4" />
         <span className="min-w-0 flex-1 truncate">{backend.label}</span>
         <button
           type="button"
           onClick={() => setHidden(!hidden)}
           aria-label={hidden ? 'Show balance' : 'Hide balance'}
-          className="rounded-full p-1.5 hover:bg-white/10"
+          className="rounded-full p-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-white/10"
         >
           {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
       <p className="mt-4 font-display text-5xl font-extrabold tracking-tight tabular-nums">
-        {balance.isLoading ? <Loader2 className="inline size-10 animate-spin text-white/60" /> : hidden ? '•••••' : (balance.data ?? 0).toLocaleString()}
-        <span className="ml-2 text-xl font-bold text-amber-400">sats</span>
+        {balance.isLoading ? <Loader2 className="inline size-10 animate-spin text-muted-foreground" /> : hidden ? '•••••' : (balance.data ?? 0).toLocaleString()}
+        <span className="ml-2 text-xl font-bold text-amber-700 dark:text-amber-400">sats</span>
       </p>
-      {balance.isError && <p className="mt-2 text-sm text-red-300">{balance.error instanceof Error ? balance.error.message : 'Could not load the balance.'}</p>}
+      {balance.isError && <p className="mt-2 text-sm text-destructive dark:text-red-300">{balance.error instanceof Error ? balance.error.message : 'Could not load the balance.'}</p>}
       {address.data && (
-        <p className="mt-3 truncate text-sm text-white/70" dir="ltr">
+        <p className="mt-3 truncate text-sm text-muted-foreground dark:text-white/70" dir="ltr">
           ⚡ {address.data}
         </p>
       )}
-      <Zap className="pointer-events-none absolute -right-6 -bottom-8 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
+      <Zap className="pointer-events-none absolute -right-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
     </div>
   );
 }
