@@ -236,6 +236,9 @@ export async function listSparkLightningTransactions(wallet: HistoryWallet, quer
   const signal = query.signal ?? AbortSignal.timeout(30_000);
   signal.throwIfAborted();
   if (!query.limit || query.from > query.until) return [];
+  // A hold-only grant may look up its issued invoice. A transfer in the other
+  // direction with the same payment hash is a different wallet record.
+  const issuedHoldId = query.paymentHash && query.holdRequestId?.(query.paymentHash);
   const now = Math.floor(Date.now() / 1000);
   const needed = query.offset + query.limit;
   const streams = [requestPages(wallet, query.type, signal)];
@@ -259,6 +262,7 @@ export async function listSparkLightningTransactions(wallet: HistoryWallet, quer
         const time = seconds(request.createdAt);
         if (!Number.isFinite(time) || time < cutoff || time > query.until) continue;
         const incoming = 'invoice' in request;
+        if (issuedHoldId && (!incoming || request.id !== issuedHoldId)) continue;
         if (query.type && query.type !== (incoming ? 'incoming' : 'outgoing')) continue;
         if (incoming && request.receiverIdentityPublicKey) {
           identity ??= await read(signal, () => wallet.getIdentityPublicKey());
