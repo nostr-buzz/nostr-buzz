@@ -1,5 +1,7 @@
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
+import { NIP05_DOMAIN, NIP05_NAME_PATTERN } from '@/lib/nip05';
+import { PUSH_SERVER } from '@/lib/push/client';
 import { invoiceMsats, invoiceSats } from '@/lib/wallet/bolt11';
 
 /**
@@ -88,7 +90,17 @@ export function lnurlOf(metadata: NostrMetadata | undefined): string | undefined
 export const canZap = (metadata: NostrMetadata | undefined): boolean => lnurlOf(metadata) !== undefined;
 
 export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<LnurlPay> {
-  const response = await fetch(url, { signal });
+  let response = await fetch(url, { signal });
+  // A newly linked name can be active before GitHub Pages publishes its descriptor.
+  if (response.status === 404 && PUSH_SERVER) {
+    const prefix = `https://${NIP05_DOMAIN}/.well-known/lnurlp/`;
+    const address = new URL(url).href;
+    const name = address.startsWith(prefix) ? address.slice(prefix.length).toLowerCase() : '';
+    if (NIP05_NAME_PATTERN.test(name)) {
+      response = await fetch(`${PUSH_SERVER}/.well-known/lnurlp/${name}`, { signal });
+      if (response.status === 404) throw new Error('This Lightning address is not linked to a wallet.');
+    }
+  }
   if (!response.ok) throw new Error("Couldn't reach their Lightning wallet.");
   const body = (await response.json()) as Partial<LnurlPay> & { tag?: string; status?: string; reason?: string };
   if (body.status === 'ERROR') throw new Error(body.reason || 'Their wallet returned an error.');
