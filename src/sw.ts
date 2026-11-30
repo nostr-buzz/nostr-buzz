@@ -98,7 +98,11 @@ self.addEventListener('message', (event) => {
   if (!source || !('url' in source) || source.type !== 'window' || new URL(source.url).origin !== self.location.origin) return;
   if (event.data?.type === 'stop-spark-pairing') stopPairingSession(event.data.id);
   if (event.data?.type === 'spark-pairing' && event.ports[0]) {
-    event.waitUntil(serveMobilePairing(event.data, event.ports[0]).catch(() => undefined));
+    const inBackground = async () => {
+      const owner = await self.clients.get(source.id);
+      return owner?.type === 'window' && (owner as WindowClient).visibilityState === 'hidden';
+    };
+    event.waitUntil(serveMobilePairing(event.data, event.ports[0], inBackground).catch(() => undefined));
   }
 });
 

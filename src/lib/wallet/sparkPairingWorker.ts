@@ -1,6 +1,8 @@
 import { NRelay1, NSecSigner } from '@nostrify/nostrify';
 
 import { NWC_RELAY } from '@/lib/wallet/sparkConnections';
+import { snapshotTransactions } from '@/lib/wallet/sparkAccountSnapshot';
+import { listNwcTransactions, NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
 import { pairingLifetimeMs, type MobilePairing } from '@/lib/wallet/sparkMobilePairing';
 import { readSparkRequest, signSparkReply } from '@/lib/wallet/sparkNwcEvents';
 
@@ -10,12 +12,12 @@ export function stopPairingSession(id: string) {
   sessions.get(id)?.abort();
 }
 
-/** Keep only the short get_info handshake on-device while the wallet page is suspended. */
-export async function serveMobilePairing({ grant, signingKey, info }: MobilePairing, port: MessagePort) {
+/** Serve only authorized reads during the switch to the client app. */
+export async function serveMobilePairing({ grant, signingKey, info, snapshot }: MobilePairing, port: MessagePort, isBackground: () => Promise<boolean>) {
   stopPairingSession(grant.id);
   const controller = new AbortController();
   sessions.set(grant.id, controller);
-  const expires = Date.now() + pairingLifetimeMs;
+  const expires = (snapshot?.asOf ?? Date.now()) + pairingLifetimeMs;
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(pairingLifetimeMs)]);
   port.onmessage = () => controller.abort();
   const signer = new NSecSigner(signingKey);
@@ -28,13 +30,34 @@ export async function serveMobilePairing({ grant, signingKey, info }: MobilePair
       if (Date.now() >= expires) break;
       if (message[0] === 'EOSE') {
         ready = true;
-        port.postMessage({ expires });
+        port.postMessage({ expires, accountReads: !!snapshot });
       } else if (message[0] === 'EVENT') {
         const event = message[2];
         const request = await readSparkRequest(grant, signer, event).catch(() => undefined);
-        if (!request || request.method !== 'get_info' || !request.params || typeof request.params !== 'object' ||
-            Array.isArray(request.params) || signal.aborted) continue;
-        const response = await signSparkReply(grant, signer, event, request, info, null);
+        if (!request || signal.aborted) continue;
+        const { method, params } = request;
+        if (method !== 'get_info' && method !== 'get_balance' && method !== 'list_transactions') continue;
+        if (method !== 'get_info' && (!snapshot || !await isBackground())) continue;
+        let result: Record<string, unknown> | null = null;
+        let error: { code: string; message: string } | null = null;
+        try {
+          if (!params || typeof params !== 'object' || Array.isArray(params)) throw new NwcMethodError('OTHER', 'Invalid parameters.');
+          if (method === 'get_info') result = info;
+          else if (method === 'get_balance') {
+            if (!snapshot?.balance) throw new NwcMethodError('INTERNAL', 'Open nostr.buzz and sync the balance again.');
+            result = snapshot.balance;
+          } else {
+            if (!grant.allowHistory) throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
+            if (!snapshot) continue;
+            result = await listNwcTransactions({
+              listLightningTransactions: async query => snapshotTransactions(snapshot, query),
+            }, params as Record<string, unknown>, signal);
+          }
+        } catch (reason) {
+          error = reason instanceof NwcMethodError ? { code: reason.code, message: reason.message }
+            : { code: 'INTERNAL', message: 'Could not read synced wallet activity.' };
+        }
+        const response = await signSparkReply(grant, signer, event, request, result, error);
         if (!signal.aborted && Date.now() < expires && request.until > Date.now() / 1000) {
           await relay.event(response, { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
         }

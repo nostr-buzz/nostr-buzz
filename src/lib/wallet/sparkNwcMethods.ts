@@ -110,7 +110,7 @@ function historyQuery(params: Record<string, unknown>, signal?: AbortSignal): Wa
   };
 }
 
-async function listTransactions(wallet: WalletBackend, params: Record<string, unknown>, signal?: AbortSignal) {
+export async function listNwcTransactions(wallet: Pick<WalletBackend, 'listLightningTransactions'>, params: Record<string, unknown>, signal?: AbortSignal) {
   if (!wallet.listLightningTransactions) throw new NwcMethodError('INTERNAL', 'Spark history is unavailable.');
   const query = historyQuery(params, signal);
   if (!query.limit || query.from > query.until) return { transactions: [] };
@@ -121,6 +121,13 @@ async function listTransactions(wallet: WalletBackend, params: Record<string, un
   const summaries = transactions.map(({ invoice: _invoice, ...summary }) => summary);
   if (fits(summaries)) return { transactions: summaries };
   throw new NwcMethodError('OTHER', 'Request a smaller page of transaction history.');
+}
+
+export function nwcBalance(sats: number) {
+  if (!Number.isSafeInteger(sats) || sats < 0 || !Number.isSafeInteger(sats * 1000)) {
+    throw new NwcMethodError('INTERNAL', 'Invalid Spark balance.');
+  }
+  return { balance: sats * 1000 };
 }
 
 async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>, authorizePayment: AuthorizePayment) {
@@ -165,18 +172,13 @@ export async function runSparkNwcMethod(
     switch (method) {
       case 'get_info':
         return await sparkNwcInfo(wallet, access);
-      case 'get_balance': {
-        const sats = await wallet.getBalance();
-        if (!Number.isSafeInteger(sats) || sats < 0 || !Number.isSafeInteger(sats * 1000)) {
-          throw new NwcMethodError('INTERNAL', 'Invalid Spark balance.');
-        }
-        return { balance: sats * 1000 };
-      }
+      case 'get_balance':
+        return nwcBalance(await wallet.getBalance());
       case 'make_invoice':
         return await makeInvoice(wallet, params);
       case 'list_transactions':
         if (!access.allowHistory) throw new NwcMethodError('RESTRICTED', 'Transaction history is disabled for this connection.');
-        return await listTransactions(wallet, params, signal);
+        return await listNwcTransactions(wallet, params, signal);
       case 'pay_invoice':
         if (access.paymentMode !== 'ask' && access.paymentMode !== 'automatic') {
           throw new NwcMethodError('RESTRICTED', 'Payments are disabled for this connection.');

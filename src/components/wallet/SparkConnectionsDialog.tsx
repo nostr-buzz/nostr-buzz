@@ -9,7 +9,7 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Switch } from '@/components/ui/switch';
 import { useSparkConnections } from '@/hooks/useSparkConnections';
 import type { PaymentMode } from '@/lib/wallet/sparkConnections';
-import type { PairingStatus } from '@/lib/wallet/sparkMobilePairing';
+import { pairingLifetimeMs, type PairingStatus, type PairingUpdate, type SyncDetails } from '@/lib/wallet/sparkMobilePairing';
 
 const paymentModes = {
   blocked: { label: 'Block payments', status: 'Payments blocked' },
@@ -165,7 +165,7 @@ function ConnectionsContent({ creating, setCreating }: { creating: boolean; setC
                     />
                   </label>
                   <Button variant="outline" className="col-span-2" onClick={() => setPairing({ id: app.id, name: app.name })}>
-                    Retry pairing on this phone
+                    Sync for this phone
                   </Button>
                 </li>
               ))}
@@ -220,13 +220,28 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const { preparePairing } = useSparkConnections();
   const [status, setStatus] = useState<PairingStatus>('preparing');
+  const [sync, setSync] = useState<SyncDetails>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    const update = (value: PairingStatus) => { if (!controller.signal.aborted) setStatus(value); };
+    const update: PairingUpdate = (value, details) => {
+      if (!controller.signal.aborted) { setStatus(value); setSync(details); }
+    };
     void preparePairing(id, controller.signal, update).catch(() => update('unavailable'));
     return () => controller.abort();
   }, [id, preparePairing, attempt]);
+
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && (status === 'ended' ||
+          (sync && Date.now() - sync.asOf >= 30_000))) {
+        setStatus('preparing');
+        setAttempt(value => value + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, [status, sync]);
 
   async function copyLink() {
     if (!link) return;
@@ -241,20 +256,32 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="wrap-anywhere">Connect <bdi>{name}</bdi></DialogTitle>
+        <DialogTitle className="wrap-anywhere">{link ? 'Connect' : 'Sync'} <bdi>{name}</bdi></DialogTitle>
         <DialogDescription>
           {link ? 'Copy the link into the app’s Nostr Wallet Connect settings, or scan the QR code on another device. Anyone with the link has this app’s access.'
-            : 'Use the link you previously copied for this app.'}
+            : 'Switch to the connected app and refresh. To finish pairing, use the link you previously copied.'}
         </DialogDescription>
       </DialogHeader>
       <p role="status" className="rounded-xl bg-muted p-3 text-sm">
-        {status === 'preparing' && 'Preparing this phone for pairing…'}
-        {status === 'ready' && 'Ready. Leave this screen open and switch to your wallet app within two minutes.'}
+        {status === 'preparing' && 'Syncing wallet activity for this phone…'}
+        {status === 'ready' && 'Ready. Leave this screen open and switch to your wallet app.'}
+        {status === 'ready' && !sync && ' Reload nostr.buzz to enable balance and history sync on this phone.'}
+        {status === 'ready' && sync && (
+          <span className="mt-2 block">
+            {sync.balance && (sync.history === 'synced' ? 'Balance and history synced' : 'Balance synced')}
+            {!sync.balance && sync.history === 'synced' && 'History synced'}
+            {(sync.balance || sync.history === 'synced') && <> at <time dateTime={new Date(sync.asOf).toISOString()}>{new Date(sync.asOf).toLocaleTimeString()}</time>. </>}
+            {sync.recentCount !== undefined && `Includes the latest ${sync.recentCount} transactions. `}
+            {!sync.balance && 'Balance unavailable. '}
+            {sync.history === 'unavailable' && 'History unavailable.'}
+            <span className="block">Available until {new Date(sync.asOf + pairingLifetimeMs).toLocaleTimeString()}.</span>
+          </span>
+        )}
         {status === 'ended' && 'The mobile pairing window has ended.'}
         {status === 'unavailable' && 'Mobile pairing is unavailable. Keep this wallet visible and connect from another device.'}
       </p>
-      {(status === 'ended' || status === 'unavailable') && (
-        <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>Prepare again</Button>
+      {(status === 'ended' || status === 'unavailable' || status === 'ready') && (
+        <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>Sync again</Button>
       )}
       {link && status !== 'preparing' && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
         <QRCodeCanvas value={link} size={256} className="block max-w-full" />

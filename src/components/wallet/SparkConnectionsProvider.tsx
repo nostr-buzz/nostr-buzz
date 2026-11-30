@@ -10,7 +10,7 @@ import {
   type SparkAccess, type SparkConnection, type SparkConnectionIdentity,
 } from '@/lib/wallet/sparkConnections';
 import { NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
-import { prepareMobilePairing, type PairingStatus } from '@/lib/wallet/sparkMobilePairing';
+import { prepareMobilePairing, type PairingUpdate } from '@/lib/wallet/sparkMobilePairing';
 import { announceConnection, type ApproveSparkPayment, refreshSparkConnectionInfo, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
 import type { WalletBackend } from '@/lib/wallet/types';
 
@@ -105,7 +105,7 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
     window.dispatchEvent(new Event(changed));
     return uri;
   };
-  const preparePairing = useCallback(async (id: string, signal: AbortSignal, onStatus: (status: PairingStatus) => void) => {
+  const preparePairing = useCallback(async (id: string, signal: AbortSignal, onStatus: PairingUpdate) => {
     if (!identity || !wallet) throw new Error('Open your Spark wallet to pair.');
     await prepareMobilePairing(identity, wallet, id, signal, onStatus);
   }, [identity, wallet]);
