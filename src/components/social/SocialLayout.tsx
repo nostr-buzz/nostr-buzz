@@ -50,7 +50,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     <div className="min-h-dvh bg-background">
       <div className="mx-auto flex max-w-[1100px] justify-center">
         {/* Side navigation (tablet and desktop). */}
-        <aside className="sticky top-0 hidden h-dvh w-20 shrink-0 flex-col items-center gap-1 px-2 py-3 md:flex xl:w-64 xl:items-stretch">
+        <aside className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-20 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-y-contain px-2 py-3 md:flex xl:w-64 xl:items-stretch [&>*]:shrink-0">
           <AppSwitcher current="social" collapsible className="mb-3 xl:self-start" />
           <nav aria-label="Social" className="flex flex-col gap-1">
             {[...items, ...(user ? [{ to: '/settings', label: 'Settings', icon: Settings }] : [])].map((item) => (
