@@ -77,6 +77,7 @@ interface Candidate {
   record: LightningHistoryRecord;
   sparkInvoice?: string;
   invoiceAmount: number;
+  walletCredit: boolean;
 }
 
 function candidate(request: LightningRequest, created_at: number, now: number, transfer?: WalletTransfer): Candidate | undefined {
@@ -89,7 +90,8 @@ function candidate(request: LightningRequest, created_at: number, now: number, t
   const incoming = 'invoice' in request;
   const requestState = incoming ? receiveState(request.status, expires_at !== undefined && expires_at <= now) : sparkSendState(request.status);
   const receivedMsats = (transfer?.valueReceivedByWallet ?? 0) * 1000;
-  const credited = Number.isSafeInteger(receivedMsats) && receivedMsats > 0 && transfer?.status === 'TRANSFER_STATUS_COMPLETED';
+  const credited = Number.isSafeInteger(receivedMsats) && receivedMsats > 0 &&
+    (requestState === 'settled' || transfer?.status === 'TRANSFER_STATUS_COMPLETED');
   const state = credited ? 'settled' : requestState;
   const fee = incoming ? 0 : sparkAmountMsats(request.fee);
   const fees_paid = state === 'settled' ? fee : 0;
@@ -103,15 +105,16 @@ function candidate(request: LightningRequest, created_at: number, now: number, t
     if (amount < 0 || (state === 'settled' && amount === 0)) return;
   }
   const settled = state === 'settled';
-  const updated = credited && transfer.updatedTime ? Math.floor(transfer.updatedTime.getTime() / 1000) : seconds(request.updatedAt);
+  const updated = credited && transfer?.updatedTime ? Math.floor(transfer.updatedTime.getTime() / 1000)
+    : requestState === 'settled' ? seconds(request.updatedAt) : undefined;
   return {
-    id: request.id, invoiceAmount,
+    id: request.id, invoiceAmount, walletCredit: credited,
     sparkInvoice: incoming && !settled ? request.sparkInvoice ?? details?.sparkInvoice : undefined,
     record: {
       type: incoming ? 'incoming' : 'outgoing', state, payment_hash, amount, fees_paid, created_at,
       invoice: details?.invoice, description: details?.description ?? received?.memo, description_hash: details?.descriptionHash,
       expires_at: Number.isFinite(expires_at) ? expires_at : undefined,
-      settled_at: settled && updated >= created_at ? updated : undefined,
+      settled_at: updated !== undefined && updated >= created_at ? updated : undefined,
       preimage: requestState === 'settled' ? verifiedPreimage(request.paymentPreimage, payment_hash) : undefined,
     },
   };
@@ -165,7 +168,8 @@ async function applySparkFulfillments(wallet: HistoryWallet, candidates: Candida
 
 function compare(a: Candidate, b: Candidate): number {
   return b.record.created_at - a.record.created_at || a.record.payment_hash.localeCompare(b.record.payment_hash) ||
-    Number(b.record.state === 'settled') - Number(a.record.state === 'settled') || a.id.localeCompare(b.id);
+    Number(b.record.state === 'settled') - Number(a.record.state === 'settled') ||
+    Number(b.walletCredit) - Number(a.walletCredit) || a.id.localeCompare(b.id);
 }
 
 interface HistoryPage {
