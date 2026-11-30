@@ -447,6 +447,21 @@
   max-height: calc(var(--vv-height, 100dvh) - 1rem);
 }
 
+/* Keep short landscape wallet forms scrollable as well as portrait sheets. */
+:root:has(.wallet-page) :is([role="dialog"], [role="alertdialog"]) {
+  max-height: calc(var(--vv-height, 100dvh) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  transition-property: transform, opacity;
+}
+
+/* A smaller focused field makes Safari zoom and pan away from the form. */
+@media (pointer: coarse) {
+  :root:has(.wallet-page) [role="dialog"] :is(input, textarea) {
+    font-size: max(1rem, 16px);
+  }
+}
+
 /* On phones, dialogs are bottom sheets: full width, rounded top, sliding up from the edge. */
 @media (width < 40rem) {
   [data-slot="dialog-content"] {

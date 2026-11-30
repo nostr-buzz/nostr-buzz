@@ -40,10 +40,9 @@ function scrollArea(target: EventTarget | null, vertical: boolean): HTMLElement 
   return null;
 }
 
-export function trackVisualViewport(): () => void {
+function trackViewportGeometry(afterUpdate: () => void): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
-  root.setAttribute('data-app-shell', '');
 
   // Installed app (home screen): no browser toolbar, so the shell can use the full screen.
   const standalone =
@@ -78,6 +77,42 @@ export function trackVisualViewport(): () => void {
     root.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
   };
 
+  const onChange = () => {
+    update();
+    afterUpdate();
+  };
+  update();
+  viewport?.addEventListener('resize', onChange);
+  viewport?.addEventListener('scroll', onChange);
+  return () => {
+    viewport?.removeEventListener('resize', onChange);
+    viewport?.removeEventListener('scroll', onChange);
+    root.style.removeProperty('--vv-height');
+    root.style.removeProperty('--vv-top');
+    root.removeAttribute('data-keyboard');
+    root.removeAttribute('data-short-viewport');
+    root.style.removeProperty('--viewport-missing');
+  };
+}
+
+/** Wallet forms live in Radix portals. Scroll the field inside its own dialog after it resizes. */
+export function trackDialogViewport(): () => void {
+  return trackViewportGeometry(() => {
+    const field = document.activeElement;
+    if (!isTextField(field)) return;
+    const dialog = field.closest<HTMLElement>('[role="dialog"]');
+    if (!dialog) return;
+    const bounds = dialog.getBoundingClientRect();
+    const rect = field.getBoundingClientRect();
+    if (rect.top < bounds.top) dialog.scrollTop += rect.top - bounds.top - 8;
+    else if (rect.bottom > bounds.bottom) dialog.scrollTop += rect.bottom - bounds.bottom + 8;
+  });
+}
+
+export function trackVisualViewport(): () => void {
+  const root = document.documentElement;
+  root.setAttribute('data-app-shell', '');
+
   // The page never scrolls: the shell is fixed. Undo anything iOS does on its own,
   // unless it is revealing a field in a dialog (those sit outside the shell).
   const resetScroll = () => {
@@ -94,7 +129,6 @@ export function trackVisualViewport(): () => void {
   };
   const onViewportChange = () => {
     resetScroll();
-    update();
     revealFocused();
   };
 
@@ -146,26 +180,18 @@ export function trackVisualViewport(): () => void {
     requestAnimationFrame(() => requestAnimationFrame(() => field.style.removeProperty('transform')));
   };
 
-  update();
-  viewport?.addEventListener('resize', onViewportChange);
-  viewport?.addEventListener('scroll', onViewportChange);
+  const stopGeometry = trackViewportGeometry(onViewportChange);
   window.addEventListener('scroll', resetScroll);
   document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
   document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
   document.addEventListener('touchend', onTouchEnd, { passive: false, capture: true });
 
   return () => {
-    viewport?.removeEventListener('resize', onViewportChange);
-    viewport?.removeEventListener('scroll', onViewportChange);
+    stopGeometry();
     window.removeEventListener('scroll', resetScroll);
     document.removeEventListener('touchstart', onTouchStart, { capture: true });
     document.removeEventListener('touchmove', onTouchMove, { capture: true });
     document.removeEventListener('touchend', onTouchEnd, { capture: true });
-    root.style.removeProperty('--vv-height');
-    root.style.removeProperty('--vv-top');
-    root.removeAttribute('data-keyboard');
-    root.removeAttribute('data-short-viewport');
-    root.style.removeProperty('--viewport-missing');
     root.removeAttribute('data-app-shell');
   };
 }
