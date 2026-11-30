@@ -290,13 +290,12 @@ export function MessageBubble(props: MessageBubbleProps) {
     const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
     return (
       <div id={`msg-${message.id}`} className="flex justify-center px-4 py-2">
-        <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1 pr-1.5 pl-3 text-sm">
+        <div className="grid max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
           {video ? <Video className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Phone className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
           <span className="min-w-0 truncate">
             {mine ? 'Outgoing' : 'Incoming'} {video ? 'video' : 'voice'} call
           </span>
-          <time className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{formatMessageTime(message.created_at)}</time>
-          {other && calls.supported ? (
+          {other && calls.supported && (
             <button
               type="button"
               onClick={() => calls.startCall(other, video)}
@@ -304,9 +303,8 @@ export function MessageBubble(props: MessageBubbleProps) {
             >
               {mine ? 'Call again' : 'Call back'}
             </button>
-          ) : (
-            <span className="w-1.5" aria-hidden="true" />
           )}
+          <time dateTime={new Date(message.created_at * 1000).toISOString()} className="col-span-full justify-self-end text-xs text-muted-foreground">{formatMessageTime(message.created_at)}</time>
         </div>
       </div>
     );
@@ -355,7 +353,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           <ContextMenuTrigger asChild>
             <div
               className={cn(
-                'flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-100 py-1 pr-4 pl-1.5 text-sm font-semibold text-amber-950 shadow-sm select-none dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
+                'grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm select-none dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
                 fresh && 'buzz-bubble-fresh',
               )}
             >
@@ -367,8 +365,10 @@ export function MessageBubble(props: MessageBubbleProps) {
                   </>
                 )}
               </span>
-              <time className="shrink-0 text-xs font-normal whitespace-nowrap opacity-75">{formatMessageTime(message.created_at)}</time>
-              {mine && <DeliveryIcon status={message.status} read={read} className="opacity-75" />}
+              <span className="col-span-full flex items-center justify-self-end gap-1 text-xs font-normal opacity-75">
+                <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
+                {mine && <DeliveryIcon status={message.status} read={read} />}
+              </span>
             </div>
           </ContextMenuTrigger>
           <ContextMenuContent className="w-56">{menu(CONTEXT_KIT)}</ContextMenuContent>
@@ -388,8 +388,9 @@ export function MessageBubble(props: MessageBubbleProps) {
   const meta = (
     <span
       className={cn(
-        'ml-auto flex shrink-0 translate-y-0.5 items-center gap-1 self-end text-[11px] leading-none whitespace-nowrap select-none',
+        'flex items-center gap-1 self-end text-[11px] leading-none whitespace-nowrap select-none',
         emojiOnly ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
+        (message.kind === DM_KIND.file || mediaLayout.onlyMedia) && 'px-1.5 pb-0.5',
       )}
     >
       {expiresAt !== undefined && <Timer className="size-3" aria-label="Disappearing message" />}
@@ -469,43 +470,18 @@ export function MessageBubble(props: MessageBubbleProps) {
                 </button>
               )}
 
-              {isPhoto ? (
-                // Photos fill the bubble; the time sits on the picture, as in native messengers.
-                <div className="relative">
+              <div className="flex min-w-0 flex-col gap-1">
+                {message.kind === DM_KIND.file ? (
                   <EncryptedFile message={message} />
-                  <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[11px] leading-none whitespace-nowrap text-white backdrop-blur-sm select-none">
-                    {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
-                    {isPinned && <Pin className="size-3" aria-label="Pinned" />}
-                    <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
-                    {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}
-                  </span>
-                </div>
-              ) : message.kind === DM_KIND.file ? (
-                <div className="flex flex-col gap-1">
-                  <EncryptedFile message={message} />
-                  <span className="px-1.5 pb-0.5">{meta}</span>
-                </div>
-              ) : emojiOnly ? (
-                <div className="flex flex-col items-end gap-1">
-                  <p className="text-5xl leading-tight" aria-label={message.content}>
+                ) : emojiOnly ? (
+                  <p className="self-end text-5xl leading-tight" aria-label={message.content}>
                     {message.content}
                   </p>
-                  {meta}
-                </div>
-              ) : (
-                mediaLayout.hasMedia ? (
-                  // Media takes the bubble's width; the time goes underneath, never beside it.
-                  <div className="flex flex-col gap-1 text-base leading-snug">
-                    <MessageText content={message.content} compact className="min-w-0" />
-                    <span className={cn('self-end', mediaLayout.onlyMedia && 'px-1.5 pb-0.5')}>{meta}</span>
-                  </div>
                 ) : (
-                  <div className="flex flex-wrap items-end gap-x-2 text-base leading-snug">
-                    <MessageText content={message.content} className="min-w-0 grow" />
-                    {meta}
-                  </div>
-                )
-              )}
+                  <MessageText content={message.content} compact={mediaLayout.hasMedia} className="text-base leading-snug" />
+                )}
+                {meta}
+              </div>
             </div>
           </ContextMenuTrigger>
           <ContextMenuContent className="w-56" onCloseAutoFocus={(event) => event.preventDefault()}>
