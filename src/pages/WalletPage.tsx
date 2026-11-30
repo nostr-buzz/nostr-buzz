@@ -27,7 +27,6 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
 import { timeAgo } from '@/lib/social/notes';
 import type { WalletBackend } from '@/lib/wallet/types';
-import { trackDialogViewport } from '@/lib/visualViewport';
 import { cn } from '@/lib/utils';
 
 /** The Wallet app: connect a Lightning wallet, see the balance, send, receive and see history. */
@@ -36,7 +35,6 @@ export default function WalletPage() {
   const { user } = useCurrentUser();
   const wallet = useWallet();
   useSeoMeta({ title: 'Wallet · nostr.buzz' });
-  useEffect(trackDialogViewport, []);
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (

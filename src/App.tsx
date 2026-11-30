@@ -4,7 +4,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHead, UnheadProvider } from '@unhead/react/client';
 import { InferSeoMetaPlugin } from 'unhead/plugins';
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
+import { trackDialogViewport } from '@/lib/visualViewport';
 import NostrProvider from '@/components/NostrProvider';
 import { NostrSync } from '@/components/NostrSync';
 import { Toaster } from "@/components/ui/toaster";
@@ -46,6 +47,7 @@ const defaultConfig: AppConfig = {
 };
 
 export function App() {
+  useEffect(trackDialogViewport, []);
   return (
     <UnheadProvider head={head}>
       <AppProvider storageKey="nostr:app-config" defaultConfig={defaultConfig}>

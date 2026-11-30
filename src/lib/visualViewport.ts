@@ -56,13 +56,16 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
     const height = viewport.height;
     const max = Math.max(tallest.get(width) ?? 0, height);
     tallest.set(width, max);
-    const keyboard = max - height > 150;
+    const editing = isTextField(document.activeElement);
+    const keyboard = editing && (height < max - 1 || height < root.clientHeight - 1);
     root.toggleAttribute('data-keyboard', keyboard);
     // Some iOS versions give an installed app a drawing area shorter than the screen:
     // content starts under the status bar, but the height is not extended to match, so a
     // strip at the bottom (where the home indicator is) cannot be painted at all.
-    if (standalone && !keyboard && window.matchMedia('(orientation: portrait)').matches) {
-      const missing = Math.round(window.screen.height - window.innerHeight);
+    if (!keyboard) {
+      const missing = standalone && window.matchMedia('(orientation: portrait)').matches
+        ? Math.round(window.screen.height - window.innerHeight)
+        : 0;
       root.toggleAttribute('data-short-viewport', missing > 24);
       root.style.setProperty('--viewport-missing', `${Math.max(0, missing)}px`);
     }
@@ -82,9 +85,13 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
     afterUpdate();
   };
   update();
+  document.addEventListener('focusin', update);
+  document.addEventListener('focusout', update);
   viewport?.addEventListener('resize', onChange);
   viewport?.addEventListener('scroll', onChange);
   return () => {
+    document.removeEventListener('focusin', update);
+    document.removeEventListener('focusout', update);
     viewport?.removeEventListener('resize', onChange);
     viewport?.removeEventListener('scroll', onChange);
     root.style.removeProperty('--vv-height');
@@ -95,7 +102,7 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
   };
 }
 
-/** Position wallet dialogs inside the visible viewport, including when a keyboard is already open. */
+/** Keep portaled forms inside the visible area on every route, including on rotation. */
 export function trackDialogViewport(): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
@@ -106,9 +113,11 @@ export function trackDialogViewport(): () => void {
   let revealOnFocus = false;
   const update = () => {
     frame = 0;
+    // During pinch zoom the browser owns magnification and panning.
+    if (viewport.scale > 1.01) return;
     const height = viewport.height;
-    root.style.setProperty('--wallet-view-height', `${height}px`);
-    root.style.setProperty('--wallet-view-top', `${viewport.offsetTop}px`);
+    root.style.setProperty('--visible-height', `${height}px`);
+    root.style.setProperty('--visible-top', `${viewport.offsetTop}px`);
 
     // A pan or a swipe may move the viewport without resizing it. Let the user
     // scroll past the focused input to reach the actions at the end of the form.
@@ -119,10 +128,12 @@ export function trackDialogViewport(): () => void {
     if (!reveal || !isTextField(field)) return;
     const dialog = field.closest<HTMLElement>('[role="dialog"]');
     if (!dialog) return;
-    const bounds = dialog.getBoundingClientRect();
+    const scroller = scrollArea(field.parentElement, true);
+    if (!scroller || !dialog.contains(scroller)) return;
+    const bounds = scroller.getBoundingClientRect();
     const rect = field.getBoundingClientRect();
-    if (rect.top < bounds.top) dialog.scrollTop += rect.top - bounds.top - 8;
-    else if (rect.bottom > bounds.bottom) dialog.scrollTop += rect.bottom - bounds.bottom + 8;
+    if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 8;
+    else if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 8;
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update);
@@ -141,8 +152,8 @@ export function trackDialogViewport(): () => void {
     viewport.removeEventListener('resize', schedule);
     viewport.removeEventListener('scroll', schedule);
     document.removeEventListener('focusin', onFocus);
-    root.style.removeProperty('--wallet-view-top');
-    root.style.removeProperty('--wallet-view-height');
+    root.style.removeProperty('--visible-top');
+    root.style.removeProperty('--visible-height');
   };
 }
 

@@ -97,13 +97,13 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           </div>
         </aside>
 
-        <main className="min-h-dvh w-full max-w-[600px] min-w-0 border-x pb-20 md:pb-0">{children ?? <Outlet />}</main>
+        <main className="min-h-dvh w-full max-w-[600px] min-w-0 border-x pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">{children ?? <Outlet />}</main>
       </div>
 
       {/* Phones: bottom bar and a compose button. */}
       <nav
         aria-label="Social"
-        className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+        className="safe-sides fixed inset-x-0 bottom-0 z-20 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         {items.map((item) => (
           <NavLink
@@ -127,7 +127,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           type="button"
           aria-label="New post"
           onClick={() => setComposeOpen(true)}
-          className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 md:hidden"
+          className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 md:hidden"
         >
           <PenSquare className="size-6" />
         </button>

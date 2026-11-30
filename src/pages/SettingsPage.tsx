@@ -192,7 +192,7 @@ function ProfileCard() {
           <Copy className="size-3.5 shrink-0" />
         </button>
       </div>
-      <Button variant="outline" className="rounded-full" onClick={() => setEditOpen(true)}>
+      <Button variant="outline" className="rounded-full" aria-label="Edit profile" onClick={() => setEditOpen(true)}>
         <Pencil /> <span className="hidden sm:inline">Edit</span>
       </Button>
       <EditProfileDialog open={editOpen} onOpenChange={setEditOpen} />
