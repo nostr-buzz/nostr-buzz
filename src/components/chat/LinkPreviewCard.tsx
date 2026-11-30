@@ -13,15 +13,15 @@ export function LinkPreviewCard({ url }: { url: string }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="mt-1.5 block overflow-hidden rounded-lg border-l-[3px] border-amber-500 bg-black/5 transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+      className="mt-2 block min-w-0 overflow-hidden rounded-xl bg-black/5 hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-safe:transition-colors dark:bg-white/5 dark:hover:bg-white/10"
     >
       {image && (
         <BlobImage src={image} className="max-h-48 w-full" imgClassName="max-h-48 w-full object-cover" fallback={<span className="hidden" />} />
       )}
-      <span className="block px-2.5 py-1.5" dir="auto">
-        {data.site && <span className="block truncate text-xs font-semibold text-amber-700 dark:text-amber-400">{data.site}</span>}
-        {data.title && <span className="line-clamp-2 text-sm font-semibold">{data.title}</span>}
-        {data.description && <span className="mt-0.5 line-clamp-2 text-xs opacity-80">{data.description}</span>}
+      <span className="grid min-w-0 gap-1 px-3 py-2.5 text-start [overflow-wrap:anywhere]">
+        {data.site && <span dir="auto" className="truncate text-xs font-medium opacity-80">{data.site}</span>}
+        {data.title && <span dir="auto" className="line-clamp-2 text-[15px] leading-5 font-semibold">{data.title}</span>}
+        {data.description && <span dir="auto" className="line-clamp-2 text-sm leading-5 opacity-80">{data.description}</span>}
       </span>
     </a>
   );
