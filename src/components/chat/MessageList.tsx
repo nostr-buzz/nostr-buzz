@@ -232,7 +232,7 @@ function highlight(id: string) {
 
 function DaySeparator({ seconds }: { seconds: number }) {
   return (
-    <div className="pointer-events-none sticky top-2 z-[1] flex justify-center py-2">
+    <div className="pointer-events-none flex justify-center py-2">
       <span className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur">
         {formatDayLabel(seconds)}
       </span>
