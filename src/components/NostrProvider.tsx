@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { type NostrSigner, NostrEvent, NostrFilter, NPool, NRelay1 } from '@nostrify/nostrify';
+import { type NostrSigner, NostrEvent, NostrFilter, type NPool } from '@nostrify/nostrify';
 import { getEventHash, verifyEvent } from 'nostr-tools';
 import { NostrContext } from '@nostrify/react';
 import { NUser, useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppContext } from '@/hooks/useAppContext';
 import { normalizeSecureRelayUrl } from '@/lib/sanitize';
+import { PooledRelay, RelayPool } from '@/lib/relayPool';
 
 interface NostrProviderProps {
   children: React.ReactNode;
@@ -33,9 +34,9 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
   // NPool instance per provider. The initializer runs exactly once at
   // mount, so reading refs inside its closures is safe.
   // eslint-disable-next-line react-hooks/refs
-  const [pool] = useState<NPool>(() => new NPool({
+  const [pool] = useState<NPool>(() => new RelayPool({
     open(url: string) {
-      return new NRelay1(url, {
+      return new PooledRelay(url, {
         // Gift-wrap (1059/21059) outer signatures are redundant on the client
         // (ephemeral or group-shared key), so skip the Schnorr verify for them.
         // The event id (content hash) must still be validated so that the id we
@@ -73,7 +74,7 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
       // Route to all read relays
       const readRelays = relayMetadataRef.current.relays
         .filter(r => r.read && normalizeSecureRelayUrl(r.url))
-        .map(r => r.url);
+        .map(r => new URL(r.url).href);
 
       for (const url of readRelays) {
         routes.set(url, filters);
@@ -85,13 +86,13 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
       // Get write relays from metadata
       const writeRelays = relayMetadataRef.current.relays
         .filter(r => r.write && normalizeSecureRelayUrl(r.url))
-        .map(r => r.url);
+        .map(r => new URL(r.url).href);
 
       // A user replacing their last unusable relay can publish the new NIP-65
       // list to the write relays they explicitly selected in Settings.
       if (!writeRelays.length && event.kind === 10002) {
         for (const [tag, url, marker] of event.tags) {
-          if (tag === 'r' && (!marker || marker === 'write') && normalizeSecureRelayUrl(url)) writeRelays.push(url);
+          if (tag === 'r' && (!marker || marker === 'write') && normalizeSecureRelayUrl(url)) writeRelays.push(new URL(url).href);
         }
       }
       // NPool treats zero destinations as a successful publish.
