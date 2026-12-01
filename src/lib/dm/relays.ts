@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { normalizeRelayUrl } from '@/lib/sanitize';
+import { normalizeSecureRelayUrl } from '@/lib/sanitize';
 
 /**
  * Suggested NIP-17 inbox relays (kind 10050). auth.nostr1.com requires NIP-42
@@ -27,7 +27,7 @@ export function uniqueRelays(urls: Iterable<string>): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const url of urls) {
-    const normalized = normalizeRelayUrl(url);
+    const normalized = normalizeSecureRelayUrl(url);
     if (normalized && !seen.has(normalized)) {
       seen.add(normalized);
       out.push(normalized);

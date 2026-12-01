@@ -44,9 +44,9 @@ import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { APP_BUILT_AT, APP_VERSION, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
 import { nowSeconds } from '@/lib/dm/nip17';
-import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/relays';
+import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
-import { normalizeRelayUrl } from '@/lib/sanitize';
+import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
 import { isStandalone, requestNotificationPermission, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
@@ -521,7 +521,8 @@ function RelayEditor({
 
   const add = () => {
     const value = input.trim();
-    const normalized = normalizeRelayUrl(value.startsWith('ws') ? value : `wss://${value}`);
+    const bareHost = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d+)?(?:[/?#]|$)/i.test(value);
+    const normalized = normalizeSecureRelayUrl(bareHost ? `wss://${value}` : value);
     if (!normalized) {
       setError('Enter a valid wss:// relay address.');
       return;
@@ -671,7 +672,7 @@ function NetworkRelaysSection() {
   return (
     <Section title="Network relays" description="For your profile and public data.">
       <RelayEditor
-        relays={uniqueRelays(relays.map((relay) => relay.url))}
+        relays={[...new Set(relays.map(relay => normalizeRelayUrl(relay.url)).filter(url => url !== undefined))]}
         onChange={setUrls}
         renderExtra={(url) => {
           const relay = relays.find((r) => normalizeRelayUrl(r.url) === url);

@@ -28,3 +28,9 @@ export function normalizeRelayUrl(value: string): string | undefined {
     return undefined;
   }
 }
+
+/** Social relay lists and hints may include plaintext endpoints. Never upgrade them implicitly. */
+export function normalizeSecureRelayUrl(value: string): string | undefined {
+  const url = normalizeRelayUrl(value);
+  return url?.startsWith('wss://') ? url : undefined;
+}

@@ -5,6 +5,7 @@ import { NostrContext } from '@nostrify/react';
 import { NUser, useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppContext } from '@/hooks/useAppContext';
+import { normalizeSecureRelayUrl } from '@/lib/sanitize';
 
 interface NostrProviderProps {
   children: React.ReactNode;
@@ -71,7 +72,7 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
 
       // Route to all read relays
       const readRelays = relayMetadataRef.current.relays
-        .filter(r => r.read)
+        .filter(r => r.read && normalizeSecureRelayUrl(r.url))
         .map(r => r.url);
 
       for (const url of readRelays) {
@@ -80,11 +81,21 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
 
       return routes;
     },
-    eventRouter(_event: NostrEvent) {
+    eventRouter(event: NostrEvent) {
       // Get write relays from metadata
       const writeRelays = relayMetadataRef.current.relays
-        .filter(r => r.write)
+        .filter(r => r.write && normalizeSecureRelayUrl(r.url))
         .map(r => r.url);
+
+      // A user replacing their last unusable relay can publish the new NIP-65
+      // list to the write relays they explicitly selected in Settings.
+      if (!writeRelays.length && event.kind === 10002) {
+        for (const [tag, url, marker] of event.tags) {
+          if (tag === 'r' && (!marker || marker === 'write') && normalizeSecureRelayUrl(url)) writeRelays.push(url);
+        }
+      }
+      // NPool treats zero destinations as a successful publish.
+      if (!writeRelays.length) throw new Error('Enable a secure write relay in Settings before publishing.');
 
       const allRelays = new Set<string>(writeRelays);
 
