@@ -57,7 +57,8 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
 
   return (
     <>
-      <DropdownMenu>
+      {/* Locking the document while scrolled moves the sticky sidebar and its menu offscreen. */}
+      <DropdownMenu modal={!inFooter}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"

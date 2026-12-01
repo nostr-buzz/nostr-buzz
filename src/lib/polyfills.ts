@@ -1,4 +1,8 @@
 import Buffer from 'buffer';
+import { config as configureZod } from 'zod/v4/core';
+
+// Use the interpreter before schemas are created. The site's CSP blocks JIT compilation.
+configureZod({ jitless: true });
 
 /**
  * Polyfill for Buffer in browser environment
