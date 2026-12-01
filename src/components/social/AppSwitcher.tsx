@@ -24,7 +24,7 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
   );
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
