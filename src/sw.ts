@@ -17,8 +17,10 @@ import {
   MAX_GROUP_PARTICIPANTS,
   messagePreview,
 } from '@/lib/dm/conversation';
-import { CALL_OFFER_KIND, CALL_SIGNAL_KIND, isVideoCall, parseCallOffer, parseCallSignal, RING_SECONDS } from '@/lib/calls/protocol';
+import { ROOM_CALL_KIND, ROOM_RING_SECONDS } from '@/lib/calls/roomKeys';
+import { roomCallPeer, freshRoomCall, parseRoomCall, CALL_OFFER_KIND, CALL_SIGNAL_KIND, isVideoCall, parseCallOffer, parseCallSignal, RING_SECONDS } from '@/lib/calls/protocol';
 import { decodeBasicEmoji } from '@/lib/dm/emoji';
+import { isExpired } from '@/lib/dm/disappearing';
 import { unwrapGiftWrap } from '@/lib/dm/nip17';
 import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
@@ -26,7 +28,7 @@ import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { alreadyRead, type MessageAlertRef } from '@/lib/push/dmReads';
-import { base64UrlToBytes, claimZapAlert, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
@@ -45,7 +47,7 @@ const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
 /** Buttons on an incoming call notification (where the system shows them). */
 const CALL_ACTIONS = [
-  { action: 'answer', title: 'Answer' },
+  { action: 'answer', title: 'Open call' },
   { action: 'dismiss', title: 'Dismiss' },
 ];
 /** A call notification alerts again this often, like a phone that keeps ringing. */
@@ -66,6 +68,7 @@ interface NotificationData {
   envelope?: string;
   url: string;
   lines: string[];
+  roomCall?: boolean;
   /** Set on "incoming call" notifications, so a later hang-up can find them. */
   callId?: string;
 }
@@ -83,6 +86,8 @@ interface Alert {
   sound?: boolean;
   /** An incoming call: stays on screen until answered or dismissed. */
   callId?: string;
+  /** Deadline for a live call invite. */
+  ringUntil?: number;
   /** Replace what is shown without alerting again (a call that was not answered). */
   quietUpdate?: boolean;
 }
@@ -338,7 +343,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
     };
   }
 
-  if (event.kind !== 1059) return undefined;
+  if (event.kind !== 1059 || isExpired(event, nowSeconds())) return undefined;
 
   const epoch = targets.find((target) => state.groups[target]);
   if (epoch) {
@@ -356,10 +361,42 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
   if (!state.secret) return genericAlert();
 
   const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(state.secret)), event);
+  if (rumor.kind === ROOM_CALL_KIND) return roomCallAlert(rumor, state, event.id);
   if (rumor.kind === CALL_SIGNAL_KIND) return missedCallAlert(rumor, state);
   const participants = getParticipants(rumor);
   if (!participants.includes(state.me) || participants.length > MAX_GROUP_PARTICIPANTS + 1) return undefined;
   return rumorAlert(rumor, conversationIdFromParticipants(participants, state.me), state, false);
+}
+
+async function roomCallAlert(rumor: Rumor, state: PushState, envelope: string): Promise<Alert | undefined> {
+  const peer = roomCallPeer(rumor, state.me);
+  if (!peer || !freshRoomCall(rumor, nowSeconds()) || isExpired(rumor, nowSeconds()) ||
+      state.blocked?.includes(peer) || state.groups[peer]) return;
+  const event = parseRoomCall(rumor, state.me);
+  if (!event) return;
+  const url = conversationRoute(peer);
+  if (event.kind === 'offer') {
+    if (event.offer.from === state.me || !state.known.includes(peer) || state.muted.includes(peer)) return;
+    return {
+      tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer),
+      line: event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call',
+      // Only a wrap id enters the notification; the page still needs its signer and a fresh, verified invite.
+      url: url + '?callWrap=' + envelope, at: rumor.created_at, callId: event.offer.callId,
+      ringUntil: rumor.created_at + ROOM_RING_SECONDS, buzz: true,
+    };
+  }
+  const { callId, from, type } = event.signal;
+  if (type === 'ringing') return;
+  await updateCallWake(state.me, peer, callId, 'close');
+  const shown = await self.registration.getNotifications({ tag: peer });
+  const ringing = shown.find(item => {
+    const data = item.data as NotificationData | undefined;
+    return data?.owner === state.me && data.callId === callId;
+  });
+  if (!ringing) return;
+  if (from === state.me || type !== 'hangup') { ringing.close(); return; }
+  return { tag: peer, title: nameOf(state, peer), line: 'Missed nostr.buzz call', icon: pictureOf(state, peer),
+    url, buzz: true, quietUpdate: true, at: rumor.created_at };
 }
 
 /** The caller gave up: turn their "incoming call" notification into "missed call". */
@@ -420,7 +457,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   if (!known || isGroupJoin(rumor)) return undefined;
 
   if (rumor.kind === CALL_OFFER_KIND) {
-    if (isRoom) return undefined;
+    if (isRoom || !parseCallOffer(rumor)) return undefined;
     const kind = isVideoCall(rumor) ? 'video' : 'voice';
     const ringing = nowSeconds() - rumor.created_at <= RING_SECONDS;
     return {
@@ -466,6 +503,13 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   const latest = await pushGet('state');
   if (!latest?.enabled || latest.me !== ref.owner ||
       (!alert.callId && !alert.quietUpdate && ref.at && ref.room && covers(latest.read?.[ref.room] ?? 0, latest.readIds?.[ref.room], ref.at, ref.envelope))) return;
+  // The same account can switch to an external signer while a push is being decrypted.
+  if (!latest.secret && (alert.callId || alert.quietUpdate)) {
+    return showAlert({ ...genericAlert(), sound: latest.sound }, { owner: ref.owner, envelope: ref.envelope });
+  }
+  if (alert.ringUntil && alert.callId && (nowSeconds() >= alert.ringUntil || latest.blocked?.includes(alert.tag) ||
+      latest.muted.includes(alert.tag) || !latest.known.includes(alert.tag) ||
+      !await updateCallWake(ref.owner, alert.tag, alert.callId, 'notify'))) return;
   const previous = (existing[0]?.data as NotificationData | undefined)?.lines ?? [];
   const lines = alert.buzz ? [alert.line] : [...previous, alert.line.slice(0, 240)].slice(-5);
 
@@ -479,23 +523,54 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
     requireInteraction: !!alert.callId,
     ...(alert.callId ? { actions: CALL_ACTIONS } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
-    data: { url: alert.url, lines, callId: alert.callId, owner: ref.owner, at: ref.at, envelope: ref.envelope } satisfies NotificationData,
+    data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope } satisfies NotificationData,
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : BUZZ_VIBRATION } : {}),
   };
-  await self.registration.showNotification(alert.title, options);
+  const ringingNotification = async () => {
+    const shown = await self.registration.getNotifications({ tag: alert.tag });
+    return shown.find(item => {
+      const data = item.data as NotificationData | undefined;
+      return data?.owner === ref.owner && data.callId === alert.callId;
+    });
+  };
+  const present = async () => {
+    await self.registration.showNotification(alert.title, options);
+    // A sibling can answer during either initial presentation or a repeat.
+    if (alert.ringUntil && alert.callId && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) {
+      (await ringingNotification())?.close();
+      return false;
+    }
+    return true;
+  };
+  if (!await present()) return;
 
   if (alert.quietUpdate) return;
   const badge = ((await pushGet('badge')) ?? 0) + 1;
   await pushSet('badge', badge);
   await setBadge(badge);
 
-  // Keep ringing for a while, as long as the call is still waiting on screen.
-  for (let i = 0; alert.callId && i < RING_REPEATS; i++) {
-    await new Promise((resolve) => setTimeout(resolve, RING_REPEAT_MS));
-    const shown = await self.registration.getNotifications({ tag: alert.tag });
-    const waiting = shown.some((item) => (item.data as NotificationData | undefined)?.callId === alert.callId);
-    if (!waiting || nowSeconds() - (alert.at ?? 0) > RING_SECONDS) break;
-    await self.registration.showNotification(alert.title, options);
+  if (!alert.callId) return;
+  const deadline = (alert.ringUntil ?? (alert.at ?? 0) + RING_SECONDS) * 1000;
+  for (let i = 0; i <= RING_REPEATS; i++) {
+    // The last timer retires a still-visible incoming call notification even if the caller went offline.
+    const final = i === RING_REPEATS;
+    if (final && !alert.ringUntil) return;
+    const remaining = deadline - Date.now();
+    await new Promise(resolve => setTimeout(resolve, final ? remaining : Math.min(RING_REPEAT_MS, remaining)));
+    const waiting = await ringingNotification();
+    if (!waiting) return;
+    const state = await pushGet('state');
+    if (!state?.enabled || state.me !== ref.owner || !state.secret || state.muted.includes(alert.tag) || state.blocked?.includes(alert.tag)) {
+      waiting.close();
+      return;
+    }
+    if (alert.ringUntil && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) return;
+    if (Date.now() >= deadline) {
+      if (alert.ringUntil) await showAlert({ ...alert, callId: undefined, ringUntil: undefined,
+        url: conversationRoute(alert.tag), line: 'Missed nostr.buzz call', quietUpdate: true }, ref);
+      return;
+    }
+    if (!await present()) return;
   }
 }
 
@@ -514,8 +589,11 @@ async function setBadge(count: number): Promise<void> {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  if (event.action === 'dismiss') return;
   const data = event.notification.data as NotificationData | undefined;
+  if (event.action === 'dismiss') {
+    if (data?.roomCall && data.owner && data.callId) event.waitUntil(updateCallWake(data.owner, event.notification.tag, data.callId, 'close'));
+    return;
+  }
   const url = safeNotificationPath(data?.url) ?? '/';
   event.waitUntil(
     (async () => {

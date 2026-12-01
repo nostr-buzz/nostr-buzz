@@ -2,7 +2,7 @@
 
 nostr.buzz is a standard [NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md)
 private messenger, with a small, backwards-compatible convention for the *BUZZ* feature and two custom
-rumor kinds for calls (`1447`, `24837`) and one for read receipts (`9491`), which only ever appear inside
+legacy rumor kinds for calls (`1447`, `24837`), encrypted room call rumors (`23314`) and read receipts (`9491`), which only ever appear inside
 gift wraps.
 
 ## Messaging
@@ -107,6 +107,24 @@ in a one-to-one chat:
 - Not copied to the sender's own inbox. Clients that don't know the kind ignore it.
 
 ## Voice and video calls
+
+New one-to-one calls use encrypted kind-23314 invitations and CORD-07 blind-broker grants.
+The caller generates a 32-byte random secret. Both participants derive the ephemeral room
+signing key and shared media frame key with the CORD-07 voice derivations, using
+`64efb757a6306ce392d906ed200b8b4a9d2857c39680999877ed85c4f413fa32` as the channel id and epoch zero. The room public key identifies
+the call. A broker verifies a kind `27235` grant signed with the room key and returns a
+LiveKit token with a random participant identity. The media key stays with the participants.
+
+The signed seal carries a kind `23314` rumor addressed to one `p` recipient.
+Its content is `offer`, `answer`, `decline`, `end`, `ringing`, or `busy`. All phases
+carry the `call` tag. An offer also carries `secret` and an HTTPS `broker` origin.
+nostr.buzz includes a `call-type` hint for the incoming camera prompt. Without the hint,
+calls start with audio and the user may turn the camera on during the call.
+Signaling travels in kind `21059` gift wraps. The offer rings for up to 45 seconds.
+nostr.buzz also supports encrypted wake-up delivery and retains a call record
+without the room secret for its Calls tab.
+
+### Earlier nostr.buzz clients
 
 One-to-one calls are WebRTC connections. Only the setup travels over Nostr, sealed (kind `13`) and
 gift-wrapped like any other private message. Two custom rumor kinds are used:

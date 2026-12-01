@@ -130,6 +130,42 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
   });
 }
 
+type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean };
+const memoryWake = new Map<string, CallWake[]>();
+
+/** Serialize worker pushes and page decisions across restarts. Only short-lived metadata belongs here. */
+export async function updateCallWake(owner: string, peer: string, id: string, action: 'check' | 'notify' | 'close'): Promise<boolean> {
+  const now = Date.now();
+  let allowed = false;
+  const update = (rows: CallWake[]) => {
+    const active = rows.filter(row => row.until > now);
+    let row = active.find(row => row.id === id && row.peer === peer);
+    allowed = !row?.closed && (action !== 'notify' || !row?.notified);
+    if (action !== 'check') {
+      if (!row) { row = { id, peer, until: now + 180_000, closed: false, notified: false }; active.push(row); }
+      if (action === 'close') row.closed = true;
+      if (action === 'notify') row.notified = true;
+    }
+    return active.slice(-256);
+  };
+  const db = await openDb();
+  if (db) {
+    try {
+      return await new Promise<boolean>((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+        const key = ['call-wake', owner];
+        const read = store.get(key);
+        read.onsuccess = () => { const rows = update(read.result ?? []); if (action !== 'check') store.put(rows, key); };
+        tx.oncomplete = () => resolve(allowed);
+        tx.onerror = tx.onabort = reject;
+      });
+    } catch { /* Private browsing can disable persistent storage. */ }
+  }
+  memoryWake.set(owner, update(memoryWake.get(owner) ?? []));
+  return allowed;
+}
+
 /**
  * One display per payment and account across windows and the worker. add() is unique
  * across IndexedDB transactions. Only a committed insert wins, including after restart.

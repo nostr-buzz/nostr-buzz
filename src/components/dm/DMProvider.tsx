@@ -28,8 +28,10 @@ import { useFollows } from '@/hooks/useFollows';
 import { useDmReadSync } from '@/hooks/useDmReadSync';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
+import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
+import { updateCallWake } from '@/lib/push/store';
 import {
-  callOfferTags,
+  roomCallHistory, roomCallPeer, roomCallTags, freshRoomCall, parseRoomCall,
   CALL_SIGNAL_KIND,
   callSignalTags,
   type CallSignalType,
@@ -459,16 +461,7 @@ function buildConversations(
 /*                                 Decryption                                 */
 /* -------------------------------------------------------------------------- */
 
-async function decryptEvent(signer: NostrSigner, event: NostrEvent, me: string): Promise<ChatMessage | undefined> {
-  if (event.kind === 1059) {
-    if (!event.tags.some(([name, value]) => name === 'p' && value === me)) return undefined;
-    const rumor = await unwrapGiftWrap(signer, event);
-    if (!NIP17_KINDS.has(rumor.kind)) return undefined;
-    const participants = getParticipants(rumor);
-    if (!participants.includes(me) || participants.length > MAX_GROUP_PARTICIPANTS + 1) return undefined;
-    return { ...rumor, envelopeId: event.id, protocol: 'nip17', conversationId: conversationIdFromParticipants(participants, me) };
-  }
-
+async function decryptLegacy(signer: NostrSigner, event: NostrEvent, me: string): Promise<ChatMessage | undefined> {
   if (event.kind === DM_KIND.legacy) {
     if (!signer.nip04) return undefined;
     const other = legacyPeer(event, me);
@@ -593,6 +586,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const knownIds = useRef(new Set<string>());
   /** Signed kind 4 events kept around so failed legacy sends can be retried. */
   const legacyEvents = useRef(new Map<string, NostrEvent>());
+  const seenCallPhases = useRef(new Set<string>());
   const seenBuzzes = useRef(new Set<string>());
   const lastBuzzAt = useRef(new Map<string, number>());
   const startedAt = useRef(0);
@@ -839,6 +833,50 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (settings.messageSound) playMessageSound(settings.messageTone);
   });
 
+  const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>) => {
+    const peer = event.offer.from;
+    if (!me || peer === me || blocked.has(peer) || prefs.muted.includes(peer) || !freshRoomCall(rumor, nowSeconds())) return;
+    const conversation = conversationMap.get(peer);
+    const following = queryClient.getQueryData<string[]>(['nostr', 'follows', me]);
+    if (!following?.includes(peer) && (!conversation || conversation.isRequest)) return;
+    emitCallEvent(event);
+    if (settings.notifications && (document.visibilityState !== 'visible' || !document.hasFocus())) {
+      const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', peer]);
+      void showLocalNotification(displayName(peer, author?.metadata), event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call',
+        peer, conversationRoute(peer), !settings.notificationSound);
+    }
+  });
+
+  const receiveRoom = useEffectEvent(async (rumor: Rumor, envelope: NostrEvent, lifetime: AbortSignal) => {
+    if (!me || !freshRoomCall(rumor, nowSeconds()) || isExpired(rumor, nowSeconds())) return;
+    const peer = roomCallPeer(rumor, me);
+    if (!peer || !isDirectPeer(me, peer, !!keyring[peer]) || blocked.has(peer)) return;
+    const event = parseRoomCall(rumor, me);
+    if (!event) return;
+    if (envelope.kind === 1059) acknowledgeForegroundMessage(me, envelope.id, rumor.created_at);
+    const callId = event.kind === 'offer' ? event.offer.callId : event.signal.callId;
+    const phaseKey = [peer, callId, rumor.pubkey, rumor.content].join('/');
+    const seen = seenCallPhases.current;
+    if (seen.has(phaseKey)) return;
+    seen.add(phaseKey);
+    if (seen.size > 512) seen.delete(seen.values().next().value!);
+
+    if (event.kind === 'signal') {
+      if (event.signal.type !== 'ringing') await updateCallWake(me, peer, callId, 'close');
+      if (!lifetime.aborted && !blockedRef.current.has(peer)) emitCallEvent(event);
+      return;
+    }
+    const history = roomCallHistory(event.offer, rumor.pubkey === me ? peer : me, expirationOf(rumor));
+    const message: ChatMessage = { ...history, protocol: 'nip17', conversationId: peer };
+    store.upsert([message]);
+    // Cache the metadata under its own id. A cold notification open must still be able to open the wake envelope.
+    void saveCachedMessages(me, [{ eventId: 'local:' + history.id, message }]);
+    if (rumor.pubkey === me) return;
+    // A notification may open the app before its follow list has loaded.
+    if (follows.isPending) await queryClient.getQueryCache().find({ queryKey: ['nostr', 'follows', me], exact: true })?.promise?.catch(() => undefined);
+    if (await updateCallWake(me, peer, callId, 'check') && !lifetime.aborted) ringRoomOffer(rumor, event);
+  });
+
   /* ------------------------ load history + live updates --------------------- */
 
   // Hydrate from IndexedDB immediately (doesn't wait for relay discovery).
@@ -873,6 +911,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const scopedLegacy = legacyFilters(me, legacy, peers);
     const processing = new Set<string>();
     const pendingCache: { eventId: string; message: ChatMessage }[] = [];
+    const linkedId = new URLSearchParams(window.location.search).get('callWrap');
+    const wakeId = linkedId && /^[a-f0-9]{64}$/.test(linkedId) ? linkedId : undefined;
+    let finishWakeLookup = () => {};
+    // Give the notification the user tapped first choice of the call screen.
+    // Other messages and terminal call signals can still arrive during discovery.
+    const wakeReady = wakeId ? new Promise<void>(resolve => {
+      const timeout = window.setTimeout(resolve, 5000);
+      finishWakeLookup = () => { window.clearTimeout(timeout); resolve(); };
+    }) : undefined;
 
     const flushCache = () => {
       if (pendingCache.length > 0) void saveCachedMessages(me, pendingCache.splice(0));
@@ -887,31 +934,39 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const peer = legacyPeer(event, me);
         if (!peer || (!legacy && !peers.includes(peer))) return;
       }
-      if (event.kind === EPHEMERAL_WRAP_KIND) {
-        try {
-          if (!event.tags.some(([name, value]) => name === 'p' && value === me)) return;
-          if (recentSignals.has(event.id)) return;
-          recentSignals.add(event.id);
-          if (recentSignals.size > 512) recentSignals.delete(recentSignals.values().next().value!);
-          const rumor = await limit(() => unwrapGiftWrap(signer, event));
-          if (signal.aborted) return;
-          if (rumor.kind === STATUS_KIND) {
-            receiveTyping(rumor);
-            return;
-          }
-          const callSignal = parseCallSignal(rumor);
-          if (callSignal) {
-            knownIds.current.add(event.id);
-            emitCallEvent({ kind: 'signal', signal: callSignal });
-          }
-        } catch (error) {
-          if (!signal.aborted) console.debug('Could not read live chat signal', event.id, error);
-        }
-        return;
-      }
+      const live = event.kind === EPHEMERAL_WRAP_KIND;
+      if (live && recentSignals.has(event.id)) return;
       processing.add(event.id);
       try {
-        const message = await limit(() => decryptEvent(signer, event, me));
+        let message: ChatMessage | undefined;
+        if (live || event.kind === 1059) {
+          if (!event.tags.some(([name, value]) => name === 'p' && value === me) || isExpired(event, nowSeconds())) return;
+          const rumor = await limit(() => unwrapGiftWrap(signer, event));
+          if (signal.aborted) return;
+          if (wakeReady && event.id !== wakeId && (
+            (rumor.kind === ROOM_CALL_KIND && rumor.content === 'offer') ||
+            (rumor.kind === DM_KIND.call && rumor.content)
+          )) {
+            await wakeReady;
+            if (signal.aborted) return;
+          }
+          if (rumor.kind === ROOM_CALL_KIND) {
+            await receiveRoom(rumor, event, signal);
+            return;
+          }
+          if (live) {
+            if (rumor.kind === STATUS_KIND) receiveTyping(rumor);
+            const callSignal = parseCallSignal(rumor);
+            if (callSignal) emitCallEvent({ kind: 'signal', signal: callSignal });
+            return;
+          }
+          if (!NIP17_KINDS.has(rumor.kind)) return;
+          const participants = getParticipants(rumor);
+          if (!participants.includes(me) || participants.length > MAX_GROUP_PARTICIPANTS + 1) return;
+          message = { ...rumor, envelopeId: event.id, protocol: 'nip17', conversationId: conversationIdFromParticipants(participants, me) };
+        } else {
+          message = await limit(() => decryptLegacy(signer, event, me));
+        }
         if (!message || signal.aborted) return;
         pendingCache.push({ eventId: event.id, message });
         store.upsert([message]);
@@ -920,8 +975,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       } catch (error) {
         if (!signal.aborted) console.debug('Could not decrypt DM', event.id, error);
       } finally {
+        if (event.id === wakeId) finishWakeLookup();
         processing.delete(event.id);
-        if (!signal.aborted) knownIds.current.add(event.id);
+        if (live) {
+          recentSignals.add(event.id);
+          if (recentSignals.size > 512) recentSignals.delete(recentSignals.values().next().value!);
+        } else if (!signal.aborted) knownIds.current.add(event.id);
       }
     };
 
@@ -971,6 +1030,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
       void subscribe();
 
+      // A notification tap gets priority over decrypting a full inbox on cold start.
+      if (wakeId && !knownIds.current.has(wakeId)) {
+        void nostr.query([{ ids: [wakeId], kinds: [1059], '#p': [me], limit: 1 }], {
+          relays, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        }).then(events => {
+          const target = events.find(event => event.id === wakeId && event.kind === 1059);
+          if (target) return process(target);
+          if (!processing.has(wakeId)) finishWakeLookup();
+        }).catch(() => { if (!processing.has(wakeId)) finishWakeLookup(); });
+      } else {
+        finishWakeLookup();
+      }
+
       const jobs = [paginate({ kinds: [1059], '#p': [me] })];
       jobs.push(...scopedLegacy.map(paginate));
       await Promise.allSettled(jobs);
@@ -980,6 +1052,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
     return () => {
       controller.abort();
+      finishWakeLookup();
       clearInterval(flushTimer);
       flushCache();
     };
@@ -1111,16 +1184,17 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
           const seal = await sealRumor(signer, rumor, recipient);
           const wrap = wrapSeal(seal, recipient, 1059, expirationOf(rumor));
+          const historyOnly = rumor.kind === DM_KIND.call && !rumor.content;
           if (recipient === me) {
             knownIds.current.add(wrap.id);
             selfWrapId = wrap.id;
             // Our own copy must not come back as a push notification.
-            await quietWraps([wrap.id]);
           }
+          if (recipient === me || historyOnly) await quietWraps([wrap.id]);
           const relays = await relaysFor(recipient);
           assertProtocol(conversationId, 'nip17', rumor.kind);
           // Push straight away: the relays may be ones the push server cannot read.
-          if (recipient !== me) notifyPush(wrap, relays);
+          if (recipient !== me && !historyOnly) notifyPush(wrap, relays);
           await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
         }),
       );
@@ -1289,11 +1363,6 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }
   }, [user, me, blocked, settings.shareTyping, relaysFor, nostr, usesBasicSecurity, assertProtocol]);
 
-  const sendCallOffer = useCallback(
-    (pubkey: string, callId: string, video: boolean, sdp: string) => sendRumor(pubkey, DM_KIND.call, sdp, callOfferTags(callId, video)),
-    [sendRumor],
-  );
-
   const sendCallSignal = useCallback(
     async (to: string, callId: string, type: CallSignalType, sdp = '', opts: { copySelf?: boolean; store?: boolean } = {}): Promise<boolean> => {
       if (!user || !me) return false;
@@ -1324,6 +1393,51 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     },
     [user, me, relaysFor, nostr, assertActiveSigner],
   );
+
+  const sendRoomSignal = useCallback(async (to: string, callId: string, phase: RoomPhase, invite?: RoomInvite, video = false): Promise<boolean> => {
+    if (!me || !user?.signer.nip44 || !isDirectPeer(me, to, !!keyring[to]) || blockedRef.current.has(to)) return false;
+    if ((phase === 'offer') !== !!invite) return false;
+    const tags = roomCallTags(to, callId, invite, video);
+    const ttl = timersRef.current.get(to);
+    const at = nowSeconds();
+    if (phase === 'offer' && ttl) tags.push(['expiration', String(at + ttl)]);
+    const rumor = createRumor({ pubkey: me, kind: ROOM_CALL_KIND, content: phase, tags, created_at: at });
+    const parsed = parseRoomCall(rumor, me);
+    if (!parsed) return false;
+    if (phase !== 'offer' && phase !== 'ringing') void updateCallWake(me, to, callId, 'close');
+
+    const publish = async (recipient: string) => {
+      const [seal, relays] = await Promise.all([sealRumor(user.signer, rumor, recipient), relaysFor(recipient)]);
+      assertActiveSigner('nip17');
+      if (!relays.length || blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
+      const post = (wrap: NostrEvent) => {
+        if (recipient === me) knownIds.current.add(wrap.id);
+        return nostr.event(wrap, { relays, signal: AbortSignal.timeout(10_000) });
+      };
+      const live = post(wrapSeal(seal, recipient, EPHEMERAL_WRAP_KIND));
+      // Offers wake a closed peer. Terminal decisions must also reach a sleeping recipient/sibling before it can ring again.
+      const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
+      if (!wake) { await live; return true; }
+      const stored = wrapSeal(seal, recipient, 1059, at + ROOM_RING_SECONDS, at);
+      // A tap on the notification must be able to retrieve this same signed envelope.
+      const wakeDelivery = post(stored).then(() => {
+        if (freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays);
+      });
+      await Promise.any([live, wakeDelivery]);
+      return true;
+    };
+
+    if (phase !== 'ringing' && phase !== 'busy') void publish(me).catch(() => undefined);
+    const sent = await publish(to).catch(() => false);
+    if (sent && parsed.kind === 'offer' && currentProtocol.current) {
+      const history = roomCallHistory(parsed.offer, to, expirationOf(rumor));
+      const message: ChatMessage = { ...history, protocol: 'nip17', conversationId: to };
+      store.upsert([message], true);
+      void saveCachedMessages(me, [{ eventId: 'local:' + history.id, message }]);
+      void deliver(history, to);
+    }
+    return sent;
+  }, [me, user, keyring, relaysFor, assertActiveSigner, store, deliver, nostr]);
 
   const sendChatText = useCallback(
     async (conversationId: string, content: string, emojiTags: string[][], opts?: SendOptions) => {
@@ -2026,8 +2140,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       resetInviteLink,
       joinGroup,
       setGroupPinned,
-      sendCallOffer,
       sendCallSignal,
+      sendRoomSignal,
     };
   }, [
     me,
@@ -2074,8 +2188,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     resetInviteLink,
     joinGroup,
     setGroupPinned,
-    sendCallOffer,
     sendCallSignal,
+    sendRoomSignal,
   ]);
 
   return <DMContext.Provider value={value}>{children}</DMContext.Provider>;

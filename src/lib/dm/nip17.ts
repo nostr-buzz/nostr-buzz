@@ -55,7 +55,7 @@ export async function sealRumor(signer: NostrSigner, rumor: Rumor, recipient: st
  * Gift wrap a seal for one recipient using a fresh, single-use key.
  * `kind` is 1059 (stored) or 21059 (ephemeral, for real-time signals).
  */
-export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059 = 1059, expiration?: number): NostrEvent {
+export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059 = 1059, expiration?: number, createdAt?: number): NostrEvent {
   const ephemeralKey = generateSecretKey();
   const conversationKey = nip44.v2.utils.getConversationKey(ephemeralKey, recipient);
   const content = nip44.v2.encrypt(JSON.stringify(seal), conversationKey);
@@ -63,7 +63,8 @@ export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059
     {
       kind,
       content,
-      created_at: randomPastTimestamp(),
+      // Live call subscriptions filter on the actual envelope time.
+      created_at: createdAt ?? (kind === 21059 ? nowSeconds() : randomPastTimestamp()),
       // A disappearing message: relays (NIP-40) delete the wrap when it expires.
       tags: expiration ? [['p', recipient], ['expiration', String(expiration)]] : [['p', recipient]],
     },

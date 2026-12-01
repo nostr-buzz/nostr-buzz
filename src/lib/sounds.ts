@@ -92,11 +92,15 @@ export function playMessageSound(tone: MessageTone = 'pop'): void {
 export function startRinging(direction: 'incoming' | 'outgoing'): () => void {
   const ctx = getAudioContext();
   const incoming = direction === 'incoming';
+  const oscillators = new Set<OscillatorNode>();
   const ring = () => {
     if (incoming) vibrate([400, 200, 400]);
     if (!ctx) return;
     try {
-      if (ctx.state === 'suspended') void ctx.resume();
+      if (ctx.state !== 'running') {
+        void ctx.resume().catch(() => undefined);
+        return;
+      }
       const start = ctx.currentTime;
       const notes: [number, number, number][] = incoming
         ? [[880, 0, 0.35], [1108.7, 0.4, 0.35], [880, 0.8, 0.35], [1108.7, 1.2, 0.45]]
@@ -106,6 +110,12 @@ export function startRinging(direction: 'incoming' | 'outgoing'): () => void {
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.value = frequency;
+        oscillators.add(osc);
+        osc.onended = () => {
+          oscillators.delete(osc);
+          osc.disconnect();
+          gain.disconnect();
+        };
         gain.gain.setValueAtTime(0.0001, start + offset);
         gain.gain.exponentialRampToValueAtTime(incoming ? 0.22 : 0.06, start + offset + 0.03);
         gain.gain.setValueAtTime(incoming ? 0.22 : 0.06, start + offset + length - 0.06);
@@ -122,6 +132,7 @@ export function startRinging(direction: 'incoming' | 'outgoing'): () => void {
   const timer = setInterval(ring, 3000);
   return () => {
     clearInterval(timer);
+    for (const osc of oscillators) osc.stop();
     if (incoming) vibrate(0);
   };
 }

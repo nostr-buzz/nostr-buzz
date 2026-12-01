@@ -1,0 +1,11 @@
+{
+  "name": "nostr-buzz-call-broker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "dependencies": {
+    "livekit-server-sdk": "2.15.2",
+    "nostr-tools": "2.23.3"
+  }
+}

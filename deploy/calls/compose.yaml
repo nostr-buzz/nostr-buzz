@@ -1,0 +1,50 @@
+name: nostr-buzz-calls
+x-restricted: &restricted
+  restart: unless-stopped
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+x-key: &key
+  type: bind
+  source: ${CALL_KEY_FILE:-/etc/nostr-buzz-calls/livekit.keys}
+  target: /run/calls/livekit.keys
+  read_only: true
+  bind: {create_host_path: false}
+services:
+  broker:
+    <<: *restricted
+    build: .
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://push.nostr.buzz}
+    networks:
+      proxy: {aliases: [buzz-call-broker]}
+    volumes:
+      - *key
+      - replay:/state
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/.well-known/concord/av').then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+  sfu:
+    <<: *restricted
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${MEDIA_IP:?Set MEDIA_IP to the public address reachable by participants}"]
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    volumes:
+      - *key
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    networks:
+      proxy: {aliases: [buzz-call-sfu]}
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}
+volumes:
+  replay:

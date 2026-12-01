@@ -15,7 +15,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 👥 **Group chats**: encrypted rooms of up to 10 people with an optional group name
 - 📎 **Encrypted files**: photos, videos and files are AES-GCM encrypted on-device before upload (Blossom)
 - 💬 **Telegram-style chat**: replies, reactions, edit, delete for everyone, emoji picker, drafts, pinned & muted chats, unread badges, Saved messages, message requests
-- 📞 **Voice and video calls**: one-to-one, peer to peer and encrypted; rings even when the app is closed, with a Calls tab for history
+- 📞 **Voice and video calls** use end-to-end encrypted LiveKit rooms with encrypted Nostr invitations. The Calls tab keeps the history.
 - 🔔 **Push notifications**: messages and buzzes reach you even with the app closed, decrypted on your device
 - 🔄 **Updates itself**: open tabs and installed apps move to each new release on their own, without losing drafts
 - ⚡ **Wallet**: connect any Nostr Wallet Connect wallet (Alby Hub, Primal, Coinos…) or create a built-in, self-custodial wallet on Spark with a recovery phrase; send, receive and zap in one tap
@@ -55,6 +55,18 @@ repository variable `PUSH_SERVER_URL` (Settings → Secrets and variables → Ac
 HTTPS URL and redeploy. Without it, notifications work only while the app is open.
 
 On iPhone and iPad, notifications work after the app is added to the Home Screen.
+
+### Voice and video calls
+
+Outgoing calls use the dedicated CORD-07 broker at `https://push.nostr.buzz`. An installation
+can set the GitHub Actions variable `CALL_BROKER_URL` or the Vite build variable
+`VITE_CALL_BROKER_URL` to its own HTTPS broker origin. The broker issues short-lived LiveKit
+tokens for a fresh room per call. The participants encrypt audio and video frames on their devices.
+
+With the messenger open, it plays a ringtone for an incoming call from a known contact.
+A closed PWA uses Web Push. Lock-screen sound and available notification buttons depend on
+the browser, notification permissions, and the phone’s sound and Focus settings. Call history
+is available in the messenger’s Calls tab.
 
 ### Built-in wallet (Spark)
 

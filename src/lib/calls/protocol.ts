@@ -1,26 +1,16 @@
 /**
- * Voice and video calls: the wire format (see NIP.md) and a small in-app event bus.
- *
- * A call is a WebRTC connection between two people. Only the setup messages travel over
- * Nostr, always sealed and gift-wrapped like any other private message:
- *
- * - the offer (kind 1447) goes in a normal gift wrap (kind 1059): it is stored, so it can
- *   wake a closed app through push and stays in the chat as a call record;
- * - the signals that follow (kind 24837: ringing, answer, reject, hang-up, busy, reconnect)
- *   go in ephemeral gift wraps (kind 21059): they only matter to apps that are open right now.
- *   A caller who gives up also sends the hang-up in a stored wrap, so a closed app's
- *   "incoming call" notification can turn into "missed call".
- *
- * Each side sends its complete connection description once (no trickle ICE), so a call
- * needs three messages in total and works with signers that ask before every operation.
+ * Outgoing calls use encrypted room invitations of kind 23314. Incoming legacy SDP offers (kind 1447)
+ * and their replies (kind 24837) use the same call screen. See NIP.md.
  */
+import { ROOM_CALL_KIND, ROOM_RING_SECONDS, deriveCallKeys, type RoomInvite, type RoomPhase } from './roomKeys';
+import { createRumor } from '@/lib/dm/nip17';
 import type { Rumor } from '@/lib/dm/types';
 
 export const CALL_OFFER_KIND = 1447;
 export const CALL_SIGNAL_KIND = 24837;
 export const EPHEMERAL_WRAP_KIND = 21059;
 
-/** How long a call rings before it counts as missed. */
+/** Ring window for legacy SDP offers. */
 export const RING_SECONDS = 60;
 
 const CALL_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -35,7 +25,10 @@ const MAX_SDP = 30_000;
 export type CallSignalType = 'ringing' | 'answer' | 'reject' | 'hangup' | 'busy' | 'restart' | 'restart-answer';
 const SIGNAL_TYPES: readonly string[] = ['ringing', 'answer', 'reject', 'hangup', 'busy', 'restart', 'restart-answer'];
 
+export type { RoomInvite, RoomPhase } from './roomKeys';
+
 export interface CallOffer {
+  roomCall?: RoomInvite;
   callId: string;
   from: string;
   video: boolean;
@@ -45,6 +38,9 @@ export interface CallOffer {
 }
 
 export interface CallSignal {
+  roomCall?: boolean;
+  /** Counterpart of an authenticated room signal sent to another device on the same account. */
+  peer?: string;
   callId: string;
   from: string;
   type: CallSignalType;
@@ -93,6 +89,61 @@ export function parseCallSignal(rumor: Rumor): CallSignal | undefined {
   const type = tagValue(rumor, 'type') ?? '';
   if (!CALL_ID.test(callId) || !SIGNAL_TYPES.includes(type) || rumor.content.length > MAX_SDP) return undefined;
   return { callId, from: rumor.pubkey, type: type as CallSignalType, sdp: rumor.content || undefined };
+}
+
+const HEX_KEY = /^[a-f0-9]{64}$/;
+const roomCallSignals = { ringing: 'ringing', answer: 'answer', decline: 'reject', end: 'hangup', busy: 'busy' } as const;
+
+export function roomCallTags(peer: string, callId: string, invite?: RoomInvite, video = false): string[][] {
+  const tags = [['p', peer], ['call', callId]];
+  if (invite) {
+    tags.push(['secret', invite.secret], ['broker', invite.broker]);
+    if (video) tags.push(['call-type', 'video']);
+  }
+  return tags;
+}
+
+/** A single addressed peer, including authenticated copies sent to our other devices. */
+export function roomCallPeer(rumor: Rumor, me: string): string | undefined {
+  const targets = rumor.tags.filter(([name]) => name === 'p');
+  if (targets.length !== 1) return;
+  const to = targets[0][1];
+  if (!HEX_KEY.test(to) || to === rumor.pubkey) return;
+  if (rumor.pubkey === me) return to;
+  if (to === me) return rumor.pubkey;
+}
+
+export function parseRoomCall(rumor: Rumor, me: string): CallEvent | undefined {
+  if (rumor.kind !== ROOM_CALL_KIND) return;
+  const peer = roomCallPeer(rumor, me);
+  const callId = tagValue(rumor, 'call') ?? '';
+  if (!peer || !HEX_KEY.test(callId)) return;
+  const from = rumor.pubkey;
+  if (rumor.content === 'offer') {
+    const secret = tagValue(rumor, 'secret') ?? '';
+    const broker = tagValue(rumor, 'broker') ?? '';
+    if (!HEX_KEY.test(secret) || !broker || broker.length > 512) return;
+    try {
+      const url = new URL(broker);
+      if (url.protocol !== 'https:' || url.username || url.password || deriveCallKeys(secret).callId !== callId) return;
+      return { kind: 'offer', offer: { from, callId, createdAt: rumor.created_at, sdp: '', video: isVideoCall(rumor),
+        roomCall: { secret, broker: url.origin } } };
+    } catch { return; }
+  }
+  if (!Object.hasOwn(roomCallSignals, rumor.content)) return;
+  const type = roomCallSignals[rumor.content as Exclude<RoomPhase, 'offer'>];
+  return { kind: 'signal', signal: { from, peer, callId, type, roomCall: true } };
+}
+
+export function freshRoomCall(rumor: Rumor, now: number): boolean {
+  return rumor.created_at <= now + 60 && now - rumor.created_at < ROOM_RING_SECONDS;
+}
+
+/** A deterministic kind-1447 record shared by the live, push and history transports. Empty SDP cannot start a call. */
+export function roomCallHistory(offer: CallOffer, recipient: string, expiration?: number): Rumor {
+  const tags = [['p', recipient], ...callOfferTags(offer.callId, offer.video)];
+  if (expiration) tags.push(['expiration', String(expiration)]);
+  return createRumor({ pubkey: offer.from, created_at: offer.createdAt, kind: CALL_OFFER_KIND, tags, content: '' });
 }
 
 /* ---------------------------------- bus ----------------------------------- */

@@ -8,6 +8,8 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
+import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
+import type { joinMediaRoom } from '@/lib/calls/mediaRoom';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { startRinging } from '@/lib/sounds';
@@ -29,6 +31,7 @@ interface Session {
   incoming: boolean;
   /** The caller's connection description (incoming calls). */
   offerSdp?: string;
+  roomCall?: RoomInvite;
   /** When the two sides connected (ms). */
   connectedAt?: number;
   /** Why the call ended, shown briefly. */
@@ -90,10 +93,16 @@ function formatDuration(ms: number): string {
  */
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
-  const { sendCallOffer, sendCallSignal } = useDM();
+  const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
 
   const [session, setSession] = useState<Session | null>(null);
+  const activeSession = useRef<Session | null>(null);
+  const joinAbort = useRef<AbortController | null>(null);
+  const room = useRef<Awaited<ReturnType<typeof joinMediaRoom>> | null>(null);
+  const [roomReady, setRoomReady] = useState(false);
+  const [controlError, setControlError] = useState('');
+  const controlInFlight = useRef(false);
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -111,19 +120,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const activeId = useRef<string | undefined>(undefined);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const timers = useRef<{ ring?: number; close?: number; lost?: number; restart?: number }>({});
-  /** Asks the caller's side to renegotiate the connection (set while a call is up). */
-  const restartRef = useRef<(() => void) | undefined>(undefined);
+  const timers = useRef<{ ring?: number; close?: number; lost?: number }>({});
 
   const supported = typeof RTCPeerConnection !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
   const release = useCallback(() => {
     activeId.current = undefined;
+    activeSession.current = null;
+    joinAbort.current?.abort();
+    joinAbort.current = null;
+    room.current?.close();
+    room.current = null;
+    controlInFlight.current = false;
+    setRoomReady(false);
+    setControlError('');
+    window.clearTimeout(timers.current.close);
     window.clearTimeout(timers.current.ring);
     window.clearTimeout(timers.current.lost);
     timers.current.lost = undefined;
-    window.clearInterval(timers.current.restart);
-    restartRef.current = undefined;
     pcRef.current?.close();
     pcRef.current = null;
     for (const track of streamRef.current?.getTracks() ?? []) track.stop();
@@ -135,11 +149,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** Tear the call down and show why for a moment. */
   const finish = useCallback(
     (reason: string) => {
+      if (!activeId.current) return;
       release();
       setReconnecting(false);
       setSession((current) => (current ? { ...current, ended: reason } : current));
       setPhase('ended');
-      window.clearTimeout(timers.current.close);
       timers.current.close = window.setTimeout(() => {
         setSession(null);
         setPhase('idle');
@@ -183,7 +197,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
           everConnected = true;
           window.clearTimeout(timers.current.ring);
           window.clearTimeout(timers.current.lost);
-          window.clearInterval(timers.current.restart);
           timers.current.lost = undefined;
           setReconnecting(false);
           setSession((current) => (current && !current.connectedAt ? { ...current, connectedAt: Date.now() } : current));
@@ -194,9 +207,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
           // The network changed or dropped: keep the call and rebuild the media path.
           setReconnecting(true);
           timers.current.lost = window.setTimeout(() => finish('Connection lost'), RECONNECT_MS);
-          window.clearInterval(timers.current.restart);
-          restartRef.current?.();
-          timers.current.restart = window.setInterval(() => restartRef.current?.(), 7000);
         }
       });
       return pc;
@@ -204,64 +214,112 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [finish],
   );
 
-  const startCall = useCallback(
-    (pubkey: string, video: boolean) => {
-      if (!supported || !me || pubkey === me || activeId.current) return;
-      const callId = crypto.randomUUID();
-      activeId.current = callId;
-      window.clearTimeout(timers.current.close);
-      setSession({ callId, peer: pubkey, video, incoming: false });
-      setPhase('outgoing');
-      setCameraOff(false);
-      setMuted(false);
-      setRinging(false);
-      setMinimized(false);
+  const beginSession = useCallback((next: Session) => {
+    window.clearTimeout(timers.current.close);
+    activeId.current = next.callId;
+    activeSession.current = next;
+    setSession(next);
+    setPhase(next.incoming ? 'incoming' : 'outgoing');
+    setCameraOff(!next.video);
+    setMuted(false);
+    setFacing('user');
+    setRinging(false);
+    setMinimized(false);
+    setReconnecting(false);
+    setControlError('');
+  }, []);
 
-      void (async () => {
-        try {
-          const pc = await openPeer(callId, video);
-          if (!pc) return;
-          await pc.setLocalDescription(await pc.createOffer());
-          await iceGathered(pc);
-          if (activeId.current !== callId) return;
-          const sent = await sendCallOffer(pubkey, callId, video, pc.localDescription?.sdp ?? '');
-          if (activeId.current !== callId) return;
-          if (!sent) {
-            finish('Could not reach them');
-            return;
-          }
-          // Only the caller renegotiates, so the two sides never offer at the same time.
-          restartRef.current = () => {
-            void (async () => {
-              try {
-                if (activeId.current !== callId || pcRef.current !== pc) return;
-                if (pc.signalingState !== 'stable') await pc.setLocalDescription({ type: 'rollback' });
-                await pc.setLocalDescription(await pc.createOffer({ iceRestart: true }));
-                await iceGathered(pc);
-                if (activeId.current === callId) void sendCallSignal(pubkey, callId, 'restart', pc.localDescription?.sdp ?? '');
-              } catch {
-                // Still offline: the next attempt may get through.
-              }
-            })();
-          };
-          timers.current.ring = window.setTimeout(() => {
-            void sendCallSignal(pubkey, callId, 'hangup', '', { store: true });
-            finish('No answer');
-          }, RING_SECONDS * 1000);
-        } catch (error) {
-          if (activeId.current === callId) finish(mediaError(error, video));
+  const connectRoom = useCallback(async (next: Session) => {
+    if (!next.roomCall || joinAbort.current || activeId.current !== next.callId) return;
+    const controller = new AbortController();
+    joinAbort.current = controller;
+    const current = () => !controller.signal.aborted && activeId.current === next.callId;
+    const end = (message: string) => {
+      if (!current()) return;
+      void sendRoomSignal(next.peer, next.callId, 'end');
+      finish(message);
+    };
+    try {
+      const { joinMediaRoom } = await import('@/lib/calls/mediaRoom');
+      if (!current()) return;
+      const connected = await joinMediaRoom(next.roomCall, next.video, controller.signal, {
+        onLocal: stream => { if (current()) setLocalStream(stream); },
+        onRemote: stream => { if (current()) setRemoteStream(stream); },
+        onConnected: () => {
+          if (!current()) return;
+          window.clearTimeout(timers.current.ring);
+          setPhase('active');
+          setReconnecting(false);
+          setSession(previous => previous && { ...previous, connectedAt: previous.connectedAt ?? Date.now() });
+        },
+        onReconnecting: () => { if (current()) setReconnecting(true); },
+        onEnded: () => end('Call ended'),
+      });
+      if (current()) {
+        room.current = connected;
+        setRoomReady(true);
+      } else connected.close();
+    } catch (error) {
+      const detail = error instanceof Error ? error.name : '';
+      const reason = detail === 'NotSupportedError' ? 'This browser does not support encrypted calls'
+        : detail === 'NotAllowedError' || detail === 'NotFoundError' ? mediaError(error, next.video)
+        : 'Could not connect to the call service';
+      end(reason);
+    }
+  }, [finish, sendRoomSignal]);
+
+  const startCall = useCallback((peer: string, video: boolean) => {
+    if (!supported || !me || peer === me || activeId.current) return;
+    const { callId, secret } = mintRoomCall();
+    const broker = (import.meta.env.VITE_CALL_BROKER_URL?.trim() || 'https://push.nostr.buzz').replace(/\/+$/, '');
+    const invite = { secret, broker };
+    const next = { callId, peer, incoming: false, video, roomCall: invite };
+    beginSession(next);
+    timers.current.ring = window.setTimeout(() => {
+      if (activeId.current !== callId) return;
+      void sendRoomSignal(peer, callId, 'end');
+      finish('No answer');
+    }, ROOM_RING_SECONDS * 1000);
+    void (async () => {
+      try {
+        const { isE2EESupported } = await import('@/lib/calls/mediaRoom');
+        if (activeId.current !== callId) return;
+        if (!isE2EESupported()) {
+          finish('Update your browser to make an encrypted call');
+          return;
         }
-      })();
-    },
-    [supported, me, openPeer, sendCallOffer, sendCallSignal, finish],
-  );
+        const probe = await fetch(broker + '/.well-known/concord/av', {
+          credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
+        });
+        if (activeId.current !== callId) return;
+        if (probe.status !== 204) { finish('Call service unavailable'); return; }
+        const sent = await sendRoomSignal(peer, callId, 'offer', invite, video);
+        if (activeId.current !== callId) return;
+        if (!sent) { finish('Could not deliver the call invitation'); return; }
+        // The peer's room presence also confirms pickup if the answer wrap was lost.
+        await connectRoom(next);
+      } catch {
+        if (activeId.current === callId) finish('Could not reach the call service');
+      }
+    })();
+  }, [supported, me, beginSession, sendRoomSignal, connectRoom, finish]);
 
-  const accept = () => {
-    if (!session || phase !== 'incoming' || !session.offerSdp) return;
-    const { callId, peer, video, offerSdp } = session;
+  const acceptSession = (next: Session) => {
+    const { callId, peer, video, offerSdp, roomCall } = next;
+    if (activeId.current !== callId) return;
     window.clearTimeout(timers.current.ring);
     setPhase('connecting');
-    timers.current.ring = window.setTimeout(() => finish('Could not connect'), CONNECT_MS);
+    timers.current.ring = window.setTimeout(() => {
+      if (roomCall) void sendRoomSignal(peer, callId, 'end');
+      else void sendCallSignal(peer, callId, 'hangup');
+      finish('Could not connect');
+    }, CONNECT_MS);
+    if (roomCall) {
+      void sendRoomSignal(peer, callId, 'answer');
+      void connectRoom(next);
+      return;
+    }
+    if (!offerSdp) { finish('Invalid call invitation'); return; }
     void (async () => {
       try {
         const pc = await openPeer(callId, video);
@@ -282,58 +340,82 @@ export function CallProvider({ children }: { children: ReactNode }) {
     })();
   };
 
+  const accept = () => {
+    if (session && phase === 'incoming') acceptSession(session);
+  };
+
   const decline = () => {
     if (!session) return;
-    void sendCallSignal(session.peer, session.callId, 'reject', '', { copySelf: true });
+    if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'decline');
+    else void sendCallSignal(session.peer, session.callId, 'reject', '', { copySelf: true });
     finish('Declined');
   };
 
   const hangUp = () => {
     if (!session || phase === 'ended' || phase === 'idle') return;
-    // Giving up before an answer is also stored, so a closed app shows "missed call".
-    void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
+    if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
+    else void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
     finish(phase === 'outgoing' ? 'Cancelled' : 'Call ended');
   };
 
   const onOffer = useEffectEvent((offer: CallOffer) => {
     if (!supported || !me || offer.from === me) return;
-    if (activeId.current) {
-      if (activeId.current !== offer.callId) void sendCallSignal(offer.from, offer.callId, 'busy');
+    const remaining = (offer.createdAt + (offer.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000 - Date.now();
+    if (remaining <= 0) return;
+    const previous = activeSession.current;
+    if (previous?.callId === offer.callId) return;
+    const crossing = previous?.roomCall && offer.roomCall && previous.peer === offer.from && !previous.incoming && phase === 'outgoing';
+    if (previous && !crossing) {
+      if (offer.roomCall) {
+        if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'busy');
+      } else void sendCallSignal(offer.from, offer.callId, 'busy');
       return;
     }
-    const remaining = (offer.createdAt + RING_SECONDS) * 1000 - Date.now();
-    if (remaining <= 0) return;
-    activeId.current = offer.callId;
-    window.clearTimeout(timers.current.close);
-    setSession({ callId: offer.callId, peer: offer.from, video: offer.video, incoming: true, offerSdp: offer.sdp });
-    setPhase('incoming');
-    setCameraOff(false);
-    setMuted(false);
-    setRinging(false);
-    setMinimized(false);
-    void sendCallSignal(offer.from, offer.callId, 'ringing');
+    if (crossing) {
+      if (me < offer.from) return;
+      release();
+    }
+    const next: Session = {
+      callId: offer.callId,
+      peer: offer.from,
+      video: crossing ? previous.video && offer.video : offer.video,
+      incoming: true,
+      offerSdp: offer.sdp,
+      roomCall: offer.roomCall,
+    };
+    beginSession(next);
+    if (crossing) { acceptSession(next); return; }
+    if (offer.roomCall) {
+      if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
+    } else void sendCallSignal(offer.from, offer.callId, 'ringing');
     timers.current.ring = window.setTimeout(() => finish('Missed call'), remaining);
   });
 
   const onSignal = useEffectEvent((signal: CallSignal) => {
-    if (!session || signal.callId !== session.callId || phase === 'ended' || phase === 'idle') return;
-    // Our own account, on another device, picked up or declined.
+    const session = activeSession.current;
+    if (!session || signal.callId !== session.callId || !!signal.roomCall !== !!session.roomCall) return;
     if (signal.from === me) {
-      if (phase === 'incoming' && (signal.type === 'answer' || signal.type === 'reject')) {
+      if (signal.roomCall && signal.peer !== session.peer) return;
+      if (session.incoming && phase === 'incoming' && (signal.type === 'answer' || signal.type === 'reject')) {
         finish(signal.type === 'answer' ? 'Answered on another device' : 'Declined');
       }
       return;
     }
     if (signal.from !== session.peer) return;
+    if (session.roomCall && signal.type === 'answer') {
+      if (session.incoming || phase === 'active') return;
+      setPhase('connecting');
+      window.clearTimeout(timers.current.ring);
+      timers.current.ring = window.setTimeout(() => {
+        void sendRoomSignal(session.peer, session.callId, 'end');
+        finish('Could not connect');
+      }, CONNECT_MS);
+      void connectRoom(session);
+      return;
+    }
     const pc = pcRef.current;
     if (signal.type === 'ringing') {
       if (phase === 'outgoing') setRinging(true);
-    } else if (signal.type === 'answer') {
-      if (phase !== 'outgoing' || !pc || !signal.sdp) return;
-      window.clearTimeout(timers.current.ring);
-      setPhase('connecting');
-      timers.current.ring = window.setTimeout(() => finish('Could not connect'), CONNECT_MS);
-      pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp }).catch(() => finish('Could not connect'));
     } else if (signal.type === 'restart') {
       // The caller rebuilt its side after a network change: answer with ours.
       if (!pc || !signal.sdp || !session.incoming) return;
@@ -349,14 +431,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
           // The caller retries with a new offer.
         }
       })();
-    } else if (signal.type === 'restart-answer') {
-      if (!pc || !signal.sdp || session.incoming || pc.signalingState !== 'have-local-offer') return;
-      pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp }).catch(() => undefined);
     } else if (signal.type === 'reject') {
-      finish('Declined');
+      if (phase !== 'active' && phase !== 'connecting') finish('Declined');
     } else if (signal.type === 'busy') {
-      finish('Busy');
-    } else {
+      if (phase !== 'active' && phase !== 'connecting') finish('Busy');
+    } else if (signal.type === 'hangup') {
       finish(phase === 'incoming' ? 'Missed call' : 'Call ended');
     }
   });
@@ -370,13 +449,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // Back online: don't wait for the next retry.
-  useEffect(() => {
-    const retry = () => restartRef.current?.();
-    window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, []);
-
   // Ring while waiting for someone to pick up.
   useEffect(() => {
     if (phase !== 'incoming' && phase !== 'outgoing') return;
@@ -386,7 +458,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // Leaving the page ends the call for the other side too.
   const leave = useEffectEvent(() => {
     if (session && (phase === 'outgoing' || phase === 'connecting' || phase === 'active')) {
-      void sendCallSignal(session.peer, session.callId, 'hangup');
+      if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
+      else void sendCallSignal(session.peer, session.callId, 'hangup');
     }
   });
   useEffect(() => {
@@ -397,14 +470,39 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
   }, [release]);
 
+  const changeControl = async (operation: () => Promise<unknown>, apply: () => void, error: string) => {
+    const id = activeId.current;
+    if (!id || controlInFlight.current) return;
+    controlInFlight.current = true;
+    setControlError('');
+    try {
+      await operation();
+      if (activeId.current === id) apply();
+    } catch {
+      if (activeId.current === id) setControlError(error);
+    } finally {
+      if (activeId.current === id) controlInFlight.current = false;
+    }
+  };
+
   const toggleMute = () => {
     const next = !muted;
+    const activeRoom = room.current;
+    if (session?.roomCall) {
+      if (activeRoom) void changeControl(async () => activeRoom.setMuted(next), () => setMuted(next), 'Could not change the microphone');
+      return;
+    }
     for (const track of localStream?.getAudioTracks() ?? []) track.enabled = !next;
     setMuted(next);
   };
 
   const toggleCamera = () => {
     const next = !cameraOff;
+    const activeRoom = room.current;
+    if (session?.roomCall) {
+      if (activeRoom) void changeControl(async () => activeRoom.setCamera(!next), () => setCameraOff(next), 'Could not change the camera');
+      return;
+    }
     for (const track of localStream?.getVideoTracks() ?? []) track.enabled = !next;
     setCameraOff(next);
   };
@@ -413,6 +511,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const pc = pcRef.current;
     const stream = streamRef.current;
     const next = facing === 'user' ? 'environment' : 'user';
+    const activeRoom = room.current;
+    if (session?.roomCall) {
+      if (activeRoom && !cameraOff) await changeControl(async () => activeRoom.switchCamera(next), () => setFacing(next), 'This camera is unavailable');
+      return;
+    }
     if (!pc || !stream) return;
     try {
       const fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next } } });
@@ -447,6 +550,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
           phase={phase}
           localStream={localStream}
           remoteStream={remoteStream}
+          controlsReady={session.roomCall ? roomReady : !!localStream}
+          controlError={controlError}
           muted={muted}
           cameraOff={cameraOff}
           mirrored={facing === 'user'}
@@ -473,6 +578,8 @@ interface CallScreenProps {
   phase: CallPhase;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  controlsReady: boolean;
+  controlError: string;
   muted: boolean;
   cameraOff: boolean;
   mirrored: boolean;
@@ -493,16 +600,29 @@ function CallScreen(props: CallScreenProps) {
   const author = useAuthor(session.peer);
   const name = displayName(session.peer, author.data?.metadata);
   const remoteRef = useRef<HTMLVideoElement>(null);
-  const localRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const attachLocal = useCallback((element: HTMLVideoElement | null) => {
+    if (element) element.srcObject = localStream;
+  }, [localStream]);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (remoteRef.current) remoteRef.current.srcObject = remoteStream;
+    const audio = audioRef.current;
+    if (!audio) return;
+    const tracks = remoteStream?.getAudioTracks() ?? [];
+    audio.srcObject = tracks.length ? new MediaStream(tracks) : null;
+    let listening = true;
+    if (tracks.length) {
+      void audio.play().then(() => {
+        if (listening) setAudioBlocked(false);
+      }).catch((error: unknown) => {
+        if (listening && error instanceof DOMException && error.name === 'NotAllowedError') setAudioBlocked(true);
+      });
+    }
+    return () => { listening = false; };
   }, [remoteStream]);
-
-  useEffect(() => {
-    if (localRef.current) localRef.current.srcObject = localStream;
-  }, [localStream]);
 
   useEffect(() => {
     if (phase !== 'active') return;
@@ -543,8 +663,8 @@ function CallScreen(props: CallScreenProps) {
               ? 'Reconnecting…'
               : formatDuration(now - (session.connectedAt ?? now));
 
-  const showRemoteVideo = session.video && phase === 'active' && !!remoteStream;
-  const showLocalVideo = session.video && !!localStream && !cameraOff && phase !== 'ended';
+  const showRemoteVideo = phase === 'active' && !!remoteStream?.getVideoTracks().length;
+  const showLocalVideo = !!localStream?.getVideoTracks().length && !cameraOff && phase !== 'ended';
 
   // Shrinking the call only makes sense once it is under way; a ringing phone stays full screen.
   const canMinimize = phase === 'outgoing' || phase === 'connecting' || phase === 'active';
@@ -586,11 +706,12 @@ function CallScreen(props: CallScreenProps) {
           <ChevronDown className="size-6" />
         </button>
       )}
-      {/* The remote stream always plays here: it carries the sound of voice calls too. */}
+      <audio ref={audioRef} autoPlay />
       <video
         ref={remoteRef}
         autoPlay
         playsInline
+        muted
         aria-label={`${name}'s video`}
         className={cn('absolute inset-0 size-full object-cover', (!showRemoteVideo || collapsed) && 'invisible')}
       />
@@ -598,7 +719,7 @@ function CallScreen(props: CallScreenProps) {
 
       {showLocalVideo && !collapsed && (
         <video
-          ref={localRef}
+          ref={attachLocal}
           autoPlay
           playsInline
           muted
@@ -627,6 +748,13 @@ function CallScreen(props: CallScreenProps) {
         <p role="status" aria-live="polite" className={cn('mt-1 text-white/75 drop-shadow tabular-nums', showRemoteVideo ? 'text-sm' : 'text-lg')}>
           {status}
         </p>
+        {props.controlError && <p role="alert" className="mt-2 text-sm text-amber-100">{props.controlError}</p>}
+        {audioBlocked && phase === 'active' && (
+          <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-950"
+            onClick={() => void audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => undefined)}>
+            Tap to hear the call
+          </button>
+        )}
       </ScrollArea>
 
       <div className={cn('relative z-[5] flex shrink-0 items-center justify-center gap-5 px-6 pt-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))]', collapsed && 'hidden')}>
@@ -641,15 +769,15 @@ function CallScreen(props: CallScreenProps) {
           </>
         ) : phase === 'ended' ? null : (
           <>
-            <RoundButton label={muted ? 'Unmute' : 'Mute'} active={muted} onClick={props.onToggleMute}>
+            <RoundButton label={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
-            {session.video && (
+            {(session.video || session.roomCall) && (
               <>
-                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} active={cameraOff} onClick={props.onToggleCamera}>
+                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
                   {cameraOff ? <VideoOff className="size-6" /> : <Video className="size-6" />}
                 </RoundButton>
-                <RoundButton label="Switch camera" className="sm:hidden" onClick={props.onFlipCamera}>
+                <RoundButton label="Switch camera" className="sm:hidden" disabled={!props.controlsReady || cameraOff} onClick={props.onFlipCamera}>
                   <SwitchCamera className="size-6" />
                 </RoundButton>
               </>
@@ -669,6 +797,7 @@ function RoundButton({
   tone = 'neutral',
   active,
   large,
+  disabled,
   className,
   onClick,
   children,
@@ -677,6 +806,7 @@ function RoundButton({
   tone?: 'neutral' | 'danger' | 'accept';
   active?: boolean;
   large?: boolean;
+  disabled?: boolean;
   className?: string;
   onClick: () => void;
   children: ReactNode;
@@ -685,10 +815,11 @@ function RoundButton({
     <button
       type="button"
       aria-label={label}
+      disabled={disabled}
       aria-pressed={tone === 'neutral' ? !!active : undefined}
       onClick={onClick}
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
+        'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
         large ? 'size-[4.5rem]' : 'size-14',
         tone === 'danger' && 'bg-red-600 text-white hover:bg-red-500',
         tone === 'accept' && 'bg-emerald-600 text-white hover:bg-emerald-500',

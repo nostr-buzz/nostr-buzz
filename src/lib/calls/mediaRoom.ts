@@ -1,0 +1,335 @@
+import { bytesToHex } from '@noble/hashes/utils.js';
+import {
+  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track,
+  createLocalAudioTrack, createLocalVideoTrack, isE2EESupported,
+  type LocalTrack, type RemoteParticipant,
+} from 'livekit-client';
+import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
+import { finalizeEvent } from 'nostr-tools';
+import { deriveCallKeys, type RoomInvite } from './roomKeys';
+
+export { isE2EESupported };
+
+export interface MediaRoomCallbacks {
+  onLocal(stream: MediaStream | null): void;
+  onRemote(stream: MediaStream | null): void;
+  onConnected(): void;
+  onReconnecting(): void;
+  onEnded(): void;
+}
+
+type Facing = 'user' | 'environment';
+export interface MediaRoomHandle {
+  setMuted(muted: boolean): Promise<void>;
+  setCamera(enabled: boolean): Promise<void>;
+  switchCamera(facing: Facing): Promise<void>;
+  close(): void;
+}
+
+function unavailable() {
+  return new DOMException('End-to-end media encryption is unavailable in this browser.', 'NotSupportedError');
+}
+
+async function brokerGrant(broker: string, callId: string, roomKey: Uint8Array, signal: AbortSignal) {
+  const origin = new URL(broker);
+  if (origin.protocol !== 'https:' || origin.username || origin.password) throw new Error('Invalid call broker.');
+  const url = new URL('/.well-known/concord/av/' + callId, origin).href;
+  const event = finalizeEvent({
+    kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
+    tags: [['u', url], ['method', 'GET'], ['nonce', bytesToHex(crypto.getRandomValues(new Uint8Array(32)))]],
+  }, roomKey);
+  const res = await fetch(url, {
+    headers: { Authorization: 'Concord ' + btoa(JSON.stringify(event)) },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+    credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+  });
+  if (!res.ok) throw new Error('Call broker refused access (HTTP ' + res.status + ').');
+  const data: unknown = await res.json();
+  if (!data || typeof data !== 'object' ||
+      !('token' in data) || typeof data.token !== 'string' || !data.token ||
+      !('identity' in data) || typeof data.identity !== 'string' || !data.identity ||
+      !('url' in data) || typeof data.url !== 'string') throw new Error('Invalid call broker response.');
+  const sfu = new URL(data.url);
+  if (sfu.protocol !== 'wss:' || sfu.username || sfu.password || sfu.hash) throw new Error('Invalid call server URL.');
+  return { url: sfu.href, token: data.token, identity: data.identity };
+}
+
+// Native permission prompts and LiveKit's connect promise do not accept a caller's AbortSignal.
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(signal.reason);
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+  });
+}
+
+function streamOutput(notify: (stream: MediaStream | null) => void) {
+  let previous: MediaStreamTrack[] = [];
+  return (tracks: MediaStreamTrack[]) => {
+    if (tracks.length === previous.length && tracks.every((track, i) => track === previous[i])) return;
+    previous = tracks;
+    notify(tracks.length ? new MediaStream(tracks) : null);
+  };
+}
+
+// Chromium's insertable streams do not expose a native transform property. LiveKit
+// 2.19 sets lk_e2ee on the endpoint once it has transferred the streams to the worker.
+function hasTransform(endpoint?: RTCRtpSender | RTCRtpReceiver) {
+  return !!endpoint && (('transform' in endpoint && !!endpoint.transform) ||
+    ('lk_e2ee' in endpoint && endpoint.lk_e2ee === true));
+}
+
+export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: AbortSignal,
+  callbacks: MediaRoomCallbacks): Promise<MediaRoomHandle> {
+  signal.throwIfAborted();
+  if (!isE2EESupported() || !globalThis.crypto?.subtle || typeof Worker === 'undefined') throw unavailable();
+  const { roomKey, mediaKey, callId } = deriveCallKeys(invite.secret);
+  const keyProvider = new ExternalE2EEKeyProvider({ keySize: 256 });
+  let grant: Awaited<ReturnType<typeof brokerGrant>>;
+  try {
+    grant = await brokerGrant(invite.broker, callId, roomKey, signal);
+    try {
+      await untilAborted(keyProvider.setKey(mediaKey.slice().buffer), signal);
+    } catch {
+      signal.throwIfAborted();
+      throw unavailable();
+    }
+  } finally {
+    roomKey.fill(0);
+    mediaKey.fill(0);
+  }
+  signal.throwIfAborted();
+  let worker: Worker;
+  try { worker = new EncryptionWorker(); } catch { throw unavailable(); }
+  let room: Room;
+  try {
+    room = new Room({
+      e2ee: { keyProvider, worker },
+      // Native MediaStream consumers attach video outside LiveKit's viewport tracking.
+      adaptiveStream: false, dynacast: true,
+      // In 2.19 the single-PC path opens a transport before the signaling handshake.
+      // Its engine still considers itself closed if that handshake is aborted.
+      singlePeerConnection: false,
+    });
+  } catch (error) {
+    worker.terminate();
+    throw error;
+  }
+
+  const lifetime = new AbortController();
+  const active = lifetime.signal;
+  const local = streamOutput(callbacks.onLocal);
+  const remote = streamOutput(callbacks.onRemote);
+  const owned = new Set<LocalTrack>();
+  const encryptedPeers = new WeakSet<RemoteParticipant>();
+  let peerTimer: ReturnType<typeof setTimeout> | undefined;
+  let hadPeer = false;
+  let joined = false;
+  let presence: 'waiting' | 'connected' | 'reconnecting' = 'waiting';
+  let facing: Facing = 'user';
+  let camera: LocalTrack | undefined;
+  let work = Promise.resolve();
+
+  function close(reason?: Error, ended = false) {
+    if (active.aborted) return;
+    lifetime.abort(reason);
+    signal.removeEventListener('abort', abort);
+    clearTimeout(peerTimer);
+    for (const track of owned) track.stop();
+    owned.clear();
+    worker.terminate();
+    void room.disconnect(true).catch(() => undefined);
+    local([]);
+    remote([]);
+    if (ended && joined) callbacks.onEnded();
+  }
+  function abort() { close(signal.reason); }
+  function fail(error: Error) { close(error, true); }
+  function reconnecting() {
+    if (active.aborted) return;
+    clearTimeout(peerTimer);
+    peerTimer = undefined;
+    remote([]);
+    if (joined && presence !== 'reconnecting') {
+      presence = 'reconnecting';
+      callbacks.onReconnecting();
+    }
+  }
+  function checkPublications() {
+    if (active.aborted) return false;
+    if (room.remoteParticipants.size > 1) {
+      fail(new Error('Unexpected third participant in a one-to-one call.'));
+      return false;
+    }
+    // LiveKit enables its cryptor per participant. A clear publication from the same
+    // sender could otherwise disable decryption even on a previously encrypted track.
+    for (const peer of room.remoteParticipants.values()) {
+      for (const pub of peer.trackPublications.values()) {
+        if (pub.trackInfo?.encryption !== Encryption_Type.GCM) {
+          fail(new Error('The other participant published unencrypted media.'));
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  function syncPeer() {
+    if (!checkPublications() || room.state !== ConnectionState.Connected || !joined) return;
+    const peer = room.remoteParticipants.values().next().value;
+    if (!peer) {
+      if (hadPeer && !peerTimer) {
+        reconnecting();
+        peerTimer = setTimeout(() => fail(new Error('The other participant left the call.')), 60_000);
+      }
+      return;
+    }
+    clearTimeout(peerTimer);
+    peerTimer = undefined;
+    hadPeer = true;
+    if (presence !== 'connected') {
+      presence = 'connected';
+      callbacks.onConnected();
+    }
+    const tracks: MediaStreamTrack[] = [];
+    if (encryptedPeers.has(peer)) {
+      for (const source of [Track.Source.Microphone, Track.Source.Camera]) {
+        const pub = peer.getTrackPublication(source);
+        if (!pub) continue;
+        if (!pub.isDesired) pub.setSubscribed(true);
+        if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
+          tracks.push(pub.track.mediaStreamTrack);
+        }
+      }
+    }
+    remote(tracks);
+  }
+
+  let workerReady!: () => void;
+  const ready = new Promise<void>(resolve => { workerReady = resolve; });
+  room.prependListener(RoomEvent.TrackPublished, pub => {
+    // Reconnect can replay a buffered publication after its participant's map changed.
+    if (pub.trackInfo?.encryption !== Encryption_Type.GCM) fail(new Error('The other participant published unencrypted media.'));
+    else checkPublications();
+  });
+  room.prependListener(RoomEvent.ConnectionStateChanged, state => {
+    if (state === ConnectionState.Connected) checkPublications();
+  });
+  room.on(RoomEvent.ParticipantEncryptionStatusChanged, (enabled, participant) => {
+    if (active.aborted || !participant) return;
+    if (!enabled) { fail(unavailable()); return; }
+    if (participant === room.localParticipant) workerReady();
+    else {
+      const peer = room.remoteParticipants.get(participant.identity);
+      if (peer === participant) encryptedPeers.add(peer);
+    }
+    syncPeer();
+  });
+  room.localParticipant.on(ParticipantEvent.LocalSenderCreated, (sender, track) => {
+    // This also runs for senders that LiveKit recreates during a full reconnect.
+    if (!room.localParticipant.isE2EEEnabled || !hasTransform(sender)) {
+      track.mediaStreamTrack.enabled = false;
+      fail(unavailable());
+    }
+  });
+  room.on(RoomEvent.EncryptionError, () => fail(unavailable()))
+    .on(RoomEvent.Disconnected, () => fail(new Error('Call disconnected.')))
+    .on(RoomEvent.ParticipantConnected, syncPeer).on(RoomEvent.ParticipantDisconnected, syncPeer)
+    .on(RoomEvent.TrackPublished, syncPeer).on(RoomEvent.TrackUnpublished, syncPeer)
+    .on(RoomEvent.TrackSubscribed, track => {
+      if (!hasTransform(track.receiver)) fail(unavailable());
+      else syncPeer();
+    })
+    .on(RoomEvent.TrackUnsubscribed, syncPeer)
+    .on(RoomEvent.TrackMuted, syncPeer).on(RoomEvent.TrackUnmuted, syncPeer)
+    .on(RoomEvent.Reconnecting, reconnecting).on(RoomEvent.SignalReconnecting, reconnecting)
+    .on(RoomEvent.Reconnected, () => {
+      if (!active.aborted) syncLocal();
+      syncPeer();
+    });
+  signal.addEventListener('abort', abort, { once: true });
+
+  function syncLocal() {
+    local(Array.from(owned, t => t.mediaStreamTrack).filter(t => t.readyState === 'live'));
+  }
+  async function publish(capture: Promise<LocalTrack>) {
+    const track = await capture;
+    track.mediaStreamTrack.enabled = false;
+    if (active.aborted) { track.stop(); active.throwIfAborted(); }
+    owned.add(track);
+    try {
+      if (!room.isE2EEEnabled) throw unavailable();
+      const pub = await room.localParticipant.publishTrack(track, { source: track.source });
+      active.throwIfAborted();
+      if (!room.isE2EEEnabled || pub.trackInfo?.encryption !== Encryption_Type.GCM || !hasTransform(track.sender)) {
+        fail(unavailable());
+        active.throwIfAborted();
+      }
+      track.mediaStreamTrack.enabled = true;
+      syncLocal();
+      return track;
+    } catch (error) {
+      owned.delete(track);
+      track.stop();
+      throw error;
+    }
+  }
+  async function setCamera(enabled: boolean) {
+    if (enabled === !!camera) return;
+    if (enabled) {
+      camera = await publish(createLocalVideoTrack({ facingMode: facing }));
+    } else if (camera) {
+      const previous = camera;
+      camera = undefined;
+      previous.stop();
+      owned.delete(previous);
+      syncLocal();
+      await room.localParticipant.unpublishTrack(previous, true);
+    }
+  }
+  function change(operation: () => Promise<void>) {
+    work = work.then(() => { active.throwIfAborted(); return operation(); });
+    const result = untilAborted(work, active);
+    work = work.catch(() => undefined);
+    return result;
+  }
+
+  try {
+    await untilAborted(room.setE2EEEnabled(true), active);
+    await untilAborted(room.connect(grant.url, grant.token, { autoSubscribe: false }), active);
+    if (room.name !== callId || room.localParticipant.identity !== grant.identity) throw new Error('Unexpected call room.');
+    try {
+      await untilAborted(ready, AbortSignal.any([active, AbortSignal.timeout(8_000)]));
+    } catch {
+      active.throwIfAborted();
+      throw unavailable();
+    }
+    active.throwIfAborted();
+    const microphone = await untilAborted(publish(createLocalAudioTrack()), active);
+    if (video) await untilAborted(setCamera(true), active);
+    active.throwIfAborted();
+    joined = true;
+    syncPeer();
+    active.throwIfAborted();
+    return {
+      close: () => close(),
+      setMuted: muted => change(async () => {
+        if (muted) await microphone.mute(); else await microphone.unmute();
+        if (active.aborted) microphone.stop(); else syncLocal();
+      }),
+      setCamera: enabled => change(() => setCamera(enabled)),
+      switchCamera: next => change(async () => {
+        if (next === facing) return;
+        facing = next;
+        if (camera) {
+          await setCamera(false);
+          active.throwIfAborted();
+          await setCamera(true);
+        }
+      }),
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}

@@ -95,7 +95,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
   const navigate = useNavigate();
   const secret = useLocalSecret(me);
   const previousPolicy = useRef('');
-  const policy = JSON.stringify([me, settings.notifications, settings.notificationPreviews, settings.notificationSound, issuerKey, socialRelays, blocked]);
+  const policy = JSON.stringify([me, !!secret, settings.notifications, settings.notificationPreviews, settings.notificationSound, issuerKey, socialRelays, blocked]);
 
   // A tapped notification asks the already open app to show a chat.
   useEffect(() => {

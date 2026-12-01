@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 
+import type { RoomInvite, RoomPhase } from '@/lib/calls/roomKeys';
 import type { CallSignalType } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
@@ -90,13 +91,12 @@ export interface DMContextValue {
   resetInviteLink(groupId: string): Promise<void>;
   /** Join a group from an invite link. Resolves to the group id. */
   joinGroup(invite: GroupInvite): Promise<string>;
-  /** Ring someone: sends the call offer as a private message. Resolves to false if it could not be delivered. */
-  sendCallOffer(pubkey: string, callId: string, video: boolean, sdp: string): Promise<boolean>;
   /**
-   * Send a real-time call signal. `copySelf` also tells the user's other devices;
+   * Respond to an incoming legacy SDP call. `copySelf` also tells the user's other devices;
    * `store` adds a stored copy that reaches a closed app through push.
    */
   sendCallSignal(to: string, callId: string, type: CallSignalType, sdp?: string, opts?: { copySelf?: boolean; store?: boolean }): Promise<boolean>;
+  sendRoomSignal(to: string, callId: string, phase: RoomPhase, invite?: RoomInvite, video?: boolean): Promise<boolean>;
   /** Admins only: pin or unpin a message for everyone. */
   setGroupPinned(groupId: string, messageId: string, pinned: boolean): Promise<void>;
 }
