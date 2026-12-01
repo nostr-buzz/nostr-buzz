@@ -1,7 +1,8 @@
-import { ChevronDown, Mic, MicOff, Phone, PhoneOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, Mic, MicOff, MonitorUp, Phone, PhoneOff, ScreenShareOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { CallAudioOutput } from './CallAudioOutput';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -107,6 +108,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [remoteScreen, setRemoteScreen] = useState<MediaStream | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [sharePending, setSharePending] = useState(false);
+  const shareBusy = useRef(false);
+  const legacyScreen = useRef<MediaStreamTrack | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
@@ -135,6 +141,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     room.current?.close();
     room.current = null;
     controlInFlight.current = false;
+    shareBusy.current = false;
+    legacyScreen.current?.stop();
+    legacyScreen.current = null;
+    setSharePending(false);
+    setSharing(false);
+    setRemoteScreen(null);
     setRoomReady(false);
     setControlError('');
     window.clearTimeout(timers.current.close);
@@ -248,6 +260,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const connected = await joinMediaRoom(next.roomCall, next.video, controller.signal, {
         onLocal: stream => { if (current()) setLocalStream(stream); },
         onRemote: stream => { if (current()) setRemoteStream(stream); },
+        onRemoteScreen: stream => { if (current()) setRemoteScreen(stream); },
+        onSharing: enabled => { if (current()) setSharing(enabled); },
         onConnected: () => {
           if (!current()) return;
           window.clearTimeout(timers.current.ring);
@@ -547,6 +561,68 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setCameraOff(next);
   };
 
+  const toggleShare = async () => {
+    const id = activeId.current;
+    if (!id || shareBusy.current) return;
+    const activeRoom = room.current;
+    const sender = pcRef.current?.getSenders().find(item => item.track?.kind === 'video');
+    if (!activeRoom && !sender) {
+      setControlError('Start a new call from this app to share your screen.');
+      return;
+    }
+    if (!sharing && !navigator.mediaDevices?.getDisplayMedia) {
+      setControlError('This browser can view a shared screen. To share your own, open the call in a browser with screen sharing.');
+      return;
+    }
+    shareBusy.current = true;
+    setSharePending(true);
+    setControlError('');
+    try {
+      if (activeRoom) {
+        await activeRoom.setScreenShare(!sharing);
+      } else if (sender) {
+        // Older video calls have a single negotiated video sender.
+        const restore = async () => {
+          if (activeId.current !== id) return;
+          legacyScreen.current?.stop();
+          legacyScreen.current = null;
+          setSharing(false);
+          await sender.replaceTrack(streamRef.current?.getVideoTracks()[0] ?? null);
+        };
+        if (legacyScreen.current) {
+          await restore();
+        } else {
+          const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          const [track] = capture.getVideoTracks();
+          for (const item of capture.getTracks()) if (item !== track || activeId.current !== id) item.stop();
+          if (!track || activeId.current !== id) return;
+          legacyScreen.current = track;
+          try { await sender.replaceTrack(track); }
+          catch (error) {
+            track.stop();
+            if (legacyScreen.current === track) legacyScreen.current = null;
+            throw error;
+          }
+          if (activeId.current !== id) return;
+          if (track.readyState === 'ended') { await restore(); return; }
+          track.addEventListener('ended', () => {
+            if (legacyScreen.current === track) void restore().catch(() => {
+              if (activeId.current === id) setControlError('Could not restore the camera');
+            });
+          }, { once: true });
+          setSharing(true);
+        }
+      }
+    } catch (error) {
+      if (activeId.current === id) {
+        const denied = error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name);
+        setControlError(denied ? 'Screen sharing was not started.' : 'Could not change screen sharing. Try again.');
+      }
+    } finally {
+      if (activeId.current === id) { shareBusy.current = false; setSharePending(false); }
+    }
+  };
+
   const flipCamera = async () => {
     const pc = pcRef.current;
     const stream = streamRef.current;
@@ -556,12 +632,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (activeRoom && !cameraOff) await changeControl(async () => activeRoom.switchCamera(next), () => setFacing(next), 'This camera is unavailable');
       return;
     }
-    if (!pc || !stream) return;
+    if (!pc || !stream || shareBusy.current || legacyScreen.current) return;
     try {
       const fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next } } });
       const [track] = fresh.getVideoTracks();
       const sender = pc.getSenders().find((item) => item.track?.kind === 'video');
-      if (!track || !sender || pcRef.current !== pc) {
+      if (!track || !sender || pcRef.current !== pc || shareBusy.current || legacyScreen.current) {
         for (const item of fresh.getTracks()) item.stop();
         return;
       }
@@ -586,10 +662,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
       {children}
       {session && phase !== 'idle' && (
         <CallScreen
+          key={session.callId}
           session={session}
           phase={phase}
           localStream={localStream}
           remoteStream={remoteStream}
+          remoteScreen={remoteScreen}
+          sharing={sharing}
+          sharePending={sharePending}
+          onToggleShare={() => void toggleShare()}
           controlsReady={session.roomCall ? roomReady : !!localStream}
           controlError={controlError}
           muted={muted}
@@ -618,6 +699,10 @@ interface CallScreenProps {
   phase: CallPhase;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  remoteScreen: MediaStream | null;
+  sharing: boolean;
+  sharePending: boolean;
+  onToggleShare: () => void;
   controlsReady: boolean;
   controlError: string;
   muted: boolean;
@@ -647,7 +732,8 @@ function CallScreen(props: CallScreenProps) {
   }, [localStream]);
   const [now, setNow] = useState(() => Date.now());
   const remoteAudio = remoteStream?.getAudioTracks()[0];
-  const remoteVideo = remoteStream?.getVideoTracks()[0];
+  const screenVideo = props.remoteScreen?.getVideoTracks()[0];
+  const remoteVideo = screenVideo ?? remoteStream?.getVideoTracks()[0];
 
   useEffect(() => {
     if (remoteRef.current) remoteRef.current.srcObject = remoteVideo ? new MediaStream([remoteVideo]) : null;
@@ -737,7 +823,7 @@ function CallScreen(props: CallScreenProps) {
             {name}
           </span>
           <span className="tabular-nums opacity-90">{status}</span>
-          <span className="opacity-90">· Tap to return</span>
+          <span className="opacity-90">{props.sharing ? '· Sharing screen' : '· Tap to return'}</span>
         </button>
       )}
       {canMinimize && !collapsed && (
@@ -756,12 +842,13 @@ function CallScreen(props: CallScreenProps) {
         autoPlay
         playsInline
         muted
-        aria-label={`${name}'s video`}
-        className={cn('absolute inset-0 size-full object-contain', (!showRemoteVideo || collapsed) && 'invisible')}
+        aria-label={screenVideo ? `${name}'s shared screen` : `${name}'s video`}
+        className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : 'absolute inset-0 size-full object-contain',
+          (!showRemoteVideo || collapsed) && 'hidden')}
       />
       {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
 
-      {showLocalVideo && !collapsed && (
+      {showLocalVideo && !screenVideo && !collapsed && (
         <video
           ref={attachLocal}
           autoPlay
@@ -776,11 +863,12 @@ function CallScreen(props: CallScreenProps) {
       )}
 
       <ScrollArea
-        className={cn('z-[5] flex-1', collapsed && 'hidden')}
+        className={cn('z-[5] flex-1', screenVideo && 'max-h-[35%] flex-none', collapsed && 'hidden')}
         viewportClassName={cn(
           'flex flex-col overscroll-contain px-6',
           // Over live video the name moves to the top left, clear of the self view.
-          showRemoteVideo
+          screenVideo ? 'items-start py-3 pr-4 pl-16 text-left'
+          : showRemoteVideo
             ? 'items-start pt-[max(1.25rem,env(safe-area-inset-top))] pr-36 pl-16 text-left sm:pr-44'
             : 'items-center pt-[max(4rem,calc(env(safe-area-inset-top)+3rem))] text-center',
         )}
@@ -793,6 +881,7 @@ function CallScreen(props: CallScreenProps) {
           {status}
         </p>
         {props.controlError && <p role="alert" className="mt-2 text-sm text-amber-100">{props.controlError}</p>}
+        {props.sharing && <p role="status" className="mt-2 rounded-full bg-emerald-900 px-3 py-1 text-sm text-white">You’re sharing your screen</p>}
         {audioBlocked && phase === 'active' && (
           <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-950"
             onClick={() => void audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => undefined)}>
@@ -801,7 +890,7 @@ function CallScreen(props: CallScreenProps) {
         )}
       </ScrollArea>
 
-      <div className={cn('relative z-[5] flex shrink-0 items-center justify-center gap-5 px-6 pt-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))]', collapsed && 'hidden')}>
+      <div className={cn('relative z-[5] order-2 flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pt-4 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.75rem))] sm:gap-4 sm:px-6', showRemoteVideo && 'bg-gradient-to-t from-black/75 to-transparent', collapsed && 'hidden')}>
         {phase === 'incoming' ? (
           <>
             <RoundButton label="Decline" tone="danger" large onClick={props.onDecline}>
@@ -816,15 +905,22 @@ function CallScreen(props: CallScreenProps) {
             <RoundButton label={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
+            {phase === 'active' && <CallAudioOutput audioRef={audioRef} visible={!collapsed} />}
             {(session.video || session.roomCall) && (
               <>
                 <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
                   {cameraOff ? <VideoOff className="size-6" /> : <Video className="size-6" />}
                 </RoundButton>
-                <RoundButton label="Switch camera" className="sm:hidden" disabled={!props.controlsReady || cameraOff} onClick={props.onFlipCamera}>
+                <RoundButton label="Switch camera" className="sm:hidden" disabled={!props.controlsReady || cameraOff || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
                   <SwitchCamera className="size-6" />
                 </RoundButton>
               </>
+            )}
+            {phase === 'active' && (
+              <RoundButton label={props.sharing ? 'Stop sharing' : 'Share screen'} active={props.sharing}
+                disabled={props.sharePending || !props.controlsReady} onClick={props.onToggleShare}>
+                {props.sharing ? <ScreenShareOff className="size-6" /> : <MonitorUp className="size-6" />}
+              </RoundButton>
             )}
             <RoundButton label="Hang up" tone="danger" large onClick={props.onHangUp}>
               <PhoneOff className="size-7" />
@@ -859,12 +955,13 @@ function RoundButton({
     <button
       type="button"
       aria-label={label}
+      title={label}
       disabled={disabled}
-      aria-pressed={tone === 'neutral' ? !!active : undefined}
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
-        large ? 'size-[4.5rem]' : 'size-14',
+        large ? 'size-12 sm:size-[4.5rem]' : 'size-11 sm:size-14',
         tone === 'danger' && 'bg-red-600 text-white hover:bg-red-500',
         tone === 'accept' && 'bg-emerald-600 text-white hover:bg-emerald-500',
         tone === 'neutral' && (active ? 'bg-white text-stone-950' : 'bg-white/15 text-white hover:bg-white/25'),

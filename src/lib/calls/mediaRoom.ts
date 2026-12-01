@@ -1,7 +1,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, VideoPreset, VideoPresets,
-  createLocalTracks, createLocalVideoTrack, isE2EESupported,
+  createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
 import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
@@ -13,6 +13,8 @@ export { isE2EESupported };
 export interface MediaRoomCallbacks {
   onLocal(stream: MediaStream | null): void;
   onRemote(stream: MediaStream | null): void;
+  onRemoteScreen(stream: MediaStream | null): void;
+  onSharing(sharing: boolean): void;
   onConnected(): void;
   onReconnecting(): void;
   onEnded(): void;
@@ -24,6 +26,7 @@ const cameraLayers = [new VideoPreset(640, 360, 275_000, 24), new VideoPreset(96
 export interface MediaRoomHandle {
   setMuted(muted: boolean): Promise<void>;
   setCamera(enabled: boolean): Promise<void>;
+  setScreenShare(enabled: boolean): Promise<void>;
   setRemoteVideoVisible(visible: boolean): void;
   switchCamera(facing: Facing): Promise<void>;
   close(): void;
@@ -128,6 +131,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   const active = lifetime.signal;
   const local = streamOutput(callbacks.onLocal);
   const remote = streamOutput(callbacks.onRemote);
+  const remoteScreen = streamOutput(callbacks.onRemoteScreen);
   const owned = new Set<LocalTrack>();
   const encryptedPeers = new WeakSet<RemoteParticipant>();
   let peerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +141,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   let presence: 'waiting' | 'connected' | 'reconnecting' = 'waiting';
   let facing: Facing = 'user';
   let camera: LocalTrack | undefined;
+  let screen: LocalTrack | undefined;
   let remoteVideoVisible = true;
   let work = Promise.resolve();
 
@@ -151,6 +156,8 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
     void room.disconnect(true).catch(() => undefined);
     local([]);
     remote([]);
+    remoteScreen([]);
+    callbacks.onSharing(false);
     if (ended && joined) callbacks.onEnded();
   }
   function abort() { close(signal.reason); }
@@ -160,6 +167,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
     clearTimeout(peerTimer);
     peerTimer = undefined;
     remote([]);
+    remoteScreen([]);
     if (joined && presence !== 'reconnecting') {
       presence = 'reconnecting';
       callbacks.onReconnecting();
@@ -201,18 +209,21 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
       callbacks.onConnected();
     }
     const tracks: MediaStreamTrack[] = [];
+    const screens: MediaStreamTrack[] = [];
     if (encryptedPeers.has(peer)) {
-      for (const source of [Track.Source.Microphone, Track.Source.Camera]) {
+      for (const source of [Track.Source.Microphone, Track.Source.Camera, Track.Source.ScreenShare]) {
         const pub = peer.getTrackPublication(source);
         if (!pub) continue;
         if (!pub.isDesired) pub.setSubscribed(true);
-        if (source === Track.Source.Camera && pub.isEnabled !== remoteVideoVisible) pub.setEnabled(remoteVideoVisible);
+        if (source !== Track.Source.Microphone && pub.isEnabled !== remoteVideoVisible) pub.setEnabled(remoteVideoVisible);
         if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
-          tracks.push(pub.track.mediaStreamTrack);
+          const output = source === Track.Source.ScreenShare ? screens : tracks;
+          output.push(pub.track.mediaStreamTrack);
         }
       }
     }
     remote(tracks);
+    remoteScreen(screens);
   }
 
   let workerReady!: () => void;
@@ -260,7 +271,8 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   signal.addEventListener('abort', abort, { once: true });
 
   function syncLocal() {
-    local(Array.from(owned, t => t.mediaStreamTrack).filter(t => t.readyState === 'live'));
+    local(Array.from(owned).filter(t => t.source !== Track.Source.ScreenShare)
+      .map(t => t.mediaStreamTrack).filter(t => t.readyState === 'live'));
   }
   async function publish(track: LocalTrack) {
     track.mediaStreamTrack.enabled = false;
@@ -271,7 +283,11 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
       const options: TrackPublishOptions = { source: track.source };
       const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings();
       // Smaller cameras use the SDK's lower layers so the same resolution isn't encoded twice.
-      if (Math.min(width, height) > VideoPresets.h540.height) options.videoSimulcastLayers = cameraLayers;
+      if (track.source === Track.Source.Camera && Math.min(width, height) > VideoPresets.h540.height) options.videoSimulcastLayers = cameraLayers;
+      if (track.source === Track.Source.ScreenShare) {
+        options.degradationPreference = 'maintain-resolution';
+        options.screenShareEncoding = ScreenSharePresets.h1080fps15.encoding;
+      }
       const pub = await room.localParticipant.publishTrack(track, options);
       active.throwIfAborted();
       if (!room.isE2EEEnabled || pub.trackInfo?.encryption !== Encryption_Type.GCM || !hasTransform(track.sender)) {
@@ -288,6 +304,41 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
     }
   }
   const cameraOptions = () => ({ facingMode: facing, resolution: VideoPresets.h720.resolution });
+  async function setScreenShare(enabled: boolean) {
+    active.throwIfAborted();
+    if (!enabled) {
+      if (screen) {
+        const previous = screen;
+        screen = undefined;
+        owned.delete(previous);
+        previous.stop();
+        callbacks.onSharing(false);
+        await room.localParticipant.unpublishTrack(previous);
+      }
+      return;
+    }
+    if (screen) return;
+    // Open the browser picker in the original click, before any asynchronous work.
+    const tracks = await createLocalScreenTracks({ audio: false, resolution: ScreenSharePresets.h1080fps15.resolution });
+    const track = tracks.find(t => t.source === Track.Source.ScreenShare);
+    for (const other of tracks) if (other !== track) other.stop();
+    if (!track) throw new Error('No screen selected');
+    await publish(track);
+    if (track.mediaStreamTrack.readyState === 'ended') {
+      owned.delete(track);
+      await room.localParticipant.unpublishTrack(track);
+      return;
+    }
+    screen = track;
+    track.mediaStreamTrack.addEventListener('ended', () => {
+      // LiveKit unpublishes a screen track when the browser ends capture.
+      if (screen !== track || active.aborted) return;
+      screen = undefined;
+      owned.delete(track);
+      callbacks.onSharing(false);
+    }, { once: true });
+    callbacks.onSharing(true);
+  }
   async function setCamera(enabled: boolean) {
     if (enabled === !!camera) return;
     if (enabled) {
@@ -341,6 +392,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
         if (active.aborted) microphone.stop(); else syncLocal();
       }),
       setCamera: enabled => change(() => setCamera(enabled)),
+      setScreenShare,
       setRemoteVideoVisible: visible => {
         remoteVideoVisible = visible;
         syncPeer();

@@ -10,7 +10,7 @@ The web client uses `https://push.nostr.buzz` as its broker origin. The existing
 
 Compatible web clients can send a credentialless cross-origin GET with an Authorization header. Only a verified kind-27235 grant signed by the room key authorizes issuance. The signed URL, method, empty content, 32-byte nonce, and timestamp within 60 seconds are checked. A signed expiration tag further shortens the validity window. SQLite retains a digest of each accepted room and nonce for at least 240 seconds across process restarts. The replay volume holds transient digests. The broker never receives an account key, call secret, or media key.
 
-A participant can subscribe in one room and publish microphone and camera tracks. The SFU caps rooms at four participants. The broker accepts up to 30 grant attempts per source IP, 16 verified requests per room, and 1,200 total attempts per minute. The proxy overwrites the source-IP header. Keep both service HTTP ports private on the operator-controlled Docker network and preserve the client address at the TLS terminator. The TLS locations suppress request logging because WebSocket query strings can contain access tokens.
+A participant can subscribe in one room and publish microphone, camera, and screen video tracks. The SFU caps rooms at four participants. The broker accepts up to 30 grant attempts per source IP, 16 verified requests per room, and 1,200 total attempts per minute. The proxy overwrites the source-IP header. Keep both service HTTP ports private on the operator-controlled Docker network and preserve the client address at the TLS terminator. The TLS locations suppress request logging because WebSocket query strings can contain access tokens.
 
 ## Production prerequisites
 

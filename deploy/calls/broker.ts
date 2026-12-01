@@ -142,7 +142,7 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
   const grant = new AccessToken(apiKey, apiSecret, { identity, ttl: '5m' });
   grant.addGrant({
     room, roomJoin: true, canSubscribe: true, canPublish: true,
-    canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA],
+    canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE],
     canPublishData: false, canUpdateOwnMetadata: false,
   });
   const token = await grant.toJwt();
