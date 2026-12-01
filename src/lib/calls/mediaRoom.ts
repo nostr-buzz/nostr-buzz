@@ -1,8 +1,8 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track,
-  createLocalAudioTrack, createLocalVideoTrack, isE2EESupported,
-  type LocalTrack, type RemoteParticipant,
+  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, VideoPreset, VideoPresets,
+  createLocalTracks, createLocalVideoTrack, isE2EESupported,
+  type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
 import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
 import { finalizeEvent } from 'nostr-tools';
@@ -19,9 +19,12 @@ export interface MediaRoomCallbacks {
 }
 
 type Facing = 'user' | 'environment';
+// Keep conversational motion at each layer, including when bandwidth cannot sustain HD.
+const cameraLayers = [new VideoPreset(640, 360, 275_000, 24), new VideoPreset(960, 540, 700_000, 30)];
 export interface MediaRoomHandle {
   setMuted(muted: boolean): Promise<void>;
   setCamera(enabled: boolean): Promise<void>;
+  setRemoteVideoVisible(visible: boolean): void;
   switchCamera(facing: Facing): Promise<void>;
   close(): void;
 }
@@ -108,6 +111,10 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
       e2ee: { keyProvider, worker },
       // Native MediaStream consumers attach video outside LiveKit's viewport tracking.
       adaptiveStream: false, dynacast: true,
+      publishDefaults: {
+        degradationPreference: 'maintain-framerate',
+        audioPreset: { maxBitrate: 32_000, priority: 'high' },
+      },
       // In 2.19 the single-PC path opens a transport before the signaling handshake.
       // Its engine still considers itself closed if that handshake is aborted.
       singlePeerConnection: false,
@@ -125,10 +132,12 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   const encryptedPeers = new WeakSet<RemoteParticipant>();
   let peerTimer: ReturnType<typeof setTimeout> | undefined;
   let hadPeer = false;
+  let verifiedRoom = false;
   let joined = false;
   let presence: 'waiting' | 'connected' | 'reconnecting' = 'waiting';
   let facing: Facing = 'user';
   let camera: LocalTrack | undefined;
+  let remoteVideoVisible = true;
   let work = Promise.resolve();
 
   function close(reason?: Error, ended = false) {
@@ -175,7 +184,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
     return true;
   }
   function syncPeer() {
-    if (!checkPublications() || room.state !== ConnectionState.Connected || !joined) return;
+    if (!checkPublications() || room.state !== ConnectionState.Connected || !verifiedRoom) return;
     const peer = room.remoteParticipants.values().next().value;
     if (!peer) {
       if (hadPeer && !peerTimer) {
@@ -187,7 +196,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
     clearTimeout(peerTimer);
     peerTimer = undefined;
     hadPeer = true;
-    if (presence !== 'connected') {
+    if (joined && presence !== 'connected') {
       presence = 'connected';
       callbacks.onConnected();
     }
@@ -197,6 +206,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
         const pub = peer.getTrackPublication(source);
         if (!pub) continue;
         if (!pub.isDesired) pub.setSubscribed(true);
+        if (source === Track.Source.Camera && pub.isEnabled !== remoteVideoVisible) pub.setEnabled(remoteVideoVisible);
         if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
           tracks.push(pub.track.mediaStreamTrack);
         }
@@ -252,14 +262,17 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   function syncLocal() {
     local(Array.from(owned, t => t.mediaStreamTrack).filter(t => t.readyState === 'live'));
   }
-  async function publish(capture: Promise<LocalTrack>) {
-    const track = await capture;
+  async function publish(track: LocalTrack) {
     track.mediaStreamTrack.enabled = false;
     if (active.aborted) { track.stop(); active.throwIfAborted(); }
     owned.add(track);
     try {
       if (!room.isE2EEEnabled) throw unavailable();
-      const pub = await room.localParticipant.publishTrack(track, { source: track.source });
+      const options: TrackPublishOptions = { source: track.source };
+      const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings();
+      // Smaller cameras use the SDK's lower layers so the same resolution isn't encoded twice.
+      if (Math.min(width, height) > VideoPresets.h540.height) options.videoSimulcastLayers = cameraLayers;
+      const pub = await room.localParticipant.publishTrack(track, options);
       active.throwIfAborted();
       if (!room.isE2EEEnabled || pub.trackInfo?.encryption !== Encryption_Type.GCM || !hasTransform(track.sender)) {
         fail(unavailable());
@@ -274,10 +287,11 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
       throw error;
     }
   }
+  const cameraOptions = () => ({ facingMode: facing, resolution: VideoPresets.h720.resolution });
   async function setCamera(enabled: boolean) {
     if (enabled === !!camera) return;
     if (enabled) {
-      camera = await publish(createLocalVideoTrack({ facingMode: facing }));
+      camera = await publish(await createLocalVideoTrack(cameraOptions()));
     } else if (camera) {
       const previous = camera;
       camera = undefined;
@@ -305,9 +319,18 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
       throw unavailable();
     }
     active.throwIfAborted();
-    const microphone = await untilAborted(publish(createLocalAudioTrack()), active);
-    if (video) await untilAborted(setCamera(true), active);
+    verifiedRoom = true;
+    syncPeer();
     active.throwIfAborted();
+    // Start receiving while the local devices are being opened. Request both devices
+    // together and negotiate their encrypted publications in parallel on video calls.
+    const capture = createLocalTracks({ audio: true, video: video && cameraOptions() })
+      .then(tracks => Promise.all(tracks.map(publish)));
+    const tracks = await untilAborted(capture, active);
+    active.throwIfAborted();
+    const microphone = tracks.find(track => track.source === Track.Source.Microphone);
+    if (!microphone) throw new DOMException('No microphone available.', 'NotFoundError');
+    camera = tracks.find(track => track.source === Track.Source.Camera);
     joined = true;
     syncPeer();
     active.throwIfAborted();
@@ -318,6 +341,10 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
         if (active.aborted) microphone.stop(); else syncLocal();
       }),
       setCamera: enabled => change(() => setCamera(enabled)),
+      setRemoteVideoVisible: visible => {
+        remoteVideoVisible = visible;
+        syncPeer();
+      },
       switchCamera: next => change(async () => {
         if (next === facing) return;
         facing = next;

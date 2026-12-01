@@ -282,16 +282,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }, ROOM_RING_SECONDS * 1000);
     void (async () => {
       try {
-        const { isE2EESupported } = await import('@/lib/calls/mediaRoom');
+        const [{ isE2EESupported }, probe] = await Promise.all([
+          import('@/lib/calls/mediaRoom'),
+          fetch(broker + '/.well-known/concord/av', {
+            credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
+          }),
+        ]);
         if (activeId.current !== callId) return;
         if (!isE2EESupported()) {
           finish('Update your browser to make an encrypted call');
           return;
         }
-        const probe = await fetch(broker + '/.well-known/concord/av', {
-          credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
-        });
-        if (activeId.current !== callId) return;
         if (probe.status !== 204) { finish('Call service unavailable'); return; }
         const sent = await sendRoomSignal(peer, callId, 'offer', invite, video);
         if (activeId.current !== callId) return;
@@ -386,6 +387,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     beginSession(next);
     if (crossing) { acceptSession(next); return; }
     if (offer.roomCall) {
+      // Load our media client while ringing so pickup doesn't wait for the download.
+      void import('@/lib/calls/mediaRoom').catch(() => undefined);
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
     timers.current.ring = window.setTimeout(() => finish('Missed call'), remaining);
@@ -454,6 +457,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (phase !== 'incoming' && phase !== 'outgoing') return;
     return startRinging(phase);
   }, [phase]);
+
+  useEffect(() => {
+    if (!roomReady) return;
+    const update = () => room.current?.setRemoteVideoVisible(!minimized && document.visibilityState === 'visible');
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, [roomReady, minimized]);
 
   // Leaving the page ends the call for the other side too.
   const leave = useEffectEvent(() => {
@@ -606,15 +617,19 @@ function CallScreen(props: CallScreenProps) {
     if (element) element.srcObject = localStream;
   }, [localStream]);
   const [now, setNow] = useState(() => Date.now());
+  const remoteAudio = remoteStream?.getAudioTracks()[0];
+  const remoteVideo = remoteStream?.getVideoTracks()[0];
 
   useEffect(() => {
-    if (remoteRef.current) remoteRef.current.srcObject = remoteStream;
+    if (remoteRef.current) remoteRef.current.srcObject = remoteVideo ? new MediaStream([remoteVideo]) : null;
+  }, [remoteVideo]);
+
+  useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const tracks = remoteStream?.getAudioTracks() ?? [];
-    audio.srcObject = tracks.length ? new MediaStream(tracks) : null;
+    audio.srcObject = remoteAudio ? new MediaStream([remoteAudio]) : null;
     let listening = true;
-    if (tracks.length) {
+    if (remoteAudio) {
       void audio.play().then(() => {
         if (listening) setAudioBlocked(false);
       }).catch((error: unknown) => {
@@ -622,7 +637,7 @@ function CallScreen(props: CallScreenProps) {
       });
     }
     return () => { listening = false; };
-  }, [remoteStream]);
+  }, [remoteAudio]);
 
   useEffect(() => {
     if (phase !== 'active') return;
@@ -663,7 +678,7 @@ function CallScreen(props: CallScreenProps) {
               ? 'Reconnecting…'
               : formatDuration(now - (session.connectedAt ?? now));
 
-  const showRemoteVideo = phase === 'active' && !!remoteStream?.getVideoTracks().length;
+  const showRemoteVideo = phase === 'active' && !!remoteVideo;
   const showLocalVideo = !!localStream?.getVideoTracks().length && !cameraOff && phase !== 'ended';
 
   // Shrinking the call only makes sense once it is under way; a ringing phone stays full screen.
@@ -713,7 +728,7 @@ function CallScreen(props: CallScreenProps) {
         playsInline
         muted
         aria-label={`${name}'s video`}
-        className={cn('absolute inset-0 size-full object-cover', (!showRemoteVideo || collapsed) && 'invisible')}
+        className={cn('absolute inset-0 size-full object-contain', (!showRemoteVideo || collapsed) && 'invisible')}
       />
       {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
 
