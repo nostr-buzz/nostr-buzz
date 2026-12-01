@@ -344,7 +344,7 @@ function NotificationsSection() {
   const test = async () => {
     setTesting(true);
     try {
-      await sendTestPush();
+      await sendTestPush(pushEnabled);
       toast({ title: 'Test sent' });
     } catch (error) {
       toast({ title: 'Test failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -359,7 +359,7 @@ function NotificationsSection() {
       ? 'Not supported in this browser.'
       : push.permission === 'denied'
         ? 'Blocked. Allow notifications in your browser settings.'
-        : 'Messages, buzzes and incoming zaps';
+        : 'Messages, calls, buzzes and incoming zaps';
 
   const pushStatus = !push.serverConfigured
     ? 'Not available in this build'
@@ -367,9 +367,11 @@ function NotificationsSection() {
       ? 'Get notifications when nostr.buzz is closed'
       : push.delivery === 'push'
         ? 'On. This device is registered.'
-        : push.delivery === 'error'
-          ? 'Push server unreachable. Trying again later.'
-          : 'Connecting…';
+        : push.delivery === 'blocked'
+          ? 'Allow notifications for this installed app in your device settings, then return here.'
+          : push.delivery === 'error'
+            ? 'Registration failed. Trying again automatically.'
+            : 'Connecting…';
 
   return (
     <Section title="Notifications">

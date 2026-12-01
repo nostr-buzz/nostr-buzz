@@ -35,7 +35,7 @@ const BADGE = '/icons/badge-96.png';
  * - `push`: delivered by the push server, even with the app closed
  * - `error`: the push server could not be reached; behaves like `local`
  */
-export type PushDelivery = 'off' | 'local' | 'push' | 'error';
+export type PushDelivery = 'off' | 'local' | 'push' | 'blocked' | 'error';
 
 let delivery: PushDelivery = 'off';
 const listeners = new Set<() => void>();
@@ -185,14 +185,17 @@ export interface PushTarget {
 }
 
 let queue: Promise<void> = Promise.resolve();
+let latestTarget: PushTarget | undefined;
 
 /** Bring the push subscription in line with the account. Calls run one after another. */
 export function syncPush(target: PushTarget | undefined): Promise<void> {
+  latestTarget = target;
   queue = queue
     .then(() => applyPush(target))
     .catch((error: unknown) => {
       console.debug('Push sync failed', error);
-      setDelivery(target?.enabled && notificationPermission() === 'granted' ? 'error' : 'off');
+      if (!target?.enabled || notificationPermission() !== 'granted') setDelivery('off');
+      else setDelivery(error instanceof DOMException && error.name === 'NotAllowedError' ? 'blocked' : 'error');
     });
   return queue;
 }
@@ -332,8 +335,14 @@ export async function quietWraps(ids: string[]): Promise<void> {
   await api('/quiet', { ids }, 1500).catch(() => undefined);
 }
 
-export async function sendTestPush(): Promise<void> {
-  if (delivery === 'push') {
+export async function sendTestPush(background: boolean): Promise<void> {
+  if (background) {
+    const target = latestTarget;
+    if (!target?.enabled || !target.push) throw new Error('Turn on background notifications for this account first.');
+    verifiedFingerprint = undefined;
+    await syncPush(target);
+    if (delivery === 'blocked') throw new Error('Allow notifications for this installed app in your device settings.');
+    if (delivery !== 'push' || latestTarget?.owner !== target.owner) throw new Error('This device could not register for background notifications.');
     await api('/test', { token: getToken() });
     return;
   }
