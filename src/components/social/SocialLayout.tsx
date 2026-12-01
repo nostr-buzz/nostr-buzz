@@ -5,7 +5,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { LoginArea } from '@/components/auth/LoginArea';
-import { UserAvatar } from '@/components/chat/UserAvatar';
+import { AccountMenu } from '@/components/auth/AccountMenu';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialSidebar } from '@/components/social/SocialSidebar';
@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useUnseenNotifications } from '@/hooks/useSocialSeen';
-import { displayName } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -35,7 +34,7 @@ function Badge({ count }: { count?: number }) {
 
 /** X-style frame for the social pages: side navigation on wide screens, a bottom bar on phones. */
 export function SocialLayout({ children }: { children?: ReactNode }) {
-  const { user, metadata } = useCurrentUser();
+  const { user } = useCurrentUser();
   const { totalUnread } = useDM();
   const unseen = useUnseenNotifications();
   const [composeOpen, setComposeOpen] = useState(false);
@@ -88,14 +87,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
             )}
             <div className="mt-auto">
               {user ? (
-                <NavLink to={`/${npub}`} className="flex items-center gap-3 rounded-full p-2 hover:bg-accent">
-                  <UserAvatar pubkey={user.pubkey} className="size-10" />
-                  <span className="hidden min-w-0 xl:block">
-                    <span className="block truncate font-bold" dir="auto">
-                      {displayName(user.pubkey, metadata)}
-                    </span>
-                  </span>
-                </NavLink>
+                <AccountMenu placement="sidebar-footer" />
               ) : (
                 <LoginArea className="w-full" />
               )}

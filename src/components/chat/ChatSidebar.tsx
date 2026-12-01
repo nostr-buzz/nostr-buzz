@@ -1,29 +1,13 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Bookmark,
-  Download,
-  LogOut,
-  MessageSquarePlus,
-  Moon,
-  ScanLine,
-  Search,
-  Settings,
-  SquarePen,
-  Star,
-  UserIcon,
-  UserPlus,
-  WifiOff,
-  X,
-} from 'lucide-react';
+import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { AccountMenu } from '@/components/auth/AccountMenu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import AuthDialog from '@/components/auth/AuthDialog';
 import { Bee3D } from '@/components/brand/Bee3D';
-import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { CallsList } from '@/components/chat/CallsList';
 import { ChatListItem } from '@/components/chat/ChatListItem';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
@@ -31,42 +15,14 @@ import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
-import { StarredDialog } from '@/components/chat/StarredDialog';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
-import { UserAvatar } from '@/components/chat/UserAvatar';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogBody,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
-import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
-import { useLoginActions } from '@/hooks/useLoginActions';
-import { useTheme } from '@/hooks/useTheme';
-import { conversationRoute } from '@/lib/dm/conversation';
 import type { Conversation } from '@/lib/dm/types';
-import { displayName, shortNpub } from '@/lib/format';
-import { promptInstall, useCanInstall, useOnline } from '@/lib/install';
-import { isStandalone } from '@/lib/push/client';
+import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
@@ -133,7 +89,7 @@ export function ChatSidebar() {
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Scan QR code" onClick={() => setScannerOpen(true)}>
           <ScanLine className="size-5" />
         </Button>
-        <MainMenu />
+        <AccountMenu />
       </header>
 
       <div className="px-3 pb-2">
@@ -276,114 +232,5 @@ function EmptyChats({ onNewChat }: { onNewChat: () => void }) {
         <SquarePen /> New chat
       </Button>
     </div>
-  );
-}
-
-function MainMenu() {
-  const { user, metadata } = useCurrentUser();
-  const { otherUsers, setLogin } = useLoggedInAccounts();
-  const { logout } = useLoginActions();
-  const { setTheme } = useTheme();
-  const canInstall = useCanInstall();
-  const [installed] = useState(isStandalone);
-  const [installHelp, setInstallHelp] = useState(false);
-  const navigate = useNavigate();
-  const [authOpen, setAuthOpen] = useState(false);
-  const [confirmLogout, setConfirmLogout] = useState(false);
-  const [starredOpen, setStarredOpen] = useState(false);
-
-  if (!user) return null;
-  const npub = nip19.npubEncode(user.pubkey);
-
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label="Open menu"
-            className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-          >
-            <UserAvatar pubkey={user.pubkey} className="size-10" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64 p-1.5">
-          <DropdownMenuLabel className="flex items-center gap-3 py-2">
-            <UserAvatar pubkey={user.pubkey} className="size-10" />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold" dir="auto">
-                {displayName(user.pubkey, metadata)}
-              </span>
-              <span className="block truncate text-xs font-normal text-muted-foreground">{shortNpub(user.pubkey)}</span>
-            </span>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => navigate(`/${npub}`)}>
-            <UserIcon /> My profile
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate(conversationRoute(user.pubkey))}>
-            <Bookmark /> Saved messages
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setStarredOpen(true)}>
-            <Star /> Starred messages
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate('/settings')}>
-            <Settings /> Settings
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark')}
-          >
-            <Moon /> Toggle dark mode
-          </DropdownMenuItem>
-          {!installed && (
-            <DropdownMenuItem onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>
-              <Download /> Install app
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          {otherUsers.map((account) => (
-            <DropdownMenuItem key={account.id} onSelect={() => setLogin(account.id)}>
-              <UserAvatar pubkey={account.pubkey} className="size-6" />
-              <span className="truncate">Switch to {displayName(account.pubkey, account.metadata)}</span>
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuItem onSelect={() => setAuthOpen(true)}>
-            <UserPlus /> Add account
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => setConfirmLogout(true)}>
-            <LogOut /> Log out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <AuthDialog isOpen={authOpen} onClose={() => setAuthOpen(false)} />
-      <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
-      <StarredDialog open={starredOpen} onOpenChange={setStarredOpen} />
-
-      <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Log out of nostr.buzz?</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogBody>
-            <AlertDialogDescription>
-              Back up your secret key (nsec) first.
-            </AlertDialogDescription>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={() => {
-                void logout();
-                navigate('/');
-              }}
-            >
-              Log out
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
   );
 }
