@@ -192,7 +192,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
-            Zap
+            <span className="shrink-0 whitespace-nowrap">Zap</span>
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
           <DialogDescription>{event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>

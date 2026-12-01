@@ -4,6 +4,7 @@ import * as React from "react"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -97,7 +98,11 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-body" className={cn("relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain", className)} {...props} />
+  return (
+    <ScrollArea asChild className="flex-auto">
+      <div data-slot="sheet-body" className={cn("relative overscroll-contain", className)} {...props} />
+    </ScrollArea>
+  )
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {

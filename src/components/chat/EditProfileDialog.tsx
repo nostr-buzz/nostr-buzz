@@ -1,6 +1,7 @@
 import { Camera, Loader2, X } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ImageCropDialog } from '@/components/profile/ImageCropDialog';
@@ -209,7 +210,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         </Button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <ScrollArea className="flex-1">
         {/* Banner: the whole area is the button. */}
         <div className="relative aspect-[3/1] bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600">
           {banner && <BlobImage key={banner} src={banner} lazy={false} className="size-full" fallback={<span />} />}
@@ -283,7 +284,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
             <Nip05Claim value={form.nip05} onUse={(nip05) => setForm((current) => ({ ...current, nip05 }))} />
           </div>
         </div>
-      </div>
+      </ScrollArea>
 
       <input ref={pictureInput} type="file" accept="image/*" className="hidden" tabIndex={-1} onChange={(event) => onPick('picture', event)} />
       <input ref={bannerInput} type="file" accept="image/*" className="hidden" tabIndex={-1} onChange={(event) => onPick('banner', event)} />

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "overlayscrollbars/overlayscrollbars.css" layer(base);
 
 @custom-variant dark (&:is(.dark *));
 
@@ -243,10 +244,38 @@
   background-size: 56px 100px;
 }
 
-/* Thin, unobtrusive scrollbars for the chat panes */
-@utility scrollbar-thin {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+/* An overflowing pane reserves a rail beside its viewport, including while the thumb fades. */
+:root {
+  --scrollbar-rail: 12px;
+}
+
+.os-theme-buzz {
+  --os-size: var(--scrollbar-rail);
+  --os-padding-perpendicular: 3px;
+  --os-padding-axis: 2px;
+  --os-handle-border-radius: 999px;
+  --os-handle-bg: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+  --os-handle-bg-hover: var(--muted-foreground);
+  --os-handle-bg-active: var(--foreground);
+}
+
+[data-slot="scroll-area"]:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
+:root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)) > #root {
+  padding-right: calc(var(--scrollbar-rail) + 4px);
+}
+
+[data-slot="scroll-area"]:has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
+:root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)) > #root {
+  padding-left: calc(var(--scrollbar-rail) + 4px);
+}
+
+[data-slot="scroll-area"]:has(> .os-scrollbar-horizontal.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
+  padding-bottom: calc(var(--scrollbar-rail) + 4px);
+}
+
+body[data-scroll-locked] > .os-scrollbar,
+:root[data-app-shell] body > .os-scrollbar {
+  display: none;
 }
 
 /* ------------------------------------------------------------------ */
@@ -386,15 +415,6 @@
   :root[data-app-shell] .app-viewport :is(input, textarea, [contenteditable="true"]) {
     -webkit-user-select: text;
     user-select: text;
-  }
-
-  /* Touch scrolling shows its own indicator; a permanent track looks like a web page. */
-  .app-viewport .scrollbar-thin {
-    scrollbar-width: none;
-  }
-
-  .app-viewport .scrollbar-thin::-webkit-scrollbar {
-    display: none;
   }
 }
 

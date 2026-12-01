@@ -1,12 +1,13 @@
 import { Lock } from 'lucide-react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { Wordmark } from '@/components/brand/Brand';
 
 /** Right-hand pane on desktop when no chat is open. (Phones show the chat list instead.) */
 const Index = () => {
   return (
-    <div className="chat-wallpaper flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-8 pt-[max(min(5dvh,2rem),env(safe-area-inset-top))] pb-[max(min(5dvh,2rem),var(--safe-bottom))]">
+    <ScrollArea className="chat-wallpaper flex-1" viewportClassName="flex flex-col items-center overscroll-contain px-8 pt-[max(min(5dvh,2rem),env(safe-area-inset-top))] pb-[max(min(5dvh,2rem),var(--safe-bottom))]">
       <div className="my-auto max-w-sm shrink-0 text-center">
         <Bee3D interactive label="The nostr.buzz bee" className="mx-auto size-[min(16rem,32dvh)]" />
         <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight">
@@ -17,7 +18,7 @@ const Index = () => {
           <Lock className="size-3.5" /> End-to-end encrypted
         </p>
       </div>
-    </div>
+    </ScrollArea>
   );
 };
 

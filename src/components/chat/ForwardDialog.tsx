@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -61,21 +62,23 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
             />
           </div>
         </DialogHeader>
-        <ul className="relative min-h-0 max-h-[60dvh] overflow-y-auto overscroll-contain p-2 scrollbar-thin">
-          {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No chats found.</li>}
-          {targets.map((conversation) => (
-            <li key={conversation.id}>
-              <button
-                type="button"
-                onClick={() => forward(conversation.id)}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <ConversationAvatar conversation={conversation} className="size-11 shrink-0" />
-                <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-medium" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ScrollArea asChild>
+          <ul className="max-h-[60dvh] overscroll-contain p-2">
+            {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No chats found.</li>}
+            {targets.map((conversation) => (
+              <li key={conversation.id}>
+                <button
+                  type="button"
+                  onClick={() => forward(conversation.id)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <ConversationAvatar conversation={conversation} className="size-11 shrink-0" />
+                  <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-medium" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
       </DialogContent>
     </Dialog>
   );

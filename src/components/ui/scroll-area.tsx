@@ -1,56 +1,38 @@
-import * as React from "react"
-import { ScrollArea as ScrollAreaPrimitive } from "radix-ui"
+import { useLayoutEffect, useState, type ComponentProps } from 'react';
+import { Slot } from 'radix-ui';
 
-import { cn } from "@/lib/utils"
+import { attachScrollbars, type ScrollAxis } from '@/lib/scrollbars';
+import { cn } from '@/lib/utils';
 
-function ScrollArea({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<typeof ScrollAreaPrimitive.Root>) {
+interface ScrollAreaProps extends ComponentProps<'div'> {
+  axis?: ScrollAxis;
+  asChild?: boolean;
+  viewportClassName?: string;
+}
+
+/** The viewport and its scrollbar rails are siblings, so a rail never covers a control. */
+export function ScrollArea({ axis = 'y', asChild, className, viewportClassName, children, ...props }: ScrollAreaProps) {
+  const Viewport = asChild ? Slot.Root : 'div';
+  const [viewport, setViewport] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (viewport?.parentElement) return attachScrollbars(viewport, viewport.parentElement, axis);
+  }, [viewport, axis]);
+
   return (
-    <ScrollAreaPrimitive.Root
-      data-slot="scroll-area"
-      className={cn("relative", className)}
-      {...props}
-    >
-      <ScrollAreaPrimitive.Viewport
-        data-slot="scroll-area-viewport"
-        className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
+    <div data-slot="scroll-area" className={cn('relative flex min-h-0 min-w-0 flex-col', className)} {...props}>
+      <Viewport
+        ref={setViewport}
+        data-scroll-viewport=""
+        className={cn(
+          'min-h-0 min-w-0 flex-auto',
+          axis === 'y' && 'overflow-x-hidden overflow-y-auto',
+          axis === 'x' && 'overflow-x-auto overflow-y-hidden',
+          axis === 'both' && 'overflow-auto',
+          viewportClassName,
+        )}
       >
         {children}
-      </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
-      <ScrollAreaPrimitive.Corner />
-    </ScrollAreaPrimitive.Root>
-  )
+      </Viewport>
+    </div>
+  );
 }
-
-function ScrollBar({
-  className,
-  orientation = "vertical",
-  ...props
-}: React.ComponentProps<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>) {
-  return (
-    <ScrollAreaPrimitive.ScrollAreaScrollbar
-      data-slot="scroll-area-scrollbar"
-      orientation={orientation}
-      className={cn(
-        "flex touch-none p-px transition-colors select-none",
-        orientation === "vertical" &&
-          "h-full w-2.5 border-l border-l-transparent",
-        orientation === "horizontal" &&
-          "h-2.5 flex-col border-t border-t-transparent",
-        className
-      )}
-      {...props}
-    >
-      <ScrollAreaPrimitive.ScrollAreaThumb
-        data-slot="scroll-area-thumb"
-        className="relative flex-1 rounded-full bg-border"
-      />
-    </ScrollAreaPrimitive.ScrollAreaScrollbar>
-  )
-}
-
-export { ScrollArea, ScrollBar }

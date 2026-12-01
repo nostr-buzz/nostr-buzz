@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { cn } from '@/lib/utils';
@@ -77,39 +78,43 @@ export function EmojiPicker({ onSelect, children, align = 'start' }: EmojiPicker
     <Popover>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align={align} side="top" className="w-[min(20rem,calc(100vw-2rem))] p-0">
-        <div role="tablist" aria-label="Emoji categories" className="flex gap-0.5 overflow-x-auto border-b p-1.5 scrollbar-thin">
-          {categories.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              role="tab"
-              aria-selected={category.id === current.id}
-              aria-label={category.label}
-              title={category.label}
-              onClick={() => setActive(category.id)}
-              className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-lg text-lg transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                category.id === current.id && 'bg-accent',
-              )}
-            >
-              {category.icon}
-            </button>
-          ))}
-        </div>
+        <ScrollArea asChild axis="x">
+          <div role="tablist" aria-label="Emoji categories" className="flex gap-0.5 border-b p-1.5">
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                role="tab"
+                aria-selected={category.id === current.id}
+                aria-label={category.label}
+                title={category.label}
+                onClick={() => setActive(category.id)}
+                className={cn(
+                  'flex size-9 shrink-0 items-center justify-center rounded-lg text-lg transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  category.id === current.id && 'bg-accent',
+                )}
+              >
+                {category.icon}
+              </button>
+            ))}
+          </div>
+        </ScrollArea>
         <p className="px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
-        <div role="tabpanel" className="grid max-h-60 grid-cols-8 gap-0.5 overflow-y-auto p-2 scrollbar-thin">
-          {current.emojis.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => pick(emoji)}
-              aria-label={emoji}
-              className="flex aspect-square items-center justify-center rounded-lg text-2xl transition-transform hover:scale-110 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:hover:scale-100"
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
+        <ScrollArea asChild>
+          <div role="tabpanel" className="grid max-h-60 grid-cols-8 gap-0.5 p-2">
+            {current.emojis.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => pick(emoji)}
+                aria-label={emoji}
+                className="flex aspect-square items-center justify-center rounded-lg text-2xl transition-transform hover:scale-110 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:hover:scale-100"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

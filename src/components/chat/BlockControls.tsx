@@ -78,7 +78,7 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
           <DialogTitle>Blocked</DialogTitle>
           <DialogDescription>Saved in your Nostr mute list, so it works on every device.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="max-h-[60dvh] scrollbar-thin">
+        <DialogBody className="max-h-[60dvh]">
           {data?.unreadable && (
             <p className="mx-6 mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-400/10">
               Some blocks are encrypted and this login can't read them.

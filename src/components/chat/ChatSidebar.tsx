@@ -20,6 +20,7 @@ import { nip19 } from 'nostr-tools';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import AuthDialog from '@/components/auth/AuthDialog';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
@@ -197,38 +198,40 @@ export function ChatSidebar() {
         <NotificationsBanner />
       </div>
 
-      <nav aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(var(--safe-bottom)+6rem)] scrollbar-thin">
-        {activeTab === 'calls' ? (
-          <CallsList entries={callHistory} />
-        ) : loading ? (
-          <ChatListSkeleton />
-        ) : visible.length > 0 || messageHits.length > 0 ? (
-          <>
-            {visible.length > 0 && (
-              <ul className="space-y-0.5">
-                {deferredQuery && messageHits.length > 0 && (
-                  <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">Chats</li>
-                )}
-                {activeTab === 'requests' && !deferredQuery && (
-                  <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
-                    People you don't follow. Reply to accept.
-                  </li>
-                )}
-                {visible.map((conversation) => (
-                  <li key={conversation.id}>
-                    <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <MessageSearchResults hits={messageHits} query={deferredQuery} />
-          </>
-        ) : query ? (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground">No results.</p>
-        ) : (
-          <EmptyChats onNewChat={() => setNewChatOpen(true)} />
-        )}
-      </nav>
+      <ScrollArea asChild className="flex-1">
+        <nav aria-label="Conversations" className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
+          {activeTab === 'calls' ? (
+            <CallsList entries={callHistory} />
+          ) : loading ? (
+            <ChatListSkeleton />
+          ) : visible.length > 0 || messageHits.length > 0 ? (
+            <>
+              {visible.length > 0 && (
+                <ul className="space-y-0.5">
+                  {deferredQuery && messageHits.length > 0 && (
+                    <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">Chats</li>
+                  )}
+                  {activeTab === 'requests' && !deferredQuery && (
+                    <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
+                      People you don't follow. Reply to accept.
+                    </li>
+                  )}
+                  {visible.map((conversation) => (
+                    <li key={conversation.id}>
+                      <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <MessageSearchResults hits={messageHits} query={deferredQuery} />
+            </>
+          ) : query ? (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">No results.</p>
+          ) : (
+            <EmptyChats onNewChat={() => setNewChatOpen(true)} />
+          )}
+        </nav>
+      </ScrollArea>
 
       <button
         type="button"

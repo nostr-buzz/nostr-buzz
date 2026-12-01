@@ -1,6 +1,7 @@
 import { ChevronDown, Mic, MicOff, Phone, PhoneOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -609,14 +610,14 @@ function CallScreen(props: CallScreenProps) {
         />
       )}
 
-      <div
-        className={cn(
-          'relative z-[5] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6',
+      <ScrollArea
+        className={cn('z-[5] flex-1', collapsed && 'hidden')}
+        viewportClassName={cn(
+          'flex flex-col overscroll-contain px-6',
           // Over live video the name moves to the top left, clear of the self view.
           showRemoteVideo
             ? 'items-start pt-[max(1.25rem,env(safe-area-inset-top))] pr-36 pl-16 text-left sm:pr-44'
             : 'items-center pt-[max(4rem,calc(env(safe-area-inset-top)+3rem))] text-center',
-          collapsed && 'hidden',
         )}
       >
         {!showRemoteVideo && <UserAvatar pubkey={session.peer} className={cn('size-32 text-5xl ring-4 ring-white/10', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />}
@@ -626,7 +627,7 @@ function CallScreen(props: CallScreenProps) {
         <p role="status" aria-live="polite" className={cn('mt-1 text-white/75 drop-shadow tabular-nums', showRemoteVideo ? 'text-sm' : 'text-lg')}>
           {status}
         </p>
-      </div>
+      </ScrollArea>
 
       <div className={cn('relative z-[5] flex shrink-0 items-center justify-center gap-5 px-6 pt-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))]', collapsed && 'hidden')}>
         {phase === 'incoming' ? (

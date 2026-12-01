@@ -15,6 +15,7 @@ import { recoverFromMissingChunks } from '@/lib/appUpdate';
 import { setupHaptics } from '@/lib/haptics';
 import { watchInstallPrompt } from '@/lib/install';
 import { registerServiceWorker } from '@/lib/push/client';
+import { attachScrollbars } from '@/lib/scrollbars';
 import App from './App.tsx';
 import './index.css';
 
@@ -26,6 +27,9 @@ recoverFromMissingChunks();
 watchInstallPrompt();
 // iPhone has no web vibration API: get ready to use the system haptic instead.
 setupHaptics();
+
+const detachPageScrollbars = attachScrollbars(document.body, document.body, 'y');
+if (import.meta.hot) import.meta.hot.dispose(detachPageScrollbars);
 
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>

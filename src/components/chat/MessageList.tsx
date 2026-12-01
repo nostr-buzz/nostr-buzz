@@ -1,6 +1,7 @@
 import { ArrowDown, Lock } from 'lucide-react';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { useIsBlocked } from '@/hooks/useBlockList';
@@ -144,63 +145,65 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div
-        ref={scrollRef}
-        onScroll={onScroll}
-        className="h-full overflow-x-hidden overflow-y-auto overscroll-contain pb-3 scrollbar-thin"
-        role="log"
-        aria-live="polite"
-        aria-relevant="additions"
-        aria-label="Messages"
-      >
-        <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
-          {hasMore && (
-            <div className="flex justify-center py-3">
-              <button
-                type="button"
-                onClick={() => {
-                  heightBeforeLoadRef.current = scrollRef.current?.scrollHeight ?? null;
-                  setLimit((current) => current + PAGE_SIZE);
-                }}
-                className="rounded-full bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur hover:bg-background"
-              >
-                Load earlier messages
-              </button>
-            </div>
-          )}
+      <ScrollArea asChild className="h-full">
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="overscroll-contain pb-3"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label="Messages"
+        >
+          <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
+            {hasMore && (
+              <div className="flex justify-center py-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    heightBeforeLoadRef.current = scrollRef.current?.scrollHeight ?? null;
+                    setLimit((current) => current + PAGE_SIZE);
+                  }}
+                  className="rounded-full bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur hover:bg-background"
+                >
+                  Load earlier messages
+                </button>
+              </div>
+            )}
 
-          {loading && messages.length === 0 ? (
-            <MessagesSkeleton />
-          ) : messages.length === 0 ? (
-            <EmptyConversation conversation={conversation} />
-          ) : (
-            visible.map((message, index) => {
-              const previous = visible[index - 1];
-              const next = visible[index + 1];
-              const newDay = !previous || dayKey(previous.created_at) !== dayKey(message.created_at);
-              const replyId = getReplyTarget(message);
-              return (
-                <Fragment key={message.id}>
-                  {newDay && <DaySeparator seconds={message.created_at} />}
-                  <MessageBubble
-                    message={message}
-                    mine={message.pubkey === me}
-                    conversation={conversation}
-                    first={!groupsWith(previous, message) || newDay}
-                    last={!groupsWith(message, next)}
-                    replyTarget={replyId ? byId.get(replyId) : undefined}
-                    reactions={conversation.reactions.get(message.id)}
-                    edited={conversation.editedIds.has(message.id)}
-                    onReply={onReply}
-                    onEdit={onEdit}
-                    onJump={jumpTo}
-                  />
-                </Fragment>
-              );
-            })
-          )}
+            {loading && messages.length === 0 ? (
+              <MessagesSkeleton />
+            ) : messages.length === 0 ? (
+              <EmptyConversation conversation={conversation} />
+            ) : (
+              visible.map((message, index) => {
+                const previous = visible[index - 1];
+                const next = visible[index + 1];
+                const newDay = !previous || dayKey(previous.created_at) !== dayKey(message.created_at);
+                const replyId = getReplyTarget(message);
+                return (
+                  <Fragment key={message.id}>
+                    {newDay && <DaySeparator seconds={message.created_at} />}
+                    <MessageBubble
+                      message={message}
+                      mine={message.pubkey === me}
+                      conversation={conversation}
+                      first={!groupsWith(previous, message) || newDay}
+                      last={!groupsWith(message, next)}
+                      replyTarget={replyId ? byId.get(replyId) : undefined}
+                      reactions={conversation.reactions.get(message.id)}
+                      edited={conversation.editedIds.has(message.id)}
+                      onReply={onReply}
+                      onEdit={onEdit}
+                      onJump={jumpTo}
+                    />
+                  </Fragment>
+                );
+              })
+            )}
+          </div>
         </div>
-      </div>
+      </ScrollArea>
 
       {!atBottom && messages.length > 0 && (
         <button

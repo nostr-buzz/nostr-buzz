@@ -9,6 +9,7 @@ import {
   grantPrefix, listGrants, newGrant, readGrant, revokeGrant, stopMobilePairing, walletIsCurrent,
   type SparkAccess, type SparkConnection, type SparkConnectionIdentity,
 } from '@/lib/wallet/sparkConnections';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { NwcMethodError } from '@/lib/wallet/sparkNwcMethods';
 import { prepareMobilePairing, type PairingUpdate } from '@/lib/wallet/sparkMobilePairing';
 import { announceConnection, type ApproveSparkPayment, refreshSparkConnectionInfo, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
@@ -148,7 +149,9 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
               </AlertDialogDescription>
               <details className="min-w-0 text-sm">
                 <summary className="cursor-pointer font-medium">Lightning invoice</summary>
-                <p className="mt-2 max-h-24 overflow-auto break-all font-mono text-xs" dir="ltr">{confirmation.details.invoice}</p>
+                <ScrollArea asChild className="mt-2">
+                  <p className="max-h-24 break-all font-mono text-xs" dir="ltr">{confirmation.details.invoice}</p>
+                </ScrollArea>
               </details>
             </AlertDialogBody>
             <AlertDialogFooter>

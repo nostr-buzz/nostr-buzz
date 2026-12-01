@@ -14,7 +14,7 @@ export function StarredDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <DialogTitle>Starred messages</DialogTitle>
           <DialogDescription>Saved on this device.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="max-h-[65dvh] p-2 scrollbar-thin">
+        <DialogBody className="max-h-[65dvh] p-2">
           {starred.length === 0 ? (
             <div className="px-6 py-10 text-center text-sm text-muted-foreground">
               <Star className="mx-auto mb-3 size-8 opacity-40" aria-hidden="true" />

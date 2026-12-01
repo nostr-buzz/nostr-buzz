@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
@@ -52,53 +53,55 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     <div className="min-h-dvh bg-background">
       <div className="mx-auto flex max-w-7xl justify-center">
         {/* Side navigation (tablet and desktop). */}
-        <aside className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-20 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-y-contain px-2 py-3 md:flex xl:w-64 xl:items-stretch [&>*]:shrink-0">
-          <AppSwitcher current="social" collapsible className="mb-3 xl:self-start" />
-          <nav aria-label="Social" className="flex flex-col gap-1">
-            {[...items, ...(user ? [{ to: '/settings', label: 'Settings', icon: Settings }] : [])].map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                // The label is hidden while the sidebar shows icons only.
-                aria-label={item.badge ? `${item.label} (${item.badge} new)` : item.label}
-                title={item.label}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-4 rounded-full p-3 text-xl transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none xl:pr-6',
-                    isActive && 'bg-accent font-bold',
-                  )
-                }
-              >
-                <span className="relative">
-                  <item.icon className="size-6" />
-                  <Badge count={item.badge} />
-                </span>
-                <span className="hidden xl:inline">{item.label}</span>
-              </NavLink>
-            ))}
-          </nav>
-          {user && (
-            <Button className="mt-4 size-12 rounded-full p-0 text-base font-bold xl:h-12 xl:w-full" onClick={() => setComposeOpen(true)} aria-label="Post">
-              <PenSquare className="xl:hidden" />
-              <span className="hidden xl:inline">Post</span>
-            </Button>
-          )}
-          <div className="mt-auto">
-            {user ? (
-              <NavLink to={`/${npub}`} className="flex items-center gap-3 rounded-full p-2 hover:bg-accent">
-                <UserAvatar pubkey={user.pubkey} className="size-10" />
-                <span className="hidden min-w-0 xl:block">
-                  <span className="block truncate font-bold" dir="auto">
-                    {displayName(user.pubkey, metadata)}
+        <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-20 shrink-0 md:flex xl:w-64">
+          <aside className="flex flex-col items-center gap-1 overscroll-y-contain px-2 py-3 xl:items-stretch [&>*]:shrink-0">
+            <AppSwitcher current="social" collapsible className="mb-3 xl:self-start" />
+            <nav aria-label="Social" className="flex flex-col gap-1">
+              {[...items, ...(user ? [{ to: '/settings', label: 'Settings', icon: Settings }] : [])].map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  // The label is hidden while the sidebar shows icons only.
+                  aria-label={item.badge ? `${item.label} (${item.badge} new)` : item.label}
+                  title={item.label}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-4 rounded-full p-3 text-xl transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none xl:pr-6',
+                      isActive && 'bg-accent font-bold',
+                    )
+                  }
+                >
+                  <span className="relative">
+                    <item.icon className="size-6" />
+                    <Badge count={item.badge} />
                   </span>
-                </span>
-              </NavLink>
-            ) : (
-              <LoginArea className="w-full" />
+                  <span className="hidden xl:inline">{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+            {user && (
+              <Button className="mt-4 size-12 rounded-full p-0 text-base font-bold xl:h-12 xl:w-full" onClick={() => setComposeOpen(true)} aria-label="Post">
+                <PenSquare className="xl:hidden" />
+                <span className="hidden xl:inline">Post</span>
+              </Button>
             )}
-          </div>
-        </aside>
+            <div className="mt-auto">
+              {user ? (
+                <NavLink to={`/${npub}`} className="flex items-center gap-3 rounded-full p-2 hover:bg-accent">
+                  <UserAvatar pubkey={user.pubkey} className="size-10" />
+                  <span className="hidden min-w-0 xl:block">
+                    <span className="block truncate font-bold" dir="auto">
+                      {displayName(user.pubkey, metadata)}
+                    </span>
+                  </span>
+                </NavLink>
+              ) : (
+                <LoginArea className="w-full" />
+              )}
+            </div>
+          </aside>
+        </ScrollArea>
 
         <main className="min-h-dvh w-full max-w-[600px] min-w-0 border-x pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">{children ?? <Outlet />}</main>
         <SocialSidebar />

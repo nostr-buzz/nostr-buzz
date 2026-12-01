@@ -1,6 +1,7 @@
 import { CameraOff, Flashlight, FlashlightOff, ImageUp, Loader2, SwitchCamera } from 'lucide-react';
 import { type ChangeEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { decodeQr } from '@/lib/qr';
 import { cn } from '@/lib/utils';
@@ -168,7 +169,7 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
 
         {unavailable ? (
-          <div className="flex size-full flex-col items-center justify-center-safe gap-3 overflow-y-auto overscroll-contain px-8 text-center">
+          <ScrollArea className="size-full" viewportClassName="flex flex-col items-center justify-center-safe gap-3 overscroll-contain px-8 text-center">
             <span className="flex size-16 items-center justify-center rounded-full bg-white/10">
               <CameraOff className="size-7" />
             </span>
@@ -176,7 +177,7 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
             <p role="status" className="max-w-xs text-sm text-white/80">
               {error ?? (status === 'blocked' ? 'Allow camera access in your browser settings, or use a photo of the code.' : 'Use a photo of the code instead.')}
             </p>
-          </div>
+          </ScrollArea>
         ) : (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5">
             <div className="relative aspect-square w-[min(70%,18rem,40dvh)] shrink rounded-3xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">

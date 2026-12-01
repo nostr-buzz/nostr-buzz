@@ -4,6 +4,7 @@ import * as React from "react"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
@@ -77,7 +78,7 @@ function useSheetDrag(close: () => void) {
       const element = event.currentTarget
       const touch = event.touches[0]
       if (touch.clientY - element.getBoundingClientRect().top > SHEET_HANDLE) return
-      if (event.target instanceof Element && event.target.closest("[data-slot=dialog-body], button, a, input, textarea, select, [role='tab']")) return
+      if (event.target instanceof Element && event.target.closest("[data-slot=scroll-area], button, a, input, textarea, select, [role='tab']")) return
       drag.current = { startY: touch.clientY, startedAt: event.timeStamp, distance: 0 }
       element.style.transition = "none"
     },
@@ -155,11 +156,13 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 /** Position absolute descendants (including hidden form controls) inside the scroller. */
 function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
-      data-slot="dialog-body"
-      className={cn("relative min-h-0 min-w-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-2", className)}
-      {...props}
-    />
+    <ScrollArea asChild className="flex-auto">
+      <div
+        data-slot="dialog-body"
+        className={cn("relative overscroll-contain scroll-py-2", className)}
+        {...props}
+      />
+    </ScrollArea>
   )
 }
 
