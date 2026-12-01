@@ -338,7 +338,10 @@ continue to count toward the limit of 64 jobs per Spark wallet and 1024 across t
 Ordinary invoices without a message or zap do not consume a queue slot.
 
 Payment confirmation and the signed public zap receipt commit together before relay I/O.
-A separate worker retries each outstanding relay for up to 24 hours, accepting a matching
+The publisher sends the signed event from a separate process with its own DNS and sockets.
+New receipts take priority over retries. During the first hour, a receipt without any relay
+acknowledgment is scheduled for another attempt within 30 seconds. After an acknowledgment,
+remaining destinations use exponential backoff. The service retries each outstanding relay for up to 24 hours, accepting a matching
 positive NIP-01 `OK` or an explicit matching `duplicate:` acknowledgment. A restart uses
 the same signed event. After the deadline the service logs the failure and retains the
 encrypted receipt with its outstanding destinations in the backup. Operators can count these

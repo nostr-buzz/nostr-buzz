@@ -68,7 +68,9 @@ export function openReceivedMessages(filename, zapKey) {
   const next = db.prepare('SELECT * FROM receipts WHERE due<=? ORDER BY due LIMIT 8');
   const retry = db.prepare('UPDATE receipts SET due=? WHERE payment=?');
   const enqueue = db.prepare('INSERT INTO zap_outbox(payment,delivery,deadline,due) VALUES (?,?,?,?)');
-  const deliveries = db.prepare('SELECT * FROM zap_outbox WHERE due<=? ORDER BY due LIMIT 2');
+  const newDeliveries = db.prepare('SELECT * FROM zap_outbox WHERE attempts=0 AND due<=? ORDER BY due LIMIT 2');
+  const retryDeliveries = db.prepare('SELECT * FROM zap_outbox WHERE attempts>0 AND due<=? ORDER BY due LIMIT 2');
+  const publishing = new Set();
   const reschedule = db.prepare('UPDATE zap_outbox SET due=?, attempts=attempts+1 WHERE payment=?');
   const outstanding = db.prepare('UPDATE zap_outbox SET delivery=? WHERE payment=?');
   const delivered = db.prepare('DELETE FROM zap_outbox WHERE payment=?');
@@ -166,27 +168,36 @@ export function openReceivedMessages(filename, zapKey) {
         }
       }));
     },
-    async deliver(publish, onDeadline) {
+    async deliver(publish, onDeadline, retry = false) {
       const now = Date.now();
-      await Promise.all(deliveries.all(now).map(async row => {
+      const queue = retry ? retryDeliveries : newDeliveries;
+      await Promise.all(queue.all(now).map(async row => {
+        if (publishing.has(row.payment)) return;
         if (row.deadline <= now) {
           // Keep the signed receipt and its outstanding destinations available for recovery.
           reschedule.run(null, row.payment);
           onDeadline();
           return;
         }
-        const delay = Math.min(15 * MINUTE, 15_000 * 2 ** Math.min(row.attempts, 6));
-        reschedule.run(Math.min(row.deadline, now + delay), row.payment);
         const aad = 'delivery/' + row.payment;
-        const { receipt, relays } = open(row.delivery, aad);
+        const { receipt, relays, acknowledged } = open(row.delivery, aad);
+        // While no relay has confirmed publication, a brief outage must not hide a fresh paid zap for minutes.
+        const fresh = now - receipt.created_at * 1000 < 60 * MINUTE;
+        const cap = fresh && !acknowledged ? 30_000 : 15 * MINUTE;
+        const delay = Math.min(cap, 15_000 * 2 ** Math.min(row.attempts, 6));
+        reschedule.run(Math.min(row.deadline, now + delay), row.payment);
         const remaining = new Set(relays);
-        await Promise.all(relays.map(async url => {
-          if (!await publish(receipt, url, row.deadline - now)) return;
-          // Commit each matching ACK immediately, even while slower peers are still connected.
-          remaining.delete(url);
-          if (remaining.size) outstanding.run(seal({ receipt, relays: [...remaining] }, aad), row.payment);
-          else delivered.run(row.payment);
-        }));
+        publishing.add(row.payment);
+        try {
+          await publish(receipt, relays, row.deadline, url => {
+            if (!remaining.delete(url)) return;
+            // Commit each matching ACK immediately, even while slower peers are still connected.
+            if (remaining.size) outstanding.run(seal({ receipt, relays: [...remaining], acknowledged: true }, aad), row.payment);
+            else delivered.run(row.payment);
+          });
+        } finally {
+          publishing.delete(row.payment);
+        }
       }));
     },
     saveOutgoing(owner, spark, fields, admission) {

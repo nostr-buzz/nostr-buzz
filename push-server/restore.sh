@@ -42,12 +42,13 @@ files.update('service/' + f for f in ('server.js', 'spark-invoices.js', 'Dockerf
                                      '.env', 'package.json', 'package-lock.json'))
 # Archives predating wallet messages contain neither the module nor the database.
 messages = {'service/received-messages.js', 'data/received.sqlite'}
+publisher = 'service/zap-delivery.js'
 seen = set()
 with tarfile.open(stage / 'archive.gz', 'r:gz') as archive:
     for member in archive:
         if member.isdir() and member.name in {'data', 'service'}:
             continue
-        if member.name not in files | messages | {'SHA256SUMS'} or member.name in seen or not member.isreg():
+        if member.name not in files | messages | {publisher, 'SHA256SUMS'} or member.name in seen or not member.isreg():
             raise SystemExit('Unexpected backup entry')
         seen.add(member.name)
         target = stage / member.name
@@ -56,6 +57,8 @@ with tarfile.open(stage / 'archive.gz', 'r:gz') as archive:
             shutil.copyfileobj(src, dst)
 if seen & messages:
     files.update(messages)
+if 'service/Dockerfile' in seen and 'zap-delivery.js' in (stage / 'service/Dockerfile').read_text():
+    files.update(messages | {publisher})
 if seen != files | {'SHA256SUMS'}:
     raise SystemExit('Incomplete backup')
 sums = dict()

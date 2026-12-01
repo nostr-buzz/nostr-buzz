@@ -21,6 +21,7 @@ import { generateSeedWords } from 'nostr-tools/nip06';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
+import { publishZap } from './zap-delivery.js';
 
 /* --------------------------------- settings -------------------------------- */
 
@@ -1261,39 +1262,6 @@ function checkZapRequest(text, recipient, msats) {
 }
 
 
-function deliverZap(receipt, url, timeout) {
-  return new Promise(resolve => {
-    let socket;
-    let finished = false;
-    const done = accepted => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      try { socket?.close(); } catch { /* Already closed. */ }
-      resolve(accepted);
-    };
-    const timer = setTimeout(() => done(false), Math.min(timeout, 8000));
-    try {
-      socket = new WebSocket(url);
-      socket.onopen = () => {
-        try { socket.send(JSON.stringify(['EVENT', receipt])); }
-        catch { done(false); }
-      };
-      socket.onmessage = ({ data }) => {
-        if (typeof data !== 'string' || data.length > 4096) return;
-        let ack;
-        try { ack = JSON.parse(data); } catch { return; }
-        if (!Array.isArray(ack) || ack.length !== 4 || ack[0] !== 'OK' || ack[1] !== receipt.id ||
-            typeof ack[2] !== 'boolean' || typeof ack[3] !== 'string') return;
-        done(ack[2] || ack[3].startsWith('duplicate:'));
-      };
-      socket.onerror = socket.onclose = () => done(false);
-    } catch {
-      done(false);
-    }
-  });
-}
-
 function makeZapDelivery(recipient, job, preimage, settledAt) {
   const request = JSON.parse(job.zapText);
   const tags = [['p', recipient], ['P', request.pubkey], ['bolt11', job.invoice], ['description', job.zapText]];
@@ -1305,7 +1273,7 @@ function makeZapDelivery(recipient, job, preimage, settledAt) {
   const receipt = finalizeEvent({ kind: 9735, created_at: Math.floor(settledAt / 1000), content: '', tags }, zapKey);
   const wanted = (request.tags.find(tag => tag[0] === 'relays') ?? []).slice(1)
     .filter(url => url.startsWith('wss://') && cleanRelay(url)).map(url => new URL(url).href);
-  return { receipt, relays: [...new Set([...wanted.slice(0, 8), ...ZAP_RELAYS])] };
+  return { receipt, relays: [...new Set([...ZAP_RELAYS, ...wanted.slice(0, 8)])] };
 }
 
 function pollEveryThreeSeconds(task, failure) {
@@ -1322,10 +1290,13 @@ pollEveryThreeSeconds(
   () => received.poll(({ id, hash, fallback }, spark) => callSpark('status', { id, hash, fallback, spark }), makeZapDelivery),
   'Could not check received payments.',
 );
-pollEveryThreeSeconds(
-  () => received.deliver(deliverZap, () => log('Zap receipt reached its delivery deadline. Outstanding relays retained in the outbox.')),
-  'Could not check zap delivery.',
-);
+// Give fresh receipts their own slots even when a previous payment is retrying a slow relay.
+for (const retry of [false, true]) {
+  pollEveryThreeSeconds(
+    () => received.deliver(publishZap, () => log('Zap receipt reached its delivery deadline. Outstanding relays retained in the outbox.'), retry),
+    'Could not check zap delivery.',
+  );
+}
 
 /**
  * The site copies the name list as static files; a GitHub repository_dispatch (optional token)
