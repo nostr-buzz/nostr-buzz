@@ -7,6 +7,7 @@ import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 export interface ContactProfile {
   pubkey: string;
   metadata?: NostrMetadata;
+  emojiTags?: readonly string[][];
 }
 
 export function parseMetadata(event: NostrEvent): NostrMetadata | undefined {
@@ -44,9 +45,9 @@ export function useContactProfiles(pubkeys: string[] | undefined) {
         if (event && (!cached?.event || event.created_at > cached.event.created_at)) {
           const metadata = parseMetadata(event);
           queryClient.setQueryData(key, { event, metadata });
-          return { pubkey, metadata };
+          return { pubkey, metadata, emojiTags: event.tags };
         }
-        return { pubkey, metadata: cached?.metadata };
+        return { pubkey, metadata: cached?.metadata, emojiTags: cached?.event?.tags };
       });
     },
   });

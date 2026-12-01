@@ -1,10 +1,12 @@
 import {
   Bold, Code2, Columns2, Eye, Heading1, Heading2, Heading3, ImagePlus, Italic, Link2,
-  List, ListOrdered, Minus, Pencil, Quote, SquareCode, Strikethrough, Table2, type LucideIcon,
+  List, ListOrdered, Minus, Pencil, Quote, Smile, SquareCode, Strikethrough, Table2, type LucideIcon,
 } from 'lucide-react';
 import { ToggleGroup, Toolbar } from 'radix-ui';
 import { type KeyboardEvent, type ReactNode, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import type { CustomEmoji } from '@/lib/customEmoji';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -58,11 +60,13 @@ interface ArticleEditorProps {
   onChange: (v: string) => void;
   disabled?: boolean;
   previewHeader?: ReactNode;
+  emojiTags: string[][];
+  onPickEmoji: (emoji: CustomEmoji) => void;
   onUploadPendingChange?: (pending: boolean) => void;
 }
 
 /** Mount with key={draft.identifier} to scope picker state and in-flight uploads to one draft. */
-export function ArticleEditor({ value, onChange, disabled = false, previewHeader, onUploadPendingChange }: ArticleEditorProps) {
+export function ArticleEditor({ value, onChange, disabled = false, previewHeader, emojiTags, onPickEmoji, onUploadPendingChange }: ArticleEditorProps) {
   const [view, setView] = useState<View>('write');
   const [resource, setResource] = useState<{ kind: 'image' | 'link'; label: string }>();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -151,6 +155,14 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
                 ))}
               </div>
             ))}
+            <EmojiPicker onSelect={(token, definition) => {
+              const target = capture();
+              if (!target) return;
+              if (definition) onPickEmoji(definition);
+              apply(replaceSelection(target.start, target.end, token));
+            }}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Insert emoji" title="Insert emoji" disabled={disabled}><Smile /></Button>
+            </EmojiPicker>
           </Toolbar.Root>
         )}
         {resource && <ArticleEditorInsert key={resource.kind} kind={resource.kind} initialLabel={resource.label}
@@ -173,7 +185,7 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
             <section aria-label="Article body preview" className="min-h-64 min-w-0 p-4">
             {view === 'split' && <h3 className="mb-3 text-sm font-medium text-muted-foreground">Preview</h3>}
             {view === 'preview' && previewHeader}
-            {previewValue.trim() ? <ArticleMarkdown content={previewValue} />
+            {previewValue.trim() ? <ArticleMarkdown content={previewValue} emojiTags={emojiTags} />
               : <p className="rounded-lg border border-dashed px-4 py-8 text-center text-muted-foreground">Write some article text to see a preview.</p>}
             </section>
           </PreviewContainer>}

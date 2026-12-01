@@ -16,7 +16,11 @@ gift wraps.
 | Edits | Delete + republish with the same `created_at` (as suggested by NIP-17). |
 | Groups | NIP-17 rooms (author + `p` tags), up to 10 people, optional `subject` tag for the name. |
 | Inbox relays | Kind `10050` (NIP-17). Falls back to NIP-65 read relays, then to the app defaults. |
-| Legacy | NIP-04 kind `4` messages are read, and 1:1 replies use NIP-04 when the other side only speaks NIP-04. |
+| Legacy | A direct chat can use NIP-17, NIP-04 or Automatic. Automatic starts with NIP-17 and can match an incoming NIP-04 message when older-format receiving is enabled. |
+
+### Custom emoji
+
+Public events use case-sensitive `:shortcode:` tokens and NIP-30 `emoji` tags. The same tags on an article apply to its title, summary and Markdown prose. In enhanced chats, the kind `14` message or kind `7` reaction carries its emoji definitions inside the encrypted rumor. In basic chats, the encrypted message uses a Markdown image with the shortcode as its alt text, for example `![:wave:](https://example.org/wave.png)`. The recipient can recover both the shortcode and the image URL from the decrypted text. [NIP-30](https://github.com/nostr-protocol/nips/blob/master/30.md)
 
 ## Push notifications
 

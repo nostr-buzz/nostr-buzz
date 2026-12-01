@@ -1,20 +1,25 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Copy, Heart, MessageCircle, Quote, Repeat2, Share, Zap } from 'lucide-react';
+import { Copy, Heart, MessageCircle, Quote, Repeat2, Share, Smile, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
+import { MessageText } from '@/components/chat/MessageText';
+import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useArticleInteractions } from '@/hooks/useArticleInteractions';
+import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { type Article, articleCoordinate } from '@/lib/social/articles';
@@ -39,9 +44,39 @@ function ArticleComment({ event }: { event: NostrEvent }) {
       </div>
       {warning && !revealed
         ? <Button size="sm" variant="outline" className="mt-2 max-w-full" onClick={() => setRevealed(true)}><bdi className="truncate">{warning}</bdi> · Show comment</Button>
-        : <p dir="auto" className="mt-2 whitespace-pre-wrap wrap-anywhere">{event.content}</p>}
+        : <MessageText content={event.content} emojiTags={event.tags} previews={false} className="mt-2 whitespace-pre-wrap wrap-anywhere" />}
     </li>
   );
+}
+
+function ArticleComposeForm({ value, onChange, field, quote = false, busy, onSubmit }: {
+  value: string; onChange: (value: string) => void; field?: RefObject<HTMLTextAreaElement | null>;
+  quote?: boolean; busy: boolean; onSubmit: (text: string, tags: string[][]) => void;
+}) {
+  const local = useRef<HTMLTextAreaElement>(null);
+  const input = field ?? local;
+  const id = useId();
+  const emoji = useComposerEmoji();
+  return <form className="space-y-2" onSubmit={event => { event.preventDefault(); onSubmit(value, emoji.tags(value)); }}>
+    {quote && <Label htmlFor={id}>Your post</Label>}
+    <Textarea id={id} ref={input} aria-label={quote ? 'Your post' : 'Write a comment'} placeholder={quote ? 'Add your thoughts…' : 'Write a comment…'}
+      dir="auto" disabled={busy} value={value} onChange={event => onChange(event.target.value)} />
+    <div className="flex items-center justify-between">
+      <EmojiPicker onSelect={(token, definition) => {
+        const area = input.current;
+        if (!area || busy) return;
+        emoji.remember(definition);
+        const start = area.selectionStart;
+        onChange(value.slice(0, start) + token + value.slice(area.selectionEnd));
+        requestAnimationFrame(() => { area.focus(); area.setSelectionRange(start + token.length, start + token.length); });
+      }}>
+        <Button type="button" variant="ghost" size="icon" aria-label="Insert emoji" disabled={busy}><Smile /></Button>
+      </EmojiPicker>
+      <Button type="submit" size="sm" className="rounded-full" disabled={busy || (!quote && !value.trim())}>
+        {busy ? 'Posting…' : quote ? 'Post quote' : 'Post comment'}
+      </Button>
+    </div>
+  </form>;
 }
 
 export function ArticleInteractions(props: Props) {
@@ -71,7 +106,6 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
   const { user, stats } = actions;
   const lock = useRef(false);
   const commentsId = useId();
-  const quoteId = useId();
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const canZap = !!actions.profileUrl;
   const loaded = active && !actions.loading;
@@ -138,17 +172,13 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <SocialReactions events={stats.reactions} viewer={user?.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
       {stats.zaps.length > 0 && <ZapActivity zaps={stats.zaps} focus={reader} />}
       {showComments && (
         <section id={commentsId} aria-label="Article comments" className="mt-4 space-y-4">
           <h2 className="font-display text-xl font-bold">Comments</h2>
-          {user ? <form className="space-y-2" onSubmit={e => {
-            e.preventDefault();
-            if (text.trim()) void run('comment', async () => { await actions.comment(text); setText(''); });
-          }}>
-            <Textarea ref={commentInput} aria-label="Write a comment" placeholder="Write a comment…" value={text} dir="auto" disabled={pending === 'comment'} onChange={e => setText(e.target.value)} />
-            <Button size="sm" className="rounded-full" disabled={!text.trim() || !!pending}>{pending === 'comment' ? 'Posting…' : 'Post comment'}</Button>
-          </form> : <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-muted-foreground">Sign in to comment.</span><LoginArea /></div>}
+          {user ? <ArticleComposeForm value={text} onChange={setText} field={commentInput} busy={!!pending}
+            onSubmit={(body, tags) => void run('comment', async () => { await actions.comment(body, tags); setText(''); })} /> : <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-muted-foreground">Sign in to comment.</span><LoginArea /></div>}
           {stats.comments.length ? (
             <ul>{stats.comments.slice(0, limit).map(event => <ArticleComment key={event.id} event={event} />)}</ul>
           ) : <p role="status" className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{loaded ? 'No comments yet.' : 'Loading comments…'}</p>}
@@ -157,14 +187,11 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
       )}
       <Dialog open={quoting} onOpenChange={open => { if (!lock.current) setQuoting(open); }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Quote in a post</DialogTitle><DialogDescription dir="auto" className="line-clamp-2 wrap-anywhere">{article.title}</DialogDescription></DialogHeader>
-          <DialogBody className="space-y-2">
-            <Label htmlFor={quoteId}>Your post</Label>
-            <Textarea id={quoteId} dir="auto" placeholder="Add your thoughts…" disabled={!!pending} value={quote} onChange={e => setQuote(e.target.value)} />
+          <DialogHeader><DialogTitle>Quote in a post</DialogTitle><DialogDescription dir="auto" className="line-clamp-2 wrap-anywhere"><CustomEmojiText text={article.title} tags={article.event.tags} /></DialogDescription></DialogHeader>
+          <DialogBody>
+            <ArticleComposeForm quote value={quote} onChange={setQuote} busy={!!pending}
+              onSubmit={(body, tags) => void run('post quote', async () => { await actions.quote(body, tags); setQuote(''); setQuoting(false); })} />
           </DialogBody>
-          <DialogFooter><Button disabled={!!pending} className="rounded-full" onClick={() => void run('post quote', async () => {
-            await actions.quote(quote); setQuote(''); setQuoting(false);
-          })}>{pending === 'post quote' ? 'Posting…' : 'Post quote'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       {zapEvent && <ZapDialog pubkey={zapEvent.pubkey} event={zapEvent} open onOpenChange={open => { if (!open) setZapEvent(undefined); }} />}

@@ -7,7 +7,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { MessageText } from '@/components/chat/MessageText';
-import { UserAvatar } from '@/components/chat/UserAvatar';
+import { ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
@@ -147,7 +147,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
         <div className="mt-2 flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-xl leading-tight font-extrabold break-words sm:text-2xl" dir="auto">
-              {name}
+              <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
               <button
@@ -167,7 +167,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           {page && !blocked && <SocialBlockMenu pubkey={pubkey} />}
         </div>
 
-        {metadata?.about && <MessageText content={metadata.about} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
+        {metadata?.about && <MessageText content={metadata.about} emojiTags={author.data?.event?.tags} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
 
         {(website || lightning) && (
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
@@ -209,7 +209,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
         </div>
       </div>
 
-      {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} onClose={() => setDialog(null)} />}
+      {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} emojiTags={author.data?.event?.tags} onClose={() => setDialog(null)} />}
       {dialog === 'zap' && <ZapDialog pubkey={pubkey} open onOpenChange={(open) => !open && setDialog(null)} />}
       {isMe && <EditProfileDialog open={dialog === 'edit'} onOpenChange={(open) => !open && setDialog(null)} />}
     </div>
@@ -217,7 +217,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
 }
 
 /** QR code and links for a profile. */
-function ShareProfileDialog({ pubkey, name, onClose }: { pubkey: string; name: string; onClose: () => void }) {
+function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: string; name: string; emojiTags?: readonly string[][]; onClose: () => void }) {
   const { toast } = useToast();
   const npub = nip19.npubEncode(pubkey);
   const link = `${window.location.origin}/${npub}`;
@@ -243,7 +243,7 @@ function ShareProfileDialog({ pubkey, name, onClose }: { pubkey: string; name: s
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader className="items-center text-center">
-          <DialogTitle className="w-full truncate" title={name} dir="auto">{name}</DialogTitle>
+          <DialogTitle className="w-full truncate" title={name} dir="auto"><ProfileEmojiText text={name} tags={emojiTags} /></DialogTitle>
           <DialogDescription>Scan to chat on nostr.buzz or any Nostr app.</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col items-center gap-4">

@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useToast } from '@/hooks/useToast';
 import { useUpdateProfile } from '@/hooks/useUpdateProfile';
 import { useUploadFile } from '@/hooks/useUploadFile';
@@ -110,6 +111,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
   const { user, metadata } = useCurrentUser();
   const upload = useUploadFile();
   const updateProfile = useUpdateProfile();
+  const emojiPack = useCustomEmoji();
   const { toast } = useToast();
   const pictureInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
@@ -184,7 +186,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     if (!dirty || hasErrors || busy) return;
     setSaving(true);
     try {
-      await updateProfile(Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])));
+      await updateProfile(Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])), emojiPack);
       toast({ title: 'Profile saved' });
       onSaved();
     } catch (error) {

@@ -29,7 +29,7 @@ import { BlockDialog } from '@/components/chat/BlockControls';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
-import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
+import { ProfileEmojiText, AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -129,7 +129,7 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
   return (
     <>
       <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
-        <SheetTitle className="truncate" dir="auto">{name}</SheetTitle>
+        <SheetTitle className="truncate" dir="auto"><ProfileEmojiText text={name} tags={author.data?.event?.tags} /></SheetTitle>
         <SheetDescription className="sr-only">Profile and chat settings</SheetDescription>
       </SheetHeader>
 

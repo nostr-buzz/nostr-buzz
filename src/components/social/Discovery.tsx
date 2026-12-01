@@ -3,18 +3,18 @@ import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { ProfileAvatar } from '@/components/chat/UserAvatar';
+import { ProfileEmojiText, ProfileAvatar } from '@/components/chat/UserAvatar';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName, shortNpub } from '@/lib/format';
 
-export function ProfileSearchLink({ pubkey, metadata, reason }: ContactProfile & { reason?: string }) {
+export function ProfileSearchLink({ pubkey, metadata, emojiTags, reason, reasonTags }: ContactProfile & { reason?: string; reasonTags?: readonly string[][] }) {
   return <>
     <Link to={`/${nip19.npubEncode(pubkey)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-ring">
-      <ProfileAvatar pubkey={pubkey} metadata={metadata} className="size-9 shrink-0" />
-      <span className="min-w-0"><bdi className="block truncate font-semibold">{displayName(pubkey, metadata)}</bdi>
-        <bdi className="block truncate text-sm text-muted-foreground">{reason || metadata?.nip05 || shortNpub(pubkey)}</bdi></span>
+      <ProfileAvatar pubkey={pubkey} metadata={metadata} emojiTags={emojiTags} className="size-9 shrink-0" />
+      <span className="min-w-0"><bdi className="block truncate font-semibold"><ProfileEmojiText text={displayName(pubkey, metadata)} tags={emojiTags} /></bdi>
+        <bdi className="block truncate text-sm text-muted-foreground">{reason ? <ProfileEmojiText text={reason} tags={reasonTags} /> : metadata?.nip05 || shortNpub(pubkey)}</bdi></span>
     </Link>
     <SocialBlockMenu pubkey={pubkey} />
   </>;

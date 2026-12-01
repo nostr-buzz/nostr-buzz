@@ -18,6 +18,7 @@ import {
   messagePreview,
 } from '@/lib/dm/conversation';
 import { CALL_OFFER_KIND, CALL_SIGNAL_KIND, isVideoCall, parseCallOffer, parseCallSignal, RING_SECONDS } from '@/lib/calls/protocol';
+import { decodeBasicEmoji } from '@/lib/dm/emoji';
 import { unwrapGiftWrap } from '@/lib/dm/nip17';
 import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
@@ -324,7 +325,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
     if (state.muted.includes(event.pubkey) || !state.known.includes(event.pubkey)) return undefined;
     if (!state.secret) return genericAlert();
     const text = state.previews
-      ? messagePreview({ kind: DM_KIND.legacy, tags: event.tags, content: await nip04.decrypt(state.secret, event.pubkey, event.content) })
+      ? messagePreview({ kind: DM_KIND.legacy, ...decodeBasicEmoji(await nip04.decrypt(state.secret, event.pubkey, event.content), event.tags) })
       : 'New message';
     if (!text) return undefined;
     return {

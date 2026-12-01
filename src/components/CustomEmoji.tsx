@@ -1,0 +1,50 @@
+import { useRef, useState, useSyncExternalStore } from 'react';
+
+import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
+import { type CustomEmoji, customEmojiTextParts } from '@/lib/customEmoji';
+
+const motion = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
+function subscribeMotion(notify: () => void) {
+  motion?.addEventListener('change', notify);
+  return () => motion?.removeEventListener('change', notify);
+}
+const reducedMotion = () => motion?.matches ?? false;
+const serverMotion = () => false;
+const imageClass = 'inline-block h-[1.3em] w-[1.3em] align-[-0.25em] object-contain';
+
+function EmojiImage({ emoji }: { emoji: CustomEmoji }) {
+  const container = useRef<HTMLSpanElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const near = useNearViewport(container);
+  const media = useBlobUrl(emoji.url, 'emoji', near);
+  // Some NIP-30 hosts allow images to be embedded but deny cross-origin fetches.
+  const embed = media.networkError && new URL(emoji.url).origin !== window.location.origin;
+  const src = media.src ?? (embed ? emoji.url : undefined);
+  const [failed, setFailed] = useState<string>();
+  const still = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
+  const token = `:${emoji.shortcode}:`;
+  if (!src || src === failed) return <span ref={container}>{token}</span>;
+  return <span ref={container} className="relative">
+    {still && <canvas ref={canvas} width={96} height={96} role="img" aria-label={token} className={imageClass} />}
+    <img key={String(still)} src={src} alt={token} title={token} decoding="async" loading="lazy"
+      referrerPolicy="no-referrer" draggable={false} aria-hidden={still || undefined}
+      className={still ? 'pointer-events-none absolute inset-0 size-full opacity-0' : imageClass}
+      onError={() => setFailed(src)} onLoad={e => {
+        if (!still) return;
+        const image = e.currentTarget;
+        const context = canvas.current?.getContext('2d');
+        if (!context || !image.naturalWidth || !image.naturalHeight) { setFailed(src); return; }
+        const scale = 96 / Math.max(image.naturalWidth, image.naturalHeight);
+        const width = image.naturalWidth * scale;
+        const height = image.naturalHeight * scale;
+        context.clearRect(0, 0, 96, 96);
+        context.drawImage(image, (96 - width) / 2, (96 - height) / 2, width, height);
+      }} />
+  </span>;
+}
+
+export function CustomEmojiText({ text, tags }: { text: string; tags: readonly (readonly string[])[] }) {
+  return customEmojiTextParts(text, tags).map((part, index) => typeof part === 'string'
+    ? part
+    : <EmojiImage key={`${index}:${part.shortcode}:${part.url}`} emoji={part} />);
+}

@@ -7,8 +7,9 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
-import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { ComposeDialog } from '@/components/social/PostComposer';
+import { SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -180,7 +181,7 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 text-[15px]">
             <Link to={`/${npub}`} className="min-w-0 truncate font-bold hover:underline" dir="auto">
-              {displayName(event.pubkey, metadata)}
+              <ProfileEmojiText text={displayName(event.pubkey, metadata)} tags={author.data?.event?.tags ?? []} />
             </Link>
             <span className="min-w-0 truncate text-muted-foreground">{metadata?.nip05 || shortNpub(event.pubkey)}</span>
             {!focus && (
@@ -219,7 +220,7 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
             </button>
           ) : (
             <MessageText
-              content={event.content}
+              content={event.content} emojiTags={event.tags}
               imageUrls={media.images}
               videoUrls={media.videos}
               posters={media.posters}
@@ -303,7 +304,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const button = 'flex items-center gap-1.5 rounded-full p-2 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
   return (
-    <div className="mt-1 -ml-2 flex max-w-md items-center justify-between">
+    <div className="mt-1 -ml-2 flex max-w-md flex-wrap items-center justify-between">
       <button type="button" aria-label={`Reply (${stats.replies})`} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
         <MessageCircle className="size-[18px]" />
         {stats.replies > 0 && compactCount(stats.replies)}
@@ -357,6 +358,9 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         />
       )}
       {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} open onOpenChange={(value) => !value && setDialog(null)} />}
+      <div className="basis-full">
+        <SocialReactions events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
+      </div>
     </div>
   );
 }
@@ -477,7 +481,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <span className="shrink-0 text-muted-foreground">· {timeAgo(event.created_at)}</span>
         <SocialBlockMenu pubkey={event.pubkey} />
       </div>
-      <MessageText content={event.content} imageUrls={imetaMedia(event).images} videoUrls={imetaMedia(event).videos} hashtags className="mt-1 line-clamp-6 text-sm" />
+      <MessageText content={event.content} emojiTags={event.tags} imageUrls={imetaMedia(event).images} videoUrls={imetaMedia(event).videos} hashtags className="mt-1 line-clamp-6 text-sm" />
     </div>
   );
 }

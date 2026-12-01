@@ -9,6 +9,8 @@ import { PUSH_SERVER } from '@/lib/push/client';
  * becomes a plain download (application/octet-stream).
  */
 export type MediaKind = 'image' | 'video' | 'audio' | 'file';
+/** Emoji downloads have a separate cache namespace and never use the preview server. */
+export type BlobKind = MediaKind | 'emoji';
 
 const SAFE_TYPES: Record<MediaKind, RegExp> = {
   image: /^image\/(?:jpeg|png|gif|webp|avif|bmp)$/,
@@ -38,6 +40,9 @@ export class MediaTooLargeError extends Error {
     super('This file is too big to open here.');
   }
 }
+
+/** Fetch failed before a response was available, including a browser CORS denial. */
+export class EmojiNetworkError extends Error {}
 
 type Progress = (loaded: number, total?: number) => void;
 
@@ -98,20 +103,31 @@ export async function toDisplayImage(blob: Blob, type: string | null | undefined
 }
 
 /** Downloads a file with progress. Throws on HTTP errors, blocked sites and oversized files. */
-export async function downloadBlob(url: string, kind: MediaKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
+export async function downloadBlob(url: string, kind: BlobKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
   const blob = await downloadRaw(url, kind, signal, onProgress);
-  return kind === 'image' ? toDisplayImage(blob, blob.type, url) : blob;
+  if (kind !== 'image' && kind !== 'emoji') return blob;
+  const image = await toDisplayImage(blob, blob.type, url);
+  if (kind === 'emoji' && (!RASTER.test(image.type) || !image.size)) throw new Error("This emoji isn't a supported image.");
+  return image;
 }
 
-async function downloadRaw(url: string, kind: MediaKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
-  const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
+async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
+  const mediaKind = kind === 'emoji' ? 'image' : kind;
+  const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).catch((error: unknown) => {
+    if (kind === 'emoji' && error instanceof TypeError && !signal?.aborted) throw new EmojiNetworkError(error.message);
+    throw error;
+  });
   if (!response.ok) throw new Error(`The server answered ${response.status}.`);
   const total = Number(response.headers.get('content-length')) || undefined;
-  if (total && total > LIMITS[kind]) throw new MediaTooLargeError();
+  if (total && total > LIMITS[mediaKind]) throw new MediaTooLargeError();
   // Pictures keep their declared type for now: toDisplayImage decides what is safe to show.
   const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-  const type = kind === 'image' ? declared : safeMediaType(declared, kind);
-  if (!response.body) return new Blob([await response.arrayBuffer()], { type });
+  const type = mediaKind === 'image' ? declared : safeMediaType(declared, mediaKind);
+  if (!response.body) {
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > LIMITS[mediaKind]) throw new MediaTooLargeError();
+    return new Blob([bytes], { type });
+  }
 
   const reader = response.body.getReader();
   const chunks: ArrayBuffer[] = [];
@@ -120,7 +136,7 @@ async function downloadRaw(url: string, kind: MediaKind, signal?: AbortSignal, o
     const { done, value } = await reader.read();
     if (done) break;
     loaded += value.byteLength;
-    if (loaded > LIMITS[kind]) {
+    if (loaded > LIMITS[mediaKind]) {
       await reader.cancel();
       throw new MediaTooLargeError();
     }
@@ -150,10 +166,10 @@ interface Entry {
 const cache = new Map<string, Entry>();
 let cachedBytes = 0;
 
-const keyOf = (url: string, kind: MediaKind) => `${kind} ${url}`;
+const keyOf = (url: string, kind: BlobKind) => `${kind} ${url}`;
 
 /** Already in memory? (Lets a picture show at once, without a loading flash.) */
-export function peekBlobUrl(url: string, kind: MediaKind): string | undefined {
+export function peekBlobUrl(url: string, kind: BlobKind): string | undefined {
   if (url.startsWith('blob:') || url.startsWith('data:')) return url;
   return cache.get(keyOf(url, kind))?.objectUrl;
 }
@@ -173,7 +189,7 @@ function evict(): void {
  * A blob: URL for `url`, downloaded once and shared. Call `releaseBlobUrl` when done with it.
  * `onProgress` gets 0..1 while a large file downloads (when its size is known).
  */
-export function acquireBlobUrl(url: string, kind: MediaKind, onProgress?: (progress: number) => void): Promise<string> {
+export function acquireBlobUrl(url: string, kind: BlobKind, onProgress?: (progress: number) => void): Promise<string> {
   if (url.startsWith('blob:') || url.startsWith('data:')) return Promise.resolve(url);
   const key = keyOf(url, kind);
   let entry = cache.get(key);
@@ -215,7 +231,7 @@ export function acquireBlobUrl(url: string, kind: MediaKind, onProgress?: (progr
   return entry.promise;
 }
 
-export function releaseBlobUrl(url: string, kind: MediaKind, onProgress?: (progress: number) => void): void {
+export function releaseBlobUrl(url: string, kind: BlobKind, onProgress?: (progress: number) => void): void {
   const key = keyOf(url, kind);
   const entry = cache.get(key);
   if (!entry) return;

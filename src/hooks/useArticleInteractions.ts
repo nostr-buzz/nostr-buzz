@@ -78,19 +78,27 @@ export function useArticleInteractions(article: Article, hints: readonly string[
       const latest = activity.events.find(e => e.kind === 7 && e.pubkey === me);
       await publish(7, '+', articleTargetTags(article, hint), Math.max(now, (latest?.created_at ?? 0) + 1));
     },
+    async react(token: string, tags: string[][]) {
+      const last = merged.find(e => e.kind === 7 && e.pubkey === me && e.content === token);
+      await publish(7, token, [...articleTargetTags(article, hint), ...tags], Math.max(Math.floor(Date.now() / 1000), (last?.created_at ?? 0) + 1));
+    },
+    async removeReactions(events: typeof stats.reactions) {
+      const ids = events.filter(e => e.pubkey === me && e.kind === 7).map(e => ['e', e.id]);
+      if (ids.length) await publish(5, '', [...ids, ['k', '7']]);
+    },
     async repost() {
       if (stats.reposted) return;
       const protectedEvent = article.event.tags.some(([name]) => name === '-');
       await publish(16, protectedEvent ? '' : JSON.stringify(article.event), articleTargetTags(article, hint));
     },
-    async comment(text: string) {
-      if (text.trim()) await publish(1111, text.trim(), articleCommentTags(article, hint));
+    async comment(text: string, emojiTags: string[][]) {
+      if (text.trim()) await publish(1111, text.trim(), [...articleCommentTags(article, hint), ...emojiTags]);
     },
-    async quote(text: string) {
+    async quote(text: string, emojiTags: string[][]) {
       const reference = articleRoute(article, relays).slice(1);
       const content = [text.trim(), 'nostr:' + reference].filter(Boolean).join('\n\n');
       const tags = contentTags(content).filter(([name, value]) => !(name === 'p' && value === article.event.pubkey));
-      await publish(1, content, [...tags, ['q', articleCoordinate(article), hint], ['p', article.event.pubkey]]);
+      await publish(1, content, [...tags, ...emojiTags, ['q', articleCoordinate(article), hint], ['p', article.event.pubkey]]);
     },
   };
 }

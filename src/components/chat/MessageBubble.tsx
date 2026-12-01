@@ -1,9 +1,11 @@
-import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
+import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ComponentType, type ReactNode, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, type Ref, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { BeeMark } from '@/components/brand/Brand';
+import { CustomEmojiText } from '@/components/CustomEmoji';
+import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { DeliveryIcon } from '@/components/chat/ChatListItem';
 import { EncryptedFile } from '@/components/chat/EncryptedFile';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
@@ -40,6 +42,7 @@ import { useDM } from '@/hooks/useDM';
 import { useSwipe } from '@/hooks/useSwipe';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
+import type { CustomEmoji } from '@/lib/customEmoji';
 import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
@@ -93,6 +96,11 @@ export function MessageBubble(props: MessageBubbleProps) {
   const { toast } = useToast();
   const calls = useCalls();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const openPickerAfterMenu = useRef(false);
+  const actionsButton = useRef<HTMLButtonElement>(null);
+  const contextTrigger = useRef<HTMLDivElement>(null);
+  const pickerReturnFocus = useRef<HTMLElement | null>(null);
 
   const basic = usesBasicSecurity(conversation.id);
   const canUseEnhancedActions = !basic && message.protocol === 'nip17';
@@ -154,10 +162,26 @@ export function MessageBubble(props: MessageBubbleProps) {
     canReply && !isCallOffer(message),
   );
 
-  const react = (emoji: string) => {
-    toggleReaction(message, emoji).catch((error: unknown) =>
+  const react = (emoji: string, custom?: CustomEmoji) => {
+    toggleReaction(message, emoji, custom).catch((error: unknown) =>
       toast({ title: 'Reaction failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
     );
+  };
+
+  const onMenuCloseAutoFocus = (event: Event, trigger: HTMLElement | null) => {
+    event.preventDefault();
+    if (openPickerAfterMenu.current) {
+      openPickerAfterMenu.current = false;
+      pickerReturnFocus.current = trigger;
+      setReactionPickerOpen(true);
+    }
+  };
+
+  const closeReactionPicker = () => {
+    setReactionPickerOpen(false);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) pickerReturnFocus.current?.focus({ preventScroll: true });
+    });
   };
 
   const copy = async () => {
@@ -193,6 +217,9 @@ export function MessageBubble(props: MessageBubbleProps) {
                 </Item>
               ))}
             </div>
+            <Item onSelect={() => { openPickerAfterMenu.current = true; }}>
+              <SmilePlus /> More reactions
+            </Item>
             <Separator />
           </>
         )}
@@ -251,25 +278,38 @@ export function MessageBubble(props: MessageBubbleProps) {
     );
   };
 
-  const confirmDialog = (
+  const overlays = (
     <>
-    {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
-    <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete for everyone?</AlertDialogTitle>
-        </AlertDialogHeader>
-        <AlertDialogBody>
-          <AlertDialogDescription>Some apps may still show it.</AlertDialogDescription>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={remove}>
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      {reactionPickerOpen && canReact && (
+        <EmojiPicker
+          open
+          align={mine ? 'end' : 'start'}
+          onOpenChange={open => { if (!open) closeReactionPicker(); }}
+          onSelect={(emoji, custom) => {
+            closeReactionPicker();
+            react(emoji, custom);
+          }}
+        >
+          <span aria-hidden="true" className={cn('pointer-events-none absolute top-1/2 size-px', mine ? 'right-4' : 'left-4')} />
+        </EmojiPicker>
+      )}
+      {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete for everyone?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>Some apps may still show it.</AlertDialogDescription>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={remove}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 
@@ -353,10 +393,12 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isBuzz(message)) {
     const fresh = nowSeconds() - message.created_at < 20;
     return (
-      <div id={`msg-${message.id}`} className="flex justify-center px-4 py-2">
+      <div id={`msg-${message.id}`} className="relative flex justify-center px-4 py-2">
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
+              ref={contextTrigger}
+              tabIndex={-1}
               className={cn(
                 'grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm select-none dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
                 fresh && 'buzz-bubble-fresh',
@@ -376,9 +418,9 @@ export function MessageBubble(props: MessageBubbleProps) {
               </span>
             </div>
           </ContextMenuTrigger>
-          <ContextMenuContent className="w-56">{menu(CONTEXT_KIT)}</ContextMenuContent>
+          <ContextMenuContent className="w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>{menu(CONTEXT_KIT)}</ContextMenuContent>
         </ContextMenu>
-        {confirmDialog}
+        {overlays}
       </div>
     );
   }
@@ -434,12 +476,14 @@ export function MessageBubble(props: MessageBubbleProps) {
           <span className="w-8 shrink-0" aria-hidden="true" />
         ))}
 
-      {mine && <ActionsButton>{menu(DROPDOWN_KIT)}</ActionsButton>}
+      {mine && <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
 
       <div className={cn('flex max-w-[min(85%,36rem)] min-w-0 flex-col', mine ? 'items-end' : 'items-start')}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
+              ref={contextTrigger}
+              tabIndex={-1}
               className={cn(
                 'message-in relative max-w-full select-none md:select-text',
                 !emojiOnly && [
@@ -470,7 +514,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 >
                   <AuthorName pubkey={replyTarget.pubkey} className="block truncate text-xs font-semibold text-amber-700 dark:text-amber-400" />
                   <span className="block truncate opacity-80" dir="auto">
-                    <PreviewText text={messagePreview(replyTarget)} />
+                    <PreviewText text={messagePreview(replyTarget)} tags={replyTarget.tags} />
                   </span>
                 </button>
               )}
@@ -483,13 +527,13 @@ export function MessageBubble(props: MessageBubbleProps) {
                     {message.content}
                   </p>
                 ) : (
-                  <MessageText content={message.content} compact={mediaLayout.hasMedia} className="text-base leading-snug" />
+                  <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} className="text-base leading-snug" />
                 )}
                 {meta}
               </div>
             </div>
           </ContextMenuTrigger>
-          <ContextMenuContent className="w-56" onCloseAutoFocus={(event) => event.preventDefault()}>
+          <ContextMenuContent className="w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>
             {menu(CONTEXT_KIT)}
           </ContextMenuContent>
         </ContextMenu>
@@ -498,9 +542,9 @@ export function MessageBubble(props: MessageBubbleProps) {
           <div className={cn('mt-1 flex flex-wrap gap-1', mine ? 'justify-end' : 'justify-start')}>
             {reactions.map((group) => (
               <button
-                key={group.emoji}
+                key={group.key}
                 type="button"
-                onClick={() => react(group.emoji)}
+                onClick={() => react(group.emoji, group.custom)}
                 disabled={!canReact}
                 aria-pressed={!!group.mine}
                 aria-label={`${group.emoji} ${group.pubkeys.length}`}
@@ -511,7 +555,9 @@ export function MessageBubble(props: MessageBubbleProps) {
                     : 'border-border bg-background/90 hover:bg-accent',
                 )}
               >
-                <span>{group.emoji}</span>
+                {group.custom
+                  ? <CustomEmojiText text={group.emoji} tags={[['emoji', group.custom.shortcode, group.custom.url]]} />
+                  : <span>{group.emoji}</span>}
                 {group.pubkeys.length > 1 && <span className="text-xs font-semibold">{group.pubkeys.length}</span>}
               </button>
             ))}
@@ -533,17 +579,22 @@ export function MessageBubble(props: MessageBubbleProps) {
         )}
       </div>
 
-      {!mine && <ActionsButton>{menu(DROPDOWN_KIT)}</ActionsButton>}
-      {confirmDialog}
+      {!mine && <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
+      {overlays}
     </div>
   );
 }
 
-function ActionsButton({ children }: { children: ReactNode }) {
+function ActionsButton({ children, ref, onCloseAutoFocus }: {
+  children: ReactNode;
+  ref: Ref<HTMLButtonElement>;
+  onCloseAutoFocus(event: Event): void;
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          ref={ref}
           type="button"
           aria-label="Message actions"
           className="mb-1 hidden size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 md:flex"
@@ -552,7 +603,7 @@ function ActionsButton({ children }: { children: ReactNode }) {
         </button>
       </DropdownMenuTrigger>
       {/* Don't pull focus back to the trigger: "Reply"/"Edit" move it to the composer. */}
-      <DropdownMenuContent className="w-56" onCloseAutoFocus={(event) => event.preventDefault()}>
+      <DropdownMenuContent className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

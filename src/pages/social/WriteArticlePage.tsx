@@ -6,6 +6,7 @@ import { verifyEvent } from 'nostr-tools';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -17,10 +18,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { acceptSocialEvent } from '@/hooks/useLiveSocialEvents';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import { articleEmojiText } from '@/lib/social/articleEmoji';
 import { safeMediaType } from '@/lib/media/blobs';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import {
@@ -49,6 +53,9 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
   const navigate = useNavigate();
   const [draft, setDraft] = useState(initial);
   const latest = useRef(initial);
+  const pack = useCustomEmoji();
+  const selectedEmoji = useRef<(typeof pack)[number] | undefined>(undefined);
+  const emojiTags = emojiTagsForText([draft.title, draft.summary, draft.body].join('\n'), [...readCustomEmoji(draft.emojiTags ?? []), ...pack]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [coverError, setCoverError] = useState('');
@@ -102,7 +109,12 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
   function edit(field: Field, value: string) {
     if (!active.current || publishing.current) return;
     setError('');
-    save({ ...latest.current, [field]: value, updated: Date.now() });
+    const next = { ...latest.current, [field]: value, updated: Date.now() };
+    const selected = selectedEmoji.current;
+    selectedEmoji.current = undefined;
+    const definitions = [...(selected ? [selected] : []), ...readCustomEmoji(next.emojiTags ?? []), ...pack];
+    next.emojiTags = emojiTagsForText([next.title, next.summary, next.body].join('\n'), definitions);
+    save(next);
   }
 
   async function uploadCover(file: File) {
@@ -142,6 +154,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
     const tags = [['d', draft.identifier], ['published_at', String(publishedAt)]];
     if (draft.title.trim()) tags.push(['title', draft.title.trim()]);
     if (draft.summary.trim()) tags.push(['summary', draft.summary.trim()]);
+    tags.push(...emojiTagsForText(articleEmojiText(draft.body, draft.title, draft.summary), readCustomEmoji(emojiTags)));
     if (image) tags.push(['image', image]);
     const topics = new Set(draft.topics.split(',').map(value => value.trim().replace(/^#+/, '').trim().toLowerCase()).filter(Boolean));
     for (const topic of topics) tags.push(['t', topic]);
@@ -228,10 +241,11 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
           </div>
           <p className="text-sm text-muted-foreground">Draft text stays on this device until you publish. Files you upload go to your selected Blossom servers immediately.</p>
           <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange}
+            emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
             previewHeader={<header className="mb-6 space-y-3">
               {image && <BlobImage src={image} alt="Article cover" className="aspect-video rounded-lg" />}
-              <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere">{draft.title.trim() || 'Untitled article'}</h2>
-              {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere">{draft.summary}</p>}
+              <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || 'Untitled article'} tags={emojiTags} /></h2>
+              {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere"><CustomEmojiText text={draft.summary} tags={emojiTags} /></p>}
             </header>} />
         </fieldset>
       </div>

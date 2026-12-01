@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { Fragment, type ReactNode, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { articleRelayHints } from '@/lib/social/articles';
@@ -37,11 +38,12 @@ function nostrRoute(value: string): string | undefined {
   } catch { /* Invalid references remain ordinary text. */ }
 }
 
-function renderText(value: string): ReactNode {
-  if (!value.includes('nostr:')) return value;
+function renderText(value: string, tags: string[][]): ReactNode {
+  const plain = (text: string) => tags.length && text.includes(':') ? <CustomEmojiText text={text} tags={tags} /> : text;
+  if (!value.includes('nostr:')) return plain(value);
   return value.split(/(nostr:(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]+)/g).map((part, i) => {
     const route = nostrRoute(part);
-    return route ? <Link key={i} className={linkStyle} to={route}>{part.slice(6, 20)}…{part.slice(-6)}</Link> : part;
+    return route ? <Link key={i} className={linkStyle} to={route}>{part.slice(6, 20)}…{part.slice(-6)}</Link> : <Fragment key={i}>{plain(part)}</Fragment>;
   });
 }
 
@@ -58,44 +60,44 @@ function ArticleImage({ src, alt }: { src: string; alt: string }) {
 }
 
 // Lexer.lex below uses only Marked's built-in tokens, with no custom token extensions.
-function renderTokens(tokens: Token[], inLink = false): ReactNode {
-  return tokens.map((token, i) => <Fragment key={i}>{renderToken(token as MarkedToken, inLink)}</Fragment>);
+function renderTokens(tokens: Token[], tags: string[][], inLink = false): ReactNode {
+  return tokens.map((token, i) => <Fragment key={i}>{renderToken(token as MarkedToken, tags, inLink)}</Fragment>);
 }
 
-function renderToken(token: MarkedToken, inLink: boolean): ReactNode {
+function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): ReactNode {
   switch (token.type) {
     case 'space':
     case 'def': return null;
     case 'html': return token.raw;
     case 'escape': return token.text;
     case 'text': {
-      if (token.tokens) return renderTokens(token.tokens, inLink);
+      if (token.tokens) return renderTokens(token.tokens, tags, inLink);
       const value = decodeText(token.text);
-      return inLink ? value : renderText(value);
+      return inLink ? value : renderText(value, tags);
     }
-    case 'paragraph': return <p dir="auto">{renderTokens(token.tokens)}</p>;
+    case 'paragraph': return <p dir="auto">{renderTokens(token.tokens, tags)}</p>;
     case 'heading': {
       const Heading = (['h2', 'h3', 'h4', 'h5', 'h6', 'h6'] as const)[token.depth - 1];
-      return <Heading dir="auto" className="mt-8 font-display leading-tight font-bold tracking-tight">{renderTokens(token.tokens)}</Heading>;
+      return <Heading dir="auto" className="mt-8 font-display leading-tight font-bold tracking-tight">{renderTokens(token.tokens, tags)}</Heading>;
     }
-    case 'strong': return <strong>{renderTokens(token.tokens, inLink)}</strong>;
-    case 'em': return <em>{renderTokens(token.tokens, inLink)}</em>;
-    case 'del': return <del>{renderTokens(token.tokens, inLink)}</del>;
+    case 'strong': return <strong>{renderTokens(token.tokens, tags, inLink)}</strong>;
+    case 'em': return <em>{renderTokens(token.tokens, tags, inLink)}</em>;
+    case 'del': return <del>{renderTokens(token.tokens, tags, inLink)}</del>;
     case 'hr': return <hr className="my-8 border-border" />;
     case 'br': return <br />;
-    case 'blockquote': return <blockquote dir="auto" className="space-y-3 border-s-4 border-primary ps-4 italic">{renderTokens(token.tokens)}</blockquote>;
+    case 'blockquote': return <blockquote dir="auto" className="space-y-3 border-s-4 border-primary ps-4 italic">{renderTokens(token.tokens, tags)}</blockquote>;
     case 'code': return <pre dir="ltr" className="max-w-full overflow-x-auto rounded-xl border bg-muted p-4 text-sm leading-relaxed"><code>{token.text}</code></pre>;
     case 'codespan': return <code dir="auto" className="rounded bg-muted px-1 font-mono text-[0.88em]">{token.text}</code>;
     case 'list': {
-      const items = renderTokens(token.items);
+      const items = renderTokens(token.items, tags);
       return token.ordered
         ? <ol dir="auto" start={token.start || undefined} className="list-decimal space-y-2 ps-7">{items}</ol>
         : <ul dir="auto" className="list-disc space-y-2 ps-7">{items}</ul>;
     }
-    case 'list_item': return <li className="[&>ol]:mt-2 [&>ul]:mt-2">{renderTokens(token.tokens)}</li>;
+    case 'list_item': return <li className="[&>ol]:mt-2 [&>ul]:mt-2">{renderTokens(token.tokens, tags)}</li>;
     case 'checkbox': return <input type="checkbox" checked={token.checked} disabled aria-label={token.checked ? 'Completed' : 'Incomplete'} className="me-2" />;
     case 'link': {
-      const label = renderTokens(token.tokens, true);
+      const label = renderTokens(token.tokens, tags, true);
       const target = token.autolink ? token.href : decodeText(token.href);
       const route = nostrRoute(target);
       if (route) return <Link to={route} title={token.title ?? undefined} className={linkStyle}>{label}</Link>;
@@ -110,22 +112,22 @@ function renderToken(token: MarkedToken, inLink: boolean): ReactNode {
     case 'table': return (
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full border-collapse text-start text-base [&_td]:border-t [&_td]:p-3 [&_th]:bg-muted [&_th]:p-3 [&_th]:text-start">
-          <thead><tr>{token.header.map((cell, i) => <th key={i} scope="col">{renderTokens(cell.tokens)}</th>)}</tr></thead>
-          <tbody>{token.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens)}</td>)}</tr>)}</tbody>
+          <thead><tr>{token.header.map((cell, i) => <th key={i} scope="col">{renderTokens(cell.tokens, tags)}</th>)}</tr></thead>
+          <tbody>{token.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens, tags)}</td>)}</tr>)}</tbody>
         </table>
       </div>
     );
   }
 }
 
-export function ArticleMarkdown({ content }: { content: string }) {
+export function ArticleMarkdown({ content, emojiTags }: { content: string; emojiTags: string[][] }) {
   const body = useMemo(() => {
     try {
-      return renderTokens(Lexer.lex(content, { gfm: true }));
+      return renderTokens(Lexer.lex(content, { gfm: true }), emojiTags);
     } catch {
       // Even an article nested beyond the parser's stack limit remains readable.
       return <p dir="auto" className="whitespace-pre-wrap">{content}</p>;
     }
-  }, [content]);
+  }, [content, emojiTags]);
   return <div className="min-w-0 space-y-5 text-lg leading-[1.75] wrap-anywhere text-foreground [&_h2]:text-3xl [&_h3]:text-2xl [&_h4]:text-xl">{body}</div>;
 }

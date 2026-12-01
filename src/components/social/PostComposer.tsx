@@ -9,6 +9,7 @@ import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
@@ -40,6 +41,7 @@ interface PostComposerProps {
 export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
   const { user } = useCurrentUser();
   const actions = useSocialActions();
+  const emoji = useComposerEmoji();
   const upload = useUploadFile();
   const { toast } = useToast();
   const [text, setText] = useState('');
@@ -116,12 +118,14 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
     setBusy(true);
     const content = [text.trim(), ...images.map((image) => image.url)].filter(Boolean).join('\n');
     const imeta = images.map((image) => ['imeta', ...image.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
+    const tags = [...imeta, ...emoji.tags(text)];
     try {
-      if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), imeta);
-      else if (replyTo) await actions.reply(replyTo, content, imeta);
-      else await actions.post(content, imeta);
+      if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
+      else if (replyTo) await actions.reply(replyTo, content, tags);
+      else await actions.post(content, tags);
       setPreview(false);
       setText('');
+      emoji.clear();
       setImages([]);
       toast({ title: replyTo ? 'Replied' : 'Posted' });
       onDone?.();
@@ -160,7 +164,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
             <UserAvatar pubkey={replyTo.pubkey} className="size-10 shrink-0" />
             <div className="min-w-0">
               <AuthorName pubkey={replyTo.pubkey} className="font-bold" />
-              <MessageText content={replyTo.content} previews={false} className="line-clamp-4 text-[15px] text-muted-foreground" />
+              <MessageText content={replyTo.content} emojiTags={replyTo.tags} previews={false} className="line-clamp-4 text-[15px] text-muted-foreground" />
             </div>
           </div>
         )}
@@ -169,7 +173,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           <div className="min-w-0 flex-1">
             {preview && (
               <section aria-label="Post preview" className="min-h-16 py-2 text-lg leading-7">
-                <MessageText content={text.trim()} hashtags previews={false} />
+                <MessageText content={text.trim()} emojiTags={emoji.tags(text)} hashtags previews={false} />
               </section>
             )}
             <textarea
@@ -217,7 +221,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
             {quote && (
               <div className="mt-2 rounded-xl border px-3 py-2 text-sm">
                 <AuthorName pubkey={quote.pubkey} className="font-bold" />
-                <MessageText content={quote.content} previews={false} className="mt-0.5 line-clamp-3 text-muted-foreground" />
+                <MessageText content={quote.content} emojiTags={quote.tags} previews={false} className="mt-0.5 line-clamp-3 text-muted-foreground" />
               </div>
             )}
           </div>
@@ -236,7 +240,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
         </Button>
-        <EmojiPicker onSelect={insertText}>
+        <EmojiPicker onSelect={(token, definition) => { emoji.remember(definition); insertText(token); }}>
           <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label="Insert emoji" title="Insert emoji" disabled={busy || preview}>
             <Smile />
           </Button>

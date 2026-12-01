@@ -2,6 +2,7 @@ import { useSeoMeta } from '@unhead/react';
 import { Heart, MessageCircle, Repeat2, UserRound, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { nip19 } from 'nostr-tools';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
@@ -89,6 +90,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
   if ((item.type === 'reply' && !item.articlePath) || item.type === 'mention') return <PostCard event={item.event} />;
 
   const action = ACTION[item.type];
+  const reaction = item.type === 'like' && item.event.content.trim() !== '+' && item.event.content.trim();
   const selfZap = item.type === 'zap' && item.actor === owner;
   const reported = item.type === 'zap' && item.verified === false;
   const open = () => {
@@ -123,12 +125,15 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
           {item.anonymous ? <strong>Anonymous</strong> : selfZap ? <strong>You</strong> : <AuthorName pubkey={item.actor} className="font-bold" />}{' '}
           {reported ? <span className="text-muted-foreground" title="This signed public receipt could not be confirmed with the recipient’s current wallet.">· Reported zap</span>
             : selfZap ? (item.articlePath ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
+            : reaction ? <>reacted with <CustomEmojiText text={reaction} tags={item.event.tags} /> to your {item.articlePath ? 'article' : 'post'}</>
             : item.articlePath ? action.text.replace('your post', 'your article') : action.text}
           {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? 'sat' : 'sats'}</span>}
         </p>
-        {item.comment && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-[15px]">{item.comment}</p>}
+        {item.comment && (item.type === 'reply'
+          ? <MessageText content={item.comment} emojiTags={item.event.tags} previews={false} className="relative z-10 mt-1 text-[15px]" />
+          : <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-[15px]">{item.comment}</p>)}
         {target.data && !hiddenPreview && (
-          <MessageText content={target.data.content} previews={false} className="mt-1 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10" />
+          <MessageText content={target.data.content} emojiTags={target.data.tags} previews={false} className="mt-1 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10" />
         )}
       </div>
     </div>

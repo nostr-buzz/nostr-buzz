@@ -1,18 +1,36 @@
+import { Grid2X2, Sticker } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
+import type { CustomEmoji } from '@/lib/customEmoji';
 import { cn } from '@/lib/utils';
 
-const CATEGORIES: { id: string; label: string; icon: string; emojis: string[] }[] = [
+const UnicodeEmojiBrowser = lazy(() => import('@/components/chat/UnicodeEmojiBrowser'));
+
+const CATEGORIES: { id: string; label: string; icon: ReactNode; emojis?: string[] }[] = [
   {
     id: 'smileys',
     label: 'Smileys',
     icon: '😀',
     emojis:
       '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 👻 👽 🤖 💩'.split(' '),
+  },
+  {
+    id: 'all',
+    label: 'All emoji',
+    icon: <Grid2X2 aria-hidden="true" className="size-5" />,
+  },
+  {
+    id: 'custom',
+    label: 'Custom emoji',
+    icon: <Sticker aria-hidden="true" className="size-5" />,
   },
   {
     id: 'gestures',
@@ -62,17 +80,19 @@ const MAX_RECENT = 24;
 const railSpace = 'calc(var(--scrollbar-rail) + 4px)';
 
 interface EmojiPickerProps {
-  onSelect: (emoji: string) => void;
+  onSelect: (emoji: string, custom?: CustomEmoji) => void;
   children: ReactNode;
   align?: 'start' | 'center' | 'end';
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function EmojiPicker({ onSelect, children, align = 'start' }: EmojiPickerProps) {
+export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenChange }: EmojiPickerProps) {
   const [recent, setRecent] = useLocalStorage<string[]>('nostr-buzz:recent-emoji', []);
   const [active, setActive] = useState(recent.length > 0 ? 'recent' : 'smileys');
   const categories = recent.length > 0 ? [{ id: 'recent', label: 'Recently used', icon: '🕘', emojis: recent }, ...CATEGORIES] : CATEGORIES;
   const current = categories.find((category) => category.id === active) ?? categories[0];
-  const keepKeyboard = useRef(false);
+  const touchEditor = useRef<HTMLTextAreaElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLButtonElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -86,29 +106,37 @@ export function EmojiPicker({ onSelect, children, align = 'start' }: EmojiPicker
   };
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild ref={trigger}
         onPointerDown={event => {
-          keepKeyboard.current = event.pointerType === 'touch' && document.activeElement instanceof HTMLTextAreaElement;
+          touchEditor.current = event.pointerType === 'touch' && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
         }}
-        onMouseDown={event => { if (keepKeyboard.current) event.preventDefault(); }}
-        onKeyDown={() => { keepKeyboard.current = false; }}>
+        onMouseDown={event => { if (touchEditor.current) event.preventDefault(); }}
+        onKeyDown={() => { touchEditor.current = null; }}>
         {children}
       </PopoverTrigger>
       <PopoverContent align={align} side="top" collisionPadding={8} aria-label="Emoji picker"
         className="flex h-80 max-h-(--radix-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] flex-col overflow-hidden p-0 pointer-coarse:data-[state=open]:animate-none pointer-coarse:data-[state=closed]:animate-none motion-reduce:animate-none"
         onOpenAutoFocus={event => {
           event.preventDefault();
-          if (!keepKeyboard.current) selectedTab.current?.focus({ preventScroll: true });
+          if (!touchEditor.current) selectedTab.current?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={event => {
           // Radix restores focus asynchronously. A rapid reopen already owns focus.
-          if (trigger.current?.getAttribute('aria-expanded') === 'true' ||
-              (keepKeyboard.current && document.activeElement instanceof HTMLTextAreaElement)) event.preventDefault();
+          if (trigger.current?.getAttribute('aria-expanded') === 'true') {
+            event.preventDefault();
+            return;
+          }
+          const editor = touchEditor.current;
+          if (editor?.isConnected && (document.activeElement === editor || document.activeElement === document.body)) {
+            event.preventDefault();
+            if (document.activeElement !== editor) editor.focus({ preventScroll: true });
+          }
         }}
         onMouseDown={event => {
           // Cancel the focus transfer, leaving the native tap and pan gestures intact.
-          if (keepKeyboard.current && document.activeElement instanceof HTMLTextAreaElement) event.preventDefault();
+          if (touchEditor.current && (document.activeElement === touchEditor.current || document.activeElement instanceof HTMLInputElement) &&
+              !(event.target instanceof Element && event.target.closest('input, textarea'))) event.preventDefault();
         }}>
         <Tabs.Root value={current.id} onValueChange={setActive} className="flex min-h-0 flex-1 flex-col">
           <ScrollArea asChild axis="x" className="shrink-0" style={{ paddingBottom: railSpace }}>
@@ -132,10 +160,16 @@ export function EmojiPicker({ onSelect, children, align = 'start' }: EmojiPicker
             </Tabs.List>
           </ScrollArea>
           <p className="shrink-0 px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
-          <ScrollArea asChild className="flex-1" style={{ paddingInlineEnd: railSpace }}>
+          {current.id === 'all' || current.id === 'custom' ? (
+            <Tabs.Content value={current.id} className="flex min-h-0 flex-1 flex-col">
+              {current.id === 'custom' ? <CustomEmojiGrid onSelect={onSelect} /> : <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">Loading emoji…</p>}>
+                <UnicodeEmojiBrowser onSelect={pick} />
+              </Suspense>}
+            </Tabs.Content>
+          ) : <ScrollArea asChild className="flex-1" style={{ paddingInlineEnd: railSpace }}>
             <Tabs.Content ref={grid} value={current.id}
               className="grid grid-cols-8 content-start gap-0.5 overscroll-y-contain p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-              {current.emojis.map((emoji) => (
+              {current.emojis?.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
@@ -147,9 +181,42 @@ export function EmojiPicker({ onSelect, children, align = 'start' }: EmojiPicker
                 </button>
               ))}
             </Tabs.Content>
-          </ScrollArea>
+          </ScrollArea>}
         </Tabs.Root>
       </PopoverContent>
     </Popover>
   );
+}
+
+const CUSTOM_PAGE_SIZE = 48;
+
+function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
+  const emojis = useCustomEmoji();
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(CUSTOM_PAGE_SIZE);
+  const term = query.trim().replace(/^:|:$/g, '').toLowerCase();
+  const matches = useMemo(() => term ? emojis.filter(emoji => emoji.shortcode.toLowerCase().includes(term)) : emojis, [emojis, term]);
+  return <>
+    <div className="mx-2 my-1">
+      <Input type="search" aria-label="Search custom emoji" placeholder="Search by shortcode" autoComplete="off"
+        className="rounded-full" value={query} onChange={event => { setQuery(event.target.value); setLimit(CUSTOM_PAGE_SIZE); }} />
+    </div>
+    <ScrollArea key={term} className="flex-1" style={{ paddingInlineEnd: railSpace }}>
+      <div className="grid grid-cols-6 gap-0.5 p-2">
+        {matches.slice(0, limit).map(emoji => {
+          const token = `:${emoji.shortcode}:`;
+          return (
+            <button key={`${emoji.shortcode}:${emoji.url}`} type="button" title={token} aria-label={token}
+              className="flex aspect-square min-w-0 items-center justify-center overflow-hidden rounded-lg text-2xl hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => onSelect(token, emoji)}>
+              <CustomEmojiText text={token} tags={[['emoji', emoji.shortcode, emoji.url]]} />
+            </button>
+          );
+        })}
+      </div>
+      {!matches.length && <p role="status" className="px-3 pb-3 text-sm text-muted-foreground">{term ? 'No matching emoji.' : 'No custom emoji available.'}</p>}
+      {matches.length > limit && <Button type="button" variant="ghost" size="sm" className="mb-2 w-full"
+        onClick={() => setLimit(limit + CUSTOM_PAGE_SIZE)}>Show more emoji</Button>}
+    </ScrollArea>
+  </>;
 }

@@ -195,6 +195,7 @@ export function useProfileFeed(pubkey: string) {
 export type PostZap = NonNullable<ReturnType<typeof parseSocialZapReceipt>>;
 
 interface PostInteractions {
+  reactions: NostrEvent[];
   replies: number;
   reposts: number;
   likes: number;
@@ -203,7 +204,7 @@ interface PostInteractions {
   reposted: boolean;
 }
 
-const EMPTY_INTERACTIONS: PostInteractions = { replies: 0, reposts: 0, likes: 0, reposted: false };
+const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, reposted: false };
 
 export interface PostStats extends PostInteractions {
   zaps: PostZap[];
@@ -229,15 +230,17 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       if (blocked.has(event.pubkey)) continue;
       const id = event.kind === NOTE ? replyInfo(event).parentId : event.kind === REPOST ? repostedId(event) : targetId(event);
       if (!id || (event.kind === NOTE && isProbablySpam(event, trusted)) || (event.kind === REACTION && event.content.trim() === '-')) continue;
-      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS };
+      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [] };
       if (event.kind === NOTE) entry.replies++;
       if (event.kind === REPOST) {
         entry.reposts++;
         if (event.pubkey === user?.pubkey) entry.reposted = true;
       }
       if (event.kind === REACTION) {
-        entry.likes++;
-        if (event.pubkey === user?.pubkey && !entry.myLike) entry.myLike = event;
+        if (['', '+'].includes(event.content.trim())) {
+          entry.likes++;
+          if (event.pubkey === user?.pubkey && !entry.myLike) entry.myLike = event;
+        } else entry.reactions.push(event);
       }
       stats.set(id, entry);
     }
@@ -414,6 +417,15 @@ export function useSocialActions() {
 
   const refreshFeed = () => void queryClient.invalidateQueries({ queryKey: ['social', 'feed'] });
 
+  async function react(target: NostrEvent, content: string, tags: string[][]) {
+    await publish({ kind: REACTION, content, tags: [['e', target.id], ['p', target.pubkey], ['k', String(target.kind)], ...tags] });
+  }
+
+  async function removeReactions(events: NostrEvent[]) {
+    const ids = events.filter(event => event.kind === REACTION && event.pubkey === user?.pubkey).map(event => ['e', event.id]);
+    if (ids.length) await publish({ kind: 5, content: '', tags: [...ids, ['k', String(REACTION)]] });
+  }
+
   return {
     async post(content: string, extraTags: string[][] = []) {
       const event = await publish({ kind: NOTE, content, tags: [...contentTags(content), ...extraTags] });
@@ -427,12 +439,10 @@ export function useSocialActions() {
       const event = await publish({ kind: NOTE, content, tags });
       return event;
     },
-    async like(target: NostrEvent) {
-      await publish({ kind: REACTION, content: '+', tags: [['e', target.id], ['p', target.pubkey], ['k', String(target.kind)]] });
-    },
-    async unlike(reaction: NostrEvent) {
-      await publish({ kind: 5, content: '', tags: [['e', reaction.id], ['k', String(REACTION)]] });
-    },
+    react,
+    like: (target: NostrEvent) => react(target, '+', []),
+    removeReactions,
+    unlike: (reaction: NostrEvent) => removeReactions([reaction]),
     async repost(target: NostrEvent) {
       await publish({ kind: REPOST, content: JSON.stringify(target), tags: [['e', target.id, ''], ['p', target.pubkey], ['k', String(target.kind)]] });
       refreshFeed();

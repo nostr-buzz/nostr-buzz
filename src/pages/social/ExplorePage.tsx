@@ -43,13 +43,13 @@ function SearchPeople({ query }: { query: string }) {
 function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
   const keys = suggestions.flatMap(p => [p.pubkey, ...p.via.slice(0, 1)]);
   const profiles = useContactProfiles([...new Set(keys)]);
-  const metadata = new Map(profiles.data?.map(p => [p.pubkey, p.metadata]));
+  const byPubkey = new Map(profiles.data?.map(p => [p.pubkey, p]));
   return <ul className="divide-y">{suggestions.map(p => {
     const reason = p.following ? (p.follower ? 'You follow each other' : 'You follow')
       : p.follower ? 'Follows you' : p.via.length > 1 ? `${p.via.length} shared connections`
-      : `Connected through ${displayName(p.via[0], metadata.get(p.via[0]))}`;
+      : `Connected through ${displayName(p.via[0], byPubkey.get(p.via[0])?.metadata)}`;
     return <li key={p.pubkey} className="flex items-center gap-3 px-4 py-3 sm:px-6">
-      <ProfileSearchLink pubkey={p.pubkey} metadata={metadata.get(p.pubkey)} reason={reason} />
+      <ProfileSearchLink {...byPubkey.get(p.pubkey)} pubkey={p.pubkey} reason={reason} reasonTags={byPubkey.get(p.via[0])?.emojiTags} />
       <FollowButton pubkey={p.pubkey} icon={false} className="h-9" />
     </li>;
   })}</ul>;

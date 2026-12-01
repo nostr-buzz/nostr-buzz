@@ -4,7 +4,8 @@ import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { ProfileAvatar } from '@/components/chat/UserAvatar';
+import { CustomEmojiText } from '@/components/CustomEmoji';
+import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
 import { ArticleInteractions } from '@/components/social/ArticleInteractions';
@@ -34,12 +35,12 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
   return (
     <article aria-labelledby="article-title" className="mx-auto w-full max-w-prose px-4 pt-8 pb-12 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 sm:px-8 sm:pt-10">
       <header>
-        <h1 id="article-title" dir="auto" className="font-display text-[2.5rem] leading-[1.12] font-bold tracking-tight text-balance wrap-anywhere sm:text-5xl">{title}</h1>
-        {summary && (!warning || revealed) && <p dir="auto" className="mt-4 text-xl leading-relaxed wrap-anywhere text-muted-foreground">{summary}</p>}
+        <h1 id="article-title" dir="auto" className="font-display text-[2.5rem] leading-[1.12] font-bold tracking-tight text-balance wrap-anywhere sm:text-5xl"><CustomEmojiText text={title} tags={event.tags} /></h1>
+        {summary && (!warning || revealed) && <p dir="auto" className="mt-4 text-xl leading-relaxed wrap-anywhere text-muted-foreground"><CustomEmojiText text={summary} tags={event.tags} /></p>}
         <div className="my-6 flex min-w-0 items-center gap-3">
           <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="flex min-w-0 items-center gap-3 rounded-lg hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-            <ProfileAvatar pubkey={event.pubkey} metadata={author?.metadata} className="size-11 shrink-0" />
-            <bdi className="truncate font-semibold">{displayName(event.pubkey, author?.metadata)}</bdi>
+            <ProfileAvatar pubkey={event.pubkey} metadata={author?.metadata} emojiTags={author?.event?.tags} className="size-11 shrink-0" />
+            <bdi className="truncate font-semibold"><ProfileEmojiText text={displayName(event.pubkey, author?.metadata)} tags={author?.event?.tags ?? []} /></bdi>
           </Link>
           <div className="ms-auto"><SocialBlockMenu pubkey={event.pubkey} /></div>
         </div>
@@ -56,7 +57,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
       ) : (
         <>
           {image && <BlobImage src={image} lazy={false} alt="" className="mb-6 aspect-video w-full rounded-xl bg-muted motion-reduce:[&_*]:animate-none" />}
-          <ArticleMarkdown content={event.content} />
+          <ArticleMarkdown content={event.content} emojiTags={event.tags} />
           {topics.length > 0 && <footer aria-label="Article topics" className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
         </>
       )}

@@ -1,3 +1,4 @@
+import type { CustomEmoji } from '@/lib/customEmoji';
 import type { GroupView } from '@/lib/groups/groups';
 
 /** Which DM scheme a message arrived through. */
@@ -54,7 +55,9 @@ export const DM_KIND = {
 export const VISIBLE_KINDS: ReadonlySet<number> = new Set([DM_KIND.legacy, DM_KIND.chat, DM_KIND.file, DM_KIND.call]);
 
 export interface ReactionGroup {
+  key: string;
   emoji: string;
+  custom?: CustomEmoji;
   pubkeys: string[];
   /** The current user's reaction rumor for this emoji (used to toggle it off). */
   mine?: ChatMessage;

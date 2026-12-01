@@ -1,0 +1,54 @@
+import { Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import catalogue from '@/lib/unicodeEmoji.tsv?raw';
+
+const PAGE_SIZE = 96;
+const normalize = (name: string) => name.toLowerCase().replace(/[_:-]/g, ' ').trim();
+const emojis = catalogue.split('\n').flatMap(line => {
+  const separator = line.indexOf('\t');
+  if (separator < 0) return [];
+  const label = line.slice(separator + 1);
+  return [{ glyph: line.slice(0, separator), label, search: normalize(label) }];
+});
+
+export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const matches = useMemo(() => {
+    const words = normalize(query).split(/\s+/).filter(Boolean);
+    return words.length
+      ? emojis.filter(emoji => emoji.glyph === query.trim() || words.every(word => emoji.search.includes(word)))
+      : emojis;
+  }, [query]);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="relative mx-2 my-1">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input type="search" aria-label="Search all emoji" placeholder="Search all emoji" autoComplete="off"
+          className="rounded-full pl-9" value={query}
+          onChange={event => { setQuery(event.target.value); setLimit(PAGE_SIZE); }} />
+      </div>
+      <ScrollArea key={query} className="flex-1" style={{ paddingInlineEnd: 'calc(var(--scrollbar-rail) + 4px)' }}>
+        <div className="grid grid-cols-8 gap-0.5 p-2">
+          {matches.slice(0, limit).map(({ glyph, label }) => (
+            <button key={glyph} type="button" title={label} aria-label={label} onClick={() => onSelect(glyph)}
+              className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-2xl hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              {glyph}
+            </button>
+          ))}
+        </div>
+        {matches.length === 0 && <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">No matching emoji.</p>}
+        {matches.length > limit && (
+          <div className="px-2 pb-2">
+            <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more emoji</Button>
+          </div>
+        )}
+      </ScrollArea>
+    </div>
+  );
+}

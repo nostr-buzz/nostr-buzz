@@ -3,13 +3,14 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { BlobAudio, BlobImage, BlobVideo, RemoteFileCard } from '@/components/media/BlobMedia';
 import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
-import { type Part, type QuoteRef, tokenize, type UrlPart } from '@/lib/messageParts';
+import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
 export type { QuoteRef } from '@/lib/messageParts';
@@ -20,6 +21,7 @@ function prettyUrl(url: string): string {
 
 interface MessageTextProps {
   content: string;
+  emojiTags?: readonly string[][];
   className?: string;
   /** Show pictures, videos, audio and files inline, and a card for the first web link. */
   previews?: boolean;
@@ -41,9 +43,10 @@ interface MessageTextProps {
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false, compact = false }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false, compact = false }: MessageTextProps) {
   const viewer = useMediaViewer();
-  const parts = useMemo(() => tokenize(content, imageUrls, videoUrls), [content, imageUrls, videoUrls]);
+  const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
+  const parts = useMemo(() => (tagged ? tokenizeEmojiMessage : tokenize)(content, imageUrls, videoUrls), [content, imageUrls, videoUrls, tagged]);
   const quotes = renderQuote ? parts.filter((part): part is Extract<Part, { type: 'quote' }> => part.type === 'quote').slice(0, 2) : [];
 
   const withMedia = (kind: MediaKind, limit: number) =>
@@ -52,7 +55,7 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
   const videos = withMedia('video', 2);
   const audios = withMedia('audio', 2);
   const files = withMedia('file', 3);
-  const shown = new Set<Part>([...images, ...videos, ...audios, ...files]);
+  const shown = new Set<(typeof parts)[number]>([...images, ...videos, ...audios, ...files]);
 
   /** Pictures and videos of this message, in order, for the viewer. */
   const gallery: ViewerItem[] = [...images.map((part) => ({ kind: 'image' as const, src: part.safe })), ...videos.map((part) => ({ kind: 'video' as const, src: part.safe }))];
@@ -65,7 +68,9 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
   const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe)?.safe : undefined;
 
   const nodes: ReactNode[] = parts.map((part, index) => {
-    if (part.type === 'text') return part.value;
+    if (part.type === 'code') return part.value;
+    if (part.type === 'text') return emojiTags?.length && part.value.includes(':')
+      ? <CustomEmojiText key={index} text={part.value} tags={emojiTags} /> : part.value;
     if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold underline underline-offset-2">Read article</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (

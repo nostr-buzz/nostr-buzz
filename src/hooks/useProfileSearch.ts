@@ -93,7 +93,7 @@ export function useProfileSearch(input: string, enabled = true) {
         const score = key ? 0 : relevance(metadata, needle);
         if (!Number.isFinite(score)) continue;
         if (cached?.event?.id !== event.id) queryClient.setQueryData(cacheKey, { event, metadata });
-        results.push({ profile: { pubkey: event.pubkey, metadata }, score });
+        results.push({ profile: { pubkey: event.pubkey, metadata, emojiTags: event.tags }, score });
       }
       return results.sort((a, b) => a.score - b.score).map(r => r.profile);
     },

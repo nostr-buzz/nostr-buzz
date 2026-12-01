@@ -57,12 +57,12 @@ export function MessageSearchResults({
                     )}
                     {piece ? (
                       <>
-                        {piece.before}
+                        <PreviewText text={piece.before} tags={message.tags} />
                         <mark className="rounded bg-amber-200 px-0.5 text-foreground dark:bg-amber-400/40">{piece.match}</mark>
-                        {piece.after}
+                        <PreviewText text={piece.after} tags={message.tags} />
                       </>
                     ) : (
-                      <PreviewText text={messagePreview(message)} />
+                      <PreviewText text={messagePreview(message)} tags={message.tags} />
                     )}
                   </span>
                 </span>

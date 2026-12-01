@@ -246,7 +246,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                             <AuthorName pubkey={last.pubkey} />:{' '}
                           </span>
                         )}
-                        {last ? <PreviewText text={messagePreview(last)} /> : 'No messages yet'}
+                        {last ? <PreviewText text={messagePreview(last)} tags={conversation.isRequest ? undefined : last.tags} /> : 'No messages yet'}
                       </>
                     )}
                   </p>

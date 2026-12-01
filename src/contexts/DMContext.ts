@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 
 import type { CallSignalType } from '@/lib/calls/protocol';
+import type { CustomEmoji } from '@/lib/customEmoji';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
 
@@ -8,6 +9,7 @@ export type DMStatus = 'idle' | 'loading' | 'ready';
 
 export interface SendOptions {
   replyTo?: ChatMessage;
+  emojis?: readonly CustomEmoji[];
   /** NIP-17 `subject` (group name) to attach to this message. */
   subject?: string;
 }
@@ -43,9 +45,9 @@ export interface DMContextValue {
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
   sendBuzz(conversationId: string): Promise<void>;
   sendFile(conversationId: string, file: File, opts?: SendOptions): Promise<void>;
-  toggleReaction(target: ChatMessage, emoji: string): Promise<void>;
+  toggleReaction(target: ChatMessage, emoji: string, custom?: CustomEmoji): Promise<void>;
   deleteMessage(target: ChatMessage): Promise<void>;
-  editMessage(target: ChatMessage, content: string): Promise<void>;
+  editMessage(target: ChatMessage, content: string, emojis?: readonly CustomEmoji[]): Promise<void>;
   /** Send a copy of a text or file message to another chat (files are not uploaded again). */
   forwardMessage(message: ChatMessage, conversationId: string): Promise<void>;
   retryMessage(message: ChatMessage): Promise<void>;

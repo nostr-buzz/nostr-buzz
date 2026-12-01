@@ -12,6 +12,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import type { CustomEmoji } from '@/lib/customEmoji';
 import { messagePreview } from '@/lib/dm/conversation';
 import { loadDraft, saveDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
@@ -47,6 +48,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const { toast } = useToast();
   const [text, setText] = useState(() => editing?.content ?? loadDraft(conversation.id));
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pickedEmoji = useRef<CustomEmoji[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -118,19 +120,21 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     const value = encodeMentions(text.trim(), mentions);
     if (!value || !canEncrypt) return;
     setText('');
+    const emojis = pickedEmoji.current;
+    pickedEmoji.current = [];
     setMentions([]);
     setMentionAt(undefined);
 
     if (editing) {
       onCancelEdit();
-      editMessage(editing, value).catch(fail('Edit failed'));
+      editMessage(editing, value, emojis).catch(fail('Edit failed'));
       return;
     }
 
     saveDraft(conversation.id, '');
     const reply = replyTo ?? undefined;
     onCancelReply();
-    sendText(conversation.id, value, { replyTo: reply, subject }).catch(fail('Message failed'));
+    sendText(conversation.id, value, { replyTo: reply, subject, emojis }).catch(fail('Message failed'));
     textareaRef.current?.focus();
   };
 
@@ -195,9 +199,10 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     }
   };
 
-  const insertEmoji = (emoji: string) => {
+  const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
     const element = textareaRef.current;
     if (!element) return;
+    if (custom) pickedEmoji.current = [custom, ...pickedEmoji.current.filter(item => item.shortcode !== custom.shortcode)];
     element.setRangeText(emoji, element.selectionStart, element.selectionEnd, 'end');
     update(element.value);
     // Touch selection keeps an open keyboard open and a closed keyboard closed.
@@ -219,7 +224,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                 {editing ? 'Edit message' : <>Reply to <AuthorName pubkey={context.pubkey} /></>}
               </p>
               <p className="truncate text-sm text-muted-foreground" dir="auto">
-                <PreviewText text={messagePreview(context)} />
+                <PreviewText text={messagePreview(context)} tags={context.tags} />
               </p>
             </div>
             <Button

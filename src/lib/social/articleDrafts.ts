@@ -3,7 +3,7 @@ import { z } from 'zod';
 // Keep the writer's original keys and schema so previously saved drafts open in place.
 const schema = z.object({
   identifier: z.uuid(), title: z.string(), summary: z.string(), topics: z.string(), image: z.string(), body: z.string(),
-  updated: z.number(), publishedAt: z.number().int().optional(),
+  updated: z.number(), emojiTags: z.array(z.array(z.string())).optional(), publishedAt: z.number().int().optional(),
 });
 export type ArticleDraft = z.infer<typeof schema>;
 const prefix = (pubkey: string) => `nostr-buzz:article-draft:${pubkey}:`;
@@ -94,7 +94,7 @@ export function removeDraft(pubkey: string, expected: ArticleDraft): 'removed' |
     const raw = localStorage.getItem(key);
     if (raw !== null) {
       const stored = parseDraft(raw, expected.identifier);
-      if (raw !== memory?.previous && JSON.stringify(stored) !== JSON.stringify(expected)) return 'changed';
+      if (raw !== memory?.previous && JSON.stringify(stored) !== JSON.stringify(schema.parse(expected))) return 'changed';
       localStorage.removeItem(key);
     }
   } catch {

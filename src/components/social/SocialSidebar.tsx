@@ -2,6 +2,7 @@ import { BookOpen } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { DiscoverySearch, TopicLinks } from '@/components/social/Discovery';
 import { PeopleList } from '@/components/social/PeopleList';
@@ -41,7 +42,7 @@ function ReadingShelf() {
       {picks.length ? <ul className="divide-y divide-border/60">{picks.map(article =>
         <li key={article.event.id}><Link to={articleRoute(article)} className="group block rounded-sm py-3">
           <AuthorName pubkey={article.event.pubkey} className="block truncate text-xs text-muted-foreground" />
-          <span dir="auto" className="mt-1 line-clamp-2 text-start font-semibold leading-snug group-hover:underline [overflow-wrap:anywhere]">{article.title}</span>
+          <span dir="auto" className="mt-1 line-clamp-2 text-start font-semibold leading-snug group-hover:underline [overflow-wrap:anywhere]"><CustomEmojiText text={article.title} tags={article.event.tags} /></span>
         </Link></li>)}</ul> : isLoading ? <Skeleton className="h-20" /> : <p className="text-sm text-muted-foreground">No more articles from your relays.</p>}
     </section>
     {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">In these articles</h2>

@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
@@ -54,7 +55,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
           </Button>
           <div className="min-w-0">
             <h1 className="truncate font-display text-lg leading-tight font-bold" dir="auto">
-              {name}
+              <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
             </h1>
             <p className="truncate text-xs text-muted-foreground">{shortNpub(pubkey)}</p>
           </div>

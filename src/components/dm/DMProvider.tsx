@@ -22,6 +22,7 @@ import { useBlockedSet } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { dmRelayInfoQueryOptions, useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useFollows } from '@/hooks/useFollows';
 import { useDmReadSync } from '@/hooks/useDmReadSync';
@@ -39,6 +40,8 @@ import {
   RING_SECONDS,
 } from '@/lib/calls/protocol';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, saveCachedMessages } from '@/lib/dm/cache';
+import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
 import {
   BUZZ_CONTENT,
@@ -242,13 +245,6 @@ function byTime(a: ChatMessage, b: ChatMessage) {
   return a.created_at - b.created_at || a.id.localeCompare(b.id);
 }
 
-function normalizeReaction(content: string): string | undefined {
-  const value = content.trim();
-  if (value === '' || value === '+') return '👍';
-  if (value === '-') return undefined;
-  return [...value].slice(0, 8).join('');
-}
-
 function emptyConversation(id: string, me: string): Conversation {
   const participants = participantsFromConversationId(id);
   return {
@@ -330,12 +326,12 @@ function buildConversation(
   for (const message of list) {
     if (message.kind !== DM_KIND.reaction || isDeleted(message)) continue;
     const target = [...message.tags].reverse().find(([name, value]) => name === 'e' && value)?.[1];
-    const emoji = normalizeReaction(message.content);
-    if (!target || !emoji) continue;
+    const reaction = readReaction(message.content, message.tags);
+    if (!target || !reaction) continue;
     const groups = reactions.get(target) ?? [];
-    let group = groups.find((g) => g.emoji === emoji);
+    let group = groups.find((g) => g.key === reaction.key);
     if (!group) {
-      group = { emoji, pubkeys: [] };
+      group = { ...reaction, pubkeys: [] };
       groups.push(group);
     }
     if (!group.pubkeys.includes(message.pubkey)) group.pubkeys.push(message.pubkey);
@@ -407,6 +403,7 @@ function buildConversations(
   groupContexts: ReadonlyMap<string, GroupContext>,
   blocked: ReadonlySet<string>,
   now: number,
+  resolveEmoji: (message: ChatMessage) => ChatMessage,
 ): Conversation[] {
   const buckets = new Map<string, ChatMessage[]>();
   for (const message of all) {
@@ -431,7 +428,7 @@ function buildConversations(
     }
     let list = buckets.get(message.conversationId);
     if (!list) buckets.set(message.conversationId, (list = []));
-    list.push(message);
+    list.push(resolveEmoji(message));
   }
 
   const conversations: Conversation[] = [];
@@ -482,8 +479,7 @@ async function decryptEvent(signer: NostrSigner, event: NostrEvent, me: string):
       pubkey: event.pubkey,
       created_at: event.created_at,
       kind: DM_KIND.legacy,
-      tags: event.tags.filter(([name]) => name === 'p' || name === 'e' || name === 't'),
-      content,
+      ...decodeBasicEmoji(content, event.tags),
       protocol: 'nip04',
       conversationId: other === me ? me : other,
     };
@@ -562,6 +558,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const queryClient = useQueryClient();
   const { config } = useAppContext();
   const { settings } = useChatSettings();
+  const pack = useCustomEmoji();
   const { triggerBuzz } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
   const follows = useFollows(me);
@@ -702,9 +699,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     choice.basicHistory && isDirectPeer(me, peer, !!keyring[peer])).map(([peer]) => peer)), [choices, me, keyring]);
   const basicPeers = useMemo(() => [...basicHistory].filter(peer => choices.get(peer)?.mode === 'basic').sort(), [basicHistory, choices]);
   const legacyPeerKey = settings.legacyDMs ? '' : basicPeers.join(',');
+  const resolveEmoji = useMemo(() => legacyEmojiResolver(pack), [pack]);
   const conversations = useMemo(
-    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock) : []),
-    [snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock],
+    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji) : []),
+    [snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji],
   );
 
   // Disappearing messages: wake up when the next one expires, then drop expired ones from memory and disk.
@@ -1237,18 +1235,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   /** Only the recipient, reply reference and BUZZ marker belong outside a basic DM. */
   const sendLegacy = useCallback(
-    async (other: string, content: string, extraTags: string[][]) => {
+    async (other: string, content: string, reference?: ['e' | 't', string], emojiTags: string[][] = []) => {
       if (!user || !me) throw new Error('You need to be logged in.');
       assertProtocol(other, 'nip04');
       const signer = user.signer;
       if (!signer.nip04) throw new Error('Your signer does not support Basic security.');
-      const ciphertext = await signer.nip04.encrypt(other, content).catch(() => {
+      const plaintext = encodeBasicEmoji(content, emojiTags);
+      const ciphertext = await signer.nip04.encrypt(other, plaintext).catch(() => {
         throw new Error('Your signer could not encrypt this message with Basic security.');
       });
       const event = await signer.signEvent({
         kind: DM_KIND.legacy,
         content: ciphertext,
-        tags: [['p', other], ...extraTags],
+        tags: reference ? [['p', other], reference] : [['p', other]],
         created_at: nowSeconds(),
       });
       assertProtocol(other, 'nip04');
@@ -1262,8 +1261,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             pubkey: me,
             created_at: event.created_at,
             kind: DM_KIND.legacy,
-            tags: event.tags,
-            content,
+            ...decodeBasicEmoji(plaintext, event.tags),
             protocol: 'nip04',
             conversationId: other,
             status: 'sending',
@@ -1327,20 +1325,30 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [user, me, relaysFor, nostr, assertActiveSigner],
   );
 
-  const sendText = useCallback(
-    async (conversationId: string, content: string, opts?: SendOptions) => {
+  const sendChatText = useCallback(
+    async (conversationId: string, content: string, emojiTags: string[][], opts?: SendOptions) => {
       const text = content.trim();
       if (!text) return;
-      const tags: string[][] = [];
-      if (opts?.replyTo) tags.push(['e', opts.replyTo.id]);
-      if (opts?.subject) tags.push(['subject', opts.subject]);
+      const replyTag: ['e', string] | undefined = opts?.replyTo && ['e', opts.replyTo.id];
       if (usesBasicSecurity(conversationId)) {
-        await sendLegacy(conversationId, text, opts?.replyTo ? [['e', opts.replyTo.id]] : []);
+        await sendLegacy(conversationId, text, replyTag, emojiTags);
         return;
       }
-      await sendRumor(conversationId, DM_KIND.chat, text, tags);
+      const tags: string[][] = replyTag ? [replyTag] : [];
+      if (opts?.subject) tags.push(['subject', opts.subject]);
+      await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
     },
     [usesBasicSecurity, sendLegacy, sendRumor],
+  );
+
+  const sendText = useCallback(
+    (conversationId: string, content: string, opts?: SendOptions) => {
+      const tags = content.includes(':') ? messageEmojiTags(content, [
+        ...(opts?.emojis ?? []), ...readCustomEmoji(opts?.replyTo?.tags ?? []), ...pack,
+      ]) : [];
+      return sendChatText(conversationId, content, tags, opts);
+    },
+    [sendChatText, pack],
   );
 
   const sendBuzz = useCallback(
@@ -1352,7 +1360,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       lastBuzzAt.current.set(conversationId, now);
       triggerBuzz({ outgoing: true });
       if (basic) {
-        await sendLegacy(conversationId, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
+        await sendLegacy(conversationId, BUZZ_CONTENT, ['t', BUZZ_TAG]);
         return;
       }
       await sendRumor(conversationId, DM_KIND.chat, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
@@ -1419,9 +1427,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const toggleReaction = useCallback(
-    async (target: ChatMessage, emoji: string) => {
+    async (target: ChatMessage, emoji: string, custom?: CustomEmoji) => {
+      if (target.protocol !== 'nip17') throw new Error('Reactions require an Enhanced message.');
+      const tags = custom ? emojiTagsForText(emoji, [custom]) : [];
+      const reaction = readReaction(emoji, tags);
+      if (!reaction || (custom && !reaction.custom)) throw new Error('This emoji is unavailable.');
       const groups = conversationMap.get(target.conversationId)?.reactions.get(target.id);
-      const mine = groups?.find((group) => group.emoji === emoji)?.mine;
+      const mine = groups?.find(group => group.key === reaction.key)?.mine;
       const ok = mine
         ? await sendRumor(target.conversationId, DM_KIND.deletion, '', [
             ['e', mine.id],
@@ -1430,6 +1442,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         : await sendRumor(target.conversationId, DM_KIND.reaction, emoji, [
             ['e', target.id],
             ['k', String(target.kind)],
+            ...tags,
           ]);
       if (!ok) throw new Error('Reaction could not be delivered.');
     },
@@ -1455,18 +1468,20 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const editMessage = useCallback(
-    async (target: ChatMessage, content: string) => {
+    async (target: ChatMessage, content: string, emojis: readonly CustomEmoji[] = []) => {
       const text = content.trim();
       if (!text || target.pubkey !== me || target.kind !== DM_KIND.chat || target.protocol !== 'nip17') return;
-      if (text === target.content) return;
-      const keep = target.tags.filter(([name]) => name !== 'p');
+      const original = readCustomEmoji(target.tags);
+      const emojiTags = messageEmojiTags(text, [...emojis, ...original, ...pack]);
+      if (text === target.content && JSON.stringify(emojiTags) === JSON.stringify(messageEmojiTags(text, original))) return;
+      const keep = target.tags.filter(([name]) => name !== 'p' && name !== 'emoji');
       await sendRumor(target.conversationId, DM_KIND.deletion, '', [
         ['e', target.id],
         ['k', String(target.kind)],
       ]);
-      await sendRumor(target.conversationId, DM_KIND.chat, text, keep, { createdAt: target.created_at });
+      await sendRumor(target.conversationId, DM_KIND.chat, text, [...keep, ...emojiTags], { createdAt: target.created_at });
     },
-    [me, sendRumor],
+    [me, sendRumor, pack],
   );
 
   /** Turn disappearing messages on or off for a chat (tells everyone in it). */
@@ -1488,9 +1503,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         return;
       }
       if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error("This message can't be forwarded.");
-      await sendText(conversationId, message.content);
+      await sendChatText(conversationId, message.content, messageEmojiTags(message.content, readCustomEmoji(message.tags)));
     },
-    [sendRumor, sendText],
+    [sendRumor, sendChatText],
   );
 
   const retryMessage = useCallback(

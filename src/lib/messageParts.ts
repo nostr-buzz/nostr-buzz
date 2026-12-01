@@ -86,3 +86,26 @@ export function mediaLayoutOf(content: string, imageUrls?: ReadonlySet<string>, 
   const onlyMedia = hasMedia && parts.every((part) => (part.type === 'url' && !!part.media && !!part.safe) || (part.type === 'text' && !part.value.trim()));
   return { hasMedia, onlyMedia };
 }
+
+/** Keep a whole code span literal, even when it contains a URL or hashtag that would split it. */
+export function tokenizeEmojiMessage(content: string, imageUrls?: ReadonlySet<string>, videoUrls?: ReadonlySet<string>): (Part | { type: 'code'; value: string })[] {
+  if (!content.includes('`') && !content.includes('~~~')) return tokenize(content, imageUrls, videoUrls);
+  const parts: (Part | { type: 'code'; value: string })[] = [];
+  let offset = 0;
+  let open: RegExpExecArray | undefined;
+  for (const marker of content.matchAll(/`+|~{3,}/g)) {
+    if (!open) { open = marker; continue; }
+    const fence = open[0];
+    if (marker[0] !== fence && !(fence.length >= 3 && marker[0][0] === fence[0] && marker[0].length >= fence.length)) continue;
+    const end = marker.index + marker[0].length;
+    parts.push(...tokenize(content.slice(offset, open.index), imageUrls, videoUrls), { type: 'code', value: content.slice(open.index, end) });
+    offset = end;
+    open = undefined;
+  }
+  if (open && open[0].length >= 3) {
+    parts.push(...tokenize(content.slice(offset, open.index), imageUrls, videoUrls), { type: 'code', value: content.slice(open.index) });
+  } else {
+    parts.push(...tokenize(content.slice(offset), imageUrls, videoUrls));
+  }
+  return parts;
+}

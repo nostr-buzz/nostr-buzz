@@ -171,7 +171,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
             Pinned{pinned.length > 1 ? ` ${current + 1}/${pinned.length}` : ''}
           </span>
           <span className="block truncate text-sm" dir="auto">
-            <AuthorName pubkey={message.pubkey} className="font-medium" />: <PreviewText text={messagePreview(message)} />
+            <AuthorName pubkey={message.pubkey} className="font-medium" />: <PreviewText text={messagePreview(message)} tags={message.tags} />
           </span>
         </span>
       </button>

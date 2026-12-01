@@ -75,6 +75,7 @@ export function articleStats(article: Article, revisions: ReadonlySet<string>, e
   const likes = new Set<string>();
   const reposts = new Set<string>();
   const myLikes: NostrEvent[] = [];
+  const reactions: NostrEvent[] = [];
   const comments: NostrEvent[] = [];
   const payments = new Map<string, NonNullable<ReturnType<typeof parseSocialZapReceipt>>>();
   let quotes = 0;
@@ -100,12 +101,12 @@ export function articleStats(article: Article, revisions: ReadonlySet<string>, e
       if (['', '+'].includes(event.content.trim())) {
         likes.add(event.pubkey);
         if (event.pubkey === viewer) myLikes.push(event);
-      }
+      } else if (event.content.trim() !== '-') reactions.push(event);
     }
   }
   const zaps = [...payments.values()];
   return {
-    likes: likes.size, myLikes, reposts: reposts.size, reposted: !!viewer && reposts.has(viewer), quotes, comments,
+    likes: likes.size, myLikes, reposts: reposts.size, reposted: !!viewer && reposts.has(viewer), quotes, comments, reactions,
     zaps, zapped: !!viewer && zaps.some(zap => zap.actor === viewer),
   };
 }

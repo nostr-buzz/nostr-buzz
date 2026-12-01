@@ -2,11 +2,13 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { Bookmark, UserIcon, Users } from 'lucide-react';
 import { Fragment } from 'react';
 
+import { CustomEmojiText } from '@/components/CustomEmoji';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
+import { tokenizeEmojiMessage } from '@/lib/messageParts';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -19,18 +21,29 @@ function colorFor(pubkey: string): string {
   return FALLBACK_COLORS[hash % FALLBACK_COLORS.length];
 }
 
-export function UserAvatar({ pubkey, className }: { pubkey: string; className?: string }) {
-  const author = useAuthor(pubkey);
-  return <ProfileAvatar pubkey={pubkey} metadata={author.data?.metadata} className={className} />;
+/** Profile text inside a name or link must keep embedded URLs and code literal. */
+export function ProfileEmojiText({ text, tags }: { text: string; tags?: readonly string[][] }) {
+  if (!tags?.length || !text.includes(':')) return text;
+  return tokenizeEmojiMessage(text).map((part, index) => part.type === 'text' && part.value.includes(':')
+    ? <CustomEmojiText key={index} text={part.value} tags={tags} /> : part.value);
 }
 
-export function ProfileAvatar({ pubkey, metadata, className }: { pubkey: string; metadata?: NostrMetadata; className?: string }) {
+export function UserAvatar({ pubkey, className }: { pubkey: string; className?: string }) {
+  const author = useAuthor(pubkey);
+  return <ProfileAvatar pubkey={pubkey} metadata={author.data?.metadata} emojiTags={author.data?.event?.tags} className={className} />;
+}
+
+export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
+  pubkey: string; metadata?: NostrMetadata; emojiTags?: readonly string[][]; className?: string;
+}) {
   // Shown from memory (blob:), so the picture's address isn't on the page.
   const picture = useBlobUrl(sanitizeUrl(metadata?.picture), 'image');
   const src = picture.src;
   const name = metadata?.display_name?.trim() || metadata?.name?.trim();
   // Only show an initial for real names; "npub1…" would make everyone an "N".
-  const initial = name ? [...name][0]?.toUpperCase() : undefined;
+  const firstEmoji = name?.match(/^:[\w-]+:/)?.[0];
+  const initial = firstEmoji && emojiTags?.some(([tag, code]) => tag === 'emoji' && `:${code}:` === firstEmoji)
+    ? <CustomEmojiText text={firstEmoji} tags={emojiTags} /> : name && [...name][0]?.toUpperCase();
 
   return (
     <Avatar className={cn('size-10', className)}>
@@ -97,7 +110,7 @@ export function AuthorName({ pubkey, className }: { pubkey: string; className?: 
   const author = useAuthor(pubkey);
   return (
     <span className={className} dir="auto">
-      {displayName(pubkey, author.data?.metadata)}
+      <ProfileEmojiText text={displayName(pubkey, author.data?.metadata)} tags={author.data?.event?.tags} />
     </span>
   );
 }

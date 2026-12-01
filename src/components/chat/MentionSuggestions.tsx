@@ -1,14 +1,14 @@
-import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { splitMentions } from '@/lib/mentions';
 import { cn } from '@/lib/utils';
 
 /** One-line preview text with `nostr:npub…` references shown as @names. */
-export function PreviewText({ text }: { text: string }) {
+export function PreviewText({ text, tags }: { text: string; tags?: string[][] }) {
   return (
     <>
       {splitMentions(text).map((part, index) =>
         typeof part === 'string' ? (
-          part
+          tags ? <ProfileEmojiText key={index} text={part} tags={tags} /> : part
         ) : (
           <span key={index} className="font-medium text-amber-700 dark:text-amber-400">
             @<AuthorName pubkey={part.pubkey} />

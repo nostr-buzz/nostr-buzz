@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
-import { ProfileAvatar } from '@/components/chat/UserAvatar';
+import { ProfileEmojiText, ProfileAvatar } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { Button } from '@/components/ui/button';
@@ -74,16 +74,17 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
         <ul className={cn('divide-y divide-border/60', preview && '-mx-2')}>
           {visible.map((pubkey, index) => {
             const metadata = profiles.data?.[index]?.metadata;
+            const emojiTags = profiles.data?.[index]?.emojiTags ?? [];
             const name = displayName(pubkey, metadata);
             const handle = metadata?.nip05 || (metadata?.name && metadata.name !== name ? `@${metadata.name}` : shortNpub(pubkey));
             return (
               <li key={pubkey} className="flex items-center gap-2">
                 <Link to={`/${nip19.npubEncode(pubkey)}`} className="group flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3 hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
-                  <ProfileAvatar pubkey={pubkey} metadata={metadata} className={preview ? 'size-9' : 'size-11'} />
+                  <ProfileAvatar pubkey={pubkey} metadata={metadata} emojiTags={emojiTags} className={preview ? 'size-9' : 'size-11'} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold"><bdi>{name}</bdi></span>
-                    {handle !== name && <span className="block truncate text-sm text-muted-foreground"><bdi>{handle}</bdi></span>}
-                    {!preview && metadata?.about && <span dir="auto" className="mt-1 line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.about}</span>}
+                    <span className="block truncate font-semibold"><bdi><ProfileEmojiText text={name} tags={emojiTags} /></bdi></span>
+                    {handle !== name && <span className="block truncate text-sm text-muted-foreground"><bdi>{metadata?.nip05 || <ProfileEmojiText text={handle} tags={emojiTags} />}</bdi></span>}
+                    {!preview && metadata?.about && <span dir="auto" className="mt-1 line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]"><ProfileEmojiText text={metadata.about} tags={emojiTags} /></span>}
                   </span>
                   {preview && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />}
                 </Link>
