@@ -57,18 +57,6 @@ export function displayName(pubkey: string, metadata?: NostrMetadata): string {
   return name || shortNpub(pubkey);
 }
 
-const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|‍|️|\s)+$/u;
-
-/** True for short emoji-only messages (1–3 emoji), which render big without a bubble. */
-export function isEmojiOnly(text: string): boolean {
-  const value = text.trim();
-  if (!value || value.length > 40 || !EMOJI_ONLY.test(value) || /\d/.test(value)) return false;
-  const graphemes = typeof Intl !== 'undefined' && 'Segmenter' in Intl
-    ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value.replace(/\s/g, ''))].length
-    : [...value.replace(/\s/g, '')].length;
-  return graphemes > 0 && graphemes <= 3;
-}
-
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '';
   const units = ['B', 'KB', 'MB', 'GB'];

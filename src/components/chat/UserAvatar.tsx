@@ -23,8 +23,8 @@ function colorFor(pubkey: string): string {
 
 /** Profile text inside a name or link must keep embedded URLs and code literal. */
 export function ProfileEmojiText({ text, tags }: { text: string; tags?: readonly string[][] }) {
-  if (!tags?.length || !text.includes(':')) return text;
-  return tokenizeEmojiMessage(text).map((part, index) => part.type === 'text' && part.value.includes(':')
+  if (!tags?.length || !text.includes(':')) return <CustomEmojiText text={text} />;
+  return tokenizeEmojiMessage(text).map((part, index) => part.type === 'text'
     ? <CustomEmojiText key={index} text={part.value} tags={tags} /> : part.value);
 }
 

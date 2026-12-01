@@ -39,7 +39,7 @@ function nostrRoute(value: string): string | undefined {
 }
 
 function renderText(value: string, tags: string[][]): ReactNode {
-  const plain = (text: string) => tags.length && text.includes(':') ? <CustomEmojiText text={text} tags={tags} /> : text;
+  const plain = (text: string) => <CustomEmojiText text={text} tags={tags} />;
   if (!value.includes('nostr:')) return plain(value);
   return value.split(/(nostr:(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]+)/g).map((part, i) => {
     const route = nostrRoute(part);

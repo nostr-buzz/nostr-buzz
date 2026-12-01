@@ -69,8 +69,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
 
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
-    if (part.type === 'text') return emojiTags?.length && part.value.includes(':')
-      ? <CustomEmojiText key={index} text={part.value} tags={emojiTags} /> : part.value;
+    if (part.type === 'text') return <CustomEmojiText key={index} text={part.value} tags={emojiTags} />;
     if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold underline underline-offset-2">Read article</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (

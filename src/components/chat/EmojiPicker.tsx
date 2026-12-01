@@ -92,7 +92,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
   const [active, setActive] = useState(recent.length > 0 ? 'recent' : 'smileys');
   const categories = recent.length > 0 ? [{ id: 'recent', label: 'Recently used', icon: '🕘', emojis: recent }, ...CATEGORIES] : CATEGORIES;
   const current = categories.find((category) => category.id === active) ?? categories[0];
-  const touchEditor = useRef<HTMLTextAreaElement | null>(null);
+  const touchEditor = useRef<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLButtonElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -109,7 +109,9 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild ref={trigger}
         onPointerDown={event => {
-          touchEditor.current = event.pointerType === 'touch' && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
+          const active = document.activeElement;
+          touchEditor.current = event.pointerType === 'touch' && active instanceof HTMLElement &&
+            (active instanceof HTMLTextAreaElement || active.isContentEditable) ? active : null;
         }}
         onMouseDown={event => { if (touchEditor.current) event.preventDefault(); }}
         onKeyDown={() => { touchEditor.current = null; }}>
@@ -150,7 +152,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
                   title={category.label}
                   onClick={() => setActive(category.id)}
                   className={cn(
-                    'flex size-9 shrink-0 items-center justify-center rounded-lg text-lg transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    'flex size-9 shrink-0 items-center justify-center rounded-lg text-xl transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                     category.id === current.id && 'bg-accent',
                   )}
                 >
@@ -175,7 +177,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
                   type="button"
                   onClick={() => pick(emoji)}
                   aria-label={emoji}
-                  className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-2xl hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-[1.75rem] leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {emoji}
                 </button>
@@ -207,7 +209,7 @@ function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
           const token = `:${emoji.shortcode}:`;
           return (
             <button key={`${emoji.shortcode}:${emoji.url}`} type="button" title={token} aria-label={token}
-              className="flex aspect-square min-w-0 items-center justify-center overflow-hidden rounded-lg text-2xl hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex aspect-square min-w-0 items-center justify-center overflow-hidden rounded-lg text-2xl leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => onSelect(token, emoji)}>
               <CustomEmojiText text={token} tags={[['emoji', emoji.shortcode, emoji.url]]} />
             </button>

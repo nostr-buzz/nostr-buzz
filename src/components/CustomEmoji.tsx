@@ -1,7 +1,8 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { type CustomEmoji, customEmojiTextParts } from '@/lib/customEmoji';
+import { unicodeEmojiMatches } from '@/lib/emojiLayout';
 
 const motion = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
 function subscribeMotion(notify: () => void) {
@@ -10,9 +11,9 @@ function subscribeMotion(notify: () => void) {
 }
 const reducedMotion = () => motion?.matches ?? false;
 const serverMotion = () => false;
-const imageClass = 'inline-block h-[1.3em] w-[1.3em] align-[-0.25em] object-contain';
+const imageClass = 'custom-emoji-image';
 
-function EmojiImage({ emoji }: { emoji: CustomEmoji }) {
+export function EmojiImage({ emoji, composing = false }: { emoji: CustomEmoji; composing?: boolean }) {
   const container = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNearViewport(container);
@@ -23,6 +24,9 @@ function EmojiImage({ emoji }: { emoji: CustomEmoji }) {
   const [failed, setFailed] = useState<string>();
   const still = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
   const token = `:${emoji.shortcode}:`;
+  if (composing && !src && (!near || media.loading)) {
+    return <span ref={container} className={imageClass} aria-label={token} aria-busy="true" />;
+  }
   if (!src || src === failed) return <span ref={container}>{token}</span>;
   return <span ref={container} className="relative">
     {still && <canvas ref={canvas} width={96} height={96} role="img" aria-label={token} className={imageClass} />}
@@ -43,8 +47,18 @@ function EmojiImage({ emoji }: { emoji: CustomEmoji }) {
   </span>;
 }
 
-export function CustomEmojiText({ text, tags }: { text: string; tags: readonly (readonly string[])[] }) {
+function nativeEmojiText(text: string) {
+  const nodes: ReactNode[] = [];
+  let end = 0;
+  for (const match of unicodeEmojiMatches(text)) {
+    nodes.push(text.slice(end, match.index), <span key={match.index} className="native-emoji">{match[0]}</span>);
+    end = match.index + match[0].length;
+  }
+  return nodes.length ? [...nodes, text.slice(end)] : text;
+}
+
+export function CustomEmojiText({ text, tags = [] }: { text: string; tags?: readonly (readonly string[])[] }) {
   return customEmojiTextParts(text, tags).map((part, index) => typeof part === 'string'
-    ? part
+    ? nativeEmojiText(part)
     : <EmojiImage key={`${index}:${part.shortcode}:${part.url}`} emoji={part} />);
 }

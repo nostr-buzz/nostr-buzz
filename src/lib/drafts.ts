@@ -4,6 +4,8 @@
  */
 import { useSyncExternalStore } from 'react';
 
+import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+
 const draftKey = (id: string) => `nostr-buzz:draft:${id}`;
 
 /** Drafts read so far, so the chat list doesn't hit localStorage on every render. */
@@ -23,13 +25,34 @@ export function loadDraft(id: string): string {
   return value;
 }
 
+const emojiKey = (id: string) => `nostr-buzz:draft-emoji:${id}`;
+
+/** Remember exactly which images the writer picked, even before packs reload. */
+export function loadDraftEmoji(id: string): CustomEmoji[] {
+  try {
+    const tags: unknown = JSON.parse(localStorage.getItem(emojiKey(id)) ?? '[]');
+    return Array.isArray(tags) ? readCustomEmoji(tags) : [];
+  } catch { return []; }
+}
+
+export function saveDraftEmoji(id: string, text: string, picked: readonly CustomEmoji[]) {
+  const tags = emojiTagsForText(text, picked);
+  try {
+    if (tags.length) localStorage.setItem(emojiKey(id), JSON.stringify(tags));
+    else localStorage.removeItem(emojiKey(id));
+  } catch { /* Drafts also work in memory. */ }
+}
+
 export function saveDraft(id: string, value: string): void {
   const next = value.trim() ? value : '';
   if (loadDraft(id) === next) return;
   cache.set(id, next);
   try {
     if (next) localStorage.setItem(draftKey(id), next);
-    else localStorage.removeItem(draftKey(id));
+    else {
+      localStorage.removeItem(draftKey(id));
+      localStorage.removeItem(emojiKey(id));
+    }
   } catch {
     // Drafts are a convenience.
   }

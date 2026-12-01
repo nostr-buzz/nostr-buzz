@@ -1,20 +1,24 @@
+import { isolateHistory } from '@codemirror/commands';
+import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
+import { MessageEditor } from '@/components/chat/MessageEditor';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
-import type { CustomEmoji } from '@/lib/customEmoji';
+import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { messagePreview } from '@/lib/dm/conversation';
-import { loadDraft, saveDraft } from '@/lib/drafts';
+import { loadDraft, loadDraftEmoji, saveDraft, saveDraftEmoji } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, shortNpub } from '@/lib/format';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
@@ -47,8 +51,17 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const { settings } = useChatSettings();
   const { toast } = useToast();
   const [text, setText] = useState(() => editing?.content ?? loadDraft(conversation.id));
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const pickedEmoji = useRef<CustomEmoji[]>([]);
+  const field = useRef<EditorView | null>(null);
+  const pack = useCustomEmoji();
+  const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(conversation.id));
+  const definitions = useMemo(() => {
+    const byCode = new Map(pack.map(emoji => [emoji.shortcode, emoji]));
+    for (const emoji of [...readCustomEmoji((editing ?? replyTo)?.tags ?? []), ...pickedEmoji]) byCode.set(emoji.shortcode, emoji);
+    return byCode;
+  }, [pack, editing, replyTo, pickedEmoji]);
+  useEffect(() => {
+    if (!editing && pickedEmoji.length) saveDraftEmoji(conversation.id, text, pickedEmoji);
+  }, [conversation.id, editing, pickedEmoji, text]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -72,33 +85,21 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   };
 
   const pickMention = (pubkey: string) => {
-    const element = textareaRef.current;
-    if (!mentionAt) return;
-    const caret = element?.selectionStart ?? text.length;
+    const view = field.current;
+    if (!mentionAt || !view) return;
+    const caret = view.state.selection.main.head;
     const name = nameOf(pubkey);
     // Two members with the same name get told apart by their npub.
     const taken = conversation.participants.some((other) => other !== pubkey && nameOf(other) === name);
     const label = `@${taken ? `${name} ${shortNpub(pubkey)}` : name}`;
-    update(`${text.slice(0, mentionAt.start)}${label} ${text.slice(caret)}`);
+    view.dispatch({ changes: { from: mentionAt.start, to: caret, insert: label + ' ' }, selection: { anchor: mentionAt.start + label.length + 1 } });
     setMentions((current) => [...current.filter((mention) => mention.label !== label), { label, pubkey }]);
     setMentionAt(undefined);
-    const position = mentionAt.start + label.length + 1;
-    requestAnimationFrame(() => {
-      element?.focus();
-      element?.setSelectionRange(position, position);
-    });
+    view.focus();
   };
 
-  // Auto-grow the textarea with its content.
-  useLayoutEffect(() => {
-    const element = textareaRef.current;
-    if (!element) return;
-    element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, 200)}px`;
-  }, [text]);
-
   useEffect(() => {
-    if (replyTo || editing) textareaRef.current?.focus();
+    if (replyTo || editing) field.current?.focus();
   }, [replyTo, editing]);
 
   const nextTypingAt = useRef(0);
@@ -120,8 +121,8 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     const value = encodeMentions(text.trim(), mentions);
     if (!value || !canEncrypt) return;
     setText('');
-    const emojis = pickedEmoji.current;
-    pickedEmoji.current = [];
+    const emojis = pickedEmoji;
+    setPickedEmoji([]);
     setMentions([]);
     setMentionAt(undefined);
 
@@ -135,7 +136,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     const reply = replyTo ?? undefined;
     onCancelReply();
     sendText(conversation.id, value, { replyTo: reply, subject, emojis }).catch(fail('Message failed'));
-    textareaRef.current?.focus();
+    field.current?.focus();
   };
 
   const sendFiles = (files: File[]) => {
@@ -157,21 +158,25 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const [canRecord] = useState(voiceRecordingSupported);
   const voice = useVoiceRecorder((file) => sendFiles([file]));
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (suggestions.length > 0 && !event.nativeEvent.isComposing) {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || field.current?.composing) return;
+    if (suggestions.length > 0) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
+        event.stopPropagation();
         const step = event.key === 'ArrowDown' ? 1 : -1;
         setMentionIndex((activeSuggestion + step + suggestions.length) % suggestions.length);
         return;
       }
       if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
         event.preventDefault();
+        event.stopPropagation();
         pickMention(suggestions[activeSuggestion]);
         return;
       }
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         setMentionAt(undefined);
         return;
       }
@@ -183,30 +188,34 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
       } else if (replyTo) onCancelReply();
       return;
     }
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (event.key !== 'Enter' || event.shiftKey) return;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
     if (settings.enterToSend && !coarse) {
       event.preventDefault();
+      event.stopPropagation();
       submit();
     }
   };
 
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
     const files = [...event.clipboardData.files];
     if (files.length > 0) {
       event.preventDefault();
+      event.stopPropagation();
       sendFiles(files);
     }
   };
 
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
-    const element = textareaRef.current;
-    if (!element) return;
-    if (custom) pickedEmoji.current = [custom, ...pickedEmoji.current.filter(item => item.shortcode !== custom.shortcode)];
-    element.setRangeText(emoji, element.selectionStart, element.selectionEnd, 'end');
-    update(element.value);
-    // Touch selection keeps an open keyboard open and a closed keyboard closed.
-    if (!window.matchMedia('(pointer: coarse)').matches) element.focus({ preventScroll: true });
+    const view = field.current;
+    if (!view || !canEncrypt) return;
+    if (custom) setPickedEmoji(previous => [...previous.filter(item => item.shortcode !== custom.shortcode), custom]);
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: emoji }, selection: { anchor: from + emoji.length },
+      annotations: isolateHistory.of('full'), userEvent: 'input.emoji', scrollIntoView: view.hasFocus,
+    });
+    if (!window.matchMedia('(pointer: coarse)').matches) view.focus();
   };
 
   const context = editing ?? replyTo;
@@ -259,37 +268,13 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
             </Button>
           </EmojiPicker>
 
-          <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-3xl border bg-card px-4 py-2 shadow-sm transition-shadow focus-within:border-foreground/25">
-            <textarea
-              ref={textareaRef}
-              data-keyboard-anchor=""
-              rows={1}
-              value={text}
-              onChange={(event) => {
-                update(event.target.value);
-                trackMention(event.target.value, event.target.selectionStart);
-              }}
-              onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
-              onBlur={() => setMentionAt(undefined)}
-              aria-autocomplete={conversation.isGroup ? 'list' : undefined}
-              aria-controls={suggestions.length > 0 ? listId : undefined}
-              aria-activedescendant={suggestions.length > 0 ? `${listId}-${activeSuggestion}` : undefined}
-              onKeyDown={onKeyDown}
-              onPaste={onPaste}
-              dir="auto"
-              disabled={!canEncrypt}
-              placeholder={
-                canEncrypt
-                  ? 'Message'
-                  : removed
-                    ? "You're not a member"
-                    : mutedHere
-                      ? "You can't send messages here"
-                      : 'Encryption not supported'
-              }
-              aria-label="Message"
-              className="max-h-[200px] w-full resize-none bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
-            />
+          <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-3xl border bg-card px-4 py-2 shadow-sm transition-shadow focus-within:border-foreground/25"
+            onKeyDownCapture={onKeyDown} onPasteCapture={onPaste} onBlur={() => setMentionAt(undefined)}>
+            <MessageEditor ref={field} value={text} definitions={definitions} disabled={!canEncrypt}
+              group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
+              activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
+              onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
+              hint={canEncrypt ? 'Message' : removed ? "You're not a member" : mutedHere ? "You can't send messages here" : 'Encryption not supported'} />
           </div>
 
           {!editing && !basic && (

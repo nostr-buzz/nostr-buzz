@@ -1,10 +1,9 @@
 import { ImageUp, Pin, X } from 'lucide-react';
-import { type DragEvent, useEffect, useState } from 'react';
+import { type DragEvent, lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
 import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
-import { Composer } from '@/components/chat/Composer';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageList } from '@/components/chat/MessageList';
@@ -17,6 +16,8 @@ import { useToast } from '@/hooks/useToast';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { cn } from '@/lib/utils';
+
+const Composer = lazy(() => import('@/components/chat/Composer').then(module => ({ default: module.Composer })));
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const conversation = useConversation(conversationId);
@@ -107,15 +108,17 @@ export function ConversationView({ conversationId }: { conversationId: string })
       ) : (
         <>
           {other && conversation.isRequest && <RequestNotice pubkey={other} />}
-          <Composer
-            key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
-            conversation={displayed}
-            replyTo={replyTo}
-            editing={editing}
-            onCancelReply={() => setReplyTo(null)}
-            onCancelEdit={() => setEditing(null)}
-            subject={pendingSubject}
-          />
+          <Suspense fallback={<div role="status" aria-label="Loading message editor" className="h-16 shrink-0 border-t bg-background" />}>
+            <Composer
+              key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
+              conversation={displayed}
+              replyTo={replyTo}
+              editing={editing}
+              onCancelReply={() => setReplyTo(null)}
+              onCancelEdit={() => setEditing(null)}
+              subject={pendingSubject}
+            />
+          </Suspense>
         </>
       )}
       <ProfileSheet conversation={displayed} open={infoOpen} onOpenChange={setInfoOpen} />

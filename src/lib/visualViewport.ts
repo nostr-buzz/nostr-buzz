@@ -23,8 +23,8 @@ function inShell(node: EventTarget | null): boolean {
   return node instanceof Element && node.closest('.app-viewport') !== null;
 }
 
-function isTextField(target: EventTarget | null): target is HTMLTextAreaElement | HTMLInputElement {
-  if (target instanceof HTMLTextAreaElement) return true;
+function isTextField(target: EventTarget | null): target is HTMLElement {
+  if (target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)) return true;
   return target instanceof HTMLInputElement && TEXT_INPUT.test(target.type);
 }
 
@@ -220,7 +220,8 @@ export function trackVisualViewport(): () => void {
   const onTouchEnd = (event: TouchEvent) => {
     const field = event.target;
     if (moved || !event.cancelable || !isTextField(field) || !field.hasAttribute('data-keyboard-anchor')) return;
-    if (field === document.activeElement || field.disabled || field.readOnly) return;
+    // A rich editor handles the tap itself so its caret lands on the touched side of an emoji.
+    if (field.isContentEditable || field === document.activeElement || field.matches(':disabled, [readonly]')) return;
     event.preventDefault();
     field.style.transform = 'translateY(-99999px)';
     field.focus({ preventScroll: true });

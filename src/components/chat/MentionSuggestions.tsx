@@ -8,7 +8,7 @@ export function PreviewText({ text, tags }: { text: string; tags?: string[][] })
     <>
       {splitMentions(text).map((part, index) =>
         typeof part === 'string' ? (
-          tags ? <ProfileEmojiText key={index} text={part} tags={tags} /> : part
+          <ProfileEmojiText key={index} text={part} tags={tags} />
         ) : (
           <span key={index} className="font-medium text-amber-700 dark:text-amber-400">
             @<AuthorName pubkey={part.pubkey} />

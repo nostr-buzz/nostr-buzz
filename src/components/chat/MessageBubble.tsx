@@ -49,7 +49,8 @@ import { searchableText } from '@/lib/search';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
-import { formatMessageTime, isEmojiOnly } from '@/lib/format';
+import { isEmojiOnly } from '@/lib/emojiLayout';
+import { formatMessageTime } from '@/lib/format';
 import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
@@ -211,7 +212,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                   key={emoji}
                   onSelect={() => react(emoji)}
                   aria-label={`React with ${emoji}`}
-                  className="size-9 justify-center rounded-full p-0 text-xl"
+                  className="size-9 justify-center rounded-full p-0 text-2xl leading-none"
                 >
                   {emoji}
                 </Item>
@@ -426,7 +427,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   }
 
   /* ------------------------------ regular bubble ----------------------------- */
-  const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content);
+  const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content, message.tags);
   const isPhoto = message.kind === DM_KIND.file && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
   const mediaLayout = message.kind === DM_KIND.file || emojiOnly ? { hasMedia: false, onlyMedia: false } : mediaLayoutOf(message.content);
   const showAuthor = conversation.isGroup && !mine && first;
@@ -523,8 +524,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                 {message.kind === DM_KIND.file ? (
                   <EncryptedFile message={message} />
                 ) : emojiOnly ? (
-                  <p className="self-end text-5xl leading-tight" aria-label={message.content}>
-                    {message.content}
+                  <p className="standalone-emoji self-end max-w-full leading-tight wrap-anywhere" aria-label={message.content}>
+                    <CustomEmojiText text={message.content} tags={message.tags} />
                   </p>
                 ) : (
                   <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} className="text-base leading-snug" />
@@ -557,7 +558,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               >
                 {group.custom
                   ? <CustomEmojiText text={group.emoji} tags={[['emoji', group.custom.shortcode, group.custom.url]]} />
-                  : <span>{group.emoji}</span>}
+                  : <CustomEmojiText text={group.emoji} />}
                 {group.pubkeys.length > 1 && <span className="text-xs font-semibold">{group.pubkeys.length}</span>}
               </button>
             ))}

@@ -37,7 +37,7 @@ export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: st
         <div className="grid grid-cols-8 gap-0.5 p-2">
           {matches.slice(0, limit).map(({ glyph, label }) => (
             <button key={glyph} type="button" title={label} aria-label={label} onClick={() => onSelect(glyph)}
-              className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-2xl hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-[1.75rem] leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               {glyph}
             </button>
           ))}

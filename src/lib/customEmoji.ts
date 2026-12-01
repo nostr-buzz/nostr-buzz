@@ -71,7 +71,7 @@ export function buildCustomEmojiPalette(groups: { address?: string; tags: Tags }
 }
 
 // Look ahead for the closing colon so an unknown token cannot swallow a known one.
-function* mentions(text: string, definitions: ReadonlyMap<string, CustomEmoji>) {
+export function* customEmojiMatches(text: string, definitions: ReadonlyMap<string, CustomEmoji>) {
   let end = 0;
   for (const match of text.matchAll(shortcodeToken)) {
     const emoji = definitions.get(match[1]);
@@ -86,7 +86,7 @@ export function customEmojiTextParts(text: string, tags: Tags): (string | Custom
   const definitions = new Map(readCustomEmoji(tags).map(emoji => [emoji.shortcode, emoji]));
   const parts: (string | CustomEmoji)[] = [];
   let offset = 0;
-  for (const { emoji, start, end } of mentions(text, definitions)) {
+  for (const { emoji, start, end } of customEmojiMatches(text, definitions)) {
     if (offset < start) parts.push(text.slice(offset, start));
     parts.push(emoji);
     offset = end;
@@ -110,7 +110,7 @@ export function emojiTagsForText(text: string, emojis: readonly CustomEmoji[]): 
   }
   const tags: string[][] = [];
   const emitted = new Set<string>();
-  for (const { emoji } of mentions(text, definitions)) {
+  for (const { emoji } of customEmojiMatches(text, definitions)) {
     if (emitted.has(emoji.shortcode)) continue;
     emitted.add(emoji.shortcode);
     const tag = ['emoji', emoji.shortcode, emoji.url];

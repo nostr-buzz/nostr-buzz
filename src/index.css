@@ -237,6 +237,55 @@
   }
 }
 
+/* Scale emoji relative to their surrounding text, including reduced-motion canvas frames. */
+.native-emoji {
+  font-size: var(--native-emoji-size, 1.18em);
+  line-height: 1;
+}
+
+.custom-emoji-image {
+  display: inline-block;
+  width: var(--custom-emoji-size, 1.55em);
+  height: var(--custom-emoji-size, 1.55em);
+  vertical-align: -0.3em;
+  object-fit: contain;
+}
+
+.standalone-emoji {
+  --native-emoji-size: 3.5rem;
+  --custom-emoji-size: 3.5rem;
+}
+
+.standalone-emoji .custom-emoji-image {
+  vertical-align: middle;
+}
+
+.message-editor .cm-editor {
+  font-family: inherit;
+  font-size: 1rem;
+}
+
+.message-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.message-editor .cm-scroller {
+  max-height: 200px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.message-editor .cm-content,
+.message-editor .cm-line {
+  padding: 0;
+}
+
+.message-editor .cm-placeholder {
+  color: var(--muted-foreground);
+}
+
 /* Honeycomb chat wallpaper */
 @utility chat-wallpaper {
   background-color: var(--chat);
