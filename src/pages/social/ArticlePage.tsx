@@ -56,7 +56,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
         </div>
       ) : (
         <>
-          {image && <BlobImage src={image} lazy={false} alt="" className="mb-6 aspect-video w-full rounded-xl bg-muted motion-reduce:[&_*]:animate-none" />}
+          {image && <BlobImage src={image} lazy={false} alt="" className="mb-6 w-full rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
           <ArticleMarkdown content={event.content} emojiTags={event.tags} />
           {topics.length > 0 && <footer aria-label="Article topics" className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
         </>

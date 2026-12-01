@@ -50,7 +50,7 @@ export function ArticleCard({ article }: { article: Article }) {
         </div>
         {cover && (
           <BlobImage src={cover} className="pointer-events-none h-20 w-24 shrink-0 rounded-lg bg-muted motion-reduce:[&_*]:animate-none sm:h-24 sm:w-32"
-            imgClassName="size-full object-cover motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105 motion-safe:group-focus-within:scale-105" fallback={<span />} />
+            imgClassName="size-full object-contain" fallback={<span />} />
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

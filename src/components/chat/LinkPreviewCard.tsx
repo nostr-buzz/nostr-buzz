@@ -3,7 +3,7 @@ import { useLinkPreview } from '@/hooks/useLinkPreview';
 import { previewImageUrl } from '@/lib/linkPreview';
 
 /** Title, description and picture of a link, under the message text. Nothing shows until it loads. */
-export function LinkPreviewCard({ url }: { url: string }) {
+export function LinkPreviewCard({ url, fullMedia }: { url: string; fullMedia?: boolean }) {
   const data = useLinkPreview(url);
   if (!data) return null;
   const image = previewImageUrl(data.image);
@@ -16,7 +16,7 @@ export function LinkPreviewCard({ url }: { url: string }) {
       className="mt-2 block min-w-0 overflow-hidden rounded-xl bg-black/5 hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-safe:transition-colors dark:bg-white/5 dark:hover:bg-white/10"
     >
       {image && (
-        <BlobImage src={image} className="max-h-48 w-full" imgClassName="max-h-48 w-full object-cover" fallback={<span className="hidden" />} />
+        <BlobImage src={image} className="max-h-48 w-full" imgClassName={fullMedia ? 'max-h-48 w-full object-contain' : 'max-h-48 w-full object-cover'} fallback={<span className="hidden" />} />
       )}
       <span className="grid min-w-0 gap-1 px-3 py-2.5 text-start [overflow-wrap:anywhere]">
         {data.site && <span dir="auto" className="truncate text-xs font-medium opacity-80">{data.site}</span>}

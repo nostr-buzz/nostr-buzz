@@ -66,7 +66,7 @@ function imetaMedia(event: NostrEvent): PostMedia {
 
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
 function isInteractive(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest('a, button, [role="menuitem"], [role="dialog"], input, textarea');
+  return target instanceof Element && !!target.closest('a, button, video, audio, [role="menuitem"], [role="dialog"], input, textarea');
 }
 
 export function PostSkeleton() {
@@ -410,6 +410,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   if (blocked) return null;
   if (note.isLoading) return <Skeleton className="h-20 w-full rounded-xl" />;
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">Post not found</p>;
+  const media = imetaMedia(event);
   return (
     <div
       onClick={(clickEvent) => {
@@ -428,7 +429,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <span className="shrink-0 text-muted-foreground">· {timeAgo(event.created_at)}</span>
         <SocialBlockMenu pubkey={event.pubkey} />
       </div>
-      <MessageText content={event.content} emojiTags={event.tags} imageUrls={imetaMedia(event).images} videoUrls={imetaMedia(event).videos} hashtags className="mt-1 line-clamp-6 text-sm" />
+      <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} hashtags className="mt-1 text-sm [&>p]:line-clamp-6" />
     </div>
   );
 }

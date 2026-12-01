@@ -236,14 +236,14 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
             {upload.isPending && <p role="status" className="text-sm text-muted-foreground">Uploading cover…</p>}
             {coverError && <p role="alert" className="text-sm text-destructive">Could not upload cover. {coverError}</p>}
             {coverPreview
-              ? <img src={coverPreview} alt="Cover preview" className="aspect-video w-full rounded-xl object-cover" />
-              : image && <BlobImage key={image} src={image} alt="Cover preview" className="aspect-video rounded-xl motion-reduce:[&_*]:animate-none" />}
+              ? <img src={coverPreview} alt="Cover preview" className="media-contain rounded-xl bg-muted/50" />
+              : image && <BlobImage key={image} src={image} alt="Cover preview" className="rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
           </div>
           <p className="text-sm text-muted-foreground">Draft text stays on this device until you publish. Files you upload go to your selected Blossom servers immediately.</p>
           <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange}
             emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
             previewHeader={<header className="mb-6 space-y-3">
-              {image && <BlobImage src={image} alt="Article cover" className="aspect-video rounded-lg" />}
+              {image && <BlobImage src={image} alt="Article cover" className="rounded-lg bg-muted/50" imgClassName="media-contain" />}
               <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || 'Untitled article'} tags={emojiTags} /></h2>
               {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere"><CustomEmojiText text={draft.summary} tags={emojiTags} /></p>}
             </header>} />

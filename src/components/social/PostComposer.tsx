@@ -14,18 +14,20 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
-import { BlobImage } from '@/components/media/BlobMedia';
+import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
+import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
-const MAX_IMAGES = 4;
+const MAX_ATTACHMENTS = 4;
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const toolClass = 'size-10 rounded-full text-amber-700 hover:bg-amber-500/10 dark:text-amber-400';
 
-interface Upload {
-  url: string;
+interface Attachment {
+  id: string;
+  file: File;
   /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). */
-  tags: string[][];
+  uploaded?: { url: string; tags: string[][] };
 }
 
 interface PostComposerProps {
@@ -37,7 +39,7 @@ interface PostComposerProps {
   className?: string;
 }
 
-/** Write a post, a reply or a quote, with up to four photos. */
+/** Write a post, a reply or a quote, with up to four photos or videos. */
 export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
   const { user } = useCurrentUser();
   const actions = useSocialActions();
@@ -49,7 +51,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
     if (!graphemes) return Array.from(text).length;
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
   }, [text]);
-  const [images, setImages] = useState<Upload[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -73,7 +75,9 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
     );
   }
 
-  const canPost = (text.trim().length > 0 || images.length > 0) && !busy && !uploading;
+  const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
+  const hasContent = text.trim().length > 0 || attachments.length > 0;
+  const canPost = hasContent && uploads.length === attachments.length && !busy && !uploading;
 
   const insertText = (value: string, hashtag = false) => {
     const element = textareaRef.current;
@@ -88,22 +92,34 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
     });
   };
 
-  const addImages = async (files: File[]) => {
+  const addFiles = async (files: File[]) => {
     if (busy || uploadLock.current || !files.length) return;
-    const photos = files.filter((file) => file.type.startsWith('image/'));
-    const available = MAX_IMAGES - images.length;
-    if (photos.length < files.length) toast({ title: 'Only image files can be attached' });
-    if (photos.length > available) toast({ title: 'You can attach up to four photos' });
+    const media = files.filter(file => file.type.startsWith('image/') || safeMediaType(file.type, 'video') !== 'application/octet-stream');
+    const available = MAX_ATTACHMENTS - attachments.length;
+    if (media.length < files.length) toast({ title: 'Choose a photo or a supported video file' });
+    const withinLimit = media.filter(file => file.size <= MAX_MEDIA_BYTES[file.type.startsWith('image/') ? 'image' : 'video']);
+    if (withinLimit.length < media.length) {
+      toast({ title: 'Attachment too large', description: 'Choose photos up to 30 MB and videos up to 250 MB.' });
+    }
+    if (withinLimit.length > available) toast({ title: 'You can attach up to four photos or videos' });
+    const batch = withinLimit.slice(0, available).map(file => ({ id: crypto.randomUUID(), file }));
+    if (!batch.length) return;
     uploadLock.current = true;
     setUploading(true);
+    setAttachments(current => [...current, ...batch]);
     try {
-      for (const file of photos.slice(0, available)) {
+      for (const { id, file } of batch) {
         try {
           const tags = await upload.mutateAsync(file);
-          const url = tags.find(([name]) => name === 'url')?.[1];
-          if (!url || !sanitizeUrl(url)) throw new Error('The upload server returned an invalid photo link.');
-          setImages((current) => current.some((image) => image.url === url) ? current : [...current, { url, tags }]);
+          const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
+          if (!url) throw new Error('The upload server returned an invalid media link.');
+          // Keep the content URL and imeta URL identical, including for extensionless uploads.
+          const metadata = [['url', url], ['m', file.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
+          setAttachments(current => current.some(item => item.uploaded?.url === url)
+            ? current.filter(item => item.id !== id)
+            : current.map(item => item.id === id ? { ...item, uploaded: { url, tags: metadata } } : item));
         } catch (error) {
+          setAttachments(current => current.filter(item => item.id !== id));
           toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
         }
       }
@@ -116,8 +132,8 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
   const submit = async () => {
     if (!canPost || uploadLock.current) return;
     setBusy(true);
-    const content = [text.trim(), ...images.map((image) => image.url)].filter(Boolean).join('\n');
-    const imeta = images.map((image) => ['imeta', ...image.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
+    const content = [text.trim(), ...uploads.map(item => item.url)].filter(Boolean).join('\n');
+    const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
     const tags = [...imeta, ...emoji.tags(text)];
     try {
       if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
@@ -126,7 +142,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
       setPreview(false);
       setText('');
       emoji.clear();
-      setImages([]);
+      setAttachments([]);
       toast({ title: replyTo ? 'Replied' : 'Posted' });
       onDone?.();
     } catch (error) {
@@ -155,7 +171,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
       onDrop={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
-        void addImages([...event.dataTransfer.files]);
+        void addFiles([...event.dataTransfer.files]);
       }}
     >
       <Body>
@@ -171,9 +187,9 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
         <div className={cn('flex gap-3', inDialog && 'px-4 py-3')}>
           <UserAvatar pubkey={user.pubkey} className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
-            {preview && (
+            {preview && text.trim() && (
               <section aria-label="Post preview" className="min-h-16 py-2 text-lg leading-7">
-                <MessageText content={text.trim()} emojiTags={emoji.tags(text)} hashtags previews={false} />
+                <MessageText content={text.trim()} emojiTags={emoji.tags(text)} hashtags />
               </section>
             )}
             <textarea
@@ -189,7 +205,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
                 const files = [...event.clipboardData.files];
                 if (files.length > 0) {
                   event.preventDefault();
-                  void addImages(files);
+                  void addFiles(files);
                 }
               }}
               rows={2}
@@ -199,21 +215,23 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
               className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
 
-            {images.length > 0 && (
-              <div className={cn('mt-2 grid gap-2', images.length > 1 && 'grid-cols-2')}>
-                {images.map((image) => (
-                  <div key={image.url} className="relative overflow-hidden rounded-xl border">
-                    <BlobImage src={image.url} lazy={false} className="max-h-64 w-full" imgClassName="max-h-64 w-full object-cover" />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label="Remove photo"
-                      onClick={() => setImages((current) => current.filter((item) => item.url !== image.url))}
-                      className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
+            {attachments.length > 0 && (
+              <div className="media-gallery mt-2">
+                {attachments.map(({ id, file, uploaded }) => (
+                  <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
+                    <div className="grid flex-1 place-items-center">
+                      <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
+                    </div>
+                    <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
+                      {!uploaded && <Loader2 role="status" aria-label="Uploading" className="size-4 shrink-0 motion-safe:animate-spin" />}
+                      <span dir="auto" className="min-w-0 flex-1 truncate">{file.name}</span>
+                      <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
+                        disabled={busy} aria-label={file.type.startsWith('video/') ? 'Remove video' : 'Remove photo'}
+                        onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
+                        <X className="size-4" />
+                      </Button>
+                    </figcaption>
+                  </figure>
                 ))}
               </div>
             )}
@@ -233,9 +251,9 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           variant="ghost"
           size="icon"
           className={toolClass}
-          title="Add photos"
-          aria-label="Add photos"
-          disabled={images.length >= MAX_IMAGES || uploading || busy}
+          title="Add photos or videos"
+          aria-label="Add photos or videos"
+          disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy}
           onClick={() => fileRef.current?.click()}
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
@@ -262,7 +280,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           className={toolClass}
           aria-label={preview ? 'Edit text' : 'Preview post'}
           title={preview ? 'Edit text' : 'Preview post'}
-          disabled={busy || (!preview && !text.trim())}
+          disabled={busy || (!preview && !hasContent)}
           onClick={() => {
             setPreview(!preview);
             if (preview) requestAnimationFrame(() => textareaRef.current?.focus());
@@ -273,12 +291,12 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept="image/*,video/*"
           multiple
           className="hidden"
           tabIndex={-1}
           onChange={(event) => {
-            void addImages([...(event.target.files ?? [])]);
+            void addFiles([...(event.target.files ?? [])]);
             event.target.value = '';
           }}
         />

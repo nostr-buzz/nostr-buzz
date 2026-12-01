@@ -114,14 +114,14 @@ export function BlobAvatarImage({ src, alt = '', className }: { src?: string; al
  * A video in a post: a cover with a play button; tapping downloads it into memory (with
  * progress) and plays it.
  */
-export function BlobVideo({ src, poster, onExpand, className }: { src: string; poster?: string; onExpand?: () => void; className?: string }) {
+export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src: string; poster?: string; fullMedia?: boolean; onExpand?: () => void; className?: string }) {
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'video', started);
 
   if (media.src) {
     return (
       <div className={cn('group relative overflow-hidden rounded-xl bg-black', className)}>
-        <video src={media.src} controls autoPlay playsInline className="max-h-[70dvh] w-full animate-in fade-in-0" />
+        <video src={media.src} controls autoPlay playsInline className="max-h-[70dvh] w-full animate-in object-contain fade-in-0" />
         {onExpand && (
           <button
             type="button"
@@ -142,12 +142,13 @@ export function BlobVideo({ src, poster, onExpand, className }: { src: string; p
       onClick={() => (started ? media.retry() : setStarted(true))}
       aria-label={media.error ? 'Video did not load. Try again' : 'Play video'}
       className={cn(
-        'relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-stone-800 to-stone-950 text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        'relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-stone-800 to-stone-950 text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        fullMedia && poster ? 'min-h-28' : 'aspect-video',
         className,
       )}
     >
-      {poster && <BlobImage src={poster} className="absolute inset-0" imgClassName="size-full object-cover opacity-80" fallback={<span />} />}
-      <span className="relative">
+      {poster && <BlobImage src={poster} className={fullMedia ? 'w-full' : 'absolute inset-0'} imgClassName={fullMedia ? 'media-contain' : 'size-full object-cover opacity-80'} fallback={<span />} />}
+      <span className="absolute inset-0 grid place-items-center">
         {started && !media.error ? (
           <ProgressRing progress={media.progress} />
         ) : (

@@ -528,7 +528,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                     <CustomEmojiText text={message.content} tags={message.tags} />
                   </p>
                 ) : (
-                  <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} className="text-base leading-snug" />
+                  <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug" />
                 )}
                 {meta}
               </div>

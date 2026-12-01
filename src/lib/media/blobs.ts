@@ -20,7 +20,7 @@ const SAFE_TYPES: Record<MediaKind, RegExp> = {
 };
 
 /** Upper limits, so a huge file can't fill the device's memory. */
-const LIMITS: Record<MediaKind, number> = {
+export const MAX_MEDIA_BYTES: Readonly<Record<MediaKind, number>> = {
   image: 30 * 1024 * 1024,
   video: 250 * 1024 * 1024,
   audio: 60 * 1024 * 1024,
@@ -119,13 +119,13 @@ async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, on
   });
   if (!response.ok) throw new Error(`The server answered ${response.status}.`);
   const total = Number(response.headers.get('content-length')) || undefined;
-  if (total && total > LIMITS[mediaKind]) throw new MediaTooLargeError();
+  if (total && total > MAX_MEDIA_BYTES[mediaKind]) throw new MediaTooLargeError();
   // Pictures keep their declared type for now: toDisplayImage decides what is safe to show.
   const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   const type = mediaKind === 'image' ? declared : safeMediaType(declared, mediaKind);
   if (!response.body) {
     const bytes = await response.arrayBuffer();
-    if (bytes.byteLength > LIMITS[mediaKind]) throw new MediaTooLargeError();
+    if (bytes.byteLength > MAX_MEDIA_BYTES[mediaKind]) throw new MediaTooLargeError();
     return new Blob([bytes], { type });
   }
 
@@ -136,7 +136,7 @@ async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, on
     const { done, value } = await reader.read();
     if (done) break;
     loaded += value.byteLength;
-    if (loaded > LIMITS[mediaKind]) {
+    if (loaded > MAX_MEDIA_BYTES[mediaKind]) {
       await reader.cancel();
       throw new MediaTooLargeError();
     }

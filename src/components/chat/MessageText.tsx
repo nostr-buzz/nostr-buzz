@@ -37,13 +37,15 @@ interface MessageTextProps {
   hashtags?: boolean;
   /** Inside a chat bubble: media is smaller, and audio and files sit in the bubble without their own frame. */
   compact?: boolean;
+  /** Fit the full frame of published media and composer previews. */
+  fullMedia?: boolean;
 }
 
 /**
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false, compact = false }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
   const viewer = useMediaViewer();
   const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
   const parts = useMemo(() => (tagged ? tokenizeEmojiMessage : tokenize)(content, imageUrls, videoUrls), [content, imageUrls, videoUrls, tagged]);
@@ -52,7 +54,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const withMedia = (kind: MediaKind, limit: number) =>
     previews ? parts.filter((part): part is UrlPart & { safe: string } => part.type === 'url' && part.media === kind && !!part.safe).slice(0, limit) : [];
   const images = withMedia('image', 4);
-  const videos = withMedia('video', 2);
+  const videos = withMedia('video', fullMedia ? 4 : 2);
   const audios = withMedia('audio', 2);
   const files = withMedia('file', 3);
   const shown = new Set<(typeof parts)[number]>([...images, ...videos, ...audios, ...files]);
@@ -140,7 +142,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         </p>
       )}
       {images.length > 0 && (
-        <div className={cn('grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', images.length > 1 && 'grid-cols-2', compact && 'w-72 max-w-full')}>
+        <div className={cn(fullMedia ? 'media-gallery' : 'grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', !fullMedia && images.length > 1 && 'grid-cols-2', compact && 'w-72 max-w-full')}>
           {images.map((image, index) => (
             <button
               key={`${image.safe}-${index}`}
@@ -149,14 +151,15 @@ export function MessageText({ content, emojiTags, className, previews = true, im
               aria-label={images.length > 1 ? `Open photo ${index + 1} of ${images.length}` : 'Open photo'}
               className={cn(
                 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5',
-                images.length > 1 ? 'aspect-square' : compact ? 'min-h-24' : 'min-h-40',
-                images.length === 3 && index === 0 && 'row-span-2 aspect-auto',
+                fullMedia && 'grid min-w-0 place-items-center rounded-xl',
+                !fullMedia && (images.length > 1 ? 'aspect-square' : compact ? 'min-h-24' : 'min-h-40'),
+                !fullMedia && images.length === 3 && index === 0 && 'row-span-2 aspect-auto',
               )}
             >
               <BlobImage
                 src={image.safe}
-                className="size-full"
-                imgClassName={cn(
+                className={fullMedia ? 'w-full' : 'size-full'}
+                imgClassName={fullMedia ? 'media-contain' : cn(
                   'w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
                   images.length > 1 ? 'h-full' : compact ? 'max-h-80' : 'max-h-[28rem]',
                 )}
@@ -170,6 +173,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           key={video.safe}
           src={video.safe}
           poster={posters?.get(video.safe)}
+          fullMedia={fullMedia}
           onExpand={() => openAt(video.safe)}
           className={cn(!onlyMedia && 'mt-1.5', compact && 'w-72 max-w-full')}
         />
@@ -184,7 +188,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           ))}
         </div>
       )}
-      {linkCard && <LinkPreviewCard url={linkCard} />}
+      {linkCard && <LinkPreviewCard url={linkCard} fullMedia={fullMedia} />}
       {quotes.map((part, index) => (
         <div key={index} className="mt-2">
           {renderQuote?.(part.quote)}

@@ -1,6 +1,7 @@
 import { Loader2, Upload } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -118,6 +119,7 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
               if (!image && !label.trim()) setLabel(chosen.name);
             }} />
         </div>
+        {image && file && <div className="overflow-hidden rounded-lg bg-muted/50"><LocalMediaPreview file={file} uploadedUrl={uploaded} /></div>}
         {file && <p dir="auto" className="text-sm wrap-anywhere text-muted-foreground">{file.name}</p>}
         {invalidUrl && <p id="article-resource-url-error" className="text-sm text-destructive">Enter a valid HTTPS URL.</p>}
       </div>

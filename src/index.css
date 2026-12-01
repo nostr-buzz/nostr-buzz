@@ -90,6 +90,26 @@
   }
 }
 
+/* Fit the whole social attachment, including tall portraits on a short screen. */
+@utility media-contain {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: var(--media-max-height, min(70svh, 40rem));
+  object-fit: contain;
+}
+
+@utility media-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+
+  &:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --media-max-height: min(42svh, 20rem);
+  }
+}
+
 /* Container utility replacement for v4 (previously configured in tailwind.config) */
 @utility container {
   margin-inline: auto;
