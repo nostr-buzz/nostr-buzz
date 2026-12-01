@@ -1,6 +1,6 @@
 # nostr.buzz push server
 
-This service delivers encrypted DM notifications and incoming zap notifications, manages nostr.buzz names and Lightning
+This service delivers notifications for encrypted DMs, incoming zaps, likes and new followers, manages nostr.buzz names and Lightning
 addresses, and provides the preview and call endpoints listed below.
 
 Web Push wakes the app for an encrypted DM in four steps.
@@ -16,7 +16,11 @@ DM decryption keys and DM plaintext stay on the recipient's devices.
 
 ### Read state across installations
 
-Opening a chat or marking it read updates the account even on a device with notifications disabled. A NIP-98 signature for `POST /dm-read/session` grants a 30-day credential limited to read state. Devices exchange opaque conversation references, read timestamps and envelope IDs at `POST /dm-read/sync`. Configure `PUBLIC_URL` or `VIRTUAL_HOST` to match the public push origin. Per-account read markers are merged monotonically in the backed-up SQLite database. Envelope acknowledgments expire after three days, beyond the one-day Web Push TTL. Active devices check on focus and periodically, and retry offline reads on reconnect. Peer-facing read receipts use the device’s own privacy setting.
+Opening a chat or marking it read updates the account even on a device with notifications disabled. A NIP-98 signature for `POST /dm-read/session` grants a 30-day credential limited to read state. Devices exchange opaque conversation references, read timestamps and envelope IDs at `POST /dm-read/sync`. Configure `PUBLIC_URL` or `VIRTUAL_HOST` to match the public push origin. Per-account read markers are merged monotonically in the backed-up SQLite database. Envelope acknowledgments expire after three days, while Web Push retains a DM for up to 30 minutes. Active devices check on focus and periodically, and retry offline reads on reconnect. Peer-facing read receipts use the device’s own privacy setting.
+
+### Social notifications
+
+A device opts in by including up to eight public `wss://` URLs in `socialRelays` at registration. An empty list disables likes and follows on that device. The server checks signed reactions against the author of the referenced post and watches signed contact lists for new followers. Registering a device does not announce past activity. Social alerts expire after five minutes.
 
 ### Incoming zap push
 
@@ -202,8 +206,9 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `GET /health` | | Liveness and counters |
 | `GET /vapid` | | `{ key }`, the VAPID public key |
 | `GET /ice` | | `{ iceServers }` for calls: STUN, plus short-lived TURN credentials when configured |
-| `POST /subscribe` | `{ token, owner, subscription, watch[], relays[], legacy }` | Register or update a device |
+| `POST /subscribe` | `{ token, owner, subscription, watch[], relays[], legacy, socialRelays? }` | Register or update a device |
 | `POST /unsubscribe` | `{ token }` | Remove a device |
+| `POST /handled` | `{ token, owner, id }` | Skip an envelope already handled by this foreground device during the delivery delay |
 | `POST /ignore` | `{ token, ids[] }` | Skip these event ids for the owner's devices (own messages) |
 | `POST /notify` | `{ event, relays[] }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read) |
 | `POST /quiet` | `{ ids[] }` | Never forward these event ids (read receipts) |

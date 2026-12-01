@@ -90,11 +90,12 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
   const zapRelays = useMemo(() => uniqueRelays([
     ...RECEIPT_RELAYS, ...config.relayMetadata.relays.filter(relay => relay.read).map(relay => relay.url),
   ]).filter(publicPushRelay).slice(0, MAX_PUSH_RELAYS), [config.relayMetadata]);
+  const socialRelays = settings.notifications && settings.pushNotifications && settings.socialNotifications ? zapRelays : undefined;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const secret = useLocalSecret(me);
   const previousPolicy = useRef('');
-  const policy = JSON.stringify([me, settings.notifications, settings.notificationPreviews, settings.notificationSound, issuerKey, blocked]);
+  const policy = JSON.stringify([me, settings.notifications, settings.notificationPreviews, settings.notificationSound, issuerKey, socialRelays, blocked]);
 
   // A tapped notification asks the already open app to show a chat.
   useEffect(() => {
@@ -116,10 +117,13 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
     const write = () => {
       const names: PushState['names'] = {};
       const known = new Set(follows);
-      const remember = (pubkey: string) => {
-        if (names[pubkey] || Object.keys(names).length >= MAX_NAMES) return;
+      let nameCount = 0;
+      const remember = (pubkey: string, cachedOnly = false) => {
+        if (names[pubkey] || nameCount >= MAX_NAMES) return;
         const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
+        if (cachedOnly && !metadata) return;
         names[pubkey] = { name: displayName(pubkey, metadata), picture: metadata?.picture };
+        nameCount++;
       };
       for (const conversation of conversations) {
         if (conversation.isRequest) continue;
@@ -127,6 +131,11 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
           known.add(pubkey);
           remember(pubkey);
         }
+      }
+      // A zap can come from someone in the social feed who has never sent a DM.
+      for (const pubkey of follows) {
+        if (nameCount >= MAX_NAMES) break;
+        remember(pubkey, true);
       }
 
       const groupKeys: PushState['groups'] = {};
@@ -150,6 +159,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         read, readIds,
         blocked,
         ...(issuerKey && { zapIssuers: issuerKey.split(',') }),
+        socialRelays,
         known: [...known].filter((pubkey) => !blocked.includes(pubkey)),
         names,
         groups: groupKeys,
@@ -164,7 +174,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient, issuerKey, policy]);
+  }, [me, secret, conversations, follows, muted, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient, issuerKey, policy, socialRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {
@@ -183,9 +193,10 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
       watch,
       relays: [...new Set([...relays, ...groupRelays])].slice(0, MAX_PUSH_RELAYS),
       legacy: settings.legacyDMs,
+      socialRelays,
       ...(issuerKey && { zapIssuers: issuerKey.split(','), zapRelays }),
     });
-  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays]);
+  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays, socialRelays]);
 
   useEffect(() => {
     const timer = setTimeout(() => void syncPush(target ? JSON.parse(target) : undefined), target ? 1500 : 0);

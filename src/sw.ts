@@ -7,7 +7,7 @@
  * ever leaves the device.
  */
 import { type NostrEvent, NSecSigner } from '@nostrify/nostrify';
-import { nip04, verifyEvent } from 'nostr-tools';
+import { nip04, nip19, verifyEvent } from 'nostr-tools';
 
 import {
   conversationIdFromParticipants,
@@ -25,7 +25,7 @@ import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { alreadyRead, type MessageAlertRef } from '@/lib/push/dmReads';
-import { base64UrlToBytes, claimZapAlert, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
@@ -42,7 +42,6 @@ const MAX_AGE_SECONDS = 30 * 60;
 const ZAP_MAX_AGE_SECONDS = 5 * 60;
 const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
-const QUIET_TAG = 'nostr-buzz-quiet';
 /** Buttons on an incoming call notification (where the system shows them). */
 const CALL_ACTIONS = [
   { action: 'answer', title: 'Answer' },
@@ -87,18 +86,17 @@ interface Alert {
   quietUpdate?: boolean;
 }
 
-/**
- * WebKit (Safari, every iOS browser) revokes a push subscription after a few pushes that
- * show nothing. Other browsers allow silent pushes within a budget.
- */
-const mustAlwaysShow = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg\/|Android/.test(self.navigator.userAgent);
-
 self.addEventListener('install', () => {
   void self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(Promise.all([
+    self.clients.claim(),
+    // Earlier versions could leave a status banner in Notification Center.
+    self.registration.getNotifications({ tag: 'nostr-buzz-quiet' })
+      .then(items => items.filter(item => item.tag === 'nostr-buzz-quiet').forEach(item => item.close())).catch(() => undefined),
+  ]));
 });
 
 self.addEventListener('message', (event) => {
@@ -123,9 +121,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   event.waitUntil(
-    onPush(event).catch(async (error: unknown) => {
+    onPush(event).catch((error: unknown) => {
       console.debug('Push handling failed', error);
-      await quiet();
     }),
   );
 });
@@ -137,7 +134,7 @@ async function onPush(event: PushEvent): Promise<void> {
   } catch {
     payload = undefined;
   }
-  if (!payload || typeof payload !== 'object') return quiet();
+  if (!payload || typeof payload !== 'object') return;
 
   if (payload.t === 't') {
     await self.registration.showNotification('Notifications work 🐝', {
@@ -151,23 +148,20 @@ async function onPush(event: PushEvent): Promise<void> {
   }
 
   const state = await pushGet('state');
-  if (!state?.enabled) return quiet();
+  if (!state?.enabled) return;
+  if (payload.t === 's') return deliverSocial(payload, state);
   const inline = payload.t === 'e' ? parseEvent(payload.e) : undefined;
   if (inline?.kind === 9735) return deliverZap(inline, state.me);
 
-  // A window the user is looking at already shows the message and plays its sound.
-  // A visible tab is not enough: on a desktop it stays "visible" behind other apps.
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const focused = windows.some((client) => client.visibilityState === 'visible' && client.focused);
-  if (focused && !(payload.t === 'r' && state.zapIssuers?.length)) return quiet();
-
   const nostrEvent = inline ?? (payload.t === 'r' ? await fetchEvent(payload.id, payload.r) : undefined);
   if (nostrEvent?.kind === 9735) return deliverZap(nostrEvent, state.me);
-  if (focused) return quiet();
-  if (!nostrEvent || !verifyEvent(nostrEvent)) return quiet();
+  if (!nostrEvent || !verifyEvent(nostrEvent)) return;
 
   const alert = await buildAlert(nostrEvent, state);
-  if (!alert) return quiet();
+  if (!alert) return;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (windows.some(client => client.visibilityState === 'visible' && client.focused &&
+      (alert.callId || alert.quietUpdate || new URL(client.url).pathname === alert.url))) return;
   const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id, room: alert.at ? alert.tag : undefined, at: alert.at };
   await showAlert({ ...alert, sound: state.sound !== false }, ref);
 }
@@ -179,22 +173,44 @@ function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | unde
   return parseZapNotification(receipt, owner, state.zapIssuers, new Set([...(state.blocked ?? []), owner]));
 }
 
+async function deliverSocial(event: SocialPush, state: PushState): Promise<void> {
+  const like = event.type === 'like';
+  if ((!like && event.type !== 'follow') || typeof event.actor !== 'string' || !HEX64.test(event.actor) ||
+      typeof event.id !== 'string' || !HEX64.test(event.id) || event.actor === event.owner ||
+      !Number.isSafeInteger(event.at) || event.at < nowSeconds() - 300 || event.at > nowSeconds() + 60 ||
+      (like && (typeof event.target !== 'string' || !HEX64.test(event.target)))) return;
+  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
+  if (!allowed(state)) return;
+  const actor = state.previews ? await publicActor(event.actor, state) : undefined;
+  const latest = await pushGet('state');
+  if (!latest || !allowed(latest)) return;
+  const title = latest.previews && actor
+    ? `${like ? 'Liked' : 'Followed'} by ${actor.name}` : (like ? 'New like' : 'New follower');
+  const url = like && event.target ? '/' + nip19.noteEncode(event.target) : '/' + nip19.npubEncode(event.actor);
+  await self.registration.showNotification(title, {
+    icon: (latest.previews && actor?.picture) || ICON, badge: BADGE, silent: !latest.sound,
+    tag: `social:${event.owner}:${event.id}`, data: { url, lines: [] } satisfies NotificationData,
+  });
+}
+
 async function deliverZap(receipt: NostrEvent, owner: string): Promise<void> {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   // A pointer fetch or a window lookup can outlive a change of account or settings.
-  const zap = verifiedZap(receipt, owner, await pushGet('state'));
-  if (!zap) return quiet();
+  const state = await pushGet('state');
+  const zap = verifiedZap(receipt, owner, state);
+  if (!zap || !state) return;
   const focused = windows.find(client => client.focused && client.visibilityState === 'visible');
   if (focused) {
     focused.postMessage({ type: 'zap', owner, receipt } satisfies WorkerMessage);
-    return quiet();
   }
-  if (!await claimZapAlert(owner, zap.paymentHash)) return quiet();
+  if (!await claimZapAlert(owner, zap.paymentHash)) return;
+  const profile = state.previews && !zap.anonymous ? await publicActor(zap.actor, state) : undefined;
   const latest = await pushGet('state');
-  if (!latest || !verifiedZap(receipt, owner, latest)) return quiet();
-  const { title, body, url } = formatZapAlert(zap, latest.previews, latest.names?.[zap.actor]?.name);
+  if (!latest || !verifiedZap(receipt, owner, latest)) return;
+  const { title, body, url } = formatZapAlert(zap, latest.previews, profile?.name);
   await self.registration.showNotification(title, {
-    body, icon: ICON, badge: BADGE, silent: latest.sound !== true,
+    body, icon: (latest.previews && profile?.picture) || ICON,
+    badge: BADGE, silent: latest.sound !== true,
     tag: 'zap:' + owner + ':' + zap.paymentHash,
     data: { url, lines: [] } satisfies NotificationData,
   });
@@ -226,13 +242,14 @@ async function fetchEvent(id: string, relays: string[]): Promise<NostrEvent | un
   if (!HEX64.test(id) || !Array.isArray(relays)) return undefined;
   const urls = relays.map((relay) => normalizeRelayUrl(String(relay))).filter((relay): relay is string => !!relay?.startsWith('wss://'));
   for (const url of urls.slice(0, 3)) {
-    const event = await fetchEventFrom(url, id);
+    const event = await fetchEventFrom(url, { ids: [id] }, event => event.id === id, 5000);
     if (event) return event;
   }
   return undefined;
 }
 
-function fetchEventFrom(url: string, id: string): Promise<NostrEvent | undefined> {
+function fetchEventFrom(url: string, filter: { ids: string[] } | { kinds: number[]; authors: string[] },
+  matches: (event: NostrEvent) => boolean, timeout: number): Promise<NostrEvent | undefined> {
   return new Promise((resolve) => {
     let socket: WebSocket | undefined;
     const finish = (event?: NostrEvent) => {
@@ -244,20 +261,20 @@ function fetchEventFrom(url: string, id: string): Promise<NostrEvent | undefined
       }
       resolve(event);
     };
-    const timer = setTimeout(() => finish(), 5000);
+    const timer = setTimeout(() => finish(), timeout);
     try {
       socket = new WebSocket(url);
-      socket.onopen = () => socket?.send(JSON.stringify(['REQ', 'push', { ids: [id], limit: 1 }]));
+      socket.onopen = () => socket?.send(JSON.stringify(['REQ', 'push', { ...filter, limit: 1 }]));
       socket.onerror = () => finish();
       socket.onclose = () => finish();
       socket.onmessage = (message) => {
         try {
           const data: unknown = JSON.parse(String(message.data));
-          if (!Array.isArray(data)) return;
+          if (!Array.isArray(data) || data[1] !== 'push') return;
           if (data[0] === 'EOSE' || data[0] === 'CLOSED') finish();
           if (data[0] !== 'EVENT') return;
           const event = parseEvent(data[2]);
-          if (event?.id === id) finish(event);
+          if (event && matches(event)) finish(event);
         } catch {
           finish();
         }
@@ -269,6 +286,25 @@ function fetchEventFrom(url: string, id: string): Promise<NostrEvent | undefined
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** Resolve a new sender using a signed public profile, with a short deadline for the lock screen. */
+async function publicActor(pubkey: string, state: PushState) {
+  const fallback = shortNpub(pubkey);
+  const known = state.names?.[pubkey];
+  if (known?.name && known.name !== fallback) return { name: known.name.trim().slice(0, 80), picture: sanitizeUrl(known.picture) };
+  const relays = state.socialRelays ?? (await pushGet('registration'))?.body.zapRelays ?? [];
+  const relay = relays.find(url => url === 'wss://relay.primal.net/') ?? relays.find(url => url.startsWith('wss://'));
+  const profile = relay && await fetchEventFrom(relay, { kinds: [0], authors: [pubkey] },
+    e => e.kind === 0 && e.pubkey === pubkey && e.content.length <= 16_384 && verifyEvent(e), 1500);
+  if (profile) {
+    try {
+      const m = JSON.parse(profile.content);
+      const name = [m?.display_name, m?.name].find(s => typeof s === 'string' && s.trim());
+      if (typeof name === 'string') return { name: name.trim().slice(0, 80), picture: sanitizeUrl(m.picture) };
+    } catch { /* A malformed profile still has an addressable public key. */ }
+  }
+  return { name: fallback, picture: sanitizeUrl(known?.picture) };
+}
 
 function nameOf(state: PushState, pubkey: string): string {
   return state.names[pubkey]?.name || shortNpub(pubkey);
@@ -462,14 +498,6 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   }
 }
 
-/** Nothing to tell the user. On WebKit a push still has to show something, so make it brief. */
-async function quiet(): Promise<void> {
-  if (!mustAlwaysShow) return;
-  await self.registration.showNotification('nostr.buzz', { body: 'Up to date', tag: QUIET_TAG, silent: true, icon: ICON });
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  for (const notification of await self.registration.getNotifications({ tag: QUIET_TAG })) notification.close();
-}
-
 async function setBadge(count: number): Promise<void> {
   try {
     const nav = self.navigator as WorkerNavigator & {
@@ -518,12 +546,13 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       const latest = await pushGet('state');
       if (!latest?.enabled || !current || current.body.owner !== latest.me || current.body.owner !== registration.body.owner
         || current.server !== registration.server || current.vapidKey !== registration.vapidKey) return;
-      const { zapIssuers, zapRelays, ...body } = current.body;
+      const { zapIssuers, zapRelays, socialRelays, ...body } = current.body;
+      const social = socialRelays?.filter(url => latest.socialRelays?.includes(url));
       const trusted = zapIssuers?.filter(key => latest.zapIssuers?.includes(key));
       await fetch(`${registration.server}/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, ...(trusted?.length && zapRelays?.length ? { zapIssuers: trusted, zapRelays } : {}),
+        body: JSON.stringify({ ...body, ...(social?.length && { socialRelays: social }), ...(trusted?.length && zapRelays?.length ? { zapIssuers: trusted, zapRelays } : {}),
           subscription: subscription.toJSON() }),
       });
     })().catch((error: unknown) => console.debug('Could not renew push subscription', error)),

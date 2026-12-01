@@ -91,7 +91,7 @@ import {
   saveKeyring,
   signGroupState,
 } from '@/lib/groups/groups';
-import { closeNotifications, getDelivery, ignoreOwnWraps, notifyPush, quietWraps, showLocalNotification } from '@/lib/push/client';
+import { acknowledgeForegroundMessage, closeNotifications, getDelivery, ignoreOwnWraps, notifyPush, quietWraps, showLocalNotification } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
@@ -741,6 +741,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   });
 
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
+    if (me) acknowledgeForegroundMessage(me, message.envelopeId ?? message.id, message.created_at);
     if (!me || message.pubkey === me) return;
     // No sound, notification, buzz or ringing from someone the user blocked.
     if (blocked.has(message.pubkey)) return;
@@ -1071,7 +1072,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             knownIds.current.add(wrap.id);
             selfWrapId = wrap.id;
             // Our own copy must not come back as a push notification.
-            await ignoreOwnWraps([wrap.id]);
+            await quietWraps([wrap.id]);
           }
           const relays = await relaysFor(recipient);
           // Push straight away: the relays may be ones the push server cannot read.
@@ -1111,9 +1112,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const seal = await sealRumor(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
         knownIds.current.add(wrap.id);
-        await ignoreOwnWraps([wrap.id]);
+        const quiet = isGroupJoin(rumor);
+        if (quiet) await quietWraps([wrap.id]);
+        else await ignoreOwnWraps([wrap.id]);
         const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6);
-        notifyPush(wrap, relays);
+        if (!quiet) notifyPush(wrap, relays);
         await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
         store.patch(rumor.id, { status: 'sent' });
         const stored = store.get(rumor.id);

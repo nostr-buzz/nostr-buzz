@@ -322,6 +322,7 @@ function NotificationsSection() {
   const [notifications, setNotifications] = useSetting('notifications');
   const [previews, setPreviews] = useSetting('notificationPreviews');
   const [pushEnabled, setPushEnabled] = useSetting('pushNotifications');
+  const [social, setSocial] = useSetting('socialNotifications');
   const [systemSound, setSystemSound] = useSetting('notificationSound');
   const [messageSound, setMessageSound] = useSetting('messageSound');
   const [tone, setTone] = useSetting('messageTone');
@@ -385,6 +386,12 @@ function NotificationsSection() {
         checked={on && pushEnabled && push.serverConfigured}
         onCheckedChange={setPushEnabled}
         disabled={!on || !push.serverConfigured}
+      />
+      <SettingSwitch
+        label="Likes and new followers"
+        checked={social}
+        onCheckedChange={setSocial}
+        disabled={!on || !pushEnabled || !push.serverConfigured}
       />
       <SettingSwitch
         label="Show message preview"

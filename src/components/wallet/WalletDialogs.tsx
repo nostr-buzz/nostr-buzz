@@ -8,7 +8,7 @@ import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { QRCodeCanvas } from '@/components/ui/qrcode';
+import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
@@ -437,7 +437,7 @@ function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
               {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
               {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
-              {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">Fee: {step.feeSats.toLocaleString()} sats</p>}
+              {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">{step.feeSats === 0 ? 'No fee' : `Fee: ${step.feeSats.toLocaleString()} sats`}</p>}
             </DialogBody>
             <DialogFooter className="justify-center sm:justify-center">
               <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
@@ -461,9 +461,6 @@ function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string
   });
   if (fee.isLoading) return <p className="text-sm text-muted-foreground">Checking the fee…</p>;
   if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : "This invoice can't be paid."}</p>;
-  if (backend.kind === 'spark' && fee.data === 0 && readHistoryInvoice(invoice)?.sparkInvoice?.startsWith('spark1')) {
-    return <p className="text-sm text-muted-foreground">Spark to Spark · No fee</p>;
-  }
   return <p className="text-sm text-muted-foreground">{fee.data ? `Fee: ${fee.data.toLocaleString()} sats` : 'No fee'}</p>;
 }
 
@@ -577,7 +574,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
         {invoice && !paid && (
           <>
             <DialogBody className="flex flex-col items-center gap-4">
-              <QRCodeCanvas value={`lightning:${invoice.value}`} size={220} className="rounded-xl bg-white p-2" />
+              <PaymentQRCode invoice={invoice.value} />
               <p className="font-display text-2xl font-extrabold tabular-nums">{invoice.sats.toLocaleString()} sats</p>
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" /> Waiting for payment

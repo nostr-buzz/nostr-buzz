@@ -89,9 +89,6 @@ function nativeDetector(): Promise<Detector | undefined> {
 
 let jsQR: Promise<typeof import('jsqr').default> | undefined;
 
-/** Longest side of the frame handed to the JavaScript decoder. */
-const MAX_SIDE = 800;
-
 /**
  * Read a QR code from a camera frame or a photo. Returns its text, or `undefined`.
  * `canvas` is scratch space for the JavaScript decoder (Safari, Firefox).
@@ -110,18 +107,23 @@ export async function decodeQr(
     try {
       const [found] = await native.detect(source);
       if (found?.rawValue) return found.rawValue;
-      if (!photo) return undefined;
     } catch {
       // Fall through to the JavaScript decoder.
     }
   }
 
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
+  // The viewfinder is centered. Keep its pixels instead of shrinking an entire
+  // widescreen camera frame. A photo can contain the code anywhere.
+  const side = Math.min(width, height);
+  const cropWidth = photo ? width : side;
+  const cropHeight = photo ? height : side;
+  const scale = Math.min(1, (photo ? 1600 : 960) / Math.max(cropWidth, cropHeight));
+  canvas.width = Math.max(1, Math.round(cropWidth * scale));
+  canvas.height = Math.max(1, Math.round(cropHeight * scale));
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) return undefined;
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  context.drawImage(source, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight,
+    0, 0, canvas.width, canvas.height);
   const image = context.getImageData(0, 0, canvas.width, canvas.height);
   jsQR ??= import('jsqr').then((module) => module.default);
   const decode = await jsQR;

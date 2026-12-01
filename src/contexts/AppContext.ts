@@ -36,6 +36,8 @@ export interface ChatSettings {
   notifications: boolean;
   /** Also deliver them through the push server, so they arrive with the app closed. */
   pushNotifications: boolean;
+  /** Push notifications for likes and new followers. */
+  socialNotifications: boolean;
   /** Let notifications play the system sound (off = silent notifications). */
   notificationSound: boolean;
   /** Include message text in desktop notifications. */

@@ -23,6 +23,7 @@ import webpush from 'web-push';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { publishZap } from './zap-delivery.js';
+import { openSocialPush, socialRegistration } from './social-push.js';
 
 /* --------------------------------- settings -------------------------------- */
 
@@ -39,6 +40,7 @@ const MAX_WATCH = 200;
 const MAX_RELAYS = 8;
 const MAX_ZAP_ISSUERS = 4;
 const ZAP_WINDOW_SECONDS = 300;
+const MESSAGE_WINDOW_SECONDS = 30 * 60;
 const ZAP_CATCHUP_LIMIT = 32;
 const DEFAULT_RECEIPT_RELAY = 'wss://relay.dreamith.to/';
 const ZAP_RELAYS = [DEFAULT_RECEIPT_RELAY, 'wss://relay.ditto.pub/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.primal.net/'];
@@ -153,6 +155,8 @@ const seen = new Map();
 const EVERYONE = '*';
 /** event id -> { owner, at }: wraps a user published themselves; their devices skip them. */
 const ignored = new Map();
+/** A focused device acknowledged this envelope before the push handoff. Never shared between subscriptions. */
+const foregroundHandled = new WeakMap();
 /** url -> RelayConnection */
 const relays = new Map();
 
@@ -163,6 +167,7 @@ function sameSet(a, b) {
 class RelayConnection {
   constructor(url) {
     this.url = url;
+    this.social = socialPush.channel(url);
     this.pubkeys = new Set();
     this.legacy = new Set();
     this.zapOwners = new Set();
@@ -193,6 +198,7 @@ class RelayConnection {
         this.reportedGone = false;
         this.subscribe();
         this.subscribeZaps();
+        this.social.open(ws);
         this.startAliveChecks(ws);
       });
       ws.addEventListener('message', (message) => {
@@ -231,6 +237,7 @@ class RelayConnection {
 
   retry(ws) {
     if (this.closed || ws !== this.ws || this.retryTimer) return;
+    this.social.disconnect();
     clearInterval(this.aliveTimer);
     try {
       ws?.close();
@@ -245,7 +252,8 @@ class RelayConnection {
     this.backoff = this.backoff >= DEAD_RELAY_RETRY_MS ? this.backoff : Math.min(this.backoff * 2, 30_000);
   }
 
-  setTargets({ pubkeys, legacy, zapOwners, zapIssuers }) {
+  setTargets({ pubkeys, legacy, zapOwners, zapIssuers, socialOwners }) {
+    this.social.setOwners(socialOwners, this.ws);
     const same = sameSet(this.pubkeys, pubkeys) && sameSet(this.legacy, legacy);
     this.pubkeys = pubkeys;
     this.legacy = legacy;
@@ -296,7 +304,8 @@ class RelayConnection {
   }
 
   onMessage(data) {
-    if (typeof data !== 'string' || data.length > 256 * 1024) return;
+    if (typeof data !== 'string') return;
+    if (data.length > 256 * 1024 && !this.social.acceptLargeFrame(data)) return;
     let message;
     try {
       message = JSON.parse(data);
@@ -304,6 +313,10 @@ class RelayConnection {
       return;
     }
     if (!Array.isArray(message)) return;
+    if (typeof message[1] === 'string' && message[1].startsWith('social')) {
+      this.social.message(message);
+      return;
+    }
     if (message[1] === 'alive') {
       if (message[0] === 'EOSE' || message[0] === 'CLOSED') {
         this.awaitingAlive = 0;
@@ -363,6 +376,7 @@ class RelayConnection {
 
   close() {
     this.closed = true;
+    this.social.disconnect();
     clearTimeout(this.retryTimer);
     clearInterval(this.aliveTimer);
     try {
@@ -380,6 +394,8 @@ class RelayConnection {
 function forwardEvent(event, sourceRelays, isFresh = () => true) {
   if (!event || typeof event !== 'object' || !HEX64.test(event.id) || !Array.isArray(event.tags)) return false;
   if (event.kind !== 1059 && event.kind !== 4) return false;
+  const now = Math.floor(Date.now() / 1000);
+  if (event.kind === 4 && event.created_at < now - MESSAGE_WINDOW_SECONDS) return false;
   if (seen.has(event.id)) return false;
   const targets = event.tags.filter((tag) => Array.isArray(tag) && tag[0] === 'p' && HEX64.test(tag[1])).map((tag) => tag[1]);
   const wanted = targets.filter((p) => (event.kind === 4 ? legacyWatchers.has(p) : watchers.has(p)));
@@ -408,8 +424,10 @@ function forwardEvent(event, sourceRelays, isFresh = () => true) {
       const ignore = ignored.get(event.id)?.owner;
       if (current?.owner !== sub.owner || current.endpoint !== sub.endpoint || ignore === EVERYONE || ignore === sub.owner ||
           !(event.kind === 4 ? current.legacy && fresh.includes(current.owner) : fresh.some(p => current.watch.includes(p))) ||
-          dmReads.hasRead(sub.owner, event.id)) return;
-      void deliver(current, payload);
+          foregroundHandled.get(current)?.get(event.id) > Date.now() || dmReads.hasRead(sub.owner, event.id)) return;
+      const expiresAt = (event.kind === 4 ? Math.min(now, event.created_at) : now) + MESSAGE_WINDOW_SECONDS;
+      const ttl = expiresAt - Math.floor(Date.now() / 1000);
+      if (ttl > 0) void deliver(current, payload, ttl);
     }, 1500).unref();
   }
   return true;
@@ -439,12 +457,15 @@ function forwardZap(event, relay) {
         !previous?.tokens.has(token) && !sub.recentZaps?.includes(event.id)) devices.push(sub);
   }
   if (!devices.length || !verifyEvent(event)) return false;
+  // The receipt publisher signs the payer tag. The device also checks the inner
+  // signed request (including older receipts without a payer tag).
+  if (event.tags.some(tag => tag[0] === 'P' && tag[1] === owner)) return false;
   const deliveries = previous ?? { until: event.created_at + ZAP_WINDOW_SECONDS, tokens: new Set() };
   zapDeliveries.set(event.id, deliveries);
   const payload = eventPayload(event, [relay]);
   for (const sub of devices) {
     deliveries.tokens.add(sub.token);
-    void deliver(sub, payload).then(ok => {
+    void deliver(sub, payload, Math.max(0, Math.min(ZAP_WINDOW_SECONDS, event.created_at + ZAP_WINDOW_SECONDS - now))).then(ok => {
       if (!ok) {
         deliveries.tokens.delete(sub.token);
         return;
@@ -460,10 +481,10 @@ function forwardZap(event, relay) {
   return true;
 }
 
-async function deliver(sub, payload) {
+async function deliver(sub, payload, ttl = 60) {
   try {
     await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
-      TTL: 24 * 60 * 60,
+      TTL: ttl,
       urgency: 'high',
     });
     return true;
@@ -494,11 +515,12 @@ function refresh() {
   const nextWatchers = new Map();
   const nextLegacy = new Map();
   const nextZaps = new Map();
+  const nextSocial = new Map();
   const perRelay = new Map();
   function relayTargets(url) {
     let entry = perRelay.get(url);
     if (!entry) {
-      entry = { pubkeys: new Set(), legacy: new Set(), zapOwners: new Set(), zapIssuers: new Set() };
+      entry = { pubkeys: new Set(), legacy: new Set(), zapOwners: new Set(), zapIssuers: new Set(), socialOwners: new Set() };
       perRelay.set(url, entry);
     }
     return entry;
@@ -510,6 +532,10 @@ function refresh() {
   };
 
   for (const sub of subs.values()) {
+    if (sub.socialRelays?.length) {
+      add(nextSocial, sub.owner, sub.token);
+      for (const url of sub.socialRelays) relayTargets(url).socialOwners.add(sub.owner);
+    }
     for (const pubkey of sub.watch) add(nextWatchers, pubkey, sub.token);
     if (sub.legacy) add(nextLegacy, sub.owner, sub.token);
     for (const url of sub.relays) {
@@ -529,6 +555,7 @@ function refresh() {
   watchers = nextWatchers;
   legacyWatchers = nextLegacy;
   zapWatchers = nextZaps;
+  socialPush.setDevices(nextSocial);
 
   for (const [url, connection] of relays) {
     if (!perRelay.has(url)) {
@@ -700,7 +727,18 @@ const routes = {
     if (zapRelays.size && zapIssuers.includes(zapPubkey) && !ZAP_RELAYS.some(url => zapRelays.has(url))) {
       zapRelays.add(DEFAULT_RECEIPT_RELAY);
     }
-    if ((!watch.length || !relayList.length) && !zapRelays.size) throw new HttpError(400, 'Nothing to watch');
+    const social = body.socialRelays === undefined ? [] : body.socialRelays;
+    if (!Array.isArray(social) || social.length > MAX_RELAYS) throw new HttpError(400, 'Invalid social relays');
+    const socialRelays = [...new Set(social.map(cleanRelay))];
+    if (socialRelays.includes(undefined)) throw new HttpError(400, 'Invalid social relay');
+    if ((!watch.length || !relayList.length) && !zapRelays.size && !socialRelays.length) {
+      // A social-only device can opt out by clearing or omitting its social relays.
+      if (subs.get(token)?.socialRelays?.length) {
+        removeSubscription(token);
+        return { ok: true, watching: 0, relays: 0 };
+      }
+      throw new HttpError(400, 'Nothing to watch');
+    }
     if (!subs.has(token) && subs.size >= MAX_SUBSCRIPTIONS) throw new HttpError(503, 'Server is full');
 
     const prior = subs.get(token);
@@ -712,12 +750,15 @@ const routes = {
       watch,
       relays: relayList,
       legacy: body.legacy === true,
+      ...socialRegistration(subs, token, owner, endpoint, socialRelays),
       ...(zapRelays.size ? {
         zapIssuers, zapRelays: [...zapRelays],
         recentZaps: prior?.owner === owner && prior.endpoint === endpoint ? prior.recentZaps : undefined,
       } : {}),
       seenAt: Date.now(),
     });
+    const handled = prior?.owner === owner && prior.endpoint === endpoint && foregroundHandled.get(prior);
+    if (handled) foregroundHandled.set(subs.get(token), handled);
     saveSubs();
     scheduleRefresh();
     return { ok: true, watching: watch.length, relays: relayList.length };
@@ -726,6 +767,16 @@ const routes = {
   'POST /unsubscribe': (body) => {
     if (!HEX64.test(body.token ?? '')) throw new HttpError(400, 'Invalid token');
     removeSubscription(body.token);
+    return { ok: true };
+  },
+
+  'POST /handled': (body) => {
+    const sub = requireSub(body);
+    if (body.owner !== sub.owner || typeof body.id !== 'string' || !HEX64.test(body.id)) throw new HttpError(400, 'Invalid acknowledgment');
+    let recent = foregroundHandled.get(sub);
+    if (!recent) foregroundHandled.set(sub, recent = new Map());
+    if (recent.size >= 64) recent.delete(recent.keys().next().value);
+    recent.set(body.id, Date.now() + 30_000);
     return { ok: true };
   },
 
@@ -1137,6 +1188,7 @@ const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
+const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log);
 // Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
 const sessionKey = crypto.randomBytes(32);
 const sessionMac = (scope, challenge, access) => crypto.createHmac('sha256', sessionKey)

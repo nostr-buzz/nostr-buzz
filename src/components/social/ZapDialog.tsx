@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { QRCodeCanvas } from '@/components/ui/qrcode';
+import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -197,7 +197,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
-            ? 'Spark to Spark · No fee' : event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
+            ? 'No fee' : event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
@@ -264,7 +264,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
               {step.retry && <Button variant="outline" className="w-full" onClick={() => void zap(step)}>
                 {step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Retry with connected wallet'}
               </Button>}
-              <QRCodeCanvas value={`lightning:${step.invoice}`} size={220} className="rounded-xl bg-white p-2" />
+              <PaymentQRCode invoice={step.invoice} />
               <p className="text-center text-sm text-muted-foreground">
                 Pay {step.sats.toLocaleString()} sats with a Lightning wallet.{step.retry && step.note && ' Payments made elsewhere do not save a history note here.'}
               </p>

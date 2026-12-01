@@ -1,7 +1,16 @@
 import { fireEvent, render, within } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import App from './App';
+
+// Menu interaction tests need the real provider but no connections to public relays.
+vi.mock('@/lib/relayPool', async (original) => {
+  const { MockRelay } = await import('@nostrify/nostrify/test');
+  return {
+    ...await original<typeof import('@/lib/relayPool')>(),
+    PooledRelay: vi.fn(function () { return new MockRelay(); }),
+  };
+});
 
 test('App', () => {
   render(<App />);

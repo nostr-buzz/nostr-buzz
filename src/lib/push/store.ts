@@ -36,6 +36,8 @@ export interface PushState {
   blocked?: string[];
   /** Receipt signers trusted for this owner's zap pushes. Absent on older or opted-out devices. */
   zapIssuers?: string[];
+  /** Public relays for social alerts, absent on older devices or when disabled. */
+  socialRelays?: string[];
   /** Pubkeys the user follows or already chats with. Others are message requests. */
   known: string[];
   /** Display info by pubkey or group id. */
@@ -59,6 +61,7 @@ export interface PushRegistration {
     zapIssuers?: string[];
     /** Public receipt subscriptions only. DM/group keys belong exclusively on relays above. */
     zapRelays?: string[];
+    socialRelays?: string[];
   };
 }
 
@@ -152,14 +155,11 @@ export async function claimZapAlert(owner: string, hash: string): Promise<boolea
 export function formatZapAlert(zap: ZapNotification, previews: boolean, actorName?: string) {
   const url = zap.targetId && /^[0-9a-f]{64}$/i.test(zap.targetId)
     ? '/' + nip19.noteEncode(zap.targetId) : '/social/notifications';
-  if (!previews) return { title: 'nostr.buzz', body: 'You received a zap.', url };
+  if (!previews) return { title: 'Zap received', body: '', url };
   const sender = zap.anonymous ? 'Anonymous' : actorName?.trim().slice(0, 80) || (zap.actor ? shortNpub(zap.actor) : 'Someone');
   const comment = !zap.anonymous && zap.comment.trim().replace(/\s+/g, ' ').slice(0, 160);
-  return {
-    title: `Received ${zap.sats.toLocaleString()} ${zap.sats === 1 ? 'sat' : 'sats'}`,
-    body: comment ? `${sender}: ${comment}` : `${sender} zapped you.`,
-    url,
-  };
+  const amount = `${zap.sats.toLocaleString()} ${zap.sats === 1 ? 'sat' : 'sats'}`;
+  return { title: `Zapped by ${sender}`, body: comment ? `${amount} · ${comment}` : amount, url };
 }
 
 /** Keep native clicks on the same origin, including paths parsed as authorities by URL. */
@@ -178,9 +178,20 @@ export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; o
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =
+  | SocialPush
   | { t: 'e'; e: unknown }
   | { t: 'r'; id: string; r: string[] }
   | { t: 't' };
+
+export interface SocialPush {
+  t: 's';
+  type: 'like' | 'follow';
+  owner: string;
+  actor: string;
+  id: string;
+  at: number;
+  target?: string;
+}
 
 /** Standard base64url -> bytes, for the VAPID application server key. */
 export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {

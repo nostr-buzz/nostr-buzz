@@ -192,13 +192,11 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
 
   const insertEmoji = (emoji: string) => {
     const element = textareaRef.current;
-    const start = element?.selectionStart ?? text.length;
-    const end = element?.selectionEnd ?? text.length;
-    update(text.slice(0, start) + emoji + text.slice(end));
-    requestAnimationFrame(() => {
-      element?.focus();
-      element?.setSelectionRange(start + emoji.length, start + emoji.length);
-    });
+    if (!element) return;
+    element.setRangeText(emoji, element.selectionStart, element.selectionEnd, 'end');
+    update(element.value);
+    // Touch selection keeps an open keyboard open and a closed keyboard closed.
+    if (!window.matchMedia('(pointer: coarse)').matches) element.focus({ preventScroll: true });
   };
 
   const context = editing ?? replyTo;

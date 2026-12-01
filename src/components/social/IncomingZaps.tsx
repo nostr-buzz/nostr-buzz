@@ -47,7 +47,8 @@ export function IncomingZaps() {
         action: <ToastAction altText="View zap" onClick={() => navigate(alert.url)}>View</ToastAction>,
       });
     } else {
-      await showLocalNotification(alert.title, alert.body, 'zap:' + owner + ':' + zap.paymentHash, alert.url, !settings.notificationSound);
+      const picture = settings.notificationPreviews && !zap.anonymous ? author?.picture : undefined;
+      await showLocalNotification(alert.title, alert.body, 'zap:' + owner + ':' + zap.paymentHash, alert.url, !settings.notificationSound, undefined, picture);
     }
   });
 
@@ -69,7 +70,9 @@ export function IncomingZaps() {
     // Backfilled history is visible in the feed without announcing old payments on login.
     if (!zap.verified || zap.actor === owner || event.created_at < Math.max(alertSince, now - 120) || !settings.notifications) return;
     if (zap.anonymous && !parseZapNotification(event, owner, issuers ?? [], excluded)) return;
-    if (!focused() && (getDelivery() === 'push' || notificationPermission() !== 'granted')) return;
+    // A registered device gets one native notification, even with the feed in front.
+    // The focused page still updates its activity cache above.
+    if (getDelivery() === 'push' || (!focused() && notificationPermission() !== 'granted')) return;
     if (await claimZapAlert(owner, zap.paymentHash) && !signal.aborted) await present(zap);
   });
 

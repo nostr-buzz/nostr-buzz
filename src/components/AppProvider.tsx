@@ -40,6 +40,7 @@ const ChatSettingsSchema = z.object({
   enterToSend: z.boolean(),
   messageTone: z.enum(['pop', 'chime', 'ding', 'drop']),
   pushNotifications: z.boolean(),
+  socialNotifications: z.boolean(),
   notificationSound: z.boolean(),
   readReceipts: z.boolean(),
   shareTyping: z.boolean(),

@@ -3,6 +3,7 @@
  * the push server registration, local notifications and the app icon badge.
  */
 import { covers } from '../dm/readCursor';
+import { sanitizeUrl } from '../sanitize';
 import { alreadyRead, type MessageAlertRef } from './dmReads';
 import { base64UrlToBytes, type PushRegistration, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
 
@@ -179,6 +180,7 @@ export interface PushTarget {
   legacy: boolean;
   zapIssuers?: string[];
   zapRelays?: string[];
+  socialRelays?: string[];
 }
 
 let queue: Promise<void> = Promise.resolve();
@@ -230,6 +232,7 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
     watch: [...new Set(target.watch)].sort(),
     relays: [...new Set(target.relays)].sort(),
     legacy: target.legacy,
+    ...(target.socialRelays?.length && { socialRelays: [...new Set(target.socialRelays)].sort() }),
     ...(target.zapIssuers?.length && target.zapRelays?.length ? {
       zapIssuers: [...new Set(target.zapIssuers)].sort(),
       zapRelays: [...new Set(target.zapRelays)].sort(),
@@ -290,6 +293,13 @@ export async function ignoreOwnWraps(ids: string[]): Promise<void> {
   await api('/ignore', { token: getToken(), ids }, 1500).catch(() => undefined);
 }
 
+/** Acknowledge recent envelopes already handled by this foreground device during the server's delivery grace period. */
+export function acknowledgeForegroundMessage(owner: string, id: string, createdAt: number): void {
+  if (delivery !== 'push' || document.visibilityState !== 'visible' || !document.hasFocus() ||
+      Math.abs(Date.now() / 1000 - createdAt) > 30) return;
+  void api('/handled', { token: getToken(), owner, id }, 1500).catch(() => undefined);
+}
+
 /**
  * Hand a gift wrap that is being sent right now to the push server, so the recipient's
  * devices are alerted at once. This does not depend on the sender's own notification
@@ -337,10 +347,10 @@ export function writePushState(state: PushState | undefined): Promise<void> {
  * Show a notification from the page. Skipped when the push server delivers them,
  * so the same message never alerts twice.
  */
-export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false, ref?: MessageAlertRef): Promise<void> {
+export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false, ref?: MessageAlertRef, picture?: string): Promise<void> {
   if (delivery === 'push' || notificationPermission() !== 'granted') return;
   const path = safeNotificationPath(url) ?? '/';
-  const options = { body, tag, icon: ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope } };
+  const options = { body, tag, icon: sanitizeUrl(picture) ?? ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope } };
   try {
     // Mobile browsers only allow notifications from a service worker.
     const registration = await getRegistration();
