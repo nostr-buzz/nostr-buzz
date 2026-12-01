@@ -300,11 +300,12 @@ export function acknowledgeForegroundMessage(owner: string, id: string, createdA
   void api('/handled', { token: getToken(), owner, id }, 1500).catch(() => undefined);
 }
 
-/**
- * Hand a gift wrap that is being sent right now to the push server, so the recipient's
- * devices are alerted at once. This does not depend on the sender's own notification
- * settings and never delays sending.
- */
+export function fitsInlinePush(event: { id: string; kind: number }): boolean {
+  // Match MAX_INLINE_EVENT on the push server: larger notifications carry a relay pointer.
+  return new TextEncoder().encode(JSON.stringify({ t: 'e', e: event })).byteLength <= 3400;
+}
+
+/** Notify the recipient independently of the sender's notification settings. */
 export function notifyPush(event: { id: string; kind: number }, relays: string[]): void {
   if (!PUSH_SERVER) return;
   void fetch(`${PUSH_SERVER}/notify`, {

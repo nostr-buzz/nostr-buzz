@@ -401,9 +401,15 @@ function forwardEvent(event, sourceRelays, isFresh = () => true) {
   const wanted = targets.filter((p) => (event.kind === 4 ? legacyWatchers.has(p) : watchers.has(p)));
   if (wanted.length === 0) return false;
   if (!verifyEvent(event)) return false;
+  const expiryTag = event.tags.find(tag => tag[0] === 'expiration')?.[1];
+  const expiry = expiryTag && /^\d+$/.test(expiryTag) ? Number(expiryTag) : undefined;
+  if (expiry !== undefined && expiry <= now) return false;
+  // Short-lived gift wraps can arrive while a relay is still replaying its backlog.
+  // The deadline is signed, and the encrypted contents stay on the recipient's device.
+  const urgent = event.kind === 1059 && expiry !== undefined && event.created_at <= now + 60 &&
+    expiry > event.created_at && expiry - event.created_at <= 60;
   seen.set(event.id, Date.now());
-
-  const fresh = wanted.filter(isFresh);
+  const fresh = urgent ? wanted : wanted.filter(isFresh);
   if (fresh.length === 0) return false;
   const tokens = new Set();
   for (const p of fresh) {
@@ -418,17 +424,18 @@ function forwardEvent(event, sourceRelays, isFresh = () => true) {
     // A legacy DM the user sent to themselves needs no alert.
     if (event.kind === 4 && event.pubkey === sub.owner) continue;
     if (dmReads.hasRead(sub.owner, event.id)) continue;
-    // Let an open chat acknowledge the envelope before handing it to the push provider.
-    setTimeout(() => {
+    const dispatch = () => {
       const current = subs.get(token);
       const ignore = ignored.get(event.id)?.owner;
       if (current?.owner !== sub.owner || current.endpoint !== sub.endpoint || ignore === EVERYONE || ignore === sub.owner ||
           !(event.kind === 4 ? current.legacy && fresh.includes(current.owner) : fresh.some(p => current.watch.includes(p))) ||
           foregroundHandled.get(current)?.get(event.id) > Date.now() || dmReads.hasRead(sub.owner, event.id)) return;
       const expiresAt = (event.kind === 4 ? Math.min(now, event.created_at) : now) + MESSAGE_WINDOW_SECONDS;
-      const ttl = expiresAt - Math.floor(Date.now() / 1000);
+      const ttl = Math.min(expiresAt, expiry ?? expiresAt) - Math.floor(Date.now() / 1000);
       if (ttl > 0) void deliver(current, payload, ttl);
-    }, 1500).unref();
+    };
+    if (urgent) dispatch();
+    else setTimeout(dispatch, 1500).unref(); // An open chat can acknowledge ordinary messages first.
   }
   return true;
 }

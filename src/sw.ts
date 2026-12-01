@@ -69,6 +69,7 @@ interface NotificationData {
   url: string;
   lines: string[];
   roomCall?: boolean;
+  encryptedInvite?: NostrEvent;
   /** Set on "incoming call" notifications, so a later hang-up can find them. */
   callId?: string;
 }
@@ -88,6 +89,7 @@ interface Alert {
   callId?: string;
   /** Deadline for a live call invite. */
   ringUntil?: number;
+  encryptedInvite?: NostrEvent;
   /** Replace what is shown without alerting again (a call that was not answered). */
   quietUpdate?: boolean;
 }
@@ -166,10 +168,25 @@ async function onPush(event: PushEvent): Promise<void> {
   const alert = await buildAlert(nostrEvent, state);
   if (!alert) return;
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  if (windows.some(client => client.visibilityState === 'visible' && client.focused &&
-      (alert.callId || alert.quietUpdate || new URL(client.url).pathname === alert.url))) return;
+  const focused = windows.find(client => client.visibilityState === 'visible' && client.focused);
+  if (focused && alert.encryptedInvite) {
+    if (await passCallToWindow(focused, state.me, alert.encryptedInvite)) return;
+  } else if (focused && (alert.callId || alert.quietUpdate || new URL(focused.url).pathname === alert.url)) return;
   const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id, room: alert.at ? alert.tag : undefined, at: alert.at };
   await showAlert({ ...alert, sound: state.sound !== false }, ref);
+}
+
+/** A visible window can still be starting up. Fall back to a system notification until it can handle calls. */
+function passCallToWindow(client: WindowClient, owner: string, envelope: NostrEvent): Promise<boolean> {
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    const finish = (handled: boolean) => { clearTimeout(timer); channel.port1.close(); resolve(handled); };
+    const timer = setTimeout(() => finish(false), 250);
+    channel.port1.onmessage = event => finish(event.data === true);
+    try {
+      client.postMessage({ type: 'call-wake', owner, envelope } satisfies WorkerMessage, [channel.port2]);
+    } catch { finish(false); }
+  });
 }
 
 function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | undefined) {
@@ -361,14 +378,14 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
   if (!state.secret) return genericAlert();
 
   const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(state.secret)), event);
-  if (rumor.kind === ROOM_CALL_KIND) return roomCallAlert(rumor, state, event.id);
+  if (rumor.kind === ROOM_CALL_KIND) return roomCallAlert(rumor, state, event);
   if (rumor.kind === CALL_SIGNAL_KIND) return missedCallAlert(rumor, state);
   const participants = getParticipants(rumor);
   if (!participants.includes(state.me) || participants.length > MAX_GROUP_PARTICIPANTS + 1) return undefined;
   return rumorAlert(rumor, conversationIdFromParticipants(participants, state.me), state, false);
 }
 
-async function roomCallAlert(rumor: Rumor, state: PushState, envelope: string): Promise<Alert | undefined> {
+async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEvent): Promise<Alert | undefined> {
   const peer = roomCallPeer(rumor, state.me);
   if (!peer || !freshRoomCall(rumor, nowSeconds()) || isExpired(rumor, nowSeconds()) ||
       state.blocked?.includes(peer) || state.groups[peer]) return;
@@ -380,14 +397,17 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: string): 
     return {
       tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer),
       line: event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call',
-      // Only a wrap id enters the notification; the page still needs its signer and a fresh, verified invite.
-      url: url + '?callWrap=' + envelope, at: rumor.created_at, callId: event.offer.callId,
+      url: url + '?callWrap=' + envelope.id, encryptedInvite: envelope, at: rumor.created_at, callId: event.offer.callId,
       ringUntil: rumor.created_at + ROOM_RING_SECONDS, buzz: true,
     };
   }
   const { callId, from, type } = event.signal;
   if (type === 'ringing') return;
   await updateCallWake(state.me, peer, callId, 'close');
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows) {
+    client.postMessage({ type: 'call-wake', owner: state.me, envelope } satisfies WorkerMessage);
+  }
   const shown = await self.registration.getNotifications({ tag: peer });
   const ringing = shown.find(item => {
     const data = item.data as NotificationData | undefined;
@@ -523,7 +543,8 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
     requireInteraction: !!alert.callId,
     ...(alert.callId ? { actions: CALL_ACTIONS } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
-    data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope } satisfies NotificationData,
+    data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
+      ...(alert.ringUntil && alert.encryptedInvite && { encryptedInvite: alert.encryptedInvite }) } satisfies NotificationData,
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : BUZZ_VIBRATION } : {}),
   };
   const ringingNotification = async () => {
@@ -597,9 +618,16 @@ self.addEventListener('notificationclick', (event) => {
   const url = safeNotificationPath(data?.url) ?? '/';
   event.waitUntil(
     (async () => {
+      const invite = data?.roomCall && data.encryptedInvite;
+      const fresh = invite && data.owner && invite.id === data.envelope && !isExpired(invite, nowSeconds()) && verifyEvent(invite);
+      if (fresh) await pushSet('tappedCall', invite);
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const client = windows.find((item) => item.focused) ?? windows.find((item) => item.visibilityState === 'visible') ?? windows[0];
       if (client) {
+        if (fresh && !await passCallToWindow(client, data.owner!, invite)) {
+          const navigated = await client.navigate(url);
+          if (navigated) { await navigated.focus(); return; }
+        }
         client.postMessage({ type: 'navigate', url } satisfies WorkerMessage);
         await client.focus().catch(() => undefined);
         return;

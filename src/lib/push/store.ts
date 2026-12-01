@@ -66,6 +66,8 @@ export interface PushRegistration {
 }
 
 interface Schema {
+  /** The last incoming call the user opened. Only its signed ciphertext is shared with the page. */
+  tappedCall: NostrEvent;
   dmReadSession: ReadSession;
   state: PushState;
   registration: PushRegistration;
@@ -210,7 +212,8 @@ export function safeNotificationPath(value: unknown): string | undefined {
 }
 
 /** Messages the service worker posts to open windows. */
-export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent };
+export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent }
+  | { type: 'call-wake'; owner: string; envelope: NostrEvent };
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =

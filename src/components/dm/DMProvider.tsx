@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { z } from 'zod';
+import { verifyEvent } from 'nostr-tools';
 
 import { DMContext, type DMContextValue, type DMStatus, type SendOptions } from '@/contexts/DMContext';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -29,7 +30,7 @@ import { useDmReadSync } from '@/hooks/useDmReadSync';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
-import { updateCallWake } from '@/lib/push/store';
+import { pushGet, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import {
   roomCallHistory, roomCallPeer, roomCallTags, freshRoomCall, parseRoomCall,
   CALL_SIGNAL_KIND,
@@ -98,7 +99,7 @@ import {
   saveKeyring,
   signGroupState,
 } from '@/lib/groups/groups';
-import { acknowledgeForegroundMessage, closeNotifications, getDelivery, ignoreOwnWraps, notifyPush, quietWraps, showLocalNotification } from '@/lib/push/client';
+import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, quietWraps, showLocalNotification } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
@@ -984,6 +985,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
     };
 
+    const onCallWake = (message: MessageEvent<WorkerMessage>) => {
+      if (message.origin !== location.origin || message.data?.type !== 'call-wake' || message.data.owner !== me) return;
+      const wrap = message.data.envelope;
+      if (wrap?.kind !== 1059 || isExpired(wrap, nowSeconds()) || !verifyEvent(wrap) ||
+          !wrap.tags.some(([name, value]) => name === 'p' && value === me)) return;
+      message.ports[0]?.postMessage(true);
+      void process(wrap);
+    };
+    navigator.serviceWorker?.addEventListener('message', onCallWake);
+
     const paginate = async (filter: NostrFilter) => {
       let until: number | undefined;
       for (let page = 0; page < 12 && !signal.aborted; page++) {
@@ -1032,13 +1043,18 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
       // A notification tap gets priority over decrypting a full inbox on cold start.
       if (wakeId && !knownIds.current.has(wakeId)) {
-        void nostr.query([{ ids: [wakeId], kinds: [1059], '#p': [me], limit: 1 }], {
-          relays, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        }).then(events => {
+        void (async () => {
+          const cached = await pushGet('tappedCall');
+          if (signal.aborted) return;
+          if (cached?.id === wakeId && cached.kind === 1059 && !isExpired(cached, nowSeconds()) &&
+              cached.tags.some(([name, value]) => name === 'p' && value === me) && verifyEvent(cached)) return process(cached);
+          const events = await nostr.query([{ ids: [wakeId], kinds: [1059], '#p': [me], limit: 1 }], {
+            relays, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+          });
           const target = events.find(event => event.id === wakeId && event.kind === 1059);
           if (target) return process(target);
           if (!processing.has(wakeId)) finishWakeLookup();
-        }).catch(() => { if (!processing.has(wakeId)) finishWakeLookup(); });
+        })().catch(() => { if (!processing.has(wakeId)) finishWakeLookup(); });
       } else {
         finishWakeLookup();
       }
@@ -1052,6 +1068,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
     return () => {
       controller.abort();
+      navigator.serviceWorker?.removeEventListener('message', onCallWake);
       finishWakeLookup();
       clearInterval(flushTimer);
       flushCache();
@@ -1407,7 +1424,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (phase !== 'offer' && phase !== 'ringing') void updateCallWake(me, to, callId, 'close');
 
     const publish = async (recipient: string) => {
-      const [seal, relays] = await Promise.all([sealRumor(user.signer, rumor, recipient), relaysFor(recipient)]);
+      const discovering = relaysFor(recipient);
+      const seal = await sealRumor(user.signer, rumor, recipient);
+      assertActiveSigner('nip17');
+      if (blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
+      const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
+      const stored = wake ? wrapSeal(seal, recipient, 1059, at + ROOM_RING_SECONDS, at) : undefined;
+      const inline = stored && fitsInlinePush(stored);
+      if (stored && inline) notifyPush(stored, []);
+      const relays = await discovering;
       assertActiveSigner('nip17');
       if (!relays.length || blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
       const post = (wrap: NostrEvent) => {
@@ -1415,13 +1440,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         return nostr.event(wrap, { relays, signal: AbortSignal.timeout(10_000) });
       };
       const live = post(wrapSeal(seal, recipient, EPHEMERAL_WRAP_KIND));
-      // Offers wake a closed peer. Terminal decisions must also reach a sleeping recipient/sibling before it can ring again.
-      const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
-      if (!wake) { await live; return true; }
-      const stored = wrapSeal(seal, recipient, 1059, at + ROOM_RING_SECONDS, at);
-      // A tap on the notification must be able to retrieve this same signed envelope.
+      if (!stored) { await live; return true; }
+      // Pointer-only pushes need a readable relay copy before the device can fetch them.
       const wakeDelivery = post(stored).then(() => {
-        if (freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays);
+        if (!inline && freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays);
       });
       await Promise.any([live, wakeDelivery]);
       return true;
