@@ -5,7 +5,7 @@
 import { covers } from '../dm/readCursor';
 import { sanitizeUrl } from '../sanitize';
 import { alreadyRead, type MessageAlertRef } from './dmReads';
-import { base64UrlToBytes, type PushRegistration, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
+import { base64UrlToBytes, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
 const DEFAULT_PUSH_SERVER = 'https://push.nostr.buzz';
@@ -161,6 +161,7 @@ async function api<T>(path: string, body?: unknown, timeout = 10_000): Promise<T
 }
 
 let vapidKey: string | undefined;
+let verifiedFingerprint: string | undefined;
 
 function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
   if (!a) return false;
@@ -213,14 +214,17 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
   }
   const registration = await getRegistration();
   if (!registration) {
-    setDelivery('local');
+    setDelivery('error');
     return;
   }
 
   vapidKey ??= (await api<{ key: string }>('/vapid')).key;
   const keyBytes = base64UrlToBytes(vapidKey);
   let subscription = await registration.pushManager.getSubscription();
-  if (subscription && !sameKey(subscription.options.applicationServerKey, keyBytes)) {
+  const exposedKey = subscription?.options?.applicationServerKey;
+  const priorKey = subscription && !exposedKey ? (await pushGet('registration'))?.vapidKey : undefined;
+  const keyChanged = exposedKey ? !sameKey(exposedKey, keyBytes) : priorKey && priorKey !== vapidKey;
+  if (subscription && keyChanged) {
     await subscription.unsubscribe();
     subscription = null;
   }
@@ -239,10 +243,11 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
     } : {}),
   };
   const fingerprint = JSON.stringify([PUSH_SERVER, subscription.endpoint, body]);
-  if (!recentlySynced(fingerprint)) {
+  if (verifiedFingerprint !== fingerprint || !recentlySynced(fingerprint)) {
     await api('/subscribe', { ...body, subscription: subscription.toJSON() });
     rememberSynced(fingerprint);
     await pushSet('registration', { server: PUSH_SERVER, vapidKey, body });
+    verifiedFingerprint = fingerprint;
   }
   setDelivery('push');
 }
@@ -266,6 +271,7 @@ function rememberSynced(fingerprint: string | undefined) {
 }
 
 async function removePush(): Promise<void> {
+  verifiedFingerprint = undefined;
   let wasRegistered: boolean;
   try {
     wasRegistered = localStorage.getItem(SYNCED_KEY) !== null;

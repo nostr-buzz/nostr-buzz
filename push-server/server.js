@@ -20,6 +20,7 @@ import path from 'node:path';
 import { generateSeedWords } from 'nostr-tools/nip06';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
+import { sendToProvider } from './web-push-delivery.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { publishZap } from './zap-delivery.js';
@@ -490,10 +491,12 @@ function forwardZap(event, relay) {
 
 async function deliver(sub, payload, ttl = 60) {
   try {
-    await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
+    const request = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
       TTL: ttl,
       urgency: 'high',
     });
+    const status = await sendToProvider(request, ttl);
+    if (status < 200 || status >= 300) throw Object.assign(new Error('Push provider unavailable'), { statusCode: status });
     return true;
   } catch (error) {
     const status = error?.statusCode;

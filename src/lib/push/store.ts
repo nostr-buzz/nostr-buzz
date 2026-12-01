@@ -132,21 +132,27 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
   });
 }
 
-type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean };
+type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean; answerBefore?: number };
 const memoryWake = new Map<string, CallWake[]>();
 
 /** Serialize worker pushes and page decisions across restarts. Only short-lived metadata belongs here. */
-export async function updateCallWake(owner: string, peer: string, id: string, action: 'check' | 'notify' | 'close'): Promise<boolean> {
+export async function updateCallWake(owner: string, peer: string, id: string, action: 'check' | 'notify' | 'close' | 'answer' | 'consume-answer', deadline = 0): Promise<boolean> {
   const now = Date.now();
   let allowed = false;
   const update = (rows: CallWake[]) => {
     const active = rows.filter(row => row.until > now);
     let row = active.find(row => row.id === id && row.peer === peer);
     allowed = !row?.closed && (action !== 'notify' || !row?.notified);
+    if (action === 'consume-answer') {
+      allowed = !!row && !row.closed && (row.answerBefore ?? 0) > now;
+      if (row) delete row.answerBefore;
+      return active;
+    }
     if (action !== 'check') {
       if (!row) { row = { id, peer, until: now + 180_000, closed: false, notified: false }; active.push(row); }
       if (action === 'close') row.closed = true;
       if (action === 'notify') row.notified = true;
+      if (action === 'answer' && allowed) row.answerBefore = Math.min(deadline, row.until);
     }
     return active.slice(-256);
   };
@@ -213,6 +219,7 @@ export function safeNotificationPath(value: unknown): string | undefined {
 
 /** Messages the service worker posts to open windows. */
 export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent }
+  | { type: 'call-answer'; owner: string; callId: string }
   | { type: 'call-wake'; owner: string; envelope: NostrEvent };
 
 /** Body of a push message from the nostr.buzz push server. */

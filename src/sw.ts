@@ -47,7 +47,7 @@ const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
 /** Buttons on an incoming call notification (where the system shows them). */
 const CALL_ACTIONS = [
-  { action: 'answer', title: 'Open call' },
+  { action: 'accept-call', title: 'Answer' },
   { action: 'dismiss', title: 'Dismiss' },
 ];
 /** A call notification alerts again this often, like a phone that keeps ringing. */
@@ -424,6 +424,7 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
   const signal = parseCallSignal(rumor);
   if (!signal || signal.type !== 'hangup' || signal.from === state.me) return undefined;
   if (state.blocked?.includes(signal.from)) return undefined;
+  await updateCallWake(state.me, signal.from, signal.callId, 'close');
   const shown = await self.registration.getNotifications({ tag: signal.from });
   const ringing = shown.find((item) => (item.data as NotificationData | undefined)?.callId === signal.callId);
   if (!ringing) return undefined;
@@ -621,6 +622,12 @@ self.addEventListener('notificationclick', (event) => {
       const invite = data?.roomCall && data.encryptedInvite;
       const fresh = invite && data.owner && invite.id === data.envelope && !isExpired(invite, nowSeconds()) && verifyEvent(invite);
       if (fresh) await pushSet('tappedCall', invite);
+      const deadline = ((data?.at ?? 0) + (data?.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
+      const state = event.action === 'accept-call' ? await pushGet('state') : undefined;
+      const peer = event.notification.tag;
+      const answer = state?.enabled && state.secret && data?.owner === state.me && data.callId && deadline > Date.now() &&
+        state.known.includes(peer) && !state.muted.includes(peer) && !state.blocked?.includes(peer) &&
+        (!data.roomCall || fresh) && await updateCallWake(state.me, peer, data.callId, 'answer', deadline);
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const client = windows.find((item) => item.focused) ?? windows.find((item) => item.visibilityState === 'visible') ?? windows[0];
       if (client) {
@@ -630,6 +637,9 @@ self.addEventListener('notificationclick', (event) => {
         }
         client.postMessage({ type: 'navigate', url } satisfies WorkerMessage);
         await client.focus().catch(() => undefined);
+        if (answer && data?.owner && data.callId) {
+          client.postMessage({ type: 'call-answer', owner: data.owner, callId: data.callId } satisfies WorkerMessage);
+        }
         return;
       }
       await self.clients.openWindow(url);

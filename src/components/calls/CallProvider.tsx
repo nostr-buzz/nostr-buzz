@@ -12,6 +12,7 @@ import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/ro
 import type { joinMediaRoom } from '@/lib/calls/mediaRoom';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
+import { updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
@@ -118,6 +119,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   /** The call the async setup steps belong to; a different id means "this call is over". */
   const activeId = useRef<string | undefined>(undefined);
+  const accepting = useRef(false);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timers = useRef<{ ring?: number; close?: number; lost?: number }>({});
@@ -125,6 +127,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const supported = typeof RTCPeerConnection !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
   const release = useCallback(() => {
+    accepting.current = false;
     activeId.current = undefined;
     activeSession.current = null;
     joinAbort.current?.abort();
@@ -307,7 +310,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const acceptSession = (next: Session) => {
     const { callId, peer, video, offerSdp, roomCall } = next;
-    if (activeId.current !== callId) return;
+    if (activeId.current !== callId || accepting.current) return;
+    accepting.current = true;
     window.clearTimeout(timers.current.ring);
     setPhase('connecting');
     timers.current.ring = window.setTimeout(() => {
@@ -344,6 +348,31 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const accept = () => {
     if (session && phase === 'incoming') acceptSession(session);
   };
+
+  const acceptFromNotification = useEffectEvent(async () => {
+    const incoming = activeSession.current;
+    if (!me || !incoming?.incoming || phase !== 'incoming' || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    if (await updateCallWake(me, incoming.peer, incoming.callId, 'consume-answer') &&
+        activeSession.current === incoming && activeId.current === incoming.callId) acceptSession(incoming);
+  });
+
+  useEffect(() => {
+    if (phase !== 'incoming' || !session) return;
+    const check = () => { void acceptFromNotification(); };
+    const onMessage = (event: MessageEvent<WorkerMessage>) => {
+      if (event.origin === location.origin && event.data?.type === 'call-answer' &&
+          event.data.owner === me && event.data.callId === session.callId) check();
+    };
+    check();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+    };
+  }, [phase, session, me]);
 
   const decline = () => {
     if (!session) return;

@@ -21,6 +21,7 @@ import {
   PUSH_NAVIGATE_EVENT,
   PUSH_SERVER,
   type PushDelivery,
+  type PushTarget,
   subscribeDelivery,
   syncPush,
   writePushState,
@@ -199,8 +200,32 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
   }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays, socialRelays]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void syncPush(target ? JSON.parse(target) : undefined), target ? 1500 : 0);
-    return () => clearTimeout(timer);
+    const device = target ? JSON.parse(target) as PushTarget : undefined;
+    let cancelled = false;
+    let busy = false;
+    let delay = 2000;
+    let timer: ReturnType<typeof setTimeout>;
+    const register = async () => {
+      if (cancelled || busy) return;
+      clearTimeout(timer);
+      busy = true;
+      await syncPush(device);
+      busy = false;
+      if (!cancelled && device?.push && getDelivery() === 'error') {
+        timer = setTimeout(register, delay);
+        delay = Math.min(delay * 2, 60_000);
+      }
+    };
+    const resume = () => { if (document.visibilityState === 'visible') void register(); };
+    timer = setTimeout(register, 0);
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [target]);
 
   useEffect(() => {
