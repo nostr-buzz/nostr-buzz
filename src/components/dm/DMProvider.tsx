@@ -23,6 +23,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { dmRelayInfoQueryOptions, useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useFollows } from '@/hooks/useFollows';
+import { useDmReadSync } from '@/hooks/useDmReadSync';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import {
@@ -50,6 +51,7 @@ import {
   messagePreview,
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
+import { advanceRead, covers, type ReadCursors } from '@/lib/dm/readCursor';
 import { encryptFile } from '@/lib/dm/fileCrypto';
 import { saveDraft } from '@/lib/drafts';
 import {
@@ -178,13 +180,13 @@ class MessageStore {
 /*                             Per-user preferences                           */
 /* -------------------------------------------------------------------------- */
 
-interface DMPrefs {
-  /** conversationId -> unix seconds the chat was last read. */
-  read: Record<string, number>;
+interface DMPrefs extends ReadCursors {
   muted: string[];
   pinned: string[];
   /** When this account was first opened on this device; older messages count as read. */
   firstSeen: number;
+  /** Reads performed on this device, used only for optional receipts to peers. */
+  localRead?: Record<string, number>;
   /** conversationId -> newest message time a read receipt was sent for. */
   receipts?: Record<string, number>;
   /** conversationId -> unix seconds the chat was deleted on this device (older messages stay hidden). */
@@ -197,6 +199,8 @@ interface DMPrefs {
 
 const prefsSchema = z.object({
   read: z.record(z.string(), z.number()),
+  localRead: z.record(z.string(), z.number()).optional(),
+  readIds: z.record(z.string(), z.array(z.string())).optional(),
   muted: z.array(z.string()),
   pinned: z.array(z.string()),
   firstSeen: z.number(),
@@ -346,11 +350,11 @@ function buildConversation(
     : participantsFromConversationId(id);
   const isSelf = id === me;
   const lastMessage = messages.at(-1);
-  const readAt = Math.max(prefs.read[id] ?? 0, prefs.firstSeen);
+  const readAt = prefs.read[id] ?? 0;
   let unreadCount = 0;
   let unreadMentions = 0;
   for (const message of messages) {
-    if (message.pubkey === me || message.created_at <= readAt) continue;
+    if (message.pubkey === me || message.created_at < prefs.firstSeen || covers(readAt, prefs.readIds?.[id], message.created_at, message.envelopeId ?? message.id)) continue;
     unreadCount++;
     if (mentionsPubkey(message.content, me)) unreadMentions++;
   }
@@ -458,7 +462,7 @@ async function decryptEvent(signer: NostrSigner, event: NostrEvent, me: string):
     if (!NIP17_KINDS.has(rumor.kind)) return undefined;
     const participants = getParticipants(rumor);
     if (!participants.includes(me) || participants.length > MAX_GROUP_PARTICIPANTS + 1) return undefined;
-    return { ...rumor, protocol: 'nip17', conversationId: conversationIdFromParticipants(participants, me) };
+    return { ...rumor, envelopeId: event.id, protocol: 'nip17', conversationId: conversationIdFromParticipants(participants, me) };
   }
 
   if (event.kind === DM_KIND.legacy) {
@@ -740,6 +744,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!me || message.pubkey === me) return;
     // No sound, notification, buzz or ringing from someone the user blocked.
     if (blocked.has(message.pubkey)) return;
+    if (message.kind !== DM_KIND.call && covers(prefs.read[message.conversationId] ?? 0, prefs.readIds?.[message.conversationId], message.created_at, message.envelopeId ?? message.id)) return;
     const now = nowSeconds();
     // Only react to messages that arrived "live", not to history.
     const isFresh = message.created_at >= startedAt.current - 45 && message.created_at >= now - 120;
@@ -770,13 +775,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       return;
     }
 
+    const alertRef = { owner: me, room: message.conversationId, at: message.created_at, envelope: message.envelopeId ?? message.id };
     if (isBuzz(message)) {
       if (seenBuzzes.current.has(message.id)) return;
       seenBuzzes.current.add(message.id);
       if (!isKnown && !settings.buzzFromStrangers) return;
       triggerBuzz({ from: message.pubkey, conversationId: message.conversationId });
       if (!attending && settings.notifications) {
-        void showLocalNotification(`🐝 ${name}`, 'BUZZ!!!', message.conversationId, route, !settings.notificationSound);
+        void showLocalNotification(`🐝 ${name}`, 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef);
       }
       return;
     }
@@ -788,7 +794,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const nameOf = (pubkey: string) =>
         displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
       const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : 'New message';
-      void showLocalNotification(name, body, message.conversationId, route, !settings.notificationSound);
+      void showLocalNotification(name, body, message.conversationId, route, !settings.notificationSound, alertRef);
       if (getDelivery() !== 'off') return;
     }
     if (settings.messageSound) playMessageSound(settings.messageTone);
@@ -805,7 +811,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       for (const record of records) knownIds.current.add(record.eventId);
       // Disappearing messages that expired while the app was closed are not shown again.
       const now = nowSeconds();
-      const messages = records.map((record) => record.message).filter((message) => !isExpired(message, now));
+      const messages = records.map(({ eventId, message }) => ({ ...message, envelopeId: eventId })).filter((message) => !isExpired(message, now));
       store.upsert(messages, true);
       rememberInvites(messages);
       if (records.length > 0) setStatus('ready');
@@ -986,7 +992,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const rumor = await unwrapGiftWrap(target.signer, event);
         if (!NIP17_KINDS.has(rumor.kind)) return;
         if (!rumor.tags.some(([name, value]) => name === 'p' && value === target.groupId)) return;
-        const message: ChatMessage = { ...rumor, protocol: 'nip17', conversationId: target.groupId, via: epoch };
+        const message: ChatMessage = { ...rumor, envelopeId: event.id, protocol: 'nip17', conversationId: target.groupId, via: epoch };
         if (signal.aborted) return;
         pendingCache.push({ eventId: event.id, message });
         store.upsert([message]);
@@ -1749,10 +1755,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const recent = nowSeconds() - RECEIPT_WINDOW;
     for (const conversation of conversations) {
       if (conversation.isGroup || conversation.isSelf || conversation.isRequest) continue;
-      const readAt = prefs.read[conversation.id];
+      const readAt = (prefs.localRead ?? prefs.read)[conversation.id];
       if (!readAt) continue;
       const lastRead = conversation.messages.findLast(
-        (message) => message.pubkey !== me && message.protocol === 'nip17' && message.created_at <= readAt,
+        (message) => message.pubkey !== me && message.protocol === 'nip17' && covers(readAt, prefs.readIds?.[conversation.id], message.created_at, message.envelopeId ?? message.id),
       );
       if (!lastRead || lastRead.created_at < recent) continue;
       const already = Math.max(prefs.receipts?.[conversation.id] ?? 0, receiptsInFlight.current.get(conversation.id) ?? 0);
@@ -1765,25 +1771,31 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         else receiptsInFlight.current.delete(id);
       });
     }
-  }, [me, conversations, prefs.read, prefs.receipts, settings.readReceipts, sendReadReceipt]);
+  }, [me, conversations, prefs.localRead, prefs.read, prefs.readIds, prefs.receipts, settings.readReceipts, sendReadReceipt]);
 
   const markRead = useCallback((conversationId: string) => {
-    const now = nowSeconds();
-    void closeNotifications(conversationId);
-    setPrefs((current) => {
-      if ((current.read[conversationId] ?? 0) >= now) return current;
-      return { ...current, read: { ...current.read, [conversationId]: now } };
+    const messages = conversationMap.get(conversationId)?.messages;
+    if (!messages) return;
+    const last = messages.findLast(message => message.pubkey !== me);
+    if (!last) return;
+    const until = Math.min(nowSeconds(), last.created_at);
+    const ids = messages.filter(m => m.pubkey !== me && m.created_at === until)
+      .map(m => m.envelopeId ?? m.id);
+    void closeNotifications(conversationId, until, me, ids);
+    setPrefs(current => {
+      const next = advanceRead(current, conversationId, until, ids);
+      const local = current.localRead ?? current.read;
+      return (local[conversationId] ?? 0) >= until ? next : { ...next, localRead: { ...local, [conversationId]: until } };
     });
-  }, []);
+  }, [conversationMap, me]);
 
   const deleteChat = useCallback((conversationId: string) => {
     const now = nowSeconds();
     void closeNotifications(conversationId);
     saveDraft(conversationId, '');
     setPrefs((current) => ({
-      ...current,
+      ...advanceRead(current, conversationId, now),
       cleared: { ...current.cleared, [conversationId]: now },
-      read: { ...current.read, [conversationId]: now },
       pinned: current.pinned.filter((id) => id !== conversationId),
     }));
   }, []);
@@ -1867,6 +1879,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const pushRelays = useMemo(() => readRelaysKey.split('|').filter(Boolean), [readRelaysKey]);
   const blockedList = useMemo(() => [...blocked], [blocked]);
+  useDmReadSync(user, conversations, snapshot, prefs, (updates, baseline) => {
+    for (const [id, until] of Object.entries(updates.read)) void closeNotifications(id, until, me, updates.readIds?.[id]);
+    setPrefs(current => Object.entries(updates.read).reduce(
+      (next, [id, until]) => advanceRead(next, id, until, updates.readIds?.[id]), { ...current, firstSeen: Math.min(current.firstSeen, baseline ?? current.firstSeen), localRead: current.localRead ?? current.read },
+    ));
+  });
   usePushSync({
     me,
     conversations,
@@ -1875,6 +1893,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     groups: groupContexts,
     relays: pushRelays,
     read: prefs.read,
+    readIds: prefs.readIds,
     blocked: blockedList,
     totalUnread,
   });

@@ -36,16 +36,18 @@ export function ConversationView({ conversationId }: { conversationId: string })
     return () => setActiveConversationId(undefined);
   }, [conversationId, setActiveConversationId]);
 
-  const unread = conversation?.unreadCount ?? 0;
   useEffect(() => {
-    if (unread === 0) return;
     const mark = () => {
-      if (document.visibilityState === 'visible') markRead(conversationId);
+      if (document.visibilityState === 'visible' && document.hasFocus()) markRead(conversationId);
     };
     mark();
     document.addEventListener('visibilitychange', mark);
-    return () => document.removeEventListener('visibilitychange', mark);
-  }, [unread, conversationId, markRead]);
+    window.addEventListener('focus', mark);
+    return () => {
+      document.removeEventListener('visibilitychange', mark);
+      window.removeEventListener('focus', mark);
+    };
+  }, [conversationId, markRead]);
 
   if (!conversation) return null;
 

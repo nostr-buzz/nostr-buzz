@@ -54,6 +54,7 @@ interface PushSyncInput {
   relays: string[];
   /** Conversation id -> unix seconds read on this device. */
   read: Record<string, number>;
+  readIds?: Record<string, string[]>;
   /** Pubkeys the user blocked: never notify about them. */
   blocked: string[];
   totalUnread: number;
@@ -79,7 +80,7 @@ function useLocalSecret(me: string | undefined): string | undefined {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, groups, relays, read, blocked, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, groups, relays, read, readIds, blocked, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const { config } = useAppContext();
   const { data: issuers } = useZapIssuers();
@@ -146,7 +147,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         sound: settings.notificationSound,
         buzzFromStrangers: settings.buzzFromStrangers,
         muted,
-        read,
+        read, readIds,
         blocked,
         ...(issuerKey && { zapIssuers: issuerKey.split(',') }),
         known: [...known].filter((pubkey) => !blocked.includes(pubkey)),
@@ -163,7 +164,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, read, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient, issuerKey, policy]);
+  }, [me, secret, conversations, follows, muted, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient, issuerKey, policy]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

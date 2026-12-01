@@ -9,10 +9,14 @@ Web Push wakes the app for an encrypted DM in four steps.
    (the user's pubkey and the keys of their groups).
 2. The server keeps WebSockets open to the device's inbox relays and subscribes to gift wraps
    (kind `1059`) and, optionally, legacy DMs (kind `4`) for those pubkeys.
-3. Each new event is forwarded, **still encrypted**, as a Web Push message.
-4. The service worker on the device decrypts it and shows the notification.
+3. After a brief delivery delay, the server checks the envelope against that account’s read acknowledgments before forwarding it, still encrypted.
+4. The service worker checks again before displaying a queued message. It can match the envelope even when an extension holds the decryption key.
 
 DM decryption keys and DM plaintext stay on the recipient's devices.
+
+### Read state across installations
+
+Opening a chat or marking it read updates the account even on a device with notifications disabled. A NIP-98 signature for `POST /dm-read/session` grants a 30-day credential limited to read state. Devices exchange opaque conversation references, read timestamps and envelope IDs at `POST /dm-read/sync`. Configure `PUBLIC_URL` or `VIRTUAL_HOST` to match the public push origin. Per-account read markers are merged monotonically in the backed-up SQLite database. Envelope acknowledgments expire after three days, beyond the one-day Web Push TTL. Active devices check on focus and periodically, and retry offline reads on reconnect. Peer-facing read receipts use the device’s own privacy setting.
 
 ### Incoming zap push
 

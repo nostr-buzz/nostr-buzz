@@ -23,6 +23,8 @@ import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
 import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
+import { covers } from '@/lib/dm/readCursor';
+import { alreadyRead, type MessageAlertRef } from '@/lib/push/dmReads';
 import { base64UrlToBytes, claimZapAlert, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
@@ -59,6 +61,9 @@ interface RichNotificationOptions extends NotificationOptions {
 }
 
 interface NotificationData {
+  owner?: string;
+  at?: number;
+  envelope?: string;
   url: string;
   lines: string[];
   /** Set on "incoming call" notifications, so a later hang-up can find them. */
@@ -162,11 +167,9 @@ async function onPush(event: PushEvent): Promise<void> {
   if (!nostrEvent || !verifyEvent(nostrEvent)) return quiet();
 
   const alert = await buildAlert(nostrEvent, state);
-  // Already read on this device (the chat was opened after this message was sent): nothing new to tell.
-  // Calls are left alone: a call that was not answered still needs its "Missed call".
-  if (alert && !alert.callId && alert.at && (state.read?.[alert.tag] ?? 0) >= alert.at) return quiet();
   if (!alert) return quiet();
-  await showAlert({ ...alert, sound: state.sound !== false });
+  const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id, room: alert.at ? alert.tag : undefined, at: alert.at };
+  await showAlert({ ...alert, sound: state.sound !== false }, ref);
 }
 
 function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | undefined) {
@@ -419,9 +422,13 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
 /* ------------------------------- notifications ------------------------------ */
 
-async function showAlert(alert: Alert): Promise<void> {
+async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   // Stack the latest lines of a chat into one notification, like native messengers.
   const existing = await self.registration.getNotifications({ tag: alert.tag });
+  if (!alert.callId && !alert.quietUpdate && await alreadyRead(ref)) return;
+  const latest = await pushGet('state');
+  if (!latest?.enabled || latest.me !== ref.owner ||
+      (!alert.callId && !alert.quietUpdate && ref.at && ref.room && covers(latest.read?.[ref.room] ?? 0, latest.readIds?.[ref.room], ref.at, ref.envelope))) return;
   const previous = (existing[0]?.data as NotificationData | undefined)?.lines ?? [];
   const lines = alert.buzz ? [alert.line] : [...previous, alert.line.slice(0, 240)].slice(-5);
 
@@ -435,7 +442,7 @@ async function showAlert(alert: Alert): Promise<void> {
     requireInteraction: !!alert.callId,
     ...(alert.callId ? { actions: CALL_ACTIONS } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
-    data: { url: alert.url, lines, callId: alert.callId } satisfies NotificationData,
+    data: { url: alert.url, lines, callId: alert.callId, owner: ref.owner, at: ref.at, envelope: ref.envelope } satisfies NotificationData,
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : BUZZ_VIBRATION } : {}),
   };
   await self.registration.showNotification(alert.title, options);

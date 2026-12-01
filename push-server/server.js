@@ -21,6 +21,7 @@ import { generateSeedWords } from 'nostr-tools/nip06';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
+import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { publishZap } from './zap-delivery.js';
 
 /* --------------------------------- settings -------------------------------- */
@@ -400,7 +401,16 @@ function forwardEvent(event, sourceRelays, isFresh = () => true) {
     if (!sub || sub.owner === skipOwner) continue;
     // A legacy DM the user sent to themselves needs no alert.
     if (event.kind === 4 && event.pubkey === sub.owner) continue;
-    void deliver(sub, payload);
+    if (dmReads.hasRead(sub.owner, event.id)) continue;
+    // Let an open chat acknowledge the envelope before handing it to the push provider.
+    setTimeout(() => {
+      const current = subs.get(token);
+      const ignore = ignored.get(event.id)?.owner;
+      if (current?.owner !== sub.owner || current.endpoint !== sub.endpoint || ignore === EVERYONE || ignore === sub.owner ||
+          !(event.kind === 4 ? current.legacy && fresh.includes(current.owner) : fresh.some(p => current.watch.includes(p))) ||
+          dmReads.hasRead(sub.owner, event.id)) return;
+      void deliver(current, payload);
+    }, 1500).unref();
   }
   return true;
 }
@@ -1126,6 +1136,7 @@ function lightningKeys() {
 const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
+const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
 // Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
 const sessionKey = crypto.randomBytes(32);
 const sessionMac = (scope, challenge, access) => crypto.createHmac('sha256', sessionKey)
@@ -1611,6 +1622,20 @@ const server = http.createServer(async (request, response) => {
     const forwarded = process.env.TRUST_PROXY === '1' ? String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
     rateLimit(forwarded || request.socket.remoteAddress || '');
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    if (request.method === 'POST' && pathname === '/dm-read/session') {
+      const raw = await readRaw(request);
+      const owner = verifyHttpAuth(request, pathname, 'POST', raw, historyHostBase + pathname);
+      send(200, dmReads.session(owner));
+      return;
+    }
+    if (request.method === 'POST' && pathname === '/dm-read/sync') {
+      const owner = dmReads.authenticate(request.headers.authorization);
+      if (!owner) throw new HttpError(401, 'Read session expired.');
+      const result = dmReads.sync(owner, await readBody(request));
+      if (!result) throw new HttpError(400, 'Invalid read markers.');
+      send(200, result);
+      return;
+    }
     if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
     if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
     if (request.method === 'GET' && pathname === '/preview') {
@@ -1629,6 +1654,7 @@ const server = http.createServer(async (request, response) => {
     send(200, await handler(body));
   } catch (error) {
     if (error instanceof HttpError) send(error.status, { error: error.message, code: error.code });
+    else if (error instanceof ReadCapacityError) send(429, { error: 'Read sync capacity exceeded. Retry later.' });
     else {
       log('Request failed', error);
       send(500, { error: 'Internal error' });
@@ -1640,6 +1666,7 @@ const server = http.createServer(async (request, response) => {
 
 setInterval(() => {
   const now = Date.now();
+  dmReads.prune();
   for (const [id, at] of seen) if (now - at > SEEN_TTL_MS) seen.delete(id);
   for (const [id, entry] of zapDeliveries) if (entry.until < Math.floor(now / 1000)) zapDeliveries.delete(id);
   for (const [id, entry] of ignored) if (now - entry.at > IGNORE_TTL_MS) ignored.delete(id);

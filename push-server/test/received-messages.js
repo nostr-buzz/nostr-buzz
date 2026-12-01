@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { openDmReads } from '../dm-reads.js';
 import { openReceivedMessages } from '../received-messages.js';
 
 test('retries an unpublished zap promptly and remembers individual relay acknowledgments after a restart', async t => {
@@ -46,6 +47,48 @@ test('retries an unpublished zap promptly and remembers individual relay acknowl
     now = next();
     await restarted.deliver((_event, destinations, _deadline, ack) => destinations.forEach(ack), undefined, true);
     assert.equal(next(), undefined);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('read on either device suppresses only that account and preserves concurrent reads across restarts', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'buzz-dm-reads-'));
+  const file = join(dir, 'received.sqlite');
+  const owner = 'a'.repeat(64), other = 'b'.repeat(64), room = 'c'.repeat(64);
+  const first = '1'.repeat(64), second = '2'.repeat(64), unread = '3'.repeat(64);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const at = Math.floor(now / 1000);
+  let db = openDmReads(file, 'fixture-key');
+  try {
+    const a = db.session(owner);
+    assert.equal(db.authenticate('Bearer ' + a.token), owner);
+    assert.equal(db.authenticate('Bearer ' + a.token.replace(owner, other)), undefined);
+    assert.notEqual(a.roomKey, db.session(other).roomKey);
+    const sync = (who, rooms, events = [], check, firstSeen) => db.sync(who, { rooms, events, check, firstSeen });
+    sync(owner, [[room, at, [first]]], [first], undefined, at - 100);
+    sync(owner, [[room, at, [second]]], [second]);
+    const b = sync(owner, [[room, at - 1]], [], unread, at);
+    assert.equal(b.marks[room], at);
+    assert.deepEqual(b.ties[room], [first, second]);
+    assert.equal(b.read, false);
+    assert.equal(b.baseline, at - 100);
+    assert.equal(sync(other, [[room, 0]], [], first).marks[room], 0);
+    assert.equal(db.hasRead(other, first), false);
+    assert.equal(sync(owner, [[room, at + 1000]]), undefined);
+    db.close();
+    db = openDmReads(file, 'fixture-key');
+    assert.equal(db.hasRead(owner, first), true);
+    assert.equal(sync(owner, [[room, 0]], [], second).read, true);
+    // Historical clients stored inclusive markers without IDs.
+    assert.equal(sync(owner, [[room, at + 1]]).ties[room], undefined);
+    now += 31 * 86_400_000;
+    db.prune();
+    assert.equal(db.authenticate('Bearer ' + a.token), undefined);
+    assert.equal(db.hasRead(owner, first), false);
+    assert.equal(sync(owner, [[room, 0]]).marks[room], at + 1);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

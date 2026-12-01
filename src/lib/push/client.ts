@@ -2,6 +2,8 @@
  * Page-side notification plumbing: the service worker, the Web Push subscription,
  * the push server registration, local notifications and the app icon badge.
  */
+import { covers } from '../dm/readCursor';
+import { alreadyRead, type MessageAlertRef } from './dmReads';
 import { base64UrlToBytes, type PushRegistration, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
@@ -335,13 +337,14 @@ export function writePushState(state: PushState | undefined): Promise<void> {
  * Show a notification from the page. Skipped when the push server delivers them,
  * so the same message never alerts twice.
  */
-export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false): Promise<void> {
+export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false, ref?: MessageAlertRef): Promise<void> {
   if (delivery === 'push' || notificationPermission() !== 'granted') return;
   const path = safeNotificationPath(url) ?? '/';
-  const options = { body, tag, icon: ICON, badge: BADGE, silent, data: { url: path, lines: [body] } };
+  const options = { body, tag, icon: ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope } };
   try {
     // Mobile browsers only allow notifications from a service worker.
     const registration = await getRegistration();
+    if (ref && await alreadyRead(ref)) return;
     if (registration) {
       await registration.showNotification(title, options);
       return;
@@ -358,12 +361,17 @@ export async function showLocalNotification(title: string, body: string, tag: st
 }
 
 /** Dismiss a chat's notifications once it has been read. */
-export async function closeNotifications(tag?: string): Promise<void> {
+export async function closeNotifications(tag?: string, until?: number, owner?: string, ids?: string[]): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.getRegistration('/');
     const notifications = (await registration?.getNotifications(tag ? { tag } : undefined)) ?? [];
-    for (const notification of notifications) notification.close();
+    for (const notification of notifications) {
+      const data = notification.data;
+      if (owner && data?.owner && data.owner !== owner) continue;
+      if (until !== undefined && (data?.callId || !covers(until, ids, data?.at ?? Infinity, data?.envelope))) continue;
+      notification.close();
+    }
   } catch {
     // Not supported everywhere.
   }

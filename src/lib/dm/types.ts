@@ -19,6 +19,8 @@ export type DeliveryStatus = 'sending' | 'sent' | 'failed';
 /** A decrypted message (or reaction / deletion) that belongs to a conversation. */
 export interface ChatMessage extends Rumor {
   protocol: DMProtocol;
+  /** Transport event delivered to this recipient, including before a worker can decrypt it. */
+  envelopeId?: string;
   /**
    * Conversation key: the sorted, comma-joined pubkeys of everyone in the room
    * except the current user (or the user's own pubkey for "Saved messages").
