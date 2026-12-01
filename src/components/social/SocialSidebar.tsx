@@ -1,8 +1,8 @@
-import { ArrowUpRight, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { AuthorName } from '@/components/chat/UserAvatar';
 import { DiscoverySearch, TopicLinks } from '@/components/social/Discovery';
 import { PeopleList } from '@/components/social/PeopleList';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -11,7 +11,7 @@ import { useArticles } from '@/hooks/useArticles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFeed } from '@/hooks/useSocial';
 import { articleRoute } from '@/lib/social/articles';
-import { contentWarning, NOTE, postRoute, recentTopics, timeAgo } from '@/lib/social/notes';
+import { contentWarning, NOTE, recentTopics } from '@/lib/social/notes';
 
 const wideScreen = '(min-width: 64rem)';
 function subscribeWidth(notify: () => void) {
@@ -20,29 +20,12 @@ function subscribeWidth(notify: () => void) {
   return () => media.removeEventListener('change', notify);
 }
 
-function LatestPosts() {
+function ActiveTopics() {
   const feed = useFeed('global');
   const notes = feed.events.filter(event => event.kind === NOTE && event.content.trim() && !contentWarning(event));
   const topics = recentTopics(notes).slice(0, 10);
-  return <>
-    <section aria-label="Recent conversations">
-      <Link to="/social/explore" className="mb-2 flex items-center justify-between py-1 font-display text-base font-bold hover:underline">
-        Recent conversations <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
-      </Link>
-      {feed.isLoading && !notes.length ? <Skeleton className="h-20" /> : notes.length ? <ul>{notes.slice(0, 4).map(event =>
-        <li key={event.id}>
-          <Link to={postRoute(event)} className="group flex items-start gap-2.5 rounded-xl py-2.5 focus-visible:outline-ring">
-            <UserAvatar pubkey={event.pubkey} className="mt-0.5 size-8 shrink-0" />
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-baseline gap-1.5 text-sm"><AuthorName pubkey={event.pubkey} className="truncate font-semibold group-hover:underline" />
-                <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(event.created_at)}</span></div>
-              <p dir="auto" className="mt-0.5 line-clamp-2 text-start text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">{event.content}</p>
-            </div>
-          </Link>
-        </li>)}</ul> : <p className="text-sm text-muted-foreground">No recent posts from your relays.</p>}
-    </section>
-    {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">Active topics</h2><TopicLinks topics={topics} /></section>}
-  </>;
+  if (!topics.length) return null;
+  return <section><h2 className="mb-3 font-display text-base font-bold">Active topics</h2><TopicLinks topics={topics} /></section>;
 }
 
 function ReadingShelf() {
@@ -77,7 +60,7 @@ export function SocialSidebar() {
     <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-64 shrink-0 self-start xl:w-80">
       <aside aria-label="Discover on Nostr" className="space-y-7 overscroll-y-contain px-4 py-5 xl:px-6">
         {pathname !== '/social/explore' && <DiscoverySearch />}
-        {reading ? <ReadingShelf /> : <LatestPosts />}
+        {reading ? <ReadingShelf /> : <ActiveTopics />}
         {user && pathname !== '/social/people' && <div className="-mx-4 border-t"><PeopleList key={user.pubkey} owner={user.pubkey} preview /></div>}
       </aside>
     </ScrollArea>

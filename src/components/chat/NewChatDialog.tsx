@@ -1,9 +1,8 @@
 import { NIP05, type NostrMetadata } from '@nostrify/nostrify';
-import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Bookmark, Check, Loader2, ScanLine, Search, Users, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -14,25 +13,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
-import { type ContactProfile as Candidate, parseMetadata, useContactProfiles } from '@/hooks/useContactProfiles';
+import { type ContactProfile as Candidate, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useFollows } from '@/hooks/useFollows';
+import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const HEX64 = /^[0-9a-f]{64}$/;
-const SEARCH_RELAYS = ['wss://relay.ditto.pub/', 'wss://search.nos.today/'];
-
-function useDebounced<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
-
 /** Turns "npub…", "nprofile…", hex or "name@domain" into a pubkey. */
 function useResolvedIdentifier(input: string) {
   const value = input.trim();
@@ -62,30 +51,6 @@ function useResolvedIdentifier(input: string) {
   });
 
   return { pubkey: direct ?? nip05.data, loading: nip05.isFetching, isIdentifier: !!direct || isNip05 };
-}
-
-/** NIP-50 profile search on search-capable relays. */
-function useProfileSearch(term: string, enabled: boolean) {
-  const { nostr } = useNostr();
-  return useQuery({
-    queryKey: ['nostr', 'profile-search', term.toLowerCase()],
-    enabled: enabled && term.length >= 2,
-    staleTime: 60 * 1000,
-    queryFn: async ({ signal }): Promise<Candidate[]> => {
-      const events = await nostr.query([{ kinds: [0], search: term, limit: 12 }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        relays: SEARCH_RELAYS,
-      });
-      const seen = new Set<string>();
-      const out: Candidate[] = [];
-      for (const event of events) {
-        if (seen.has(event.pubkey)) continue;
-        seen.add(event.pubkey);
-        out.push({ pubkey: event.pubkey, metadata: parseMetadata(event) });
-      }
-      return out;
-    },
-  });
 }
 
 function matches(candidate: Candidate, needle: string): boolean {
