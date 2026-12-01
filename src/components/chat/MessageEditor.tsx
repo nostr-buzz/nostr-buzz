@@ -38,6 +38,7 @@ class DraftEmoji extends WidgetType {
 
 type Definitions = ReadonlyMap<string, CustomEmoji>;
 const emojiDefinitions = Facet.define<Definitions, Definitions>({ combine: values => values[0] });
+const draftHistory = new Compartment();
 const nativeMark = Decoration.mark({ class: 'native-emoji' });
 
 // Only the display changes. Copy, selection, drafts and sending use the original text.
@@ -101,8 +102,9 @@ function editorState(latest: RefObject<Props>, options: Compartment, palette: Co
     extensions: [
       options.of(controls(p)), palette.of(emojiDefinitions.of(p.definitions)),
       emojiDisplay, EditorView.lineWrapping, EditorView.perLineTextDirection.of(true),
-      history(), keymap.of([{ key: 'Enter', run: insertNewline, shift: insertNewline }, ...historyKeymap, ...standardKeymap]),
+      draftHistory.of(history()), keymap.of([{ key: 'Enter', run: insertNewline, shift: insertNewline }, ...historyKeymap, ...standardKeymap]),
       EditorView.updateListener.of(update => {
+        if (update.transactions.some(tr => tr.isUserEvent('reset'))) return;
         const caret = update.state.selection.main.head;
         if (update.docChanged) latest.current.onChange(update.state.doc.toString(), caret);
         else if (update.selectionSet && update.view.hasFocus) latest.current.onSelect(update.state.doc.toString(), caret);
@@ -138,8 +140,13 @@ export function MessageEditor(props: Props) {
   useLayoutEffect(() => {
     const view = field.current;
     if (view && view.state.doc.toString() !== value) {
-      // An external clear (send or cancel) starts a fresh undo history.
-      view.setState(editorState(latest, options.current, palette.current));
+      // A document transaction also clears the mobile IME's text and selection.
+      // Start fresh undo history so Undo cannot bring back a submitted message.
+      const reset = view.state.update({
+        changes: { from: 0, to: view.state.doc.length, insert: value },
+        selection: { anchor: 0 }, effects: draftHistory.reconfigure([]), userEvent: 'reset',
+      });
+      view.dispatch([reset, reset.state.update({ effects: draftHistory.reconfigure(history()) })]);
     }
   }, [value]);
 

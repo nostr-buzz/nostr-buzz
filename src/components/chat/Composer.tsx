@@ -118,7 +118,9 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
 
   const submit = () => {
-    const value = encodeMentions(text.trim(), mentions);
+    const view = field.current;
+    if (!view) return;
+    const value = encodeMentions(view.state.doc.toString().trim(), mentions);
     if (!value || !canEncrypt) return;
     setText('');
     const emojis = pickedEmoji;
@@ -317,10 +319,16 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
 
           {hasText || editing || conversation.isSelf || !canEncrypt ? (
             <Button
+              type="button"
               size="icon"
               className={cn('size-11 shrink-0 rounded-full transition-transform active:scale-95', !hasText && 'opacity-60')}
               aria-label={editing ? 'Save changes' : 'Send message'}
               disabled={!hasText || !canEncrypt}
+              // Keep the keyboard and selection through the tap. Click handles activation,
+              // including keyboard and assistive technology, once the gesture completes.
+              onMouseDown={event => {
+                if (event.button === 0 && field.current?.hasFocus) event.preventDefault();
+              }}
               onClick={submit}
             >
               {editing ? <Check className="size-5" /> : <SendHorizontal className="size-5" />}
