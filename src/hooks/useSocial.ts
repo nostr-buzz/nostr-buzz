@@ -12,8 +12,10 @@ import { useFollows } from '@/hooks/useFollows';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
-import { ARTICLE_KIND } from '@/lib/social/articles';
+import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
+import { rememberDeleted } from '@/lib/social/localDeletions';
 import { queryRelays } from '@/lib/social/queryRelays';
+import { signInteraction } from '@/lib/social/signInteraction';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   articleNotificationPath,
@@ -45,11 +47,11 @@ const GLOBAL_RELAYS = ['wss://nostr.wine/', 'wss://relay.ditto.pub/'];
 const PAGE_SIZE = 40;
 const AUTHOR_CHUNK = 500;
 
-export function useSocialRelays(): string[] {
+export function useSocialRelays(includeWrite = false): string[] {
   const { config } = useAppContext();
   return useMemo(
-    () => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.read).map((relay) => relay.url), ...SOCIAL_RELAYS]),
-    [config.relayMetadata],
+    () => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.read || (includeWrite && relay.write)).map((relay) => relay.url), ...SOCIAL_RELAYS]),
+    [config.relayMetadata, includeWrite],
   );
 }
 
@@ -119,12 +121,12 @@ function pageParam(events: NostrEvent[]): number | undefined {
 export type FeedMode = 'following' | 'global';
 
 /** Leave the note filter intact. Generic reposts have their own indexed kind filter. */
-function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit'>, authors?: string[]): NostrFilter[] {
+export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit'> & { '#t'?: string[] }, authors?: string[], repostsOnly = false): NostrFilter[] {
   const scopes: NostrFilter[] = [];
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    { ...scope, kinds: [NOTE, REPOST] },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, REPOST] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': [String(ARTICLE_KIND)] },
   ]);
 }
@@ -134,7 +136,7 @@ export function useFeed(mode: FeedMode) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const follows = useFollows(user?.pubkey);
-  const relays = useSocialRelays();
+  const relays = useSocialRelays(mode === 'following');
   const authors = useMemo(
     () => (mode === 'following' ? [...new Set([...(follows.data ?? []), ...(user ? [user.pubkey] : [])])] : undefined),
     [mode, follows.data, user],
@@ -172,21 +174,22 @@ export function useFeed(mode: FeedMode) {
 }
 
 /** One person's posts and reposts. */
-export function useProfileFeed(pubkey: string) {
+export function useProfileFeed(pubkey: string, repostsOnly = false) {
   const { nostr } = useNostr();
-  const relays = useSocialRelays();
+  const { user } = useCurrentUser();
+  const relays = useSocialRelays(pubkey === user?.pubkey);
   const query = useInfiniteQuery({
-    queryKey: ['social', 'profile-feed', pubkey],
+    queryKey: ['social', 'profile-feed', pubkey, repostsOnly, relays],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
-      const events = await queryRelays(nostr, relays, feedFilters({ limit: 30, until }, [pubkey]), signal);
-      return newestFirst(events);
+      const events = await queryRelays(nostr, relays, feedFilters({ limit: 30, until }, [pubkey], repostsOnly), signal);
+      return newestFirst(events).slice(0, 30);
     },
     getNextPageParam: (last) => pageParam(last),
     staleTime: 60 * 1000,
   });
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 60);
-  const live = useLiveSocialEvents(relays, feedFilters({ since, limit: 40 }, [pubkey]), 200);
+  const live = useLiveSocialEvents(relays, feedFilters({ since, limit: 40 }, [pubkey], repostsOnly), 200);
   const merged = useMemo(() => newestFirst([...live.events, ...(query.data?.pages.flat() ?? [])]), [live.events, query.data]);
   const events = useVisible(useUndeleted(merged, relays));
   return { ...query, events };
@@ -198,13 +201,14 @@ interface PostInteractions {
   reactions: NostrEvent[];
   replies: number;
   reposts: number;
+  lastRepostAt?: number;
   likes: number;
   /** The user's own like (kind 7), so it can be undone. */
   myLike?: NostrEvent;
-  reposted: boolean;
+  myReposts: NostrEvent[];
 }
 
-const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, reposted: false };
+const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, myReposts: [] };
 
 export interface PostStats extends PostInteractions {
   zaps: PostZap[];
@@ -230,11 +234,11 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       if (blocked.has(event.pubkey)) continue;
       const id = event.kind === NOTE ? replyInfo(event).parentId : event.kind === REPOST ? repostedId(event) : targetId(event);
       if (!id || (event.kind === NOTE && isProbablySpam(event, trusted)) || (event.kind === REACTION && event.content.trim() === '-')) continue;
-      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [] };
+      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], myReposts: [] };
       if (event.kind === NOTE) entry.replies++;
       if (event.kind === REPOST) {
         entry.reposts++;
-        if (event.pubkey === user?.pubkey) entry.reposted = true;
+        if (event.pubkey === user?.pubkey) entry.myReposts.push(event);
       }
       if (event.kind === REACTION) {
         if (['', '+'].includes(event.content.trim())) {
@@ -246,6 +250,15 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
     }
     return stats;
   }, [events, trusted, blocked, user]);
+  const lastRepost = useMemo(() => {
+    const latest = new Map<string, number>();
+    for (const event of activity.events) {
+      if (event.kind !== REPOST || event.pubkey !== user?.pubkey) continue;
+      const id = repostedId(event);
+      if (id && !latest.has(id)) latest.set(id, event.created_at);
+    }
+    return latest;
+  }, [activity.events, user?.pubkey]);
   const receipts = useLiveSocialEvents(zapRelays, active ? [
     { kinds: [ZAP_RECEIPT], '#e': key, limit: Math.min(500, key.length * 30) },
   ] : [], 2000);
@@ -286,9 +299,10 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
     });
     return {
       ...(counts?.get(post.id) ?? EMPTY_INTERACTIONS),
+      lastRepostAt: lastRepost.get(post.id),
       zaps: unique.sort((a, b) => b.at - a.at).map(({ zap }) => zap),
     };
-  }, [counts, byNote, viewer, issuers, blocked]);
+  }, [counts, byNote, viewer, issuers, blocked, lastRepost]);
 
   const needsExternalIssuer = useMemo(() => (post: Pick<NostrEvent, 'id' | 'pubkey'>) =>
     post.pubkey !== viewer && !blocked.has(post.pubkey) && (byNote.get(post.id) ?? []).some(receipt =>
@@ -299,23 +313,26 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
   return { forPost, needsExternalIssuer };
 }
 
+export const noteQueryKey = (id: string | undefined, sources: string[]) => ['social', 'event', id ?? '', sources] as const;
+
 /** One post by id (thread pages, reposts that only point at the post, quotes). */
-export function useNote(id: string | undefined, hints: string[] = [], watchDeletion = false) {
+export function useNote(id: string | undefined, hints: string[] = []) {
   const { nostr } = useNostr();
   const relays = useSocialRelays();
+  const sources = uniqueRelays([...articleRelayHints(hints), ...relays]);
   const query = useQuery({
-    queryKey: ['social', 'event', id ?? ''],
+    queryKey: noteQueryKey(id, sources),
     enabled: !!id,
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
       if (!id) return null;
-      const events = await queryRelays(nostr, uniqueRelays([...hints, ...relays]), [{ ids: [id], limit: 1 }], signal);
+      const events = await queryRelays(nostr, sources, [{ ids: [id], limit: 1 }], signal);
       return events.find((event) => event.id === id) ?? null;
     },
   });
   const row = useMemo(() => query.data ? [query.data] : [], [query.data]);
-  const remaining = useUndeleted(row, uniqueRelays([...hints, ...relays]), watchDeletion);
-  return { ...query, data: watchDeletion && query.data && !remaining.length ? null : query.data };
+  const remaining = useUndeleted(row, sources);
+  return { ...query, data: query.data && !remaining.length ? null : query.data };
 }
 
 /** Direct replies to a post, oldest first. */
@@ -407,6 +424,7 @@ export function useSocialNotifications() {
 export function useSocialActions() {
   const { user } = useCurrentUser();
   const { nostr } = useNostr();
+  const { config } = useAppContext();
   const { mutateAsync } = useNostrPublish();
   const publish = async (template: Parameters<typeof mutateAsync>[0]) => {
     const event = await mutateAsync(template);
@@ -443,8 +461,10 @@ export function useSocialActions() {
     like: (target: NostrEvent) => react(target, '+', []),
     removeReactions,
     unlike: (reaction: NostrEvent) => removeReactions([reaction]),
-    async repost(target: NostrEvent) {
-      await publish({ kind: REPOST, content: JSON.stringify(target), tags: [['e', target.id, ''], ['p', target.pubkey], ['k', String(target.kind)]] });
+    async repost(target: NostrEvent, lastRepostAt = 0) {
+      const hint = articleRelayHints(config.relayMetadata.relays.filter(r => r.write).map(r => r.url))[0] ?? SOCIAL_RELAYS[0];
+      const protectedNote = target.tags.some(([key]) => key === '-');
+      await publish({ kind: REPOST, created_at: Math.max(Math.floor(Date.now() / 1000), lastRepostAt + 1), content: protectedNote ? '' : JSON.stringify(target), tags: [['e', target.id, hint], ['p', target.pubkey], ['k', String(target.kind)]] });
       refreshFeed();
     },
     async quote(target: NostrEvent, content: string, reference: string, extraTags: string[][] = []) {
@@ -457,14 +477,20 @@ export function useSocialActions() {
       refreshFeed();
       return event;
     },
-    async remove(target: NostrEvent) {
-      await publish({ kind: 5, content: '', tags: [['e', target.id], ['k', String(target.kind)]] });
-      queryClient.setQueriesData<{ pages: { events: NostrEvent[]; next?: number }[]; pageParams: unknown[] }>({ queryKey: ['social', 'feed'] }, (data) =>
-        data ? { ...data, pages: data.pages.map((page) => ({ ...page, events: page.events.filter((event) => event.id !== target.id) })) } : data,
-      );
-      queryClient.setQueriesData<{ pages: NostrEvent[][]; pageParams: unknown[] }>({ queryKey: ['social', 'profile-feed'] }, (data) =>
-        data ? { ...data, pages: data.pages.map((page) => page.filter((event) => event.id !== target.id)) } : data,
-      );
+    async remove(targets: readonly NostrEvent[], hints: string[] = []) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, REPOST, GENERIC_REPOST].includes(e.kind))) {
+        throw new Error('You can only delete your own posts and reposts.');
+      }
+      const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);
+      for (const kind of new Set(targets.map(e => e.kind))) tags.push(['k', String(kind)]);
+      const deletion = await signInteraction(user, { kind: 5, created_at: Math.floor(Date.now() / 1000), content: '', tags });
+      // A cached copy may have come from a read-only feed relay outside the current outbox.
+      const configured = config.relayMetadata.relays.filter(r => r.read || r.write).map(r => r.url);
+      const destinations = uniqueRelays([...configured, ...articleRelayHints(hints), ...SOCIAL_RELAYS, ...GLOBAL_RELAYS]);
+      const signal = AbortSignal.timeout(6000);
+      await Promise.any(destinations.map(url => nostr.relay(url).event(deletion, { signal })));
+      rememberDeleted(targets);
+      acceptSocialEvent(nostr, deletion);
     },
   };
 }

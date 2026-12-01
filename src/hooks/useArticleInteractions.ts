@@ -89,7 +89,9 @@ export function useArticleInteractions(article: Article, hints: readonly string[
     async repost() {
       if (stats.reposted) return;
       const protectedEvent = article.event.tags.some(([name]) => name === '-');
-      await publish(16, protectedEvent ? '' : JSON.stringify(article.event), articleTargetTags(article, hint));
+      const last = merged.find(e => e.kind === 16 && e.pubkey === me);
+      await publish(16, protectedEvent ? '' : JSON.stringify(article.event), articleTargetTags(article, hint),
+        Math.max(Math.floor(Date.now() / 1000), (last?.created_at ?? 0) + 1));
     },
     async comment(text: string, emojiTags: string[][]) {
       if (text.trim()) await publish(1111, text.trim(), [...articleCommentTags(article, hint), ...emojiTags]);

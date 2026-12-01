@@ -3,6 +3,8 @@ import { useNostr } from '@nostrify/react';
 import { matchFilters } from 'nostr-tools/filter';
 import { useMemo, useSyncExternalStore } from 'react';
 
+import { localDeletions, subscribeLocalDeletions } from '@/lib/social/localDeletions';
+
 type Pool = ReturnType<typeof useNostr>['nostr'];
 interface Snapshot { events: NostrEvent[]; isLoading: boolean }
 const pending: Snapshot = { events: [], isLoading: true };
@@ -134,14 +136,21 @@ export function useLiveSocialEvents(relays: string[], filters: NostrFilter[], li
 
 /** Only a deletion signed by the event's own author can hide it. */
 export function useUndeleted(events: NostrEvent[], relays: string[], enabled = true): NostrEvent[] {
-  const ids = useMemo(() => [...new Set(events.map(e => e.id))].sort(), [events]);
+  const local = useSyncExternalStore(subscribeLocalDeletions, localDeletions, localDeletions);
+  const sorted = useMemo(() => [...events].sort((a, b) => a.id.localeCompare(b.id)), [events]);
   const filters: NostrFilter[] = [];
-  if (enabled) for (let i = 0; i < ids.length; i += 200) filters.push({ kinds: [5], '#e': ids.slice(i, i + 200), limit: 200 });
-  const { events: deletions } = useLiveSocialEvents(relays, filters, Math.max(200, ids.length));
+  if (enabled) for (let i = 0; i < sorted.length; i += 200) {
+    const batch = sorted.slice(i, i + 200);
+    filters.push({ kinds: [5], authors: [...new Set(batch.map(e => e.pubkey))].sort(), '#e': batch.map(e => e.id), limit: 200 });
+  }
+  const { events: deletions } = useLiveSocialEvents(relays, filters, Math.max(200, sorted.length));
   return useMemo(() => {
-    if (!deletions.length) return events;
+    if (!deletions.length && !local.size) return events;
     const removed = new Set<string>();
     for (const event of deletions) for (const [tag, id] of event.tags) if (tag === 'e') removed.add(event.pubkey + ':' + id);
-    return events.filter(event => !removed.has(event.pubkey + ':' + event.id));
-  }, [deletions, events]);
+    return events.filter(event => {
+      const key = event.pubkey + ':' + event.id;
+      return !local.has(key) && !removed.has(key);
+    });
+  }, [deletions, events, local]);
 }

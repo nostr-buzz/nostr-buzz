@@ -1,29 +1,19 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type MouseEvent, type ReactNode, useMemo, useState } from 'react';
+import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { ComposeDialog } from '@/components/social/PostComposer';
-import { SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { SocialReactions } from '@/components/social/SocialReactions';
+import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogBody,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +25,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { type PostStats, usePostStats, useNote, useSocialActions } from '@/hooks/useSocial';
+import { noteQueryKey, type PostStats, usePostStats, useNote, useSocialRelays, useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { conversationRoute } from '@/lib/dm/conversation';
+import { uniqueRelays } from '@/lib/dm/relays';
+import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, shortNpub } from '@/lib/format';
-import { compactCount, contentWarning, isReply, postRoute, REPOST, repostedEvent, repostedId, shareUrl, timeAgo } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, postRoute, shareUrl, timeAgo } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
@@ -77,31 +69,6 @@ function isInteractive(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('a, button, [role="menuitem"], [role="dialog"], input, textarea');
 }
 
-/** A feed entry: a post, or a repost of one. */
-export function FeedItem({ event, stats }: { event: NostrEvent; stats: ReturnType<typeof usePostStats> }) {
-  if (event.kind === REPOST) return <RepostItem repost={event} stats={stats} />;
-  return <PostCard event={event} stats={stats} />;
-}
-
-function RepostItem({ repost, stats }: { repost: NostrEvent; stats: ReturnType<typeof usePostStats> }) {
-  const embedded = useMemo(() => repostedEvent(repost), [repost]);
-  const fetched = useNote(embedded ? undefined : repostedId(repost));
-  const inner = embedded ?? fetched.data ?? undefined;
-  const header = (
-    <div className="flex items-center gap-1 pt-1 pl-12">
-      <Link
-        to={`/${nip19.npubEncode(repost.pubkey)}`}
-        className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground hover:underline"
-      >
-        <Repeat2 className="size-3.5" /> <AuthorName pubkey={repost.pubkey} /> reposted
-      </Link>
-      {repost.pubkey !== inner?.pubkey && <SocialBlockMenu pubkey={repost.pubkey} />}
-    </div>
-  );
-  if (!inner) return fetched.isLoading ? <PostSkeleton /> : null;
-  return <PostCard event={inner} stats={stats} header={header} />;
-}
-
 export function PostSkeleton() {
   return (
     <div className="flex gap-3 border-b px-4 py-3">
@@ -120,9 +87,9 @@ interface PostCardProps {
   stats?: ReturnType<typeof usePostStats>;
   /** "focus": the main post of a thread page (larger, not clickable). */
   variant?: 'feed' | 'focus';
-  header?: ReactNode;
   /** Draw a line down from the avatar to the next post (thread context). */
   threadLine?: boolean;
+  relayHints?: string[];
 }
 
 export function PostCard(props: PostCardProps) {
@@ -136,9 +103,11 @@ function StandalonePost(props: PostCardProps) {
   return <PostContent {...props} stats={stats} />;
 }
 
-function PostContent({ event, stats, variant = 'feed', header, threadLine }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
+function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = [] }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
   const navigate = useNavigate();
   const author = useAuthor(event.pubkey);
+  const client = useQueryClient();
+  const relays = useSocialRelays();
   const { forPost, needsExternalIssuer } = stats;
   const profile = author.data?.event;
   const descriptorUrl = useMemo(() => needsExternalIssuer(event) ? signedProfileUrl(profile, event.pubkey) : undefined,
@@ -162,7 +131,9 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
 
   const open = (clickEvent: MouseEvent) => {
     if (focus || !clickEvent.currentTarget.contains(clickEvent.target as Node) || isInteractive(clickEvent.target) || window.getSelection()?.toString()) return;
-    navigate(postRoute(event));
+    const hints = articleRelayHints(relayHints);
+    client.setQueryData(noteQueryKey(event.id, uniqueRelays([...hints, ...relays])), event);
+    navigate(postRoute(event, hints));
   };
 
   return (
@@ -170,8 +141,7 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
       onClick={open}
       className={cn('border-b transition-colors', !focus && 'cursor-pointer hover:bg-accent/30', threadLine && 'border-b-0')}
     >
-      {header}
-      <div className={cn('flex gap-3 px-4', header ? 'pt-1 pb-3' : 'py-3')}>
+      <div className="flex gap-3 px-4 py-3">
         <div className="flex shrink-0 flex-col items-center">
           <Link to={`/${npub}`} aria-label={`${displayName(event.pubkey, metadata)}'s profile`} className="rounded-full">
             <UserAvatar pubkey={event.pubkey} className={focus ? 'size-12' : 'size-10'} />
@@ -198,7 +168,7 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
                 </time>
               </>
             )}
-            <PostMenu event={event} className="ml-auto" />
+            <PostMenu event={event} relayHints={relayHints} className="ml-auto" />
           </div>
 
           {replyTo && (
@@ -257,8 +227,9 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
 
   const isLiked = liked ?? !!stats.myLike;
   const likes = stats.likes + (liked === true && !stats.myLike ? 1 : 0) - (liked === false && stats.myLike ? 1 : 0);
-  const isReposted = reposted || stats.reposted;
-  const reposts = stats.reposts + (reposted && !stats.reposted ? 1 : 0);
+  const [removing, setRemoving] = useState<NostrEvent[]>();
+  const isReposted = reposted || stats.myReposts.length > 0;
+  const reposts = stats.reposts + (reposted && !stats.myReposts.length ? 1 : 0);
   const zapped = !!user && stats.zaps.some(zap => zap.verified && !zap.anonymous && zap.actor === user.pubkey);
 
   const fail = (title: string) => (error: unknown) =>
@@ -285,7 +256,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const repost = () => {
     if (needLogin() || isReposted) return;
     setReposted(true);
-    void actions.repost(event).catch(fail('Could not repost')).finally(() => setReposted(false));
+    void actions.repost(event, stats.lastRepostAt).catch(fail('Could not repost')).finally(() => setReposted(false));
   };
 
   const share = async () => {
@@ -322,8 +293,8 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={repost} disabled={isReposted}>
-            <Repeat2 /> {isReposted ? 'Reposted' : 'Repost'}
+          <DropdownMenuItem onSelect={() => stats.myReposts.length ? setRemoving(stats.myReposts) : repost()} disabled={reposted}>
+            <Repeat2 /> {stats.myReposts.length ? 'Undo repost' : 'Repost'}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => !needLogin() && setDialog('quote')}>
             <Quote /> Quote
@@ -350,6 +321,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         <Share className="size-[18px]" />
       </button>
 
+      {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
       {(dialog === 'reply' || dialog === 'quote') && (
         <ComposeDialog
           open
@@ -365,9 +337,8 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   );
 }
 
-function PostMenu({ event, className }: { event: NostrEvent; className?: string }) {
+function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHints: string[]; className?: string }) {
   const { user } = useCurrentUser();
-  const actions = useSocialActions();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -412,7 +383,7 @@ function PostMenu({ event, className }: { event: NostrEvent; className?: string 
               <DropdownMenuSeparator />
               {mine ? (
                 <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                  <Trash2 /> Delete
+                  <Trash2 /> Delete post
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
@@ -424,31 +395,7 @@ function PostMenu({ event, className }: { event: NostrEvent; className?: string 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete post?</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogBody>
-            <AlertDialogDescription>Relays are asked to remove it. Copies may remain.</AlertDialogDescription>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={() =>
-                actions.remove(event).then(
-                  () => toast({ title: 'Deleted' }),
-                  (error: unknown) =>
-                    toast({ title: 'Could not delete', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
-                )
-              }
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDelete && <DeletePostDialog targets={[event]} relayHints={relayHints} onClose={() => setConfirmDelete(false)} />}
       {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );

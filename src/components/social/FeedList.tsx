@@ -1,26 +1,66 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
-import { Loader2, Repeat2 } from 'lucide-react';
+import { Loader2, Repeat2, Undo2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
-import { FeedItem, PostSkeleton } from '@/components/social/PostCard';
+import { DeletePostDialog } from '@/components/social/DeletePostDialog';
+import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { Button } from '@/components/ui/button';
 import { useVisibleArticles } from '@/hooks/useArticles';
-import { acceptSocialEvent, useLiveSocialEvents } from '@/hooks/useLiveSocialEvents';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { usePostStats, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
-import { articleRepost, articleRepostFilters, GENERIC_REPOST, REPOST, repostedEvent, repostedId, resolveArticleReposts } from '@/lib/social/notes';
+import { articleRepost, articleRepostFilters, NOTE, REPOST, repostedEvent, repostedId, resolveArticleReposts } from '@/lib/social/notes';
 
 const CHUNK = 40;
 
-/** The post whose counters are shown: the reposted one for a repost. */
-const statsId = (event: NostrEvent) => (event.kind === REPOST ? (repostedEvent(event)?.id ?? repostedId(event) ?? event.id) : event.id);
+/** Resolve pointer-only reposts together, including posts only available on their hinted relay. */
+function useRepostedNotes(events: NostrEvent[], near: boolean) {
+  const social = useSocialRelays();
+  const targets = useMemo(() => {
+    const embedded = new Map<string, NostrEvent>();
+    const ids = new Set<string>();
+    const hints = new Set<string>();
+    for (const event of events) {
+      if (event.kind !== REPOST) continue;
+      const id = repostedId(event);
+      if (!id) continue;
+      ids.add(id);
+      const hint = event.tags.find(([name, value]) => name === 'e' && value === id)?.[2];
+      if (hint) hints.add(hint);
+      const note = repostedEvent(event);
+      if (note) embedded.set(id, note);
+    }
+    return { embedded, missing: [...ids].filter(id => !embedded.has(id)).sort(), hints: articleRelayHints([...hints]) };
+  }, [events]);
+  const relays = uniqueRelays([...social, ...targets.hints]);
+  const lookup = useLiveSocialEvents(relays, near && targets.missing.length
+    ? [{ kinds: [NOTE], ids: targets.missing, limit: targets.missing.length }] : [], CHUNK);
+  const originals = useMemo(() => [...new Map([...targets.embedded, ...lookup.events.map(e => [e.id, e] as const)]).values()], [targets, lookup.events]);
+  const visible = useVisible(useUndeleted(originals, relays, near));
+  return { notes: new Map(visible.map(note => [note.id, note])), pending: !near || lookup.isLoading };
+}
+
+function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAuthor?: string }) {
+  const { user } = useCurrentUser();
+  const [removing, setRemoving] = useState(false);
+  return <div className="mx-4 flex items-center gap-2 pt-2 sm:mx-6">
+    <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-xs font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+      <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" /> <AuthorName pubkey={event.pubkey} className="truncate" /> reposted
+    </Link>
+    {user?.pubkey === event.pubkey
+      ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label="Remove your repost" title="Remove your repost" onClick={() => setRemoving(true)}><Undo2 /></Button>
+      : event.pubkey !== originalAuthor && <SocialBlockMenu pubkey={event.pubkey} />}
+    {removing && <DeletePostDialog targets={[event]} onClose={() => setRemoving(false)} />}
+  </div>;
+}
 
 function useRepostedArticles(events: NostrEvent[], near: boolean) {
   const { nostr } = useNostr();
@@ -45,7 +85,7 @@ function useRepostedArticles(events: NostrEvent[], near: boolean) {
 }
 
 /** Stats are fetched per block of 40 posts, so loading more doesn't refetch the ones above. */
-function FeedChunk({ events }: { events: NostrEvent[] }) {
+export function FeedChunk({ events }: { events: NostrEvent[] }) {
   const element = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined');
   const [visited, setVisited] = useState(visible);
@@ -58,25 +98,34 @@ function FeedChunk({ events }: { events: NostrEvent[] }) {
     observer.observe(element.current);
     return () => observer.disconnect();
   }, []);
-  const stats = usePostStats(events.filter(event => event.kind !== GENERIC_REPOST).map(statsId), visible);
+  const { user } = useCurrentUser();
+  const notes = useRepostedNotes(events, visited);
+  const ids = events.flatMap(event => {
+    if (event.kind === NOTE) return [event.id];
+    const id = event.kind === REPOST && repostedId(event);
+    return id ? [id] : [];
+  });
+  const stats = usePostStats(ids, visible);
   const reposts = useRepostedArticles(events, visited);
   return (
     <div ref={element}>
       {events.map(event => {
-        if (event.kind !== GENERIC_REPOST) return <FeedItem key={event.id} event={event} stats={stats} />;
+        if (event.kind === NOTE) return <PostCard key={event.id} event={event} stats={stats} />;
         const article = reposts.articles.get(event.id);
-        if (!article) return reposts.pending ? <PostSkeleton key={event.id} /> : null;
-        return (
-          <div key={event.id}>
-            <div className="mx-4 mt-2 flex items-center gap-1 sm:mx-6">
-              <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-xs font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" /> <AuthorName pubkey={event.pubkey} className="truncate" /> reposted
-              </Link>
-              {event.pubkey !== article.event.pubkey && <SocialBlockMenu pubkey={event.pubkey} />}
-            </div>
-            <ArticleCard article={article} />
-          </div>
-        );
+        const id = repostedId(event);
+        const reference = id ? event.tags.find(([name, value]) => name === 'e' && value === id) : undefined;
+        const note = reference && notes.notes.get(reference[1]);
+        const original = event.kind === REPOST ? note : article?.event;
+        if (!original) {
+          if ((event.kind === REPOST ? notes : reposts).pending) return <PostSkeleton key={event.id} />;
+          if (event.pubkey !== user?.pubkey) return null;
+        }
+        return <div key={event.id}>
+          <RepostHeader event={event} originalAuthor={original?.pubkey} />
+          {event.kind === REPOST && note ? <PostCard event={note} stats={stats} relayHints={reference?.[2] ? [reference[2]] : undefined} />
+            : article ? <ArticleCard article={article} />
+            : <p className="border-b px-4 py-3 text-sm text-muted-foreground">Original unavailable</p>}
+        </div>;
       })}
     </div>
   );

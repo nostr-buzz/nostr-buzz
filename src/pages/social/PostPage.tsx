@@ -3,7 +3,7 @@ import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
-import { FeedEmpty } from '@/components/social/FeedList';
+import { FeedChunk, FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
@@ -11,11 +11,11 @@ import { Button } from '@/components/ui/button';
 import { usePostStats, useNote, useReplies } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
-import { postRoute, replyInfo } from '@/lib/social/notes';
+import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes';
 
 /** A post with the post it answers above it and its replies below (like X). */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
-  const note = useNote(id, relays, true);
+  const note = useNote(id, relays);
   // Older notification links identify one signed revision by ID. Open its current coordinate.
   if (note.data?.kind === ARTICLE_KIND) {
     const article = parseArticle(note.data);
@@ -27,13 +27,14 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
 function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: ReturnType<typeof useNote> }) {
   const navigate = useNavigate();
   const event = note.data ?? undefined;
-  const { parentId, rootId } = event ? replyInfo(event) : {};
-  const parent = useNote(parentId, relays, true);
-  const replies = useReplies(event?.id, relays);
+  const repost = event?.kind === REPOST || event?.kind === GENERIC_REPOST;
+  const { parentId, rootId } = event && !repost ? replyInfo(event) : {};
+  const parent = useNote(parentId, relays);
+  const replies = useReplies(repost ? undefined : event?.id, relays);
   const blocked = useBlockedSet();
-  const stats = usePostStats([...(event ? [event.id] : []), ...(parent.data ? [parent.data.id] : []), ...replies.events.map((reply) => reply.id)], true, relays);
+  const stats = usePostStats([...(event && !repost ? [event.id] : []), ...(parent.data ? [parent.data.id] : []), ...replies.events.map((reply) => reply.id)], true, relays);
 
-  useSeoMeta({ title: event ? `${event.content.slice(0, 60)} · nostr.buzz` : 'Post · nostr.buzz' });
+  useSeoMeta({ title: repost ? 'Repost · nostr.buzz' : event ? `${event.content.slice(0, 60)} · nostr.buzz` : 'Post · nostr.buzz' });
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/social'));
 
@@ -61,6 +62,8 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
         </FeedEmpty>
       ) : blocked.has(event.pubkey) ? (
         <FeedEmpty>You blocked this person.</FeedEmpty>
+      ) : repost ? (
+        <FeedChunk events={[event]} />
       ) : (
         <>
           {rootId && rootId !== parentId && (
@@ -69,7 +72,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
             </Link>
           )}
           {parent.data && <PostCard event={parent.data} stats={stats} threadLine />}
-          <PostCard event={event} stats={stats} variant="focus" />
+          <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
           <PostComposer replyTo={event} className="border-b" />
           {replies.isLoading && !replies.events.length ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats} />)}
         </>

@@ -9,6 +9,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { MessageText } from '@/components/chat/MessageText';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ZapActivity } from '@/components/social/ZapActivity';
@@ -100,6 +101,7 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
   const [quoting, setQuoting] = useState(false);
   const [quote, setQuote] = useState('');
   const [zapEvent, setZapEvent] = useState<NostrEvent>();
+  const [removing, setRemoving] = useState<NostrEvent[]>();
   const [pending, setPending] = useState('');
   const active = reader || near || quoting || !!zapEvent || !!pending;
   const actions = useArticleInteractions(article, hints, active);
@@ -148,10 +150,11 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem disabled={!!pending || stats.reposted || !loaded} onSelect={() => void run('repost', actions.repost)}><Repeat2 /> {stats.reposted ? 'Reposted' : 'Repost article'}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!!pending || !loaded} onSelect={() => stats.reposted ? setRemoving(stats.myReposts) : void run('repost', actions.repost)}><Repeat2 /> {stats.reposted ? 'Undo repost' : 'Repost article'}</DropdownMenuItem>
             <DropdownMenuItem disabled={!!pending} onSelect={() => signIn() && setQuoting(true)}><Quote /> Quote in a post</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
         <button type="button" className={cn(control, stats.myLikes.length > 0 && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
           aria-label={`${stats.myLikes.length ? 'Unlike' : 'Like'} article (${stats.likes})`} aria-pressed={stats.myLikes.length > 0}
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>

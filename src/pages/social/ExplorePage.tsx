@@ -13,11 +13,11 @@ import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfi
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork';
 import { useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
-import { useFeed, useSocialRelays, useVisible } from '@/hooks/useSocial';
+import { feedFilters, useFeed, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
-import { contentWarning, isReply, NOTE, recentTopics } from '@/lib/social/notes';
+import { articleRepost, contentWarning, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 const views = { posts: 'Posts', people: 'People', media: 'Media', topics: 'Topics' } as const;
@@ -60,7 +60,7 @@ function useNetworkNotes(directAuthors: string[], widerAuthors: string[], tag?: 
   const filters = [];
   for (const group of [directAuthors, widerAuthors]) {
     for (let i = 0; i < group.length; i += 32) {
-      filters.push({ kinds: [NOTE], authors: group.slice(i, i + 32), limit: 24, ...(tag && { '#t': [tag] }) });
+      filters.push(...feedFilters({ limit: 24, ...(tag && { '#t': [tag] }) }, group.slice(i, i + 32)));
     }
   }
   const live = useLiveSocialEvents(relays, filters, 320);
@@ -79,7 +79,12 @@ function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
     const close: NostrEvent[] = [];
     const extended: NostrEvent[] = [];
     for (const e of visible) {
-      if ((!direct.has(e.pubkey) && !wider.has(e.pubkey)) || isReply(e) || (!tag && needle && !e.content.toLowerCase().includes(needle))) continue;
+      if ((!direct.has(e.pubkey) && !wider.has(e.pubkey)) || isReply(e)) continue;
+      if (!tag && needle) {
+        const content = e.kind === REPOST ? repostedEvent(e)?.content
+          : e.kind === GENERIC_REPOST ? articleRepost(e)?.embedded?.title : e.content;
+        if (!content?.toLowerCase().includes(needle)) continue;
+      }
       const count = counts.get(e.pubkey) ?? 0;
       if (count >= 2) continue;
       counts.set(e.pubkey, count + 1);

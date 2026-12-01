@@ -158,10 +158,10 @@ export function replyTags(parent: NostrEvent, me: string): string[][] {
 
 /** The post inside a repost, if it is included and its signature checks out. */
 export function repostedEvent(repost: NostrEvent): NostrEvent | undefined {
-  if (!repost.content.trim().startsWith('{')) return undefined;
+  if (repost.kind !== REPOST || !repost.content.trim().startsWith('{')) return undefined;
   try {
     const inner = JSON.parse(repost.content) as NostrEvent;
-    return inner && inner.kind === NOTE && verifyEvent(inner) ? inner : undefined;
+    return inner && inner.kind === NOTE && inner.id === repostedId(repost) && verifyEvent(inner) ? inner : undefined;
   } catch {
     return undefined;
   }
@@ -223,8 +223,8 @@ export function isProbablySpam(event: Pick<NostrEvent, 'pubkey' | 'content'>, tr
 }
 
 /** Link to a post (`/nevent1…`), with the author so the thread page can find it on their relays. */
-export function postRoute(event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind'>): string {
-  return `/${nip19.neventEncode({ id: event.id, author: event.pubkey, kind: event.kind })}`;
+export function postRoute(event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind'>, relays: string[] = []): string {
+  return `/${nip19.neventEncode({ id: event.id, author: event.pubkey, kind: event.kind, relays })}`;
 }
 
 export function shareUrl(event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind'>): string {
