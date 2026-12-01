@@ -214,7 +214,7 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
   if (msats && sats * 1000 !== msats) throw new NwcMethodError('OTHER', 'Amount differs from the invoice.');
   const amountSatsToSend = msats ? undefined : sats;
   if (!wallet.estimateFee) throw new NwcMethodError('INTERNAL', 'A fee quote is required before payment.');
-  const maxFeeSats = await wallet.estimateFee(invoice, amountSatsToSend);
+  const maxFeeSats = await wallet.estimateFee(invoice, amountSatsToSend, true);
   if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0 || !Number.isSafeInteger(maxFeeSats * 1000)) {
     throw new NwcMethodError('INTERNAL', 'Invalid Spark fee quote.');
   }

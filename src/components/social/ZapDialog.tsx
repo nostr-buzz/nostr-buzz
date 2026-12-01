@@ -21,7 +21,7 @@ import { displayName } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
-import { fetchLnurlPay, fetchZapInvoice, lnurlOf, payWithWebLN } from '@/lib/zap';
+import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 
 const PRESETS = [21, 100, 500, 1000, 5000, 21000];
 
@@ -106,6 +106,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
         if (request && request.pubkey !== user.pubkey) throw new Error('The signing account changed. Reopen this zap.');
         if (request && request.content !== text) throw new Error('The signer changed your zap message. Review it and try again.');
         const invoice = await fetchZapInvoice(pay, request, msats, text, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+        if (wallet.configured === 'spark') requireLocalSparkRoute(lnurl, invoice);
         const note: PaymentNote = request ? { comment: text, nostr: request }
           : pay.commentAllowed && text ? { comment: text } : text;
         payment = { invoice, sats: amount, note };
@@ -195,7 +196,8 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <span className="shrink-0 whitespace-nowrap">Zap</span>
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
-          <DialogDescription>{event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
+          <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
+            ? 'Spark to Spark · No fee' : event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (

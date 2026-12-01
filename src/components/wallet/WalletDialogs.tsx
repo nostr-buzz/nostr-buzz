@@ -12,11 +12,11 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
-import { invoiceExpiresAt, invoiceMsats } from '@/lib/wallet/bolt11';
+import { invoiceExpiresAt, invoiceMsats, readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
 import type { WalletBackend } from '@/lib/wallet/types';
-import { fetchLnurlPay, fetchZapInvoice, lnurlOf } from '@/lib/zap';
+import { fetchLnurlPay, fetchZapInvoice, lnurlOf, requireLocalSparkRoute } from '@/lib/zap';
 
 const ADDRESS = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}$/i;
 
@@ -138,7 +138,7 @@ function paymentRequest(raw: string): { value: string; step: Extract<SendStep, {
     const sats = invoiceMsats(value) / 1000;
     if (!sats) throw new Error('This invoice has no amount. Ask for one with an amount.');
     const invoice = value.toLowerCase();
-    return { value: invoice, step: { name: 'confirm', invoice, sats, label: 'Lightning invoice' } };
+    return { value: invoice, step: { name: 'confirm', invoice, sats, label: 'Payment request' } };
   }
   if (bitcoin) throw new Error('The Lightning option must contain a Lightning invoice.');
   const address = ADDRESS.test(value) ? value : undefined;
@@ -250,6 +250,7 @@ function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
       const text = comment.trim();
       const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, text, signal);
       if (controller.signal.aborted) return;
+      if (backend.kind === 'spark') requireLocalSparkRoute(lnurl, invoice);
       const problem = invoiceError(invoice);
       if (problem) throw new Error(problem);
       setStep({ name: 'confirm', invoice, sats, label, lnurlNote: { text, shared: pay.commentAllowed > 0 } });
@@ -453,13 +454,16 @@ function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
 /** The fee the wallet expects, shown before paying. */
 function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string }) {
   const fee = useQuery({
-    queryKey: ['wallet', 'fee', invoice],
+    queryKey: ['wallet', 'fee', backend.kind, invoice],
     queryFn: () => backend.estimateFee?.(invoice) ?? Promise.resolve(0),
     staleTime: 30_000,
     retry: false,
   });
   if (fee.isLoading) return <p className="text-sm text-muted-foreground">Checking the fee…</p>;
   if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : "This invoice can't be paid."}</p>;
+  if (backend.kind === 'spark' && fee.data === 0 && readHistoryInvoice(invoice)?.sparkInvoice?.startsWith('spark1')) {
+    return <p className="text-sm text-muted-foreground">Spark to Spark · No fee</p>;
+  }
   return <p className="text-sm text-muted-foreground">{fee.data ? `Fee: ${fee.data.toLocaleString()} sats` : 'No fee'}</p>;
 }
 
@@ -508,7 +512,9 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
       try {
         const txs = await backend.listTransactions(10);
         if (stopped) return;
-        if (txs.some((tx) => tx.direction === 'incoming' && tx.status === 'completed' && tx.amountSats === invoice.sats && tx.createdAt >= invoice.since)) {
+        const terms = backend.kind === 'spark' ? readHistoryInvoice(invoice.value) : undefined;
+        if (txs.some((tx) => tx.direction === 'incoming' && tx.status === 'completed' && tx.amountSats === invoice.sats &&
+          (terms ? tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice) : tx.createdAt >= invoice.since))) {
           setPaid(true);
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
         }
@@ -528,7 +534,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Receive</DialogTitle>
-          <DialogDescription className="sr-only">Create a Lightning invoice.</DialogDescription>
+          <DialogDescription className="sr-only">{backend.kind === 'spark' ? 'Receive sats with Spark or Lightning.' : 'Create a Lightning invoice.'}</DialogDescription>
         </DialogHeader>
 
         {!invoice && (

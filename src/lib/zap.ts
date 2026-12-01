@@ -3,7 +3,7 @@ import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
 import { NIP05_DOMAIN, NIP05_NAME_PATTERN } from '@/lib/nip05';
 import { PUSH_SERVER } from '@/lib/push/client';
-import { invoiceCommitsToDescription, invoiceMsats, invoiceSats } from '@/lib/wallet/bolt11';
+import { invoiceCommitsToDescription, invoiceMsats, invoiceSats, readHistoryInvoice } from '@/lib/wallet/bolt11';
 
 /**
  * Zaps (NIP-57): Lightning payments that come with a signed note, so everyone can see who zapped.
@@ -129,6 +129,22 @@ export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<
     allowsNostr: body.allowsNostr === true,
     nostrPubkey: body.allowsNostr === true ? receiptIssuer(body.nostrPubkey) : undefined,
   };
+}
+
+/** An address served by this app promises a per-payment Spark route to its built-in wallet. */
+export function isLocalWalletAddress(addressUrl: string | undefined) {
+  if (!addressUrl) return false;
+  const url = new URL(addressUrl);
+  const match = /^\/\.well-known\/lnurlp\/([^/]+)$/.exec(url.pathname);
+  return !!match && NIP05_NAME_PATTERN.test(match[1]) &&
+    (url.origin === `https://${NIP05_DOMAIN}` || url.origin === PUSH_SERVER);
+}
+
+export function requireLocalSparkRoute(addressUrl: string | undefined, invoice: string) {
+  if (!isLocalWalletAddress(addressUrl)) return;
+  if (!readHistoryInvoice(invoice)?.sparkInvoice?.startsWith('spark1')) {
+    throw new Error('This address did not return a direct Spark invoice. Request a new invoice to pay with zero fees.');
+  }
 }
 
 /** Ask the wallet for an invoice that carries the signed zap request. Returns a BOLT11 invoice. */

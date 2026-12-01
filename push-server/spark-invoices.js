@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { decode } from 'light-bolt11-decoder';
+import { bech32 } from '@scure/base';
 import { InvoiceStatus } from '@buildonspark/spark-sdk/proto/spark';
 import { decodeSparkAddress, SparkWallet } from '@buildonspark/spark-sdk';
 
@@ -14,10 +15,20 @@ async function handle(method, params, mnemonic) {
   });
   const { wallet } = await walletPromise;
   if (method === 'invoice' || method === 'trackedInvoice') {
-    const request = await wallet.createLightningInvoice(params);
-    if (method === 'invoice') return { id: request.id, invoice: request.invoice.encodedInvoice };
-    const { id, invoice: { encodedInvoice: invoice, paymentHash }, sparkInvoice } = request;
+    const request = await wallet.createLightningInvoice({ ...params, includeSparkInvoice: true });
+    // The SDK checks that the returned BOLT11 embeds precisely the Spark invoice it created.
+    const { id, invoice: { encodedInvoice: invoice, paymentHash } } = request;
     const { sections } = decode(invoice);
+    const routes = sections.filter(field => field.name === 'fallback_address');
+    const field = routes.length === 1 && routes[0].value?.words;
+    const words = typeof field === 'string' && bech32.decodeUnsafe(field, false)?.words;
+    if (!words || words[0] !== 31) throw new Error('Missing embedded Spark invoice.');
+    const sparkInvoice = Buffer.from(bech32.fromWords(words.slice(1))).toString('utf8');
+    const decoded = decodeSparkAddress(sparkInvoice, 'MAINNET');
+    const payment = decoded.sparkInvoiceFields?.paymentType;
+    if (decoded.identityPublicKey !== params.receiverIdentityPubkey || payment?.type !== 'sats' || payment.amount !== params.amountSats) {
+      throw new Error('Unexpected Spark invoice recipient or amount.');
+    }
     const terms = sections.filter(field => field.name === 'description_hash' || field.name === 'description');
     const hashes = sections.filter(field => field.name === 'payment_hash');
     if (!id || !/^[a-f0-9]{64}$/.test(paymentHash) || hashes.length !== 1 || hashes[0].value !== paymentHash ||
@@ -25,19 +36,7 @@ async function handle(method, params, mnemonic) {
         (request.receiverIdentityPublicKey && request.receiverIdentityPublicKey.toLowerCase() !== params.receiverIdentityPubkey)) {
       throw new Error('Unexpected invoice terms.');
     }
-    let fallback;
-    if (sparkInvoice) {
-      try {
-        const decoded = decodeSparkAddress(sparkInvoice, 'MAINNET');
-        const terms = decoded.sparkInvoiceFields?.paymentType;
-        if (decoded.identityPublicKey === params.receiverIdentityPubkey && terms?.type === 'sats' && terms.amount === params.amountSats) {
-          fallback = sparkInvoice;
-        }
-      } catch {
-        // Optional provider metadata can be absent, legacy, or from a newer SDK. Use the BOLT11 hash.
-      }
-    }
-    return { id, invoice, paymentHash, sparkInvoice: fallback };
+    return { id, invoice, paymentHash, sparkInvoice };
   }
   if (method === 'status') return readSparkSettlement(wallet, params);
   throw new Error('Unknown Spark invoice operation.');

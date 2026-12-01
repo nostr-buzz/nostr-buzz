@@ -125,7 +125,7 @@ export interface WalletBackend {
   historyMessages?(rows: WalletMessageRow[], signal?: AbortSignal): Promise<Map<string, string>>;
   listLightningTransactions?(query: WalletHistoryQuery): Promise<LightningHistoryRecord[]>;
   /** The fee for paying this invoice, when the wallet can tell before paying. */
-  estimateFee?(invoice: string, amountSatsToSend?: number): Promise<number>;
+  estimateFee?(invoice: string, amountSatsToSend?: number, requirePreimage?: boolean): Promise<number>;
   /** Live updates, for wallets that push them. Returns a function that stops them. */
   subscribe?(listener: (event: WalletEvent) => void): () => void;
   /** A Lightning address the wallet can register for the user. */

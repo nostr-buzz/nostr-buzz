@@ -103,6 +103,24 @@ function sparkInvoiceDetails(encoded?: string) {
   }
 }
 
+/** A per-payment Spark invoice carried by the signed BOLT11. The two amounts must agree. */
+function directPayment(terms: ReturnType<typeof decodeMainnetInvoice>, amountSatsToSend?: number) {
+  const encoded = terms.sparkInvoice;
+  if (!encoded || !isMainnetSparkInvoice(encoded)) return;
+  const fields = decodeSparkAddress(encoded, 'MAINNET').sparkInvoiceFields;
+  const sats = terms.msats ? terms.msats / 1000 : amountSatsToSend;
+  if (!sats || !Number.isSafeInteger(sats) || sats < 0 || fields?.paymentType?.type !== 'sats' ||
+      (fields.paymentType.amount ?? 0) !== terms.msats / 1000 || (terms.msats && amountSatsToSend !== undefined)) {
+    throw new Error('The Spark invoice amount does not match the payment request.');
+  }
+  if (fields.expiryTime && fields.expiryTime.getTime() <= Date.now()) throw new Error('This Spark invoice has expired.');
+  return { invoice: encoded, amount: BigInt(sats), transferId: paymentKey(terms.invoice) };
+}
+
+function isMainnetSparkInvoice(value: string): value is `spark1${string}` {
+  return value.startsWith('spark1');
+}
+
 function historyDetails(transfer: Transfer): Pick<WalletTx, 'paymentHash' | 'descriptionHash' | 'sparkInvoice' | 'description' | 'message'> {
   if (transfer.type === 'COOPERATIVE_EXIT') return { description: 'Bitcoin withdrawal' };
   if (transfer.type === 'UTXO_SWAP') return { description: 'Bitcoin deposit' };
@@ -234,9 +252,10 @@ export class SparkWallet implements WalletBackend {
     return decoded;
   }
 
-  async estimateFee(invoice: string, amountSatsToSend?: number): Promise<number> {
+  async estimateFee(invoice: string, amountSatsToSend?: number, requirePreimage = false): Promise<number> {
     const decoded = this.payableInvoice(invoice);
     try {
+      if (!requirePreimage && directPayment(decoded, amountSatsToSend)) return 0;
       return await this.wallet.getLightningSendFeeEstimate({ encodedInvoice: decoded.invoice, amountSats: amountSatsToSend });
     } catch (error) {
       throw friendly(error, "This invoice can't be paid.");
@@ -246,11 +265,21 @@ export class SparkWallet implements WalletBackend {
   async payInvoice(invoice: string, options?: WalletPaymentOptions): Promise<WalletPaymentResult> {
     const approvedFee = options?.maxFeeSats;
     const requirePreimage = approvedFee !== undefined;
-    const maxFeeSats = requirePreimage ? approvedFee : Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
-    if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
     const decoded = this.payableInvoice(invoice);
     let result: SendResult;
     try {
+      const direct = !requirePreimage && directPayment(decoded, options?.amountSatsToSend);
+      if (direct) {
+        // Submit only the per-invoice transfer. A failed or uncertain Spark send must never start another payment.
+        const response = await this.wallet.fulfillSparkInvoice([direct]);
+        const failure = response.invalidInvoices[0] ?? response.satsTransactionErrors[0];
+        if (failure) throw failure.error;
+        const transfer = response.satsTransactionSuccess.find(entry => entry.invoice === direct.invoice)?.transferResponse;
+        if (!transfer?.id) throw new Error('Spark payment outcome unknown. Check wallet activity.');
+        return { feeSats: 0, feeMsats: 0, transferId: transfer.id, paymentHash: decoded.paymentHash };
+      }
+      const maxFeeSats = approvedFee ?? Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
+      if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
       result = await this.wallet.payLightningInvoice({
         invoice: decoded.invoice,
         maxFeeSats,
@@ -295,6 +324,7 @@ export class SparkWallet implements WalletBackend {
     try {
       const request = await this.wallet.createLightningInvoice({
         amountSats: sats,
+        includeSparkInvoice: true,
         memo: options ? description : shortMemo(description),
         descriptionHash: options?.descriptionHash,
         expirySeconds: options?.expirySeconds ?? 3600,

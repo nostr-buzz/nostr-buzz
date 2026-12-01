@@ -6,7 +6,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
-import { fetchLnurlPay } from './zap';
+import { fetchLnurlPay, requireLocalSparkRoute } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
 
@@ -41,6 +41,12 @@ it.each([
   vi.stubGlobal('fetch', fetch);
   await expect(fetchLnurlPay(url)).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('requires a direct route when sending from Spark to either endpoint for a local address', () => {
+  const lightningOnly = invoice('d', 'Test payment');
+  for (const url of [published, live]) expect(() => requireLocalSparkRoute(url, lightningOnly)).toThrow(/direct Spark invoice/);
+  expect(() => requireLocalSparkRoute('https://example.org/.well-known/lnurlp/test', lightningOnly)).not.toThrow();
 });
 
 const payerKey = generateSecretKey();

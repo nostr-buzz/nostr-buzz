@@ -128,16 +128,16 @@ function mainnetTerms({ invoice, prefix, fields, createdAt, expiresAt }: ReturnT
   const h = fields.get('h');
   const description = d ? new TextDecoder('utf-8', { fatal: true }).decode(bech32.fromWords(d)) : undefined;
   const descriptionHash = h ? hashField(h) : undefined;
-  return { invoice, msats, paymentHash, description, descriptionHash, createdAt, expiresAt };
+  const fallback = fields.get('f');
+  const bytes = fallback && bech32.fromWordsUnsafe(fallback);
+  const sparkInvoice = bytes ? new TextDecoder().decode(bytes) : undefined;
+  return { invoice, msats, paymentHash, description, descriptionHash, createdAt, expiresAt, sparkInvoice };
 }
 
 /** Read a checksummed invoice from authenticated wallet history, including invoices predating payment secrets. */
 export function readHistoryInvoice(encoded: string) {
   try {
-    const decoded = decodeFields(encoded);
-    const fallback = decoded.fields.get('f');
-    const bytes = fallback && bech32.fromWordsUnsafe(fallback);
-    return { ...mainnetTerms(decoded), sparkInvoice: bytes ? new TextDecoder().decode(bytes) : undefined };
+    return mainnetTerms(decodeFields(encoded));
   } catch {
     return undefined;
   }

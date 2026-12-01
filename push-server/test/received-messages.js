@@ -4,8 +4,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { InvoiceStatus } from '@buildonspark/spark-sdk/proto/spark';
+import { readSparkSettlement } from '../spark-invoices.js';
 import { openDmReads } from '../dm-reads.js';
 import { openReceivedMessages } from '../received-messages.js';
+
+test('a zap paid directly settles only against its own finalized Spark invoice', async () => {
+  const job = { id: 'receive-id', hash: 'ab'.repeat(32), spark: 'recipient', fallback: 'per-payment-invoice' };
+  const transferType = { $case: 'satsTransfer', satsTransfer: { transferId: Buffer.alloc(16, 1) } };
+  const status = { invoice: 'different-invoice', status: InvoiceStatus.FINALIZED, transferType };
+  const wallet = {
+    getLightningReceiveRequest: async () => ({ id: job.id, invoice: { paymentHash: job.hash }, status: 'INVOICE_CREATED' }),
+    querySparkInvoices: async invoices => {
+      assert.deepEqual(invoices, [job.fallback]);
+      return { invoiceStatuses: [status] };
+    },
+  };
+  assert.equal(await readSparkSettlement(wallet, job), undefined);
+  status.invoice = job.fallback;
+  status.status = InvoiceStatus.NOT_FOUND;
+  assert.deepEqual(await readSparkSettlement(wallet, job), { unpaid: true });
+  status.status = InvoiceStatus.FINALIZED;
+  assert.deepEqual(await readSparkSettlement(wallet, job), { settled: true, transferId: '01010101-0101-0101-0101-010101010101' });
+});
 
 test('retries an unpublished zap promptly and remembers individual relay acknowledgments after a restart', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'buzz-outbox-'));
