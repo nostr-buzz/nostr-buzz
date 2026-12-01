@@ -8,7 +8,7 @@ const TWO_DAYS = 2 * 24 * 60 * 60;
 const HEX64 = /^[0-9a-f]{64}$/;
 
 export const NIP44_UNSUPPORTED =
-  'Your signer does not support NIP-44 encryption. Please update your extension or use a different login.';
+  'Your signer does not support Enhanced security. Update your signer or use a different login.';
 
 export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -41,12 +41,14 @@ export function createRumor(template: {
 export async function sealRumor(signer: NostrSigner, rumor: Rumor, recipient: string): Promise<NostrEvent> {
   if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
   const content = await signer.nip44.encrypt(recipient, JSON.stringify(rumor));
-  return signer.signEvent({
+  const seal = await signer.signEvent({
     kind: 13,
     content,
     created_at: randomPastTimestamp(),
     tags: [],
   });
+  if (seal.pubkey !== rumor.pubkey) throw new Error('The signer switched accounts before sending.');
+  return seal;
 }
 
 /**

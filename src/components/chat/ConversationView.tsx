@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const conversation = useConversation(conversationId);
-  const { setActiveConversationId, markRead, sendFile, status, canEncrypt } = useDM();
+  const { setActiveConversationId, markRead, sendFile, status, canEncrypt, usesBasicSecurity } = useDM();
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -54,11 +54,14 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const subjectParam = searchParams.get('subject')?.trim().slice(0, 80);
   const pendingSubject = !conversation.subject && conversation.isGroup && subjectParam ? subjectParam : undefined;
   const displayed = pendingSubject ? { ...conversation, subject: pendingSubject } : conversation;
+  const basic = usesBasicSecurity(conversationId);
+  const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.removed && !conversation.group?.isMuted;
+  if (basic && editing) setEditing(null);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    if (!canEncrypt || blocked) return;
+    if (!canAttach) return;
     for (const file of event.dataTransfer.files) {
       sendFile(conversationId, file, { subject: pendingSubject }).catch((error: unknown) =>
         toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
@@ -70,9 +73,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
     <div
       className="chat-wallpaper relative flex h-full min-h-0 flex-1 flex-col"
       onDragOver={(event) => {
-        if (!blocked && event.dataTransfer.types.includes('Files')) {
+        if (event.dataTransfer.types.includes('Files')) {
           event.preventDefault();
-          setDragging(true);
+          setDragging(canAttach);
         }
       }}
       onDragLeave={(event) => {
@@ -105,7 +108,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
         <>
           {other && conversation.isRequest && <RequestNotice pubkey={other} />}
           <Composer
-            key={`${conversationId}:${editing?.id ?? ''}`}
+            key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
             conversation={displayed}
             replyTo={replyTo}
             editing={editing}
@@ -117,7 +120,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
       )}
       <ProfileSheet conversation={displayed} open={infoOpen} onOpenChange={setInfoOpen} />
 
-      {dragging && (
+      {dragging && canAttach && (
         <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-primary bg-background/85 backdrop-blur-sm">
           <ImageUp className="size-10 text-amber-600 dark:text-amber-400" />
           <p className="font-display text-lg font-bold">Drop to send</p>

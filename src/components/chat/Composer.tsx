@@ -38,10 +38,11 @@ interface ComposerProps {
  * changes so the initial text is picked up without effects.
  */
 export function Composer({ conversation, replyTo, editing, onCancelReply, onCancelEdit, subject }: ComposerProps) {
-  const { sendTyping, sendText, sendFile, editMessage, canEncrypt: signerCanEncrypt } = useDM();
+  const { sendTyping, sendText, sendFile, editMessage, canEncrypt: signerCanEncrypt, canSendBasic, usesBasicSecurity } = useDM();
   const removed = !!conversation.group?.removed;
   const mutedHere = !!conversation.group?.isMuted;
-  const canEncrypt = signerCanEncrypt && !removed && !mutedHere;
+  const basic = usesBasicSecurity(conversation.id);
+  const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !removed && !mutedHere;
   const { settings } = useChatSettings();
   const { toast } = useToast();
   const [text, setText] = useState(() => editing?.content ?? loadDraft(conversation.id));
@@ -103,7 +104,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const update = (value: string) => {
     setText(value);
     if (!editing) saveDraft(conversation.id, value);
-    if (editing || !canEncrypt || conversation.isSelf || conversation.isGroup || !settings.shareTyping || !value.trim()) return;
+    if (editing || basic || !canEncrypt || conversation.isSelf || conversation.isGroup || !settings.shareTyping || !value.trim()) return;
     if (typingInFlight.current || Date.now() < nextTypingAt.current) return;
     nextTypingAt.current = Date.now() + 3000;
     typingInFlight.current = true;
@@ -134,6 +135,10 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   };
 
   const sendFiles = (files: File[]) => {
+    if (basic) {
+      toast({ title: 'Turn on enhanced security to send files in this chat.' });
+      return;
+    }
     for (const file of files) {
       if (file.size > MAX_FILE_SIZE) {
         toast({ title: 'File too large', description: `${file.name} is over 100 MB.`, variant: 'destructive' });
@@ -282,7 +287,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
             />
           </div>
 
-          {!editing && (
+          {!editing && !basic && (
             <>
               <Button
                 variant="ghost"

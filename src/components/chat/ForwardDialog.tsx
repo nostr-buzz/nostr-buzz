@@ -9,20 +9,21 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
-import type { ChatMessage } from '@/lib/dm/types';
+import { DM_KIND, type ChatMessage } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import { foldText } from '@/lib/search';
 
 /** Pick a chat to forward a message to. */
 export function ForwardDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
-  const { conversations, forwardMessage } = useDM();
+  const { conversations, forwardMessage, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [query, setQuery] = useState('');
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
-    const list = conversations.filter((c) => !c.isRequest && !c.group?.removed && !c.group?.isMuted);
+    const list = conversations.filter((c) => !c.isRequest && !c.group?.removed && !c.group?.isMuted &&
+      (usesBasicSecurity(c.id) ? canSendBasic && message.kind !== DM_KIND.file : canEncrypt));
     const needle = foldText(query.trim());
     if (!needle) return list;
     const nameOf = (pubkey: string) =>
@@ -33,7 +34,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
         (c.subject && foldText(c.subject).includes(needle)) ||
         c.participants.some((pubkey) => nameOf(pubkey).includes(needle)),
     );
-  }, [conversations, query, queryClient]);
+  }, [conversations, query, queryClient, usesBasicSecurity, canSendBasic, canEncrypt, message.kind]);
 
   const forward = (conversationId: string) => {
     onClose();

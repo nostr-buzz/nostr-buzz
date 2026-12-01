@@ -26,7 +26,8 @@ interface BuzzButtonProps {
 
 /** Sends a BUZZ!!! that shakes the other person's app. Has a short cooldown. */
 export function BuzzButton({ conversationId, variant = 'pill', className, onBuzzed }: BuzzButtonProps) {
-  const { sendBuzz, canEncrypt } = useDM();
+  const { sendBuzz, canEncrypt, canSendBasic, usesBasicSecurity } = useDM();
+  const canSend = usesBasicSecurity(conversationId) ? canSendBasic : canEncrypt;
   const { toast } = useToast();
   const [coolingDown, setCoolingDown] = useState(() => remainingCooldown(conversationId) > 0);
 
@@ -36,7 +37,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     return () => window.clearTimeout(timer);
   }, [coolingDown, conversationId]);
 
-  const disabled = coolingDown || !canEncrypt;
+  const disabled = coolingDown || !canSend;
 
   const handleClick = () => {
     if (disabled) return;
@@ -135,7 +136,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
   return (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent>{canEncrypt ? label : 'Encryption not supported'}</TooltipContent>
+      <TooltipContent>{canSend ? label : 'Encryption not supported'}</TooltipContent>
     </Tooltip>
   );
 }

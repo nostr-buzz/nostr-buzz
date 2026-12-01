@@ -502,8 +502,8 @@ function ChatsSection() {
         onCheckedChange={setStrangers}
       />
       <SettingSwitch
-        label="Legacy direct messages"
-        description="Older NIP-04 messages"
+        label="Receive older-format messages"
+        description="Include messages from apps that use basic encryption"
         checked={legacy}
         onCheckedChange={setLegacy}
       />

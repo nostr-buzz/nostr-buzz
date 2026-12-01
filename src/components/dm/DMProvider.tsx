@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -64,7 +65,8 @@ import {
   wrapSeal,
 } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/relays';
-import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup, type Rumor, VISIBLE_KINDS } from '@/lib/dm/types';
+import { ChatSecurityPreferences, isDirectPeer, legacyFilters, legacyPeer, outgoingProtocol } from '@/lib/dm/securityMode';
+import { type ChatMessage, type ChatSecurityMode, type Conversation, DM_KIND, type DMProtocol, type ReactionGroup, type Rumor, VISIBLE_KINDS } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import {
@@ -353,8 +355,11 @@ function buildConversation(
   const readAt = prefs.read[id] ?? 0;
   let unreadCount = 0;
   let unreadMentions = 0;
+  let lastIncomingProtocol: DMProtocol | undefined;
   for (const message of messages) {
-    if (message.pubkey === me || message.created_at < prefs.firstSeen || covers(readAt, prefs.readIds?.[id], message.created_at, message.envelopeId ?? message.id)) continue;
+    if (message.pubkey === me) continue;
+    lastIncomingProtocol = message.protocol;
+    if (message.created_at < prefs.firstSeen || covers(readAt, prefs.readIds?.[id], message.created_at, message.envelopeId ?? message.id)) continue;
     unreadCount++;
     if (mentionsPubkey(message.content, me)) unreadMentions++;
   }
@@ -385,6 +390,7 @@ function buildConversation(
     subject,
     isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p)),
     usesLegacy: list.some((message) => message.protocol === 'nip04'),
+    lastIncomingProtocol,
     peerReadUntil,
     disappearAfter,
     group: group?.view,
@@ -397,13 +403,14 @@ function buildConversations(
   follows: ReadonlySet<string>,
   prefs: DMPrefs,
   legacy: boolean,
+  basicHistory: ReadonlySet<string>,
   groupContexts: ReadonlyMap<string, GroupContext>,
   blocked: ReadonlySet<string>,
   now: number,
 ): Conversation[] {
   const buckets = new Map<string, ChatMessage[]>();
   for (const message of all) {
-    if (!legacy && message.protocol === 'nip04') continue;
+    if (!legacy && message.protocol === 'nip04' && !basicHistory.has(message.conversationId)) continue;
     // Disappearing messages that have expired (NIP-40).
     if (isExpired(message, now)) continue;
     // Blocked people: nothing they send shows anywhere, and the one-to-one chat with them is hidden.
@@ -467,9 +474,8 @@ async function decryptEvent(signer: NostrSigner, event: NostrEvent, me: string):
 
   if (event.kind === DM_KIND.legacy) {
     if (!signer.nip04) return undefined;
-    const recipient = event.tags.find(([name]) => name === 'p')?.[1];
-    if (!recipient || (event.pubkey !== me && recipient !== me)) return undefined;
-    const other = event.pubkey === me ? recipient : event.pubkey;
+    const other = legacyPeer(event, me);
+    if (!other) return undefined;
     const content = await signer.nip04.decrypt(other, event.content);
     return {
       id: event.id,
@@ -568,6 +574,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [status, setStatus] = useState<DMStatus>(me ? 'loading' : 'idle');
   const [prefs, setPrefs] = useState<DMPrefs>(() => loadPrefs(me));
+  const [security] = useState(() => new ChatSecurityPreferences(me));
+  const choices = useSyncExternalStore(security.subscribe, security.getSnapshot);
   const [activeConversationId, setActiveConversationId] = useState<string>();
   const [typing, setTyping] = useState<{ peer: string; at: number; expires: number }>();
   useEffect(() => {
@@ -690,9 +698,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [inboxRelays, config.relayMetadata],
   );
 
+  const basicHistory = useMemo(() => new Set([...choices].filter(([peer, choice]) =>
+    choice.basicHistory && isDirectPeer(me, peer, !!keyring[peer])).map(([peer]) => peer)), [choices, me, keyring]);
+  const basicPeers = useMemo(() => [...basicHistory].filter(peer => choices.get(peer)?.mode === 'basic').sort(), [basicHistory, choices]);
+  const legacyPeerKey = settings.legacyDMs ? '' : basicPeers.join(',');
   const conversations = useMemo(
-    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked, clock) : []),
-    [snapshot, me, followSet, prefs, settings.legacyDMs, groupContexts, blocked, clock],
+    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock) : []),
+    [snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock],
   );
 
   // Disappearing messages: wake up when the next one expires, then drop expired ones from memory and disk.
@@ -721,6 +733,34 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const timersRef = useRef(new Map<string, number>());
 
   const conversationMap = useMemo(() => new Map(conversations.map((c) => [c.id, c])), [conversations]);
+  const getChatSecurityMode = useCallback((id: string): ChatSecurityMode =>
+    isDirectPeer(me, id, !!keyring[id]) ? security.getSnapshot().get(id)?.mode ?? 'automatic' : 'automatic', [me, keyring, security]);
+  const setChatSecurityMode = useCallback((id: string, mode: ChatSecurityMode) => {
+    if (isDirectPeer(me, id, !!keyring[id])) security.set(id, mode);
+  }, [me, keyring, security]);
+  const usesBasicSecurity = useCallback((id: string) => {
+    if (!isDirectPeer(me, id, !!keyring[id])) return false;
+    return outgoingProtocol(getChatSecurityMode(id), settings.legacyDMs, conversationMap.get(id)?.lastIncomingProtocol) === 'nip04';
+  }, [me, keyring, conversationMap, getChatSecurityMode, settings.legacyDMs]);
+
+  // Signers, file uploads and relay discovery can complete after a mode or account switch.
+  const currentProtocol = useRef<typeof usesBasicSecurity | undefined>(undefined);
+  useLayoutEffect(() => {
+    currentProtocol.current = usesBasicSecurity;
+    return () => { currentProtocol.current = undefined; };
+  }, [usesBasicSecurity]);
+  const assertActiveSigner = useCallback((protocol: DMProtocol) => {
+    if (!user || !currentProtocol.current) throw new Error('This account is no longer active.');
+    if (protocol === 'nip04' && !user.signer.nip04?.encrypt) throw new Error('Your signer does not support Basic security.');
+    if (protocol === 'nip17' && !user.signer.nip44?.encrypt) throw new Error(NIP44_UNSUPPORTED);
+  }, [user]);
+  const assertProtocol = useCallback((id: string, protocol: DMProtocol, kind?: number) => {
+    assertActiveSigner(protocol);
+    // Calls have their own transport and must remain answerable across chat mode changes.
+    if (kind !== DM_KIND.call && currentProtocol.current?.(id) !== (protocol === 'nip04')) {
+      throw new Error(protocol === 'nip04' ? 'Select Basic security to send this message.' : 'This action requires Enhanced security.');
+    }
+  }, [assertActiveSigner]);
   useEffect(() => {
     timersRef.current = new Map(conversations.map((c) => [c.id, c.disappearAfter]));
   }, [conversations]);
@@ -831,6 +871,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const relays = readRelaysKey.split('|').filter(Boolean);
     const limit = createLimiter(user.method === 'nsec' ? 8 : 3);
     const legacy = settings.legacyDMs;
+    const peers = legacyPeerKey ? legacyPeerKey.split(',') : [];
+    const scopedLegacy = legacyFilters(me, legacy, peers);
+    const processing = new Set<string>();
     const pendingCache: { eventId: string; message: ChatMessage }[] = [];
 
     const flushCache = () => {
@@ -841,7 +884,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
     const recentSignals = new Set<string>();
     const process = async (event: NostrEvent) => {
-      if (knownIds.current.has(event.id)) return;
+      if (signal.aborted || knownIds.current.has(event.id) || processing.has(event.id)) return;
+      if (event.kind === DM_KIND.legacy) {
+        const peer = legacyPeer(event, me);
+        if (!peer || (!legacy && !peers.includes(peer))) return;
+      }
       if (event.kind === EPHEMERAL_WRAP_KIND) {
         try {
           if (!event.tags.some(([name, value]) => name === 'p' && value === me)) return;
@@ -864,7 +911,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         }
         return;
       }
-      knownIds.current.add(event.id);
+      processing.add(event.id);
       try {
         const message = await limit(() => decryptEvent(signer, event, me));
         if (!message || signal.aborted) return;
@@ -874,6 +921,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         handleIncoming(message);
       } catch (error) {
         if (!signal.aborted) console.debug('Could not decrypt DM', event.id, error);
+      } finally {
+        processing.delete(event.id);
+        if (!signal.aborted) knownIds.current.add(event.id);
       }
     };
 
@@ -888,7 +938,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const fresh = events.filter((event) => !knownIds.current.has(event.id));
         await Promise.all(fresh.map(process));
         // Everything older is already cached from a previous session.
-        if (fresh.length === 0) break;
+        if (fresh.length === 0 && !filter.kinds?.includes(DM_KIND.legacy)) break;
         const oldest = Math.min(...events.map((event) => event.created_at));
         if (until !== undefined && oldest >= until) break;
         until = oldest - 1;
@@ -901,10 +951,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         // Call and typing signals arrive only on the live subscription.
         { kinds: [EPHEMERAL_WRAP_KIND], '#p': [me], since: nowSeconds() - TWO_DAYS - 600 },
       ];
-      if (legacy) {
-        const since = nowSeconds() - 60;
-        filters.push({ kinds: [DM_KIND.legacy], '#p': [me], since }, { kinds: [DM_KIND.legacy], authors: [me], since });
-      }
+      filters.push(...scopedLegacy.map(filter => ({ ...filter, since: nowSeconds() - 60 })));
       while (!signal.aborted) {
         try {
           for await (const msg of nostr.req(filters, { signal, relays })) {
@@ -927,9 +974,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       void subscribe();
 
       const jobs = [paginate({ kinds: [1059], '#p': [me] })];
-      if (legacy) {
-        jobs.push(paginate({ kinds: [DM_KIND.legacy], '#p': [me] }), paginate({ kinds: [DM_KIND.legacy], authors: [me] }));
-      }
+      jobs.push(...scopedLegacy.map(paginate));
       await Promise.allSettled(jobs);
       flushCache();
       if (!signal.aborted) setStatus('ready');
@@ -940,7 +985,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       clearInterval(flushTimer);
       flushCache();
     };
-  }, [user, me, myRelays.isLoading, readRelaysKey, settings.legacyDMs, nostr, store, cachedRecords, rememberInvites]);
+  }, [user, me, myRelays.isLoading, readRelaysKey, settings.legacyDMs, legacyPeerKey, nostr, store, cachedRecords, rememberInvites]);
 
   /* ------------------------------ group messages ----------------------------- */
 
@@ -1075,6 +1120,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             await quietWraps([wrap.id]);
           }
           const relays = await relaysFor(recipient);
+          assertProtocol(conversationId, 'nip17', rumor.kind);
           // Push straight away: the relays may be ones the push server cannot read.
           if (recipient !== me) notifyPush(wrap, relays);
           await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
@@ -1097,7 +1143,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
       return delivered;
     },
-    [user, me, store, relaysFor, nostr],
+    [user, me, store, relaysFor, nostr, assertProtocol],
   );
 
   /** nostr.buzz groups: one gift wrap to the group's current epoch key reaches every member. */
@@ -1140,6 +1186,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       opts?: { createdAt?: number; local?: Partial<ChatMessage>; ttl?: number },
     ): Promise<boolean> => {
       if (!me) throw new Error('You need to be logged in.');
+      assertProtocol(conversationId, 'nip17', kind);
       // Disappearing messages: stamp the expiration (an edit keeps the one it already has).
       const createdAt = opts?.createdAt ?? nowSeconds();
       const ttl = opts?.ttl ?? timersRef.current.get(conversationId) ?? 0;
@@ -1166,7 +1213,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...opts?.local }], true);
       return deliver(rumor, conversationId);
     },
-    [me, keyring, store, deliver, deliverGroup],
+    [me, keyring, store, deliver, deliverGroup, assertProtocol],
   );
 
   const publishLegacy = useCallback(
@@ -1175,6 +1222,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       store.patch(event.id, { status: 'sending' });
       try {
         const relays = uniqueRelays([...(await relaysFor(other, true)), ...writeRelays]);
+        assertProtocol(other, 'nip04');
         await nostr.event(event, { relays, signal: AbortSignal.timeout(15_000) });
         store.patch(event.id, { status: 'sent' });
         const stored = store.get(event.id);
@@ -1184,22 +1232,27 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         store.patch(event.id, { status: 'failed' });
       }
     },
-    [me, store, relaysFor, writeRelays, nostr],
+    [me, store, relaysFor, writeRelays, nostr, assertProtocol],
   );
 
-  /** NIP-04 reply for 1:1 chats whose other side is still on legacy DMs. */
+  /** Only the recipient, reply reference and BUZZ marker belong outside a basic DM. */
   const sendLegacy = useCallback(
     async (other: string, content: string, extraTags: string[][]) => {
-      if (!user || !me) return;
+      if (!user || !me) throw new Error('You need to be logged in.');
+      assertProtocol(other, 'nip04');
       const signer = user.signer;
-      if (!signer.nip04) throw new Error('Your signer does not support NIP-04 encryption.');
-      const ciphertext = await signer.nip04.encrypt(other, content);
+      if (!signer.nip04) throw new Error('Your signer does not support Basic security.');
+      const ciphertext = await signer.nip04.encrypt(other, content).catch(() => {
+        throw new Error('Your signer could not encrypt this message with Basic security.');
+      });
       const event = await signer.signEvent({
         kind: DM_KIND.legacy,
         content: ciphertext,
         tags: [['p', other], ...extraTags],
         created_at: nowSeconds(),
       });
+      assertProtocol(other, 'nip04');
+      if (event.pubkey !== me) throw new Error('The signer switched accounts before sending.');
       knownIds.current.add(event.id);
       legacyEvents.current.set(event.id, event);
       store.upsert(
@@ -1220,32 +1273,23 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       );
       await publishLegacy(event, other);
     },
-    [user, me, store, publishLegacy],
-  );
-
-  const shouldUseLegacy = useCallback(
-    (conversationId: string): boolean => {
-      const conversation = conversationMap.get(conversationId);
-      if (!conversation || conversation.isGroup || conversation.isSelf) return false;
-      const lastIncoming = conversation.messages.findLast((message) => message.pubkey !== me);
-      return lastIncoming?.protocol === 'nip04';
-    },
-    [conversationMap, me],
+    [user, me, store, publishLegacy, assertProtocol],
   );
 
   const sendTyping = useCallback(async (peer: string) => {
-    if (!user?.signer.nip44 || !me || peer === me || blocked.has(peer) || !settings.shareTyping) return;
+    if (!user?.signer.nip44 || !me || peer === me || blocked.has(peer) || !settings.shareTyping || usesBasicSecurity(peer)) return;
     const rumor = createRumor({ pubkey: me, kind: STATUS_KIND, content: 'typing', tags: [['p', peer], ['d', 'typing']] });
     try {
       const relays = await relaysFor(peer);
       const seal = await sealRumor(user.signer, rumor, peer);
       if (nowSeconds() >= rumor.created_at + TYPING_SECONDS) return;
       const wrap = wrapSeal(seal, peer, EPHEMERAL_WRAP_KIND);
+      assertProtocol(peer, 'nip17');
       await nostr.event(wrap, { relays, signal: AbortSignal.timeout(5000) });
     } catch {
       // Best effort. A missed pulse must never interrupt composing or sending a DM.
     }
-  }, [user, me, blocked, settings.shareTyping, relaysFor, nostr]);
+  }, [user, me, blocked, settings.shareTyping, relaysFor, nostr, usesBasicSecurity, assertProtocol]);
 
   const sendCallOffer = useCallback(
     (pubkey: string, callId: string, video: boolean, sdp: string) => sendRumor(pubkey, DM_KIND.call, sdp, callOfferTags(callId, video)),
@@ -1265,18 +1309,22 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           // This device already knows what it sent.
           knownIds.current.add(wrap.id);
           const relays = await relaysFor(recipient);
+          assertActiveSigner('nip17');
           const sends = [nostr.event(wrap, { relays, signal: AbortSignal.timeout(10_000) })];
           if (opts.store && recipient === to) {
-            const stored = wrapSeal(await sealRumor(signer, rumor, recipient), recipient);
-            notifyPush(stored, relays);
-            sends.push(nostr.event(stored, { relays, signal: AbortSignal.timeout(10_000) }));
+            sends.push((async () => {
+              const stored = wrapSeal(await sealRumor(signer, rumor, recipient), recipient);
+              assertActiveSigner('nip17');
+              notifyPush(stored, relays);
+              await nostr.event(stored, { relays, signal: AbortSignal.timeout(10_000) });
+            })());
           }
           await Promise.any(sends);
         }),
       );
       return results[0].status === 'fulfilled';
     },
-    [user, me, relaysFor, nostr],
+    [user, me, relaysFor, nostr, assertActiveSigner],
   );
 
   const sendText = useCallback(
@@ -1286,33 +1334,36 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const tags: string[][] = [];
       if (opts?.replyTo) tags.push(['e', opts.replyTo.id]);
       if (opts?.subject) tags.push(['subject', opts.subject]);
-      if (shouldUseLegacy(conversationId)) {
+      if (usesBasicSecurity(conversationId)) {
         await sendLegacy(conversationId, text, opts?.replyTo ? [['e', opts.replyTo.id]] : []);
         return;
       }
       await sendRumor(conversationId, DM_KIND.chat, text, tags);
     },
-    [shouldUseLegacy, sendLegacy, sendRumor],
+    [usesBasicSecurity, sendLegacy, sendRumor],
   );
 
   const sendBuzz = useCallback(
     async (conversationId: string) => {
       const now = Date.now();
       if (now - (lastBuzzAt.current.get(conversationId) ?? 0) < BUZZ_COOLDOWN_MS) return;
+      const basic = usesBasicSecurity(conversationId);
+      assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
       lastBuzzAt.current.set(conversationId, now);
       triggerBuzz({ outgoing: true });
-      if (shouldUseLegacy(conversationId)) {
+      if (basic) {
         await sendLegacy(conversationId, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
         return;
       }
       await sendRumor(conversationId, DM_KIND.chat, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
     },
-    [triggerBuzz, shouldUseLegacy, sendLegacy, sendRumor],
+    [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
   const sendFile = useCallback(
     async (conversationId: string, file: File, opts?: SendOptions) => {
       if (!user || !me) throw new Error('You need to be logged in.');
+      assertProtocol(conversationId, 'nip17');
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
       const local = { localPreviewUrl: previewUrl, localPreviewType: file.type };
@@ -1341,8 +1392,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const encrypted = await encryptFile(file);
         const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
         const uploader = new BlossomUploader({ servers, signer: user.signer });
+        assertProtocol(conversationId, 'nip17');
         const [[, url]] = await uploader.upload(encrypted.encrypted);
-        store.remove(tempId);
 
         const tags: string[][] = [
           ['file-type', encrypted.mimeType],
@@ -1356,13 +1407,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (encrypted.dim) tags.push(['dim', encrypted.dim]);
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
         if (opts?.subject) tags.push(['subject', opts.subject]);
+        assertProtocol(conversationId, 'nip17');
+        store.remove(tempId);
         await sendRumor(conversationId, DM_KIND.file, url, tags, { local });
       } catch (error) {
         store.patch(tempId, { status: 'failed' });
         throw error;
       }
     },
-    [user, me, store, config.blossomServerMetadata, config.useAppBlossomServers, sendRumor],
+    [user, me, store, config.blossomServerMetadata, config.useAppBlossomServers, sendRumor, assertProtocol],
   );
 
   const toggleReaction = useCallback(
@@ -1430,7 +1483,6 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     async (message: ChatMessage, conversationId: string) => {
       if (message.kind === DM_KIND.file) {
         // Same encrypted upload, same key: only a new message pointing at it is sent.
-        if (shouldUseLegacy(conversationId)) throw new Error("Files can't be sent to this chat.");
         const tags = message.tags.filter(([name]) => FORWARDED_FILE_TAGS.has(name));
         await sendRumor(conversationId, DM_KIND.file, message.content, tags);
         return;
@@ -1438,12 +1490,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error("This message can't be forwarded.");
       await sendText(conversationId, message.content);
     },
-    [shouldUseLegacy, sendRumor, sendText],
+    [sendRumor, sendText],
   );
 
   const retryMessage = useCallback(
     async (message: ChatMessage) => {
-      if (message.id.startsWith('local-')) return;
+      if (message.id.startsWith('local-') || message.pubkey !== me || message.status !== 'failed') return;
+      if (message.kind !== DM_KIND.call && (message.protocol === 'nip04') !== usesBasicSecurity(message.conversationId)) return;
       if (message.protocol === 'nip04') {
         const event = legacyEvents.current.get(message.id);
         if (event) await publishLegacy(event, message.conversationId);
@@ -1460,7 +1513,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.via) await deliverGroup(rumor, message.conversationId);
       else await deliver(rumor, message.conversationId);
     },
-    [publishLegacy, deliver, deliverGroup],
+    [me, usesBasicSecurity, publishLegacy, deliver, deliverGroup],
   );
 
   const discardMessage = useCallback(
@@ -1724,7 +1777,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   /** Tell the other person in a one-to-one chat how far we have read. Not stored locally. */
   const sendReadReceipt = useCallback(
     async (peer: string, until: number): Promise<boolean> => {
-      if (!user || !me) return false;
+      if (!user || !me || usesBasicSecurity(peer)) return false;
       const signer = user.signer;
       if (!signer.nip44) return false;
       try {
@@ -1742,13 +1795,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         knownIds.current.add(wrap.id);
         // A receipt is not news: it must not wake the other person's phone.
         await quietWraps([wrap.id]);
-        await nostr.event(wrap, { relays: await relaysFor(peer), signal: AbortSignal.timeout(10_000) });
+        const relays = await relaysFor(peer);
+        assertProtocol(peer, 'nip17');
+        await nostr.event(wrap, { relays, signal: AbortSignal.timeout(10_000) });
         return true;
       } catch {
         return false;
       }
     },
-    [user, me, relaysFor, nostr],
+    [user, me, relaysFor, nostr, usesBasicSecurity, assertProtocol],
   );
 
   // Send a receipt whenever the user has read newer messages in a chat with someone they know.
@@ -1910,6 +1965,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       enabled: !!me,
       status,
       canEncrypt: !!user?.signer.nip44,
+      canSendBasic: !!user?.signer.nip04?.encrypt,
+      getChatSecurityMode,
+      setChatSecurityMode,
+      usesBasicSecurity,
       conversations,
       totalUnread,
       requestCount,
@@ -1959,6 +2018,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     me,
     user,
     status,
+    getChatSecurityMode,
+    setChatSecurityMode,
+    usesBasicSecurity,
     conversations,
     totalUnread,
     requestCount,

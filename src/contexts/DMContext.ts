@@ -1,7 +1,7 @@
 import { createContext } from 'react';
 
 import type { CallSignalType } from '@/lib/calls/protocol';
-import type { ChatMessage, Conversation } from '@/lib/dm/types';
+import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
 
 export type DMStatus = 'idle' | 'loading' | 'ready';
@@ -18,6 +18,10 @@ export interface DMContextValue {
   status: DMStatus;
   /** False when the signer can't do NIP-44 (sending / reading NIP-17 is impossible). */
   canEncrypt: boolean;
+  canSendBasic: boolean;
+  getChatSecurityMode(conversationId: string): ChatSecurityMode;
+  setChatSecurityMode(conversationId: string, mode: ChatSecurityMode): void;
+  usesBasicSecurity(conversationId: string): boolean;
   /** Conversations sorted pinned-first, then by last activity. */
   conversations: Conversation[];
   /** Unread messages across non-request, non-muted chats. */

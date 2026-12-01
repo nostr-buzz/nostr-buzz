@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
+import { ChatEncryptionDialog, ChatEncryptionMenu } from '@/components/chat/ChatEncryptionMenu';
 import { DisappearingDialog } from '@/components/chat/DisappearingDialog';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import {
@@ -68,11 +69,13 @@ interface ConversationHeaderProps {
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { typingPeer, isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive } = useDM();
+  const { typingPeer, isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive,
+    usesBasicSecurity, canEncrypt } = useDM();
   const archived = isArchived(conversation.id);
   const [timerOpen, setTimerOpen] = useState(false);
-  // Legacy (NIP-04) chats can't carry it; a removed or muted group member can't post the change.
-  const canSetTimer = !conversation.usesLegacy && !conversation.group?.removed && !conversation.group?.isMuted;
+  const [encryptionOpen, setEncryptionOpen] = useState(false);
+  const basic = usesBasicSecurity(conversation.id);
+  const canSetTimer = !basic && canEncrypt && !conversation.group?.removed && !conversation.group?.isMuted;
   const [confirmDelete, setConfirmDelete] = useState(false);
   // nostr.buzz groups are left from Group info instead.
   const canDeleteChat = !conversation.group && conversation.messages.length > 0;
@@ -84,11 +87,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const { unblock } = useBlockActions();
   const [confirmBlock, setConfirmBlock] = useState(false);
   const { exportChat } = useChatExport();
-  const canCall = !!other && !blocked && calls.supported && calls.phase === 'idle';
+  const canCall = !!other && !blocked && canEncrypt && calls.supported && calls.phase === 'idle';
   const muted = isMuted(conversation.id);
   const pinned = isPinned(conversation.id);
 
-  const noInbox = !!other && relayInfo.isSuccess && relayInfo.data.inbox.length === 0 && !conversation.usesLegacy;
+  const noInbox = !!other && relayInfo.isSuccess && relayInfo.data.inbox.length === 0 && !basic;
 
   const online = useOnline();
   const isTyping = online && !!other && typingPeer === other && !blocked;
@@ -100,8 +103,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
       ? 'Not a member'
       : conversation.isGroup
       ? `${conversation.participants.length + 1} members`
-      : conversation.usesLegacy && conversation.messages.at(-1)?.protocol === 'nip04'
-        ? 'Legacy encryption (NIP-04)'
+      : basic
+        ? 'Enhanced security off'
         : author.data?.metadata?.nip05 || 'End-to-end encrypted';
 
   const copyNpub = async () => {
@@ -138,7 +141,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
               <span aria-live="polite" className="truncate">{isTyping ? 'Typing…' : subtitle}</span>
-              {conversation.disappearAfter > 0 && (
+              {!basic && conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
                   <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}
                 </span>
@@ -181,6 +184,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             <DropdownMenuItem onSelect={onSearch}>
               <Search /> Search
             </DropdownMenuItem>
+            {other && !blocked && <ChatEncryptionMenu conversationId={conversation.id} openMobile={() => setEncryptionOpen(true)} />}
             {canCall && (
               <>
                 <DropdownMenuItem onSelect={() => calls.startCall(other, false)}>
@@ -243,6 +247,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         </DropdownMenu>
       </header>
       {other && <BlockDialog pubkey={other} open={confirmBlock} onOpenChange={setConfirmBlock} />}
+      {other && !blocked && <ChatEncryptionDialog conversationId={conversation.id} open={encryptionOpen} onOpenChange={setEncryptionOpen} />}
       <DisappearingDialog conversation={conversation} open={timerOpen} onOpenChange={setTimerOpen} />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

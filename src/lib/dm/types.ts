@@ -2,6 +2,7 @@ import type { GroupView } from '@/lib/groups/groups';
 
 /** Which DM scheme a message arrived through. */
 export type DMProtocol = 'nip17' | 'nip04';
+export type ChatSecurityMode = 'automatic' | 'enhanced' | 'basic';
 
 /** An unsigned Nostr event (a NIP-59 "rumor"). */
 export interface Rumor {
@@ -83,6 +84,8 @@ export interface Conversation {
    */
   isRequest: boolean;
   usesLegacy: boolean;
+  /** Protocol of the latest visible incoming message, used by Automatic sending. */
+  lastIncomingProtocol?: DMProtocol;
   /** Unix seconds up to which the other person has read this chat (one-to-one chats; 0 if unknown). */
   peerReadUntil: number;
   /** Disappearing messages timer in seconds (0 = off), set by the newest timer message. */

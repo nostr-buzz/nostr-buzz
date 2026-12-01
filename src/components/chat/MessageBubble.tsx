@@ -87,23 +87,25 @@ const DROPDOWN_KIT: MenuKit = { Item: DropdownMenuItem, Separator: DropdownMenuS
 
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
-  const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar } = useDM();
+  const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
   const starred = isStarred(message.id);
   const expiresAt = expirationOf(message);
   const { toast } = useToast();
   const calls = useCalls();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const isNip17 = message.protocol === 'nip17';
+  const basic = usesBasicSecurity(conversation.id);
+  const canUseEnhancedActions = !basic && message.protocol === 'nip17';
   const isLocal = message.id.startsWith('local-');
-  const canReact = isNip17 && !isLocal && message.status !== 'failed';
-  const canEdit = mine && isNip17 && message.kind === DM_KIND.chat && !isBuzz(message) && message.status !== 'sending';
+  const canRetry = !isLocal && (message.protocol === 'nip04') === basic;
+  const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
+  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !isBuzz(message) && message.status !== 'sending';
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
-  const canDelete = (mine || canModerate) && isNip17 && message.status !== 'sending';
+  const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
   const isPinned = !!conversation.group?.pinned.includes(message.id);
   const groupId = conversation.group?.id;
-  const canPin = canModerate && isNip17 && !isLocal && !message.status;
+  const canPin = canModerate && canUseEnhancedActions && !isLocal && !message.status;
   const canReply = !isLocal && message.status !== 'failed';
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = !isLocal && !message.status && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
@@ -230,7 +232,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Pencil /> Edit
           </Item>
         )}
-        {message.status === 'failed' && !isLocal && (
+        {message.status === 'failed' && canRetry && (
           <Item onSelect={() => void retryMessage(message)}>
             <RotateCw /> Retry sending
           </Item>
@@ -402,7 +404,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {edited && <span>edited</span>}
       <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
       {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}
-      {message.protocol === 'nip04' && <span title="Legacy NIP-04 encryption">· v1</span>}
+      {message.protocol === 'nip04' && <span title="Sent with basic encryption">· Basic</span>}
     </span>
   );
 
@@ -499,6 +501,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 key={group.emoji}
                 type="button"
                 onClick={() => react(group.emoji)}
+                disabled={!canReact}
                 aria-pressed={!!group.mine}
                 aria-label={`${group.emoji} ${group.pubkeys.length}`}
                 className={cn(
@@ -518,7 +521,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         {message.status === 'failed' && (
           <div className="mt-1 flex gap-3 text-xs font-medium text-destructive">
             <span>Not delivered</span>
-            {!isLocal && (
+            {canRetry && (
               <button type="button" className="underline underline-offset-2" onClick={() => void retryMessage(message)}>
                 Retry
               </button>
