@@ -181,7 +181,7 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="h-11 rounded-full"><ScanLine /> Scan QR</Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className="flex h-[min(40rem,calc(100dvh-1rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent flush showCloseButton={false} className="flex h-[min(40rem,calc(100dvh-1rem))] flex-col gap-0 overflow-hidden sm:max-w-md">
         <DialogHeader className="shrink-0 px-4 pt-4 pb-3 text-left">
           <div className="flex items-center gap-2">
             <DialogClose asChild>

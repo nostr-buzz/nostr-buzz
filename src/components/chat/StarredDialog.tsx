@@ -9,7 +9,7 @@ export function StarredDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const { starred } = useDM();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
         <DialogHeader className="border-b px-6 pt-6 pb-4">
           <DialogTitle>Starred messages</DialogTitle>
           <DialogDescription>Saved on this device.</DialogDescription>

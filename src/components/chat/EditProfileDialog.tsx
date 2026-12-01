@@ -62,10 +62,11 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
     <>
       <Dialog open={open} onOpenChange={request}>
         <DialogContent
+          flush
           showCloseButton={false}
           // Don't put a focus ring on the close button the moment it opens.
           onOpenAutoFocus={(event) => event.preventDefault()}
-          className="flex max-h-[100dvh] flex-col gap-0 overflow-hidden p-0 sm:max-h-[90dvh] sm:max-w-xl"
+          className="flex max-h-[100dvh] flex-col gap-0 overflow-hidden sm:max-h-[90dvh] sm:max-w-xl"
         >
           {open && (
             <ProfileForm

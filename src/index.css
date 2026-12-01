@@ -259,14 +259,30 @@
   --os-handle-bg-active: var(--foreground);
 }
 
-[data-slot="scroll-area"]:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
+[data-slot="scroll-area"]:not([data-modal-scroll]):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
 :root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)) > #root {
   padding-right: calc(var(--scrollbar-rail) + 4px);
 }
 
-[data-slot="scroll-area"]:has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
+[data-slot="scroll-area"]:not([data-modal-scroll]):has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
 :root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)) > #root {
   padding-left: calc(var(--scrollbar-rail) + 4px);
+}
+
+/* The rail sits against the modal frame. Keep both edges of the form aligned with
+ * the header and footer, including when the body changes from short to scrollable. */
+@utility modal-padding {
+  --modal-inset: calc(var(--spacing) * 6);
+  padding: var(--modal-inset);
+}
+
+[data-modal-scroll] {
+  margin-inline: calc(0px - var(--modal-inset, 0px));
+  padding-inline: var(--modal-inset, 0px);
+}
+
+[data-modal-scroll]:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
+  padding-inline: max(var(--modal-inset, 0px), calc(var(--scrollbar-rail) + 4px));
 }
 
 [data-slot="scroll-area"]:has(> .os-scrollbar-horizontal.os-scrollbar-visible:not(.os-scrollbar-unusable)) {

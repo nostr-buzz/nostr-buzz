@@ -46,7 +46,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[85dvh] gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
         <DialogHeader className="border-b px-6 pt-6 pb-4">
           <DialogTitle>Forward to</DialogTitle>
           <DialogDescription className="sr-only">Pick a chat to send a copy of this message to.</DialogDescription>

@@ -36,7 +36,7 @@ interface QrScannerDialogProps {
 export function QrScannerDialog({ open, onOpenChange, initialTab = 'scan' }: QrScannerDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent flush className="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden sm:max-w-md">
         {open && <Panel initialTab={initialTab} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -165,7 +165,7 @@ function MyCode() {
   return (
     <>
       <DialogBody className="flex flex-col items-center justify-center-safe px-6 pt-10 pb-4 text-center">
-        <div className="relative rounded-3xl bg-white p-4 pt-10 shadow-sm ring-1 ring-black/5">
+        <div className="relative max-w-full shrink-0 rounded-3xl bg-white p-4 pt-10 shadow-sm ring-1 ring-black/5">
           <UserAvatar pubkey={user.pubkey} className="absolute -top-8 left-1/2 size-16 -translate-x-1/2 text-xl ring-4 ring-white" />
           <QRCodeCanvas value={`nostr:${npub}`} size={220} />
           <p className="mt-2 max-w-[220px] truncate font-display text-lg font-bold text-stone-950" dir="auto">

@@ -23,8 +23,8 @@ export function WalletPairingLink({ link, preparing = false, children }: { link?
     <>
       <DialogBody className="space-y-4">
         {children}
-        {link && !preparing && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
-          <QRCodeCanvas value={link} size={256} className="block max-w-full" />
+        {link && !preparing && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto w-fit max-w-full rounded-xl bg-white p-3">
+          <QRCodeCanvas value={link} size={256} />
         </div>}
         <p role="status" className="text-sm empty:hidden">
           {copyState === 'copied' && 'Link copied.'}

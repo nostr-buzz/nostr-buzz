@@ -99,7 +99,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <ScrollArea asChild className="flex-auto">
+    <ScrollArea asChild data-modal-scroll="" className="flex-auto">
       <div data-slot="sheet-body" className={cn("relative overscroll-contain", className)} {...props} />
     </ScrollArea>
   )

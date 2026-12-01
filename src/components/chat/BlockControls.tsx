@@ -73,7 +73,7 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
         <DialogHeader className="border-b px-6 pt-6 pb-4">
           <DialogTitle>Blocked</DialogTitle>
           <DialogDescription>Saved in your Nostr mute list, so it works on every device.</DialogDescription>

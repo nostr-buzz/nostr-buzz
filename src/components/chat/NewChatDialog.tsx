@@ -115,7 +115,7 @@ interface NewChatDialogProps {
 export function NewChatDialog({ open, onOpenChange, pick, onScan }: NewChatDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(42rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent flush className="flex h-[min(42rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden sm:max-w-md">
         {open && <NewChatPanel onDone={() => onOpenChange(false)} pick={pick} onScan={onScan} />}
       </DialogContent>
     </Dialog>

@@ -144,7 +144,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
 
   return (
     <div
-      className={cn(inDialog ? 'flex min-h-0 flex-auto flex-col' : 'px-4 py-3', className)}
+      className={cn('flex min-w-0 flex-col', inDialog ? 'min-h-0 flex-auto' : 'px-4 py-3', className)}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) event.preventDefault();
       }}
@@ -308,7 +308,7 @@ export function ComposeDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] gap-0 p-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
+      <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
         <DialogHeader className="px-4 pt-4">
           <DialogTitle>{replyTo ? 'Reply' : quote ? 'Quote' : 'New post'}</DialogTitle>
           <DialogDescription className="sr-only">Write and publish to Nostr.</DialogDescription>

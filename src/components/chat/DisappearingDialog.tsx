@@ -30,7 +30,7 @@ export function DisappearingDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-sm">
+      <DialogContent flush className="gap-0 sm:max-w-sm">
         <DialogHeader className="px-6 pt-6 pb-3">
           <Timer className="mb-2 size-8 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <DialogTitle>Disappearing messages</DialogTitle>
