@@ -305,30 +305,23 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
     return true;
   };
 
-  const toggleLike = () => {
-    if (needLogin()) return;
-    if (isLiked) {
-      setLiked(false);
-      if (stats.myLike) actions.unlike(stats.myLike).catch(fail('Could not unlike'));
-    } else {
-      setLiked(true);
-      actions.like(event).catch((error: unknown) => {
-        setLiked(undefined);
-        fail('Could not like')(error);
-      });
+  const toggleLike = async () => {
+    if (needLogin() || liked !== undefined) return;
+    setLiked(!stats.myLike);
+    try {
+      if (stats.myLike) await actions.unlike(stats.myLike);
+      else await actions.like(event);
+    } catch (error) {
+      fail(stats.myLike ? 'Could not unlike' : 'Could not like')(error);
+    } finally {
+      setLiked(undefined);
     }
   };
 
   const repost = () => {
     if (needLogin() || isReposted) return;
     setReposted(true);
-    actions.repost(event).then(
-      () => toast({ title: 'Reposted' }),
-      (error: unknown) => {
-        setReposted(false);
-        fail('Could not repost')(error);
-      },
-    );
+    void actions.repost(event).catch(fail('Could not repost')).finally(() => setReposted(false));
   };
 
   const share = async () => {
@@ -374,7 +367,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <button type="button" aria-label={`Like (${likes})`} aria-pressed={isLiked} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
+      <button type="button" aria-label={`Like (${likes})`} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
         <Heart className={cn('size-[18px]', isLiked && 'fill-current')} />
         {likes > 0 && compactCount(likes)}
       </button>

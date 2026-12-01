@@ -15,13 +15,13 @@ import { postRoute, replyInfo } from '@/lib/social/notes';
 /** A post with the post it answers above it and its replies below (like X). */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
   const navigate = useNavigate();
-  const note = useNote(id, relays);
+  const note = useNote(id, relays, true);
   const event = note.data ?? undefined;
   const { parentId, rootId } = event ? replyInfo(event) : {};
-  const parent = useNote(parentId);
-  const replies = useReplies(event?.id);
+  const parent = useNote(parentId, relays, true);
+  const replies = useReplies(event?.id, relays);
   const blocked = useBlockedSet();
-  const stats = usePostStats([...(event ? [event.id] : []), ...(parent.data ? [parent.data.id] : []), ...replies.events.map((reply) => reply.id)]);
+  const stats = usePostStats([...(event ? [event.id] : []), ...(parent.data ? [parent.data.id] : []), ...replies.events.map((reply) => reply.id)], true, relays);
 
   useSeoMeta({ title: event ? `${event.content.slice(0, 60)} · nostr.buzz` : 'Post · nostr.buzz' });
 
@@ -61,7 +61,7 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
           {parent.data && <PostCard event={parent.data} stats={stats} threadLine />}
           <PostCard event={event} stats={stats} variant="focus" />
           <PostComposer replyTo={event} className="border-b" />
-          {replies.isLoading ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats} />)}
+          {replies.isLoading && !replies.events.length ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats} />)}
         </>
       )}
     </>

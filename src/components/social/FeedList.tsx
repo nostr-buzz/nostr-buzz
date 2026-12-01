@@ -71,12 +71,15 @@ export function FeedList({ events, loading, hasMore, loadingMore, onMore, empty 
   if (events.length === 0) return <>{empty}</>;
 
   const chunks: NostrEvent[][] = [];
-  for (let i = 0; i < events.length; i += CHUNK) chunks.push(events.slice(i, i + CHUNK));
+  // Anchor full blocks at the older end so a new post doesn't remount every card and its dialogs.
+  const firstSize = ((events.length - 1) % CHUNK) + 1;
+  chunks.push(events.slice(0, firstSize));
+  for (let i = firstSize; i < events.length; i += CHUNK) chunks.push(events.slice(i, i + CHUNK));
 
   return (
     <div>
       {chunks.map((chunk) => (
-        <FeedChunk key={chunk[0].id} events={chunk} />
+        <FeedChunk key={chunk[chunk.length - 1].id} events={chunk} />
       ))}
       <div ref={sentinel} className="flex justify-center py-6">
         {loadingMore ? (
