@@ -16,6 +16,8 @@ export interface Article {
   topics: string[];
   publishedAt: number;
   minutes: number;
+  /** Public relay hints supplied by the reference that led to this article. */
+  relays?: string[];
 }
 
 export function validArticleAuthor(pubkey: string): boolean {
@@ -24,7 +26,7 @@ export function validArticleAuthor(pubkey: string): boolean {
 
 /** A NIP-19 TLV holds at most 255 bytes. The d tag is opaque, including whitespace. */
 export function validArticleIdentifier(value: string): boolean {
-  return value.length <= 255 && utf8.encode(value).length <= 255;
+  return value.length <= 255 && !/\p{Surrogate}/u.test(value) && utf8.encode(value).length <= 255;
 }
 
 /** Only use bounded, secure public relay hints from an untrusted naddr. */
@@ -44,10 +46,21 @@ export function articleRelayHints(hints: readonly string[]): string[] {
   return [...relays];
 }
 
-export function articleRoute(article: Article, relays: readonly string[] = []): string {
+export function articleRoute(article: Article, relays: readonly string[] = article.relays ?? []): string {
   return `/${nip19.naddrEncode({
     kind: ARTICLE_KIND, pubkey: article.event.pubkey, identifier: article.identifier, relays: articleRelayHints(relays),
   })}`;
+}
+
+export function parseArticleAddress(value: string | undefined) {
+  const match = /^30023:([0-9a-f]{64}):([\s\S]*)$/.exec(value ?? '');
+  if (match && validArticleIdentifier(match[2])) return { kind: ARTICLE_KIND, pubkey: match[1], identifier: match[2] };
+}
+
+/** Turn a coordinate from an engagement into a link only for the expected article author. */
+export function articlePathForCoordinate(value: string | undefined, author: string, relays: readonly string[] = []): string | undefined {
+  const address = parseArticleAddress(value);
+  if (address?.pubkey === author) return `/${nip19.naddrEncode({ ...address, relays: articleRelayHints(relays) })}`;
 }
 
 function validTimestamp(seconds: number): boolean {

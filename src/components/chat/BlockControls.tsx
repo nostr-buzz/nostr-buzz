@@ -1,5 +1,5 @@
 import { Ban, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactElement, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -12,6 +12,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -20,31 +21,34 @@ import { useBlockActions, useBlockList } from '@/hooks/useBlockList';
 import { displayName } from '@/lib/format';
 
 /** "Block X?" confirmation. */
-export function BlockDialog({ pubkey, open, onOpenChange }: { pubkey: string; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const author = useAuthor(pubkey);
-  const { block } = useBlockActions();
-  const name = displayName(pubkey, author.data?.metadata);
-
+export function BlockDialog({ pubkey, open, onOpenChange, children }: {
+  pubkey: string; open?: boolean; onOpenChange?: (open: boolean) => void; children?: ReactElement;
+}) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
       <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            Block <span dir="auto">{name}</span>?
-          </AlertDialogTitle>
-        </AlertDialogHeader>
-        <AlertDialogBody>
-          <AlertDialogDescription>No messages, buzzes or calls from them. They won't be told.</AlertDialogDescription>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>
-            Block
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        <BlockConfirmation pubkey={pubkey} />
       </AlertDialogContent>
     </AlertDialog>
   );
+}
+
+function BlockConfirmation({ pubkey }: { pubkey: string }) {
+  const author = useAuthor(pubkey);
+  const { block } = useBlockActions();
+  return <>
+    <AlertDialogHeader>
+      <AlertDialogTitle>Block <span dir="auto">{displayName(pubkey, author.data?.metadata)}</span>?</AlertDialogTitle>
+    </AlertDialogHeader>
+    <AlertDialogBody>
+      <AlertDialogDescription>Their posts and notifications will be hidden. You won't receive messages, buzzes or calls from them. They won't be told.</AlertDialogDescription>
+    </AlertDialogBody>
+    <AlertDialogFooter>
+      <AlertDialogCancel>Cancel</AlertDialogCancel>
+      <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>Block</AlertDialogAction>
+    </AlertDialogFooter>
+  </>;
 }
 
 /** Shown instead of the composer in a chat with someone the user blocked. */

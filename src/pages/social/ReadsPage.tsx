@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useArticles } from '@/hooks/useArticles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { draftLibraryRoute, newDraftRoute } from '@/lib/social/articleDrafts';
+import { articleCoordinate } from '@/lib/social/articles';
 import { cn } from '@/lib/utils';
 
 function ArticleList({ author }: { author?: string }) {
@@ -32,7 +33,7 @@ function ArticleList({ author }: { author?: string }) {
   }
   return (
     <section aria-label={author ? 'My articles' : 'Latest articles'}>
-      {articles.map((article) => <ArticleCard key={article.event.id} article={article} />)}
+      {articles.map((article) => <ArticleCard key={articleCoordinate(article)} article={article} />)}
       {!articles.length && <FeedEmpty>{author ? 'No published articles found for this account.' : 'No articles found on your relays.'}</FeedEmpty>}
       {hasNextPage && (
         <div className="flex justify-center py-6">

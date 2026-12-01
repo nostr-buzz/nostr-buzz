@@ -52,15 +52,16 @@ function ReadingShelf() {
 
 export function SocialSidebar() {
   const wide = useSyncExternalStore(subscribeWidth, () => window.matchMedia(wideScreen).matches, () => false);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { user } = useCurrentUser();
-  if (!wide) return null;
+  const networkExplore = pathname === '/social/explore' && !['media', 'topics'].includes(new URLSearchParams(search).get('view') ?? '');
+  if (!wide || (networkExplore && !user)) return null;
   const reading = pathname.startsWith('/social/reads') || pathname.startsWith('/naddr1');
   return (
     <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-64 shrink-0 self-start xl:w-80">
       <aside aria-label="Discover on Nostr" className="space-y-7 overscroll-y-contain px-4 py-5 xl:px-6">
         {pathname !== '/social/explore' && <DiscoverySearch />}
-        {reading ? <ReadingShelf /> : <ActiveTopics />}
+        {reading ? <ReadingShelf /> : !networkExplore && <ActiveTopics />}
         {user && pathname !== '/social/people' && <div className="-mx-4 border-t"><PeopleList key={user.pubkey} owner={user.pubkey} preview /></div>}
       </aside>
     </ScrollArea>

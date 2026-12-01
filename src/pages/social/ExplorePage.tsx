@@ -3,17 +3,21 @@ import { useSeoMeta } from '@unhead/react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { LoginArea } from '@/components/auth/LoginArea';
 import { DiscoverySearch, ProfileSearchLink, TopicLinks } from '@/components/social/Discovery';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork';
 import { useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useFeed, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { useProfileSearch } from '@/hooks/useProfileSearch';
+import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
-import { contentWarning, NOTE, recentTopics } from '@/lib/social/notes';
+import { contentWarning, isReply, NOTE, recentTopics } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 const views = { posts: 'Posts', people: 'People', media: 'Media', topics: 'Topics' } as const;
@@ -26,13 +30,6 @@ function PeopleResults({ people }: { people: ContactProfile[] }) {
     </li>)}</ul>;
 }
 
-function ActivePeople({ events }: { events: NostrEvent[] }) {
-  const keys = useMemo(() => [...new Set(events.map(event => event.pubkey))].slice(0, 60), [events]);
-  const profiles = useContactProfiles(keys);
-  if (!keys.length) return <FeedEmpty>No people in recent activity.</FeedEmpty>;
-  return <PeopleResults people={profiles.data ?? keys.map(pubkey => ({ pubkey }))} />;
-}
-
 function SearchPeople({ query }: { query: string }) {
   const search = useProfileSearch(query);
   if (search.data?.length) return <PeopleResults people={search.data} />;
@@ -43,14 +40,79 @@ function SearchPeople({ query }: { query: string }) {
   return <FeedEmpty>No matching profiles found on the search relays.</FeedEmpty>;
 }
 
-export function ExplorePage() {
-  useSeoMeta({ title: 'Explore · nostr.buzz' });
-  const [params] = useSearchParams();
-  const view = params.get('view') ?? 'posts';
-  const selected = Object.hasOwn(views, view) ? view : 'posts';
-  const query = (params.get('q') ?? '').trim().slice(0, 160);
-  const needle = query.toLowerCase();
-  const tag = /^#[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(query) ? needle.slice(1) : undefined;
+function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
+  const keys = suggestions.flatMap(p => [p.pubkey, ...p.via.slice(0, 1)]);
+  const profiles = useContactProfiles([...new Set(keys)]);
+  const metadata = new Map(profiles.data?.map(p => [p.pubkey, p.metadata]));
+  return <ul className="divide-y">{suggestions.map(p => {
+    const reason = p.following ? (p.follower ? 'You follow each other' : 'You follow')
+      : p.follower ? 'Follows you' : p.via.length > 1 ? `${p.via.length} shared connections`
+      : `Connected through ${displayName(p.via[0], metadata.get(p.via[0]))}`;
+    return <li key={p.pubkey} className="flex items-center gap-3 px-4 py-3 sm:px-6">
+      <ProfileSearchLink pubkey={p.pubkey} metadata={metadata.get(p.pubkey)} reason={reason} />
+      <FollowButton pubkey={p.pubkey} icon={false} className="h-9" />
+    </li>;
+  })}</ul>;
+}
+
+function useNetworkNotes(directAuthors: string[], widerAuthors: string[], tag?: string) {
+  const relays = useSocialRelays();
+  const filters = [];
+  for (const group of [directAuthors, widerAuthors]) {
+    for (let i = 0; i < group.length; i += 32) {
+      filters.push({ kinds: [NOTE], authors: group.slice(i, i + 32), limit: 24, ...(tag && { '#t': [tag] }) });
+    }
+  }
+  const live = useLiveSocialEvents(relays, filters, 320);
+  const visible = useVisible(useUndeleted(live.events, relays));
+  return { visible, isLoading: live.isLoading };
+}
+
+function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
+  directAuthors: string[]; widerAuthors: string[]; tag?: string; needle: string; loading: boolean;
+}) {
+  const { visible, isLoading } = useNetworkNotes(directAuthors, widerAuthors, tag);
+  const posts = useMemo(() => {
+    const direct = new Set(directAuthors);
+    const wider = new Set(widerAuthors);
+    const counts = new Map<string, number>();
+    const close: NostrEvent[] = [];
+    const extended: NostrEvent[] = [];
+    for (const e of visible) {
+      if ((!direct.has(e.pubkey) && !wider.has(e.pubkey)) || isReply(e) || (!tag && needle && !e.content.toLowerCase().includes(needle))) continue;
+      const count = counts.get(e.pubkey) ?? 0;
+      if (count >= 2) continue;
+      counts.set(e.pubkey, count + 1);
+      (direct.has(e.pubkey) ? close : extended).push(e);
+    }
+    // Both circles get room. Unused places go to the other circle.
+    const fromClose = Math.max(12, 24 - extended.length);
+    return [...close.slice(0, fromClose), ...extended.slice(0, 24 - Math.min(close.length, fromClose))]
+      .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
+  }, [directAuthors, widerAuthors, visible, tag, needle]);
+  return <FeedList events={posts} loading={loading || isLoading} hasMore={false} loadingMore={false} onMore={() => {}}
+    empty={<FeedEmpty>{needle ? 'No matching posts in your network.' : 'No posts from your network yet.'}</FeedEmpty>} />;
+}
+
+function PeopleOnTopic({ network, tag }: { network: ReturnType<typeof useExploreNetwork>; tag: string }) {
+  const { visible, isLoading } = useNetworkNotes(network.directAuthors, network.widerAuthors, tag);
+  const keys = [...new Set(visible.filter(e => !isReply(e)).map(e => e.pubkey))].slice(0, 24);
+  const profiles = useContactProfiles(keys);
+  if (keys.length) return <PeopleResults people={profiles.data ?? keys.map(pubkey => ({ pubkey }))} />;
+  if (network.loading || isLoading) return <Skeleton aria-label="Loading your network" className="m-5 h-20" />;
+  return <FeedEmpty>No one in your network has posted about this topic yet.</FeedEmpty>;
+}
+
+function NetworkDiscovery({ owner, people, tag, needle }: { owner: string; people: boolean; tag?: string; needle: string }) {
+  const network = useExploreNetwork(owner);
+  if (!people) return <NetworkPosts {...network} tag={tag} needle={needle} />;
+  if (tag) return <PeopleOnTopic network={network} tag={tag} />;
+  if (network.suggestions.length) return <NetworkPeople suggestions={network.suggestions} />;
+  return network.loading ? <Skeleton aria-label="Loading your network" className="m-5 h-20" />
+    : <FeedEmpty>Follow people to discover more accounts through your network.</FeedEmpty>;
+}
+
+function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: string; needle: string }) {
   const global = useFeed('global');
   const relays = useSocialRelays();
   const tagged = useLiveSocialEvents(relays, tag ? [{ kinds: [NOTE], '#t': [tag], limit: 80 }] : [], 160);
@@ -60,10 +122,28 @@ export function ExplorePage() {
   const notes = useMemo(() => source.filter(event => event.kind === NOTE), [source]);
   const posts = useMemo(() => notes.filter(event => {
     if (!tag && needle && !event.content.toLowerCase().includes(needle)) return false;
-    return selected !== 'media' || (!contentWarning(event) && (event.tags.some(t => t[0] === 'imeta' && t.some(v => /^m (image|video)\//.test(v))) ||
+    return (!contentWarning(event) && (event.tags.some(t => t[0] === 'imeta' && t.some(v => /^m (image|video)\//.test(v))) ||
       tokenize(event.content).some(p => p.type === 'url' && (p.media === 'image' || p.media === 'video'))));
-  }), [notes, tag, needle, selected]);
+  }), [notes, tag, needle]);
   const topics = useMemo(() => recentTopics(notes.filter(e => !contentWarning(e))).filter(t => t.includes(needle.replace(/^#/, ''))), [notes, needle]);
+
+  if (selected === 'topics') {
+    if (loading && !notes.length) return <Skeleton aria-label="Loading recent activity" className="m-5 h-20" />;
+    return topics.length ? <div className="p-5"><TopicLinks topics={topics.slice(0, 80)} /></div> : <FeedEmpty>No matching topics in recent posts.</FeedEmpty>;
+  }
+  return <FeedList events={posts} loading={loading} hasMore={false} loadingMore={false} onMore={() => {}}
+    empty={<FeedEmpty>No matching photos or videos in recent posts.</FeedEmpty>} />;
+}
+
+export function ExplorePage() {
+  useSeoMeta({ title: 'Explore · nostr.buzz' });
+  const [params] = useSearchParams();
+  const view = params.get('view') ?? 'posts';
+  const selected = Object.hasOwn(views, view) ? view : 'posts';
+  const query = (params.get('q') ?? '').trim().slice(0, 160);
+  const needle = query.toLowerCase();
+  const tag = /^#[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(query) ? needle.slice(1) : undefined;
+  const { user } = useCurrentUser();
 
   return <>
     <SocialHeader>
@@ -80,13 +160,10 @@ export function ExplorePage() {
       </nav>
     </SocialHeader>
     <section key={selected} aria-label={views[selected as keyof typeof views]} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
-      {selected === 'people' && query && !tag ? <SearchPeople query={query} /> : selected === 'people' || selected === 'topics' ? (
-        loading && !notes.length ? <Skeleton aria-label="Loading recent activity" className="m-5 h-20" /> :
-        selected === 'people' ? <ActivePeople events={notes} /> :
-        topics.length ? <div className="p-5"><TopicLinks topics={topics.slice(0, 80)} /></div> : <FeedEmpty>No matching topics in recent posts.</FeedEmpty>
-      ) : <FeedList events={posts} loading={loading} hasMore={!query && selected === 'posts' && !!global.hasNextPage}
-        loadingMore={global.isFetchingNextPage} onMore={() => { if (global.hasNextPage && !global.isFetchingNextPage) void global.fetchNextPage(); }}
-        empty={<FeedEmpty>{selected === 'media' ? 'No matching photos or videos in recent posts.' : 'No matching recent posts.'}</FeedEmpty>} />}
+      {selected === 'media' || selected === 'topics' ? <PublicDiscovery selected={selected} tag={tag} needle={needle} />
+        : selected === 'people' && query && !tag ? <SearchPeople query={query} />
+        : user ? <NetworkDiscovery key={user.pubkey} owner={user.pubkey} people={selected === 'people'} tag={tag} needle={needle} />
+        : <FeedEmpty><p className="mb-3">Sign in to discover posts and people from your network.</p><LoginArea /></FeedEmpty>}
     </section>
   </>;
 }

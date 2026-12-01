@@ -4,16 +4,20 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { ProfileAvatar } from '@/components/chat/UserAvatar';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName, shortNpub } from '@/lib/format';
 
-export function ProfileSearchLink({ pubkey, metadata }: ContactProfile) {
-  return <Link to={`/${nip19.npubEncode(pubkey)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-ring">
-    <ProfileAvatar pubkey={pubkey} metadata={metadata} className="size-9 shrink-0" />
-    <span className="min-w-0"><bdi className="block truncate font-semibold">{displayName(pubkey, metadata)}</bdi>
-      <bdi className="block truncate text-sm text-muted-foreground">{metadata?.nip05 || shortNpub(pubkey)}</bdi></span>
-  </Link>;
+export function ProfileSearchLink({ pubkey, metadata, reason }: ContactProfile & { reason?: string }) {
+  return <>
+    <Link to={`/${nip19.npubEncode(pubkey)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-ring">
+      <ProfileAvatar pubkey={pubkey} metadata={metadata} className="size-9 shrink-0" />
+      <span className="min-w-0"><bdi className="block truncate font-semibold">{displayName(pubkey, metadata)}</bdi>
+        <bdi className="block truncate text-sm text-muted-foreground">{reason || metadata?.nip05 || shortNpub(pubkey)}</bdi></span>
+    </Link>
+    <SocialBlockMenu pubkey={pubkey} />
+  </>;
 }
 
 export function DiscoverySearch({ initial = '', section }: { initial?: string; section?: string }) {
@@ -40,8 +44,10 @@ export function DiscoverySearch({ initial = '', section }: { initial?: string; s
       event.preventDefault();
       submit();
     }} onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-    }} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+      // The block confirmation is portaled outside the suggestions.
+      const next = event.relatedTarget;
+      if (!(next instanceof Element) || (!event.currentTarget.contains(next) && !next.closest('[role="alertdialog"]'))) setOpen(false);
+    }} onKeyDown={event => { if (event.key === 'Escape' && event.currentTarget.contains(event.target as Node)) setOpen(false); }}>
       <div className="relative">
         <input type="search" name="q" aria-label="Search people and posts" placeholder="Search people and posts" autoComplete="off"
           dir="auto" maxLength={160} value={input} onFocus={() => setOpen(true)}

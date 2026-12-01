@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 
 import { ProfileAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
+import { ArticleInteractions } from '@/components/social/ArticleInteractions';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { useAuthor } from '@/hooks/useAuthor';
 import { displayName } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -30,6 +32,7 @@ export function ArticleCard({ article }: { article: Article }) {
             · {timeAgo(article.publishedAt)}
           </time>
         )}
+        <div className="relative z-10 ms-auto"><SocialBlockMenu pubkey={pubkey} /></div>
       </div>
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
@@ -55,6 +58,7 @@ export function ArticleCard({ article }: { article: Article }) {
           <span key={topic} dir="auto" className="max-w-36 truncate rounded-full bg-muted px-2 py-1">#{topic}</span>
         ))}
       </div>
+      <ArticleInteractions article={article} />
     </article>
   );
 }

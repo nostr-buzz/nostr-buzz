@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { ProfileAvatar } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlockedSet } from '@/hooks/useBlockList';
@@ -87,6 +88,7 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
                   {preview && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />}
                 </Link>
                 {!preview && <FollowButton pubkey={pubkey} icon={false} className="h-9 min-w-20 shrink-0 px-3" />}
+                <SocialBlockMenu pubkey={pubkey} />
               </li>
             );
           })}

@@ -1,7 +1,7 @@
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
@@ -10,12 +10,22 @@ import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { usePostStats, useNote, useReplies } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
+import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
 import { postRoute, replyInfo } from '@/lib/social/notes';
 
 /** A post with the post it answers above it and its replies below (like X). */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
-  const navigate = useNavigate();
   const note = useNote(id, relays, true);
+  // Older notification links identify one signed revision by ID. Open its current coordinate.
+  if (note.data?.kind === ARTICLE_KIND) {
+    const article = parseArticle(note.data);
+    return article ? <Navigate replace to={articleRoute(article, relays)} /> : <FeedEmpty>Article unavailable.</FeedEmpty>;
+  }
+  return <NoteThread id={id} relays={relays} note={note} />;
+}
+
+function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: ReturnType<typeof useNote> }) {
+  const navigate = useNavigate();
   const event = note.data ?? undefined;
   const { parentId, rootId } = event ? replyInfo(event) : {};
   const parent = useNote(parentId, relays, true);

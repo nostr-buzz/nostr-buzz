@@ -27,7 +27,7 @@ export function IncomingZaps() {
   const { nostr } = useNostr();
   const relays = useZapRelays();
   const { pathname } = useLocation();
-  const onSocial = /^\/social(?:\/|$)|^\/(?:note1|nevent1|npub1|nprofile1)/i.test(pathname);
+  const onSocial = /^\/social(?:\/|$)|^\/(?:note1|nevent1|npub1|nprofile1|naddr1)/i.test(pathname);
   const blocked = useBlockedSet();
   const excluded = useMemo(() => new Set([...blocked, owner ?? '']), [blocked, owner]);
   const { settings } = useChatSettings();

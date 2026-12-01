@@ -3,7 +3,7 @@ import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Loader2, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,17 +15,21 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
+import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { displayName } from '@/lib/format';
+import { ARTICLE_KIND, articleCoordinate, parseArticle } from '@/lib/social/articles';
+import { signInteraction } from '@/lib/social/signInteraction';
+import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import { cn } from '@/lib/utils';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
-import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 
 const PRESETS = [21, 100, 500, 1000, 5000, 21000];
 
-type Prepared = { invoice: string; sats: number; note: PaymentNote; omitWalletMetadata?: boolean };
+type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
 type Step = { name: 'amount' } | { name: 'working' }
   | ({ name: 'invoice'; issue?: string; retry?: boolean } & Prepared)
   | { name: 'done'; sats: number; pending?: boolean; alreadyPaid?: boolean; feedback?: string; sharingFeedback?: string };
@@ -35,6 +39,17 @@ interface ZapDialogProps {
   event?: NostrEvent;
   open: boolean;
   onOpenChange(open: boolean): void;
+}
+
+function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
+  if (event && event.pubkey !== pubkey) throw new Error('The payment recipient and event author differ.');
+  if (event?.kind !== ARTICLE_KIND) return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
+  const article = parseArticle(event);
+  if (!article) throw new Error('This article has an invalid address.');
+  // NIP-23 permits an empty identifier. Always use the first d tag, including an empty one.
+  const request = makeZapRequest({ pubkey, amount, comment, relays });
+  request.tags.push(['e', event.id], ['a', articleCoordinate(article)], ['k', String(ARTICLE_KIND)]);
+  return request;
 }
 
 /** A new recipient or account starts with an empty draft. */
@@ -57,9 +72,10 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
-  const relays = uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]).slice(0, 5);
+  const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]).slice(0, 5),
+    [config.relayMetadata.relays, discovery]);
 
-  const lnurl = lnurlOf(author.data?.metadata);
+  const lnurl = useMemo(() => signedProfileUrl(author.data?.event, pubkey), [author.data?.event, pubkey]);
   const descriptor = useQuery({
     queryKey: ['lnurl-pay', lnurl],
     queryFn: ({ signal }) => fetchLnurlPay(lnurl!, AbortSignal.any([signal, AbortSignal.timeout(10_000)])),
@@ -98,18 +114,19 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
       let payment = prepared;
       if (!payment) {
         const msats = amount * 1000;
+        if (!Number.isSafeInteger(msats) || msats < pay.minSendable || msats > pay.maxSendable) {
+          throw new Error(`Choose between ${Math.ceil(pay.minSendable / 1000)} and ${Math.floor(pay.maxSendable / 1000)} sats.`);
+        }
         const text = comment.trim() && (delivery !== 'local' || wallet.configured) ? comment : '';
         const request = pay.allowsNostr
-          ? await user.signer.signEvent(makeZapRequest(event ? { event, amount: msats, comment: text, relays } : { pubkey, amount: msats, comment: text, relays }))
+          ? await signInteraction(user, zapTemplate(pubkey, event, msats, text, relays))
           : undefined;
         signal.throwIfAborted();
-        if (request && request.pubkey !== user.pubkey) throw new Error('The signing account changed. Reopen this zap.');
-        if (request && request.content !== text) throw new Error('The signer changed your zap message. Review it and try again.');
         const invoice = await fetchZapInvoice(pay, request, msats, text, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
         if (wallet.configured === 'spark') requireLocalSparkRoute(lnurl, invoice);
         const note: PaymentNote = request ? { comment: text, nostr: request }
           : pay.commentAllowed && text ? { comment: text } : text;
-        payment = { invoice, sats: amount, note };
+        payment = { invoice, sats: amount, note, issuer: pay.nostrPubkey };
       }
       signal.throwIfAborted();
       if (wallet.configured) {
@@ -154,16 +171,20 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
   // Paying in another app: watch for the zap receipt so the dialog can say it worked.
   const invoice = step.name === 'invoice' ? step.invoice : undefined;
   const invoiceSats = step.name === 'invoice' ? step.sats : 0;
+  const issuer = step.name === 'invoice' ? step.issuer : undefined;
+  const requestId = step.name === 'invoice' && typeof step.note !== 'string' ? step.note.nostr?.id : undefined;
   useEffect(() => {
-    if (!invoice) return;
+    if (!invoice || !issuer || !requestId) return;
     const controller = new AbortController();
     void (async () => {
       try {
-        const filter = { kinds: [9735], '#p': [pubkey], since: nowSeconds() - 120 };
+        const filter = { kinds: [9735], authors: [issuer], '#p': [pubkey], since: nowSeconds() - 120 };
         for await (const message of nostr.req([filter], { signal: controller.signal, relays })) {
           if (controller.signal.aborted) return;
           if (message[0] !== 'EVENT') continue;
-          if (message[2].tags.some(([tagName, value]) => tagName === 'bolt11' && value === invoice)) {
+          if (!message[2].tags.some(([name, value]) => name === 'bolt11' && value === invoice)) continue;
+          const zap = parseSocialZapReceipt(message[2], pubkey, [issuer]);
+          if (zap?.verified && zap.requestId === requestId && zap.sats === invoiceSats) {
             setStep({ name: 'done', sats: invoiceSats });
             break;
           }
@@ -173,9 +194,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
       }
     })();
     return () => controller.abort();
-    // relays is rebuilt each render; the receipt watch only needs to restart for a new invoice.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoice, pubkey, nostr]);
+  }, [invoice, invoiceSats, issuer, requestId, pubkey, nostr, relays]);
 
   const copy = async (value: string) => {
     try {
@@ -197,7 +216,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
-            ? 'No fee' : event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
+            ? 'No fee' : event?.kind === ARTICLE_KIND ? 'Send sats for this article.' : event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (

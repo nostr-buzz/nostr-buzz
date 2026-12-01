@@ -16,8 +16,7 @@ import { queryRelays } from '@/lib/social/queryRelays';
 
 const PAGE_SIZE = 24;
 
-function useArticleRelays(author?: string) {
-  const social = useSocialRelays();
+function useArticleRelays(social: string[], author?: string) {
   const { user } = useCurrentUser();
   const { config } = useAppContext();
   // An author's published work may only exist on a relay configured for writing.
@@ -26,7 +25,7 @@ function useArticleRelays(author?: string) {
     : social, [author, user?.pubkey, social, config.relayMetadata.relays]);
 }
 
-function useVisibleArticles(revisions: Article[], relays: string[]) {
+export function useVisibleArticles(revisions: Article[], relays: string[]) {
   const blocked = useBlockedSet();
   const articles = useMemo(() => revisions.filter(({ event }) => !blocked.has(event.pubkey)), [revisions, blocked]);
   // A kind 5 can address one signed revision (e), or all revisions through its timestamp (a).
@@ -59,7 +58,8 @@ function useVisibleArticles(revisions: Article[], relays: string[]) {
 
 export function useArticles(author?: string) {
   const { nostr } = useNostr();
-  const relays = useArticleRelays(author);
+  const social = useSocialRelays();
+  const relays = useArticleRelays(social, author);
   const enabled = author === undefined || validArticleAuthor(author);
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 60);
   const filter: NostrFilter = { kinds: [ARTICLE_KIND], ...(author !== undefined && { authors: [author] }), limit: PAGE_SIZE };
@@ -82,17 +82,21 @@ export function useArticles(author?: string) {
     getNextPageParam: last => last.next,
     staleTime: 60_000,
   });
-  const live = useLiveSocialEvents(relays, enabled ? [{ ...filter, since }] : [], PAGE_SIZE * 8);
+  const liveFilters = enabled ? [{ ...filter, since }] : [];
+  const live = useLiveSocialEvents(social, liveFilters, PAGE_SIZE * 8);
+  const extra = relays.filter(url => !social.includes(url));
+  const written = useLiveSocialEvents(extra, extra.length ? liveFilters : [], PAGE_SIZE * 8);
   const revisions = useMemo(() => latestArticles([
-    ...live.events, ...(query.data?.pages.flatMap(page => page.events) ?? []),
-  ], author), [live.events, query.data, author]);
+    ...live.events, ...written.events, ...(query.data?.pages.flatMap(page => page.events) ?? []),
+  ], author), [live.events, written.events, query.data, author]);
   const articles = useVisibleArticles(revisions, relays);
   return { ...query, articles, isLoading: !articles.length && query.isLoading };
 }
 
 export function useArticle(pubkey: string, identifier: string, hints: readonly string[] = []) {
-  const social = useArticleRelays(pubkey);
-  const extra = articleRelayHints(hints).filter(url => !social.includes(url));
+  const social = useSocialRelays();
+  const relays = useArticleRelays(social, pubkey);
+  const extra = uniqueRelays([...relays, ...articleRelayHints(hints)]).filter(url => !social.includes(url));
   const valid = validArticleAuthor(pubkey) && validArticleIdentifier(identifier);
   const filter: NostrFilter = { kinds: [ARTICLE_KIND], authors: [pubkey], '#d': [identifier], limit: 1 };
   // The social layout holds this source during publishing. Reuse its acknowledged local event

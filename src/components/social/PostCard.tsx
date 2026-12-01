@@ -9,6 +9,8 @@ import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ComposeDialog } from '@/components/social/PostComposer';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
   AlertDialog,
@@ -30,8 +32,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { type PostStats, type PostZap, usePostStats, useNote, useSocialActions } from '@/hooks/useSocial';
+import { type PostStats, usePostStats, useNote, useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { conversationRoute } from '@/lib/dm/conversation';
@@ -84,12 +87,15 @@ function RepostItem({ repost, stats }: { repost: NostrEvent; stats: ReturnType<t
   const fetched = useNote(embedded ? undefined : repostedId(repost));
   const inner = embedded ?? fetched.data ?? undefined;
   const header = (
-    <Link
-      to={`/${nip19.npubEncode(repost.pubkey)}`}
-      className="flex items-center gap-2 pt-2 pl-12 text-xs font-semibold text-muted-foreground hover:underline"
-    >
-      <Repeat2 className="size-3.5" /> <AuthorName pubkey={repost.pubkey} /> reposted
-    </Link>
+    <div className="flex items-center gap-1 pt-1 pl-12">
+      <Link
+        to={`/${nip19.npubEncode(repost.pubkey)}`}
+        className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground hover:underline"
+      >
+        <Repeat2 className="size-3.5" /> <AuthorName pubkey={repost.pubkey} /> reposted
+      </Link>
+      {repost.pubkey !== inner?.pubkey && <SocialBlockMenu pubkey={repost.pubkey} />}
+    </div>
   );
   if (!inner) return fetched.isLoading ? <PostSkeleton /> : null;
   return <PostCard event={inner} stats={stats} header={header} />;
@@ -119,6 +125,8 @@ interface PostCardProps {
 }
 
 export function PostCard(props: PostCardProps) {
+  const blocked = useIsBlocked(props.event.pubkey);
+  if (blocked) return null;
   return props.stats ? <PostContent {...props} stats={props.stats} /> : <StandalonePost {...props} />;
 }
 
@@ -152,7 +160,7 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
   const focus = variant === 'focus';
 
   const open = (clickEvent: MouseEvent) => {
-    if (focus || isInteractive(clickEvent.target) || window.getSelection()?.toString()) return;
+    if (focus || !clickEvent.currentTarget.contains(clickEvent.target as Node) || isInteractive(clickEvent.target) || window.getSelection()?.toString()) return;
     navigate(postRoute(event));
   };
 
@@ -230,55 +238,10 @@ function PostContent({ event, stats, variant = 'feed', header, threadLine }: Pos
           )}
 
           <PostActions event={event} stats={postStats} canZapAuthor={canZap(metadata)} />
-          {postStats.zaps.length > 0 && <PostZaps key={event.id} zaps={postStats.zaps} focus={focus} />}
+          {postStats.zaps.length > 0 && <ZapActivity key={event.id} zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>
     </article>
-  );
-}
-
-function PostZaps({ zaps, focus }: { zaps: PostZap[]; focus: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const preview = focus ? 5 : 2;
-  const visible = expanded ? zaps : zaps.slice(0, preview);
-  const verifiedMsats = zaps.reduce((sum, zap) => sum + (zap.verified ? Math.round(zap.sats * 1000) : 0), 0);
-
-  return (
-    <section aria-label="Zap activity" className="mt-1 border-t pt-2 text-sm">
-      <div className="flex flex-wrap items-center gap-x-2 font-semibold">
-        <span className="inline-flex items-center gap-1"><Zap aria-hidden="true" className="size-3.5 text-amber-700 dark:text-amber-400" />Zaps</span>
-        {Number.isSafeInteger(verifiedMsats) && verifiedMsats > 0 && (
-          <span className="font-normal text-muted-foreground">
-            {(verifiedMsats / 1000).toLocaleString()} {verifiedMsats === 1000 ? 'sat' : 'sats'} verified
-          </span>
-        )}
-      </div>
-      <ul className="mt-1 space-y-1.5">
-        {visible.map(zap => (
-          <li key={zap.paymentHash} className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-1.5">
-              {zap.anonymous ? <span>Anonymous</span> : (
-                <Link to={`/${nip19.npubEncode(zap.actor)}`} className="max-w-full truncate font-medium hover:underline" dir="auto">
-                  <AuthorName pubkey={zap.actor} />
-                </Link>
-              )}
-              <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {zap.sats === 1 ? 'sat' : 'sats'}</span>
-              {!zap.verified && (
-                <span className="text-xs text-muted-foreground" title="This signed public receipt could not be confirmed with the recipient’s current wallet.">
-                  Reported zap
-                </span>
-              )}
-            </div>
-            {!zap.anonymous && zap.comment && <p dir="auto" className={cn('whitespace-pre-wrap wrap-anywhere text-muted-foreground', !focus && 'line-clamp-2')}>{zap.comment}</p>}
-          </li>
-        ))}
-      </ul>
-      {zaps.length > preview && (
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="mt-1 rounded py-1 font-medium hover:underline">
-          {expanded ? 'Show fewer zaps' : `Show ${zaps.length - preview} more ${zaps.length - preview === 1 ? 'zap' : 'zaps'}`}
-        </button>
-      )}
-    </section>
   );
 }
 
@@ -482,7 +445,7 @@ function PostMenu({ event, className }: { event: NostrEvent; className?: string 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {!mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
+      {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );
 }
@@ -492,25 +455,27 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   const note = useNote(quote.id, quote.relays);
   const navigate = useNavigate();
   const event = note.data;
+  const blocked = useIsBlocked(event?.pubkey);
+  if (blocked) return null;
   if (note.isLoading) return <Skeleton className="h-20 w-full rounded-xl" />;
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">Post not found</p>;
   return (
     <div
-      role="link"
-      tabIndex={0}
       onClick={(clickEvent) => {
         clickEvent.stopPropagation();
         // Photos, videos and links inside the quote do their own thing.
-        if (isInteractive(clickEvent.target)) return;
+        if (!clickEvent.currentTarget.contains(clickEvent.target as Node) || isInteractive(clickEvent.target)) return;
         navigate(postRoute(event));
       }}
-      onKeyDown={(keyEvent) => keyEvent.key === 'Enter' && keyEvent.target === keyEvent.currentTarget && navigate(postRoute(event))}
       className="cursor-pointer rounded-xl border px-3 py-2 transition-colors hover:bg-accent/40"
     >
       <div className="flex items-center gap-1.5 text-sm">
-        <UserAvatar pubkey={event.pubkey} className="size-5" />
-        <AuthorName pubkey={event.pubkey} className="min-w-0 truncate font-bold" />
+        <Link to={postRoute(event)} className="flex min-w-0 items-center gap-1.5 rounded-sm hover:underline">
+          <UserAvatar pubkey={event.pubkey} className="size-5" />
+          <AuthorName pubkey={event.pubkey} className="min-w-0 truncate font-bold" />
+        </Link>
         <span className="shrink-0 text-muted-foreground">· {timeAgo(event.created_at)}</span>
+        <SocialBlockMenu pubkey={event.pubkey} />
       </div>
       <MessageText content={event.content} imageUrls={imetaMedia(event).images} videoUrls={imetaMedia(event).videos} hashtags className="mt-1 line-clamp-6 text-sm" />
     </div>

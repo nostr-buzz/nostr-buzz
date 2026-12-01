@@ -2,6 +2,7 @@ import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { queryRelays } from '@/lib/social/queryRelays';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -15,11 +16,9 @@ export function useFollows(pubkey: string | undefined) {
     enabled: !!pubkey,
     queryFn: async ({ signal }) => {
       if (!pubkey) return [];
-      const events = await nostr.query([{ kinds: [3], authors: [pubkey], limit: 1 }], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        relays,
-      });
-      const latest = events.sort((a, b) => b.created_at - a.created_at)[0];
+      const events = await queryRelays(nostr, relays, [{ kinds: [3], authors: [pubkey], limit: 1 }], signal, { max: 5000 });
+      const latest = events.filter(e => e.kind === 3 && e.pubkey === pubkey)
+        .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))[0];
       if (!latest) return [];
       const seen = new Set<string>();
       for (const [name, value] of latest.tags) {

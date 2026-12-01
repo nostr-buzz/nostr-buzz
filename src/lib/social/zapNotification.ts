@@ -4,6 +4,7 @@ import { hex } from '@scure/base';
 import { verifyEvent } from 'nostr-tools/pure';
 
 import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import { articlePathForCoordinate } from '@/lib/social/articles';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -14,6 +15,7 @@ export interface ZapNotification {
   sats: number;
   comment: string;
   targetId?: string;
+  articlePath?: string;
 }
 
 /** Bound the work before hashing relay input. Verify a fresh event without a cached signature verdict. */
@@ -94,8 +96,10 @@ function parseReceipt(receipt: NostrEvent, owner: string, issuers: readonly stri
 
     const anonymous = request.tags.some(([name]) => name === 'anon') || receipt.tags.some(([name]) => name === 'anon');
     const targetId = value(request, 'e');
+    const address = request.tags.find(([name]) => name === 'a');
+    const articlePath = articlePathForCoordinate(address?.[1], owner, address?.[2] ? [address[2]] : []);
     const zap: ZapNotification = { paymentHash, actor: anonymous ? '' : request.pubkey, anonymous, sats: msats / 1000,
-      comment: anonymous ? '' : request.content.trim(), ...(targetId && { targetId }) };
+      comment: anonymous ? '' : request.content.trim(), ...(targetId && { targetId }), ...(articlePath && { articlePath }) };
     return { zap, verified, requestId: request.id };
   } catch {
     return undefined;

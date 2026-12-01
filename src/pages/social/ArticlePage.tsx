@@ -7,6 +7,8 @@ import { Link } from 'react-router-dom';
 import { ProfileAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
+import { ArticleInteractions } from '@/components/social/ArticleInteractions';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { TopicLinks } from '@/components/social/Discovery';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
@@ -21,7 +23,7 @@ import { type Article, articleRoute } from '@/lib/social/articles';
 import { contentWarning } from '@/lib/social/notes';
 import './article-reader.css';
 
-function Reader({ article }: { article: Article }) {
+function Reader({ article, relays }: { article: Article; relays: string[] }) {
   const { event, title, summary, image, publishedAt, minutes, topics } = article;
   const { data: author } = useAuthor(event.pubkey);
   const date = new Date(publishedAt * 1000);
@@ -39,6 +41,7 @@ function Reader({ article }: { article: Article }) {
             <ProfileAvatar pubkey={event.pubkey} metadata={author?.metadata} className="size-11 shrink-0" />
             <bdi className="truncate font-semibold">{displayName(event.pubkey, author?.metadata)}</bdi>
           </Link>
+          <div className="ms-auto"><SocialBlockMenu pubkey={event.pubkey} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t py-4 text-sm text-muted-foreground">
           <time dateTime={date.toISOString()}>{date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</time>
@@ -57,6 +60,7 @@ function Reader({ article }: { article: Article }) {
           {topics.length > 0 && <footer aria-label="Article topics" className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
         </>
       )}
+      <ArticleInteractions article={article} hints={relays} reader />
     </article>
   );
 }
@@ -99,7 +103,7 @@ export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: strin
         {article && <span aria-hidden="true" className="article-reading-progress" />}
       </SocialHeader>
       {blocked ? <FeedEmpty>You blocked this person.</FeedEmpty>
-        : article ? <Reader key={`${pubkey}:${identifier}`} article={article} />
+        : article ? <Reader key={`${pubkey}:${identifier}`} article={article} relays={relays} />
         : isLoading ? <ReaderSkeleton />
         : <FeedEmpty><p className="font-semibold text-foreground">Article unavailable</p><p className="mt-1">This article couldn't be found on the connected relays.</p></FeedEmpty>}
     </>

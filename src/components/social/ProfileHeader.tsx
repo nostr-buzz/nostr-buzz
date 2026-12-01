@@ -10,6 +10,7 @@ import { MessageText } from '@/components/chat/MessageText';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -163,6 +164,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
             </div>
           </div>
           {primary && <div className="shrink-0 pt-0.5">{primary}</div>}
+          {page && !blocked && <SocialBlockMenu pubkey={pubkey} />}
         </div>
 
         {metadata?.about && <MessageText content={metadata.about} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}

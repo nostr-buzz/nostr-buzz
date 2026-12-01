@@ -1,13 +1,13 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { verifyEvent } from 'nostr-tools';
 import { useMemo } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
-import { useToast } from '@/hooks/useToast';
+import { toast } from '@/hooks/useToast';
 import { MUTE_LIST_KIND, mutedPubkeys, readMuteList, setPubkeyMuted } from '@/lib/blocklist';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
@@ -24,6 +24,8 @@ export interface BlockListData {
 const EMPTY: BlockListData = { pubkeys: [], unreadable: false };
 const cacheKey = (pubkey: string) => `nostr-buzz:blocked:${pubkey}`;
 const queryKey = (pubkey: string) => ['nostr', 'mute-list', pubkey] as const;
+const editKey = ['nostr', 'edit-mute-list'] as const;
+type BlockEdit = { pubkey: string; blocked: boolean };
 
 function loadCache(pubkey: string): BlockListData | undefined {
   try {
@@ -73,7 +75,7 @@ export function useBlockList() {
   const relays = useListRelays();
   const me = user?.pubkey ?? '';
 
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKey(me),
     enabled: !!user,
     initialData: () => (me ? loadCache(me) : undefined),
@@ -88,6 +90,7 @@ export function useBlockList() {
       const previous = queryClient.getQueryData<BlockListData>(queryKey(me));
       const latest = newest([...events, previous?.event], me);
       const list = await readMuteList(latest, user.signer, me);
+      signal.throwIfAborted();
       const unreadable = list.privateTags === undefined;
       // Can't decrypt right now (e.g. a remote signer is offline): keep what we knew for this same list.
       const pubkeys = unreadable && previous && previous.event?.id === latest?.id ? previous.pubkeys : mutedPubkeys(list);
@@ -96,6 +99,24 @@ export function useBlockList() {
       return data;
     },
   });
+  // Overlay queued edits on the confirmed list. Each failed edit drops out
+  // independently, including when another block is still waiting to publish.
+  const pending = useMutationState({
+    filters: { mutationKey: editKey, status: 'pending' },
+    select: mutation => ({ owner: mutation.options.mutationKey?.[2], edit: mutation.state.variables as BlockEdit }),
+  });
+  const data = useMemo(() => {
+    if (!pending.length) return query.data;
+    const confirmed = query.data ?? EMPTY;
+    const pubkeys = new Set(confirmed.pubkeys);
+    for (const { owner, edit } of pending) {
+      if (owner !== me) continue;
+      if (edit.blocked) pubkeys.add(edit.pubkey);
+      else pubkeys.delete(edit.pubkey);
+    }
+    return { ...confirmed, pubkeys: [...pubkeys] };
+  }, [query.data, pending, me]);
+  return { ...query, data };
 }
 
 /** Pubkeys the user blocked, as a set. */
@@ -113,20 +134,14 @@ export function useIsBlocked(pubkey: string | undefined): boolean {
 /** Block / unblock with a toast for the result. Blocking should be confirmed first (see BlockDialog). */
 export function useBlockActions() {
   const setBlocked = useSetBlocked();
-  const { toast } = useToast();
-
   const run = (pubkey: string, blocked: boolean) =>
-    setBlocked.mutate(
-      { pubkey, blocked },
-      {
-        onSuccess: () => toast({ title: blocked ? 'Blocked' : 'Unblocked' }),
-        onError: (error) =>
-          toast({
-            title: blocked ? 'Could not block' : 'Could not unblock',
-            description: error instanceof Error ? error.message : undefined,
-            variant: 'destructive',
-          }),
-      },
+    void setBlocked.mutateAsync({ pubkey, blocked }).then(
+      () => toast({ title: blocked ? 'Blocked' : 'Unblocked' }),
+      (error: unknown) => toast({
+        title: blocked ? 'Could not block' : 'Could not unblock',
+        description: error instanceof Error ? error.message : undefined,
+        variant: 'destructive',
+      }),
     );
 
   return {
@@ -145,8 +160,9 @@ export function useSetBlocked() {
 
   return useMutation({
     // One write at a time: each one builds on the list the previous one published.
-    scope: { id: 'nostr-mute-list' },
-    mutationFn: async ({ pubkey, blocked }: { pubkey: string; blocked: boolean }): Promise<BlockListData> => {
+    mutationKey: [...editKey, user?.pubkey],
+    scope: { id: cacheKey(user?.pubkey ?? '') },
+    mutationFn: async ({ pubkey, blocked }: BlockEdit): Promise<BlockListData> => {
       if (!user) throw new Error('You need to be logged in.');
       if (pubkey === user.pubkey) throw new Error("You can't block yourself.");
       const nip44 = user.signer.nip44;
@@ -174,24 +190,9 @@ export function useSetBlocked() {
       await nostr.event(event, { relays, signal: AbortSignal.timeout(10_000) });
       return { event, pubkeys: mutedPubkeys(list), unreadable: false };
     },
-    onMutate: async ({ pubkey, blocked }) => {
-      if (!user) return undefined;
-      const key = queryKey(user.pubkey);
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<BlockListData>(key);
-      queryClient.setQueryData<BlockListData>(key, (old = EMPTY) => ({
-        ...old,
-        pubkeys: blocked ? [...new Set([...old.pubkeys, pubkey])] : old.pubkeys.filter((item) => item !== pubkey),
-      }));
-      return { previous };
-    },
-    onError: (_error, _input, context) => {
+    onSuccess: async (data) => {
       if (!user) return;
-      if (context?.previous) queryClient.setQueryData(queryKey(user.pubkey), context.previous);
-      else void queryClient.invalidateQueries({ queryKey: queryKey(user.pubkey) });
-    },
-    onSuccess: (data) => {
-      if (!user) return;
+      await queryClient.cancelQueries({ queryKey: queryKey(user.pubkey), exact: true });
       queryClient.setQueryData(queryKey(user.pubkey), data);
       saveCache(user.pubkey, data);
     },

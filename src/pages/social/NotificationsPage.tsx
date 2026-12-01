@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { Heart, Repeat2, UserRound, Zap } from 'lucide-react';
+import { Heart, MessageCircle, Repeat2, UserRound, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
@@ -8,9 +8,11 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { MessageText } from '@/components/chat/MessageText';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
+import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useIsBlocked } from '@/hooks/useBlockList';
 import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { postRoute, timeAgo } from '@/lib/social/notes';
@@ -73,6 +75,7 @@ export default function NotificationsPage() {
 }
 
 const ACTION = {
+  reply: { icon: MessageCircle, className: 'text-muted-foreground', text: 'commented on the article' },
   like: { icon: Heart, className: 'fill-pink-500 text-pink-500', text: 'liked your post' },
   repost: { icon: Repeat2, className: 'text-emerald-500', text: 'reposted your post' },
   zap: { icon: Zap, className: 'fill-amber-400 text-amber-500', text: 'zapped you' },
@@ -80,49 +83,52 @@ const ACTION = {
 
 function NotificationRow({ item, owner }: { item: SocialNotification; owner: string }) {
   const navigate = useNavigate();
-  const target = useNote(item.type === 'reply' || item.type === 'mention' ? undefined : item.targetId);
+  const target = useNote(item.articlePath || item.type === 'reply' || item.type === 'mention' ? undefined : item.targetId);
+  const hiddenPreview = useIsBlocked(target.data?.pubkey);
 
-  if (item.type === 'reply' || item.type === 'mention') return <PostCard event={item.event} />;
+  if ((item.type === 'reply' && !item.articlePath) || item.type === 'mention') return <PostCard event={item.event} />;
 
   const action = ACTION[item.type];
   const selfZap = item.type === 'zap' && item.actor === owner;
   const reported = item.type === 'zap' && item.verified === false;
   const open = () => {
-    if (target.data) navigate(postRoute(target.data));
+    if (item.articlePath) navigate(item.articlePath);
+    else if (target.data) navigate(postRoute(target.data));
     else if (item.targetId) navigate(`/${nip19.neventEncode({ id: item.targetId })}`);
     else if (item.anonymous) navigate('/wallet');
     else navigate(`/${nip19.npubEncode(item.actor)}`);
   };
 
   return (
-    <div
-      role="link"
-      tabIndex={0}
-      onClick={open}
-      onKeyDown={(event) => event.key === 'Enter' && event.currentTarget === event.target && open()}
-      className="flex cursor-pointer gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30"
-    >
+    <div className="relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30">
       <action.icon className={`mt-1 size-7 shrink-0 ${action.className}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           {item.anonymous ? (
             <span className="grid size-8 place-items-center rounded-full bg-muted"><UserRound aria-hidden="true" className="size-4" /></span>
           ) : (
-            <Link to={`/${nip19.npubEncode(item.actor)}`} aria-label="Open sender profile" onClick={(event) => event.stopPropagation()} className="rounded-full">
+            <Link to={`/${nip19.npubEncode(item.actor)}`} aria-label="Open sender profile" className="relative z-10 rounded-full">
               <UserAvatar pubkey={item.actor} className="size-8" />
             </Link>
           )}
-          <span className="text-sm text-muted-foreground">{timeAgo(item.event.created_at)}</span>
+          <div className="flex items-center gap-2">
+            <button type="button" role="link" aria-label="Open notification" onClick={open}
+              className="cursor-pointer text-sm text-muted-foreground after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring">
+              {timeAgo(item.event.created_at)}
+            </button>
+            {!item.anonymous && <SocialBlockMenu pubkey={item.actor} />}
+          </div>
         </div>
         <p className="mt-1.5 text-[15px]">
           {item.anonymous ? <strong>Anonymous</strong> : selfZap ? <strong>You</strong> : <AuthorName pubkey={item.actor} className="font-bold" />}{' '}
           {reported ? <span className="text-muted-foreground" title="This signed public receipt could not be confirmed with the recipient’s current wallet.">· Reported zap</span>
-            : selfZap ? (item.targetId ? 'zapped your own post' : 'zapped yourself') : action.text}
+            : selfZap ? (item.articlePath ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
+            : item.articlePath ? action.text.replace('your post', 'your article') : action.text}
           {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? 'sat' : 'sats'}</span>}
         </p>
         {item.comment && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-[15px]">{item.comment}</p>}
-        {target.data && (
-          <MessageText content={target.data.content} previews={false} className="mt-1 line-clamp-2 text-sm text-muted-foreground" />
+        {target.data && !hiddenPreview && (
+          <MessageText content={target.data.content} previews={false} className="mt-1 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10" />
         )}
       </div>
     </div>
