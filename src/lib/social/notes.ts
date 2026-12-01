@@ -130,3 +130,15 @@ export function compactCount(value: number): string {
   if (value >= 1000) return `${(value / 1000).toFixed(value >= 10_000 ? 0 : 1)}K`;
   return String(value);
 }
+
+export function recentTopics(events: NostrEvent[]) {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    const topics = new Set<string>();
+    for (const [key, value] of event.tags) {
+      if (key === 't' && value && /^[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(value)) topics.add(value.toLowerCase());
+    }
+    for (const topic of topics) counts.set(topic, (counts.get(topic) ?? 0) + 1);
+  }
+  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
+}

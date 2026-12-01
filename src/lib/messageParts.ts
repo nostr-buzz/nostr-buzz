@@ -18,9 +18,10 @@ export type Part =
   | UrlPart
   | { type: 'mention'; value: string; pubkey: string }
   | { type: 'quote'; value: string; quote: QuoteRef }
+  | { type: 'article'; value: string; reference: string }
   | { type: 'hashtag'; value: string };
 
-const TOKEN = /(https?:\/\/[^\s<>"']+|nostr:(?:npub1|nprofile1|note1|nevent1)[0-9a-z]+|#[\p{L}\p{N}_]{1,64})/giu;
+const TOKEN = /(https?:\/\/[^\s<>"']+|nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]+|#[\p{L}\p{N}_]{1,64})/giu;
 const IMAGE_URL = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]\S*)?$/i;
 const VIDEO_URL = /\.(?:mp4|webm|mov|m4v)(?:[?#]\S*)?$/i;
 const AUDIO_URL = /\.(?:mp3|m4a|ogg|oga|opus|wav|flac|aac)(?:[?#]\S*)?$/i;
@@ -57,6 +58,7 @@ export function tokenize(content: string, imageUrls?: ReadonlySet<string>, video
       try {
         const decoded = nip19.decode(token.slice(6));
         if (decoded.type === 'npub') parts.push({ type: 'mention', value: token, pubkey: decoded.data });
+        else if (decoded.type === 'naddr' && decoded.data.kind === 30023) parts.push({ type: 'article', value: token, reference: token.slice(6) });
         else if (decoded.type === 'nprofile') parts.push({ type: 'mention', value: token, pubkey: decoded.data.pubkey });
         else if (decoded.type === 'note') parts.push({ type: 'quote', value: token, quote: { reference: token.slice(6), id: decoded.data, relays: [] } });
         else if (decoded.type === 'nevent') {

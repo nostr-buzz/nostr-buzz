@@ -5,10 +5,11 @@ export function ScrollToTop() {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const list = params.get('list');
+  const feed = pathname === '/social/explore' || pathname === '/social/reads' ? params.toString() : '';
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [pathname, list]);
+  }, [pathname, list, feed]);
 
   return null;
 }

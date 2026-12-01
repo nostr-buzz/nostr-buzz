@@ -18,6 +18,9 @@ import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import PeoplePage from "./pages/social/PeoplePage";
 import SocialHome from "./pages/social/SocialHome";
+import { ExplorePage } from "./pages/social/ExplorePage";
+import { ReadsPage } from "./pages/social/ReadsPage";
+import { WriteArticlePage } from "./pages/social/WriteArticlePage";
 import { SocialLayout } from "./components/social/SocialLayout";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 
@@ -46,9 +49,12 @@ export function AppRouter() {
               <Route path="/settings" element={<SettingsPage />} />
               {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
               <Route path="/wallet" element={<WalletPage />} />
-              {/* Social: an X-style feed of public posts (switch from the logo menu). */}
+              {/* Social timelines, discovery and long-form publishing share the same navigation. */}
               <Route element={<SocialLayout />}>
                 <Route path="/social" element={<SocialHome />} />
+                <Route path="/social/reads" element={<ReadsPage />} />
+                <Route path="/social/reads/write" element={<WriteArticlePage />} />
+                <Route path="/social/explore" element={<ExplorePage />} />
                 <Route path="/social/people" element={<PeoplePage />} />
                 <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>

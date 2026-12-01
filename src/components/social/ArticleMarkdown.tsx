@@ -1,0 +1,131 @@
+import { Lexer, type MarkedToken, type Token } from 'marked';
+import { nip19 } from 'nostr-tools';
+import { Fragment, type ReactNode, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
+
+import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
+import { sanitizeUrl } from '@/lib/sanitize';
+import { articleRelayHints } from '@/lib/social/articles';
+
+const linkStyle = 'rounded-sm text-amber-800 underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300';
+const entities: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+function decodeText(value: string): string {
+  return value.replace(/&(amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[\da-fA-F]{1,6});/g, (raw, name: string) => {
+    if (name[0] !== '#') return entities[name];
+    const point = name[1] === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : raw;
+  });
+}
+
+function nostrRoute(value: string): string | undefined {
+  if (!value.startsWith('nostr:') || value.length > 5006) return;
+  const ref = value.slice(6);
+  try {
+    const decoded = nip19.decode(ref);
+    switch (decoded.type) {
+      case 'npub':
+      case 'note':
+        return /^[a-f0-9]{64}$/.test(decoded.data) ? `/${ref}` : undefined;
+      case 'nprofile':
+        return `/${nip19.npubEncode(decoded.data.pubkey)}`;
+      case 'nevent':
+        return `/${nip19.neventEncode({ ...decoded.data, relays: articleRelayHints(decoded.data.relays ?? []) })}`;
+      case 'naddr':
+        return `/${nip19.naddrEncode({ ...decoded.data, relays: articleRelayHints(decoded.data.relays ?? []) })}`;
+    }
+  } catch { /* Invalid references remain ordinary text. */ }
+}
+
+function renderText(value: string): ReactNode {
+  if (!value.includes('nostr:')) return value;
+  return value.split(/(nostr:(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]+)/g).map((part, i) => {
+    const route = nostrRoute(part);
+    return route ? <Link key={i} className={linkStyle} to={route}>{part.slice(6, 20)}…{part.slice(-6)}</Link> : part;
+  });
+}
+
+function ArticleImage({ src, alt }: { src: string; alt: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const near = useNearViewport(ref);
+  const media = useBlobUrl(src, 'image', near);
+  return (
+    <span ref={ref} className="my-4 block">
+      {media.src ? <img src={media.src} alt={alt} className="mx-auto max-h-[80dvh] max-w-full rounded-lg object-contain" />
+        : <span className="block rounded-lg bg-muted p-4 text-sm text-muted-foreground">{alt || (media.error ? 'Image unavailable' : 'Loading image…')}</span>}
+    </span>
+  );
+}
+
+// Lexer.lex below uses only Marked's built-in tokens, with no custom token extensions.
+function renderTokens(tokens: Token[], inLink = false): ReactNode {
+  return tokens.map((token, i) => <Fragment key={i}>{renderToken(token as MarkedToken, inLink)}</Fragment>);
+}
+
+function renderToken(token: MarkedToken, inLink: boolean): ReactNode {
+  switch (token.type) {
+    case 'space':
+    case 'def': return null;
+    case 'html': return token.raw;
+    case 'escape': return token.text;
+    case 'text': {
+      if (token.tokens) return renderTokens(token.tokens, inLink);
+      const value = decodeText(token.text);
+      return inLink ? value : renderText(value);
+    }
+    case 'paragraph': return <p dir="auto">{renderTokens(token.tokens)}</p>;
+    case 'heading': {
+      const Heading = (['h2', 'h3', 'h4', 'h5', 'h6', 'h6'] as const)[token.depth - 1];
+      return <Heading dir="auto" className="mt-8 font-display leading-tight font-bold tracking-tight">{renderTokens(token.tokens)}</Heading>;
+    }
+    case 'strong': return <strong>{renderTokens(token.tokens, inLink)}</strong>;
+    case 'em': return <em>{renderTokens(token.tokens, inLink)}</em>;
+    case 'del': return <del>{renderTokens(token.tokens, inLink)}</del>;
+    case 'hr': return <hr className="my-8 border-border" />;
+    case 'br': return <br />;
+    case 'blockquote': return <blockquote dir="auto" className="space-y-3 border-s-4 border-primary ps-4 italic">{renderTokens(token.tokens)}</blockquote>;
+    case 'code': return <pre dir="ltr" className="max-w-full overflow-x-auto rounded-xl border bg-muted p-4 text-sm leading-relaxed"><code>{token.text}</code></pre>;
+    case 'codespan': return <code dir="auto" className="rounded bg-muted px-1 font-mono text-[0.88em]">{token.text}</code>;
+    case 'list': {
+      const items = renderTokens(token.items);
+      return token.ordered
+        ? <ol dir="auto" start={token.start || undefined} className="list-decimal space-y-2 ps-7">{items}</ol>
+        : <ul dir="auto" className="list-disc space-y-2 ps-7">{items}</ul>;
+    }
+    case 'list_item': return <li className="[&>ol]:mt-2 [&>ul]:mt-2">{renderTokens(token.tokens)}</li>;
+    case 'checkbox': return <input type="checkbox" checked={token.checked} disabled aria-label={token.checked ? 'Completed' : 'Incomplete'} className="me-2" />;
+    case 'link': {
+      const label = renderTokens(token.tokens, true);
+      const target = token.autolink ? token.href : decodeText(token.href);
+      const route = nostrRoute(target);
+      if (route) return <Link to={route} title={token.title ?? undefined} className={linkStyle}>{label}</Link>;
+      const safe = sanitizeUrl(target);
+      return safe ? <a href={safe} target="_blank" rel="noopener noreferrer" title={token.title ?? undefined} className={linkStyle}>{label}</a> : label;
+    }
+    case 'image': {
+      const src = sanitizeUrl(decodeText(token.href));
+      const alt = decodeText(token.text);
+      return src ? <ArticleImage src={src} alt={alt} /> : alt;
+    }
+    case 'table': return (
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full border-collapse text-start text-base [&_td]:border-t [&_td]:p-3 [&_th]:bg-muted [&_th]:p-3 [&_th]:text-start">
+          <thead><tr>{token.header.map((cell, i) => <th key={i} scope="col">{renderTokens(cell.tokens)}</th>)}</tr></thead>
+          <tbody>{token.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    );
+  }
+}
+
+export function ArticleMarkdown({ content }: { content: string }) {
+  const body = useMemo(() => {
+    try {
+      return renderTokens(Lexer.lex(content, { gfm: true }));
+    } catch {
+      // Even an article nested beyond the parser's stack limit remains readable.
+      return <p dir="auto" className="whitespace-pre-wrap">{content}</p>;
+    }
+  }, [content]);
+  return <div className="min-w-0 space-y-5 text-lg leading-[1.75] wrap-anywhere text-foreground [&_h2]:text-3xl [&_h3]:text-2xl [&_h4]:text-xl">{body}</div>;
+}

@@ -1,0 +1,107 @@
+import { useSeoMeta } from '@unhead/react';
+import { ArrowLeft, Clock3, Link2 } from 'lucide-react';
+import { nip19 } from 'nostr-tools';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+
+import { ProfileAvatar } from '@/components/chat/UserAvatar';
+import { BlobImage } from '@/components/media/BlobMedia';
+import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
+import { TopicLinks } from '@/components/social/Discovery';
+import { FeedEmpty } from '@/components/social/FeedList';
+import { SocialHeader } from '@/components/social/SocialLayout';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useArticle } from '@/hooks/useArticles';
+import { useAuthor } from '@/hooks/useAuthor';
+import { useIsBlocked } from '@/hooks/useBlockList';
+import { useToast } from '@/hooks/useToast';
+import { displayName } from '@/lib/format';
+import { type Article, articleRoute } from '@/lib/social/articles';
+import { contentWarning } from '@/lib/social/notes';
+import './article-reader.css';
+
+function Reader({ article }: { article: Article }) {
+  const { event, title, summary, image, publishedAt, minutes, topics } = article;
+  const { data: author } = useAuthor(event.pubkey);
+  const date = new Date(publishedAt * 1000);
+  const warning = contentWarning(event);
+  const [revealedId, setRevealedId] = useState<string>();
+  const revealed = revealedId === event.id;
+
+  return (
+    <article aria-labelledby="article-title" className="mx-auto w-full max-w-prose px-4 pt-8 pb-12 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 sm:px-8 sm:pt-10">
+      <header>
+        <h1 id="article-title" dir="auto" className="font-display text-[2.5rem] leading-[1.12] font-bold tracking-tight text-balance wrap-anywhere sm:text-5xl">{title}</h1>
+        {summary && (!warning || revealed) && <p dir="auto" className="mt-4 text-xl leading-relaxed wrap-anywhere text-muted-foreground">{summary}</p>}
+        <div className="my-6 flex min-w-0 items-center gap-3">
+          <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="flex min-w-0 items-center gap-3 rounded-lg hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            <ProfileAvatar pubkey={event.pubkey} metadata={author?.metadata} className="size-11 shrink-0" />
+            <bdi className="truncate font-semibold">{displayName(event.pubkey, author?.metadata)}</bdi>
+          </Link>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t py-4 text-sm text-muted-foreground">
+          <time dateTime={date.toISOString()}>{date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</time>
+          <span className="inline-flex items-center gap-1.5"><Clock3 aria-hidden="true" className="size-4" />{minutes} min read</span>
+        </div>
+      </header>
+      {warning && !revealed ? (
+        <div className="rounded-xl border border-dashed p-6">
+          <p dir="auto" className="mb-3 font-semibold wrap-anywhere">{warning}</p>
+          <Button variant="outline" onClick={() => setRevealedId(event.id)}>Show article</Button>
+        </div>
+      ) : (
+        <>
+          {image && <BlobImage src={image} lazy={false} alt="" className="mb-6 aspect-video w-full rounded-xl bg-muted motion-reduce:[&_*]:animate-none" />}
+          <ArticleMarkdown content={event.content} />
+          {topics.length > 0 && <footer aria-label="Article topics" className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
+        </>
+      )}
+    </article>
+  );
+}
+
+function ReaderSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading article" className="space-y-6 px-4 py-8 motion-reduce:[&_*]:animate-none sm:px-8">
+      <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-3/5" /></div>
+      <div className="flex items-center gap-3"><Skeleton className="size-11 rounded-full" /><Skeleton className="h-4 w-32" /></div>
+      <Skeleton className="aspect-video w-full rounded-xl" />
+      <div className="space-y-3"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-3/4" /></div>
+    </div>
+  );
+}
+
+export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: string; identifier: string; relays?: string[] }) {
+  const { article, isLoading } = useArticle(pubkey, identifier, relays);
+  const blocked = useIsBlocked(pubkey);
+  const { toast } = useToast();
+  useSeoMeta({ title: `${article?.title ?? 'Article'} · nostr.buzz` });
+
+  const copyLink = async () => {
+    if (!article) return;
+    try {
+      await navigator.clipboard.writeText(new URL(articleRoute(article, relays), window.location.origin).href);
+      toast({ title: 'Link copied' });
+    } catch {
+      toast({ title: 'Could not copy the link', description: 'You can copy the address from your browser.', variant: 'destructive' });
+    }
+  };
+
+  return (
+    <>
+      <SocialHeader>
+        <div className="flex h-14 items-center gap-4 px-2 sm:px-4">
+          <Button asChild variant="ghost" size="icon" className="rounded-full"><Link to="/social/reads" aria-label="Back to Reads"><ArrowLeft /></Link></Button>
+          <span className="font-display text-xl font-bold">Article</span>
+          {article && <Button variant="ghost" size="icon" className="ms-auto rounded-full" aria-label="Copy article link" title="Copy article link" onClick={copyLink}><Link2 /></Button>}
+        </div>
+        {article && <span aria-hidden="true" className="article-reading-progress" />}
+      </SocialHeader>
+      {blocked ? <FeedEmpty>You blocked this person.</FeedEmpty>
+        : article ? <Reader key={`${pubkey}:${identifier}`} article={article} />
+        : isLoading ? <ReaderSkeleton />
+        : <FeedEmpty><p className="font-semibold text-foreground">Article unavailable</p><p className="mt-1">This article couldn't be found on the connected relays.</p></FeedEmpty>}
+    </>
+  );
+}

@@ -66,11 +66,12 @@ export function MessageText({ content, className, previews = true, imageUrls, vi
 
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'text') return part.value;
+    if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold underline underline-offset-2">Read article</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (
-        <span key={index} className="font-medium text-amber-700 dark:text-amber-400">
+        <Link key={index} to={`/social/explore?q=${encodeURIComponent(part.value)}`} className="font-medium text-amber-700 hover:underline dark:text-amber-400">
           {part.value}
-        </span>
+        </Link>
       ) : (
         part.value
       );

@@ -1,7 +1,8 @@
 import { useSeoMeta } from '@unhead/react';
+import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 
-import { UserAvatar } from '@/components/chat/UserAvatar';
+import { AccountMenu } from '@/components/auth/AccountMenu';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { PostComposer } from '@/components/social/PostComposer';
@@ -27,61 +28,67 @@ export default function SocialHome() {
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-3 px-4">
-          {user && <UserAvatar pubkey={user.pubkey} className="size-8 md:hidden" />}
-          <AppSwitcher current="social" className="md:hidden" />
-          <h1 className="hidden font-display text-xl font-bold md:block">Home</h1>
-        </div>
-        <div role="tablist" aria-label="Timeline" className="flex">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={mode === tab.key}
-              onClick={() => {
-                setChosen(tab.key);
-                window.scrollTo({ top: 0 });
-              }}
-              className="flex flex-1 justify-center transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
-            >
-              <span
-                className={cn(
-                  'border-b-4 py-3 text-[15px]',
-                  mode === tab.key ? 'border-primary font-bold' : 'border-transparent text-muted-foreground',
-                )}
-              >
-                {tab.label}
-              </span>
-            </button>
-          ))}
+        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+          <h1 className="font-display text-2xl font-bold tracking-tight max-md:sr-only">Home</h1>
+          <AppSwitcher current="social" className="min-h-11 md:hidden" />
+          {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>
 
-      <PostComposer className="hidden border-b md:flex" />
+      <section
+        id="home-post-composer"
+        aria-label="New post"
+        tabIndex={-1}
+        className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        <PostComposer
+          className={cn(
+            'border-0 px-4 py-4 sm:px-6',
+            user && '[&>div:last-child]:ms-0 sm:[&>div:last-child]:ms-[3.25rem] [&_textarea]:min-h-16 [&_textarea]:text-xl',
+          )}
+        />
+      </section>
 
-      <FeedList
-        events={feed.events}
-        loading={feed.isLoading || (mode === 'following' && feed.isPending)}
-        hasMore={!!feed.hasNextPage}
-        loadingMore={feed.isFetchingNextPage}
-        onMore={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
-        }}
-        empty={
-          mode === 'following' && feed.followsCount === 0 ? (
-            <FeedEmpty>
-              <p className="font-semibold text-foreground">Your timeline is empty</p>
-              <p className="mt-1">Follow people to see their posts here.</p>
-              <Button className="mt-4 rounded-full" onClick={() => setChosen('global')}>
-                Explore Global
-              </Button>
-            </FeedEmpty>
-          ) : (
-            <FeedEmpty>No posts yet. Check your relays or try again in a moment.</FeedEmpty>
-          )
+      <Tabs.Root value={mode} onValueChange={(value) => {
+        if (value === 'following' || value === 'global') {
+          setChosen(value);
+          window.scrollTo({ top: 0 });
         }
-      />
+      }}>
+        <Tabs.List aria-label="Timeline" className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex gap-5 border-b bg-card/95 px-4 backdrop-blur-md sm:px-6">
+          {tabs.map((tab) => (
+            <Tabs.Trigger key={tab.key} value={tab.key} className="group relative min-h-11 px-1 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=active]:text-foreground motion-safe:transition-colors">
+              {tab.label}
+              <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 origin-center scale-x-0 rounded-t-full bg-primary group-data-[state=active]:scale-x-100 motion-safe:transition-transform" />
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+
+        <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <FeedList
+            events={feed.events}
+            loading={feed.isLoading || (mode === 'following' && feed.isPending)}
+            hasMore={!!feed.hasNextPage}
+            loadingMore={feed.isFetchingNextPage}
+            onMore={() => {
+              if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+            }}
+            empty={
+              mode === 'following' && feed.followsCount === 0 ? (
+                <FeedEmpty>
+                  <p className="font-semibold text-foreground">Your timeline is empty</p>
+                  <p className="mt-1">Follow people to see their posts here.</p>
+                  <Button className="mt-4 rounded-full" onClick={() => setChosen('global')}>
+                    Explore Global
+                  </Button>
+                </FeedEmpty>
+              ) : (
+                <FeedEmpty>No posts yet. Check your relays or try again in a moment.</FeedEmpty>
+              )
+            }
+          />
+        </Tabs.Content>
+      </Tabs.Root>
     </>
   );
 }

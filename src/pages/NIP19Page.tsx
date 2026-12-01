@@ -6,6 +6,7 @@ import { BeeMark } from '@/components/brand/Brand';
 import { SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { PostPage } from './social/PostPage';
+import { ArticlePage } from './social/ArticlePage';
 import PeoplePage from './social/PeoplePage';
 import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
@@ -50,6 +51,9 @@ export function NIP19Page() {
       );
 
     case 'naddr':
+      if (decoded.data.kind === 30023) {
+        return <SocialLayout><ArticlePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
+      }
       return <ExternalContent identifier={identifier} />;
 
     default:
@@ -57,13 +61,13 @@ export function NIP19Page() {
   }
 }
 
-/** Long-form and other addressable content is handed off to a general Nostr viewer. */
+/** Other addressable kinds can be opened in a general Nostr viewer. */
 function ExternalContent({ identifier }: { identifier: string }) {
   return (
     <div className="chat-wallpaper flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-md rounded-3xl border bg-background p-8 text-center shadow-lg">
         <BeeMark className="mx-auto size-16" />
-        <h1 className="mt-4 font-display text-2xl font-bold">Nostr article</h1>
+        <h1 className="mt-4 font-display text-2xl font-bold">Nostr event</h1>
         <p className="mt-2 text-muted-foreground">Open it in a Nostr viewer.</p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button asChild className="rounded-full">

@@ -1,0 +1,21 @@
+@keyframes article-reading-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@supports (animation-timeline: scroll(root block)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .article-reading-progress {
+      position: absolute;
+      inset: auto 0 -1px;
+      height: 2px;
+      background: var(--primary);
+      transform: scaleX(0);
+      transform-origin: left;
+      animation: article-reading-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+
+    .article-reading-progress:dir(rtl) { transform-origin: right; }
+  }
+}

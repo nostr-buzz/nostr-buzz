@@ -73,7 +73,7 @@ function useTrusted(): ReadonlySet<string> {
 }
 
 /** Without blocked people and probable spam. */
-function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
+export function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
   const blocked = useBlockedSet();
   const trusted = useTrusted();
   return useMemo(
