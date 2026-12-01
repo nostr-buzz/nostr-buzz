@@ -34,6 +34,7 @@ import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogBody,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -41,7 +42,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,7 +52,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -80,7 +81,7 @@ export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetP
       {/* Don't auto-focus the first button: it would show a focus frame on open. */}
       <SheetContent
         side="right"
-        className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md"
+        className="w-full gap-0 p-0 sm:max-w-md"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         {conversation.group ? (
@@ -127,36 +128,38 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
 
   return (
     <>
-      <SheetHeader className="sr-only">
-        <SheetTitle>{name}</SheetTitle>
-        <SheetDescription>Profile and chat settings</SheetDescription>
+      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
+        <SheetTitle className="truncate" dir="auto">{name}</SheetTitle>
+        <SheetDescription className="sr-only">Profile and chat settings</SheetDescription>
       </SheetHeader>
 
-      <ProfileHeader pubkey={pubkey} variant="sheet" />
+      <SheetBody>
+        <ProfileHeader pubkey={pubkey} variant="sheet" />
 
-      <div className="space-y-3 px-4 pt-6 pb-10 sm:px-5">
-        <ChatToggles conversation={conversation} />
+        <div className="space-y-3 px-4 pt-6 pb-10 sm:px-5">
+          <ChatToggles conversation={conversation} />
 
-        <div className="divide-y overflow-hidden rounded-xl border bg-card">
-          <Link to={`/${npub}`} className={ROW}>
-            <Newspaper className="size-5 text-muted-foreground" />
-            <span className="flex-1">Posts and full profile</span>
-            <ChevronRight className="size-5 text-muted-foreground" />
-          </Link>
-          {!conversation.isSelf &&
-            (blocked ? (
-              <button type="button" className={ROW} onClick={() => unblock(pubkey)}>
-                <ShieldCheck className="size-5 text-muted-foreground" />
-                <span className="flex-1">Unblock</span>
-              </button>
-            ) : (
-              <button type="button" className={cn(ROW, 'text-destructive')} onClick={() => setConfirmBlock(true)}>
-                <Ban className="size-5" />
-                <span className="flex-1">Block</span>
-              </button>
-            ))}
+          <div className="divide-y overflow-hidden rounded-xl border bg-card">
+            <Link to={`/${npub}`} className={ROW}>
+              <Newspaper className="size-5 text-muted-foreground" />
+              <span className="flex-1">Posts and full profile</span>
+              <ChevronRight className="size-5 text-muted-foreground" />
+            </Link>
+            {!conversation.isSelf &&
+              (blocked ? (
+                <button type="button" className={ROW} onClick={() => unblock(pubkey)}>
+                  <ShieldCheck className="size-5 text-muted-foreground" />
+                  <span className="flex-1">Unblock</span>
+                </button>
+              ) : (
+                <button type="button" className={cn(ROW, 'text-destructive')} onClick={() => setConfirmBlock(true)}>
+                  <Ban className="size-5" />
+                  <span className="flex-1">Block</span>
+                </button>
+              ))}
+          </div>
         </div>
-      </div>
+      </SheetBody>
       {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );
@@ -169,15 +172,17 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
 
   return (
     <>
-      <SheetHeader className="items-center border-b px-6 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-6 text-center">
-        <ConversationAvatar conversation={conversation} className="size-20" />
-        <SheetTitle className="mt-2 font-display text-2xl">
+      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
+        <SheetTitle className="truncate font-display text-xl">
           <ConversationTitle conversation={conversation} />
         </SheetTitle>
         <SheetDescription>{members.length} members</SheetDescription>
-        <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
       </SheetHeader>
-      <div className="space-y-6 px-6 py-6">
+      <SheetBody className="space-y-6 px-6 py-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <ConversationAvatar conversation={conversation} className="size-20" />
+          <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
+        </div>
         <section>
           <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Members</h3>
           <ul className="space-y-1">
@@ -200,7 +205,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
         </section>
         <ChatToggles conversation={conversation} />
         <p className="text-xs text-muted-foreground">Changing members starts a new group.</p>
-      </div>
+      </SheetBody>
     </>
   );
 }
@@ -241,28 +246,29 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
 
   return (
     <>
-      <SheetHeader className="items-center border-b px-6 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-6 text-center">
-        <ConversationAvatar conversation={conversation} className="size-24" />
-        <SheetTitle className="mt-2 font-display text-2xl break-words" dir="auto">
+      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
+        <SheetTitle className="truncate font-display text-xl" dir="auto">
           {group.name}
         </SheetTitle>
         <SheetDescription>{group.members.length} members</SheetDescription>
-        {group.about && (
-          <p dir="auto" className="text-sm whitespace-pre-wrap">
-            {group.about}
-          </p>
-        )}
-        {!group.removed && !group.isMuted && (
-          <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
-        )}
-        {canEdit && (
-          <Button variant="outline" className="mt-2 h-11 w-full rounded-xl" onClick={() => setEditOpen(true)}>
-            <Pencil /> Edit group
-          </Button>
-        )}
       </SheetHeader>
-
-      <div className="space-y-6 px-6 py-6">
+      <SheetBody className="space-y-6 px-6 py-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <ConversationAvatar conversation={conversation} className="size-24" />
+          {group.about && (
+            <p dir="auto" className="text-sm whitespace-pre-wrap">
+              {group.about}
+            </p>
+          )}
+          {!group.removed && !group.isMuted && (
+            <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
+          )}
+          {canEdit && (
+            <Button variant="outline" className="mt-2 h-11 w-full rounded-xl" onClick={() => setEditOpen(true)}>
+              <Pencil /> Edit group
+            </Button>
+          )}
+        </div>
         {group.removed && (
           <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">You're no longer in this group.</p>
         )}
@@ -346,11 +352,12 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
         </section>
 
         <ChatToggles conversation={conversation} />
-
+      </SheetBody>
+      <SheetFooter className="border-t">
         <Button variant="ghost" className="w-full rounded-xl text-destructive hover:text-destructive" onClick={() => setConfirmLeave(true)}>
           <LogOut /> Leave group
         </Button>
-      </div>
+      </SheetFooter>
 
       {canEdit && <EditGroupDialog open={editOpen} onOpenChange={setEditOpen} group={group} />}
       {canEdit && (
@@ -370,8 +377,10 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove member?</AlertDialogTitle>
-            <AlertDialogDescription>They won't see new messages.</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>They won't see new messages.</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -388,8 +397,10 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Leave group?</AlertDialogTitle>
-            <AlertDialogDescription>You can be invited again.</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>You can be invited again.</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -463,36 +474,36 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
         <DialogTitle className="font-display text-xl">Edit group</DialogTitle>
         <DialogDescription>Only members can see this.</DialogDescription>
       </DialogHeader>
-
-      <div className="flex items-center gap-4">
-        <div className="relative">
-          {preview ? (
-            <BlobImage src={preview} lazy={false} className="size-20 rounded-full" imgClassName="size-full rounded-full object-cover" />
-          ) : (
-            <div className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900">
-              <Users className="size-9" />
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            aria-label="Upload group photo"
-            className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
-          >
-            {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => void onPickPhoto(event)} />
+      <DialogBody className="space-y-4">
+        <div className="flex items-center gap-4">
+          <div className="relative">
+            {preview ? (
+              <BlobImage src={preview} lazy={false} className="size-20 rounded-full" imgClassName="size-full rounded-full object-cover" />
+            ) : (
+              <div className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900">
+                <Users className="size-9" />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              aria-label="Upload group photo"
+              className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
+            >
+              {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => void onPickPhoto(event)} />
+          </div>
+          <div className="grid flex-1 gap-1.5">
+            <Label htmlFor="group-name">Name</Label>
+            <Input id="group-name" value={name} onChange={(event) => setName(event.target.value)} dir="auto" maxLength={80} />
+          </div>
         </div>
-        <div className="grid flex-1 gap-1.5">
-          <Label htmlFor="group-name">Name</Label>
-          <Input id="group-name" value={name} onChange={(event) => setName(event.target.value)} dir="auto" maxLength={80} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="group-about">Description</Label>
+          <Textarea id="group-about" value={about} onChange={(event) => setAbout(event.target.value)} dir="auto" rows={3} maxLength={500} />
         </div>
-      </div>
-
-      <div className="grid gap-1.5">
-        <Label htmlFor="group-about">Description</Label>
-        <Textarea id="group-about" value={about} onChange={(event) => setAbout(event.target.value)} dir="auto" rows={3} maxLength={500} />
-      </div>
+      </DialogBody>
 
       <DialogFooter>
         <Button variant="ghost" onClick={onDone}>
@@ -587,8 +598,10 @@ function InviteLinkSection({ group }: { group: GroupView }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Reset invite link?</AlertDialogTitle>
-            <AlertDialogDescription>Old links will stop working.</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>Old links will stop working.</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => void reset()}>

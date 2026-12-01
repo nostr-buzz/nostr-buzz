@@ -4,7 +4,7 @@ import { type ComponentType, type ReactNode, useEffect, useId, useState } from '
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -119,20 +119,24 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
               <DialogTitle>Create a wallet</DialogTitle>
               <DialogDescription>A Bitcoin wallet that lives in nostr.buzz.</DialogDescription>
             </DialogHeader>
-            <ul className="space-y-4">
-              <Point icon={KeyRound} title="Only you hold the keys">
-                Your sats are yours. Not even nostr.buzz can move them.
-              </Point>
-              <Point icon={Zap} title="Instant and cheap">
-                Lightning and Spark, straight from your phone.
-              </Point>
-              <Point icon={ShieldAlert} title="12 words back it up">
-                Write them down. They are the only way back in.
-              </Point>
-            </ul>
-            <Button className="h-11 w-full rounded-full font-bold" onClick={() => void newPhrase()}>
-              Create wallet
-            </Button>
+            <DialogBody>
+              <ul className="space-y-4">
+                <Point icon={KeyRound} title="Only you hold the keys">
+                  Your sats are yours. Not even nostr.buzz can move them.
+                </Point>
+                <Point icon={Zap} title="Instant and cheap">
+                  Lightning and Spark, straight from your phone.
+                </Point>
+                <Point icon={ShieldAlert} title="12 words back it up">
+                  Write them down. They are the only way back in.
+                </Point>
+              </ul>
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" onClick={() => void newPhrase()}>
+                Create wallet
+              </Button>
+            </DialogFooter>
           </>
         ) : (
           <>
@@ -140,21 +144,25 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
               <DialogTitle>Your recovery phrase</DialogTitle>
               <DialogDescription>Write these words down in order. Anyone with them can take your sats.</DialogDescription>
             </DialogHeader>
-            <PhraseGrid words={words} />
-            <Button variant="ghost" size="sm" className="self-start rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
-              <Copy /> Copy
-            </Button>
-            <div className="flex items-start gap-3 rounded-xl border p-3">
-              <Checkbox id={checkboxId} checked={saved} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
-              <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
-                I wrote down these {words.length} words and keep them safe.
-              </Label>
-            </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
-              {busy && <Loader2 className="animate-spin" />}
-              {busy ? 'Setting up…' : 'Continue'}
-            </Button>
+            <DialogBody className="space-y-4">
+              <PhraseGrid words={words} />
+              <Button variant="ghost" size="sm" className="self-start rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
+                <Copy /> Copy
+              </Button>
+              <div className="flex items-start gap-3 rounded-xl border p-3">
+                <Checkbox id={checkboxId} checked={saved} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
+                <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
+                  I wrote down these {words.length} words and keep them safe.
+                </Label>
+              </div>
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
+                {busy && <Loader2 className="animate-spin" />}
+                {busy ? 'Setting up…' : 'Continue'}
+              </Button>
+            </DialogFooter>
           </>
         )}
       </DialogContent>
@@ -202,26 +210,30 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
           <DialogTitle>Restore a wallet</DialogTitle>
           <DialogDescription>Type your 12 or 24 words, in order, with a space between them.</DialogDescription>
         </DialogHeader>
-        <Textarea
-          value={phrase}
-          onChange={(event) => setPhrase(event.target.value)}
-          rows={4}
-          dir="ltr"
-          spellCheck={false}
-          autoCapitalize="none"
-          autoComplete="off"
-          autoCorrect="off"
-          placeholder="word word word …"
-          aria-label="Recovery phrase"
-          aria-invalid={!!error}
-          className="font-mono"
-        />
-        <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{count} words</p>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
-          {busy && <Loader2 className="animate-spin" />}
-          {busy ? 'Restoring…' : 'Restore'}
-        </Button>
+        <DialogBody className="space-y-4">
+          <Textarea
+            value={phrase}
+            onChange={(event) => setPhrase(event.target.value)}
+            rows={4}
+            dir="ltr"
+            spellCheck={false}
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect="off"
+            placeholder="word word word …"
+            aria-label="Recovery phrase"
+            aria-invalid={!!error}
+            className="font-mono"
+          />
+          <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{count} words</p>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+        </DialogBody>
+        <DialogFooter>
+          <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
+            {busy && <Loader2 className="animate-spin" />}
+            {busy ? 'Restoring…' : 'Restore'}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -255,19 +267,21 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
           <DialogTitle>Recovery phrase</DialogTitle>
           <DialogDescription>Only look at this in private. Anyone with these words can take your sats.</DialogDescription>
         </DialogHeader>
-        {phrase.error ? (
-          <p className="text-sm text-destructive">{phrase.error}</p>
-        ) : !phrase.words ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : (
-          <>
-            <PhraseGrid words={words} />
+        <DialogBody>
+          {phrase.error ? (
+            <p className="text-sm text-destructive">{phrase.error}</p>
+          ) : !phrase.words ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : <PhraseGrid words={words} />}
+        </DialogBody>
+        {phrase.words && !phrase.error && (
+          <DialogFooter>
             <Button variant="outline" className="rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
               <Copy /> Copy
             </Button>
-          </>
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>
@@ -397,91 +411,104 @@ export function LightningAddressDialog({
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
         ) : current ? (
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => void copyText(current, toast, 'Address copied')}
-              className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
-              <span className="min-w-0 flex-1 truncate font-semibold" dir="ltr">
-                {current}
-              </span>
-              <Copy className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-            {onProfile ? (
-              <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
-                <Check className="size-4" /> On your profile. Zaps come here.
-              </p>
-            ) : (
-              <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void putOnProfile(current)}>
-                {busy === 'profile' ? <Loader2 className="animate-spin" /> : <UserRound />} Use on my profile
+          <>
+            <DialogBody className="space-y-3">
+              <button
+                type="button"
+                onClick={() => void copyText(current, toast, 'Address copied')}
+                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+                <span className="min-w-0 flex-1 truncate font-semibold" dir="ltr">
+                  {current}
+                </span>
+                <Copy className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+              {onProfile && (
+                <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
+                  <Check className="size-4" /> On your profile. Zaps come here.
+                </p>
+              )}
+            </DialogBody>
+            <DialogFooter className="flex-col sm:flex-col">
+              {!onProfile && (
+                <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void putOnProfile(current)}>
+                  {busy === 'profile' ? <Loader2 className="animate-spin" /> : <UserRound />} Use on my profile
+                </Button>
+              )}
+              <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
+                {busy === 'remove' ? <Loader2 className="animate-spin" /> : <Trash2 />} Turn off
               </Button>
-            )}
-            <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
-              {busy === 'remove' ? <Loader2 className="animate-spin" /> : <Trash2 />} Turn off
-            </Button>
-          </div>
+            </DialogFooter>
+          </>
         ) : ownedName ? (
-          <div className="space-y-3">
-            <p className="flex items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 font-semibold" dir="ltr">
-              <AtSign className="size-5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">
-                {ownedName}@{addresses.domain}
-              </span>
-            </p>
-            <p className="text-sm text-muted-foreground">Receive sats and zaps with the name you already have.</p>
-            <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void register()}>
-              {busy === 'register' ? <Loader2 className="animate-spin" /> : <Zap />} Turn on
-            </Button>
-          </div>
+          <>
+            <DialogBody className="space-y-3">
+              <p className="flex items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 font-semibold" dir="ltr">
+                <AtSign className="size-5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">
+                  {ownedName}@{addresses.domain}
+                </span>
+              </p>
+              <p className="text-sm text-muted-foreground">Receive sats and zaps with the name you already have.</p>
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void register()}>
+                {busy === 'register' ? <Loader2 className="animate-spin" /> : <Zap />} Turn on
+              </Button>
+            </DialogFooter>
+          </>
         ) : (
-          <div className="space-y-3">
-            <div className="flex h-12 items-center rounded-xl border bg-background pr-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
-              <AtSign className="ml-3 size-4 shrink-0 text-muted-foreground" />
-              <Input
-                value={name}
-                onChange={(event) => {
-                  setFree('idle');
-                  setName(event.target.value.toLowerCase().replace(/\s/g, '').slice(0, 30));
-                }}
-                aria-label="Name"
-                placeholder="name"
-                autoCapitalize="none"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
-              />
-              <span className="shrink-0 text-sm text-muted-foreground">@{addresses.domain}</span>
-            </div>
-            <p
-              className={cn(
-                'flex min-h-5 items-center gap-1.5 text-sm',
-                free === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : free === 'no' || free === 'invalid' ? 'text-destructive' : 'text-muted-foreground',
-              )}
-              aria-live="polite"
-            >
-              {free === 'checking' && (
-                <>
-                  <Loader2 className="size-4 animate-spin" /> Checking…
-                </>
-              )}
-              {free === 'yes' && (
-                <>
-                  <Check className="size-4" /> Available
-                </>
-              )}
-              {free === 'no' && (
-                <>
-                  <X className="size-4" /> Taken. Try another.
-                </>
-              )}
-              {free === 'invalid' && 'Use 3 to 30 letters, numbers, dots, dashes or underscores.'}
-            </p>
-            <Button className="h-11 w-full rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy} onClick={() => void register()}>
-              {busy === 'register' && <Loader2 className="animate-spin" />} Get {name ? `${name}@${addresses.domain}` : 'address'}
-            </Button>
-          </div>
+          <>
+            <DialogBody className="space-y-3">
+              <div className="flex h-12 items-center rounded-xl border bg-background pr-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
+                <AtSign className="ml-3 size-4 shrink-0 text-muted-foreground" />
+                <Input
+                  value={name}
+                  onChange={(event) => {
+                    setFree('idle');
+                    setName(event.target.value.toLowerCase().replace(/\s/g, '').slice(0, 30));
+                  }}
+                  aria-label="Name"
+                  placeholder="name"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+                />
+                <span className="shrink-0 text-sm text-muted-foreground">@{addresses.domain}</span>
+              </div>
+              <p
+                className={cn(
+                  'flex min-h-5 items-center gap-1.5 text-sm',
+                  free === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : free === 'no' || free === 'invalid' ? 'text-destructive' : 'text-muted-foreground',
+                )}
+                aria-live="polite"
+              >
+                {free === 'checking' && (
+                  <>
+                    <Loader2 className="size-4 animate-spin" /> Checking…
+                  </>
+                )}
+                {free === 'yes' && (
+                  <>
+                    <Check className="size-4" /> Available
+                  </>
+                )}
+                {free === 'no' && (
+                  <>
+                    <X className="size-4" /> Taken. Try another.
+                  </>
+                )}
+                {free === 'invalid' && 'Use 3 to 30 letters, numbers, dots, dashes or underscores.'}
+              </p>
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy} onClick={() => void register()}>
+                {busy === 'register' && <Loader2 className="animate-spin" />} Get {name ? `${name}@${addresses.domain}` : 'address'}
+              </Button>
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>

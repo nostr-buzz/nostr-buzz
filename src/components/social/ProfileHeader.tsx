@@ -12,7 +12,7 @@ import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
@@ -241,13 +241,15 @@ function ShareProfileDialog({ pubkey, name, onClose }: { pubkey: string; name: s
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader className="items-center text-center">
-          <UserAvatar pubkey={pubkey} className="size-14" />
-          <DialogTitle dir="auto">{name}</DialogTitle>
+          <DialogTitle className="w-full truncate" title={name} dir="auto">{name}</DialogTitle>
           <DialogDescription>Scan to chat on nostr.buzz or any Nostr app.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col items-center gap-4">
+        <DialogBody className="flex flex-col items-center gap-4">
+          <UserAvatar pubkey={pubkey} className="size-14 shrink-0" />
           <QRCodeCanvas value={`nostr:${npub}`} size={208} className="rounded-2xl bg-white p-2.5" />
           <p className="max-w-full font-mono text-xs break-all text-muted-foreground">{npub}</p>
+        </DialogBody>
+        <DialogFooter className="flex-col sm:flex-col">
           <div className="grid w-full grid-cols-2 gap-2">
             <Button variant="outline" className="rounded-xl" onClick={() => void copy(npub, 'npub')}>
               <Copy /> Copy npub
@@ -261,7 +263,7 @@ function ShareProfileDialog({ pubkey, name, onClose }: { pubkey: string; name: s
               <Share2 /> Share
             </Button>
           )}
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

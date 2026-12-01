@@ -10,6 +10,7 @@ import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogBody,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -391,20 +392,22 @@ function DisconnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{builtIn ? 'Remove the wallet?' : 'Disconnect the wallet?'}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogBody>
           <AlertDialogDescription>
             {builtIn
               ? 'It is removed from this device. Without your recovery phrase, any sats in it are lost for good.'
               : 'The connection is removed from this device. Your funds stay in your wallet.'}
           </AlertDialogDescription>
-        </AlertDialogHeader>
-        {builtIn && (
-          <div className="flex items-start gap-3 rounded-xl border p-3">
-            <Checkbox id={checkboxId} checked={hasPhrase} onCheckedChange={(value) => setHasPhrase(value === true)} className="mt-0.5" />
-            <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
-              I have my recovery phrase written down.
-            </Label>
-          </div>
-        )}
+          {builtIn && (
+            <div className="flex items-start gap-3 rounded-xl border p-3">
+              <Checkbox id={checkboxId} checked={hasPhrase} onCheckedChange={(value) => setHasPhrase(value === true)} className="mt-0.5" />
+              <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
+                I have my recovery phrase written down.
+              </Label>
+            </div>
+          )}
+        </AlertDialogBody>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction

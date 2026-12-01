@@ -1,12 +1,12 @@
 import { Copy } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { DialogClose } from '@/components/ui/dialog';
+import { DialogBody, DialogClose, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 
-export function WalletPairingLink({ link, preparing = false }: { link?: string; preparing?: boolean }) {
+export function WalletPairingLink({ link, preparing = false, children }: { link?: string; preparing?: boolean; children: ReactNode }) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
 
   async function copyLink() {
@@ -21,29 +21,34 @@ export function WalletPairingLink({ link, preparing = false }: { link?: string; 
 
   return (
     <>
-      {link && !preparing && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
-        <QRCodeCanvas value={link} size={256} className="block max-w-full" />
-      </div>}
-      {link && <Button autoFocus disabled={preparing} className="h-11 w-full rounded-full" onClick={copyLink}>
-        <Copy /> Copy link
-      </Button>}
-      <p role="status" className="text-sm empty:hidden">
-        {copyState === 'copied' && 'Link copied.'}
-        {copyState === 'manual' && 'Clipboard unavailable. Select the link below and copy it manually.'}
-      </p>
-      {link && copyState === 'manual' && (
-        <Input
-          readOnly
-          value={link}
-          aria-label="Private connection link"
-          dir="ltr"
-          spellCheck={false}
-          onFocus={(event) => event.currentTarget.select()}
-        />
-      )}
-      <DialogClose asChild>
-        <Button variant="outline" className="h-11 rounded-full">Done</Button>
-      </DialogClose>
+      <DialogBody className="space-y-4">
+        {children}
+        {link && !preparing && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto max-w-full rounded-xl bg-white p-3">
+          <QRCodeCanvas value={link} size={256} className="block max-w-full" />
+        </div>}
+        <p role="status" className="text-sm empty:hidden">
+          {copyState === 'copied' && 'Link copied.'}
+          {copyState === 'manual' && 'Clipboard unavailable. Select the link below and copy it manually.'}
+        </p>
+        {link && copyState === 'manual' && (
+          <Input
+            readOnly
+            value={link}
+            aria-label="Private connection link"
+            dir="ltr"
+            spellCheck={false}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        )}
+      </DialogBody>
+      <DialogFooter className="flex-row [&>button]:flex-1">
+        {link && <Button autoFocus disabled={preparing} className="h-11 w-full rounded-full" onClick={copyLink}>
+          <Copy /> Copy link
+        </Button>}
+        <DialogClose asChild>
+          <Button variant="outline" className="h-11 rounded-full">Done</Button>
+        </DialogClose>
+      </DialogFooter>
     </>
   );
 }

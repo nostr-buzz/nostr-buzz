@@ -8,7 +8,7 @@ import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
@@ -32,11 +32,12 @@ interface PostComposerProps {
   quote?: NostrEvent;
   onDone?: () => void;
   autoFocus?: boolean;
+  inDialog?: boolean;
   className?: string;
 }
 
 /** Write a post, a reply or a quote, with up to four photos. */
-export function PostComposer({ replyTo, quote, onDone, autoFocus, className }: PostComposerProps) {
+export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
   const { user } = useCurrentUser();
   const actions = useSocialActions();
   const upload = useUploadFile();
@@ -138,9 +139,12 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, className }: P
     }
   };
 
+  const Body = inDialog ? DialogBody : 'div';
+  const Footer = inDialog ? DialogFooter : 'div';
+
   return (
     <div
-      className={cn('flex gap-3 px-4 py-3', className)}
+      className={cn(inDialog ? 'flex min-h-0 flex-auto flex-col' : 'px-4 py-3', className)}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) event.preventDefault();
       }}
@@ -150,129 +154,142 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, className }: P
         void addImages([...event.dataTransfer.files]);
       }}
     >
-      <UserAvatar pubkey={user.pubkey} className="size-10 shrink-0" />
-      <div className="min-w-0 flex-1">
-        {preview && (
-          <section aria-label="Post preview" className="min-h-16 py-2 text-lg leading-7">
-            <MessageText content={text.trim()} hashtags previews={false} />
-          </section>
-        )}
-        <textarea
-          hidden={preview}
-          disabled={busy}
-          ref={textareaRef}
-          // The composer opens because the user chose to write.
-          autoFocus={autoFocus}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={(event) => {
-            const files = [...event.clipboardData.files];
-            if (files.length > 0) {
-              event.preventDefault();
-              void addImages(files);
-            }
-          }}
-          rows={2}
-          dir="auto"
-          placeholder={replyTo ? 'Post your reply' : quote ? 'Add a comment' : "What's happening?"}
-          aria-label={replyTo ? 'Reply' : 'Post'}
-          className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        />
-
-        {images.length > 0 && (
-          <div className={cn('mt-2 grid gap-2', images.length > 1 && 'grid-cols-2')}>
-            {images.map((image) => (
-              <div key={image.url} className="relative overflow-hidden rounded-xl border">
-                <BlobImage src={image.url} lazy={false} className="max-h-64 w-full" imgClassName="max-h-64 w-full object-cover" />
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label="Remove photo"
-                  onClick={() => setImages((current) => current.filter((item) => item.url !== image.url))}
-                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            ))}
+      <Body>
+        {inDialog && replyTo && (
+          <div className="flex gap-3 px-4 pt-3">
+            <UserAvatar pubkey={replyTo.pubkey} className="size-10 shrink-0" />
+            <div className="min-w-0">
+              <AuthorName pubkey={replyTo.pubkey} className="font-bold" />
+              <MessageText content={replyTo.content} previews={false} className="line-clamp-4 text-[15px] text-muted-foreground" />
+            </div>
           </div>
         )}
-
-        {quote && (
-          <div className="mt-2 rounded-xl border px-3 py-2 text-sm">
-            <AuthorName pubkey={quote.pubkey} className="font-bold" />
-            <MessageText content={quote.content} previews={false} className="mt-0.5 line-clamp-3 text-muted-foreground" />
-          </div>
-        )}
-
-        <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className={toolClass}
-            title="Add photos"
-            aria-label="Add photos"
-            disabled={images.length >= MAX_IMAGES || uploading || busy}
-            onClick={() => fileRef.current?.click()}
-          >
-            {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
-          </Button>
-          <EmojiPicker onSelect={insertText}>
-            <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label="Insert emoji" title="Insert emoji" disabled={busy || preview}>
-              <Smile />
-            </Button>
-          </EmojiPicker>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={toolClass}
-            aria-label="Insert hashtag"
-            title="Insert hashtag"
-            disabled={busy || preview}
-            onClick={() => insertText('#', true)}
-          >
-            <Hash />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={toolClass}
-            aria-label={preview ? 'Edit text' : 'Preview post'}
-            title={preview ? 'Edit text' : 'Preview post'}
-            disabled={busy || (!preview && !text.trim())}
-            onClick={() => {
-              setPreview(!preview);
-              if (preview) requestAnimationFrame(() => textareaRef.current?.focus());
-            }}
-          >
-            {preview ? <Pencil /> : <Eye />}
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            tabIndex={-1}
-            onChange={(event) => {
-              void addImages([...(event.target.files ?? [])]);
-              event.target.value = '';
-            }}
-          />
-          <div className="ms-auto flex items-center gap-2">
-            {text && (
-              <span className="text-xs tabular-nums text-muted-foreground" title="Character count">
-                {characterCount}<span className="sr-only"> characters</span>
-              </span>
+        <div className={cn('flex gap-3', inDialog && 'px-4 py-3')}>
+          <UserAvatar pubkey={user.pubkey} className="size-10 shrink-0" />
+          <div className="min-w-0 flex-1">
+            {preview && (
+              <section aria-label="Post preview" className="min-h-16 py-2 text-lg leading-7">
+                <MessageText content={text.trim()} hashtags previews={false} />
+              </section>
             )}
-            <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
-              {busy && <Loader2 className="animate-spin" />}
-              {replyTo ? 'Reply' : 'Post'}
-            </Button>
+            <textarea
+              hidden={preview}
+              disabled={busy}
+              ref={textareaRef}
+              // The composer opens because the user chose to write.
+              autoFocus={autoFocus}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={onKeyDown}
+              onPaste={(event) => {
+                const files = [...event.clipboardData.files];
+                if (files.length > 0) {
+                  event.preventDefault();
+                  void addImages(files);
+                }
+              }}
+              rows={2}
+              dir="auto"
+              placeholder={replyTo ? 'Post your reply' : quote ? 'Add a comment' : "What's happening?"}
+              aria-label={replyTo ? 'Reply' : 'Post'}
+              className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+
+            {images.length > 0 && (
+              <div className={cn('mt-2 grid gap-2', images.length > 1 && 'grid-cols-2')}>
+                {images.map((image) => (
+                  <div key={image.url} className="relative overflow-hidden rounded-xl border">
+                    <BlobImage src={image.url} lazy={false} className="max-h-64 w-full" imgClassName="max-h-64 w-full object-cover" />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label="Remove photo"
+                      onClick={() => setImages((current) => current.filter((item) => item.url !== image.url))}
+                      className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {quote && (
+              <div className="mt-2 rounded-xl border px-3 py-2 text-sm">
+                <AuthorName pubkey={quote.pubkey} className="font-bold" />
+                <MessageText content={quote.content} previews={false} className="mt-0.5 line-clamp-3 text-muted-foreground" />
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      </Body>
+
+      <Footer className={cn('flex flex-row flex-wrap items-center justify-start gap-1 border-t pt-2 sm:justify-start', inDialog ? 'px-4 pb-3' : 'ms-[3.25rem] mt-2')}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={toolClass}
+          title="Add photos"
+          aria-label="Add photos"
+          disabled={images.length >= MAX_IMAGES || uploading || busy}
+          onClick={() => fileRef.current?.click()}
+        >
+          {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
+        </Button>
+        <EmojiPicker onSelect={insertText}>
+          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label="Insert emoji" title="Insert emoji" disabled={busy || preview}>
+            <Smile />
+          </Button>
+        </EmojiPicker>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={toolClass}
+          aria-label="Insert hashtag"
+          title="Insert hashtag"
+          disabled={busy || preview}
+          onClick={() => insertText('#', true)}
+        >
+          <Hash />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={toolClass}
+          aria-label={preview ? 'Edit text' : 'Preview post'}
+          title={preview ? 'Edit text' : 'Preview post'}
+          disabled={busy || (!preview && !text.trim())}
+          onClick={() => {
+            setPreview(!preview);
+            if (preview) requestAnimationFrame(() => textareaRef.current?.focus());
+          }}
+        >
+          {preview ? <Pencil /> : <Eye />}
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          tabIndex={-1}
+          onChange={(event) => {
+            void addImages([...(event.target.files ?? [])]);
+            event.target.value = '';
+          }}
+        />
+        <div className="ms-auto flex items-center gap-2">
+          {text && (
+            <span className="text-xs tabular-nums text-muted-foreground" title="Character count">
+              {characterCount}<span className="sr-only"> characters</span>
+            </span>
+          )}
+          <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
+            {busy && <Loader2 className="animate-spin" />}
+            {replyTo ? 'Reply' : 'Post'}
+          </Button>
+        </div>
+      </Footer>
     </div>
   );
 }
@@ -291,21 +308,12 @@ export function ComposeDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto p-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
+      <DialogContent className="max-h-[90dvh] gap-0 p-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
         <DialogHeader className="px-4 pt-4">
           <DialogTitle>{replyTo ? 'Reply' : quote ? 'Quote' : 'New post'}</DialogTitle>
           <DialogDescription className="sr-only">Write and publish to Nostr.</DialogDescription>
         </DialogHeader>
-        {replyTo && (
-          <div className="flex gap-3 px-4 pt-3">
-            <UserAvatar pubkey={replyTo.pubkey} className="size-10 shrink-0" />
-            <div className="min-w-0">
-              <AuthorName pubkey={replyTo.pubkey} className="font-bold" />
-              <MessageText content={replyTo.content} previews={false} className="line-clamp-4 text-[15px] text-muted-foreground" />
-            </div>
-          </div>
-        )}
-        <PostComposer replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
+        <PostComposer inDialog replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
       </DialogContent>
     </Dialog>
   );

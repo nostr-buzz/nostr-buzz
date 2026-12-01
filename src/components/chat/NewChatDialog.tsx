@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -229,44 +229,45 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
           </DialogTitle>
         </div>
         <DialogDescription>{mode === 'group' ? 'Pick people.' : 'Name, npub or NIP-05.'}</DialogDescription>
-        <div className="relative mt-3">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            autoFocus
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="name, npub1…, or you@domain.com"
-            aria-label="Search people"
-            dir="auto"
-            className="h-11 rounded-xl pl-9"
-          />
-          {searching && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
-        </div>
-        {mode === 'group' && (
-          <>
-            {!pick && (
-              <Input
-                value={groupName}
-                onChange={(event) => setGroupName(event.target.value)}
-                placeholder="Group name"
-                aria-label="Group name"
-                dir="auto"
-                maxLength={80}
-                className="mt-2 h-11 rounded-xl"
-              />
-            )}
-            {selected.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {selected.map((pubkey) => (
-                  <SelectedChip key={pubkey} pubkey={pubkey} onRemove={() => toggle(pubkey)} />
-                ))}
-              </div>
-            )}
-          </>
-        )}
       </DialogHeader>
-
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 scrollbar-thin">
+      <DialogBody className="px-2 py-2 scrollbar-thin">
+        <div className="px-3 pb-2">
+          <div className="relative mt-3">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              autoFocus
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="name, npub1…, or you@domain.com"
+              aria-label="Search people"
+              dir="auto"
+              className="h-11 rounded-xl pl-9"
+            />
+            {searching && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+          </div>
+          {mode === 'group' && (
+            <>
+              {!pick && (
+                <Input
+                  value={groupName}
+                  onChange={(event) => setGroupName(event.target.value)}
+                  placeholder="Group name"
+                  aria-label="Group name"
+                  dir="auto"
+                  maxLength={80}
+                  className="mt-2 h-11 rounded-xl"
+                />
+              )}
+              {selected.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {selected.map((pubkey) => (
+                    <SelectedChip key={pubkey} pubkey={pubkey} onRemove={() => toggle(pubkey)} />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
         {mode === 'direct' && !term && (
           <div className="mb-1 space-y-0.5">
             <ActionRow icon={<Users className="size-5" />} label="New group" onClick={() => setMode('group')} />
@@ -328,16 +329,16 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
             {term ? 'No one found. Try an npub.' : 'Paste an npub to start.'}
           </p>
         )}
-      </div>
+      </DialogBody>
 
       {mode === 'group' && (
-        <div className="border-t p-4">
+        <DialogFooter className="border-t p-4">
           <Button className="h-11 w-full rounded-xl" disabled={selected.length === 0 || busy} onClick={() => void confirm()}>
             {busy ? <Loader2 className="animate-spin" /> : <Users />}
             {pick ? pick.confirmLabel : 'Create group'}
             {selected.length > 0 ? ` · ${selected.length}` : ''}
           </Button>
-        </div>
+        </DialogFooter>
       )}
     </>
   );

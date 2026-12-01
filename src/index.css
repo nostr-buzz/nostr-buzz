@@ -441,6 +441,11 @@
   }
 }
 
+/* Keep the title clear of the floating close control, including in borderless headers. */
+[data-slot="dialog-content"]:has(> [data-slot="dialog-close"]) [data-slot="dialog-title"] {
+  padding-right: 1.75rem;
+}
+
 /* Fixed dialogs use layout-viewport coordinates. Anchor them to the actual
  * visible rectangle, even when only the visual viewport shrinks. */
 @media (width < 40rem), (pointer: coarse) {
@@ -466,7 +471,6 @@
     width: auto;
     max-width: none;
     max-height: calc(var(--visible-height, 100dvh) - var(--dialog-top-gap));
-    overflow-y: auto;
     border-inline-width: 0;
     /* Extra room above the home indicator, whatever padding the dialog uses. */
     border-bottom: env(safe-area-inset-bottom, 0px) solid transparent;

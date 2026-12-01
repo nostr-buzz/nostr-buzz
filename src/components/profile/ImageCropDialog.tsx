@@ -2,7 +2,7 @@ import { Loader2, ZoomIn, ZoomOut } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { useToast } from '@/hooks/useToast';
 import { cropImage } from '@/lib/imageCrop';
@@ -126,66 +126,67 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
   };
 
   return (
-    <div className="space-y-4">
-      <div
-        ref={frameRef}
-        style={{ aspectRatio: String(aspect) }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onWheel={(event) => zoomTo(zoom - event.deltaY * 0.002)}
-        className="relative w-full cursor-grab touch-none overflow-hidden rounded-xl bg-black select-none active:cursor-grabbing"
-      >
-        <img
-          ref={imageRef}
-          src={url}
-          alt=""
-          draggable={false}
-          onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-          className="pointer-events-none absolute top-0 left-0 max-w-none origin-top-left"
-          style={natural ? { width: natural.width * scale, height: natural.height * scale, transform: `translate(${position.x}px, ${position.y}px)` } : { opacity: 0 }}
-        />
-        {/* What will be kept: a circle for profile photos, the full frame for banners. */}
+    <>
+      <DialogBody className="space-y-4">
         <div
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute inset-0 border-2 border-white/80',
-            shape === 'circle' ? 'rounded-full shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]' : 'rounded-xl',
+          ref={frameRef}
+          style={{ aspectRatio: String(aspect) }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onWheel={(event) => zoomTo(zoom - event.deltaY * 0.002)}
+          className="relative w-full cursor-grab touch-none overflow-hidden rounded-xl bg-black select-none active:cursor-grabbing"
+        >
+          <img
+            ref={imageRef}
+            src={url}
+            alt=""
+            draggable={false}
+            onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+            className="pointer-events-none absolute top-0 left-0 max-w-none origin-top-left"
+            style={natural ? { width: natural.width * scale, height: natural.height * scale, transform: `translate(${position.x}px, ${position.y}px)` } : { opacity: 0 }}
+          />
+          {/* What will be kept: a circle for profile photos, the full frame for banners. */}
+          <div
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-0 border-2 border-white/80',
+              shape === 'circle' ? 'rounded-full shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]' : 'rounded-xl',
+            )}
+          />
+          {shape === 'rect' && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+              {Array.from({ length: 9 }, (_, index) => (
+                <span key={index} className="border-[0.5px] border-white/20" />
+              ))}
+            </div>
           )}
-        />
-        {shape === 'rect' && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
-            {Array.from({ length: 9 }, (_, index) => (
-              <span key={index} className="border-[0.5px] border-white/20" />
-            ))}
-          </div>
-        )}
-        {!natural && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Loader2 className="size-8 animate-spin text-white/70" />
-          </div>
-        )}
-      </div>
+          {!natural && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Loader2 className="size-8 animate-spin text-white/70" />
+            </div>
+          )}
+        </div>
 
-      <div className="flex items-center gap-3">
-        <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom - 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
-          <ZoomOut className="size-5" />
-        </button>
-        <Slider value={[zoom]} min={1} max={MAX_ZOOM} step={0.01} onValueChange={([value]) => zoomTo(value)} aria-label="Zoom" className="flex-1" />
-        <button type="button" aria-label="Zoom in" onClick={() => zoomTo(zoom + 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
-          <ZoomIn className="size-5" />
-        </button>
-      </div>
-
-      <div className="flex justify-end gap-2">
+        <div className="flex items-center gap-3">
+          <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom - 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
+            <ZoomOut className="size-5" />
+          </button>
+          <Slider value={[zoom]} min={1} max={MAX_ZOOM} step={0.01} onValueChange={([value]) => zoomTo(value)} aria-label="Zoom" className="flex-1" />
+          <button type="button" aria-label="Zoom in" onClick={() => zoomTo(zoom + 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
+            <ZoomIn className="size-5" />
+          </button>
+        </div>
+      </DialogBody>
+      <DialogFooter className="flex-row justify-end">
         <Button variant="ghost" className="rounded-full" onClick={onCancel}>
           Cancel
         </Button>
         <Button className="rounded-full px-6 font-bold" disabled={!natural || busy} onClick={() => void apply()}>
           {busy && <Loader2 className="animate-spin" />} Apply
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }

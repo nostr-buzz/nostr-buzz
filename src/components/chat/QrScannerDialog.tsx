@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { QrScanner } from '@/components/QrScanner';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -114,26 +114,30 @@ function Found({ pubkey, isMe, onChat, onRescan }: { pubkey: string; isMe: boole
   const metadata = author.data?.metadata;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 overflow-y-auto px-6 py-8 text-center">
-      <div className="relative">
-        <UserAvatar pubkey={pubkey} className="size-28 text-4xl" />
-        <span className="absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background">
-          <Check className="size-5" />
-        </span>
-      </div>
-      <h3 className="mt-4 max-w-full truncate font-display text-2xl font-bold" dir="auto">
-        {displayName(pubkey, metadata)}
-      </h3>
-      <p className="max-w-full truncate text-sm text-muted-foreground">{isMe ? 'This is your code' : metadata?.nip05 || shortNpub(pubkey)}</p>
-      <div className="mt-6 flex w-full max-w-xs flex-col gap-2">
-        <Button className="h-12 rounded-xl text-base" onClick={onChat} autoFocus>
-          <MessageCircle /> {isMe ? 'Saved messages' : 'Message'}
-        </Button>
-        <Button variant="ghost" className="h-11 rounded-xl" onClick={onRescan}>
-          <ScanLine /> Scan another
-        </Button>
-      </div>
-    </div>
+    <>
+      <DialogBody className="flex flex-col items-center justify-center-safe gap-1 px-6 py-4 text-center">
+        <div className="relative">
+          <UserAvatar pubkey={pubkey} className="size-28 text-4xl" />
+          <span className="absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background">
+            <Check className="size-5" />
+          </span>
+        </div>
+        <h3 className="mt-4 max-w-full truncate font-display text-2xl font-bold" dir="auto">
+          {displayName(pubkey, metadata)}
+        </h3>
+        <p className="max-w-full truncate text-sm text-muted-foreground">{isMe ? 'This is your code' : metadata?.nip05 || shortNpub(pubkey)}</p>
+      </DialogBody>
+      <DialogFooter className="items-center px-4 pb-4 sm:justify-center">
+        <div className="flex w-full max-w-xs flex-col gap-2">
+          <Button className="h-12 rounded-xl text-base" onClick={onChat} autoFocus>
+            <MessageCircle /> {isMe ? 'Saved messages' : 'Message'}
+          </Button>
+          <Button variant="ghost" className="h-11 rounded-xl" onClick={onRescan}>
+            <ScanLine /> Scan another
+          </Button>
+        </div>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -159,25 +163,29 @@ function MyCode() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-6 text-center">
-      <div className="relative rounded-3xl bg-white p-4 pt-10 shadow-sm ring-1 ring-black/5">
-        <UserAvatar pubkey={user.pubkey} className="absolute -top-8 left-1/2 size-16 -translate-x-1/2 text-xl ring-4 ring-white" />
-        <QRCodeCanvas value={`nostr:${npub}`} size={220} />
-        <p className="mt-2 max-w-[220px] truncate font-display text-lg font-bold text-stone-950" dir="auto">
-          {name}
-        </p>
-      </div>
-      <p className="mt-4 font-mono text-xs text-muted-foreground">{shortNpub(user.pubkey)}</p>
-      <div className="mt-4 flex gap-2">
-        <Button variant="outline" className="rounded-full" onClick={() => void copy()}>
-          <Copy /> Copy npub
-        </Button>
-        {canShare && (
-          <Button variant="outline" className="rounded-full" onClick={() => void navigator.share({ title: name, url: link }).catch(() => undefined)}>
-            <Share2 /> Share
+    <>
+      <DialogBody className="flex flex-col items-center justify-center-safe px-6 pt-10 pb-4 text-center">
+        <div className="relative rounded-3xl bg-white p-4 pt-10 shadow-sm ring-1 ring-black/5">
+          <UserAvatar pubkey={user.pubkey} className="absolute -top-8 left-1/2 size-16 -translate-x-1/2 text-xl ring-4 ring-white" />
+          <QRCodeCanvas value={`nostr:${npub}`} size={220} />
+          <p className="mt-2 max-w-[220px] truncate font-display text-lg font-bold text-stone-950" dir="auto">
+            {name}
+          </p>
+        </div>
+        <p className="mt-4 font-mono text-xs text-muted-foreground">{shortNpub(user.pubkey)}</p>
+      </DialogBody>
+      <DialogFooter className="items-center px-4 pb-4 sm:justify-center">
+        <div className="flex gap-2">
+          <Button variant="outline" className="rounded-full" onClick={() => void copy()}>
+            <Copy /> Copy npub
           </Button>
-        )}
-      </div>
-    </div>
+          {canShare && (
+            <Button variant="outline" className="rounded-full" onClick={() => void navigator.share({ title: name, url: link }).catch(() => undefined)}>
+              <Share2 /> Share
+            </Button>
+          )}
+        </div>
+      </DialogFooter>
+    </>
   );
 }

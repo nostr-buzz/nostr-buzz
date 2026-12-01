@@ -154,35 +154,31 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
   const unavailable = status === 'blocked' || status === 'missing';
 
   return (
-    <div className="relative min-h-56 flex-1 overflow-hidden bg-black text-white">
-      <video
-        ref={videoRef}
-        playsInline
-        muted
-        autoPlay
-        aria-label="Camera preview"
-        className={cn('size-full object-cover', facing === 'user' && '-scale-x-100', unavailable && 'hidden')}
-      />
-      <canvas ref={canvasRef} hidden />
-      <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
+    <>
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-black text-white">
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          autoPlay
+          aria-label="Camera preview"
+          className={cn('size-full object-cover', facing === 'user' && '-scale-x-100', unavailable && 'hidden')}
+        />
+        <canvas ref={canvasRef} hidden />
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
 
-      {unavailable ? (
-        <div className="flex size-full flex-col items-center justify-center gap-3 px-8 text-center">
-          <span className="flex size-16 items-center justify-center rounded-full bg-white/10">
-            <CameraOff className="size-7" />
-          </span>
-          <p className="font-display text-lg font-bold">{status === 'blocked' ? 'Camera is blocked' : 'No camera found'}</p>
-          <p role="status" className="max-w-xs text-sm text-white/80">
-            {error ?? (status === 'blocked' ? 'Allow camera access in your browser settings, or use a photo of the code.' : 'Use a photo of the code instead.')}
-          </p>
-          <Button className="mt-2 rounded-full" onClick={() => fileRef.current?.click()}>
-            <ImageUp /> Choose photo
-          </Button>
-        </div>
-      ) : (
-        <>
-          {/* Viewfinder: everything outside the square is dimmed. */}
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5 pb-16">
+        {unavailable ? (
+          <div className="flex size-full flex-col items-center justify-center-safe gap-3 overflow-y-auto overscroll-contain px-8 text-center">
+            <span className="flex size-16 items-center justify-center rounded-full bg-white/10">
+              <CameraOff className="size-7" />
+            </span>
+            <p className="font-display text-lg font-bold">{status === 'blocked' ? 'Camera is blocked' : 'No camera found'}</p>
+            <p role="status" className="max-w-xs text-sm text-white/80">
+              {error ?? (status === 'blocked' ? 'Allow camera access in your browser settings, or use a photo of the code.' : 'Use a photo of the code instead.')}
+            </p>
+          </div>
+        ) : (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5">
             <div className="relative aspect-square w-[min(70%,18rem,40dvh)] shrink rounded-3xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
               <span className="absolute top-0 left-0 size-10 rounded-tl-3xl border-t-4 border-l-4 border-amber-400" />
               <span className="absolute top-0 right-0 size-10 rounded-tr-3xl border-t-4 border-r-4 border-amber-400" />
@@ -199,8 +195,15 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
               {error ?? 'Hold the code inside the frame'}
             </p>
           </div>
-
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        )}
+      </div>
+      <div className="flex shrink-0 items-center justify-center gap-4 bg-black px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-white">
+        {unavailable ? (
+          <Button className="rounded-full" onClick={() => fileRef.current?.click()}>
+            <ImageUp /> Choose photo
+          </Button>
+        ) : (
+          <>
             <CameraButton label="Scan from a photo" onClick={() => fileRef.current?.click()}>
               <ImageUp className="size-5" />
             </CameraButton>
@@ -214,10 +217,10 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
                 <SwitchCamera className="size-5" />
               </CameraButton>
             )}
-          </div>
-        </>
-      )}
-    </div>
+          </>
+        )}
+      </div>
+    </>
   );
 }
 

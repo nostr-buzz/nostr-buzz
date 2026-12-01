@@ -1,7 +1,7 @@
 import { Star } from 'lucide-react';
 
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useDM } from '@/hooks/useDM';
 
 /** Every starred message; tap one to open its chat at that message. */
@@ -14,7 +14,7 @@ export function StarredDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <DialogTitle>Starred messages</DialogTitle>
           <DialogDescription>Saved on this device.</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[65dvh] overflow-y-auto p-2 scrollbar-thin">
+        <DialogBody className="max-h-[65dvh] p-2 scrollbar-thin">
           {starred.length === 0 ? (
             <div className="px-6 py-10 text-center text-sm text-muted-foreground">
               <Star className="mx-auto mb-3 size-8 opacity-40" aria-hidden="true" />
@@ -23,7 +23,7 @@ export function StarredDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           ) : (
             <MessageSearchResults hits={starred} title={null} onSelect={() => onOpenChange(false)} />
           )}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

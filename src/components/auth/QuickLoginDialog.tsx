@@ -4,7 +4,9 @@ import { nip19 } from 'nostr-tools';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -65,32 +67,34 @@ export function QuickLoginDialog({
           <DialogTitle className="text-center">Welcome back</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col items-center gap-3 py-4">
-          {author.isLoading ? (
-            <>
-              <Skeleton className="size-20 rounded-full" />
-              <Skeleton className="h-5 w-32" />
-            </>
-          ) : (
-            <>
-              <Avatar className="size-20">
-                <BlobAvatarImage src={picture} alt={displayName} />
-                <AvatarFallback className="text-xl">
-                  {displayName.slice(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <p className="text-lg font-semibold leading-none">{displayName}</p>
-            </>
+        <DialogBody>
+          <div className="flex flex-col items-center gap-3 py-4">
+            {author.isLoading ? (
+              <>
+                <Skeleton className="size-20 rounded-full" />
+                <Skeleton className="h-5 w-32" />
+              </>
+            ) : (
+              <>
+                <Avatar className="size-20">
+                  <BlobAvatarImage src={picture} alt={displayName} />
+                  <AvatarFallback className="text-xl">
+                    {displayName.slice(0, 2).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <p className="text-lg font-semibold leading-none">{displayName}</p>
+              </>
+            )}
+          </div>
+
+          {error && (
+            <p className="text-sm text-destructive text-center" role="alert">
+              {error}
+            </p>
           )}
-        </div>
+        </DialogBody>
 
-        {error && (
-          <p className="text-sm text-destructive text-center" role="alert">
-            {error}
-          </p>
-        )}
-
-        <div className="flex flex-col items-center gap-2">
+        <DialogFooter className="flex-col items-center sm:flex-col">
           <Button
             className="w-full rounded-full"
             onClick={handleLogin}
@@ -114,7 +118,7 @@ export function QuickLoginDialog({
           >
             Other ways to log in
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

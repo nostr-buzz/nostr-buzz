@@ -6,7 +6,7 @@ import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -191,73 +191,83 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
         onTouchStartCapture={e => { if (active.current) e.stopPropagation(); }}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Zap className="size-5 fill-amber-400 text-amber-500" /> Zap <span dir="auto" className="truncate">{name}</span>
+            <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+            Zap
+            <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
           <DialogDescription>{event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
-          <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
-            <div className="grid grid-cols-3 gap-2">
-              {PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => {
-                    setSats(preset);
-                    setCustom('');
-                  }}
-                  className={cn(
-                    'rounded-xl border px-2 py-2.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    !custom && sats === preset ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'hover:bg-accent',
-                  )}
-                >
-                  ⚡ {preset.toLocaleString()}
-                </button>
-              ))}
-            </div>
-            <Input
-              inputMode="numeric"
-              placeholder="Other amount (sats)"
-              aria-label="Other amount in sats"
-              value={custom}
-              onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
-            />
-            {pay && (delivery !== 'local' || wallet.configured) && (
-              <div className="space-y-1">
-                <Input placeholder={noteLabel + ' (optional)'} aria-label={noteLabel} aria-describedby="zap-message-help"
-                  maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value })} />
-                <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? 'Your signed message can appear in the public zap receipt.'
-                  : delivery === 'comment' ? `Shared with the recipient’s wallet. Up to ${pay.commentAllowed} characters.`
-                  : 'This recipient doesn’t accept comments. Your note stays in your wallet history on this device.'}
-                  {wallet.configured && delivery !== 'local' && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
-              </div>
-            )}
-            {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">This recipient doesn’t accept comments.</p>}
-            {descriptor.isError && (
-              <div role="alert" className="space-y-1 text-sm">
-                <p>{descriptor.error.message}</p>
-                <Button variant="outline" onClick={() => void descriptor.refetch()}>Retry wallet lookup</Button>
-              </div>
-            )}
-            <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
-              {step.name === 'working' ? <Loader2 className="animate-spin" /> : <Zap />}
-              {user ? `Zap ${amount > 0 ? amount.toLocaleString() : ''} sats` : 'Log in to zap'}
-            </Button>
-          </fieldset>
+          <>
+            <DialogBody>
+              <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
+                <div className="grid grid-cols-3 gap-2">
+                  {PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setSats(preset);
+                        setCustom('');
+                      }}
+                      className={cn(
+                        'rounded-xl border px-2 py-2.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        !custom && sats === preset ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'hover:bg-accent',
+                      )}
+                    >
+                      ⚡ {preset.toLocaleString()}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  inputMode="numeric"
+                  placeholder="Other amount (sats)"
+                  aria-label="Other amount in sats"
+                  value={custom}
+                  onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
+                />
+                {pay && (delivery !== 'local' || wallet.configured) && (
+                  <div className="space-y-1">
+                    <Input placeholder={noteLabel + ' (optional)'} aria-label={noteLabel} aria-describedby="zap-message-help"
+                      maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value })} />
+                    <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? 'Your signed message can appear in the public zap receipt.'
+                      : delivery === 'comment' ? `Shared with the recipient’s wallet. Up to ${pay.commentAllowed} characters.`
+                      : 'This recipient doesn’t accept comments. Your note stays in your wallet history on this device.'}
+                      {wallet.configured && delivery !== 'local' && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
+                  </div>
+                )}
+                {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">This recipient doesn’t accept comments.</p>}
+                {descriptor.isError && (
+                  <div role="alert" className="space-y-1 text-sm">
+                    <p>{descriptor.error.message}</p>
+                    <Button variant="outline" onClick={() => void descriptor.refetch()}>Retry wallet lookup</Button>
+                  </div>
+                )}
+              </fieldset>
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
+                {step.name === 'working' ? <Loader2 className="animate-spin" /> : <Zap />}
+                {user ? `Zap ${amount > 0 ? amount.toLocaleString() : ''} sats` : 'Log in to zap'}
+              </Button>
+            </DialogFooter>
+          </>
         )}
 
         {step.name === 'invoice' && (
-          <div className="flex flex-col items-center gap-4">
-            {step.issue && <p role="alert" className="text-sm text-destructive">{step.issue}</p>}
-            {step.retry && <Button variant="outline" className="w-full" onClick={() => void zap(step)}>
-              {step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Retry with connected wallet'}
-            </Button>}
-            <QRCodeCanvas value={`lightning:${step.invoice}`} size={220} className="rounded-xl bg-white p-2" />
-            <p className="text-center text-sm text-muted-foreground">
-              Pay {step.sats.toLocaleString()} sats with a Lightning wallet.{step.retry && step.note && ' Payments made elsewhere do not save a history note here.'}
-            </p>
-            <div className="flex w-full gap-2">
+          <>
+            <DialogBody className="flex flex-col items-center gap-4">
+              {step.issue && <p role="alert" className="text-sm text-destructive">{step.issue}</p>}
+              {step.retry && <Button variant="outline" className="w-full" onClick={() => void zap(step)}>
+                {step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Retry with connected wallet'}
+              </Button>}
+              <QRCodeCanvas value={`lightning:${step.invoice}`} size={220} className="rounded-xl bg-white p-2" />
+              <p className="text-center text-sm text-muted-foreground">
+                Pay {step.sats.toLocaleString()} sats with a Lightning wallet.{step.retry && step.note && ' Payments made elsewhere do not save a history note here.'}
+              </p>
+            </DialogBody>
+            <DialogFooter className="flex-row">
               <Button asChild className="h-11 flex-1 rounded-xl">
                 <a href={`lightning:${step.invoice}`}>
                   <Wallet /> Open wallet
@@ -266,23 +276,27 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
               <Button variant="outline" className="h-11 rounded-xl" onClick={() => void copy(step.invoice)}>
                 <Copy /> Copy
               </Button>
-            </div>
-          </div>
+            </DialogFooter>
+          </>
         )}
 
         {step.name === 'done' && (
-          <div className="flex flex-col items-center gap-3 py-4 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-amber-400 text-stone-950">
-              <Check className="size-7" />
-            </span>
-            <p className="font-display text-lg font-bold">{step.alreadyPaid ? 'Invoice already paid' : `${step.pending ? 'Sending' : 'Zapped'} ${step.sats.toLocaleString()} sats`}</p>
-            {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
-            {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
-            {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
-            <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
-              Done
-            </Button>
-          </div>
+          <>
+            <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-amber-400 text-stone-950">
+                <Check className="size-7" />
+              </span>
+              <p className="font-display text-lg font-bold">{step.alreadyPaid ? 'Invoice already paid' : `${step.pending ? 'Sending' : 'Zapped'} ${step.sats.toLocaleString()} sats`}</p>
+              {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
+              {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
+              {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
+            </DialogBody>
+            <DialogFooter className="items-center sm:justify-center">
+              <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
+                Done
+              </Button>
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>

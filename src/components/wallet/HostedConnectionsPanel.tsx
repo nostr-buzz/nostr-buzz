@@ -3,7 +3,7 @@ import { type FormEvent, useLayoutEffect, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -38,6 +38,7 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
   const [revoking, setRevoking] = useState('');
   const [feedback, setFeedback] = useState('');
   const field = useId();
+  const formId = useId();
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -165,16 +166,17 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
     return (
       <>
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">Connect <bdi>{pairing.grant.name}</bdi></DialogTitle>
+          <DialogTitle className="truncate">Connect <bdi>{pairing.grant.name}</bdi></DialogTitle>
+        </DialogHeader>
+        <WalletPairingLink link={pairing.link}>
           <DialogDescription>
             Copy this private link into the app’s Nostr Wallet Connect settings, or scan it on another device.
             Anyone with it has this app’s access. An encrypted copy of the pairing key is saved for your Nostr account in this browser.
           </DialogDescription>
-        </DialogHeader>
-        <p className="text-sm">{pairing.grant.paymentMode === 'automatic' ? 'This app can spend your entire Spark balance without approval.' : 'Payments are blocked for this app.'}
-          {' '}{pairing.grant.allowHistory ? 'This app can read your history and receive payment notifications.' : 'Wallet history is private.'}
-          {pairing.grant.allowHolds && ' This app can create, look up and settle its own hold invoices.'}</p>
-        <WalletPairingLink link={pairing.link} />
+          <p className="text-sm">{pairing.grant.paymentMode === 'automatic' ? 'This app can spend your entire Spark balance without approval.' : 'Payments are blocked for this app.'}
+            {' '}{pairing.grant.allowHistory ? 'This app can read your history and receive payment notifications.' : 'Wallet history is private.'}
+            {pairing.grant.allowHolds && ' This app can create, look up and settle its own hold invoices.'}</p>
+        </WalletPairingLink>
       </>
     );
   }
@@ -185,96 +187,102 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
     <>
       <DialogHeader>
         <DialogTitle>Hosted connections</DialogTitle>
-        <DialogDescription>These apps use your existing Spark balance through nostr.buzz, even when your phone is off.</DialogDescription>
       </DialogHeader>
-      {loaded && (loaded.grants.length ? (
-        <ul aria-label="Hosted apps" className="divide-y rounded-xl border">
-          {loaded.grants.map(app => {
-            const saved = pending.find(row => row.client === app.client);
-            return <li key={app.id} className="flex flex-wrap items-center gap-3 p-3">
-              <div className="min-w-0 flex-1">
-                <p dir="auto" className="font-semibold wrap-anywhere">{app.name}</p>
-                <p className="text-sm text-muted-foreground">{app.paymentMode === 'automatic' ? 'Automatic payments allowed' : 'Payments blocked'}
-                  {' · '}{app.allowHistory ? 'History shared' : 'History private'}{app.allowHolds ? ' · Hold invoices enabled' : ''}</p>
-                {app.allowHolds && <p className="text-sm text-muted-foreground">Settle open holds before revoking this app, or payers may have to wait for the Lightning timeout.</p>}
-                {saved && !saved.id && <p className="text-sm">Pairing key saved. Retry to confirm the host is ready.</p>}
-              </div>
-              {saved?.escrow && !saved.revoking && <Button variant="outline" disabled={busy} onClick={() => void create(saved)}>
-                {saved.id ? 'Show pairing link' : 'Retry pairing'}
-              </Button>}
-              <Button variant="outline" disabled={busy} aria-label={`Revoke hosted access for ${app.name}`} onClick={() => void revoke(app)}>
-                {revoking === app.id ? 'Revoking…' : saved?.revoking ? 'Retry revocation' : 'Revoke'}
-              </Button>
-            </li>;
-          })}
-        </ul>
-      ) : !unlisted.length && <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">No hosted apps yet.</p>)}
-      {unlisted.map(row => (
-        <div key={row.client} className="space-y-2 rounded-xl border p-3 text-sm">
-          <p className="font-semibold wrap-anywhere"><bdi>{row.name}</bdi></p>
-          <p>{row.paymentMode === 'automatic' ? 'Automatic payments allowed' : 'Payments blocked'} · {row.allowHistory ? 'History shared' : 'History private'}.
-            {' '}{row.id ? 'The host no longer lists this app. Confirm revocation to clear its saved pairing.'
-              : 'Pairing is pending. Retry with the saved key to confirm the host is ready.'}</p>
-          {row.id ? <Button variant="outline" disabled={busy} onClick={() => { if (row.id) void revoke({ ...row, id: row.id }); }}>
-            {row.revoking ? 'Retry revocation' : 'Confirm revocation'}
-          </Button> : <Button variant="outline" disabled={busy} onClick={() => void create(row)}>Retry pairing</Button>}
-        </div>
-      ))}
-      {!loaded && !feedback && <p role="status" className="text-sm text-muted-foreground">Loading hosted apps…</p>}
-      <p role="status" className="text-sm empty:hidden">{feedback}</p>
-      {(loaded || feedback) && <Button variant="outline" disabled={busy} onClick={refresh}>Refresh hosted apps</Button>}
+      <DialogBody className="space-y-4">
+        <DialogDescription>These apps use your existing Spark balance through nostr.buzz, even when your phone is off.</DialogDescription>
+        {loaded && (loaded.grants.length ? (
+          <ul aria-label="Hosted apps" className="divide-y rounded-xl border">
+            {loaded.grants.map(app => {
+              const saved = pending.find(row => row.client === app.client);
+              return <li key={app.id} className="flex flex-wrap items-center gap-3 p-3">
+                <div className="min-w-0 flex-1">
+                  <p dir="auto" className="font-semibold wrap-anywhere">{app.name}</p>
+                  <p className="text-sm text-muted-foreground">{app.paymentMode === 'automatic' ? 'Automatic payments allowed' : 'Payments blocked'}
+                    {' · '}{app.allowHistory ? 'History shared' : 'History private'}{app.allowHolds ? ' · Hold invoices enabled' : ''}</p>
+                  {app.allowHolds && <p className="text-sm text-muted-foreground">Settle open holds before revoking this app, or payers may have to wait for the Lightning timeout.</p>}
+                  {saved && !saved.id && <p className="text-sm">Pairing key saved. Retry to confirm the host is ready.</p>}
+                </div>
+                {saved?.escrow && !saved.revoking && <Button variant="outline" disabled={busy} onClick={() => void create(saved)}>
+                  {saved.id ? 'Show pairing link' : 'Retry pairing'}
+                </Button>}
+                <Button variant="outline" disabled={busy} aria-label={`Revoke hosted access for ${app.name}`} onClick={() => void revoke(app)}>
+                  {revoking === app.id ? 'Revoking…' : saved?.revoking ? 'Retry revocation' : 'Revoke'}
+                </Button>
+              </li>;
+            })}
+          </ul>
+        ) : !unlisted.length && <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">No hosted apps yet.</p>)}
+        {unlisted.map(row => (
+          <div key={row.client} className="space-y-2 rounded-xl border p-3 text-sm">
+            <p className="font-semibold wrap-anywhere"><bdi>{row.name}</bdi></p>
+            <p>{row.paymentMode === 'automatic' ? 'Automatic payments allowed' : 'Payments blocked'} · {row.allowHistory ? 'History shared' : 'History private'}.
+              {' '}{row.id ? 'The host no longer lists this app. Confirm revocation to clear its saved pairing.'
+                : 'Pairing is pending. Retry with the saved key to confirm the host is ready.'}</p>
+            {row.id ? <Button variant="outline" disabled={busy} onClick={() => { if (row.id) void revoke({ ...row, id: row.id }); }}>
+              {row.revoking ? 'Retry revocation' : 'Confirm revocation'}
+            </Button> : <Button variant="outline" disabled={busy} onClick={() => void create(row)}>Retry pairing</Button>}
+          </div>
+        ))}
+        {!loaded && !feedback && <p role="status" className="text-sm text-muted-foreground">Loading hosted apps…</p>}
+        <p role="status" className="text-sm empty:hidden">{feedback}</p>
+        {(loaded || feedback) && <Button variant="outline" disabled={busy} onClick={refresh}>Refresh hosted apps</Button>}
 
-      {loaded && (
-        <form className="space-y-4" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void create(); }}>
-          <div className="space-y-2">
-            <Label htmlFor={field + '-name'}>Hosted app name</Label>
-            <Input id={field + '-name'} value={name} onChange={e => setName(e.target.value)}
-              disabled={busy} required maxLength={64} autoComplete="off" dir="auto" />
-          </div>
-          <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
-            Share transaction history
-            <Switch checked={allowHistory} onCheckedChange={setAllowHistory} disabled={busy} aria-describedby={field + '-history'} />
-          </label>
-          <p id={field + '-history'} className="text-sm text-muted-foreground">
-            Includes shared payment and zap messages, plus incoming and outgoing payment notifications.
-          </p>
-          <div className="space-y-1">
-            <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
-              Allow hold invoices
-              <Switch checked={allowHolds} onCheckedChange={setAllowHolds} disabled={busy} aria-describedby={field + '-holds'} />
-            </label>
-            <p id={field + '-holds'} className="text-sm text-muted-foreground">
-              The app can create a hold invoice and settle it with the payment secret. Spark lacks early cancellation.
-              A payer’s funds can stay locked until settlement or the Lightning timeout.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
-              Allow automatic payments
-              <Switch checked={automatic} onCheckedChange={setAutomatic} disabled={busy} aria-describedby={field + '-payments'} />
-            </label>
-            <p id={field + '-payments'} className="text-sm text-muted-foreground">
-              If enabled, this app can spend your entire available balance without asking for approval.
-            </p>
-          </div>
-          <div className="space-y-3 rounded-xl border bg-muted/40 p-4">
-            <h3 className="font-semibold">Server custody</h3>
-            <p id={field + '-custody'} className="text-sm">
-              Creating a hosted connection sends nostr.buzz the encrypted account extended private key (xprv) for this Spark wallet.
-              The server can decrypt it and spend your whole balance, even when payments are blocked for the app. Your recovery phrase stays on this device.
-              Revoking the app stops its access. It cannot invalidate a copy of the wallet keys.
-            </p>
-            <div className="flex items-start gap-2">
-              <Checkbox id={field + '-consent'} checked={consent} onCheckedChange={value => setConsent(value === true)}
-                disabled={busy} aria-describedby={field + '-custody'} />
-              <Label htmlFor={field + '-consent'} className="leading-snug">I authorize nostr.buzz to hold spending keys for this wallet.</Label>
+        {loaded && (
+          <form id={formId} className="space-y-4" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void create(); }}>
+            <div className="space-y-2">
+              <Label htmlFor={field + '-name'}>Hosted app name</Label>
+              <Input id={field + '-name'} value={name} onChange={e => setName(e.target.value)}
+                disabled={busy} required maxLength={64} autoComplete="off" dir="auto" />
             </div>
-          </div>
-          <Button type="submit" className="h-11 w-full rounded-full" disabled={busy || !consent || !name.trim()}>
+            <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+              Share transaction history
+              <Switch checked={allowHistory} onCheckedChange={setAllowHistory} disabled={busy} aria-describedby={field + '-history'} />
+            </label>
+            <p id={field + '-history'} className="text-sm text-muted-foreground">
+              Includes shared payment and zap messages, plus incoming and outgoing payment notifications.
+            </p>
+            <div className="space-y-1">
+              <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+                Allow hold invoices
+                <Switch checked={allowHolds} onCheckedChange={setAllowHolds} disabled={busy} aria-describedby={field + '-holds'} />
+              </label>
+              <p id={field + '-holds'} className="text-sm text-muted-foreground">
+                The app can create a hold invoice and settle it with the payment secret. Spark lacks early cancellation.
+                A payer’s funds can stay locked until settlement or the Lightning timeout.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+                Allow automatic payments
+                <Switch checked={automatic} onCheckedChange={setAutomatic} disabled={busy} aria-describedby={field + '-payments'} />
+              </label>
+              <p id={field + '-payments'} className="text-sm text-muted-foreground">
+                If enabled, this app can spend your entire available balance without asking for approval.
+              </p>
+            </div>
+            <div className="space-y-3 rounded-xl border bg-muted/40 p-4">
+              <h3 className="font-semibold">Server custody</h3>
+              <p id={field + '-custody'} className="text-sm">
+                Creating a hosted connection sends nostr.buzz the encrypted account extended private key (xprv) for this Spark wallet.
+                The server can decrypt it and spend your whole balance, even when payments are blocked for the app. Your recovery phrase stays on this device.
+                Revoking the app stops its access. It cannot invalidate a copy of the wallet keys.
+              </p>
+              <div className="flex items-start gap-2">
+                <Checkbox id={field + '-consent'} checked={consent} onCheckedChange={value => setConsent(value === true)}
+                  disabled={busy} aria-describedby={field + '-custody'} />
+                <Label htmlFor={field + '-consent'} className="leading-snug">I authorize nostr.buzz to hold spending keys for this wallet.</Label>
+              </div>
+            </div>
+          </form>
+        )}
+      </DialogBody>
+      {loaded && (
+        <DialogFooter>
+          <Button type="submit" form={formId} className="h-11 w-full rounded-full" disabled={busy || !consent || !name.trim()}>
             {creating && <Loader2 className="motion-safe:animate-spin" />}
             {creating ? 'Creating hosted connection…' : 'Create hosted connection'}
           </Button>
-        </form>
+        </DialogFooter>
       )}
     </>
   );

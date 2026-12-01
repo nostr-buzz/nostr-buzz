@@ -6,6 +6,7 @@ import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogBody,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -13,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useBlockList } from '@/hooks/useBlockList';
 import { displayName } from '@/lib/format';
@@ -31,8 +32,10 @@ export function BlockDialog({ pubkey, open, onOpenChange }: { pubkey: string; op
           <AlertDialogTitle>
             Block <span dir="auto">{name}</span>?
           </AlertDialogTitle>
-          <AlertDialogDescription>No messages, buzzes or calls from them. They won't be told.</AlertDialogDescription>
         </AlertDialogHeader>
+        <AlertDialogBody>
+          <AlertDialogDescription>No messages, buzzes or calls from them. They won't be told.</AlertDialogDescription>
+        </AlertDialogBody>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>
@@ -75,7 +78,7 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
           <DialogTitle>Blocked</DialogTitle>
           <DialogDescription>Saved in your Nostr mute list, so it works on every device.</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[60dvh] overflow-y-auto scrollbar-thin">
+        <DialogBody className="max-h-[60dvh] scrollbar-thin">
           {data?.unreadable && (
             <p className="mx-6 mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-400/10">
               Some blocks are encrypted and this login can't read them.
@@ -96,7 +99,7 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
               ))}
             </ul>
           )}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { Textarea } from '@/components/ui/textarea';
@@ -69,35 +69,37 @@ export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpen
             In your wallet, create a Nostr Wallet Connect (NWC) connection and paste it here. It is stored encrypted on this device.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-2">
-          <Textarea
-            value={uri}
-            onChange={(event) => setUri(event.target.value)}
-            rows={4}
-            dir="ltr"
-            spellCheck={false}
-            placeholder="nostr+walletconnect://…"
-            aria-label="Connection string"
-            aria-invalid={!!error}
-            className="font-mono text-xs"
-          />
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <p className="text-xs text-muted-foreground">
-            Works with{' '}
-            <a href="https://albyhub.com" target="_blank" rel="noopener noreferrer" className="underline">
-              Alby Hub
-            </a>
-            , Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.
-          </p>
-        </div>
-        <div className="flex gap-2">
+        <DialogBody>
+          <div className="space-y-2">
+            <Textarea
+              value={uri}
+              onChange={(event) => setUri(event.target.value)}
+              rows={4}
+              dir="ltr"
+              spellCheck={false}
+              placeholder="nostr+walletconnect://…"
+              aria-label="Connection string"
+              aria-invalid={!!error}
+              className="font-mono text-xs"
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <p className="text-xs text-muted-foreground">
+              Works with{' '}
+              <a href="https://albyhub.com" target="_blank" rel="noopener noreferrer" className="underline">
+                Alby Hub
+              </a>
+              , Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.
+            </p>
+          </div>
+        </DialogBody>
+        <DialogFooter className="flex-row">
           <Button variant="outline" className="rounded-full" onClick={() => void readClipboard().then((text) => text && setUri(text))}>
             <ClipboardPaste /> Paste
           </Button>
           <Button className="flex-1 rounded-full font-bold" disabled={!uri.trim() || busy} onClick={() => void connect()}>
             {busy && <Loader2 className="animate-spin" />} Connect
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -179,7 +181,7 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="h-11 rounded-full"><ScanLine /> Scan QR</Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className="flex h-[min(40rem,calc(100dvh-1rem))] flex-col gap-0 overflow-y-auto p-0 sm:max-w-md">
+      <DialogContent showCloseButton={false} className="flex h-[min(40rem,calc(100dvh-1rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogHeader className="shrink-0 px-4 pt-4 pb-3 text-left">
           <div className="flex items-center gap-2">
             <DialogClose asChild>
@@ -320,20 +322,22 @@ function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
         </DialogHeader>
 
         {step.name === 'input' && (
-          <div className="space-y-3">
-            <Textarea
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              rows={3}
-              dir="ltr"
-              spellCheck={false}
-              placeholder="Invoice (lnbc…) or name@wallet.com"
-              aria-label="Invoice or Lightning address"
-              aria-invalid={!!error}
-              className="font-mono text-sm"
-            />
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex flex-wrap gap-2">
+          <>
+            <DialogBody className="space-y-3">
+              <Textarea
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                rows={3}
+                dir="ltr"
+                spellCheck={false}
+                placeholder="Invoice (lnbc…) or name@wallet.com"
+                aria-label="Invoice or Lightning address"
+                aria-invalid={!!error}
+                className="font-mono text-sm"
+              />
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            </DialogBody>
+            <DialogFooter className="flex-row flex-wrap">
               {/* Touch events from the portaled scanner reach this sheet too. Only the scanner should handle its swipe. */}
               {open && (
                 <div onTouchStart={(event) => event.stopPropagation()}>
@@ -349,85 +353,97 @@ function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
               <Button className="h-11 flex-1 rounded-full font-bold" disabled={!input.trim()} onClick={next}>
                 Next
               </Button>
-            </div>
-          </div>
+            </DialogFooter>
+          </>
         )}
 
         {step.name === 'amount' && (
-          <div className="space-y-3">
-            <p className="truncate text-sm text-muted-foreground">
-              To <span className="font-semibold text-foreground">{step.label}</span>
-            </p>
-            <Input
-              // Opened on purpose to type an amount.
-              autoFocus
-              inputMode="numeric"
-              placeholder="Amount in sats"
-              aria-label="Amount in sats"
-              disabled={busy}
-              value={amount}
-              onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
-              className="h-12 text-lg"
-            />
-            <Input disabled={busy} placeholder="Note (optional)" aria-label="Note" aria-describedby="send-comment-help" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
-            <p id="send-comment-help" className="text-xs text-muted-foreground">Continuing shares your note with the recipient’s wallet if it accepts comments.</p>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
-              {busy && <Loader2 className="animate-spin" />} Continue
-            </Button>
-          </div>
+          <>
+            <DialogBody className="space-y-3">
+              <p className="truncate text-sm text-muted-foreground">
+                To <span className="font-semibold text-foreground">{step.label}</span>
+              </p>
+              <Input
+                // Opened on purpose to type an amount.
+                autoFocus
+                inputMode="numeric"
+                placeholder="Amount in sats"
+                aria-label="Amount in sats"
+                disabled={busy}
+                value={amount}
+                onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
+                className="h-12 text-lg"
+              />
+              <Input disabled={busy} placeholder="Note (optional)" aria-label="Note" aria-describedby="send-comment-help" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
+              <p id="send-comment-help" className="text-xs text-muted-foreground">Continuing shares your note with the recipient’s wallet if it accepts comments.</p>
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
+                {busy && <Loader2 className="animate-spin" />} Continue
+              </Button>
+            </DialogFooter>
+          </>
         )}
 
         {(step.name === 'confirm' || step.name === 'paying') && (
-          <div className="space-y-4 text-center">
-            <p className="font-display text-4xl font-extrabold tabular-nums">
-              {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">sats</span>
-            </p>
-            {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">To {step.label}</p>}
-            {step.name === 'confirm' && (step.lnurlNote ? step.lnurlNote.text && (
-              <div className="space-y-1">
-                <p dir="auto" className="break-words text-sm">{step.lnurlNote.text}</p>
-                <p className="text-xs text-muted-foreground">{step.lnurlNote.shared
-                  ? 'Comment sent to the recipient’s wallet.'
-                  : 'This recipient doesn’t accept comments. Your note will be saved on this device when you pay.'}
-                  {step.lnurlNote.shared && !step.omitWalletMetadata && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
-              </div>
-            ) : (
-              <div className="space-y-1 text-left">
-                <Input placeholder="Private history note (optional)" aria-label="Private history note" aria-describedby="send-private-help"
-                  maxLength={140} value={comment} onChange={event => setComment(event.target.value)} dir="auto" />
-                <p id="send-private-help" className="text-xs text-muted-foreground">Stays in your wallet history on this device.</p>
-              </div>
-            ))}
-            {step.name === 'confirm' && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button
-              className="h-12 w-full rounded-full text-base font-bold"
-              disabled={step.name === 'paying'}
-              onClick={() => step.name === 'confirm' && void pay(step)}
-            >
-              {step.name === 'paying' && <Loader2 className="animate-spin" />}
-              {step.name === 'paying' ? 'Paying…' : step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Pay'}
-            </Button>
-          </div>
+          <>
+            <DialogBody className="space-y-4 text-center">
+              <p className="font-display text-4xl font-extrabold tabular-nums">
+                {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">sats</span>
+              </p>
+              {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">To {step.label}</p>}
+              {step.name === 'confirm' && (step.lnurlNote ? step.lnurlNote.text && (
+                <div className="space-y-1">
+                  <p dir="auto" className="break-words text-sm">{step.lnurlNote.text}</p>
+                  <p className="text-xs text-muted-foreground">{step.lnurlNote.shared
+                    ? 'Comment sent to the recipient’s wallet.'
+                    : 'This recipient doesn’t accept comments. Your note will be saved on this device when you pay.'}
+                    {step.lnurlNote.shared && !step.omitWalletMetadata && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
+                </div>
+              ) : (
+                <div className="space-y-1 text-left">
+                  <Input placeholder="Private history note (optional)" aria-label="Private history note" aria-describedby="send-private-help"
+                    maxLength={140} value={comment} onChange={event => setComment(event.target.value)} dir="auto" />
+                  <p id="send-private-help" className="text-xs text-muted-foreground">Stays in your wallet history on this device.</p>
+                </div>
+              ))}
+              {step.name === 'confirm' && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                className="h-12 w-full rounded-full text-base font-bold"
+                disabled={step.name === 'paying'}
+                onClick={() => step.name === 'confirm' && void pay(step)}
+              >
+                {step.name === 'paying' && <Loader2 className="animate-spin" />}
+                {step.name === 'paying' ? 'Paying…' : step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Pay'}
+              </Button>
+            </DialogFooter>
+          </>
         )}
 
         {step.name === 'done' && (
-          <div className="flex flex-col items-center gap-3 py-4 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
-              <Check className="size-7" />
-            </span>
-            <p className="font-display text-xl font-bold">
-              {step.pending ? 'Sending' : 'Sent'} {step.sats.toLocaleString()} sats
-            </p>
-            {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
-            {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
-            {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
-            {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">Fee: {step.feeSats.toLocaleString()} sats</p>}
-            <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
-              Done
-            </Button>
-          </div>
+          <>
+            <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
+                <Check className="size-7" />
+              </span>
+              <p className="font-display text-xl font-bold">
+                {step.pending ? 'Sending' : 'Sent'} {step.sats.toLocaleString()} sats
+              </p>
+              {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
+              {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
+              {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
+              {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">Fee: {step.feeSats.toLocaleString()} sats</p>}
+            </DialogBody>
+            <DialogFooter className="justify-center sm:justify-center">
+              <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
+                Done
+              </Button>
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>
@@ -516,61 +532,73 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
         </DialogHeader>
 
         {!invoice && (
-          <div className="space-y-3">
-            {backend.lightningAddress && (
-              <button
-                type="button"
-                onClick={() => void copy(backend.lightningAddress ?? '', toast, 'Address copied')}
-                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 text-left hover:bg-accent"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs text-muted-foreground">Your Lightning address</span>
-                  <span className="block truncate font-semibold" dir="ltr">
-                    {backend.lightningAddress}
+          <>
+            <DialogBody className="space-y-3">
+              {backend.lightningAddress && (
+                <button
+                  type="button"
+                  onClick={() => void copy(backend.lightningAddress ?? '', toast, 'Address copied')}
+                  className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 text-left hover:bg-accent"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs text-muted-foreground">Your Lightning address</span>
+                    <span className="block truncate font-semibold" dir="ltr">
+                      {backend.lightningAddress}
+                    </span>
                   </span>
-                </span>
-                <Copy className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            )}
-            <Input
-              inputMode="numeric"
-              placeholder="Amount in sats"
-              aria-label="Amount in sats"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
-              className="h-12 text-lg"
-            />
-            <Input placeholder="Note (optional)" aria-label="Note" maxLength={140} value={note} onChange={(event) => setNote(event.target.value)} dir="auto" />
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void create()}>
-              {busy && <Loader2 className="animate-spin" />} Create invoice
-            </Button>
-          </div>
+                  <Copy className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              )}
+              <Input
+                inputMode="numeric"
+                placeholder="Amount in sats"
+                aria-label="Amount in sats"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
+                className="h-12 text-lg"
+              />
+              <Input placeholder="Note (optional)" aria-label="Note" maxLength={140} value={note} onChange={(event) => setNote(event.target.value)} dir="auto" />
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void create()}>
+                {busy && <Loader2 className="animate-spin" />} Create invoice
+              </Button>
+            </DialogFooter>
+          </>
         )}
 
         {invoice && !paid && (
-          <div className="flex flex-col items-center gap-4">
-            <QRCodeCanvas value={`lightning:${invoice.value}`} size={220} className="rounded-xl bg-white p-2" />
-            <p className="font-display text-2xl font-extrabold tabular-nums">{invoice.sats.toLocaleString()} sats</p>
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Waiting for payment
-            </p>
-            <Button variant="outline" className="w-full rounded-full" onClick={() => void copy(invoice.value, toast, 'Invoice copied')}>
-              <Copy /> Copy invoice
-            </Button>
-          </div>
+          <>
+            <DialogBody className="flex flex-col items-center gap-4">
+              <QRCodeCanvas value={`lightning:${invoice.value}`} size={220} className="rounded-xl bg-white p-2" />
+              <p className="font-display text-2xl font-extrabold tabular-nums">{invoice.sats.toLocaleString()} sats</p>
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Waiting for payment
+              </p>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="outline" className="w-full rounded-full" onClick={() => void copy(invoice.value, toast, 'Invoice copied')}>
+                <Copy /> Copy invoice
+              </Button>
+            </DialogFooter>
+          </>
         )}
 
         {paid && invoice && (
-          <div className="flex flex-col items-center gap-3 py-4 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
-              <Check className="size-7" />
-            </span>
-            <p className="font-display text-xl font-bold">Received {invoice.sats.toLocaleString()} sats</p>
-            <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
-              Done
-            </Button>
-          </div>
+          <>
+            <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
+                <Check className="size-7" />
+              </span>
+              <p className="font-display text-xl font-bold">Received {invoice.sats.toLocaleString()} sats</p>
+            </DialogBody>
+            <DialogFooter className="justify-center sm:justify-center">
+              <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
+                Done
+              </Button>
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>

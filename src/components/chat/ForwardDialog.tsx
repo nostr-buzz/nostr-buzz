@@ -61,7 +61,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
             />
           </div>
         </DialogHeader>
-        <ul className="max-h-[60dvh] overflow-y-auto p-2 scrollbar-thin">
+        <ul className="relative min-h-0 max-h-[60dvh] overflow-y-auto overscroll-contain p-2 scrollbar-thin">
           {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No chats found.</li>}
           {targets.map((conversation) => (
             <li key={conversation.id}>

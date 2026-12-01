@@ -14,6 +14,7 @@ import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogBody,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -743,10 +744,12 @@ function StorageSection() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Clear the local cache?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
             <AlertDialogDescription>
               Messages will reload from relays.
             </AlertDialogDescription>
-          </AlertDialogHeader>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => void clearLocalCache()}>Clear cache</AlertDialogAction>
@@ -758,10 +761,12 @@ function StorageSection() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Log out of nostr.buzz?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
             <AlertDialogDescription>
               Back up your secret key (nsec) first.
             </AlertDialogDescription>
-          </AlertDialogHeader>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction

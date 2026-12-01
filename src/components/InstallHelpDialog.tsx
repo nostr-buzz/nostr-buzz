@@ -2,7 +2,7 @@ import { MoreVertical, PlusSquare, Share } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { BeeMark } from '@/components/brand/Brand';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { isIOS } from '@/lib/push/client';
 
 /**
@@ -19,30 +19,32 @@ export function InstallHelpDialog({ open, onOpenChange }: { open: boolean; onOpe
           <DialogTitle className="font-display text-xl">Install nostr.buzz</DialogTitle>
           <DialogDescription>Full screen, on your home screen, with notifications.</DialogDescription>
         </DialogHeader>
-        <ol className="space-y-3">
-          {ios ? (
-            <>
-              <Step number={1} icon={<Share className="size-5" />}>
-                Tap <b>Share</b> in Safari's toolbar.
-              </Step>
-              <Step number={2} icon={<PlusSquare className="size-5" />}>
-                Choose <b>Add to Home Screen</b>.
-              </Step>
-              <Step number={3}>
-                Open it from your home screen.
-              </Step>
-            </>
-          ) : (
-            <>
-              <Step number={1} icon={<MoreVertical className="size-5" />}>
-                Open your browser's menu.
-              </Step>
-              <Step number={2} icon={<PlusSquare className="size-5" />}>
-                Choose <b>Install app</b> or <b>Add to Home screen</b>.
-              </Step>
-            </>
-          )}
-        </ol>
+        <DialogBody>
+          <ol className="space-y-3">
+            {ios ? (
+              <>
+                <Step number={1} icon={<Share className="size-5" />}>
+                  Tap <b>Share</b> in Safari's toolbar.
+                </Step>
+                <Step number={2} icon={<PlusSquare className="size-5" />}>
+                  Choose <b>Add to Home Screen</b>.
+                </Step>
+                <Step number={3}>
+                  Open it from your home screen.
+                </Step>
+              </>
+            ) : (
+              <>
+                <Step number={1} icon={<MoreVertical className="size-5" />}>
+                  Open your browser's menu.
+                </Step>
+                <Step number={2} icon={<PlusSquare className="size-5" />}>
+                  Choose <b>Install app</b> or <b>Add to Home screen</b>.
+                </Step>
+              </>
+            )}
+          </ol>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,6 @@
 import { Check, Timer } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
@@ -36,7 +36,7 @@ export function DisappearingDialog({
           <DialogTitle>Disappearing messages</DialogTitle>
           <DialogDescription>New messages are deleted after this time, for everyone in the chat.</DialogDescription>
         </DialogHeader>
-        <div role="radiogroup" aria-label="Delete messages after" className="px-3 pb-3">
+        <DialogBody role="radiogroup" aria-label="Delete messages after" className="px-3 pb-3">
           {TIMER_OPTIONS.map((option) => {
             const selected = option.seconds === conversation.disappearAfter;
             return (
@@ -56,8 +56,8 @@ export function DisappearingDialog({
               </button>
             );
           })}
-        </div>
-        <p className="border-t px-6 py-3 text-xs text-muted-foreground">Relays that support it delete them too. Copies can still be saved.</p>
+        </DialogBody>
+        <DialogFooter className="border-t px-6 py-3 text-xs text-muted-foreground">Relays that support it delete them too. Copies can still be saved.</DialogFooter>
       </DialogContent>
     </Dialog>
   );

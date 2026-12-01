@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogBody, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { SparkConnectionsContext } from '@/hooks/useSparkConnections';
@@ -141,14 +141,16 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Approve payment from {confirmation.details.app}?</AlertDialogTitle>
+            </AlertDialogHeader>
+            <AlertDialogBody>
               <AlertDialogDescription>
                 Send {confirmation.details.sats.toLocaleString()} sats from your Spark wallet, with a maximum fee of {confirmation.details.feeSats.toLocaleString()} sats.
               </AlertDialogDescription>
-            </AlertDialogHeader>
-            <details className="min-w-0 text-sm">
-              <summary className="cursor-pointer font-medium">Lightning invoice</summary>
-              <p className="mt-2 max-h-24 overflow-auto break-all font-mono text-xs" dir="ltr">{confirmation.details.invoice}</p>
-            </details>
+              <details className="min-w-0 text-sm">
+                <summary className="cursor-pointer font-medium">Lightning invoice</summary>
+                <p className="mt-2 max-h-24 overflow-auto break-all font-mono text-xs" dir="ltr">{confirmation.details.invoice}</p>
+              </details>
+            </AlertDialogBody>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => confirmation.finish(false)}>Decline</AlertDialogCancel>
               <AlertDialogAction onClick={() => confirmation.finish(true)}>Approve payment</AlertDialogAction>

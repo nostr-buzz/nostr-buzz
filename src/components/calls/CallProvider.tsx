@@ -611,7 +611,7 @@ function CallScreen(props: CallScreenProps) {
 
       <div
         className={cn(
-          'relative z-[5] flex flex-1 flex-col px-6',
+          'relative z-[5] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6',
           // Over live video the name moves to the top left, clear of the self view.
           showRemoteVideo
             ? 'items-start pt-[max(1.25rem,env(safe-area-inset-top))] pr-36 pl-16 text-left sm:pr-44'
@@ -628,7 +628,7 @@ function CallScreen(props: CallScreenProps) {
         </p>
       </div>
 
-      <div className={cn('relative z-[5] flex items-center justify-center gap-5 px-6 pt-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))]', collapsed && 'hidden')}>
+      <div className={cn('relative z-[5] flex shrink-0 items-center justify-center gap-5 px-6 pt-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))]', collapsed && 'hidden')}>
         {phase === 'incoming' ? (
           <>
             <RoundButton label="Decline" tone="danger" large onClick={props.onDecline}>

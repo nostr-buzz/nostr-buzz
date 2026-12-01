@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -414,39 +414,40 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-[95vw] sm:max-w-sm max-h-[90dvh] p-0 gap-0 overflow-hidden rounded-2xl overflow-y-auto">
-        <DialogHeader className="px-6 pt-6">
+      <DialogContent className="max-w-[95vw] sm:max-w-sm gap-3 rounded-2xl">
+        <DialogHeader>
           <DialogTitle className="text-lg font-semibold leading-none tracking-tight text-center">
             {getTitle()}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="px-6 pb-6 pt-4 space-y-5">
-          {/* Welcome step — the unified entry point. */}
-          {step === 'welcome' && (
-            <div className="space-y-5 text-center">
+        {/* Welcome step — the unified entry point. */}
+        {step === 'welcome' && (
+          <>
+            <DialogBody className="space-y-5 text-center">
               <div className="flex size-32 text-6xl bg-primary/10 rounded-full items-center justify-center mx-auto">
                 🔑
               </div>
+            </DialogBody>
+            <DialogFooter className="flex-col sm:flex-col">
+              <Button onClick={() => setStep('generate')} className="w-full h-12 rounded-full">
+                Create a new Nostr account
+              </Button>
+              <Button
+                variant="link"
+                onClick={() => setStep('login')}
+                className="w-full text-muted-foreground"
+              >
+                Log in to an existing account
+              </Button>
+            </DialogFooter>
+          </>
+        )}
 
-              <div className="space-y-2">
-                <Button onClick={() => setStep('generate')} className="w-full h-12 rounded-full">
-                  Create a new Nostr account
-                </Button>
-                <Button
-                  variant="link"
-                  onClick={() => setStep('login')}
-                  className="w-full text-muted-foreground"
-                >
-                  Log in to an existing account
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Generate step. */}
-          {step === 'generate' && (
-            <div className="space-y-5 text-center">
+        {/* Generate step. */}
+        {step === 'generate' && (
+          <>
+            <DialogBody className="space-y-5 text-center">
               <div className="relative w-20 h-20 mx-auto">
                 {isGenerating ? (
                   <div className="absolute inset-0 flex items-center justify-center">
@@ -469,7 +470,8 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                     : "We'll create a secret key for you. Keep it safe."}
                 </p>
               </div>
-
+            </DialogBody>
+            <DialogFooter className="flex-col sm:flex-col">
               {!isGenerating && (
                 <Button onClick={generateKey} className="w-full h-12 rounded-full">
                   Generate key
@@ -482,12 +484,14 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
               >
                 Back
               </button>
-            </div>
-          )}
+            </DialogFooter>
+          </>
+        )}
 
-          {/* Secure step — show + download nsec. */}
-          {step === 'secure' && (
-            <div className="space-y-4">
+        {/* Secure step — show + download nsec. */}
+        {step === 'secure' && (
+          <>
+            <DialogBody className="space-y-4">
               <div className="flex size-14 bg-primary/10 rounded-full items-center justify-center mx-auto">
                 <Key className="w-7 h-7 text-primary" />
               </div>
@@ -523,17 +527,20 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                   This key is your only way to access your account. If you lose it, you lose the account.
                 </p>
               </div>
-
+            </DialogBody>
+            <DialogFooter>
               <Button onClick={downloadAndProceed} className="w-full h-12 rounded-full">
                 <Download className="w-4 h-4 mr-2" />
                 Download &amp; continue
               </Button>
-            </div>
-          )}
+            </DialogFooter>
+          </>
+        )}
 
-          {/* Profile step — optional metadata. */}
-          {step === 'profile' && (
-            <div className="space-y-4">
+        {/* Profile step — optional metadata. */}
+        {step === 'profile' && (
+          <>
+            <DialogBody className="space-y-4">
               <p className="text-sm text-muted-foreground text-center">
                 Tell others a bit about yourself (optional).
               </p>
@@ -607,76 +614,73 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                   </div>
                 </div>
               </div>
+            </DialogBody>
+            <DialogFooter className="flex-col sm:flex-col">
+              <Button
+                onClick={() => finishSignup(false)}
+                disabled={isPublishing}
+                className="w-full h-12 rounded-full"
+              >
+                {isPublishing ? 'Saving…' : 'Finish'}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => finishSignup(true)}
+                disabled={isPublishing}
+                className="w-full rounded-full"
+              >
+                Skip for now
+              </Button>
+            </DialogFooter>
+          </>
+        )}
 
-              <div className="space-y-2">
-                <Button
-                  onClick={() => finishSignup(false)}
-                  disabled={isPublishing}
-                  className="w-full h-12 rounded-full"
-                >
-                  {isPublishing ? 'Saving…' : 'Finish'}
+        {/* Login step. */}
+        {step === 'login' && (
+          connectError ? (
+            <>
+              <DialogBody className="py-4 text-center">
+                <p className="text-sm text-destructive text-center">{connectError}</p>
+              </DialogBody>
+              <DialogFooter className="items-center sm:justify-center">
+                <Button variant="outline" onClick={handleConnectRetry} className="rounded-full">
+                  Try again
                 </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => finishSignup(true)}
-                  disabled={isPublishing}
-                  className="w-full rounded-full"
-                >
-                  Skip for now
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Login step. */}
-          {step === 'login' && (
-            <div className="space-y-4">
-              {connectError ? (
-                <div className="flex flex-col items-center space-y-3 py-4">
-                  <p className="text-sm text-destructive text-center">{connectError}</p>
-                  <Button variant="outline" onClick={handleConnectRetry} className="rounded-full">
-                    Try again
-                  </Button>
-                </div>
-              ) : showProgressView ? (
-                <div className="flex flex-col items-center space-y-4 py-6 w-full">
-                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                  <p className="text-sm text-muted-foreground text-center min-h-[1.25rem]">
-                    {connectStatusLabel(connectStatus) || 'Waiting for your signer…'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleConnectRetry}
-                    className="text-sm text-primary hover:underline underline-offset-4 font-medium"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <NsecLoginForm
-                  loginInput={loginInput}
-                  setLoginInput={setLoginInput}
-                  loginError={loginError}
-                  setLoginError={setLoginError}
-                  isLoggingIn={isLoggingIn}
-                  onSubmit={handleLogin}
-                  onFileChange={handleFileUpload}
-                  onOpenSignerApp={handleOpenSignerApp}
-                  fileInputRef={fileInputRef}
-                />
-              )}
-
-              {!connectError && !showProgressView && (
+              </DialogFooter>
+            </>
+          ) : showProgressView ? (
+            <>
+              <DialogBody className="flex flex-col items-center space-y-4 py-6 w-full">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                <p className="text-sm text-muted-foreground text-center min-h-[1.25rem]">
+                  {connectStatusLabel(connectStatus) || 'Waiting for your signer…'}
+                </p>
+              </DialogBody>
+              <DialogFooter className="items-center sm:justify-center">
                 <button
-                  onClick={() => setStep('welcome')}
-                  className="w-full text-sm text-muted-foreground hover:text-foreground"
+                  type="button"
+                  onClick={handleConnectRetry}
+                  className="text-sm text-primary hover:underline underline-offset-4 font-medium"
                 >
-                  Back
+                  Cancel
                 </button>
-              )}
-            </div>
-          )}
-        </div>
+              </DialogFooter>
+            </>
+          ) : (
+            <NsecLoginForm
+              loginInput={loginInput}
+              setLoginInput={setLoginInput}
+              loginError={loginError}
+              setLoginError={setLoginError}
+              isLoggingIn={isLoggingIn}
+              onSubmit={handleLogin}
+              onFileChange={handleFileUpload}
+              onOpenSignerApp={handleOpenSignerApp}
+              onBack={() => setStep('welcome')}
+              fileInputRef={fileInputRef}
+            />
+          )
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -693,6 +697,7 @@ interface NsecLoginFormProps {
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onOpenSignerApp: () => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
+  onBack: () => void;
 }
 
 const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
@@ -704,6 +709,7 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
   onSubmit,
   onFileChange,
   onOpenSignerApp,
+  onBack,
   fileInputRef,
 }) => (
   <form
@@ -711,62 +717,67 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
       e.preventDefault();
       onSubmit();
     }}
-    className="space-y-3"
+    className="flex min-h-0 flex-col gap-3"
   >
-    <div className="relative">
-      <Input
-        type="password"
-        value={loginInput}
-        onChange={(e) => {
-          setLoginInput(e.target.value);
-          if (loginError) setLoginError('');
-        }}
-        placeholder="nsec1… or bunker://…"
-        autoComplete="off"
-        className={`pr-10 ${
-          loginError ? 'border-destructive focus-visible:ring-destructive' : ''
-        }`}
-      />
-      <input
-        type="file"
-        accept=".txt"
-        className="hidden"
-        ref={fileInputRef}
-        onChange={onFileChange}
-      />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-            title="More login options"
-          >
-            <Upload className="h-4 w-4 text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
-            <FileUp className="h-4 w-4" />
-            Select key file
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onOpenSignerApp}>
-            <ExternalLink className="h-4 w-4" />
-            Open signer app
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-    {loginError && <p className="text-sm text-destructive">{loginError}</p>}
+    <DialogBody className="space-y-3">
+      <div className="relative">
+        <Input
+          type="password"
+          value={loginInput}
+          onChange={(e) => {
+            setLoginInput(e.target.value);
+            if (loginError) setLoginError('');
+          }}
+          placeholder="nsec1… or bunker://…"
+          autoComplete="off"
+          className={`pr-10 ${
+            loginError ? 'border-destructive focus-visible:ring-destructive' : ''
+          }`}
+        />
+        <input
+          type="file"
+          accept=".txt"
+          className="hidden"
+          ref={fileInputRef}
+          onChange={onFileChange}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+              title="More login options"
+            >
+              <Upload className="h-4 w-4 text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+              <FileUp className="h-4 w-4" />
+              Select key file
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenSignerApp}>
+              <ExternalLink className="h-4 w-4" />
+              Open signer app
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {loginError && <p className="text-sm text-destructive">{loginError}</p>}
+    </DialogBody>
 
-    <Button
-      type="submit"
-      disabled={isLoggingIn || !loginInput.trim()}
-      className="w-full rounded-full"
-    >
-      {isLoggingIn ? 'Logging in…' : 'Log in'}
-    </Button>
+    <DialogFooter className="flex-col sm:flex-col">
+      <Button
+        type="submit"
+        disabled={isLoggingIn || !loginInput.trim()}
+        className="w-full rounded-full"
+      >
+        {isLoggingIn ? 'Logging in…' : 'Log in'}
+      </Button>
+      <button type="button" onClick={onBack} className="text-sm text-muted-foreground hover:text-foreground">Back</button>
+    </DialogFooter>
   </form>
 );
 
