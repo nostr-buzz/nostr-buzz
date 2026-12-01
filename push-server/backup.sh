@@ -29,6 +29,9 @@ done
 if grep -Fq zap-delivery.js "$stage/service/Dockerfile"; then
   cp -- "$deployment/zap-delivery.js" "$stage/service/zap-delivery.js"
 fi
+if grep -Fq dm-reads.js "$stage/service/Dockerfile"; then
+  cp -- "$deployment/dm-reads.js" "$stage/service/dm-reads.js"
+fi
 # The service writes each independent JSON store by atomic rename. Read only
 # the committed files, never a temporary file being written or a stale backup.
 docker exec "$id" tar -C /data -cf - nip05.json lightning.json vapid.json subscriptions.json |

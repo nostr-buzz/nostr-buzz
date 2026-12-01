@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 import { shortNpub } from '@/lib/format';
+import type { ReadSession } from './dmReads';
 import type { ZapNotification } from '@/lib/social/zapNotification';
 
 /**
@@ -30,6 +31,7 @@ export interface PushState {
   muted: string[];
   /** Conversation id -> unix seconds up to which this device has read it. Newer messages still alert. */
   read?: Record<string, number>;
+  readIds?: Record<string, string[]>;
   /** Pubkeys the user blocked (NIP-51 mute list): their messages never alert. */
   blocked?: string[];
   /** Receipt signers trusted for this owner's zap pushes. Absent on older or opted-out devices. */
@@ -61,6 +63,7 @@ export interface PushRegistration {
 }
 
 interface Schema {
+  dmReadSession: ReadSession;
   state: PushState;
   registration: PushRegistration;
   /** Unread count shown on the app icon. */
