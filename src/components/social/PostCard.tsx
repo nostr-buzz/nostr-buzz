@@ -381,7 +381,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
       <button
         type="button"
         aria-label="Send a zap"
-        disabled={!canZapAuthor || user?.pubkey === event.pubkey}
+        disabled={!canZapAuthor}
         className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-500 disabled:opacity-40', zapped && 'text-amber-500')}
         onClick={() => !needLogin() && setDialog('zap')}
       >

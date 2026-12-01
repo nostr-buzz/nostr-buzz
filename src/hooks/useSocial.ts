@@ -193,6 +193,7 @@ export function usePostStats(ids: string[], visible = true) {
   const zapRelays = useZapRelays();
   const blocked = useBlockedSet();
   const { data: issuers } = useZapIssuers();
+  const incoming = useZapActivity(user?.pubkey, issuers);
   const trusted = useTrusted();
   const key = [...new Set(ids)].sort();
   const interactions = useQuery({
@@ -242,7 +243,10 @@ export function usePostStats(ids: string[], visible = true) {
 
   const byNote = useMemo(() => {
     const grouped = new Map<string, NostrEvent[]>();
-    for (const event of newestFirst(receipts.data ?? [])) {
+    // A history query started before settlement can finish after the live receipt arrives.
+    // Keep the subscription's receipts visible independently of that snapshot.
+    const live = incoming.data?.map(row => row.event) ?? [];
+    for (const event of newestFirst([...live, ...(receipts.data ?? [])])) {
       const targets = event.tags.filter(([name]) => name === 'e');
       if (targets.length !== 1 || event.tags.filter(([name]) => name === 'p').length !== 1) continue;
       const id = targets[0][1];
@@ -251,7 +255,7 @@ export function usePostStats(ids: string[], visible = true) {
       else grouped.set(id, [event]);
     }
     return grouped;
-  }, [receipts.data]);
+  }, [receipts.data, incoming.data]);
 
   const counts = interactions.data;
   const viewer = user?.pubkey;
@@ -344,6 +348,10 @@ export function zapActivityKey(owner: string | undefined, issuers: readonly stri
   return ['social', 'received-zaps', owner ?? '', issuers ?? []] as const;
 }
 
+function useZapActivity(owner: string | undefined, issuers: readonly string[] | undefined) {
+  return useQuery<SocialNotification[]>({ queryKey: zapActivityKey(owner, issuers), queryFn: skipToken });
+}
+
 /** Replies, mentions, reposts, likes and zaps for the user. */
 export function useSocialNotifications() {
   const { nostr } = useNostr();
@@ -353,7 +361,7 @@ export function useSocialNotifications() {
   const trusted = useTrusted();
   const { data: issuers } = useZapIssuers();
   // The account-wide receipt subscription supplies both history and live updates.
-  const zaps = useQuery<SocialNotification[]>({ queryKey: zapActivityKey(user?.pubkey, issuers), queryFn: skipToken });
+  const zaps = useZapActivity(user?.pubkey, issuers);
   // Anonymous rows omit the request author's key. Reapply later blocks to the signed request.
   const visibleZaps = useMemo(() => (zaps.data ?? []).filter(item =>
     !item.anonymous || !blocked.size || (user && parseSocialZapReceipt(item.event, user.pubkey, issuers ?? [], blocked))),

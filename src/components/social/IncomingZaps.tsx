@@ -2,7 +2,7 @@ import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useMemo } from 'react';
-import { useMatch, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ToastAction } from '@/components/ui/toast';
 import { useBlockedSet } from '@/hooks/useBlockList';
@@ -26,7 +26,8 @@ export function IncomingZaps() {
   const { data: issuers } = useZapIssuers();
   const { nostr } = useNostr();
   const relays = useZapRelays();
-  const onSocial = !!useMatch('/social/*');
+  const { pathname } = useLocation();
+  const onSocial = /^\/social(?:\/|$)|^\/(?:note1|nevent1|npub1|nprofile1)/i.test(pathname);
   const blocked = useBlockedSet();
   const excluded = useMemo(() => new Set([...blocked, owner ?? '']), [blocked, owner]);
   const { settings } = useChatSettings();
@@ -65,14 +66,6 @@ export function IncomingZaps() {
       return [row, ...rows.filter(item => !matches(item))]
         .sort((a, b) => b.event.created_at - a.event.created_at).slice(0, HISTORY_LIMIT);
     });
-    if (zap.targetId && event.created_at >= alertSince && event.created_at >= now - 120) {
-      const target = zap.targetId;
-      client.setQueriesData<NostrEvent[]>({
-        queryKey: ['social', 'stats', 'receipts'],
-        predicate: query => Array.isArray(query.queryKey[3]) && query.queryKey[3].includes(target),
-      }, rows => !rows || rows.some(row => row.id === event.id) ? rows : [event, ...rows]);
-    }
-
     // Backfilled history is visible in the feed without announcing old payments on login.
     if (!zap.verified || zap.actor === owner || event.created_at < Math.max(alertSince, now - 120) || !settings.notifications) return;
     if (zap.anonymous && !parseZapNotification(event, owner, issuers ?? [], excluded)) return;
