@@ -116,7 +116,7 @@ The local switch requires an HTTP loopback public origin and loopback bind addre
 
 ## Production prerequisites
 
-The development site enables Meetings locally. After the public broker and media routes pass a two-client test, set the GitHub Actions repository variable `MEETINGS_ENABLED=true` and run the Pages workflow to enable the menu and invite routes on the public site. For an independent production build, set `VITE_MEETINGS_ENABLED=true`.
+The app includes Meetings in every web and PWA build. Before publishing a deployment, join a disposable room through the public broker with two clients and verify audio and video in both directions.
 
 - Use a Linux host with Docker Compose and the existing external Docker network `proxy`. The checked deployment runs nginx-proxy in container `proxy` with an ACME-issued certificate for `push.nostr.buzz`.
 - Set `MEDIA_IP` to the public IPv4 that reaches this SFU. Open or forward TCP 7881 and UDP 7882 for one-to-one calls and TCP 7891 and UDP 7892 for meetings to the same ports on the host in the provider and host firewalls. HTTPS 443 already reaches the proxy. Keep TCP 7880 and 8788 unpublished.
