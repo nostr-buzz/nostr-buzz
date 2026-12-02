@@ -145,6 +145,9 @@ async function sealForDelivery(...args: Parameters<typeof sealRumor>) {
   }
 }
 
+/** An upload that has not finished by now is treated as failed, so it can be retried. */
+const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+
 /** Holds every decrypted message; batches notifications so bursts render once. */
 class MessageStore {
   private messages = new Map<string, ChatMessage>();
@@ -1576,13 +1579,65 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
+  /**
+   * Files being uploaded or waiting for another try, by their temporary message id. The
+   * file itself is kept so a failed upload can be retried without picking it again.
+   */
+  const uploads = useRef(new Map<string, { file: File; conversationId: string; opts?: SendOptions; previewUrl: string; controller?: AbortController }>());
+
+  const runUpload = useCallback(
+    async (tempId: string) => {
+      const upload = uploads.current.get(tempId);
+      if (!upload || !user) return;
+      const { file, conversationId, opts, previewUrl } = upload;
+      const local = { localPreviewUrl: previewUrl, localPreviewType: file.type };
+      // Cancel ends it at once. A connection that stops moving ends on its own after a while.
+      const controller = new AbortController();
+      upload.controller = controller;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]);
+      store.patch(tempId, { status: 'sending' });
+      try {
+        const encrypted = await encryptFile(file);
+        signal.throwIfAborted();
+        const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
+        const uploader = new BlossomUploader({ servers, signer: user.signer });
+        assertProtocol(conversationId, 'nip17');
+        const [[, url]] = await uploader.upload(encrypted.encrypted, { signal });
+        signal.throwIfAborted();
+
+        const tags: string[][] = [
+          ['file-type', encrypted.mimeType],
+          ['encryption-algorithm', 'aes-gcm'],
+          ['decryption-key', encrypted.key],
+          ['decryption-nonce', encrypted.nonce],
+          ['x', encrypted.x],
+          ['ox', encrypted.ox],
+          ['size', String(encrypted.size)],
+        ];
+        if (encrypted.dim) tags.push(['dim', encrypted.dim]);
+        if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
+        if (opts?.subject) tags.push(['subject', opts.subject]);
+        assertProtocol(conversationId, 'nip17');
+        uploads.current.delete(tempId);
+        store.remove(tempId);
+        await sendRumor(conversationId, DM_KIND.file, url, tags, { local });
+      } catch (error) {
+        // Cancelled by the person: the bubble is already gone, and there is nothing to report.
+        if (controller.signal.aborted) return;
+        store.patch(tempId, { status: 'failed' });
+        throw error;
+      }
+    },
+    [user, store, config.blossomServerMetadata, config.useAppBlossomServers, sendRumor, assertProtocol],
+  );
+
   const sendFile = useCallback(
     async (conversationId: string, file: File, opts?: SendOptions) => {
       if (!user || !me) throw new Error('You need to be logged in.');
       assertProtocol(conversationId, 'nip17');
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
-      const local = { localPreviewUrl: previewUrl, localPreviewType: file.type };
+      uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
       store.upsert(
         [
           {
@@ -1598,40 +1653,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             protocol: 'nip17',
             conversationId,
             status: 'sending',
-            ...local,
+            localPreviewUrl: previewUrl,
+            localPreviewType: file.type,
           },
         ],
         true,
       );
-
-      try {
-        const encrypted = await encryptFile(file);
-        const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
-        const uploader = new BlossomUploader({ servers, signer: user.signer });
-        assertProtocol(conversationId, 'nip17');
-        const [[, url]] = await uploader.upload(encrypted.encrypted);
-
-        const tags: string[][] = [
-          ['file-type', encrypted.mimeType],
-          ['encryption-algorithm', 'aes-gcm'],
-          ['decryption-key', encrypted.key],
-          ['decryption-nonce', encrypted.nonce],
-          ['x', encrypted.x],
-          ['ox', encrypted.ox],
-          ['size', String(encrypted.size)],
-        ];
-        if (encrypted.dim) tags.push(['dim', encrypted.dim]);
-        if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
-        if (opts?.subject) tags.push(['subject', opts.subject]);
-        assertProtocol(conversationId, 'nip17');
-        store.remove(tempId);
-        await sendRumor(conversationId, DM_KIND.file, url, tags, { local });
-      } catch (error) {
-        store.patch(tempId, { status: 'failed' });
-        throw error;
-      }
+      await runUpload(tempId);
     },
-    [user, me, store, config.blossomServerMetadata, config.useAppBlossomServers, sendRumor, assertProtocol],
+    [user, me, store, runUpload, assertProtocol],
   );
 
   const toggleReaction = useCallback(
@@ -1718,7 +1748,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const retryMessage = useCallback(
     async (message: ChatMessage) => {
-      if (message.id.startsWith('local-') || message.pubkey !== me || message.status !== 'failed') return;
+      if (message.pubkey !== me || message.status !== 'failed') return;
+      // A photo, file or voice message whose upload failed: send the same file again.
+      if (message.id.startsWith('local-')) {
+        // A second failure shows on the bubble again; there is nothing more to report here.
+        await runUpload(message.id).catch(() => undefined);
+        return;
+      }
       if (message.kind !== DM_KIND.call && (message.protocol === 'nip04') !== usesBasicSecurity(message.conversationId)) return;
       if (message.protocol === 'nip04') {
         const event = legacyEvents.current.get(message.id);
@@ -1736,12 +1772,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.via) await deliverGroup(rumor, message.conversationId);
       else await deliver(rumor, message.conversationId);
     },
-    [me, usesBasicSecurity, publishLegacy, deliver, deliverGroup],
+    [me, usesBasicSecurity, publishLegacy, deliver, deliverGroup, runUpload],
   );
 
   const discardMessage = useCallback(
     (message: ChatMessage) => {
-      if (message.status !== 'failed') return;
+      // An upload can also be cancelled while it is still going.
+      const upload = uploads.current.get(message.id);
+      if (message.status !== 'failed' && !(upload && message.status === 'sending')) return;
+      upload?.controller?.abort();
+      uploads.current.delete(message.id);
       if (message.localPreviewUrl) URL.revokeObjectURL(message.localPreviewUrl);
       store.remove(message.id);
       if (me) void deleteCachedMessage(me, OUTBOX_PREFIX + message.id);

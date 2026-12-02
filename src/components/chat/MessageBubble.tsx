@@ -127,7 +127,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   const basic = usesBasicSecurity(conversation.id);
   const canUseEnhancedActions = !basic && message.protocol === 'nip17';
   const isLocal = message.id.startsWith('local-');
-  const canRetry = !isLocal && (message.protocol === 'nip04') === basic;
+  // A local message is an upload that has not been sent yet: its file is still in memory.
+  const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
   const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !isBuzz(message) && message.status !== 'sending';
   // Group admins can delete anyone's message.
@@ -562,6 +563,12 @@ export function MessageBubble(props: MessageBubbleProps) {
               />
             ))}
           </div>
+        )}
+
+        {isLocal && message.status === 'sending' && (
+          <button type="button" className="mt-1 text-xs font-medium text-muted-foreground underline underline-offset-2" onClick={() => discardMessage(message)}>
+            Cancel
+          </button>
         )}
 
         {message.status === 'failed' && (
