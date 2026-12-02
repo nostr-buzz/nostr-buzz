@@ -13,7 +13,8 @@ const reducedMotion = () => motion?.matches ?? false;
 const serverMotion = () => false;
 const imageClass = 'custom-emoji-image';
 
-export function EmojiImage({ emoji, composing = false }: { emoji: CustomEmoji; composing?: boolean }) {
+/** `quiet` keeps a picture that failed to load as an empty box (for grids of emoji) in place of its shortcode. */
+export function EmojiImage({ emoji, quiet = false }: { emoji: CustomEmoji; composing?: boolean; quiet?: boolean }) {
   const container = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNearViewport(container);
@@ -24,10 +25,17 @@ export function EmojiImage({ emoji, composing = false }: { emoji: CustomEmoji; c
   const [failed, setFailed] = useState<string>();
   const still = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
   const token = `:${emoji.shortcode}:`;
-  if (composing && !src && (!near || media.loading)) {
-    return <span ref={container} className={imageClass} aria-label={token} aria-busy="true" />;
+  // Until the picture is here, hold its place with a quiet box of the same size. Showing
+  // the shortcode meanwhile made text jump in and out, and overlap in the emoji picker.
+  if (!src && (!near || media.loading)) {
+    return <span ref={container} className={`${imageClass} custom-emoji-pending`} aria-label={token} aria-busy="true" />;
   }
-  if (!src || src === failed) return <span ref={container}>{token}</span>;
+  if (!src || src === failed) {
+    // In a grid of pictures a name would spill over its neighbours: keep the box, name on hover.
+    return quiet
+      ? <span ref={container} className={`${imageClass} custom-emoji-pending`} role="img" aria-label={token} title={token} />
+      : <span ref={container}>{token}</span>;
+  }
   return <span ref={container} className="relative">
     {still && <canvas ref={canvas} width={96} height={96} role="img" aria-label={token} className={imageClass} />}
     <img key={String(still)} src={src} alt={token} title={token} decoding="async" loading="lazy"

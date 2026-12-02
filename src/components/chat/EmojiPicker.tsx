@@ -1,8 +1,8 @@
-import { Grid2X2, Sticker } from 'lucide-react';
+import { Clock, Flower2, Hash, Heart, type LucideIcon, Pizza, Search, Smile, Sticker, ThumbsUp, Trophy } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { CustomEmojiText } from '@/components/CustomEmoji';
+import { EmojiImage } from '@/components/CustomEmoji';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -10,68 +10,63 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import type { CustomEmoji } from '@/lib/customEmoji';
+import { canShowEmoji } from '@/lib/emojiSupport';
 import { cn } from '@/lib/utils';
 
 const UnicodeEmojiBrowser = lazy(() => import('@/components/chat/UnicodeEmojiBrowser'));
 
-const CATEGORIES: { id: string; label: string; icon: ReactNode; emojis?: string[] }[] = [
+// Every tab uses the same line icons, so the row reads as one set of controls.
+const CATEGORIES: { id: string; label: string; icon: LucideIcon; emojis?: string[] }[] = [
   {
     id: 'smileys',
     label: 'Smileys',
-    icon: '😀',
+    icon: Smile,
     emojis:
       '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 👻 👽 🤖 💩'.split(' '),
   },
   {
-    id: 'all',
-    label: 'All emoji',
-    icon: <Grid2X2 aria-hidden="true" className="size-5" />,
-  },
-  {
-    id: 'custom',
-    label: 'Custom emoji',
-    icon: <Sticker aria-hidden="true" className="size-5" />,
-  },
-  {
     id: 'gestures',
     label: 'Gestures',
-    icon: '👍',
+    icon: ThumbsUp,
     emojis:
       '👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 👏 🙌 👐 🤲 💪 🫶 ✍️ 💅 🤳 👀 🧠 🫡 🙈 🙉 🙊'.split(' '),
   },
   {
     id: 'hearts',
     label: 'Hearts & sparkle',
-    icon: '❤️',
+    icon: Heart,
     emojis: '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 🔥 ✨ ⭐ 🌟 💫 💯 💥 💢 💤 🎉 🎊'.split(' '),
   },
   {
     id: 'nature',
     label: 'Bees & nature',
-    icon: '🐝',
+    icon: Flower2,
     emojis:
       '🐝 🍯 🌻 🌼 🌸 🌺 🌹 🌷 🦋 🐞 🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦄 🐢 🐍 🐙 🐬 🐳 🌈 ☀️ 🌙 ⚡ ❄️ 🌊 🌵 🍀'.split(' '),
   },
   {
     id: 'food',
     label: 'Food & drink',
-    icon: '🍕',
+    icon: Pizza,
     emojis:
       '🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥑 🍅 🌶️ 🌽 🥕 🍞 🧀 🍳 🍔 🍟 🍕 🌭 🌮 🍣 🍜 🍰 🎂 🍩 🍪 🍫 🍬 🍭 ☕ 🍵 🧋 🍺 🍷 🥂'.split(' '),
   },
   {
     id: 'activity',
     label: 'Activity & objects',
-    icon: '⚽',
+    icon: Trophy,
     emojis:
       '⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🎮 🎲 🧩 🎯 🎸 🎹 🎤 🎧 🎬 🎨 🏆 🥇 🎁 🎈 🚀 ✈️ 🚗 🏠 ⏰ 💡 📱 💻 📷 💰 💸 🔑 🔒 📚 ✏️ 🗓️'.split(' '),
   },
   {
     id: 'symbols',
     label: 'Symbols',
-    icon: '✅',
+    icon: Hash,
     emojis: '✅ ❌ ❓ ❗ ⚠️ 🚫 💬 💭 🔔 🔕 📌 📎 🔗 ➕ ➖ ✔️ ☑️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🆗 🆕 🆒 ♻️ 🏁'.split(' '),
   },
+  // The two tabs that search: every Unicode emoji, and the person's own emoji packs.
+  { id: 'all', label: 'All emoji', icon: Search },
+  { id: 'custom', label: 'Custom emoji', icon: Sticker },
 ];
 
 const MAX_RECENT = 24;
@@ -92,7 +87,7 @@ interface EmojiPickerProps {
 export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenChange }: EmojiPickerProps) {
   const [recent, setRecent] = useLocalStorage<string[]>('nostr-buzz:recent-emoji', []);
   const [active, setActive] = useState(recent.length > 0 ? 'recent' : 'smileys');
-  const categories = recent.length > 0 ? [{ id: 'recent', label: 'Recently used', icon: '🕘', emojis: recent }, ...CATEGORIES] : CATEGORIES;
+  const categories = recent.length > 0 ? [{ id: 'recent', label: 'Recently used', icon: Clock, emojis: recent }, ...CATEGORIES] : CATEGORIES;
   const current = categories.find((category) => category.id === active) ?? categories[0];
   const touchEditor = useRef<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -141,7 +136,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
         {children}
       </PopoverTrigger>
       <PopoverContent ref={setPanel} align={align} side="top" collisionPadding={collisionPadding} aria-label="Emoji picker"
-        className="flex h-80 max-h-(--radix-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] max-w-(--radix-popover-content-available-width) flex-col overflow-hidden p-0 pointer-coarse:data-[state=open]:animate-none pointer-coarse:data-[state=closed]:animate-none motion-reduce:animate-none"
+        className="flex h-80 max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-1rem))] max-w-(--radix-popover-content-available-width) flex-col overflow-hidden p-0 pointer-coarse:data-[state=open]:animate-none pointer-coarse:data-[state=closed]:animate-none motion-reduce:animate-none"
         onOpenAutoFocus={event => {
           event.preventDefault();
           if (!touchEditor.current) selectedTab.current?.focus({ preventScroll: true });
@@ -164,8 +159,8 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
               !(event.target instanceof Element && event.target.closest('input, textarea'))) event.preventDefault();
         }}>
         <Tabs.Root value={current.id} onValueChange={setActive} className="flex min-h-0 flex-1 flex-col">
-          <ScrollArea asChild axis="x" className="shrink-0" style={{ paddingBottom: railSpace }}>
-            <Tabs.List aria-label="Emoji categories" className="flex gap-0.5 overscroll-x-contain border-b p-1.5">
+          {/* All tabs share the width, so none is hidden behind a sideways scroll. */}
+            <Tabs.List aria-label="Emoji categories" className="flex shrink-0 border-b p-1">
               {categories.map((category) => (
                 <Tabs.Trigger
                   key={category.id}
@@ -175,15 +170,14 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
                   title={category.label}
                   onClick={() => setActive(category.id)}
                   className={cn(
-                    'flex size-9 shrink-0 items-center justify-center rounded-lg text-xl transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    category.id === current.id && 'bg-accent',
+                    'flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    category.id === current.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground',
                   )}
                 >
-                  {category.icon}
+                  <category.icon aria-hidden="true" className={cn('size-5', category.id === current.id && 'stroke-[2.25]')} />
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
-          </ScrollArea>
           <p className="shrink-0 px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
           {current.id === 'all' || current.id === 'custom' ? (
             <Tabs.Content value={current.id} className="flex min-h-0 flex-1 flex-col">
@@ -194,7 +188,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
           ) : <ScrollArea asChild className="flex-1" style={{ paddingInlineEnd: railSpace }}>
             <Tabs.Content ref={grid} value={current.id}
               className="grid grid-cols-8 content-start gap-0.5 overscroll-y-contain p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-              {current.emojis?.map((emoji) => (
+              {current.emojis?.filter(canShowEmoji).map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
@@ -234,7 +228,7 @@ function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
             <button key={`${emoji.shortcode}:${emoji.url}`} type="button" title={token} aria-label={token}
               className="flex aspect-square min-w-0 items-center justify-center overflow-hidden rounded-lg text-2xl leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => onSelect(token, emoji)}>
-              <CustomEmojiText text={token} tags={[['emoji', emoji.shortcode, emoji.url]]} />
+              <EmojiImage emoji={emoji} quiet />
             </button>
           );
         })}
