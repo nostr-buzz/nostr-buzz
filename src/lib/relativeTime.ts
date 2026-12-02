@@ -1,36 +1,33 @@
-const SECOND = 1000;
-const DAY = 86_400 * SECOND;
-const units = [
-  ['year', 365 * DAY], ['month', 30 * DAY], ['day', DAY],
-  ['hour', 3600 * SECOND], ['minute', 60 * SECOND], ['second', SECOND],
-] as const;
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' });
-const natural = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+import { addDays, differenceInMonths, differenceInYears, intlFormatDistance, startOfDay } from 'date-fns';
 
-function calendarDay(date: Date) {
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-}
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const justNow = intlFormatDistance(0, 0);
+const elapsed = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' });
 
-/** Both timestamps are milliseconds. The deadline is when the visible label changes. */
+/** Both timestamps are milliseconds. Fresh messages keep one label for their first minute. */
 export function relativeLabel(timestamp: number, now: number, dateOnly = false) {
-  const today = dateOnly ? new Date(now) : undefined;
-  const delta = today ? calendarDay(new Date(timestamp)) - calendarDay(today) : timestamp - now;
+  const delta = timestamp - now;
   const age = Math.abs(delta);
-  const index = units.findIndex(([, size]) => age >= size);
-  const [unit, size] = units[index < 0 ? units.length - 1 : index];
-  const count = Math.floor(age / size);
-  const label = dateOnly && !delta ? natural.format(0, 'day')
-    : !count ? natural.format(0, 'second') : relative.format(Math.sign(delta) * count, unit);
-  let next: number;
-  if (today) {
-    today.setHours(24, 0, 0, 0);
-    next = today.getTime();
-  } else if (delta > 0 && count > 0) {
-    next = timestamp - count * size + 1;
-  } else {
-    const boundary = index > 0 ? units[index - 1][1] : Infinity;
-    next = timestamp + Math.min((count + 1) * size, boundary);
+  if (!dateOnly && age < MINUTE) return { label: justNow, next: timestamp + MINUTE };
+
+  if (!dateOnly && age < DAY) {
+    const unit = age < HOUR ? 'minute' : 'hour';
+    const size = unit === 'minute' ? MINUTE : HOUR;
+    const count = Math.floor(age / size);
+    const next = delta > 0 ? timestamp - count * size + 1 : timestamp + (count + 1) * size;
+    return { label: intlFormatDistance(timestamp, now, { unit, numeric: 'always' }), next };
   }
+
+  const day = startOfDay(timestamp);
+  const today = startOfDay(now);
+  const years = differenceInYears(day, today);
+  const months = differenceInMonths(day, today);
+  const label = years ? elapsed.format(years, 'year') : months ? elapsed.format(months, 'month')
+    : intlFormatDistance(day, today, { unit: 'day', numeric: +day === +today ? 'auto' : 'always' });
+  const midnight = addDays(today, 1).getTime();
+  const next = !dateOnly && delta >= DAY ? Math.min(midnight, timestamp - DAY + 1) : midnight;
   return { label, next };
 }
 

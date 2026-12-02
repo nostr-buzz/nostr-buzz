@@ -46,6 +46,9 @@ function latestOfKind(events: NostrEvent[], kind: number): NostrEvent | undefine
 export function dmRelayInfoQueryOptions(nostr: NostrPool, pubkey: string, relays: string[]) {
   return queryOptions({
     queryKey: ['nostr', 'dm-relays', pubkey],
+    // Use the relay request's deadline even when the browser reports offline.
+    // A paused discovery query would leave outgoing messages waiting for reconnect.
+    networkMode: 'always',
     queryFn: async ({ signal }): Promise<DMRelayInfo> => {
       const events = await nostr.query(
         [

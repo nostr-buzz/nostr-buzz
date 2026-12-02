@@ -128,6 +128,22 @@ const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM
 /*                               Message store                                */
 /* -------------------------------------------------------------------------- */
 
+// A disconnected remote signer can leave its request pending indefinitely.
+// Only a seal returned within the attempt may proceed to publication.
+async function sealForDelivery(...args: Parameters<typeof sealRumor>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      sealRumor(...args),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The signer did not respond.')), 60_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Holds every decrypted message; batches notifications so bursts render once. */
 class MessageStore {
   private messages = new Map<string, ChatMessage>();
@@ -1193,33 +1209,29 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       store.patch(rumor.id, { status: 'sending' });
 
       const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
-      const recipients = [...others, me];
       let selfWrapId: string | undefined;
 
-      const results = await Promise.allSettled(
-        recipients.map(async (recipient) => {
-          if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
-          const seal = await sealRumor(signer, rumor, recipient);
-          const wrap = wrapSeal(seal, recipient, 1059, expirationOf(rumor));
-          const historyOnly = rumor.kind === DM_KIND.call && !rumor.content;
-          if (recipient === me) {
-            knownIds.current.add(wrap.id);
-            selfWrapId = wrap.id;
-            // Our own copy must not come back as a push notification.
-          }
-          if (recipient === me || historyOnly) await quietWraps([wrap.id]);
-          const relays = await relaysFor(recipient);
-          assertProtocol(conversationId, 'nip17', rumor.kind);
-          // Push straight away: the relays may be ones the push server cannot read.
-          if (recipient !== me && !historyOnly) notifyPush(wrap, relays);
-          await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
-        }),
-      );
+      const publishCopy = async (recipient: string) => {
+        const seal = await sealForDelivery(signer, rumor, recipient);
+        const wrap = wrapSeal(seal, recipient, 1059, expirationOf(rumor));
+        const historyOnly = rumor.kind === DM_KIND.call && !rumor.content;
+        if (recipient === me) {
+          knownIds.current.add(wrap.id);
+          selfWrapId = wrap.id;
+        }
+        if (recipient === me || historyOnly) await quietWraps([wrap.id]);
+        const relays = await relaysFor(recipient);
+        assertProtocol(conversationId, 'nip17', rumor.kind);
+        if (recipient !== me && !historyOnly) notifyPush(wrap, relays);
+        await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
+      };
 
-      const delivered = results.every((result, index) =>
-        // Self-copy failures only matter for "Saved messages".
-        recipients[index] === me && others.length > 0 ? true : result.status === 'fulfilled',
-      );
+      const required = (others.length ? others : [me]).map(publishCopy);
+      if (others.length) {
+        void publishCopy(me).catch(error => console.debug('DM self-copy failed', error));
+      }
+      const results = await Promise.allSettled(required);
+      const delivered = results.every(result => result.status === 'fulfilled');
       if (!delivered) {
         const failure = results.find((result) => result.status === 'rejected');
         console.warn('DM delivery failed', failure && 'reason' in failure ? failure.reason : undefined);
@@ -1239,12 +1251,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const deliverGroup = useCallback(
     async (rumor: Rumor, groupId: string, override?: GroupKeys): Promise<boolean> => {
       const keys = override ?? keyring[groupId];
-      if (!user || !me || !isActiveGroup(keys)) return false;
+      if (!user || !me || !isActiveGroup(keys)) {
+        store.patch(rumor.id, { status: 'failed' });
+        return false;
+      }
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
       try {
-        if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
-        const seal = await sealRumor(signer, rumor, keys.current);
+        const seal = await sealForDelivery(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
         knownIds.current.add(wrap.id);
         const quiet = isGroupJoin(rumor);
