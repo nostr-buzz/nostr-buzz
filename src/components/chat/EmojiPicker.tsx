@@ -94,6 +94,8 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
   const selectedTab = useRef<HTMLButtonElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [search, setSearch] = useState('');
+  const term = search.trim().replace(/^:|:$/g, '').toLowerCase();
   const [collisionPadding, setCollisionPadding] = useState(defaultPadding);
   useLayoutEffect(() => {
     if (!panel) return;
@@ -142,6 +144,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
           if (!touchEditor.current) selectedTab.current?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={event => {
+          setSearch('');
           // Radix restores focus asynchronously. A rapid reopen already owns focus.
           if (trigger.current?.getAttribute('aria-expanded') === 'true') {
             event.preventDefault();
@@ -178,11 +181,24 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
+          {/* One search for everything: Unicode emoji by name and custom emoji by shortcode. */}
+          <div className="relative mx-2 mt-2 shrink-0">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input type="search" aria-label="Search emoji" placeholder="Search emoji" autoComplete="off" enterKeyHint="search"
+              className="h-9 rounded-full pl-9" value={search} onChange={event => setSearch(event.target.value)} />
+          </div>
+          {term ? (
+            <div className="flex min-h-0 flex-1 flex-col pt-1">
+              <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">Searching…</p>}>
+                <UnicodeEmojiBrowser key={term} onSelect={pick} search={search} before={<CustomMatches term={term} onSelect={onSelect} />} />
+              </Suspense>
+            </div>
+          ) : <>
           <p className="shrink-0 px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
           {current.id === 'all' || current.id === 'custom' ? (
             <Tabs.Content value={current.id} className="flex min-h-0 flex-1 flex-col">
               {current.id === 'custom' ? <CustomEmojiGrid onSelect={onSelect} /> : <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">Loading emoji…</p>}>
-                <UnicodeEmojiBrowser onSelect={pick} />
+                <UnicodeEmojiBrowser onSelect={pick} search="" />
               </Suspense>}
             </Tabs.Content>
           ) : <ScrollArea asChild className="flex-1" style={{ paddingInlineEnd: railSpace }}>
@@ -201,6 +217,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
               ))}
             </Tabs.Content>
           </ScrollArea>}
+          </>}
         </Tabs.Root>
       </PopoverContent>
     </Popover>
@@ -209,20 +226,34 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
 
 const CUSTOM_PAGE_SIZE = 48;
 
+/** Custom emoji whose shortcode matches the search, shown above the Unicode results. */
+function CustomMatches({ term, onSelect }: { term: string } & Pick<EmojiPickerProps, 'onSelect'>) {
+  const emojis = useCustomEmoji();
+  const matches = useMemo(() => emojis.filter(emoji => emoji.shortcode.toLowerCase().includes(term)).slice(0, 18), [emojis, term]);
+  if (!matches.length) return null;
+  return (
+    <div className="grid grid-cols-6 gap-0.5 px-2 pt-2">
+      {matches.map(emoji => {
+        const token = `:${emoji.shortcode}:`;
+        return (
+          <button key={`${emoji.shortcode}:${emoji.url}`} type="button" title={token} aria-label={token}
+            className="flex aspect-square min-w-0 items-center justify-center overflow-hidden rounded-lg text-2xl leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => onSelect(token, emoji)}>
+            <EmojiImage emoji={emoji} quiet />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
   const emojis = useCustomEmoji();
-  const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(CUSTOM_PAGE_SIZE);
-  const term = query.trim().replace(/^:|:$/g, '').toLowerCase();
-  const matches = useMemo(() => term ? emojis.filter(emoji => emoji.shortcode.toLowerCase().includes(term)) : emojis, [emojis, term]);
   return <>
-    <div className="mx-2 my-1">
-      <Input type="search" aria-label="Search custom emoji" placeholder="Search by shortcode" autoComplete="off"
-        className="rounded-full" value={query} onChange={event => { setQuery(event.target.value); setLimit(CUSTOM_PAGE_SIZE); }} />
-    </div>
-    <ScrollArea key={term} className="flex-1" style={{ paddingInlineEnd: railSpace }}>
+    <ScrollArea className="flex-1" style={{ paddingInlineEnd: railSpace }}>
       <div className="grid grid-cols-6 gap-0.5 p-2">
-        {matches.slice(0, limit).map(emoji => {
+        {emojis.slice(0, limit).map(emoji => {
           const token = `:${emoji.shortcode}:`;
           return (
             <button key={`${emoji.shortcode}:${emoji.url}`} type="button" title={token} aria-label={token}
@@ -233,8 +264,8 @@ function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
           );
         })}
       </div>
-      {!matches.length && <p role="status" className="px-3 pb-3 text-sm text-muted-foreground">{term ? 'No matching emoji.' : 'No custom emoji available.'}</p>}
-      {matches.length > limit && <Button type="button" variant="ghost" size="sm" className="mb-2 w-full"
+      {!emojis.length && <p role="status" className="px-3 pb-3 text-sm text-muted-foreground">No custom emoji available.</p>}
+      {emojis.length > limit && <Button type="button" variant="ghost" size="sm" className="mb-2 w-full"
         onClick={() => setLimit(limit + CUSTOM_PAGE_SIZE)}>Show more emoji</Button>}
     </ScrollArea>
   </>;

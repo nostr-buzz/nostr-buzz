@@ -28,7 +28,7 @@ import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
-import { exactIds, flushExactReads, storedReadSession, suppressReadNotification, type MessageAlertRef } from '@/lib/push/dmReads';
+import { exactIds, flushExactReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
 import { base64UrlToBytes, claimZapAlert, closeExactNotifications, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
@@ -52,6 +52,8 @@ const CALL_ACTIONS = [
   { action: 'accept-call', title: 'Answer' },
   { action: 'dismiss', title: 'Dismiss' },
 ];
+/** On a message notification (where the system shows buttons): read it without opening the app. */
+const MESSAGE_ACTIONS = [{ action: 'mark-read', title: 'Mark as read' }];
 /** A call notification alerts again this often, like a phone that keeps ringing. */
 const RING_REPEAT_MS = 6000;
 const RING_REPEATS = 3;
@@ -656,7 +658,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     renotify: !alert.quietUpdate,
     silent: alert.quietUpdate || !alert.sound,
     requireInteraction: !!alert.callId,
-    ...(alert.callId ? { actions: CALL_ACTIONS } : {}),
+    ...(alert.callId ? { actions: CALL_ACTIONS } : !alert.quietUpdate && ref.room && ref.at ? { actions: MESSAGE_ACTIONS } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
     data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
       ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
@@ -761,6 +763,10 @@ self.addEventListener('notificationclick', (event) => {
     if (data?.roomCall && data.owner && data.callId) event.waitUntil(updateCallWake(data.owner, event.notification.tag, data.callId, 'close'));
     return;
   }
+  if (event.action === 'mark-read') {
+    event.waitUntil(markRead(data, event.notification.tag).catch(() => undefined));
+    return;
+  }
   const url = safeNotificationPath(data?.url) ?? '/';
   event.waitUntil(
     (async () => {
@@ -791,6 +797,26 @@ self.addEventListener('notificationclick', (event) => {
     })(),
   );
 });
+
+/**
+ * "Mark as read" on a notification. The chat is marked read up to that message on this
+ * device and on the read server, from where the open app and the other devices pick it up.
+ * Nothing about the message itself is sent: only an opaque room reference and a time.
+ */
+async function markRead(data: NotificationData | undefined, room: string): Promise<void> {
+  const { owner, at, envelope } = data ?? {};
+  if (!owner || !at || !HEX64.test(owner)) return;
+  const state = await pushGet('state');
+  if (state?.me === owner && (state.read?.[room] ?? 0) < at) {
+    await pushSet('state', { ...state, read: { ...state.read, [room]: at } });
+  }
+  const badge = Math.max(0, ((await pushGet('badge')) ?? 0) - Math.max(1, data?.lines.length ?? 1));
+  await pushSet('badge', badge);
+  await setBadge(badge);
+  const session = await storedReadSession(owner);
+  if (!session || session.expires <= Date.now()) return;
+  await syncReadMarks(session, [[roomReference(session, room), at]], envelope && HEX64.test(envelope) ? [envelope] : []);
+}
 
 /** The browser replaced our push subscription: register the new one with the server. */
 self.addEventListener('pushsubscriptionchange', (event) => {

@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,8 +16,13 @@ const emojis = catalogue.split('\n').flatMap(line => {
   return [{ glyph: line.slice(0, separator), label, search: normalize(label) }];
 });
 
-export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: string) => void }) {
-  const [query, setQuery] = useState('');
+/**
+ * Every Unicode emoji, searchable by name. With `search` the picker's own search box drives
+ * it (and this one is hidden); `before` is shown above the results in the same scroll area.
+ */
+export default function UnicodeEmojiBrowser({ onSelect, search, before }: { onSelect: (emoji: string) => void; search?: string; before?: ReactNode }) {
+  const [typed, setQuery] = useState('');
+  const query = search ?? typed;
   const [limit, setLimit] = useState(PAGE_SIZE);
   const matches = useMemo(() => {
     const words = normalize(query).split(/\s+/).filter(Boolean);
@@ -37,13 +42,15 @@ export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: st
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="relative mx-2 my-1">
+      {search === undefined && <div className="relative mx-2 my-1">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input type="search" aria-label="Search all emoji" placeholder="Search all emoji" autoComplete="off"
           className="rounded-full pl-9" value={query}
           onChange={event => { setQuery(event.target.value); setLimit(PAGE_SIZE); }} />
-      </div>
+      </div>}
       <ScrollArea key={query} className="flex-1" style={{ paddingInlineEnd: 'calc(var(--scrollbar-rail) + 4px)' }}>
+        {/* Stays empty when nothing custom matched, which lets the note below show. */}
+        <div className="peer empty:hidden">{before}</div>
         <div className="grid grid-cols-8 gap-0.5 p-2">
           {shown.map(({ glyph, label }) => (
             <button key={glyph} type="button" title={label} aria-label={label} onClick={() => onSelect(glyph)}
@@ -52,7 +59,7 @@ export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: st
             </button>
           ))}
         </div>
-        {shown.length === 0 && <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">No matching emoji.</p>}
+        {shown.length === 0 && <p role="status" className="peer-[:not(:empty)]:hidden px-3 py-4 text-center text-sm text-muted-foreground">No matching emoji.</p>}
         {more && (
           <div className="px-2 pb-2">
             <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more emoji</Button>

@@ -1,3 +1,4 @@
+import { useOnline } from '@/lib/install';
 import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useRef, useState } from 'react';
@@ -114,6 +115,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
   const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
   const starred = isStarred(message.id);
+  const online = useOnline();
   const expiresAt = expirationOf(message);
   const { toast } = useToast();
   const calls = useCalls();
@@ -493,6 +495,12 @@ export function MessageBubble(props: MessageBubbleProps) {
             <div
               ref={contextTrigger}
               tabIndex={-1}
+              // Two quick taps leave a heart, like other messengers. Links, buttons and media keep their own taps.
+              onDoubleClick={(event) => {
+                if (!canReact || (event.target instanceof Element && event.target.closest('a, button, video, audio, input'))) return;
+                hapticTick();
+                if (!reactions?.some(group => group.emoji === '❤️' && group.mine)) react('❤️');
+              }}
               className={cn(
                 'message-in relative max-w-full select-none md:select-text',
                 !emojiOnly && [
@@ -573,7 +581,7 @@ export function MessageBubble(props: MessageBubbleProps) {
 
         {message.status === 'failed' && (
           <div className="mt-1 flex gap-3 text-xs font-medium text-destructive">
-            <span>Not delivered</span>
+            <span>{online ? 'Not delivered' : 'Sends when online'}</span>
             {canRetry && (
               <button type="button" className="underline underline-offset-2" onClick={() => void retryMessage(message)}>
                 Retry

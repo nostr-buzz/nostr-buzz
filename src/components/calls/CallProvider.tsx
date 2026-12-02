@@ -1,4 +1,4 @@
-import { ChevronDown, Mic, MicOff, MonitorUp, Phone, PhoneOff, ScreenShareOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, Mic, MicOff, MonitorUp, Phone, PhoneOff, ScreenShareOff, SignalLow, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -150,6 +150,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [ringing, setRinging] = useState(false);
   /** The media path dropped and is being re-established. */
   const [reconnecting, setReconnecting] = useState(false);
+  /** Whose connection is poor right now, if anyone's. */
+  const [weakNetwork, setWeakNetwork] = useState<'local' | 'remote'>();
   /** Shrunk to a bar so the user can keep using the app. */
   const [minimized, setMinimized] = useState(false);
 
@@ -178,6 +180,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setSharing(false);
     setRemoteScreen(null);
     setRoomReady(false);
+    setWeakNetwork(undefined);
     setControlError('');
     window.clearTimeout(timers.current.close);
     window.clearTimeout(timers.current.ring);
@@ -300,6 +303,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           setSession(previous => previous && { ...previous, connectedAt: previous.connectedAt ?? Date.now() });
         },
         onReconnecting: () => { if (current()) setReconnecting(true); },
+        onWeakNetwork: side => { if (current()) setWeakNetwork(side); },
         onEnded: () => end('Call ended'),
       });
       if (current()) {
@@ -709,6 +713,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           mirrored={mirrorSelfView(localStream?.getVideoTracks()[0], facing)}
           ringing={ringing}
           reconnecting={reconnecting}
+          weakNetwork={weakNetwork}
           minimized={minimized}
           onMinimize={setMinimized}
           onAccept={accept}
@@ -741,6 +746,7 @@ interface CallScreenProps {
   mirrored: boolean;
   ringing: boolean;
   reconnecting: boolean;
+  weakNetwork?: 'local' | 'remote';
   minimized: boolean;
   onMinimize: (minimized: boolean) => void;
   onAccept: () => void;
@@ -944,6 +950,12 @@ function CallScreen(props: CallScreenProps) {
         <p role="status" aria-live="polite" className={cn('mt-1 text-white/75 drop-shadow tabular-nums', showRemoteVideo ? 'text-sm' : 'text-lg')}>
           {status}
         </p>
+        {phase === 'active' && !reconnecting && props.weakNetwork && (
+          <p role="status" className="mt-2 flex items-center gap-1.5 rounded-full bg-amber-900/80 px-3 py-1 text-sm text-amber-50">
+            <SignalLow aria-hidden="true" className="size-4" />
+            {props.weakNetwork === 'local' ? 'Your network is weak' : 'Their network is weak'}
+          </p>
+        )}
         {props.controlError && <p role="alert" className="mt-2 text-sm text-amber-100">{props.controlError}</p>}
         {props.sharing && <p role="status" className="mt-2 rounded-full bg-emerald-900 px-3 py-1 text-sm text-white">You’re sharing your screen</p>}
         {audioBlocked && phase === 'active' && (

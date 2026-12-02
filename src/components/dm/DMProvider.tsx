@@ -43,6 +43,7 @@ import {
   RING_SECONDS,
 } from '@/lib/calls/protocol';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, saveCachedMessages } from '@/lib/dm/cache';
+import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
@@ -1619,6 +1620,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (opts?.subject) tags.push(['subject', opts.subject]);
         assertProtocol(conversationId, 'nip17');
         uploads.current.delete(tempId);
+        void dropPendingUpload(tempId);
         store.remove(tempId);
         await sendRumor(conversationId, DM_KIND.file, url, tags, { local });
       } catch (error) {
@@ -1638,6 +1640,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
+      void keepPendingUpload({ id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id });
       store.upsert(
         [
           {
@@ -1663,6 +1666,29 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     },
     [user, me, store, runUpload, assertProtocol],
   );
+
+  // Files that were still waiting when the app last closed come back as unsent messages,
+  // and go out with the rest of the outbox.
+  useEffect(() => {
+    if (!me) return;
+    let cancelled = false;
+    void loadPendingUploads(me).then((pending) => {
+      if (cancelled) return;
+      const restored: ChatMessage[] = [];
+      for (const { id, file, conversationId, created, subject, replyId } of pending) {
+        if (uploads.current.has(id)) continue;
+        const previewUrl = URL.createObjectURL(file);
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined } });
+        restored.push({
+          id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
+          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)]],
+          localPreviewUrl: previewUrl, localPreviewType: file.type,
+        });
+      }
+      store.upsert(restored, true);
+    });
+    return () => { cancelled = true; };
+  }, [me, store]);
 
   const toggleReaction = useCallback(
     async (target: ChatMessage, emoji: string, custom?: CustomEmoji) => {
@@ -1775,6 +1801,26 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, usesBasicSecurity, publishLegacy, deliver, deliverGroup, runUpload],
   );
 
+  // The outbox: texts and uploads that could not be sent go out by themselves when the
+  // network returns and when the app starts, so nobody has to remember to press Retry.
+  // A message is tried once per occasion; if it fails again it waits for the next one.
+  const sendWaiting = useEffectEvent(() => {
+    if (!me || !navigator.onLine) return;
+    // A gift wrap may be dated up to two days back; older texts need a person to decide.
+    const cutoff = nowSeconds() - TWO_DAYS;
+    for (const message of store.getSnapshot()) {
+      if (message.pubkey !== me || message.status !== 'failed' || message.created_at < cutoff) continue;
+      if (message.kind === DM_KIND.chat || message.id.startsWith('local-')) void retryMessage(message).catch(() => undefined);
+    }
+  });
+  useEffect(() => {
+    window.addEventListener('online', sendWaiting);
+    return () => window.removeEventListener('online', sendWaiting);
+  }, []);
+  useEffect(() => {
+    if (synced) sendWaiting();
+  }, [synced]);
+
   const discardMessage = useCallback(
     (message: ChatMessage) => {
       // An upload can also be cancelled while it is still going.
@@ -1782,6 +1828,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.status !== 'failed' && !(upload && message.status === 'sending')) return;
       upload?.controller?.abort();
       uploads.current.delete(message.id);
+      if (message.id.startsWith('local-')) void dropPendingUpload(message.id);
       if (message.localPreviewUrl) URL.revokeObjectURL(message.localPreviewUrl);
       store.remove(message.id);
       if (me) void deleteCachedMessage(me, OUTBOX_PREFIX + message.id);
