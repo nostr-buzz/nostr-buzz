@@ -152,6 +152,41 @@ function proxied(url: string): string | undefined {
   return `${PUSH_SERVER}/preview/image?url=${encodeURIComponent(url)}`;
 }
 
+/**
+ * Custom emoji are small, used again and again, and never change at the same address, so
+ * they are kept on the device: the picker and old chats show them at once, also offline.
+ * Only pictures that already passed the safety checks above are stored.
+ */
+const EMOJI_CACHE = 'nostr-buzz-emoji-v1';
+const MAX_STORED_EMOJI_BYTES = 1024 * 1024;
+const MAX_STORED_EMOJI = 1500;
+
+async function storedEmoji(url: string): Promise<Blob | undefined> {
+  try {
+    if (typeof caches === 'undefined') return undefined;
+    const response = await (await caches.open(EMOJI_CACHE)).match(url);
+    if (!response) return undefined;
+    const blob = await response.blob();
+    const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    return RASTER.test(type) && blob.size > 0 ? new Blob([blob], { type }) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function storeEmoji(url: string, blob: Blob): Promise<void> {
+  try {
+    if (typeof caches === 'undefined' || blob.size > MAX_STORED_EMOJI_BYTES || !RASTER.test(blob.type)) return;
+    const cache = await caches.open(EMOJI_CACHE);
+    await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
+    // Entries are listed oldest first.
+    const keys = await cache.keys();
+    for (const key of keys.slice(0, Math.max(0, keys.length - MAX_STORED_EMOJI))) await cache.delete(key);
+  } catch {
+    // Storage is full or blocked (private window): the emoji still shows from memory.
+  }
+}
+
 interface Entry {
   promise: Promise<string>;
   objectUrl?: string;
@@ -202,9 +237,10 @@ export function acquireBlobUrl(url: string, kind: BlobKind, onProgress?: (progre
       for (const listener of created.listeners) listener(created.progress);
     };
     created.promise = (async () => {
-      let blob: Blob;
-      try {
+      let blob: Blob | undefined = kind === 'emoji' ? await storedEmoji(url) : undefined;
+      if (!blob) try {
         blob = await downloadBlob(url, kind, controller.signal, report);
+        if (kind === 'emoji') void storeEmoji(url, blob);
       } catch (error) {
         const fallback = kind === 'image' && !(error instanceof MediaTooLargeError) && !controller.signal.aborted ? proxied(url) : undefined;
         if (!fallback) throw error;

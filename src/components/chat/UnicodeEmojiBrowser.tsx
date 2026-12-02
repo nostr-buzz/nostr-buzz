@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { canShowEmoji } from '@/lib/emojiSupport';
 import catalogue from '@/lib/unicodeEmoji.tsv?raw';
 
 const PAGE_SIZE = 96;
@@ -24,6 +25,15 @@ export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: st
       ? emojis.filter(emoji => emoji.glyph === query.trim() || words.every(word => emoji.search.includes(word)))
       : emojis;
   }, [query]);
+  // Only emoji this device can draw, checked as far as the page being shown.
+  const { shown, more } = useMemo(() => {
+    const shown: typeof matches = [];
+    let index = 0;
+    for (; index < matches.length && shown.length < limit; index++) {
+      if (canShowEmoji(matches[index].glyph)) shown.push(matches[index]);
+    }
+    return { shown, more: index < matches.length };
+  }, [matches, limit]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -35,15 +45,15 @@ export default function UnicodeEmojiBrowser({ onSelect }: { onSelect: (emoji: st
       </div>
       <ScrollArea key={query} className="flex-1" style={{ paddingInlineEnd: 'calc(var(--scrollbar-rail) + 4px)' }}>
         <div className="grid grid-cols-8 gap-0.5 p-2">
-          {matches.slice(0, limit).map(({ glyph, label }) => (
+          {shown.map(({ glyph, label }) => (
             <button key={glyph} type="button" title={label} aria-label={label} onClick={() => onSelect(glyph)}
               className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-[1.75rem] leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               {glyph}
             </button>
           ))}
         </div>
-        {matches.length === 0 && <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">No matching emoji.</p>}
-        {matches.length > limit && (
+        {shown.length === 0 && <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">No matching emoji.</p>}
+        {more && (
           <div className="px-2 pb-2">
             <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>Show more emoji</Button>
           </div>
