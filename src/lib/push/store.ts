@@ -73,6 +73,8 @@ interface Schema {
   registration: PushRegistration;
   /** Unread count shown on the app icon. */
   badge: number;
+  /** When any push last reached this device (ms). Shown in Settings as proof that delivery works. */
+  lastPush: number;
   /** When the last test notification reached this device (ms). Settings reads it to time a test call. */
   testArrived: number;
 }

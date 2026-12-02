@@ -52,6 +52,8 @@ import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
 import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
+import { formatDistanceToNow } from 'date-fns';
+
 import { pushGet } from '@/lib/push/store';
 import { cn } from '@/lib/utils';
 
@@ -396,12 +398,18 @@ function NotificationsSection() {
         ? 'Blocked. Allow notifications in your browser settings.'
         : 'Messages, calls, buzzes and incoming zaps';
 
+  // When a push last reached this device: a quick way to see that closed-app delivery works.
+  const [lastPush, setLastPush] = useState<number>();
+  useEffect(() => {
+    void pushGet('lastPush').then(setLastPush);
+  }, [ring.state]);
+
   const pushStatus = !push.serverConfigured
     ? 'Not available in this build'
     : !on || !pushEnabled
       ? 'Get notifications when nostr.buzz is closed'
       : push.delivery === 'push'
-        ? 'On. This device is registered.'
+        ? lastPush ? `On. Last one arrived ${formatDistanceToNow(lastPush, { addSuffix: true })}.` : 'On. This device is registered.'
         : push.delivery === 'blocked'
           ? 'Allow notifications for this installed app in your device settings, then return here.'
           : push.delivery === 'error'

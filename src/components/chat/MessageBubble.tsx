@@ -14,6 +14,7 @@ import { EncryptedFile } from '@/components/chat/EncryptedFile';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
   AlertDialog,
@@ -143,6 +144,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = !isLocal && !message.status && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
   const [forwarding, setForwarding] = useState(false);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
 
   // Swipe left to reply (touch). The row follows the finger, then springs back.
@@ -248,6 +250,11 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Separator />
           </>
         )}
+        {!!reactions?.length && (
+          <Item onSelect={() => setReactionsOpen(true)}>
+            <Users /> Reactions
+          </Item>
+        )}
         {canReply && (
           <Item onSelect={() => onReply(message)}>
             <Reply /> Reply
@@ -319,6 +326,32 @@ export function MessageBubble(props: MessageBubbleProps) {
         </EmojiPicker>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
+      {/* Who reacted, by emoji. Mounted only while open. */}
+      {reactionsOpen && (
+        <Dialog open onOpenChange={setReactionsOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Reactions</DialogTitle>
+            </DialogHeader>
+            <DialogBody className="max-h-[60dvh] space-y-3 overflow-y-auto">
+              {(reactions ?? []).map(group => (
+                <div key={group.key} className="flex items-start gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-lg [--custom-emoji-size:1.375rem]">
+                    <CustomEmojiText text={group.emoji} tags={group.custom ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined} />
+                  </span>
+                  <ul className="min-w-0 flex-1 space-y-1 pt-1.5 text-sm">
+                    {group.pubkeys.map(pubkey => (
+                      <li key={pubkey} className="truncate text-left" dir="auto">
+                        {pubkey === props.viewer ? 'You' : <AuthorName pubkey={pubkey} />}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
+      )}
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
