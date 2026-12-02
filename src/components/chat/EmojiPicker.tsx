@@ -78,6 +78,8 @@ const MAX_RECENT = 24;
 // Match the app's rail and hit area even when OverlayScrollbars hides a thumb.
 // Otherwise the gutter changes square cell sizes, which can toggle overflow again.
 const railSpace = 'calc(var(--scrollbar-rail) + 4px)';
+const pickerGutter = 8;
+const defaultPadding = { top: pickerGutter, right: pickerGutter, bottom: pickerGutter, left: pickerGutter };
 
 interface EmojiPickerProps {
   onSelect: (emoji: string, custom?: CustomEmoji) => void;
@@ -96,6 +98,27 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
   const trigger = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLButtonElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [collisionPadding, setCollisionPadding] = useState(defaultPadding);
+  useLayoutEffect(() => {
+    if (!panel) return;
+    // Radix measures the visual viewport, but its collision padding takes pixels.
+    const measure = () => {
+      const style = getComputedStyle(panel);
+      const padding = (side: keyof typeof defaultPadding) =>
+        pickerGutter + (Number.parseFloat(style.getPropertyValue(`--safe-${side}`)) || 0);
+      const next = { top: padding('top'), right: padding('right'), bottom: padding('bottom'), left: padding('left') };
+      setCollisionPadding(previous => previous.top === next.top && previous.right === next.right &&
+        previous.bottom === next.bottom && previous.left === next.left ? previous : next);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+    };
+  }, [panel]);
   useLayoutEffect(() => {
     if (grid.current) grid.current.scrollTop = 0;
   }, [current.id]);
@@ -117,8 +140,8 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
         onKeyDown={() => { touchEditor.current = null; }}>
         {children}
       </PopoverTrigger>
-      <PopoverContent align={align} side="top" collisionPadding={8} aria-label="Emoji picker"
-        className="flex h-80 max-h-(--radix-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] flex-col overflow-hidden p-0 pointer-coarse:data-[state=open]:animate-none pointer-coarse:data-[state=closed]:animate-none motion-reduce:animate-none"
+      <PopoverContent ref={setPanel} align={align} side="top" collisionPadding={collisionPadding} aria-label="Emoji picker"
+        className="flex h-80 max-h-(--radix-popover-content-available-height) w-[min(20rem,calc(100vw-2rem))] max-w-(--radix-popover-content-available-width) flex-col overflow-hidden p-0 pointer-coarse:data-[state=open]:animate-none pointer-coarse:data-[state=closed]:animate-none motion-reduce:animate-none"
         onOpenAutoFocus={event => {
           event.preventDefault();
           if (!touchEditor.current) selectedTab.current?.focus({ preventScroll: true });
