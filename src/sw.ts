@@ -78,7 +78,7 @@ interface NotificationData {
 interface Alert {
   tag: string;
   title: string;
-  line: string;
+  line?: string;
   url: string;
   icon?: string;
   buzz?: boolean;
@@ -415,7 +415,7 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
   });
   if (!ringing) return;
   if (from === state.me || type !== 'hangup') { ringing.close(); return; }
-  return { tag: peer, title: nameOf(state, peer), line: 'Missed nostr.buzz call', icon: pictureOf(state, peer),
+  return { tag: peer, title: nameOf(state, peer), line: 'Missed call', icon: pictureOf(state, peer),
     url, buzz: true, quietUpdate: true, at: rumor.created_at };
 }
 
@@ -431,7 +431,7 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
   return {
     tag: signal.from,
     title: nameOf(state, signal.from),
-    line: 'Missed nostr.buzz call',
+    line: 'Missed call',
     url: conversationRoute(signal.from),
     icon: pictureOf(state, signal.from),
     buzz: true,
@@ -441,7 +441,7 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
 }
 
 function genericAlert(): Alert {
-  return { tag: 'nostr-buzz-message', title: 'nostr.buzz', line: 'New message', url: '/' };
+  return { tag: 'nostr-buzz-message', title: 'New message', url: '/' };
 }
 
 function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzzGroup: boolean): Alert | undefined {
@@ -484,7 +484,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     return {
       tag: conversationId,
       title: sender,
-      line: ringing ? `📞 Incoming nostr.buzz ${kind} call` : `Missed nostr.buzz ${kind} call`,
+      line: ringing ? `📞 Incoming ${kind} call` : `Missed ${kind} call`,
       url,
       icon,
       buzz: ringing,
@@ -532,10 +532,14 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
       latest.muted.includes(alert.tag) || !latest.known.includes(alert.tag) ||
       !await updateCallWake(ref.owner, alert.tag, alert.callId, 'notify'))) return;
   const previous = (existing[0]?.data as NotificationData | undefined)?.lines ?? [];
-  const lines = alert.buzz ? [alert.line] : [...previous, alert.line.slice(0, 240)].slice(-5);
+  const lines: string[] = [];
+  if (alert.line) {
+    if (!alert.buzz) lines.push(...previous.slice(-4));
+    lines.push(alert.line.slice(0, 240));
+  }
 
   const options: RichNotificationOptions = {
-    body: lines.join('\n'),
+    ...(lines.length > 0 && { body: lines.join('\n') }),
     icon: alert.icon ?? ICON,
     badge: BADGE,
     tag: alert.tag,
@@ -589,7 +593,7 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
     if (alert.ringUntil && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) return;
     if (Date.now() >= deadline) {
       if (alert.ringUntil) await showAlert({ ...alert, callId: undefined, ringUntil: undefined,
-        url: conversationRoute(alert.tag), line: 'Missed nostr.buzz call', quietUpdate: true }, ref);
+        url: conversationRoute(alert.tag), line: 'Missed call', quietUpdate: true }, ref);
       return;
     }
     if (!await present()) return;
