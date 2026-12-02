@@ -413,8 +413,8 @@ body[data-scroll-locked] > .os-scrollbar,
 }
 
 @keyframes buzz-toast-in {
-  0% { transform: translateY(140%) scale(0.9); opacity: 0; }
-  60% { transform: translateY(-8px) scale(1.03); opacity: 1; }
+  0% { transform: translateY(4px) scale(0.97); opacity: 0; }
+  60% { transform: translateY(-2px) scale(1); opacity: 1; }
   100% { transform: translateY(0) scale(1); }
 }
 
@@ -665,31 +665,17 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 }
 
-/* In-app notifications share the bottom edge: each one moves up above the ones below it. */
-:root {
-  --notice-base: calc(var(--safe-bottom, 0px) + 1rem);
-  --notice-update: 0px;
-  --notice-buzz: 0px;
+.notice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  pointer-events: none;
 }
 
-:root[data-notice-update] {
-  --notice-update: 3.5rem;
-}
-
-:root[data-notice-buzz] {
-  --notice-buzz: 5.5rem;
-}
-
-[data-notice="update"] {
-  padding-bottom: var(--notice-base);
-}
-
-[data-notice="buzz"] {
-  padding-bottom: calc(var(--notice-base) + var(--notice-update));
-}
-
-[data-slot="toast-viewport"] {
-  padding-bottom: calc(var(--notice-base) + var(--notice-update) + var(--notice-buzz));
+/* Radix keeps its empty keyboard-navigation region mounted between notifications. */
+.notice-stack > [role="region"]:has([data-slot="toast-viewport"]:empty) {
+  display: none;
 }
 
 /* QR scanner: a line sweeping through the viewfinder */

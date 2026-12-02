@@ -9,6 +9,7 @@ import { trackDialogViewport } from '@/lib/visualViewport';
 import NostrProvider from '@/components/NostrProvider';
 import { NostrSync } from '@/components/NostrSync';
 import { Toaster } from "@/components/ui/toaster";
+import { NoticeStackProvider } from "@/components/NoticeStack";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NostrLoginProvider } from '@nostrify/react/login';
 import { AppProvider } from '@/components/AppProvider';
@@ -56,10 +57,12 @@ export function App() {
             <NostrProvider>
               <NostrSync />
               <TooltipProvider>
-                <Toaster />
-                <Suspense>
-                  <AppRouter />
-                </Suspense>
+                <NoticeStackProvider>
+                  <Toaster />
+                  <Suspense>
+                    <AppRouter />
+                  </Suspense>
+                </NoticeStackProvider>
               </TooltipProvider>
             </NostrProvider>
           </NostrLoginProvider>

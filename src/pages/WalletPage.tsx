@@ -45,14 +45,7 @@ export default function WalletPage() {
       <SectionHeader section="wallet" />
       <main className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+3rem)]">
         {!user ? (
-          <section className="rounded-3xl border bg-card px-6 py-10 text-center shadow-sm">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-400/15 text-amber-700 dark:text-amber-400">
-              <Wallet aria-hidden="true" className="size-7" />
-            </span>
-            <h2 className="mt-4 font-display text-2xl font-bold">Your Bitcoin wallet</h2>
-            <p className="mt-2 text-muted-foreground">Join to send, receive and zap with your wallet.</p>
-            <LoginArea className="mt-6 max-w-40" />
-          </section>
+          <WalletIntro join />
         ) : wallet.configured ? (
           <WalletHome />
         ) : (
@@ -60,6 +53,17 @@ export default function WalletPage() {
         )}
       </main>
     </div>
+  );
+}
+
+function WalletIntro({ join = false }: { join?: boolean }) {
+  return (
+    <section className={cn('rounded-3xl bg-primary p-6 text-primary-foreground shadow-sm', join && 'py-10 text-center')}>
+      {join ? <Wallet aria-hidden="true" className="mx-auto size-10" /> : <Zap aria-hidden="true" className="size-10 fill-current" />}
+      <h2 className="mt-3 font-display text-2xl font-extrabold">Your Bitcoin wallet</h2>
+      <p className="mt-1">{join ? 'Join to send, receive and zap with your wallet.' : 'Send, receive and zap with Lightning, right inside nostr.buzz.'}</p>
+      {join && <LoginArea className="mt-6 max-w-40 [&>button]:bg-primary-foreground [&>button]:text-primary [&>button:hover]:bg-primary-foreground/90" />}
+    </section>
   );
 }
 
@@ -97,26 +101,23 @@ function WalletSetup() {
   const toggle = (name: 'create' | 'restore' | 'connect') => (open: boolean) => setDialog(open ? name : null);
   return (
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 p-6 text-stone-950 shadow-sm">
-        <Zap className="size-10 fill-stone-950/90" />
-        <h2 className="mt-3 font-display text-2xl font-extrabold">Your Bitcoin wallet</h2>
-        <p className="mt-1 text-stone-900/80">Send, receive and zap with Lightning, right inside nostr.buzz.</p>
-      </div>
+      <WalletIntro />
 
-      <SetupCard icon={Zap} title="Create a wallet" text="Built in, on Spark. Only you hold the keys." onClick={() => setDialog('create')} />
-      <SetupCard
-        icon={Link2}
-        title="Connect a wallet"
-        text="Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect."
-        onClick={() => setDialog('connect')}
-      />
-      <button
-          type="button"
+      <div className="grid auto-rows-fr gap-4">
+        <SetupCard icon={Zap} title="Create a wallet" text="Built in, on Spark. Only you hold the keys." onClick={() => setDialog('create')} />
+        <SetupCard
+          icon={KeyRound}
+          title="Restore with a recovery phrase"
+          text="Open your existing Spark wallet on this device."
           onClick={() => setDialog('restore')}
-          className="mx-auto block rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          Restore with a recovery phrase
-        </button>
+        />
+        <SetupCard
+          icon={Link2}
+          title="Connect a wallet"
+          text="Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect."
+          onClick={() => setDialog('connect')}
+        />
+      </div>
 
       <ConnectNwcDialog open={dialog === 'connect'} onOpenChange={toggle('connect')} />
       <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />

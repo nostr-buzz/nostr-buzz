@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { BUZZ_EVENT, BuzzContext, type BuzzContextValue, type BuzzEffectOptions } from '@/contexts/BuzzContext';
+import { NoticePortal } from '@/components/NoticeStack';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { conversationRoute } from '@/lib/dm/conversation';
@@ -118,20 +119,15 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   const author = useAuthor(toast.from);
   const name = toast.from ? displayName(toast.from, author.data?.metadata) : 'Someone';
 
-  // Lets other bottom notifications make room above this banner.
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-notice-buzz', true);
-    return () => document.documentElement.removeAttribute('data-notice-buzz');
-  }, []);
-
   return (
     <>
       <div className="buzz-flash pointer-events-none fixed inset-0 z-[90]" aria-hidden="true" />
-      <div data-notice="buzz" className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex justify-center px-4">
+      <NoticePortal>
         <div
+          data-notice="buzz"
           role="status"
           aria-live="assertive"
-          className="buzz-toast-in pointer-events-auto relative flex w-full max-w-sm items-center rounded-2xl border border-amber-300/70 bg-amber-300 text-stone-950 shadow-lg"
+          className="buzz-toast-in pointer-events-auto relative order-1 flex w-full max-w-sm items-center self-center rounded-2xl border border-amber-300/70 bg-amber-300 text-stone-950 shadow-lg"
         >
           <button
             type="button"
@@ -156,7 +152,7 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
             <X className="size-5" />
           </button>
         </div>
-      </div>
+      </NoticePortal>
     </>
   );
 }

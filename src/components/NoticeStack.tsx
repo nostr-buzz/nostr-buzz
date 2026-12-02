@@ -1,0 +1,33 @@
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+const NoticeHost = createContext<HTMLDivElement | null>(null);
+const SetChatHost = createContext<((node: HTMLDivElement | null) => void) | undefined>(undefined);
+
+export function NoticeStackProvider({ children }: { children: ReactNode }) {
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const [chat, setChat] = useState<HTMLDivElement | null>(null);
+  return (
+    <SetChatHost.Provider value={setChat}>
+      <NoticeHost.Provider value={chat ?? page}>
+        {children}
+        <div ref={setPage} className="notice-stack fixed inset-x-0 bottom-[calc(var(--safe-bottom)+1rem)] z-100" />
+      </NoticeHost.Provider>
+    </SetChatHost.Provider>
+  );
+}
+
+/** The stack grows into the message list from its lower edge, above the entire editor. */
+export function ChatNoticeAnchor() {
+  const setHost = useContext(SetChatHost);
+  return (
+    <div className="pointer-events-none relative z-30 h-0 shrink-0">
+      <div ref={setHost} className="notice-stack absolute inset-x-0 bottom-3" />
+    </div>
+  );
+}
+
+export function NoticePortal({ children }: { children: ReactNode }) {
+  const host = useContext(NoticeHost);
+  return host && createPortal(children, host);
+}

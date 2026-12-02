@@ -1,4 +1,5 @@
 import { useToast } from "@/hooks/useToast"
+import { NoticePortal } from "@/components/NoticeStack"
 import {
   Toast,
   ToastClose,
@@ -27,7 +28,7 @@ export function Toaster() {
           </Toast>
         )
       })}
-      <ToastViewport />
+      <NoticePortal><ToastViewport /></NoticePortal>
     </ToastProvider>
   )
 }

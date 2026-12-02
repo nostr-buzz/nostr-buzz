@@ -2,6 +2,7 @@ import { RefreshCw, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useCalls } from '@/hooks/useCalls';
+import { NoticePortal } from '@/components/NoticeStack';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { applyUpdate, checkForUpdate, consumeJustUpdated, getUpdateState, subscribeUpdate } from '@/lib/appUpdate';
@@ -32,12 +33,6 @@ export function UpdateManager() {
   /** The version whose pill was closed; it still installs quietly later. */
   const [hidden, setHidden] = useState<string>();
   const showPill = update.available && hidden !== update.latest;
-
-  // Lets other bottom notifications make room above the pill.
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-notice-update', showPill);
-    return () => document.documentElement.removeAttribute('data-notice-update');
-  }, [showPill]);
 
   const sending = useMemo(
     () => conversations.some((conversation) => conversation.messages.slice(-5).some((message) => message.status === 'sending')),
@@ -104,8 +99,8 @@ export function UpdateManager() {
   if (!showPill) return null;
 
   return (
-    <div data-notice="update" className="pointer-events-none fixed inset-x-0 bottom-0 z-[80] flex justify-center px-4">
-      <div className="pointer-events-auto flex items-center rounded-full border border-amber-300/70 bg-primary text-sm font-semibold text-primary-foreground shadow-lg duration-300 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none">
+    <NoticePortal>
+      <div data-notice="update" className="pointer-events-auto order-2 flex items-center self-center rounded-full border border-amber-300/70 bg-primary text-sm font-semibold text-primary-foreground shadow-lg duration-300 animate-in fade-in slide-in-from-bottom-1 motion-reduce:animate-none">
         <button
           type="button"
           onClick={() => applyUpdate()}
@@ -123,6 +118,6 @@ export function UpdateManager() {
           <X className="size-4" />
         </button>
       </div>
-    </div>
+    </NoticePortal>
   );
 }

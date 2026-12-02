@@ -3,6 +3,7 @@ import { type DragEvent, lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
+import { ChatNoticeAnchor } from '@/components/NoticeStack';
 import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
@@ -103,6 +104,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           setEditing(message);
         }}
       />
+      <ChatNoticeAnchor />
       {other && blocked ? (
         <BlockedNotice pubkey={other} />
       ) : (
