@@ -28,8 +28,8 @@ import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
-import { exactIds, suppressReadNotification, type MessageAlertRef } from '@/lib/push/dmReads';
-import { base64UrlToBytes, claimZapAlert, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
+import { exactIds, flushExactReads, storedReadSession, suppressReadNotification, type MessageAlertRef } from '@/lib/push/dmReads';
+import { base64UrlToBytes, claimZapAlert, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
@@ -99,6 +99,24 @@ interface Alert {
 
 self.addEventListener('install', () => {
   void self.skipWaiting();
+});
+
+self.addEventListener('sync', event => {
+  const sync = event as ExtendableEvent & { tag: string };
+  if (!sync.tag.startsWith(EXACT_READ_SYNC)) return;
+  const owner = sync.tag.slice(EXACT_READ_SYNC.length);
+  if (!HEX64.test(owner)) return;
+  sync.waitUntil((async () => {
+    const signal = AbortSignal.timeout(20_000);
+    let more = true;
+    while (more) {
+      signal.throwIfAborted();
+      if ((await pushGet('state'))?.me !== owner) return;
+      const session = await storedReadSession(owner);
+      if (!session || session.expires <= Date.now()) return;
+      more = await flushExactReads(session, signal);
+    }
+  })());
 });
 
 self.addEventListener('activate', (event) => {

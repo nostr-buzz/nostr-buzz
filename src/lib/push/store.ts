@@ -148,6 +148,7 @@ export interface ExactRead {
 
 export const EXACT_READ_LIMIT = 4096;
 export const EXACT_READ_TTL = 3 * 86_400_000;
+export const EXACT_READ_SYNC = 'nostr-buzz-exact-reads:';
 export function isReceiptId(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9a-f]{64}$/.test(id);
 }

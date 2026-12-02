@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { storedReadSession, syncReadMarks } from './dmReads';
 import {
-  closeExactNotifications, exactReads, EXACT_READ_LIMIT, EXACT_READ_TTL, isReceiptId,
+  closeExactNotifications, exactReads, EXACT_READ_LIMIT, EXACT_READ_SYNC, EXACT_READ_TTL, isReceiptId,
   type ExactRead,
 } from './store';
 
@@ -110,12 +110,19 @@ async function saveReads(owner: string, ids: readonly string[], confirmed: boole
   } catch {
     try { localStorage.setItem(CHANNEL, owner + ':' + crypto.randomUUID()); } catch { /* Focus also reloads IDB. */ }
   }
-  void navigator.serviceWorker?.getRegistration('/').then(registration =>
-    registration && closeExactNotifications(registration, owner, wanted)).catch(() => {});
+  void navigator.serviceWorker?.getRegistration('/').then(async registration => {
+    if (!registration) return;
+    // A browser with Background Sync can replay an offline read after the last tab closes.
+    if (!confirmed && !navigator.onLine && 'sync' in registration) {
+      const sync = registration.sync as { register(tag: string): Promise<void> };
+      void sync.register(EXACT_READ_SYNC + owner).catch(() => {});
+    }
+    await closeExactNotifications(registration, owner, wanted);
+  }).catch(() => {});
 }
 
 /** Resolve after the local read and the pending server acknowledgment commit together. */
-export function recordVisibleReactions(owner: string, ids: readonly string[]): Promise<void> {
+export async function recordVisibleReactions(owner: string, ids: readonly string[]): Promise<void> {
   return saveReads(owner, ids, false);
 }
 
