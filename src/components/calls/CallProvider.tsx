@@ -340,18 +340,28 @@ export function CallProvider({ children }: { children: ReactNode }) {
     void import('@/lib/calls/mediaRoom').catch(() => undefined);
     void (async () => {
       try {
-        const probe = await fetch(broker + '/.well-known/concord/av', {
+        // Ring the other phone while checking that the call service is up, instead of
+        // after it: the check costs a second on a cold connection, and it almost always
+        // passes. If it does not, the invitation is taken back at once.
+        const probing = fetch(broker + '/.well-known/concord/av', {
           credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
-        });
+        }).then(response => (response.status === 204 ? 'up' : 'down') as 'up' | 'down', () => 'unreachable' as const);
+        const [service, sent] = await Promise.all([probing, sendRoomSignal(peer, callId, 'offer', invite, video).catch(() => false)]);
+        // Cancelled meanwhile: hanging up has already told the other side.
         if (activeId.current !== callId) return;
-        if (probe.status !== 204) { finish('Call service unavailable'); return; }
-        const sent = await sendRoomSignal(peer, callId, 'offer', invite, video);
-        if (activeId.current !== callId) return;
+        if (service !== 'up') {
+          if (sent) void sendRoomSignal(peer, callId, 'end');
+          finish(service === 'down' ? 'Call service unavailable' : 'Could not reach the call service');
+          return;
+        }
         if (!sent) { finish('Could not deliver the call invitation'); return; }
         // The peer's room presence also confirms pickup if the answer wrap was lost.
         await connectRoom(next);
       } catch {
-        if (activeId.current === callId) finish('Could not reach the call service');
+        if (activeId.current === callId) {
+          void sendRoomSignal(peer, callId, 'end');
+          finish('Could not reach the call service');
+        }
       }
     })();
   }, [supported, me, beginSession, sendRoomSignal, connectRoom, finish]);
