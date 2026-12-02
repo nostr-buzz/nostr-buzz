@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Compass, Ellipsis, Feather, Home, Library, MessageCircle, Settings, User, Users, Wallet } from 'lucide-react';
+import { Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, User, Users, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
@@ -7,9 +7,9 @@ import { AccountMenu } from '@/components/auth/AccountMenu';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
+import { SocialBottomNav } from '@/components/social/SocialBottomNav';
 import { SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
@@ -33,9 +33,7 @@ function Badge({ count }: { count?: number }) {
   );
 }
 
-const mobileControl = 'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] leading-4 font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors';
-
-function SocialNavLink({ item, active, mobile = false }: { item: NavItem; active: boolean; mobile?: boolean }) {
+function SocialNavLink({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link
       to={item.to}
@@ -43,15 +41,15 @@ function SocialNavLink({ item, active, mobile = false }: { item: NavItem; active
       aria-label={item.badge ? `${item.label} (${item.badge} new)` : item.label}
       title={item.label}
       className={cn(
-        mobile ? mobileControl : 'flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors xl:justify-start',
+        'flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors xl:justify-start',
         active ? 'bg-accent font-semibold text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
       )}
     >
       <span className="relative">
-        <item.icon aria-hidden="true" className={cn(mobile ? 'size-5' : 'size-6', active && 'stroke-[2.5]')} />
+        <item.icon aria-hidden="true" className={cn('size-6', active && 'stroke-[2.5]')} />
         <Badge count={item.badge} />
       </span>
-      <span className={mobile ? undefined : 'hidden xl:inline'}>{item.label}</span>
+      <span className="hidden xl:inline">{item.label}</span>
     </Link>
   );
 }
@@ -110,7 +108,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     const className = cn(
       'rounded-full font-semibold motion-reduce:transition-none',
       mobile
-        ? 'fixed end-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(4.75rem+var(--safe-bottom))] z-20 size-12 shadow-sm md:hidden'
+        ? 'shadow-lg md:hidden'
         : 'mt-5 h-11 w-11 self-center xl:w-full',
     );
     const content = (
@@ -152,32 +150,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
         <SocialSidebar />
       </div>
 
-      <nav aria-label="Social" className="safe-sides fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[var(--safe-bottom)] md:hidden">
-        <div className="mx-auto flex max-w-lg items-stretch gap-1 px-2 py-1">
-          {items.filter((item) => !item.inMore).map((item) => <SocialNavLink key={item.to} item={item} active={item.to === activePath} mobile />)}
-          {moreItems.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={unseen ? `More (${unseen} new notifications)` : 'More'} className={cn(mobileControl, moreItems.some((item) => item.to === activePath) ? 'bg-accent text-accent-foreground' : 'text-muted-foreground')}>
-                  <span className="relative"><Ellipsis aria-hidden="true" className="size-5" /><Badge count={unseen} /></span>
-                  More
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" sideOffset={8} className="min-w-48 motion-reduce:animate-none">
-                {moreItems.map((item) => (
-                  <DropdownMenuItem key={item.to} asChild>
-                    <Link to={item.to} aria-current={item.to === activePath ? 'page' : undefined} className="min-h-11 aria-[current=page]:font-bold">
-                      <item.icon aria-hidden="true" />{item.label}
-                      {!!item.badge && <span className="ms-auto rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{item.badge}<span className="sr-only"> new</span></span>}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-      </nav>
-      {composeAction(true)}
+      <SocialBottomNav items={items.filter((item) => !item.inMore)} moreItems={moreItems} activePath={activePath} unseen={unseen} accessory={composeAction(true)} />
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} />
     </div>
   );
