@@ -6,17 +6,35 @@ import { cn } from '@/lib/utils';
 const exactDay = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' });
 
-const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+// Always the 24-hour clock (20:45), whatever the device prefers.
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** `clock` shows the time of day (as in a chat bubble) in place of "5 minutes ago". */
-type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; className?: string };
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' });
+
+/** The shortest label that still places a moment: time today, weekday this week, then the date. */
+function listTime(date: Date): string {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const time = date.getTime();
+  if (time >= startOfToday) return clockTime.format(date);
+  if (time >= startOfToday - 6 * 86_400_000) return weekday.format(date);
+  return date.getFullYear() === now.getFullYear() ? monthDay.format(date) : shortDate.format(date);
+}
+
+/**
+ * `clock` shows the time of day (as in a chat bubble) in place of "5 minutes ago".
+ * `compact` is for lists: "8:45 PM", "Mon", "Nov 3".
+ */
+type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; compact?: boolean; className?: string };
 
 export function RelativeTime({ seconds, ...props }: Props) {
   const date = new Date(seconds * 1000);
   return Number.isFinite(date.getTime()) ? <TimeButton date={date} {...props} /> : null;
 }
 
-function TimeButton({ date, dateOnly = false, clock: showClock = false, className }: Omit<Props, 'seconds'> & { date: Date }) {
+function TimeButton({ date, dateOnly = false, clock: showClock = false, compact = false, className }: Omit<Props, 'seconds'> & { date: Date }) {
   const timestamp = date.getTime();
   const clock = useMemo(() => watchRelativeTime(timestamp, dateOnly), [timestamp, dateOnly]);
   const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
@@ -26,7 +44,7 @@ function TimeButton({ date, dateOnly = false, clock: showClock = false, classNam
       <PopoverTrigger asChild>
         <button type="button" title={exact} onClick={event => event.stopPropagation()}
           className={cn('cursor-pointer rounded-sm border-0 text-start outline-none focus-visible:bg-primary focus-visible:text-primary-foreground forced-colors:focus-visible:outline-auto', className)}>
-          <time dateTime={date.toISOString()} className={showClock ? 'tabular-nums' : undefined}>{showClock ? clockTime.format(date) : label}</time>
+          <time dateTime={date.toISOString()} className={showClock || compact ? 'tabular-nums' : undefined}>{showClock ? clockTime.format(date) : compact ? listTime(date) : label}</time>
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label={dateOnly ? 'Exact date' : 'Exact date and time'} side="top" collisionPadding={12}
