@@ -1,6 +1,6 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, VideoPreset, VideoPresets,
+  ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, VideoPreset, VideoPresets,
   createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
@@ -18,6 +18,8 @@ export interface MediaRoomCallbacks {
   onConnected(): void;
   onReconnecting(): void;
   onEnded(): void;
+  /** Whose connection is struggling, if anyone's: this device (`local`) or the other person (`remote`). */
+  onWeakNetwork?(side: 'local' | 'remote' | undefined): void;
 }
 
 type Facing = 'user' | 'environment';
@@ -268,6 +270,14 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       track.mediaStreamTrack.enabled = false;
       fail(unavailable());
     }
+  });
+  // Tell the screen when a connection is poor, so choppy sound has an explanation.
+  const weak = { local: false, remote: false };
+  room.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+    if (active.aborted) return;
+    const poor = quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost;
+    weak[participant === room.localParticipant ? 'local' : 'remote'] = poor;
+    callbacks.onWeakNetwork?.(weak.local ? 'local' : weak.remote ? 'remote' : undefined);
   });
   room.on(RoomEvent.EncryptionError, () => fail(unavailable()))
     .on(RoomEvent.Disconnected, () => fail(new Error('Call disconnected.')))

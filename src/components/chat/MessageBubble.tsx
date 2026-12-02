@@ -495,6 +495,12 @@ export function MessageBubble(props: MessageBubbleProps) {
             <div
               ref={contextTrigger}
               tabIndex={-1}
+              // Two quick taps leave a heart, like other messengers. Links, buttons and media keep their own taps.
+              onDoubleClick={(event) => {
+                if (!canReact || (event.target instanceof Element && event.target.closest('a, button, video, audio, input'))) return;
+                hapticTick();
+                if (!reactions?.some(group => group.emoji === '❤️' && group.mine)) react('❤️');
+              }}
               className={cn(
                 'message-in relative max-w-full select-none md:select-text',
                 !emojiOnly && [
