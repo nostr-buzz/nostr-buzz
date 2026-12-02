@@ -20,6 +20,7 @@ import path from 'node:path';
 import { generateSeedWords } from 'nostr-tools/nip06';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
+import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
@@ -68,6 +69,13 @@ const STALE_SUBSCRIPTION_MS = 60 * 24 * 60 * 60 * 1000;
 const TURN_URLS = (process.env.TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const TURN_SECRET = process.env.TURN_SECRET ?? '';
 const STUN_URLS = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
+
+/**
+ * Optional: the app's address, such as "https://nostr.buzz". When set, call invitations to
+ * iPhones, iPads and Safari are sent as Declarative Web Push, so the system shows a plain
+ * "Incoming call" even when the app's service worker does not run. See declarative-push.js.
+ */
+const DECLARATIVE_PUSH_URL = (process.env.DECLARATIVE_PUSH_URL ?? '').trim();
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const historyReaderPubkey = (process.env.WALLET_HOST_HISTORY_PUBKEY ?? '').trim();
@@ -394,7 +402,7 @@ class RelayConnection {
  * Send an event to every device watching one of its recipients, once.
  * `isFresh` filters out recipients for whom it is replayed history.
  */
-function forwardEvent(event, sourceRelays, isFresh = () => true) {
+function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
   if (!event || typeof event !== 'object' || !HEX64.test(event.id) || !Array.isArray(event.tags)) return false;
   if (event.kind !== 1059 && event.kind !== 4) return false;
   const receivedAt = Date.now();
@@ -436,7 +444,13 @@ function forwardEvent(event, sourceRelays, isFresh = () => true) {
           foregroundHandled.get(current)?.get(event.id) > Date.now() || dmReads.hasRead(sub.owner, event.id)) return;
       const expiresAt = (event.kind === 4 ? Math.min(now, event.created_at) : now) + MESSAGE_WINDOW_SECONDS;
       const ttl = Math.min(expiresAt, expiry ?? expiresAt) - Math.floor(Date.now() / 1000);
-      if (ttl > 0) void deliver(current, payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
+      if (ttl <= 0) return;
+      // The sender's app says this short-lived wrap is a call invitation (the server cannot
+      // read it). Only then is a ready-made "Incoming call" safe to attach: a hang-up
+      // travels the same way and must never ring.
+      const declarative = DECLARATIVE_PUSH_URL && urgent && hint === 'call-offer' && isApplePush(current.endpoint)
+        ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
+      void deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
     };
     if (urgent) dispatch();
     else setTimeout(dispatch, 1500).unref(); // An open chat can acknowledge ordinary messages first.
@@ -878,7 +892,7 @@ const routes = {
     const event = body.event;
     if (!event || typeof event !== 'object' || event.kind !== 1059) throw new HttpError(400, 'Invalid event');
     if (typeof event.content !== 'string' || event.content.length > 64 * 1024) throw new HttpError(400, 'Invalid event');
-    return { ok: true, forwarded: forwardEvent(event, relayHints) };
+    return { ok: true, forwarded: forwardEvent(event, relayHints, undefined, body.call === 'offer' ? 'call-offer' : undefined) };
   },
 
   'POST /test': async (body) => {

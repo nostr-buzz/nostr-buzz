@@ -292,10 +292,21 @@ export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; o
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =
+  | DeclarativePush
   | SocialPush
   | { t: 'e'; e: unknown }
   | { t: 'r'; id: string; r: string[] }
   | { t: 't'; c?: 1 };
+
+/**
+ * Declarative Web Push (Safari): a ready-made notification the system shows by itself if
+ * the worker does not show one in time. The ordinary payload travels in `data`.
+ */
+export interface DeclarativePush {
+  web_push: 8030;
+  notification?: { data?: unknown };
+  t?: undefined;
+}
 
 export interface SocialPush {
   t: 's';
