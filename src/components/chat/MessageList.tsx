@@ -1,6 +1,7 @@
 import { ArrowDown, Lock } from 'lucide-react';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -11,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { getReplyTarget, isBuzz, JUMP_TO_MESSAGE_EVENT } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
-import { dayKey, formatDayLabel } from '@/lib/format';
+import { dayKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 120;
@@ -235,10 +236,8 @@ function highlight(id: string) {
 
 function DaySeparator({ seconds }: { seconds: number }) {
   return (
-    <div className="pointer-events-none flex justify-center py-2">
-      <span className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur">
-        {formatDayLabel(seconds)}
-      </span>
+    <div className="flex justify-center py-2">
+      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur" />
     </div>
   );
 }

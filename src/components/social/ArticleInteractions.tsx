@@ -4,6 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { MessageText } from '@/components/chat/MessageText';
@@ -24,7 +25,7 @@ import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { type Article, articleCoordinate } from '@/lib/social/articles';
-import { compactCount, contentWarning, timeAgo } from '@/lib/social/notes';
+import { compactCount, contentWarning } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 interface Props { article: Article; hints?: readonly string[]; reader?: boolean }
@@ -40,7 +41,7 @@ function ArticleComment({ event }: { event: NostrEvent }) {
           <UserAvatar pubkey={event.pubkey} className="size-6 shrink-0" />
           <AuthorName pubkey={event.pubkey} className="truncate font-semibold" />
         </Link>
-        <span className="shrink-0 text-muted-foreground">{timeAgo(event.created_at)}</span>
+        <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
         <span className="ms-auto"><SocialBlockMenu pubkey={event.pubkey} /></span>
       </div>
       {warning && !revealed

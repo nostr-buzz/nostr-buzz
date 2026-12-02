@@ -1,11 +1,11 @@
 import { ArrowDownLeft, ArrowUpRight, Phone, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import type { CallEntry } from '@/hooks/useCallHistory';
 import { useCalls } from '@/hooks/useCalls';
 import { conversationRoute } from '@/lib/dm/conversation';
-import { formatListTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /** The app's own call log: who, which way, when, and a button to call again. */
@@ -39,10 +39,8 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
                 </span>
               </span>
             </span>
-            <time dateTime={new Date(message.created_at * 1000).toISOString()} className="shrink-0 text-xs text-muted-foreground">
-              {formatListTime(message.created_at)}
-            </time>
           </Link>
+          <RelativeTime seconds={message.created_at} className="shrink-0 text-xs text-muted-foreground" />
           <button
             type="button"
             disabled={!canCall}

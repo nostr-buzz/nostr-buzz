@@ -1,46 +1,9 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 
-const DAY = 24 * 60 * 60 * 1000;
-
-function startOfDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-/** "14:05" style time for message bubbles. */
-export function formatMessageTime(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-}
-
-/** Compact timestamp for the chat list: time today, weekday this week, otherwise a date. */
-export function formatListTime(seconds: number): string {
-  const date = new Date(seconds * 1000);
-  const today = startOfDay(new Date());
-  const day = startOfDay(date);
-  if (day === today) return formatMessageTime(seconds);
-  if (today - day < 7 * DAY) return date.toLocaleDateString(undefined, { weekday: 'short' });
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { dateStyle: 'short' });
-}
-
-/** Date separator label: Today / Yesterday / "Monday, March 3". */
-export function formatDayLabel(seconds: number): string {
-  const date = new Date(seconds * 1000);
-  const today = startOfDay(new Date());
-  const day = startOfDay(date);
-  if (day === today) return 'Today';
-  if (today - day === DAY) return 'Yesterday';
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
-}
-
 export function dayKey(seconds: number): number {
-  return startOfDay(new Date(seconds * 1000));
+  const date = new Date(seconds * 1000);
+  return date.setHours(0, 0, 0, 0);
 }
 
 export function shortNpub(pubkey: string): string {

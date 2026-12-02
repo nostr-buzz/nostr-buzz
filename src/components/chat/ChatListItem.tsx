@@ -16,7 +16,7 @@ import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/
 import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
 import { useDraft } from '@/lib/drafts';
-import { formatListTime } from '@/lib/format';
+import { RelativeTime } from '@/components/RelativeTime';
 import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
@@ -192,14 +192,11 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       <div ref={rowRef} className="relative touch-pan-y rounded-xl bg-sidebar will-change-transform motion-reduce:!transition-none">
         <ContextMenu>
           <ContextMenuTrigger asChild>
-            <Link
-              to={conversationRoute(conversation.id)}
-              aria-current={active ? 'page' : undefined}
-              draggable={false}
-              onClick={(event) => {
-                // Tapping a row that is swiped open just closes it.
+            <div
+              onClickCapture={(event) => {
                 if (gesture.current.offset !== 0) {
                   event.preventDefault();
+                  event.stopPropagation();
                   close();
                 }
               }}
@@ -211,18 +208,16 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
               <ConversationAvatar conversation={conversation} className="size-13" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-semibold" />
+                  <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
+                    className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+                    <ConversationTitle conversation={conversation} className="block truncate font-semibold" />
+                  </Link>
                   {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label="Muted" />}
                   {mine && last && !buzz && (
                     <DeliveryIcon status={last.status} read={last.created_at <= conversation.peerReadUntil} className="text-amber-600 dark:text-amber-400" />
                   )}
                   {last && (
-                    <time
-                      dateTime={new Date(last.created_at * 1000).toISOString()}
-                      className="shrink-0 text-xs text-muted-foreground"
-                    >
-                      {formatListTime(last.created_at)}
-                    </time>
+                    <RelativeTime seconds={last.created_at} className="relative z-10 shrink-0 text-xs text-muted-foreground" />
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-2">
@@ -273,7 +268,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                   )}
                 </div>
               </div>
-            </Link>
+            </div>
           </ContextMenuTrigger>
           <ContextMenuContent className="w-48">
             <ContextMenuItem onSelect={() => togglePin(conversation.id)}>

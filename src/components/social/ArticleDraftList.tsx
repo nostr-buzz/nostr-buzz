@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { FeedEmpty } from '@/components/social/FeedList';
 import {
@@ -34,17 +35,18 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
       {drafts.map(draft => {
         const title = draft.title.trim() || draft.body.trim().slice(0, 48) || 'Untitled draft';
         const description = draft.summary.trim() || (draft.title.trim() && draft.body.trim().slice(0, 200));
-        const date = new Date(draft.updated);
         return (
           <article key={draft.identifier} className="flex items-start gap-4 border-b px-4 py-4 sm:px-6">
-            <Link to={editDraftRoute(draft.identifier)} className="min-w-0 flex-1 space-y-1 rounded-sm hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
-              <h2 dir="auto" className="line-clamp-2 text-xl leading-tight font-bold tracking-tight wrap-anywhere"><CustomEmojiText text={title} tags={draft.emojiTags ?? []} /></h2>
-              {description && <p dir="auto" className="line-clamp-2 wrap-anywhere text-muted-foreground"><CustomEmojiText text={description} tags={draft.emojiTags ?? []} /></p>}
+            <div className="min-w-0 flex-1 space-y-1">
+              <Link to={editDraftRoute(draft.identifier)} className="block space-y-1 rounded-sm hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                <h2 dir="auto" className="line-clamp-2 text-xl leading-tight font-bold tracking-tight wrap-anywhere"><CustomEmojiText text={title} tags={draft.emojiTags ?? []} /></h2>
+                {description && <p dir="auto" className="line-clamp-2 wrap-anywhere text-muted-foreground"><CustomEmojiText text={description} tags={draft.emojiTags ?? []} /></p>}
+              </Link>
               <p className="text-xs text-muted-foreground">
                 {isTabOnlyDraft(pubkey, draft.identifier) ? 'Saved in this tab' : 'Saved on this device'}
-                {Number.isFinite(date.getTime()) && <> · <time dateTime={date.toISOString()}>{date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></>}
+                · <RelativeTime seconds={draft.updated / 1000} />
               </p>
-            </Link>
+            </div>
             <AlertDialog onOpenChange={open => setSelected(open ? draft : undefined)}>
               <AlertDialogTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-destructive" aria-label={`Delete draft: ${title}`}>

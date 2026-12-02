@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyR
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import {
@@ -28,7 +29,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
 import { useWalletZapMessages } from '@/hooks/useWalletZapMessages';
-import { timeAgo } from '@/lib/social/notes';
 import { outgoingNote, paymentNotesVersion, subscribePaymentNotes } from '@/lib/wallet/paymentNotes';
 import { readStoredWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
@@ -353,7 +353,7 @@ function History({ backend }: { backend: WalletBackend }) {
                       {title}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {timeAgo(tx.createdAt)}
+                      <RelativeTime seconds={tx.createdAt} />
                       {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? 'Pending' : 'Failed'}`}
                     </span>
                   </span>

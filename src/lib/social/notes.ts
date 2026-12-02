@@ -231,18 +231,6 @@ export function shareUrl(event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind'>): str
   return `${window.location.origin}${postRoute(event)}`;
 }
 
-/** "now", "5m", "3h", "2d", then "Nov 3" (and the year when it isn't this year), like X. */
-export function timeAgo(seconds: number, now = Date.now() / 1000): string {
-  const age = Math.max(0, now - seconds);
-  if (age < 60) return 'now';
-  if (age < 3600) return `${Math.floor(age / 60)}m`;
-  if (age < 86_400) return `${Math.floor(age / 3600)}h`;
-  if (age < 7 * 86_400) return `${Math.floor(age / 86_400)}d`;
-  const date = new Date(seconds * 1000);
-  const sameYear = date.getFullYear() === new Date(now * 1000).getFullYear();
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
-}
-
 export function compactCount(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
   if (value >= 1000) return `${(value / 1000).toFixed(value >= 10_000 ? 0 : 1)}K`;

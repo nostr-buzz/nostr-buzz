@@ -1,6 +1,7 @@
 import { Loader2, Pencil } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -291,11 +292,11 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
             <span className="mt-2 block">
               {sync.balance && (sync.history === 'synced' ? 'Balance and history synced' : 'Balance synced')}
               {!sync.balance && sync.history === 'synced' && 'History synced'}
-              {(sync.balance || sync.history === 'synced') && <> at <time dateTime={new Date(sync.asOf).toISOString()}>{new Date(sync.asOf).toLocaleTimeString()}</time>. </>}
+              {(sync.balance || sync.history === 'synced') && <> <RelativeTime seconds={sync.asOf / 1000} />. </>}
               {sync.recentCount !== undefined && `Includes the latest ${sync.recentCount} transactions. `}
               {!sync.balance && 'Balance unavailable. '}
               {sync.history === 'unavailable' && 'History unavailable.'}
-              <span className="block">Available until {new Date(sync.asOf + pairingLifetimeMs).toLocaleTimeString()}.</span>
+              <span className="block">Pairing expires <RelativeTime seconds={(sync.asOf + pairingLifetimeMs) / 1000} />.</span>
             </span>
           )}
           {status === 'ended' && 'The mobile pairing window has ended.'}

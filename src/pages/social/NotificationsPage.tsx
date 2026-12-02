@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { nip19 } from 'nostr-tools';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { MessageText } from '@/components/chat/MessageText';
 import { FeedEmpty } from '@/components/social/FeedList';
@@ -16,7 +17,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
-import { postRoute, timeAgo } from '@/lib/social/notes';
+import { postRoute } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 export default function NotificationsPage() {
@@ -115,9 +116,8 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
           )}
           <div className="flex items-center gap-2">
             <button type="button" role="link" aria-label="Open notification" onClick={open}
-              className="cursor-pointer text-sm text-muted-foreground after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring">
-              {timeAgo(item.event.created_at)}
-            </button>
+              className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" />
+            <RelativeTime seconds={item.event.created_at} className="relative z-10 text-sm text-muted-foreground" />
             {!item.anonymous && <SocialBlockMenu pubkey={item.actor} />}
           </div>
         </div>

@@ -4,6 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -27,7 +28,6 @@ import './article-reader.css';
 function Reader({ article, relays }: { article: Article; relays: string[] }) {
   const { event, title, summary, image, publishedAt, minutes, topics } = article;
   const { data: author } = useAuthor(event.pubkey);
-  const date = new Date(publishedAt * 1000);
   const warning = contentWarning(event);
   const [revealedId, setRevealedId] = useState<string>();
   const revealed = revealedId === event.id;
@@ -45,7 +45,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
           <div className="ms-auto"><SocialBlockMenu pubkey={event.pubkey} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t py-4 text-sm text-muted-foreground">
-          <time dateTime={date.toISOString()}>{date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</time>
+          <RelativeTime seconds={publishedAt} />
           <span className="inline-flex items-center gap-1.5"><Clock3 aria-hidden="true" className="size-4" />{minutes} min read</span>
         </div>
       </header>

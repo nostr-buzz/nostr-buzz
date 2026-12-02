@@ -5,6 +5,7 @@ import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
@@ -32,7 +33,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, shortNpub } from '@/lib/format';
-import { compactCount, contentWarning, isReply, postRoute, shareUrl, timeAgo } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, postRoute, shareUrl } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
@@ -159,13 +160,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
                 <span className="text-muted-foreground" aria-hidden="true">
                   ·
                 </span>
-                <time
-                  dateTime={new Date(event.created_at * 1000).toISOString()}
-                  title={new Date(event.created_at * 1000).toLocaleString()}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  {timeAgo(event.created_at)}
-                </time>
+                <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
               </>
             )}
             <PostMenu event={event} relayHints={relayHints} className="ml-auto" />
@@ -202,9 +197,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
 
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
-              <time dateTime={new Date(event.created_at * 1000).toISOString()}>
-                {new Date(event.created_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-              </time>
+              <RelativeTime seconds={event.created_at} />
             </p>
           )}
 
@@ -426,7 +419,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
           <UserAvatar pubkey={event.pubkey} className="size-5" />
           <AuthorName pubkey={event.pubkey} className="min-w-0 truncate font-bold" />
         </Link>
-        <span className="shrink-0 text-muted-foreground">· {timeAgo(event.created_at)}</span>
+        <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
         <SocialBlockMenu pubkey={event.pubkey} />
       </div>
       <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} hashtags className="mt-1 text-sm [&>p]:line-clamp-6" />

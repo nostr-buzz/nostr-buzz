@@ -2,6 +2,7 @@ import { Clock3, EyeOff } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -11,7 +12,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { displayName } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { type Article, articleRoute } from '@/lib/social/articles';
-import { contentWarning, timeAgo } from '@/lib/social/notes';
+import { contentWarning } from '@/lib/social/notes';
 
 export function ArticleCard({ article }: { article: Article }) {
   const { pubkey } = article.event;
@@ -19,7 +20,6 @@ export function ArticleCard({ article }: { article: Article }) {
   const warning = contentWarning(article.event);
   const cover = !warning && sanitizeUrl(article.image);
   const summary = article.summary || article.event.content.trim().slice(0, 280);
-  const date = new Date(article.publishedAt * 1000);
 
   return (
     <article className="group relative isolate border-b px-4 py-4 hover:bg-muted/40 focus-within:bg-muted/40 motion-safe:transition-colors motion-safe:duration-150 sm:px-6">
@@ -28,11 +28,7 @@ export function ArticleCard({ article }: { article: Article }) {
           <ProfileAvatar pubkey={pubkey} metadata={data?.metadata} emojiTags={data?.event?.tags} className="size-6 shrink-0 text-xs" />
           <span dir="auto" className="truncate"><ProfileEmojiText text={displayName(pubkey, data?.metadata)} tags={data?.event?.tags ?? []} /></span>
         </Link>
-        {Number.isFinite(date.getTime()) && (
-          <time dateTime={date.toISOString()} title={date.toLocaleDateString()} className="shrink-0 text-muted-foreground">
-            · {timeAgo(article.publishedAt)}
-          </time>
-        )}
+        <RelativeTime seconds={article.publishedAt} className="relative z-10 shrink-0 text-muted-foreground" />
         <div className="relative z-10 ms-auto"><SocialBlockMenu pubkey={pubkey} /></div>
       </div>
       <div className="flex items-start gap-4">

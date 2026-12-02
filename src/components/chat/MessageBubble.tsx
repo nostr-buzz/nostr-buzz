@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark } from '@/components/brand/Brand';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -50,7 +51,6 @@ import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { isEmojiOnly } from '@/lib/emojiLayout';
-import { formatMessageTime } from '@/lib/format';
 import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
@@ -58,20 +58,18 @@ import { cn } from '@/lib/utils';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Swipe a message this far to the left to reply to it. */
 const REPLY_SWIPE = 56;
-const eventDateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 
 function CenteredEvent({ message, children, delivery }: {
   message: ChatMessage;
   children: ReactNode;
   delivery?: ReactNode;
 }) {
-  const date = new Date(message.created_at * 1000);
   return (
     <div id={`msg-${message.id}`} className="relative flex justify-center px-4 py-2">
       <div className="grid min-w-0 max-w-full gap-1">
         {children}
         <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-          <time dateTime={date.toISOString()}>{eventDateTime.format(date)}</time>
+          <RelativeTime seconds={message.created_at} />
           {delivery}
         </div>
       </div>
@@ -460,7 +458,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
       {isPinned && <Pin className="size-3" aria-label="Pinned" />}
       {edited && <span>edited</span>}
-      <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
+      <RelativeTime seconds={message.created_at} />
       {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}
       {message.protocol === 'nip04' && <span title="Sent with basic encryption">· Basic</span>}
     </span>

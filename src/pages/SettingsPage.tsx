@@ -4,6 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
@@ -308,7 +309,7 @@ function BuzzSection() {
 }
 
 /** Title with its description underneath, taking the room left of a row's button. */
-function SettingInline({ label, description }: { label: string; description: string }) {
+function SettingInline({ label, description }: { label: string; description: ReactNode }) {
   return (
     <div className="min-w-0 flex-1">
       <span className="block font-medium">{label}</span>
@@ -823,7 +824,7 @@ function AboutSection() {
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
           label="Version"
-          description={`${APP_VERSION.split('-')[0]}${Number.isNaN(built.getTime()) ? '' : ` · ${built.toLocaleDateString()}`}`}
+          description={<>{APP_VERSION.split('-')[0]}{Number.isFinite(built.getTime()) && <> · <RelativeTime seconds={built.getTime() / 1000} /></>}</>}
         />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void check()} disabled={checking}>
           {checking ? <Loader2 className="animate-spin" /> : null} Check now
