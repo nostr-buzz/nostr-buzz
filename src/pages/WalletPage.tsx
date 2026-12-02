@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDialog';
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
 import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet/WalletDialogs';
+import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
@@ -66,12 +67,14 @@ export default function WalletPage() {
 }
 
 function WalletIntro({ join = false }: { join?: boolean }) {
+  const price = useBitcoinPrice();
   return (
     <section className={cn('rounded-3xl bg-primary p-6 text-primary-foreground shadow-sm', join && 'py-10 text-center')}>
       {join ? <Wallet aria-hidden="true" className="mx-auto size-10" /> : <Zap aria-hidden="true" className="size-10 fill-current" />}
       <h2 className="mt-3 font-display text-2xl font-extrabold">Your Bitcoin wallet</h2>
       <p className="mt-1">{join ? 'Join to send, receive and zap with your wallet.' : 'Send, receive and zap with Lightning, right inside nostr.buzz.'}</p>
       {join && <LoginArea className="mt-6 max-w-40 [&>button]:bg-primary-foreground [&>button]:text-primary [&>button:hover]:bg-primary-foreground/90" />}
+      <BitcoinRate price={price} />
     </section>
   );
 }
@@ -282,8 +285,35 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen:
   );
 }
 
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+function BitcoinRate({ price }: { price: ReturnType<typeof useBitcoinPrice> }) {
+  const quote = price.data;
+  return (
+    <div role="group" aria-label="Bitcoin price in US dollars" className="mt-4 flex min-h-8 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-current/15 pt-3 text-sm">
+      {quote ? (
+        <>
+          <span className="font-semibold tabular-nums">1 BTC = {usd.format(quote.USD)}</span>
+          <span className="text-xs">
+            {price.isError || price.isPaused ? 'Last known · ' : ''}Mempool · <RelativeTime seconds={quote.time} />
+          </span>
+        </>
+      ) : price.isPending && !price.isPaused ? (
+        <Skeleton role="status" aria-label="Loading Bitcoin price" className="h-4 w-32 bg-current/15 motion-reduce:animate-none" />
+      ) : (
+        <>
+          <span>BTC/USD price unavailable</span>
+          <button type="button" disabled={price.isFetching || price.isPaused} onClick={() => void price.refetch()}
+            className="rounded font-semibold focus-visible:outline-2 focus-visible:outline-ring">{price.isPaused ? 'Offline' : 'Retry'}</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function BalanceCard({ backend }: { backend: WalletBackend | null }) {
   const [hidden, setHidden] = useLocalStorage('nostr-buzz:wallet-hidden', false);
+  const price = useBitcoinPrice();
   const address = useWalletAddress(backend);
   const balance = useQuery({
     queryKey: ['wallet', 'balance', backend?.kind],
@@ -291,6 +321,8 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
     refetchInterval: 30_000,
     retry: false,
   });
+  const dollars = !hidden && balance.data !== undefined && price.data
+    ? balance.data / 100_000_000 * price.data.USD : undefined;
   return (
     <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
       <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
@@ -311,6 +343,13 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
           : <span className="text-5xl">{balance.data?.toLocaleString() ?? '—'}</span>}
         <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">sats</span>
       </div>
+      {!hidden && (
+        <div className="mt-1 min-h-5 text-sm text-muted-foreground tabular-nums dark:text-white/70">
+          {dollars !== undefined && <span aria-label="Estimated balance in US dollars">
+            {dollars > 0 && dollars < 0.01 ? '< $0.01' : `≈ ${usd.format(dollars)}`} USD
+          </span>}
+        </div>
+      )}
       <div className="mt-3 min-h-5 text-sm text-muted-foreground dark:text-white/70" role="status">
         {balance.isError ? (
           <div className="flex flex-wrap items-baseline gap-x-2">
@@ -320,6 +359,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
         ) : !backend ? 'Opening wallet…' : balance.isPending ? 'Loading balance…'
           : address.data ? <p dir="ltr" className="truncate">⚡ {address.data}</p> : null}
       </div>
+      <BitcoinRate price={price} />
       <Zap className="pointer-events-none absolute -right-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
     </div>
   );
