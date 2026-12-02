@@ -211,7 +211,7 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 
 | Route | Body | Purpose |
 | --- | --- | --- |
-| `GET /health` | | Liveness and counters |
+| `GET /health` | | Liveness and counters. `push` lists, per kind (`urgent` call signals, `message`, `zap`), how long recent pushes waited here (`waitMs`) and how long the push provider took to accept them (`providerMs`). Durations and counts only |
 | `GET /vapid` | | `{ key }`, the VAPID public key |
 | `GET /ice` | | `{ iceServers }` for calls: STUN, plus short-lived TURN credentials when configured |
 | `POST /subscribe` | `{ token, owner, subscription, watch[], relays[], legacy, socialRelays? }` | Register or update a device |

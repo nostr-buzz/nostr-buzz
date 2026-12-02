@@ -131,18 +131,28 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const replyTo = isReply(event) ? event.tags.find(([name]) => name === 'p')?.[1] : undefined;
   const focus = variant === 'focus';
 
+  const hints = articleRelayHints(relayHints);
+  const seed = () => client.setQueryData(noteQueryKey(event.id, uniqueRelays([...hints, ...relays])), event);
   const open = (clickEvent: MouseEvent) => {
     if (focus || !clickEvent.currentTarget.contains(clickEvent.target as Node) || isInteractive(clickEvent.target) || window.getSelection()?.toString()) return;
-    const hints = articleRelayHints(relayHints);
-    client.setQueryData(noteQueryKey(event.id, uniqueRelays([...hints, ...relays])), event);
+    seed();
     navigate(postRoute(event, hints));
   };
 
   return (
     <article
       onClick={open}
-      className={cn('border-b transition-colors', !focus && 'cursor-pointer hover:bg-accent/30', threadLine && 'border-b-0')}
+      className={cn('relative border-b transition-colors', !focus && 'cursor-pointer hover:bg-accent/30', threadLine && 'border-b-0')}
     >
+      {/* The card's click is mouse only. This link is the same action for keyboards and screen readers. */}
+      {!focus && (
+        <Link
+          to={postRoute(event, hints)}
+          onClick={seed}
+          aria-label={`Open post by ${displayName(event.pubkey, metadata)}`}
+          className="pointer-events-none absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+        />
+      )}
       <div className="flex gap-3 px-4 py-3">
         <div className="flex shrink-0 flex-col items-center">
           <Link to={`/${npub}`} aria-label={`${displayName(event.pubkey, metadata)}'s profile`} className="rounded-full">
@@ -267,10 +277,10 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
     }
   };
 
-  const button = 'flex items-center gap-1.5 rounded-full p-2 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+  const button = 'flex items-center justify-center gap-1.5 rounded-full p-2 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
   return (
-    <div className="mt-1 -ml-2 flex max-w-md flex-wrap items-center justify-between">
+    <div className="mt-1 -ml-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ml-3">
       <button type="button" aria-label={`Reply (${stats.replies})`} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
         <MessageCircle className="size-[18px]" />
         {stats.replies > 0 && compactCount(stats.replies)}
@@ -356,7 +366,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
           <button
             type="button"
             aria-label="Post options"
-            className={cn('-my-1 rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500', className)}
+            className={cn('-my-1 flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500 pointer-coarse:-my-2.5 pointer-coarse:-mr-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11', className)}
           >
             <MoreHorizontal className="size-[18px]" />
           </button>

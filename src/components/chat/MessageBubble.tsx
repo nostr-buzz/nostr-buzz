@@ -71,7 +71,7 @@ function CenteredEvent({ message, children, delivery }: {
         onContextMenu={event => event.preventDefault()}>
         {children}
         <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-          <RelativeTime seconds={message.created_at} />
+          <RelativeTime seconds={message.created_at} clock />
           {delivery}
         </div>
       </div>
@@ -451,7 +451,8 @@ export function MessageBubble(props: MessageBubbleProps) {
       {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
       {isPinned && <Pin className="size-3" aria-label="Pinned" />}
       {edited && <span>edited</span>}
-      <RelativeTime seconds={message.created_at} />
+      {/* The day is on the divider above; a bubble only needs the time. */}
+      <RelativeTime seconds={message.created_at} clock />
       {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}
       {message.protocol === 'nip04' && <span title="Sent with basic encryption">· Basic</span>}
     </span>

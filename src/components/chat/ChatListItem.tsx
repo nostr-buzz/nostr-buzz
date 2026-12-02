@@ -210,21 +210,22 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                 <div className="flex items-center gap-1.5">
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
-                    <ConversationTitle conversation={conversation} className="block truncate font-semibold" />
+                    {/* Right-to-left names read correctly but stay lined up with every other row. */}
+                    <ConversationTitle conversation={conversation} className="block truncate text-left font-semibold" />
                   </Link>
                   {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label="Muted" />}
                   {mine && last && !buzz && (
                     <DeliveryIcon status={last.status} read={last.created_at <= conversation.peerReadUntil} className="text-amber-600 dark:text-amber-400" />
                   )}
                   {last && (
-                    <RelativeTime seconds={last.created_at} className="relative z-10 shrink-0 text-xs text-muted-foreground" />
+                    <RelativeTime seconds={last.created_at} compact className={cn('relative z-10 shrink-0 text-xs', unread > 0 && !muted ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} />
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-2">
                   <p
                     dir="auto"
                     className={cn(
-                      'min-w-0 flex-1 truncate text-sm text-muted-foreground',
+                      'min-w-0 flex-1 truncate text-left text-sm text-muted-foreground',
                       buzz && !(draft && !active) && 'font-semibold text-amber-700 dark:text-amber-400',
                     )}
                   >

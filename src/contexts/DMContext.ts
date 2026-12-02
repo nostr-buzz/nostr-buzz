@@ -19,6 +19,8 @@ export interface DMContextValue {
   /** True once a user is logged in. */
   enabled: boolean;
   status: DMStatus;
+  /** The first pass over the relays has finished. Until then an empty chat may only be unloaded. */
+  synced: boolean;
   /** False when the signer can't do NIP-44 (sending / reading NIP-17 is impossible). */
   canEncrypt: boolean;
   canSendBasic: boolean;

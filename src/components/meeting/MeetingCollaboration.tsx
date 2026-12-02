@@ -13,9 +13,14 @@ function senderLabel(sender: CollaborationAuthor, room: Room) {
   return sender.identity === room.localParticipant.identity ? sender.name + ' (you)' : sender.name;
 }
 
-function CollaborationPanel({ session }: { session: MeetingCollaborationSession }) {
+/** `onActivity` reports chat lines and files from other people, and whether the panel was on screen. */
+type ActivityHandler = (count: number, visible: boolean) => void;
+
+function CollaborationPanel({ session, onActivity }: { session: MeetingCollaborationSession; onActivity?: ActivityHandler }) {
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   useEffect(() => session.listen(), [session]);
+  const panel = useRef<HTMLElement>(null);
+  const known = useRef(new Set<string>());
   const [tab, setTab] = useState('chat');
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -29,6 +34,17 @@ function CollaborationPanel({ session }: { session: MeetingCollaborationSession 
     if (tab === 'chat' && nearBottom.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [tab, state.messages]);
 
+  useEffect(() => {
+    let fresh = 0;
+    for (const item of [...state.messages, ...state.files]) {
+      if (known.current.has(item.id)) continue;
+      known.current.add(item.id);
+      if (item.sender.identity !== room.localParticipant.identity) fresh++;
+    }
+    // offsetParent is null while an ancestor is display: none (collapsed, focus or fullscreen).
+    if (fresh) onActivity?.(fresh, !!panel.current?.offsetParent);
+  }, [state.messages, state.files, room, onActivity]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (await session.sendChat(draft)) {
@@ -37,7 +53,7 @@ function CollaborationPanel({ session }: { session: MeetingCollaborationSession 
   }
   const fileCount = state.files.length;
 
-  return <section aria-label="Meeting collaboration" className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
+  return <section ref={panel} aria-label="Meeting collaboration" className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
     <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-h-0 min-w-0 flex-1 gap-3">
       <TabsList aria-label="Meeting tools" className="grid w-full shrink-0 grid-cols-3 gap-1 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
         {([
@@ -123,7 +139,7 @@ function CollaborationPanel({ session }: { session: MeetingCollaborationSession 
   </section>;
 }
 
-export function MeetingCollaboration({ room }: { room: Room }) {
+export function MeetingCollaboration({ room, onActivity }: { room: Room; onActivity?: ActivityHandler }) {
   const session = useMemo(() => new MeetingCollaborationSession(room), [room]);
-  return <CollaborationPanel key={session.key} session={session} />;
+  return <CollaborationPanel key={session.key} session={session} onActivity={onActivity} />;
 }

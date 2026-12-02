@@ -72,7 +72,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
     if (lastIdRef.current === undefined) {
       element.scrollTop = element.scrollHeight;
     } else if (lastId !== lastIdRef.current && (atBottomRef.current || lastMessage?.pubkey === me)) {
-      element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+      element.scrollTo({ top: element.scrollHeight, behavior: scrollBehavior() });
     }
     lastIdRef.current = lastId;
 
@@ -111,7 +111,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
 
   const scrollToBottom = () => {
     const element = scrollRef.current;
-    element?.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+    element?.scrollTo({ top: element.scrollHeight, behavior: scrollBehavior() });
   };
 
   const jumpTo = (id: string) => {
@@ -226,10 +226,15 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
   );
 }
 
+/** Glide to a message, or jump when the person asked for less motion. */
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
 function highlight(id: string) {
   const element = document.getElementById(`msg-${id}`);
   if (!element) return;
-  element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  element.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
   element.classList.remove('highlight-flash');
   void element.offsetWidth;
   element.classList.add('highlight-flash');
@@ -238,7 +243,7 @@ function highlight(id: string) {
 function DaySeparator({ seconds }: { seconds: number }) {
   return (
     <div className="flex justify-center py-2">
-      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur" />
+      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur [&>time]:inline-block [&>time]:first-letter:uppercase" />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 
 import { ChatSidebar } from '@/components/chat/ChatSidebar';
@@ -8,8 +8,9 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { wasInAppBack } from '@/lib/backNavigation';
 import { cn } from '@/lib/utils';
-import { trackVisualViewport } from '@/lib/visualViewport';
+import { isAppleTouchDevice, trackVisualViewport } from '@/lib/visualViewport';
 
 /**
  * Two-pane messenger layout. On phones only one pane shows at a time:
@@ -33,17 +34,21 @@ export function AppShell() {
 
   // Optional layout for iPhones that leave an unpainted strip at the bottom (set in Settings).
   // Phones only: the setting is hidden on desktop, so a stored value must not apply there.
-  const fillScreen = settings.edgeToEdge && isMobile;
+  // iPhones only: on any other phone a stored value must not stretch the app past the screen.
+  const fillScreen = settings.edgeToEdge && isMobile && isAppleTouchDevice();
   useEffect(() => {
     document.documentElement.toggleAttribute('data-fill-screen', fillScreen);
     return () => document.documentElement.removeAttribute('data-fill-screen');
   }, [fillScreen]);
 
+  // Slide panes only for taps inside the app: the system back gesture animates on its own.
+  const [slide, setSlide] = useState({ key: location.key, animate: navigationType === 'PUSH' });
+  if (slide.key !== location.key) setSlide({ key: location.key, animate: navigationType === 'PUSH' || wasInAppBack() });
+  const animate = slide.animate;
+
   if (!user) return <Landing />;
 
   const isHome = location.pathname === '/';
-  // Slide panes only for taps inside the app: the system back gesture animates on its own.
-  const animate = navigationType === 'PUSH';
 
   return (
     <div className="app-viewport flex w-full overflow-hidden bg-background">

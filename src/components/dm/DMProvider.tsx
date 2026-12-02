@@ -42,7 +42,7 @@ import {
   parseCallSignal,
   RING_SECONDS,
 } from '@/lib/calls/protocol';
-import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, saveCachedMessages } from '@/lib/dm/cache';
+import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, saveCachedMessages } from '@/lib/dm/cache';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
@@ -606,6 +606,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const [cachedRecords] = useState(() => (me ? loadCachedMessages(me) : Promise.resolve([])));
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [status, setStatus] = useState<DMStatus>(me ? 'loading' : 'idle');
+  const [synced, setSynced] = useState(false);
   const [prefs, setPrefs] = useState<DMPrefs>(() => loadPrefs(me));
   const [security] = useState(() => new ChatSecurityPreferences(me));
   const choices = useSyncExternalStore(security.subscribe, security.getSnapshot);
@@ -924,6 +925,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   /* ------------------------ load history + live updates --------------------- */
 
+  // Relays that never answer must not hold the chat list on its loading rows: after a few
+  // seconds show what there is (the sync carries on and fills in whatever arrives).
+  useEffect(() => {
+    if (!me) return;
+    const timer = window.setTimeout(() => setStatus(current => (current === 'loading' ? 'ready' : current)), 8000);
+    return () => window.clearTimeout(timer);
+  }, [me]);
+
   // Hydrate from IndexedDB immediately (doesn't wait for relay discovery).
   useEffect(() => {
     if (!me) return;
@@ -933,7 +942,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       for (const record of records) knownIds.current.add(record.eventId);
       // Disappearing messages that expired while the app was closed are not shown again.
       const now = nowSeconds();
-      const messages = records.map(({ eventId, message }) => ({ ...message, envelopeId: eventId })).filter((message) => !isExpired(message, now));
+      // A text that was still being sent, or had failed, when the app closed comes back as
+      // "not delivered" with Retry, unless its delivered copy is here too.
+      const delivered = new Set(records.filter(record => !record.eventId.startsWith(OUTBOX_PREFIX)).map(record => record.message.id));
+      const messages: ChatMessage[] = [];
+      for (const { eventId, message } of records) {
+        if (isExpired(message, now)) continue;
+        if (!eventId.startsWith(OUTBOX_PREFIX)) messages.push({ ...message, envelopeId: eventId });
+        else if (delivered.has(message.id)) void deleteCachedMessage(me, eventId);
+        else messages.push({ ...message, status: 'failed' });
+      }
       store.upsert(messages, true);
       rememberInvites(messages);
       if (records.length > 0) setStatus('ready');
@@ -1107,7 +1125,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       jobs.push(...scopedLegacy.map(paginate));
       await Promise.allSettled(jobs);
       flushCache();
-      if (!signal.aborted) setStatus('ready');
+      if (!signal.aborted) { setStatus('ready'); setSynced(true); }
     })();
 
     return () => {
@@ -1229,12 +1247,22 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [queryClient, nostr, discoveryRelays, writeRelays],
   );
 
+  /**
+   * Keep a text message on the device from the moment it is sent until it is delivered,
+   * so closing the app (or an update) mid-send or after a failure does not lose the text.
+   */
+  const keepUnsent = useCallback((rumor: Rumor) => {
+    const pending = store.get(rumor.id);
+    if (me && pending && rumor.kind === DM_KIND.chat) void saveCachedMessages(me, [{ eventId: OUTBOX_PREFIX + rumor.id, message: pending }]);
+  }, [me, store]);
+
   /** Seal + gift wrap a rumor for every recipient (including ourselves) and publish. */
   const deliver = useCallback(
     async (rumor: Rumor, conversationId: string): Promise<boolean> => {
       if (!user || !me) return false;
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
+      keepUnsent(rumor);
 
       const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
       let selfWrapId: string | undefined;
@@ -1268,11 +1296,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       store.patch(rumor.id, { status: delivered ? 'sent' : 'failed' });
       const stored = store.get(rumor.id);
       if (delivered && stored) {
-        void saveCachedMessages(me, [{ eventId: selfWrapId ?? `local:${rumor.id}`, message: stored }]);
+        void saveCachedMessages(me, [{ eventId: selfWrapId ?? `local:${rumor.id}`, message: stored }])
+          .then(() => deleteCachedMessage(me, OUTBOX_PREFIX + rumor.id));
       }
       return delivered;
     },
-    [user, me, store, relaysFor, nostr, assertProtocol],
+    [user, me, store, relaysFor, nostr, assertProtocol, keepUnsent],
   );
 
   /** nostr.buzz groups: one gift wrap to the group's current epoch key reaches every member. */
@@ -1285,6 +1314,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
+      keepUnsent(rumor);
       try {
         const seal = await sealForDelivery(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
@@ -1297,7 +1327,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
         store.patch(rumor.id, { status: 'sent' });
         const stored = store.get(rumor.id);
-        if (stored) void saveCachedMessages(me, [{ eventId: wrap.id, message: stored }]);
+        if (stored) void saveCachedMessages(me, [{ eventId: wrap.id, message: stored }]).then(() => deleteCachedMessage(me, OUTBOX_PREFIX + rumor.id));
         return true;
       } catch (error) {
         console.warn('Group delivery failed', error);
@@ -1305,7 +1335,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         return false;
       }
     },
-    [user, me, keyring, store, nostr],
+    [user, me, keyring, store, nostr, keepUnsent],
   );
 
   const sendRumor = useCallback(
@@ -1714,8 +1744,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.status !== 'failed') return;
       if (message.localPreviewUrl) URL.revokeObjectURL(message.localPreviewUrl);
       store.remove(message.id);
+      if (me) void deleteCachedMessage(me, OUTBOX_PREFIX + message.id);
     },
-    [store],
+    [store, me],
   );
 
   /* ---------------------------------- groups --------------------------------- */
@@ -2157,6 +2188,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return {
       enabled: !!me,
       status,
+      synced,
       canEncrypt: !!user?.signer.nip44,
       canSendBasic: !!user?.signer.nip04?.encrypt,
       getChatSecurityMode,
@@ -2211,6 +2243,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     me,
     user,
     status,
+    synced,
     getChatSecurityMode,
     setChatSecurityMode,
     usesBasicSecurity,

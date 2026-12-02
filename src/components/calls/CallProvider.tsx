@@ -77,6 +77,35 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
   });
 }
 
+/**
+ * The same test the media client makes for encrypted calls, done here so placing a call
+ * does not wait for that client to download first.
+ */
+function encryptedCallsSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  return 'RTCRtpScriptTransform' in window ||
+    (typeof RTCRtpSender !== 'undefined' && 'createEncodedStreams' in RTCRtpSender.prototype);
+}
+
+/** The call service this app places its own calls through. */
+const CALL_BROKER = (import.meta.env.VITE_CALL_BROKER_URL?.trim() || 'https://push.nostr.buzz').replace(/\/+$/, '');
+
+/**
+ * Open a connection to the call service while the phone rings, so answering does not start
+ * with a DNS lookup and a TLS handshake. Only for the app's own service, which this device
+ * already talks to for notifications: an invitation can name any server, and a server the
+ * caller picked must not learn this device's address before the call is answered.
+ */
+function warmCallService(broker: string): void {
+  try {
+    if (!PUSH_SERVER || new URL(broker).origin !== new URL(CALL_BROKER).origin || new URL(PUSH_SERVER).origin !== new URL(CALL_BROKER).origin) return;
+  } catch { return; }
+  // Same request mode as the access request that follows, so the browser reuses the connection.
+  void fetch(CALL_BROKER + '/.well-known/concord/av', {
+    credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000),
+  }).catch(() => undefined);
+}
+
 function mediaError(error: unknown, video: boolean): string {
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return video ? 'Camera or microphone is blocked' : 'Microphone is blocked';
@@ -289,7 +318,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const startCall = useCallback((peer: string, video: boolean) => {
     if (!supported || !me || peer === me || activeId.current) return;
     const { callId, secret } = mintRoomCall();
-    const broker = (import.meta.env.VITE_CALL_BROKER_URL?.trim() || 'https://push.nostr.buzz').replace(/\/+$/, '');
+    const broker = CALL_BROKER;
     const invite = { secret, broker };
     const next = { callId, peer, incoming: false, video, roomCall: invite };
     beginSession(next);
@@ -298,19 +327,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void sendRoomSignal(peer, callId, 'end');
       finish('No answer');
     }, ROOM_RING_SECONDS * 1000);
+    if (!encryptedCallsSupported()) {
+      finish('Update your browser to make an encrypted call');
+      return;
+    }
+    // The media client is a large download. Fetch it while the invitation goes out
+    // instead of making the other phone wait for it before it can ring.
+    void import('@/lib/calls/mediaRoom').catch(() => undefined);
     void (async () => {
       try {
-        const [{ isE2EESupported }, probe] = await Promise.all([
-          import('@/lib/calls/mediaRoom'),
-          fetch(broker + '/.well-known/concord/av', {
-            credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
-          }),
-        ]);
+        const probe = await fetch(broker + '/.well-known/concord/av', {
+          credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
+        });
         if (activeId.current !== callId) return;
-        if (!isE2EESupported()) {
-          finish('Update your browser to make an encrypted call');
-          return;
-        }
         if (probe.status !== 204) { finish('Call service unavailable'); return; }
         const sent = await sendRoomSignal(peer, callId, 'offer', invite, video);
         if (activeId.current !== callId) return;
@@ -433,6 +462,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (offer.roomCall) {
       // Load our media client while ringing so pickup doesn't wait for the download.
       void import('@/lib/calls/mediaRoom').catch(() => undefined);
+      warmCallService(offer.roomCall.broker);
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
     timers.current.ring = window.setTimeout(() => finish('Missed call'), remaining);
@@ -740,6 +770,27 @@ function CallScreen(props: CallScreenProps) {
     if (remoteRef.current) remoteRef.current.srcObject = remoteVideo ? new MediaStream([remoteVideo]) : null;
   }, [remoteVideo]);
 
+  // A camera held the same way as this screen fills it, like a phone call. A picture of the
+  // other shape (a laptop camera on a phone) is shown whole, so nobody is cropped out.
+  const [fillVideo, setFillVideo] = useState(false);
+  useEffect(() => {
+    const video = remoteRef.current;
+    if (!video) return;
+    const fit = () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      setFillVideo((video.videoWidth >= video.videoHeight) === (window.innerWidth >= window.innerHeight));
+    };
+    fit();
+    video.addEventListener('loadedmetadata', fit);
+    video.addEventListener('resize', fit);
+    window.addEventListener('resize', fit);
+    return () => {
+      video.removeEventListener('loadedmetadata', fit);
+      video.removeEventListener('resize', fit);
+      window.removeEventListener('resize', fit);
+    };
+  }, [remoteVideo]);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -760,6 +811,18 @@ function CallScreen(props: CallScreenProps) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [phase]);
+
+  // Move focus into the call when it takes over the screen, so a screen reader announces it
+  // and keys no longer reach the page behind. Focus goes to the screen itself, not to a
+  // button: someone typing must not answer or decline with the next key press.
+  const screenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    screenRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
 
   // Keep the screen on during a call.
   useEffect(() => {
@@ -803,11 +866,13 @@ function CallScreen(props: CallScreenProps) {
 
   return (
     <div
+      ref={screenRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal={!collapsed}
       aria-label={`${kind === 'video' ? 'Video' : 'Voice'} call with ${name}`}
       className={cn(
-        'fixed z-[95] overflow-hidden text-white',
+        'fixed z-[95] overflow-hidden text-white outline-none',
         collapsed
           ? 'inset-x-0 top-0 bg-emerald-700 pt-[env(safe-area-inset-top)] shadow-lg'
           : 'inset-0 flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',
@@ -844,7 +909,7 @@ function CallScreen(props: CallScreenProps) {
         playsInline
         muted
         aria-label={screenVideo ? `${name}'s shared screen` : `${name}'s video`}
-        className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : 'absolute inset-0 size-full object-contain',
+        className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : cn('absolute inset-0 size-full', fillVideo ? 'object-cover' : 'object-contain'),
           (!showRemoteVideo || collapsed) && 'hidden')}
       />
       {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
@@ -872,7 +937,7 @@ function CallScreen(props: CallScreenProps) {
             : 'items-center pt-[max(4rem,calc(env(safe-area-inset-top)+3rem))] text-center',
         )}
       >
-        {!showRemoteVideo && <UserAvatar pubkey={session.peer} className={cn('size-32 text-5xl ring-4 ring-white/10', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />}
+        {!showRemoteVideo && <UserAvatar pubkey={session.peer} className={cn('size-32 ring-4 ring-white/10 [&_[data-slot=avatar-fallback]]:text-5xl', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />}
         <h2 className={cn('max-w-full truncate font-display font-bold drop-shadow', showRemoteVideo ? 'text-xl' : 'mt-6 text-3xl')} dir="auto">
           {name}
         </h2>
@@ -889,40 +954,50 @@ function CallScreen(props: CallScreenProps) {
         )}
       </ScrollArea>
 
-      <div className={cn('relative z-[5] order-2 flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pt-4 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.75rem))] sm:gap-4 sm:px-6', showRemoteVideo && 'bg-gradient-to-t from-black/75 to-transparent', collapsed && 'hidden')}>
+      <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
+        phase === 'incoming' ? 'justify-around' : 'justify-center',
+        showRemoteVideo && 'max-w-none bg-gradient-to-t from-black/80 via-black/40 to-transparent', collapsed && 'hidden')}>
         {phase === 'incoming' ? (
           <>
-            <RoundButton label="Decline" tone="danger" large onClick={props.onDecline}>
-              <PhoneOff className="size-7" />
+            <RoundButton label="Decline" caption="Decline" tone="danger" large onClick={props.onDecline}>
+              <PhoneOff className="size-8" />
             </RoundButton>
-            <RoundButton label="Accept" tone="accept" large onClick={props.onAccept}>
-              {session.video ? <Video className="size-7" /> : <Phone className="size-7" />}
+            <RoundButton label="Accept" caption="Accept" tone="accept" large onClick={props.onAccept}>
+              {session.video ? <Video className="size-8" /> : <Phone className="size-8" />}
             </RoundButton>
           </>
         ) : phase === 'ended' ? null : (
           <>
-            <RoundButton label={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
+            <RoundButton label={muted ? 'Unmute' : 'Mute'} caption={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
-            {phase === 'active' && <CallAudioOutput audioRef={audioRef} visible={!collapsed} />}
+            {phase === 'active' && (
+              <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
+                <CallAudioOutput audioRef={audioRef} visible={!collapsed} />
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">Speaker</span>
+              </div>
+            )}
             {(session.video || session.roomCall) && (
               <>
-                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
+                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} caption="Camera" disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
                   {cameraOff ? <VideoOff className="size-6" /> : <Video className="size-6" />}
                 </RoundButton>
-                <RoundButton label="Switch camera" className="sm:hidden" disabled={!props.controlsReady || cameraOff || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
-                  <SwitchCamera className="size-6" />
-                </RoundButton>
+                {/* Only while the camera is on: a dead button would crowd a voice call. */}
+                {!cameraOff && (
+                  <RoundButton label="Switch camera" caption="Flip" className="sm:hidden" disabled={!props.controlsReady || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
+                    <SwitchCamera className="size-6" />
+                  </RoundButton>
+                )}
               </>
             )}
             {phase === 'active' && (
-              <RoundButton label={props.sharing ? 'Stop sharing' : 'Share screen'} active={props.sharing}
+              <RoundButton label={props.sharing ? 'Stop sharing' : 'Share screen'} caption={props.sharing ? 'Stop' : 'Share'} active={props.sharing}
                 disabled={props.sharePending || !props.controlsReady} onClick={props.onToggleShare}>
                 {props.sharing ? <ScreenShareOff className="size-6" /> : <MonitorUp className="size-6" />}
               </RoundButton>
             )}
-            <RoundButton label="Hang up" tone="danger" large onClick={props.onHangUp}>
-              <PhoneOff className="size-7" />
+            <RoundButton label="Hang up" caption="End" tone="danger" onClick={props.onHangUp}>
+              <PhoneOff className="size-6" />
             </RoundButton>
           </>
         )}
@@ -933,6 +1008,7 @@ function CallScreen(props: CallScreenProps) {
 
 function RoundButton({
   label,
+  caption,
   tone = 'neutral',
   active,
   large,
@@ -942,6 +1018,8 @@ function RoundButton({
   children,
 }: {
   label: string;
+  /** A word under the button, so nobody has to guess an icon in the middle of a call. */
+  caption?: string;
   tone?: 'neutral' | 'danger' | 'accept';
   active?: boolean;
   large?: boolean;
@@ -951,23 +1029,25 @@ function RoundButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
-        large ? 'size-12 sm:size-[4.5rem]' : 'size-11 sm:size-14',
-        tone === 'danger' && 'bg-red-600 text-white hover:bg-red-500',
-        tone === 'accept' && 'bg-emerald-600 text-white hover:bg-emerald-500',
-        tone === 'neutral' && (active ? 'bg-white text-stone-950' : 'bg-white/15 text-white hover:bg-white/25'),
-        className,
-      )}
-    >
-      {children}
-    </button>
+    <div className={cn('flex flex-col items-center gap-1.5', large ? 'w-24 shrink-0' : 'max-w-20 min-w-0 flex-1 basis-0', className)}>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        aria-pressed={active}
+        onClick={onClick}
+        className={cn(
+          'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
+          large ? 'size-[4.5rem]' : 'size-13 sm:size-14',
+          tone === 'danger' && 'bg-red-600 text-white hover:bg-red-500',
+          tone === 'accept' && 'bg-emerald-600 text-white hover:bg-emerald-500',
+          tone === 'neutral' && (active ? 'bg-white text-stone-950' : 'bg-white/15 text-white hover:bg-white/25'),
+        )}
+      >
+        {children}
+      </button>
+      {caption && <span aria-hidden="true" className={cn('max-w-full truncate text-white/80', large ? 'text-sm' : 'text-xs')}>{caption}</span>}
+    </div>
   );
 }

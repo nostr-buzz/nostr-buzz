@@ -395,7 +395,8 @@ class RelayConnection {
 function forwardEvent(event, sourceRelays, isFresh = () => true) {
   if (!event || typeof event !== 'object' || !HEX64.test(event.id) || !Array.isArray(event.tags)) return false;
   if (event.kind !== 1059 && event.kind !== 4) return false;
-  const now = Math.floor(Date.now() / 1000);
+  const receivedAt = Date.now();
+  const now = Math.floor(receivedAt / 1000);
   if (event.kind === 4 && event.created_at < now - MESSAGE_WINDOW_SECONDS) return false;
   if (seen.has(event.id)) return false;
   const targets = event.tags.filter((tag) => Array.isArray(tag) && tag[0] === 'p' && HEX64.test(tag[1])).map((tag) => tag[1]);
@@ -433,7 +434,7 @@ function forwardEvent(event, sourceRelays, isFresh = () => true) {
           foregroundHandled.get(current)?.get(event.id) > Date.now() || dmReads.hasRead(sub.owner, event.id)) return;
       const expiresAt = (event.kind === 4 ? Math.min(now, event.created_at) : now) + MESSAGE_WINDOW_SECONDS;
       const ttl = Math.min(expiresAt, expiry ?? expiresAt) - Math.floor(Date.now() / 1000);
-      if (ttl > 0) void deliver(current, payload, ttl);
+      if (ttl > 0) void deliver(current, payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
     };
     if (urgent) dispatch();
     else setTimeout(dispatch, 1500).unref(); // An open chat can acknowledge ordinary messages first.
@@ -473,7 +474,7 @@ function forwardZap(event, relay) {
   const payload = eventPayload(event, [relay]);
   for (const sub of devices) {
     deliveries.tokens.add(sub.token);
-    void deliver(sub, payload, Math.max(0, Math.min(ZAP_WINDOW_SECONDS, event.created_at + ZAP_WINDOW_SECONDS - now))).then(ok => {
+    void deliver(sub, payload, Math.max(0, Math.min(ZAP_WINDOW_SECONDS, event.created_at + ZAP_WINDOW_SECONDS - now)), { kind: 'zap', receivedAt: Date.now() }).then(ok => {
       if (!ok) {
         deliveries.tokens.delete(sub.token);
         return;
@@ -489,7 +490,37 @@ function forwardZap(event, relay) {
   return true;
 }
 
-async function deliver(sub, payload, ttl = 60) {
+/**
+ * How long recent pushes took, per kind. `waitMs` is from this server first seeing the event
+ * to handing it to the phone's push provider (ordinary messages wait on purpose, see
+ * forwardEvent). `providerMs` is the provider's answer time: it accepted the push, which is
+ * not yet the phone showing it. Only counts and durations are kept, no ids.
+ */
+const pushTimings = new Map();
+function recordPush(kind, waitMs, providerMs, ok) {
+  let entry = pushTimings.get(kind);
+  if (!entry) pushTimings.set(kind, (entry = { sent: 0, failed: 0, wait: [], provider: [] }));
+  if (ok) entry.sent++; else entry.failed++;
+  entry.wait.push(waitMs);
+  if (ok) entry.provider.push(providerMs);
+  if (entry.wait.length > 500) entry.wait.shift();
+  if (entry.provider.length > 500) entry.provider.shift();
+}
+
+function pushStats() {
+  const summary = (values) => {
+    if (!values.length) return undefined;
+    const sorted = [...values].sort((a, b) => a - b);
+    const at = (p) => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+    return { n: sorted.length, p50: at(0.5), p95: at(0.95) };
+  };
+  return Object.fromEntries([...pushTimings].map(([kind, entry]) =>
+    [kind, { sent: entry.sent, failed: entry.failed, waitMs: summary(entry.wait), providerMs: summary(entry.provider) }]));
+}
+
+async function deliver(sub, payload, ttl = 60, trace) {
+  const handedAt = Date.now();
+  const done = (ok) => { if (trace) recordPush(trace.kind, handedAt - trace.receivedAt, Date.now() - handedAt, ok); };
   try {
     const request = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
       TTL: ttl,
@@ -497,8 +528,10 @@ async function deliver(sub, payload, ttl = 60) {
     });
     const status = await sendToProvider(request, ttl);
     if (status < 200 || status >= 300) throw Object.assign(new Error('Push provider unavailable'), { statusCode: status });
+    done(true);
     return true;
   } catch (error) {
+    done(false);
     const status = error?.statusCode;
     if ((status === 404 || status === 410) && subs.get(sub.token)?.endpoint === sub.endpoint) {
       // The browser dropped this subscription.
@@ -696,7 +729,7 @@ function requireSub(body) {
 }
 
 const routes = {
-  'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size }),
+  'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats() }),
 
   'GET /vapid': () => ({ key: vapid.publicKey }),
 

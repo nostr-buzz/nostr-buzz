@@ -40,6 +40,27 @@ function scrollArea(target: EventTarget | null, vertical: boolean): HTMLElement 
   return null;
 }
 
+/** iPhone or iPad (an iPad says "Macintosh" but has a touch screen). */
+export function isAppleTouchDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/** The tallest strip iOS has been seen to leave out: about the height of the status bar. */
+const MAX_MISSING_STRIP = 70;
+
+/**
+ * The part of the screen an installed iPhone app cannot paint, in px (0 when there is none).
+ * Only iOS has this fault. On Android the same arithmetic gives the height of the status and
+ * navigation bars, which are not ours to draw on: treating that as a missing strip made the
+ * app taller than the screen and pushed the message box out of sight.
+ */
+export function missingViewportStrip(standalone: boolean): number {
+  if (!standalone || !isAppleTouchDevice() || !window.matchMedia('(orientation: portrait)').matches) return 0;
+  const missing = Math.round(window.screen.height - window.innerHeight);
+  return missing > 24 && missing <= MAX_MISSING_STRIP ? missing : 0;
+}
+
 function trackViewportGeometry(afterUpdate: () => void): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
@@ -63,11 +84,9 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
     // content starts under the status bar, but the height is not extended to match, so a
     // strip at the bottom (where the home indicator is) cannot be painted at all.
     if (!keyboard) {
-      const missing = standalone && window.matchMedia('(orientation: portrait)').matches
-        ? Math.round(window.screen.height - window.innerHeight)
-        : 0;
-      root.toggleAttribute('data-short-viewport', missing > 24);
-      root.style.setProperty('--viewport-missing', `${Math.max(0, missing)}px`);
+      const missing = missingViewportStrip(standalone);
+      root.toggleAttribute('data-short-viewport', missing > 0);
+      root.style.setProperty('--viewport-missing', `${missing}px`);
     }
     // In the installed app, with the keyboard closed, the shell fills the full screen (100dvh).
     // iOS reports a shorter visual viewport there, which left an empty band under the composer.

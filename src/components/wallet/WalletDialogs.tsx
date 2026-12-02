@@ -11,7 +11,7 @@ import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
-import { readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { invoiceExpiresAt, invoicePaymentHash, readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
 import type { WalletScan } from '@/lib/qr';
@@ -111,7 +111,7 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
             </Button>
           )}
           <Button className="flex-1 rounded-full font-bold" disabled={!(scanned?.uri ?? uri).trim() || busy} onClick={() => void connect()}>
-            {busy && <Loader2 className="animate-spin" />} Connect
+            {busy && <Loader2 className="motion-safe:animate-spin" />} Connect
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -359,7 +359,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
-                {busy && <Loader2 className="animate-spin" />} Continue
+                {busy && <Loader2 className="motion-safe:animate-spin" />} Continue
               </Button>
             </DialogFooter>
           </>
@@ -396,7 +396,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 disabled={step.name === 'paying'}
                 onClick={() => step.name === 'confirm' && void pay(step)}
               >
-                {step.name === 'paying' && <Loader2 className="animate-spin" />}
+                {step.name === 'paying' && <Loader2 className="motion-safe:animate-spin" />}
                 {step.name === 'paying' ? 'Paying…' : step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Pay'}
               </Button>
             </DialogFooter>
@@ -452,12 +452,18 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
   const [error, setError] = useState<string>();
   const [invoice, setInvoice] = useState<{ value: string; sats: number; since: number }>();
   const [paid, setPaid] = useState(false);
+  const [expired, setExpired] = useState(false);
+
+  /** Bumped on close, so an invoice that arrives afterwards is not shown the next time. */
+  const request = useRef(0);
 
   const close = (value: boolean) => {
     onOpenChange(value);
     if (!value) {
+      request.current++;
       setInvoice(undefined);
       setPaid(false);
+      setExpired(false);
       setAmount('');
       setNote('');
       setError(undefined);
@@ -469,11 +475,12 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
     if (!(sats > 0)) return;
     setBusy(true);
     setError(undefined);
+    const current = ++request.current;
     try {
       const value = await backend.makeInvoice(sats, note.trim() || undefined);
-      setInvoice({ value, sats, since: Math.floor(Date.now() / 1000) - 60 });
+      if (request.current === current) setInvoice({ value, sats, since: Math.floor(Date.now() / 1000) - 60 });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not create an invoice.');
+      if (request.current === current) setError(reason instanceof Error ? reason.message : 'Could not create an invoice.');
     } finally {
       setBusy(false);
     }
@@ -481,28 +488,36 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
 
   // Watch the history for the payment.
   useEffect(() => {
-    if (!invoice || paid) return;
+    if (!open || !invoice || paid || expired) return;
     let stopped = false;
+    const expiresAt = invoiceExpiresAt(invoice.value);
     const check = async () => {
       try {
         const txs = await backend.listTransactions(10);
         if (stopped) return;
         const terms = backend.kind === 'spark' ? readHistoryInvoice(invoice.value) : undefined;
+        // This invoice's own payment hash. Amount and time alone would also match an
+        // earlier payment of the same size and show "Received" for an unpaid invoice.
+        const hash = terms ? undefined : invoicePaymentHash(invoice.value);
         if (txs.some((tx) => tx.direction === 'incoming' && tx.status === 'completed' && tx.amountSats === invoice.sats &&
-          (terms ? tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice) : tx.createdAt >= invoice.since))) {
+          (terms ? tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice)
+            : hash && tx.paymentHash ? tx.paymentHash === hash : tx.createdAt >= invoice.since))) {
           setPaid(true);
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+          return;
         }
       } catch {
         // Some wallets don't share their history; the invoice still works.
       }
+      // Checked after the history, so a payment made in the last seconds still counts.
+      if (!stopped && expiresAt !== undefined && Date.now() / 1000 > expiresAt) setExpired(true);
     };
     const timer = setInterval(() => void check(), 3000);
     return () => {
       stopped = true;
       clearInterval(timer);
     };
-  }, [invoice, paid, backend, queryClient]);
+  }, [open, invoice, paid, expired, backend, queryClient]);
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -543,19 +558,39 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void create()}>
-                {busy && <Loader2 className="animate-spin" />} Create invoice
+                {busy && <Loader2 className="motion-safe:animate-spin" />} Create invoice
               </Button>
             </DialogFooter>
           </>
         )}
 
-        {invoice && !paid && (
+        {invoice && !paid && expired && (
+          <>
+            <DialogBody className="flex flex-col items-center gap-2 py-4 text-center">
+              <p className="font-display text-xl font-bold">Invoice expired</p>
+              <p className="text-sm text-muted-foreground tabular-nums">{invoice.sats.toLocaleString()} sats</p>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                className="h-11 w-full rounded-full font-bold"
+                onClick={() => {
+                  setInvoice(undefined);
+                  setExpired(false);
+                }}
+              >
+                New invoice
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+
+        {invoice && !paid && !expired && (
           <>
             <DialogBody className="flex flex-col items-center gap-4">
               <PaymentQRCode invoice={invoice.value} />
               <p className="font-display text-2xl font-extrabold tabular-nums">{invoice.sats.toLocaleString()} sats</p>
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Waiting for payment
+                <Loader2 className="size-4 motion-safe:animate-spin" /> Waiting for payment
               </p>
             </DialogBody>
             <DialogFooter>

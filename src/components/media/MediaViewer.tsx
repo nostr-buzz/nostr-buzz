@@ -15,6 +15,8 @@ import { ProgressRing } from '@/components/media/BlobMedia';
 import { MediaViewerContext, type ViewerItem } from '@/contexts/MediaViewerContext';
 import { type BlobMedia, useBlobUrl } from '@/hooks/useBlobUrl';
 import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
+import { useLocation } from 'react-router-dom';
+
 import { cn } from '@/lib/utils';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -29,15 +31,18 @@ const RESET: View = { scale: 1, x: 0, y: 0 };
 
 /** Shows pictures and videos full screen, inside the app. */
 export function MediaViewerProvider({ children }: { children: ReactNode }) {
-  const [view, setView] = useState<{ items: ViewerItem[]; index: number } | null>(null);
+  const [view, setView] = useState<{ items: ViewerItem[]; index: number; path: string } | null>(null);
+  // A picture belongs to the page it was opened on. Moving elsewhere (a tapped notification,
+  // the back gesture) must not leave it covering the new page.
+  const { pathname } = useLocation();
   const open = useCallback((items: ViewerItem[], index = 0) => {
-    if (items.length) setView({ items, index: clamp(index, 0, items.length - 1) });
+    if (items.length) setView({ items, index: clamp(index, 0, items.length - 1), path: window.location.pathname });
   }, []);
   const value = useMemo(() => ({ open }), [open]);
   return (
     <MediaViewerContext.Provider value={value}>
       {children}
-      {view && <MediaViewer items={view.items} start={view.index} onClose={() => setView(null)} />}
+      {view && view.path === pathname && <MediaViewer items={view.items} start={view.index} onClose={() => setView(null)} />}
     </MediaViewerContext.Provider>
   );
 }

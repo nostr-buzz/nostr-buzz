@@ -22,7 +22,15 @@ const Composer = lazy(() => import('@/components/chat/Composer').then(module => 
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const conversation = useConversation(conversationId);
-  const { setActiveConversationId, markRead, sendFile, status, canEncrypt, usesBasicSecurity } = useDM();
+  const { setActiveConversationId, markRead, sendFile, status, synced, canEncrypt, usesBasicSecurity } = useDM();
+  // Opened from a notification before the relays answered: the chat is not empty, only not
+  // loaded yet. Show the loading rows for a few seconds instead of "Say hi".
+  const [patient, setPatient] = useState(true);
+  useEffect(() => {
+    if (synced) return;
+    const timer = window.setTimeout(() => setPatient(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [synced]);
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -93,7 +101,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
       <PinnedBar conversation={displayed} />
       <MessageList
         conversation={displayed}
-        loading={status === 'loading'}
+        loading={status === 'loading' || (!synced && patient)}
         jumpToId={searchParams.get('m') ?? undefined}
         onReply={(message) => {
           setEditing(null);

@@ -78,7 +78,7 @@ export function CallAudioOutput({ audioRef, visible }: { audioRef: RefObject<HTM
     <Popover open={visible && open} onOpenChange={next => { setOpen(next); setError(''); }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label="Audio output" title="Audio output"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 sm:size-14">
+          className="flex size-13 shrink-0 items-center justify-center rounded-full bg-white/15 text-white shadow-lg backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none sm:size-14">
           <Volume2 className="size-6" />
         </button>
       </PopoverTrigger>

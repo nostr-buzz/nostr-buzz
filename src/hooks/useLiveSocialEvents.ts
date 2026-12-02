@@ -85,16 +85,24 @@ class RelayActivity {
     this.channels.set(key, channel);
     for (const event of this.recent.values()) channel.receive(event);
     if (rows.size) { clearTimeout(timer); flush(); }
+    // An empty answer from the fastest relay is not the result: rows end loading at once,
+    // "nothing found" waits for every relay to answer or fail (or for the timeout above).
+    const answered = new Set<string>();
+    const settle = (url: string) => {
+      answered.add(url);
+      if (channel.snapshot.isLoading && this.relays.every(relay => answered.has(relay))) schedule();
+    };
     // A slow or refused relay must not end the other subscriptions at EOSE.
     const listen = async (url: string) => {
       try {
         for await (const msg of this.pool.relay(url).req(filters, { signal })) {
           if (signal.aborted) return;
           if (msg[0] === 'EVENT') this.publish(msg[2]);
-          if (msg[0] === 'EOSE' && channel.snapshot.isLoading) schedule();
+          if (msg[0] === 'EOSE') settle(url);
         }
       } catch { /* NRelay1 reconnects its socket. Reissue explicitly closed subscriptions too. */ }
       if (!signal.aborted) {
+        settle(url);
         const retry = setTimeout(() => { retryTimers.delete(retry); void listen(url); }, 5000);
         retryTimers.add(retry);
       }

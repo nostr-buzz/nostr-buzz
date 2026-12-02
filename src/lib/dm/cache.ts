@@ -100,6 +100,25 @@ export async function saveCachedMessages(
   });
 }
 
+/** Record id for a text message that is being sent or could not be sent. See DMProvider. */
+export const OUTBOX_PREFIX = 'outbox:';
+
+export async function deleteCachedMessage(owner: string, eventId: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(`${owner}:${eventId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 /** Remove cached messages whose NIP-40 expiration has passed (disappearing messages). */
 export async function deleteExpiredMessages(owner: string, now: number): Promise<void> {
   const db = await openDb();

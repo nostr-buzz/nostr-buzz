@@ -324,10 +324,12 @@ export function useNote(id: string | undefined, hints: string[] = []) {
   const { nostr } = useNostr();
   const relays = useSocialRelays();
   const sources = uniqueRelays([...articleRelayHints(hints), ...relays]);
-  const query = useQuery({
+  const query = useQuery<NostrEvent | null>({
     queryKey: noteQueryKey(id, sources),
     enabled: !!id,
-    staleTime: Infinity,
+    // A post never changes once found. "Not found" may only mean slow relays or no network,
+    // so that answer is checked again the next time the post is shown.
+    staleTime: (query) => (query.state.data ? Infinity : 0),
     queryFn: async ({ signal }) => {
       if (!id) return null;
       const events = await queryRelays(nostr, sources, [{ ids: [id], limit: 1 }], signal);

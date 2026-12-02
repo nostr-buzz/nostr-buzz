@@ -275,7 +275,7 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen:
           icon={Zap}
           title="Lightning address"
           disabled={!backend}
-          value={address.isPending ? '…' : (address.data ?? 'Get one for zaps')}
+          value={address.isPending ? '…' : (address.data ?? (address.isError ? 'Could not load' : 'Get one for zaps'))}
           onClick={() => onOpen('address')}
         />
       )}

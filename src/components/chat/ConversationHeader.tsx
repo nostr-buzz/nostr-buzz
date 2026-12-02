@@ -1,3 +1,4 @@
+import { markInAppBack } from '@/lib/backNavigation';
 import {
   AlertTriangle,
   Archive,
@@ -125,7 +126,12 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           size="icon"
           className="shrink-0 rounded-full md:hidden"
           aria-label="Back to chats"
-          onClick={() => navigate('/')}
+          onClick={() => {
+            // Step back when the list is the previous page, so the system back button does
+            // not reopen this chat afterwards. Opened directly (a notification): go to the list.
+            if (window.history.state?.idx > 0) { markInAppBack(); navigate(-1); }
+            else navigate('/', { replace: true });
+          }}
         >
           <ArrowLeft className="size-5" />
         </Button>
@@ -263,7 +269,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
                 deleteChat(conversation.id);
-                navigate('/');
+                // Replace, so Back cannot return to the chat that was just deleted.
+                navigate('/', { replace: true });
               }}
             >
               Delete
