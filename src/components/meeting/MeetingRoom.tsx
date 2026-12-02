@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
-import { ParticipantTile, ScreenTile } from './MeetingTracks';
+import { MeetingGallery } from './MeetingGallery';
 import { useMeetingMedia } from './useMeetingMedia';
 
 const connectionLabels: Record<ConnectionState, string> = {
@@ -114,12 +114,10 @@ export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
 }) {
   const media = useMeetingMedia(room);
   const people = [media.local, ...media.remotes];
-  const sharing = people.filter(person => person.sharing);
-  const solo = people.length === 1 && sharing.length === 0;
   return (
-    <main className="safe-sides min-h-dvh bg-background pb-[max(1rem,var(--safe-bottom))] text-foreground">
-      <div className="mx-auto max-w-screen-2xl space-y-4 px-3 pt-[max(1rem,var(--safe-top))] sm:space-y-6 sm:px-6 lg:px-8 lg:pt-[max(2rem,var(--safe-top))]">
-        <header className="flex flex-wrap items-center justify-between gap-4">
+    <main className="safe-sides min-h-dvh bg-background pb-[max(1rem,var(--safe-bottom))] text-foreground lg:h-dvh">
+      <div className="mx-auto flex max-w-screen-2xl flex-col gap-4 px-3 pt-[max(1rem,var(--safe-top))] sm:px-6 lg:h-full lg:gap-6 lg:px-8">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 max-w-full items-center gap-3">
             <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
               <BeeMark className="size-9 sm:size-12" />
@@ -145,17 +143,12 @@ export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
           </div>
         </header>
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:gap-6">
-          <section aria-label="Meeting stage" className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm">
-            <div className="@container max-h-[62dvh] space-y-2 overflow-y-auto bg-stone-950 p-2 sm:p-3 lg:max-h-[max(55dvh,calc(100dvh-15rem))]">
-              {sharing.map(person => <ScreenTile key={person.identity} person={person} />)}
-              <div className={cn('grid gap-2', !solo && 'grid-cols-2', (people.length > 4 || sharing.length > 0) && '@2xl:grid-cols-3')}>
-                {people.map(person => <ParticipantTile key={person.identity} person={person} solo={solo} />)}
-              </div>
-            </div>
+        <div className="grid min-h-0 gap-4 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
+          <section aria-label="Meeting stage" className="flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border bg-card shadow-sm">
+            <MeetingGallery people={people} />
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
           </section>
-          <aside className="min-w-0">
+          <aside className="flex min-h-0 min-w-0 flex-col">
             <MeetingCollaboration room={room} />
           </aside>
         </div>

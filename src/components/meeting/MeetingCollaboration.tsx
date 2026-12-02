@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { ConnectionState, type Room } from 'livekit-client';
 import { Download, Folder, MessageSquare, Paperclip, Pencil, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { CHAT_LENGTH, MeetingCollaborationSession } from './meetingCollaborationSession';
@@ -36,12 +37,17 @@ function CollaborationPanel({ session }: { session: MeetingCollaborationSession 
   }
   const fileCount = state.files.length;
 
-  return <section aria-label="Meeting collaboration" className="w-full min-w-0 rounded-xl border bg-card p-3 text-card-foreground sm:p-4">
-    <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-w-0 gap-4">
-      <TabsList aria-label="Meeting tools" className="grid h-auto w-full grid-cols-3">
-        <TabsTrigger value="chat" className="min-h-10"><MessageSquare aria-hidden="true" />Chat</TabsTrigger>
-        <TabsTrigger value="files" className="min-h-10"><Folder aria-hidden="true" />Files{fileCount ? ` (${fileCount})` : ''}</TabsTrigger>
-        <TabsTrigger value="board" className="min-h-10"><Pencil aria-hidden="true" />Whiteboard</TabsTrigger>
+  return <section aria-label="Meeting collaboration" className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
+    <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-h-0 min-w-0 flex-1 gap-3">
+      <TabsList aria-label="Meeting tools" className="grid w-full shrink-0 grid-cols-3 gap-1 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
+        {([
+          ['chat', 'Chat', MessageSquare], ['files', fileCount ? `Files (${fileCount})` : 'Files', Folder],
+          ['board', 'Whiteboard', Pencil],
+        ] as const).map(([value, label, Icon]) => (
+          <TabsTrigger key={value} value={value} className="h-11 min-w-0 gap-1 px-1 data-[state=active]:font-semibold">
+            <Icon aria-hidden="true" className="hidden @[20rem]:block" />{label}
+          </TabsTrigger>
+        ))}
       </TabsList>
       {!connected && <p role="status" className="text-sm text-muted-foreground">
         {state.connection === ConnectionState.Disconnected ? 'Room disconnected.' : 'Waiting for the room connection…'}
@@ -50,17 +56,18 @@ function CollaborationPanel({ session }: { session: MeetingCollaborationSession 
         <span role="alert" className="text-sm">{state.error}</span>
         <Button size="icon-sm" variant="ghost" aria-label="Dismiss error" onClick={() => session.report('')}><X /></Button>
       </div>}
-      <TabsContent value="chat" className="min-w-0 space-y-3">
-        <div ref={log} role="log" aria-label="Group chat" aria-live="polite" aria-relevant="additions"
-          className="max-h-[42dvh] min-h-24 space-y-3 overflow-y-auto overscroll-contain"
-          onScroll={e => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
-          {state.messages.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">Start the room conversation.</p>}
-          {state.messages.map(message => <div key={message.id} className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
-            <bdi className="block text-xs font-semibold break-all">{senderLabel(message.sender, room)}</bdi>
-            <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</p>
-          </div>)}
-        </div>
-        <form onSubmit={submit} className="flex items-end gap-2">
+      <TabsContent value="chat" className="flex min-h-0 min-w-0 flex-col gap-3">
+        <ScrollArea asChild className="max-h-[42dvh] min-h-24 lg:max-h-none lg:min-h-0 lg:flex-1" viewportClassName="space-y-3 overscroll-contain">
+          <div ref={log} role="log" aria-label="Group chat" aria-live="polite" aria-relevant="additions"
+            onScroll={e => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
+            {state.messages.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">Start the room conversation.</p>}
+            {state.messages.map(message => <div key={message.id} className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
+              <bdi className="block text-xs font-semibold break-all">{senderLabel(message.sender, room)}</bdi>
+              <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</p>
+            </div>)}
+          </div>
+        </ScrollArea>
+        <form onSubmit={submit} className="flex shrink-0 items-end gap-2">
           <Textarea value={draft} onChange={e => setDraft(e.target.value)} aria-label="Message everyone in the room"
             placeholder="Message everyone…" maxLength={CHAT_LENGTH} rows={2} disabled={!connected}
             className="max-h-36 min-h-12 min-w-0 resize-y"
@@ -75,38 +82,42 @@ function CollaborationPanel({ session }: { session: MeetingCollaborationSession 
           </Button>
         </form>
       </TabsContent>
-      <TabsContent value="files" className="min-w-0 space-y-3">
-        <Button type="button" variant="outline" disabled={!connected} aria-describedby={fileHint} onClick={() => input.current?.click()}>
-          <Paperclip />Share a file
-        </Button>
-        <input type="file" ref={input} hidden onChange={e => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file) void session.sendFile(file);
-        }} />
-        <p id={fileHint} className="text-sm text-muted-foreground">Shared with people here now. Up to 4 MiB per file, 8 files and 16 MiB on this device.</p>
-        {fileCount === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">No files shared yet.</p>}
-        <ul aria-label="Room files" aria-live="polite" className="max-h-[42dvh] space-y-2 overflow-y-auto">
-          {state.files.map(file => <li key={file.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
-            <div className="min-w-0 flex-1 basis-32">
-              <bdi className="block break-all font-medium">{file.name}</bdi>
-              <p className="text-xs break-all text-muted-foreground">
-                <bdi>{senderLabel(file.sender, room)}</bdi> · {Math.ceil(file.size / 1024)} KiB
-                {file.status === 'sending' && ' · Sending…'}{file.status === 'receiving' && ' · Receiving…'}
-              </p>
-            </div>
-            {file.url && <>
-              <Button asChild size="icon" variant="outline"><a href={file.url} download={file.name}
-                aria-label={'Download ' + file.name}><Download /></a></Button>
-              <Button size="icon" variant="ghost" aria-label={'Remove ' + file.name + ' from this device'}
-                onClick={() => session.removeFile(file.id)}><X /></Button>
-            </>}
-          </li>)}
-        </ul>
+      <TabsContent value="files" className="flex min-h-0 min-w-0 flex-col">
+        <ScrollArea className="lg:flex-1" viewportClassName="space-y-3">
+          <Button type="button" variant="outline" disabled={!connected} aria-describedby={fileHint} onClick={() => input.current?.click()}>
+            <Paperclip />Share a file
+          </Button>
+          <input type="file" ref={input} hidden onChange={e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void session.sendFile(file);
+          }} />
+          <p id={fileHint} className="text-sm text-muted-foreground">Shared with people here now. Up to 4 MiB per file, 8 files and 16 MiB on this device.</p>
+          {fileCount === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">No files shared yet.</p>}
+          <ul aria-label="Room files" aria-live="polite" className="space-y-2">
+            {state.files.map(file => <li key={file.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
+              <div className="min-w-0 flex-1 basis-32">
+                <bdi className="block break-all font-medium">{file.name}</bdi>
+                <p className="text-xs break-all text-muted-foreground">
+                  <bdi>{senderLabel(file.sender, room)}</bdi> · {Math.ceil(file.size / 1024)} KiB
+                  {file.status === 'sending' && ' · Sending…'}{file.status === 'receiving' && ' · Receiving…'}
+                </p>
+              </div>
+              {file.url && <>
+                <Button asChild size="icon" variant="outline"><a href={file.url} download={file.name}
+                  aria-label={'Download ' + file.name}><Download /></a></Button>
+                <Button size="icon" variant="ghost" aria-label={'Remove ' + file.name + ' from this device'}
+                  onClick={() => session.removeFile(file.id)}><X /></Button>
+              </>}
+            </li>)}
+          </ul>
+        </ScrollArea>
       </TabsContent>
-      <TabsContent value="board" className="min-w-0">
-        <MeetingWhiteboard key={state.connection} strokes={state.strokes} connected={connected}
-          draw={stroke => { void session.draw(stroke); }} sync={() => session.sync()} />
+      <TabsContent value="board" className="flex min-h-0 min-w-0 flex-col">
+        <ScrollArea className="lg:flex-1">
+          <MeetingWhiteboard key={state.connection} strokes={state.strokes} connected={connected}
+            draw={stroke => { void session.draw(stroke); }} sync={() => session.sync()} />
+        </ScrollArea>
       </TabsContent>
     </Tabs>
   </section>;

@@ -253,7 +253,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
               type="button"
               aria-label="Change profile photo"
               onClick={() => pictureInput.current?.click()}
-              className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-black/40 text-white transition-colors hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {uploading.picture ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
             </button>

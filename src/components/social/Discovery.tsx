@@ -74,7 +74,7 @@ export function TopicLinks({ topics }: { topics: string[] }) {
   return <ul className="flex flex-wrap gap-2">
     {topics.map(topic => <li key={topic} className="max-w-full">
       <Link to={`/social/explore?q=${encodeURIComponent('#' + topic)}`}
-        className="block max-w-full truncate rounded-full bg-muted px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors">
+        className="block max-w-full truncate rounded-md bg-muted px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors">
         <bdi>#{topic}</bdi>
       </Link>
     </li>)}

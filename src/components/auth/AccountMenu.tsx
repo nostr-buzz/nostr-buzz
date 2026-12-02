@@ -64,8 +64,8 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
             type="button"
             aria-label={inFooter ? `Open account menu for ${name}` : 'Open menu'}
             className={cn(
-              'shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
-              inFooter ? 'flex w-full min-w-0 items-center gap-3 p-2 text-start hover:bg-accent' : 'transition-transform hover:scale-105',
+              'shrink-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
+              inFooter ? 'flex w-full min-w-0 items-center gap-3 rounded-md p-2 text-start hover:bg-accent' : 'rounded-[50%] transition-transform hover:scale-105',
             )}
           >
             <UserAvatar pubkey={user.pubkey} className="size-10" />

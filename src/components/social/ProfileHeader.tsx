@@ -137,7 +137,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           disabled={!picture}
           onClick={() => picture && viewer.open([{ kind: 'image', src: picture }])}
           className={cn(
-            'relative block w-fit rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default',
+            'relative block w-fit rounded-[50%] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default',
             page ? '-mt-[11%]' : '-mt-10',
           )}
         >

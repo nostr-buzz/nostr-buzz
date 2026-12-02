@@ -114,10 +114,10 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       disabled={disabled}
       aria-label={label}
       className={cn(
-        'group relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-display font-bold transition-all select-none focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none aria-disabled:cursor-not-allowed',
+        'group relative inline-flex shrink-0 cursor-pointer items-center justify-center font-display font-bold transition-all select-none focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none aria-disabled:cursor-not-allowed',
         variant === 'icon'
-          ? 'size-10 hover:bg-accent'
-          : 'h-10 gap-1.5 bg-primary pr-4 pl-2 text-sm text-primary-foreground hover:bg-primary/90 active:scale-95',
+          ? 'size-10 rounded-[50%] hover:bg-accent'
+          : 'h-10 gap-1.5 rounded-md bg-primary pr-4 pl-2 text-sm text-primary-foreground hover:bg-primary/90 active:scale-95',
         coolingDown && variant !== 'icon' && 'opacity-70',
         className,
       )}

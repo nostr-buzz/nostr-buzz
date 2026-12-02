@@ -23,7 +23,7 @@ export default function PeoplePage({ pubkey }: { pubkey?: string }) {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-4 sm:px-6">
-          {pubkey && <Link to={`/${nip19.npubEncode(pubkey)}`} aria-label="Back to profile" className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft className="size-5" /></Link>}
+          {pubkey && <Link to={`/${nip19.npubEncode(pubkey)}`} aria-label="Back to profile" className="rounded-md p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft className="size-5" /></Link>}
           <h1 dir="auto" className="truncate font-display text-xl font-bold"><ProfileEmojiText text={title} tags={author.data?.event?.tags} /></h1>
         </div>
         {owner && (

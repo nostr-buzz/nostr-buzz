@@ -372,7 +372,7 @@ function SelectedChip({ pubkey, onRemove }: { pubkey: string; onRemove: () => vo
   const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
   const name = displayName(pubkey, metadata);
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent py-0.5 pr-1 pl-0.5 text-sm">
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-accent py-0.5 pr-1 pl-0.5 text-sm">
       <UserAvatar pubkey={pubkey} className="size-6" />
       <span className="max-w-32 truncate" dir="auto">
         {name}
