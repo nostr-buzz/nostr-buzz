@@ -26,7 +26,9 @@ export default function MeetingHub() {
   return (
     <div className="min-h-dvh bg-muted/30 text-foreground">
       <SectionHeader section="meeting" />
-      <main className="safe-sides mx-auto max-w-4xl px-4 pt-6 pb-[max(2rem,var(--safe-bottom))] sm:pt-10">
+      <main className="safe-sides balance-rail">
+        {/* The side padding is on this inner element: .safe-sides sets its own (for the notch) and would replace it. */}
+        <div className="mx-auto max-w-4xl px-4 pt-6 pb-[max(2rem,var(--safe-bottom))] sm:px-6 sm:pt-10">
         <header className="mb-6 sm:mb-8">
           <div className="flex items-center gap-4">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Video aria-hidden="true" className="size-7" /></span>
@@ -44,7 +46,7 @@ export default function MeetingHub() {
           </ul>
         </header>
 
-        <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           <section aria-labelledby="new-meeting" className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
             <h3 id="new-meeting" className="font-display text-xl font-bold">New meeting</h3>
             <p className="mt-1 mb-5 text-sm text-muted-foreground">Name it, then share the link.</p>
@@ -60,6 +62,7 @@ export default function MeetingHub() {
             <p className="mt-1 mb-5 text-sm text-muted-foreground">Paste a link or type the room name.</p>
             <FindRoom />
           </section>
+        </div>
         </div>
       </main>
     </div>

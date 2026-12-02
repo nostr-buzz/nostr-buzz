@@ -124,7 +124,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
 
   return (
     <div
-      className="safe-sides pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 px-3 md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
       // Touching the bar or moving focus into it brings it back to full size.
       onPointerDownCapture={() => setMinimized(false)}
       onFocusCapture={() => setMinimized(false)}

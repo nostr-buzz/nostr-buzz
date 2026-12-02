@@ -177,7 +177,7 @@ function Lobby({ slug }: { slug: string }) {
       hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />;
   }
   return (
-    <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
+    <main className="safe-sides balance-rail min-h-dvh bg-muted/30 text-foreground">
       <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />Meeting</Link></Button>
         {!validSlug(slug) || info.isError ? (
@@ -187,7 +187,7 @@ function Lobby({ slug }: { slug: string }) {
             {validSlug(slug) && <Button variant="outline" className="rounded-full" disabled={info.isFetching} onClick={() => void info.refetch()}>Try again</Button>}
           </section>
         ) : !info.data ? (
-          <div role="status" aria-label="Opening meeting" className="mt-6 grid gap-6 sm:mt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div role="status" aria-label="Opening meeting" className="mt-6 grid grid-cols-1 gap-6 sm:mt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
             <Skeleton className="aspect-video w-full rounded-2xl" />
             <div className="space-y-4"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-11 w-full" /><Skeleton className="h-12 w-full rounded-full" /></div>
           </div>
@@ -201,7 +201,7 @@ function Lobby({ slug }: { slug: string }) {
               </div>
             </header>
             {/* A lobby: check how you look and sound on one side, say who you are and join on the other. */}
-            <form onSubmit={enter} className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+            <form onSubmit={enter} className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
               <section aria-label="Camera and microphone" className="rounded-2xl border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
                 {canJoin && !connecting ? <MeetingPreflight value={devices} onChange={setDevices} /> : (
                   <div role="status" className="grid aspect-video place-items-center rounded-xl bg-muted px-6 text-center text-muted-foreground">

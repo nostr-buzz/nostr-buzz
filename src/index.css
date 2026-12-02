@@ -360,6 +360,12 @@
   padding-left: calc(var(--scrollbar-rail) + 4px);
 }
 
+/* A page that scrolls keeps room on the right for the scrollbar rail. Pages whose content
+ * is a centred column give the left the same room, so the column stays in the middle. */
+:root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)) .balance-rail {
+  padding-left: calc(var(--scrollbar-rail) + 4px + env(safe-area-inset-left, 0px));
+}
+
 /* The rail sits against the modal frame. Keep both edges of the form aligned with
  * the header and footer, including when the body changes from short to scrollable. */
 @utility modal-padding {
