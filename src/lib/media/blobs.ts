@@ -187,6 +187,24 @@ async function storeEmoji(url: string, blob: Blob): Promise<void> {
   }
 }
 
+/**
+ * Some emoji packs link to a picture through another site's resizer
+ * (`https://site/_next/image?url=<the real picture>&w=64`). When that site refuses, the real
+ * picture is usually still there. Returns its address, held to the same rules as any other
+ * emoji address (https, no credentials); the download is checked like every emoji.
+ */
+function unwrappedImageUrl(url: string): string | undefined {
+  try {
+    const outer = new URL(url);
+    if (!outer.pathname.endsWith('/_next/image')) return undefined;
+    const inner = new URL(outer.searchParams.get('url') ?? '');
+    if (inner.protocol !== 'https:' || inner.username || inner.password || inner.href === outer.href) return undefined;
+    return inner.href;
+  } catch {
+    return undefined;
+  }
+}
+
 interface Entry {
   promise: Promise<string>;
   objectUrl?: string;
@@ -242,6 +260,17 @@ export function acquireBlobUrl(url: string, kind: BlobKind, onProgress?: (progre
         blob = await downloadBlob(url, kind, controller.signal, report);
         if (kind === 'emoji') void storeEmoji(url, blob);
       } catch (error) {
+        // An emoji pack may point at a site's image resizer that has since stopped serving it.
+        const original = kind === 'emoji' && !controller.signal.aborted ? unwrappedImageUrl(url) : undefined;
+        if (original) {
+          blob = await downloadBlob(original, kind, controller.signal, report);
+          void storeEmoji(url, blob);
+          created.objectUrl = URL.createObjectURL(blob);
+          created.bytes = blob.size;
+          cachedBytes += blob.size;
+          evict();
+          return created.objectUrl;
+        }
         const fallback = kind === 'image' && !(error instanceof MediaTooLargeError) && !controller.signal.aborted ? proxied(url) : undefined;
         if (!fallback) throw error;
         blob = await downloadBlob(fallback, kind, controller.signal, report);
