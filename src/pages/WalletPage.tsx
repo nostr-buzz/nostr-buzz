@@ -28,6 +28,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
 import { useWalletZapMessages } from '@/hooks/useWalletZapMessages';
+import type { WalletScan } from '@/lib/qr';
+import type { PaymentRequest } from '@/lib/wallet/paymentRequest';
 import { nip05ServiceAvailable } from '@/lib/nip05';
 import { outgoingNote, paymentNotesVersion, subscribePaymentNotes } from '@/lib/wallet/paymentNotes';
 import { readStoredWallet } from '@/lib/wallet/storage';
@@ -37,7 +39,14 @@ import { cn } from '@/lib/utils';
 /** The Wallet app: connect a Lightning wallet, see the balance, send, receive and see history. */
 export default function WalletPage() {
   const { user } = useCurrentUser();
-  const wallet = useWallet();
+  const { configured, incomingScan, setIncomingScan } = useWallet();
+  const [scan, setScan] = useState(incomingScan);
+  useEffect(() => {
+    // The open page owns the request, including during wallet setup. Back, reload
+    // and account switches must never reopen a payment or retain a pairing secret.
+    if (incomingScan) setIncomingScan(undefined);
+  }, [incomingScan, setIncomingScan]);
+  const clearScan = () => setScan(undefined);
   useSeoMeta({ title: 'Wallet · nostr.buzz' });
 
   return (
@@ -46,10 +55,10 @@ export default function WalletPage() {
       <main className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+3rem)]">
         {!user ? (
           <WalletIntro join />
-        ) : wallet.configured ? (
-          <WalletHome />
+        ) : configured ? (
+          <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} clearScan={clearScan} />
         ) : (
-          <WalletSetup />
+          <WalletSetup scan={scan} clearScan={clearScan} />
         )}
       </main>
     </div>
@@ -96,12 +105,18 @@ function SetupCard({
   );
 }
 
-function WalletSetup() {
+function WalletSetup({ scan, clearScan }: { scan?: WalletScan; clearScan: () => void }) {
   const [dialog, setDialog] = useState<'create' | 'restore' | 'connect' | null>(null);
   const toggle = (name: 'create' | 'restore' | 'connect') => (open: boolean) => setDialog(open ? name : null);
   return (
     <div className="space-y-4">
       <WalletIntro />
+      {scan?.type === 'payment' && (
+        <div className="flex items-center gap-3 rounded-2xl border bg-card p-4">
+          <p role="status" className="flex-1 text-sm">Set up a wallet to continue with your scanned payment.</p>
+          <Button variant="ghost" size="sm" onClick={clearScan}>Cancel</Button>
+        </div>
+      )}
 
       <div className="grid auto-rows-fr gap-4">
         <SetupCard icon={Zap} title="Create a wallet" text="Built in, on Spark. Only you hold the keys." onClick={() => setDialog('create')} />
@@ -119,7 +134,14 @@ function WalletSetup() {
         />
       </div>
 
-      <ConnectNwcDialog open={dialog === 'connect'} onOpenChange={toggle('connect')} />
+      <ConnectNwcDialog
+        open={dialog === 'connect' || scan?.type === 'connect'}
+        scanned={scan?.type === 'connect' ? scan : undefined}
+        onOpenChange={open => {
+          toggle('connect')(open);
+          if (!open && scan?.type === 'connect') clearScan();
+        }}
+      />
       <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />
       <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />
     </div>
@@ -162,7 +184,7 @@ function Row({
   );
 }
 
-function WalletHome() {
+function WalletHome({ scanned, clearScan }: { scanned?: PaymentRequest; clearScan: () => void }) {
   const wallet = useWallet();
   const { connect, backend, status, error, configured } = wallet;
   const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | null>(null);
@@ -218,7 +240,17 @@ function WalletHome() {
         <LogOut /> Disconnect wallet
       </Button>
 
-      {backend && <SendDialog open={dialog === 'send'} onOpenChange={(open) => setDialog(open ? 'send' : null)} backend={backend} />}
+      {backend && (
+        <SendDialog
+          open={dialog === 'send' || !!scanned}
+          scanned={scanned}
+          backend={backend}
+          onOpenChange={open => {
+            setDialog(open ? 'send' : null);
+            if (!open) clearScan();
+          }}
+        />
+      )}
       {backend && <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />}
       <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
       {backend?.addresses && (

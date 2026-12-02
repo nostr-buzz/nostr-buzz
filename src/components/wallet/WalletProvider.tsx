@@ -42,6 +42,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const [backend, setBackend] = useState<WalletBackend | null>(null);
   const [status, setStatus] = useState<WalletContextValue['status']>('idle');
   const [error, setError] = useState<string>();
+  const [incomingScan, setIncomingScan] = useState<WalletContextValue['incomingScan']>();
   const connecting = useRef<Promise<WalletBackend> | null>(null);
   const current = useRef<WalletBackend | null>(null);
   const unmounted = useRef(false);
@@ -236,6 +237,8 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const value = useMemo<WalletContextValue>(
     () => ({
       configured,
+      incomingScan,
+      setIncomingScan,
       backend,
       status,
       error,
@@ -245,7 +248,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       recoveryPhrase,
       disconnect,
     }),
-    [configured, backend, status, error, connect, connectNwc, createSpark, recoveryPhrase, disconnect],
+    [configured, incomingScan, backend, status, error, connect, connectNwc, createSpark, recoveryPhrase, disconnect],
   );
 
   return (

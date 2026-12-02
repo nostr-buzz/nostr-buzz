@@ -1,6 +1,7 @@
 import {
   Check,
   Copy,
+  ExternalLink,
   MessageCircle,
   ScanLine,
   Share2,
@@ -16,6 +17,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
@@ -32,7 +34,7 @@ interface QrScannerDialogProps {
   initialTab?: Tab;
 }
 
-/** Scan someone's code to chat with them, or show your own. */
+/** Scan a destination or share your own profile code. */
 export function QrScannerDialog({ open, onOpenChange, initialTab = 'scan' }: QrScannerDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -49,15 +51,31 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
   const [tab, setTab] = useState<Tab>(initialTab);
   const [found, setFound] = useState<string>();
 
+  const [website, setWebsite] = useState<string>();
+  const { configured, setIncomingScan } = useWallet();
+
   const onText = (text: string) => {
     const code = parseScannedCode(text);
-    if (!code) return 'Not a Nostr code';
+    if (code.type === 'unsupported') return code.message;
+    if (code.type === 'connect' && configured) return 'This code connects a wallet. A wallet is already set up for this account.';
     hapticTick();
-    if (code.type === 'invite') {
-      navigate(code.path);
-      onDone();
-    } else {
-      setFound(code.pubkey);
+    switch (code.type) {
+      case 'profile':
+        setFound(code.pubkey);
+        break;
+      case 'website':
+        setWebsite(code.url);
+        break;
+      case 'route':
+        onDone();
+        void navigate(code.path);
+        break;
+      case 'payment':
+      case 'connect':
+        setIncomingScan(code);
+        onDone();
+        void navigate('/wallet');
+        break;
     }
   };
 
@@ -70,9 +88,9 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
   return (
     <>
       <DialogHeader className="border-b px-5 pt-5 pb-4 text-left">
-        <DialogTitle className="font-display text-xl">{tab === 'scan' ? 'Scan to chat' : 'My code'}</DialogTitle>
+        <DialogTitle className="font-display text-xl">{tab === 'scan' ? 'Scan a QR code' : 'My code'}</DialogTitle>
         <DialogDescription>
-          {tab === 'scan' ? 'Point the camera at a Nostr code.' : 'Others scan this to chat with you.'}
+          {tab === 'scan' ? 'Scan a profile, post, invite, wallet code or web link.' : 'Others scan this to chat with you.'}
         </DialogDescription>
         <div role="tablist" aria-label="QR code" className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
           {(['scan', 'code'] as const).map((value) => (
@@ -84,6 +102,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
               onClick={() => {
                 setTab(value);
                 setFound(undefined);
+                setWebsite(undefined);
               }}
               className={cn(
                 'rounded-full py-1.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
@@ -98,6 +117,19 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
 
       {tab === 'code' ? (
         <MyCode />
+      ) : website ? (
+        <>
+          <DialogBody className="flex flex-col items-center justify-center-safe gap-3 px-6 text-center">
+            <ExternalLink aria-hidden="true" className="size-8 text-primary" />
+            <h3 className="font-display text-xl font-bold">Website link</h3>
+            <p dir="ltr" className="max-w-full font-semibold wrap-anywhere">{new URL(website).host}</p>
+            <p dir="ltr" className="max-w-full text-sm text-muted-foreground wrap-anywhere">{website}</p>
+          </DialogBody>
+          <DialogFooter className="px-4 pb-4">
+            <Button variant="outline" onClick={() => setWebsite(undefined)}>Scan another</Button>
+            <Button asChild><a href={website} target="_blank" rel="noopener noreferrer" onClick={onDone}>Open website <ExternalLink /></a></Button>
+          </DialogFooter>
+        </>
       ) : found ? (
         <Found pubkey={found} isMe={found === user?.pubkey} onChat={() => openChat(found)} onRescan={() => setFound(undefined)} />
       ) : (

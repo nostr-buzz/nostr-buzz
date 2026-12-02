@@ -1,4 +1,3 @@
-import { bech32 } from '@scure/base';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -12,13 +11,13 @@ import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
-import { invoiceExpiresAt, invoiceMsats, readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
+import type { WalletScan } from '@/lib/qr';
+import { invoiceError, paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
 import type { WalletBackend } from '@/lib/wallet/types';
-import { fetchLnurlPay, fetchZapInvoice, lnurlOf, requireLocalSparkRoute } from '@/lib/zap';
-
-const ADDRESS = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}$/i;
+import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from '@/lib/zap';
 
 async function readClipboard(): Promise<string> {
   try {
@@ -38,7 +37,11 @@ async function copy(value: string, toast: ReturnType<typeof useToast>['toast'], 
 }
 
 /** Paste a Nostr Wallet Connect string from Alby Hub, Primal, Coinos and others. */
-export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  scanned?: Extract<WalletScan, { type: 'connect' }>;
+}) {
   const { connectNwc } = useWallet();
   const { toast } = useToast();
   const [uri, setUri] = useState('');
@@ -49,7 +52,7 @@ export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpen
     setBusy(true);
     setError(undefined);
     try {
-      await connectNwc(uri);
+      await connectNwc(scanned?.uri ?? uri);
       toast({ title: 'Wallet connected' });
       setUri('');
       onOpenChange(false);
@@ -66,22 +69,29 @@ export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpen
         <DialogHeader>
           <DialogTitle>Connect a wallet</DialogTitle>
           <DialogDescription>
-            In your wallet, create a Nostr Wallet Connect (NWC) connection and paste it here. It is stored encrypted on this device.
+            {scanned ? 'Connect the wallet from the QR code you scanned?' : 'In your wallet, create a Nostr Wallet Connect (NWC) connection and paste it here. It is stored encrypted on this device.'}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           <div className="space-y-2">
-            <Textarea
-              value={uri}
-              onChange={(event) => setUri(event.target.value)}
-              rows={4}
-              dir="ltr"
-              spellCheck={false}
-              placeholder="nostr+walletconnect://…"
-              aria-label="Connection string"
-              aria-invalid={!!error}
-              className="font-mono text-xs"
-            />
+            {scanned ? (
+              <div className="rounded-xl bg-muted p-3">
+                <p className="text-xs text-muted-foreground">Wallet relay</p>
+                <p dir="ltr" className="font-medium wrap-anywhere">{scanned.relayHost}</p>
+              </div>
+            ) : (
+              <Textarea
+                value={uri}
+                onChange={(event) => setUri(event.target.value)}
+                rows={4}
+                dir="ltr"
+                spellCheck={false}
+                placeholder="nostr+walletconnect://…"
+                aria-label="Connection string"
+                aria-invalid={!!error}
+                className="font-mono text-xs"
+              />
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <p className="text-xs text-muted-foreground">
               Works with{' '}
@@ -93,10 +103,14 @@ export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpen
           </div>
         </DialogBody>
         <DialogFooter className="flex-row">
-          <Button variant="outline" className="rounded-full" onClick={() => void readClipboard().then((text) => text && setUri(text))}>
-            <ClipboardPaste /> Paste
-          </Button>
-          <Button className="flex-1 rounded-full font-bold" disabled={!uri.trim() || busy} onClick={() => void connect()}>
+          {scanned ? (
+            <Button variant="outline" className="rounded-full" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+          ) : (
+            <Button variant="outline" className="rounded-full" onClick={() => void readClipboard().then((text) => text && setUri(text))}>
+              <ClipboardPaste /> Paste
+            </Button>
+          )}
+          <Button className="flex-1 rounded-full font-bold" disabled={!(scanned?.uri ?? uri).trim() || busy} onClick={() => void connect()}>
             {busy && <Loader2 className="animate-spin" />} Connect
           </Button>
         </DialogFooter>
@@ -107,46 +121,10 @@ export function ConnectNwcDialog({ open, onOpenChange }: { open: boolean; onOpen
 
 type SendStep =
   | { name: 'input' }
-  | { name: 'amount'; lnurl: string; label: string }
-  | { name: 'confirm'; invoice: string; sats: number; label: string; lnurlNote?: { text: string; shared: boolean }; omitWalletMetadata?: boolean }
+  | Extract<PaymentRequest['step'], { name: 'amount' }>
+  | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean }; omitWalletMetadata?: boolean })
   | { name: 'paying'; sats: number }
   | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; feedback?: string; sharingFeedback?: string };
-
-function invoiceError(invoice: string): string | undefined {
-  const expiresAt = invoiceExpiresAt(invoice);
-  if (expiresAt === undefined) return "This invoice can't be read.";
-  if (expiresAt <= Date.now() / 1000) return 'This invoice has expired. Ask for a new one.';
-}
-
-/** Read a destination locally. BIP21's Lightning option contains a BOLT11 invoice. */
-function paymentRequest(raw: string): { value: string; step: Extract<SendStep, { name: 'amount' | 'confirm' }> } {
-  const trimmed = raw.trim();
-  let value = trimmed.replace(/^lightning:(?:\/\/)?/i, '');
-  const bitcoin = /^bitcoin:/i.test(trimmed);
-  if (bitcoin) {
-    const invoices: string[] = [];
-    for (const [key, param] of new URL(trimmed).searchParams) {
-      if (/^(?:req-)?lightning$/i.test(key)) invoices.push(param);
-      else if (/^req-/i.test(key)) throw new Error('This Bitcoin request has unsupported required options.');
-    }
-    if (invoices.length !== 1 || !invoices[0]) throw new Error('Choose a Bitcoin QR with a single Lightning invoice.');
-    value = invoices[0];
-  }
-  if (/^ln(?:bc|tb|sb)[0-9a-z]+$/i.test(value)) {
-    const problem = invoiceError(value);
-    if (problem) throw new Error(problem);
-    const sats = invoiceMsats(value) / 1000;
-    if (!sats) throw new Error('This invoice has no amount. Ask for one with an amount.');
-    const invoice = value.toLowerCase();
-    return { value: invoice, step: { name: 'confirm', invoice, sats, label: 'Payment request' } };
-  }
-  if (bitcoin) throw new Error('The Lightning option must contain a Lightning invoice.');
-  const address = ADDRESS.test(value) ? value : undefined;
-  const lud06 = /^lnurl1/i.test(value) && bech32.decodeUnsafe(value, false)?.prefix === 'lnurl' ? value : undefined;
-  const lnurl = lnurlOf({ lud16: address, lud06 });
-  if (!lnurl) throw new Error('Use a Lightning invoice, Lightning address or LNURL-pay code.');
-  return { value, step: { name: 'amount', lnurl, label: address ?? new URL(lnurl).hostname } };
-}
 
 function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) {
   const location = useLocation();
@@ -200,20 +178,20 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
 }
 
 /** Pay a Lightning invoice, a Lightning address or an LNURL. */
-type SendDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend };
+type SendDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend; scanned?: PaymentRequest };
 
 export function SendDialog(props: SendDialogProps) {
   return props.open ? <OpenSendDialog {...props} /> : null;
 }
 
-function OpenSendDialog({ open, onOpenChange, backend }: SendDialogProps) {
+function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProps) {
   const queryClient = useQueryClient();
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(scanned?.value ?? '');
   const [amount, setAmount] = useState('');
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(() => scanned?.step.name === 'confirm' ? invoiceError(scanned.step.invoice) : undefined);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<SendStep>({ name: 'input' });
+  const [step, setStep] = useState<SendStep>(() => !error && scanned ? scanned.step : { name: 'input' });
   const opener = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 

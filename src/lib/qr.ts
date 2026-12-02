@@ -1,63 +1,101 @@
 import { nip19 } from 'nostr-tools';
 
 import { parseInviteLink } from '@/lib/groups/groups';
+import { sanitizeUrl } from '@/lib/sanitize';
+import { parseNwcUri } from '@/lib/wallet/nwc';
+import { paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
 
-const HEX64 = /^[0-9a-f]{64}$/;
-const BECH32_PROFILE = /^(npub1|nprofile1)[023456789acdefghjklmnpqrstuvwxyz]+$/;
+export type WalletScan =
+  | { type: 'payment'; request: PaymentRequest }
+  | { type: 'connect'; uri: string; relayHost: string };
 
-/** What a scanned QR code means to nostr.buzz. */
-export type ScannedCode =
-  /** Someone's profile: open a chat with them. */
+type ScannedCode =
+  | WalletScan
   | { type: 'profile'; pubkey: string }
-  /** A group invite link: an in-app path to open. */
-  | { type: 'invite'; path: string };
+  | { type: 'route'; path: string }
+  | { type: 'website'; url: string }
+  | { type: 'unsupported'; message: string };
 
-function profileFromBech32(value: string): string | undefined {
-  if (!BECH32_PROFILE.test(value)) return undefined;
+function nostrIdentifier(value: string): ScannedCode | undefined {
+  if (/^nsec1/i.test(value)) return { type: 'unsupported', message: 'This is a private key. Scan a public profile code instead.' };
+  if (!/^(npub|nprofile|note|nevent|naddr)1/i.test(value)) return;
   try {
-    const decoded = nip19.decode(value);
-    if (decoded.type === 'npub') return decoded.data;
-    if (decoded.type === 'nprofile') return decoded.data.pubkey;
+    const id = value.toLowerCase();
+    if (id !== value && value.toUpperCase() !== value) return;
+    const decoded = nip19.decode(id);
+    if (decoded.type === 'npub') return { type: 'profile', pubkey: decoded.data };
+    if (decoded.type === 'nprofile') return { type: 'profile', pubkey: decoded.data.pubkey };
+    if (decoded.type === 'note' || decoded.type === 'nevent' || decoded.type === 'naddr') {
+      return { type: 'route', path: '/' + id };
+    }
   } catch {
-    // Not a valid identifier.
+    // Invalid checksum or missing identifier fields.
   }
-  return undefined;
 }
 
-/**
- * Understand the text inside a QR code: `nostr:npub…`, a bare npub / nprofile / hex pubkey,
- * a profile link from nostr.buzz or another Nostr site, or a nostr.buzz group invite link.
- * Secret keys and anything else are refused.
- */
-export function parseScannedCode(raw: string): ScannedCode | undefined {
+/** Classify locally before opening a destination or offering an external link. */
+export function parseScannedCode(raw: string): ScannedCode {
   const text = raw.trim();
-  if (!text || text.length > 2048) return undefined;
-
+  const unknown = { type: 'unsupported', message: 'This QR code has no supported action in nostr.buzz.' } as const;
+  if (!text || text.length > 8192) return unknown;
   const bare = text.replace(/^(web\+)?nostr:/i, '');
-  if (HEX64.test(bare)) return { type: 'profile', pubkey: bare };
-  const direct = profileFromBech32(bare.toLowerCase());
-  if (direct) return { type: 'profile', pubkey: direct };
+  if (/^[0-9a-f]{64}$/i.test(bare)) return { type: 'profile', pubkey: bare.toLowerCase() };
+  const direct = nostrIdentifier(bare);
+  if (direct) return direct;
 
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return undefined;
+  if (/^nostr\+walletconnect:/i.test(text)) {
+    try {
+      const connection = parseNwcUri(text);
+      return { type: 'connect', uri: text, relayHost: new URL(connection.relays[0]).host };
+    } catch {
+      return { type: 'unsupported', message: 'This wallet connection code is incomplete.' };
+    }
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
 
+  // These QR types have a recognizable purpose, but no matching action in the app.
+  if (/^WIFI:/i.test(text)) return { type: 'unsupported', message: 'Wi-Fi network. Use your phone’s camera to join it.' };
+  if (/^BEGIN:VCARD\b/i.test(text)) return { type: 'unsupported', message: 'Contact card. Use your contacts app to save it.' };
+  if (/^mailto:/i.test(text)) return { type: 'unsupported', message: 'Email link. Open it with your email app.' };
+  if (/^(tel|sms|smsto):/i.test(text)) return { type: 'unsupported', message: 'Phone number. Open it with your phone or messaging app.' };
+
+  let url: URL | undefined;
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      url = new URL(text);
+    } catch {
+      return unknown;
+    }
+    if (url.username || url.password) return unknown;
+  }
+
+  if (/^(?:lightning:|bitcoin:|lnurlp:|lnurl1|ln(?:bc|tb|sb)[0-9])/i.test(text)
+      || (!url && /^[^\s:@/]+@[^\s:@/]+$/.test(text))
+      || url?.pathname.startsWith('/.well-known/lnurlp/')) {
+    try {
+      return { type: 'payment', request: paymentRequest(text) };
+    } catch (reason) {
+      return { type: 'unsupported', message: reason instanceof Error ? reason.message : 'Invalid Lightning payment request.' };
+    }
+  }
+
+  if (!url) return unknown;
   const segments = url.pathname.split('/').filter(Boolean);
-  const ours = url.host === 'nostr.buzz' || (typeof location !== 'undefined' && url.host === location.host);
-  if (ours && segments[0] === 'join' && parseInviteLink(segments[1], url.hash)) {
-    return { type: 'invite', path: `/join/${segments[1]}${url.hash}` };
+  const ours = url.origin === 'https://nostr.buzz' || url.origin === globalThis.location?.origin;
+  if (ours && segments[0] === 'join') {
+    return segments.length === 2 && parseInviteLink(segments[1], url.hash)
+      ? { type: 'route', path: `/join/${segments[1]}${url.hash}` }
+      : { type: 'unsupported', message: 'This group invite is incomplete. Ask for a new link.' };
   }
-
-  // Profile links: nostr.buzz/npub…, njump.me/npub…, primal.net/p/npub… and the like.
   for (const segment of segments) {
-    const pubkey = profileFromBech32(decodeURIComponent(segment).toLowerCase());
-    if (pubkey) return { type: 'profile', pubkey };
+    try {
+      const identifier = nostrIdentifier(decodeURIComponent(segment));
+      if (identifier) return identifier;
+    } catch {
+      return unknown;
+    }
   }
-  return undefined;
+  const safe = sanitizeUrl(url.href);
+  return safe ? { type: 'website', url: safe } : unknown;
 }
 
 /* --------------------------------- decoding -------------------------------- */

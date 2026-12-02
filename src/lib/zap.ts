@@ -34,7 +34,7 @@ declare global {
 }
 
 /** Only public https hosts: a profile must not make the app call into the user's own network. */
-function isPublicHttpsUrl(value: string): boolean {
+export function isPublicHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return false;
