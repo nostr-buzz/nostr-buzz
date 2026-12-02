@@ -6,14 +6,28 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { MeetingRoom } from '@/components/meeting/MeetingRoom';
+import { MeetingHostControls } from '@/components/meeting/MeetingHostControls';
+import { MeetingPreflight } from '@/components/meeting/MeetingPreflight';
+import { publishMeetingDevices, type MeetingDeviceChoice } from '@/components/meeting/meetingPreflightMedia';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { toast } from '@/hooks/useToast';
 import { displayName } from '@/lib/format';
-import { endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath, validSlug } from '@/lib/meetings/api';
+import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
+  retryAdmission, temporaryMeetingIdentity, validSlug } from '@/lib/meetings/api';
+
+function pause(ms: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const stop = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms);
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
 
 export default function MeetingPage() {
   const { slug = '' } = useParams();
@@ -34,6 +48,10 @@ function Lobby({ slug }: { slug: string }) {
   const name = enteredName ?? (user ? displayName(user.pubkey, metadata).slice(0, 60) : '');
   const [password, setPassword] = useState('');
   const [connecting, setConnecting] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [devices, setDevices] = useState<MeetingDeviceChoice>({ microphone: false, camera: false });
+  const [sessionAuthor] = useState(temporaryMeetingIdentity);
   const [active, setActive] = useState<Room | null>(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -55,7 +73,7 @@ function Lobby({ slug }: { slug: string }) {
       session.current = null;
       if (room) void room.disconnect();
     };
-    const hide = () => { disconnect(); setConnecting(false); setActive(null); };
+    const hide = () => { disconnect(); setWaiting(false); setRetrying(false); setConnecting(false); setActive(null); setDevices({ microphone: false, camera: false }); };
     window.addEventListener('pagehide', hide);
     return () => {
       window.removeEventListener('pagehide', hide);
@@ -72,9 +90,30 @@ function Lobby({ slug }: { slug: string }) {
     setError('');
     setConnecting(true);
     let room: Room | undefined;
+    let pendingTicket: string | undefined;
+    const guest = host ? sessionAuthor : temporaryMeetingIdentity();
     try {
-      const grant = await joinMeeting(slug, name.trim(), host ? '' : password, controller.signal, host ? user : undefined);
+      let grant = await joinMeeting(slug, name.trim(), host ? '' : password, controller.signal,
+        host ? user : guest, host ? sessionAuthor.pubkey : undefined);
+      let failures = 0;
+      while ('waiting' in grant) {
+        pendingTicket = grant.ticket;
+        controller.signal.throwIfAborted();
+        setWaiting(true);
+        await pause(Math.min(5000 * 2 ** failures, 30000), controller.signal);
+        try {
+          grant = await checkAdmission(slug, pendingTicket, guest, controller.signal);
+          failures = 0;
+          if (!controller.signal.aborted) setRetrying(false);
+        } catch (cause) {
+          if (!retryAdmission(cause) || controller.signal.aborted) throw cause;
+          failures = Math.min(3, failures + 1);
+          setRetrying(true);
+        }
+      }
+      pendingTicket = undefined;
       controller.signal.throwIfAborted();
+      setWaiting(false);
       room = new Room({
         adaptiveStream: true, dynacast: true, singlePeerConnection: false,
         videoCaptureDefaults: { resolution: { width: 1280, height: 720, frameRate: 24 } },
@@ -85,7 +124,12 @@ function Lobby({ slug }: { slug: string }) {
         if (session.current !== joined) return;
         session.current = null;
         setActive(null);
-        setError(reason === DisconnectReason.ROOM_DELETED ? 'The host ended this meeting.' : 'You were disconnected. You can join again.');
+        setDevices({ microphone: false, camera: false });
+        const messages: Partial<Record<DisconnectReason, string>> = {
+          [DisconnectReason.ROOM_DELETED]: 'The host ended this meeting.',
+          [DisconnectReason.PARTICIPANT_REMOVED]: 'The host removed you from this meeting.',
+        };
+        setError((reason !== undefined && messages[reason]) || 'You were disconnected. You can join again.');
         void info.refetch();
       });
       await room.connect(grant.url, grant.token);
@@ -93,13 +137,21 @@ function Lobby({ slug }: { slug: string }) {
       if (session.current !== room) return;
       setPassword('');
       setActive(room);
+      const media = await publishMeetingDevices(room, devices);
+      if (session.current === room && !controller.signal.aborted) {
+        const warnings = Object.values(media).flatMap(device => device.status === 'failed' ? [device.message] : []);
+        if (warnings.length) toast({ title: 'Check your devices', description: warnings.join(' ') });
+      }
     } catch (reason) {
       if (session.current === room) session.current = null;
       if (room) void room.disconnect();
       if (!controller.signal.aborted) setError(meetingError(reason));
     } finally {
-      if (attempt.current === controller) attempt.current = null;
-      if (!controller.signal.aborted) setConnecting(false);
+      if (pendingTicket) void cancelAdmission(slug, pendingTicket, guest).catch(() => {});
+      if (attempt.current === controller) {
+        attempt.current = null;
+        if (!life.current?.signal.aborted) { setWaiting(false); setRetrying(false); setConnecting(false); }
+      }
     }
   };
   const leave = () => {
@@ -119,7 +171,11 @@ function Lobby({ slug }: { slug: string }) {
     catch { linkInput.current?.focus(); linkInput.current?.select(); }
   };
 
-  if (active && info.data) return <MeetingRoom room={active} title={info.data.title} link={link} isHost={host && hasHostRole(active.localParticipant.metadata)} onLeave={leave} onEnd={end} />;
+  if (active && info.data) {
+    const isHost = host && hasHostRole(active.localParticipant.metadata);
+    return <MeetingRoom room={active} title={info.data.title} link={link} isHost={isHost} onLeave={leave} onEnd={end}
+      hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />;
+  }
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
       <div className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
@@ -138,7 +194,7 @@ function Lobby({ slug }: { slug: string }) {
               <div className="flex items-center gap-4">
                 <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"><Video aria-hidden="true" /></span>
                 <div className="min-w-0"><h1 dir="auto" className="font-display text-2xl font-bold wrap-anywhere">{info.data.title}</h1>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked ? <LockKeyhole className="size-4" /> : <Link2 className="size-4" />}{info.data.locked ? 'Password-protected meeting' : 'Anyone with the link can join'}</p></div>
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4" /> : <Link2 className="size-4" />}{info.data.entryLocked ? 'The host has locked this meeting' : info.data.waitingRoom ? 'The host admits people from the waiting room' : info.data.locked ? 'Password-protected meeting' : 'Anyone with the link can join'}</p></div>
               </div>
               <div className="space-y-2"><Label htmlFor="invite-link">Invite link</Label>
                 <div className="flex gap-2"><Input id="invite-link" ref={linkInput} readOnly dir="ltr" value={link} onFocus={event => event.currentTarget.select()} />
@@ -149,9 +205,13 @@ function Lobby({ slug }: { slug: string }) {
                   <Input id="guest-name" value={name} disabled={connecting} maxLength={60} dir="auto" required autoComplete="nickname" onChange={event => setEnteredName(event.target.value)} /></div>
                 {info.data.locked && !host && <div className="space-y-2"><Label htmlFor="guest-password">Room password</Label>
                   <Input id="guest-password" required value={password} disabled={connecting} maxLength={128} autoComplete="current-password" type="password" onChange={event => setPassword(event.target.value)} /></div>}
-                <p className="text-sm text-muted-foreground">{canJoin ? 'Your camera and microphone start off.' : 'Finish your current call before joining.'}</p>
+                {canJoin && !connecting && <MeetingPreflight value={devices} onChange={setDevices} />}
+                {!canJoin && <p className="text-sm text-muted-foreground">Finish your current call before joining.</p>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-                <Button className="h-12 w-full rounded-full" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? 'Joining…' : 'Join meeting'}</Button>
+                {waiting ? <div className="space-y-3">
+                  <p role="status" className="text-sm">{retrying ? 'Reconnecting to the waiting room…' : 'Waiting for the host to admit you…'}</p>
+                  <Button type="button" variant="outline" onClick={() => attempt.current?.abort()}>Cancel request</Button>
+                </div> : <Button className="h-12 w-full rounded-full" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? 'Joining…' : info.data.waitingRoom && !host ? 'Ask to join' : 'Join meeting'}</Button>}
               </form>
             </>
           )}

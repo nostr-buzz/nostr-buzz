@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
@@ -24,6 +24,14 @@ interface Meeting {
   salt: Uint8Array | null;
   hash: Uint8Array | null;
   ending: number;
+  waitingRoom: number;
+  entryLocked: number;
+}
+
+interface Admission {
+  ticket: string;
+  name: string;
+  state: 'pending' | 'approved' | 'denied' | 'used';
 }
 
 class MeetingError extends Error {
@@ -58,8 +66,17 @@ function optionalPassword(value: unknown) {
   return value;
 }
 
-function publicMeeting({ slug, title, owner, hash }: Meeting) {
-  return { slug, title, owner, locked: hash !== null };
+function publicMeeting({ slug, title, owner, hash, waitingRoom, entryLocked }: Meeting) {
+  return { slug, title, owner, locked: hash !== null, waitingRoom: !!waitingRoom, entryLocked: !!entryLocked };
+}
+
+function opaqueId(value: unknown, field: 'ticket' | 'identity') {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(value)) throw new MeetingError(400, 'invalid_' + field);
+  return value;
+}
+
+function knownFields(body: Record<string, unknown>, fields: readonly string[]) {
+  if (Object.keys(body).some(k => !fields.includes(k))) throw new MeetingError(400, 'unknown_field');
 }
 
 async function readBody(req: IncomingMessage) {
@@ -119,24 +136,112 @@ function reply(res: ServerResponse, status: number, data?: object) {
 
 export function createMeetingsHandler(config: Config) {
   const { db } = config;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS meetings (
-      slug TEXT PRIMARY KEY, title TEXT NOT NULL, owner TEXT NOT NULL, room TEXT NOT NULL UNIQUE,
-      salt BLOB, hash BLOB, ending INTEGER NOT NULL DEFAULT 0,
-      CHECK ((salt IS NULL) = (hash IS NULL))
-    ) WITHOUT ROWID;
-    CREATE INDEX IF NOT EXISTS meetings_owner ON meetings(owner);
-    CREATE INDEX IF NOT EXISTS meetings_ending ON meetings(ending, room);
-  `);
+  function transaction<T>(write: () => T): T {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = write();
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  db.exec('PRAGMA foreign_keys = ON');
+  transaction(() => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS meetings (
+        slug TEXT PRIMARY KEY, title TEXT NOT NULL, owner TEXT NOT NULL, room TEXT NOT NULL UNIQUE,
+        salt BLOB, hash BLOB, ending INTEGER NOT NULL DEFAULT 0,
+        CHECK ((salt IS NULL) = (hash IS NULL))
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS meetings_owner ON meetings(owner);
+      CREATE INDEX IF NOT EXISTS meetings_ending ON meetings(ending, room);
+      CREATE TABLE IF NOT EXISTS meeting_admissions (
+        ticket TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES meetings(room) ON DELETE CASCADE,
+        guest TEXT NOT NULL, name TEXT NOT NULL, expires INTEGER NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('pending','approved','denied','used')), UNIQUE(room, guest)
+      );
+      CREATE INDEX IF NOT EXISTS meeting_admission_expiry ON meeting_admissions(expires);
+      CREATE TABLE IF NOT EXISTS meeting_grant_receipts (
+        ticket TEXT PRIMARY KEY REFERENCES meeting_admissions(ticket) ON DELETE CASCADE,
+        identity TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL, sealed BLOB NOT NULL
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS meeting_receipt_expiry ON meeting_grant_receipts(expires);
+      CREATE TABLE IF NOT EXISTS meeting_observers (
+        room TEXT NOT NULL REFERENCES meetings(room) ON DELETE CASCADE, pubkey TEXT NOT NULL, expires INTEGER NOT NULL,
+        PRIMARY KEY(room, pubkey)
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS meeting_observer_expiry ON meeting_observers(expires);
+    `);
+    const columns = db.prepare('PRAGMA table_info(meetings)').all();
+    for (const flag of ['waitingRoom', 'entryLocked']) {
+      if (!columns.some(c => c.name === flag)) db.exec(`ALTER TABLE meetings ADD COLUMN ${flag} INTEGER NOT NULL DEFAULT 0`);
+    }
+  });
   const lookup = db.prepare('SELECT * FROM meetings WHERE slug = ?');
   const get = (slug: string) => lookup.get(slug) as unknown as Meeting | undefined;
-  const insert = db.prepare('INSERT INTO meetings (slug,title,owner,room,salt,hash) VALUES (?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO meetings (slug,title,owner,room,salt,hash,waitingRoom) VALUES (?,?,?,?,?,?,?)');
   const countAll = db.prepare('SELECT count(*) AS n FROM meetings');
   const countOwner = db.prepare('SELECT count(*) AS n FROM meetings WHERE owner = ?');
   const markEnding = db.prepare('UPDATE meetings SET ending = 1 WHERE room = ?');
   const remove = db.prepare('DELETE FROM meetings WHERE room = ? AND ending = 1');
   const pending = db.prepare('SELECT room FROM meetings WHERE ending = 1 AND room > ? ORDER BY room LIMIT 8');
   const sfu = new RoomServiceClient(config.apiUrl, config.apiKey, config.apiSecret, { requestTimeout: 5 });
+
+  const now = () => Math.floor(Date.now() / 1000);
+  const ticketLifetime = 15 * 60;
+  const observerLifetime = 12 * 60 * 60;
+  const receiptLifetime = 90;
+  const receiptKey = Buffer.from(hkdfSync('sha256', config.apiSecret, '', 'nostr.buzz/meeting-admission-receipt/v1', 32));
+  const pruneReceipts = db.prepare('DELETE FROM meeting_grant_receipts WHERE expires <= ?');
+  const pruneTickets = db.prepare('DELETE FROM meeting_admissions WHERE expires <= ?');
+  const pruneObservers = db.prepare('DELETE FROM meeting_observers WHERE expires <= ?');
+  const pruneAccess = () => {
+    pruneTickets.run(now());
+    pruneObservers.run(now());
+    pruneReceipts.run(now());
+  };
+  pruneAccess();
+  setInterval(pruneAccess, 60_000).unref();
+
+  const guestTicket = db.prepare('SELECT ticket, name, state FROM meeting_admissions WHERE room = ? AND guest = ? AND expires > ?');
+  const findGuest = (room: string, signer: string, at = now()) => guestTicket.get(room, signer, at) as unknown as Admission | undefined;
+  const newTicket = db.prepare(`INSERT INTO meeting_admissions(ticket, room, guest, name, expires, state)
+    VALUES (?, ?, ?, ?, ?, 'pending')`);
+  const queueSize = db.prepare('SELECT count(*) AS total, count(*) FILTER (WHERE room = ?) AS local FROM meeting_admissions');
+  const decide = db.prepare(`UPDATE meeting_admissions SET state = ?, expires = ?
+    WHERE room = ? AND ticket = ? AND state = 'pending' AND expires > ?`);
+  const decision = db.prepare('SELECT state FROM meeting_admissions WHERE room = ? AND ticket = ? AND expires > ?');
+  const redeem = db.prepare(`UPDATE meeting_admissions SET state = 'used', expires = ?
+    WHERE room = ? AND guest = ? AND ticket = ? AND state = 'approved' AND expires > ?`);
+  const cancel = db.prepare('DELETE FROM meeting_admissions WHERE room = ? AND guest = ? AND ticket = ?');
+  const saveReceipt = db.prepare('INSERT INTO meeting_grant_receipts(ticket, identity, expires, sealed) VALUES (?,?,?,?)');
+  const getReceipt = db.prepare('SELECT sealed FROM meeting_grant_receipts WHERE ticket = ? AND expires > ?');
+  const forgetReceipt = db.prepare(`DELETE FROM meeting_grant_receipts WHERE identity = ?
+    AND ticket IN (SELECT ticket FROM meeting_admissions WHERE room = ?)`);
+  const waiting = db.prepare(`SELECT ticket, name FROM meeting_admissions
+    WHERE room = ? AND state = 'pending' AND expires > ? ORDER BY rowid`);
+  const entryLock = db.prepare('UPDATE meetings SET entryLocked = ? WHERE room = ?');
+  const refreshObserver = db.prepare('UPDATE meeting_observers SET expires = ? WHERE room = ? AND pubkey = ? AND expires > ?');
+  const observerSize = db.prepare('SELECT count(*) AS total, count(*) FILTER (WHERE room = ?) AS local FROM meeting_observers');
+  const addObserver = db.prepare('INSERT INTO meeting_observers(room, pubkey, expires) VALUES (?, ?, ?)');
+  function observerActive(room: string, pubkey: string) {
+    return Boolean(refreshObserver.run(now() + observerLifetime, room, pubkey, now()).changes);
+  }
+  function delegate(room: string, pubkey: string) {
+    if (observerActive(room, pubkey)) return;
+    pruneObservers.run(now());
+    const size = observerSize.get(room)!;
+    if (Number(size.total) >= 4096 || Number(size.local) >= 32) throw new MeetingError(429, 'observer_quota');
+    addObserver.run(room, pubkey, now() + observerLifetime);
+  }
+
+  function active(meeting: Meeting) {
+    const current = get(meeting.slug);
+    if (current?.room !== meeting.room || current.ending) throw new MeetingError(404, 'not_found');
+    return current;
+  }
 
   // One broker owns this volume. Coalesce concurrent joins and drain pending opens before deletion.
   const opening = new Map<string, Promise<unknown>>();
@@ -175,6 +280,154 @@ export function createMeetingsHandler(config: Config) {
   retryClosures();
   setInterval(retryClosures, 10_000).unref();
 
+  async function grantFor(meeting: Meeting, name: string, host: boolean) {
+    await openRoom(meeting.room);
+    const identity = randomBytes(24).toString('base64url');
+    const grant = new AccessToken(config.apiKey, config.apiSecret, {
+      identity, name, ttl: '5m', metadata: JSON.stringify({ host }),
+    });
+    grant.addGrant({
+      room: meeting.room, roomJoin: true, canSubscribe: true, canPublish: true,
+      canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
+      canPublishData: true, canUpdateOwnMetadata: false,
+    });
+    return { url: config.sfuUrl, token: await grant.toJwt(), identity };
+  }
+
+  function enqueue(meeting: Meeting, signer: string, name: string) {
+    return transaction(() => {
+      const at = now();
+      pruneTickets.run(at);
+      const previous = findGuest(meeting.room, signer, at);
+      if (previous?.state === 'denied') throw new MeetingError(403, 'admission_denied');
+      if (previous && previous.state !== 'used') return { waiting: true, ticket: previous.ticket };
+      // A new join after redemption is a new request for approval. Retire the old receipt as well.
+      if (previous) cancel.run(meeting.room, signer, previous.ticket);
+      const size = queueSize.get(meeting.room)!;
+      if (Number(size.total) >= 4096 || Number(size.local) >= 128) throw new MeetingError(429, 'waiting_room_full');
+      const ticket = randomBytes(24).toString('base64url');
+      newTicket.run(ticket, meeting.room, signer, name, at + ticketLifetime);
+      return { waiting: true, ticket };
+    });
+  }
+
+  // The same guest may recover the exact response after a lost connection. SQLite
+  // holds only ciphertext, bound to the guest, ticket and generation. Polls never renew it.
+  const issuing = new Map<string, Promise<void>>();
+  async function admission(meeting: Meeting, signer: string, body: Record<string, unknown>, res: ServerResponse) {
+    const ticket = opaqueId(body.ticket, 'ticket');
+    if (body.cancel !== undefined && typeof body.cancel !== 'boolean') throw new MeetingError(400, 'invalid_cancel');
+    const currentTicket = () => {
+      const info = findGuest(meeting.room, signer);
+      if (!info || info.ticket !== ticket) throw new MeetingError(404, 'ticket_expired');
+      if (info.state === 'denied') throw new MeetingError(403, 'admission_denied');
+      return info;
+    };
+    const info = currentTicket();
+    if (body.cancel) {
+      if (info.state === 'used') throw new MeetingError(409, 'ticket_used');
+      cancel.run(meeting.room, signer, ticket);
+      return reply(res, 204);
+    }
+    const pending = { waiting: true, ticket };
+    if (info.state === 'pending' || meeting.entryLocked) return reply(res, 202, pending);
+    const context = Buffer.from(JSON.stringify([meeting.room, signer, ticket]));
+    if (info.state === 'approved') {
+      let operation = issuing.get(ticket);
+      if (!operation) {
+        operation = grantFor(meeting, info.name, false).then(grant => {
+          if (active(meeting).entryLocked) return;
+          currentTicket();
+          const iv = randomBytes(12);
+          const cipher = createCipheriv('aes-256-gcm', receiptKey, iv);
+          cipher.setAAD(context);
+          const encrypted = Buffer.concat([cipher.update(JSON.stringify(grant), 'utf8'), cipher.final()]);
+          const sealed = Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+          transaction(() => {
+            if (!redeem.run(now() + ticketLifetime, meeting.room, signer, ticket, now()).changes) {
+              throw new MeetingError(409, 'ticket_used');
+            }
+            saveReceipt.run(ticket, grant.identity, now() + receiptLifetime, sealed);
+          });
+        }).finally(() => issuing.delete(ticket));
+        issuing.set(ticket, operation);
+      }
+      await operation;
+    }
+    const current = active(meeting);
+    if (currentTicket().state !== 'used' || current.entryLocked) return reply(res, 202, pending);
+    const sealed = getReceipt.get(ticket, now())?.sealed;
+    if (!(sealed instanceof Uint8Array)) throw new MeetingError(409, 'ticket_used');
+    let json: Buffer;
+    try {
+      const cipher = createDecipheriv('aes-256-gcm', receiptKey, sealed.subarray(0, 12));
+      cipher.setAAD(context);
+      cipher.setAuthTag(sealed.subarray(12, 28));
+      json = Buffer.concat([cipher.update(sealed.subarray(28)), cipher.final()]);
+    } catch {
+      // Key rotation invalidates an outstanding receipt along with its SFU token.
+      throw new MeetingError(409, 'ticket_used');
+    }
+    return res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(json);
+  }
+
+  async function moderateParticipant(room: string, identity: string, action: 'mute' | 'remove') {
+    try {
+      const participant = await sfu.getParticipant(room, identity);
+      // Only the broker sets this metadata. Treat missing or unrecognized roles as protected.
+      if (participant.identity !== identity || participant.metadata !== JSON.stringify({ host: false })) {
+        throw new MeetingError(403, 'protected_participant');
+      }
+      if (action === 'remove') {
+        await sfu.removeParticipant(room, identity);
+        forgetReceipt.run(identity, room);
+        return;
+      }
+      const microphones = participant.tracks.filter(track => track.source === TrackSource.MICROPHONE && !track.muted);
+      await Promise.all(microphones.map(track => sfu.mutePublishedTrack(room, identity, track.sid, true)));
+    } catch (err) {
+      if (err instanceof TwirpError && err.code === 'not_found') throw new MeetingError(404, 'participant_not_found');
+      throw err;
+    }
+  }
+
+  async function moderate(meeting: Meeting, signer: string, body: Record<string, unknown>) {
+    const action = body.action;
+    if (signer !== meeting.owner && !(action === 'list' && observerActive(meeting.room, signer))) {
+      throw new MeetingError(403, 'owner_required');
+    }
+    switch (action) {
+      case 'approve':
+      case 'deny': {
+        knownFields(body, ['action', 'ticket']);
+        const ticket = opaqueId(body.ticket, 'ticket');
+        const state = action === 'approve' ? 'approved' : 'denied';
+        if (!decide.run(state, now() + ticketLifetime, meeting.room, ticket, now()).changes) {
+          const existing = decision.get(meeting.room, ticket, now());
+          if (!existing) throw new MeetingError(404, 'ticket_expired');
+          if (existing.state !== state) throw new MeetingError(409, 'admission_decided');
+        }
+        break;
+      }
+      case 'lock':
+      case 'unlock':
+        knownFields(body, ['action']);
+        entryLock.run(Number(action === 'lock'), meeting.room);
+        break;
+      case 'mute':
+      case 'remove':
+        knownFields(body, ['action', 'identity']);
+        await moderateParticipant(meeting.room, opaqueId(body.identity, 'identity'), action);
+        break;
+      case 'list':
+        knownFields(body, ['action']);
+        break;
+      default:
+        throw new MeetingError(400, 'invalid_action');
+    }
+    return { locked: !!active(meeting).entryLocked, waiting: waiting.all(meeting.room, now()) };
+  }
+
   let hashing = 0;
   async function passwordHash(password: string, salt: Uint8Array) {
     if (hashing >= 2) throw new MeetingError(429, 'busy');
@@ -206,9 +459,10 @@ export function createMeetingsHandler(config: Config) {
     consume('global', 2400);
     const ip = (!config.local && req.headers['x-real-ip']) || req.socket.remoteAddress;
     if (typeof ip !== 'string' || !isIP(ip)) throw new MeetingError(400, 'invalid_source');
-    consume('ip:' + ip, 180);
-
-    const match = /^\/api\/meetings(?:\/([^/?#]+)(?:\/(join|end))?)?$/.exec(path);
+    const match = /^\/api\/meetings(?:\/([^/?#]+)(?:\/(join|admission|moderate|end))?)?$/.exec(path);
+    // A group of waiting guests may share a NAT and poll every five seconds.
+    if (match?.[2] === 'admission') consume('poll:' + ip, 600);
+    else consume('ip:' + ip, 180);
     if (!match) throw new MeetingError(404, 'not_found');
     let slug: string | undefined;
     if (match[1]) {
@@ -238,16 +492,17 @@ export function createMeetingsHandler(config: Config) {
       if (!meeting || meeting.ending) throw new MeetingError(404, 'not_found');
       return reply(res, 200, publicMeeting(meeting));
     }
-    consume('post:' + ip, 90);
+    if (action !== 'admission') consume('post:' + ip, 90);
     if (action === 'join') consume('join:' + slug, 120);
     const header = req.headers.authorization;
     if (header === undefined && action !== 'join') throw new MeetingError(401, 'authorization_required');
+    const initial = slug ? get(slug) : undefined;
     const { body, raw } = await readBody(req);
-    const owner = header === undefined ? undefined : authenticate(header, config.brokerOrigin + path, raw, config.reserveEvent);
-    const fields = action === 'create' ? ['slug', 'title', 'password'] : action === 'join' ? ['name', 'password'] : [];
-    if (Object.keys(body).some(k => !fields.includes(k))) throw new MeetingError(400, 'unknown_field');
+    const signer = header === undefined ? undefined : authenticate(header, config.brokerOrigin + path, raw, config.reserveEvent);
 
     if (action === 'create') {
+      knownFields(body, ['slug', 'title', 'password', 'waitingRoom']);
+      if (body.waitingRoom !== undefined && typeof body.waitingRoom !== 'boolean') throw new MeetingError(400, 'invalid_waiting_room');
       const key = slugOf(body.slug);
       const title = label(body.title, 'title', 120);
       const password = optionalPassword(body.password);
@@ -256,26 +511,40 @@ export function createMeetingsHandler(config: Config) {
       const hash = password !== undefined && salt ? await passwordHash(password, salt) : null;
       // Recheck after async hashing. The remaining quota checks and write run synchronously.
       if (get(key)) throw new MeetingError(409, 'slug_taken');
-      if (Number(countOwner.get(owner!)?.n) >= 32 || Number(countAll.get()?.n) >= 4096) {
+      if (Number(countOwner.get(signer!)?.n) >= 32 || Number(countAll.get()?.n) >= 4096) {
         throw new MeetingError(429, 'meeting_quota');
       }
       const room = 'meeting-' + randomBytes(24).toString('hex');
-      insert.run(key, title, owner!, room, salt, hash);
-      return reply(res, 201, { slug: key, title, owner, locked: !!hash });
+      insert.run(key, title, signer!, room, salt, hash, Number(body.waitingRoom === true));
+      return reply(res, 201, publicMeeting(get(key)!));
     }
 
     const meeting = get(slug!);
-    if (!meeting) throw new MeetingError(404, 'not_found');
+    if (!meeting || meeting.room !== initial?.room) throw new MeetingError(404, 'not_found');
     if (action === 'end') {
-      if (owner !== meeting.owner) throw new MeetingError(403, 'owner_required');
+      knownFields(body, []);
+      if (signer !== meeting.owner) throw new MeetingError(403, 'owner_required');
       markEnding.run(meeting.room);
       await closeRoom(meeting.room);
       return reply(res, 204);
     }
     if (meeting.ending) throw new MeetingError(404, 'not_found');
+    if (action === 'moderate') return reply(res, 200, await moderate(meeting, signer!, body));
+    if (action === 'admission') {
+      knownFields(body, ['ticket', 'cancel']);
+      return admission(meeting, signer!, body, res);
+    }
+    knownFields(body, ['name', 'password', 'observer']);
     const name = label(body.name, 'name', 80);
     const password = optionalPassword(body.password);
-    const host = owner === meeting.owner;
+    const host = signer === meeting.owner;
+    const observer = body.observer;
+    if (observer !== undefined) {
+      if (!host) throw new MeetingError(403, 'owner_required');
+      if (typeof observer !== 'string' || !/^[0-9a-f]{64}$/.test(observer)) throw new MeetingError(400, 'invalid_observer');
+    }
+    if (!host && meeting.entryLocked) throw new MeetingError(403, 'room_locked');
+    if (meeting.waitingRoom && !signer) throw new MeetingError(401, 'authorization_required');
     if (!host && meeting.hash && meeting.salt) {
       consume('password:' + ip + ':' + slug, 12);
       if (password === undefined || !timingSafeEqual(meeting.hash, await passwordHash(password, meeting.salt))) {
@@ -283,25 +552,15 @@ export function createMeetingsHandler(config: Config) {
       }
     }
 
-    // End or slug reuse may have raced password verification or the SFU request.
-    const active = () => {
-      const current = get(meeting.slug);
-      if (current?.room !== meeting.room || current.ending) throw new MeetingError(404, 'not_found');
+    const checkEntry = () => {
+      if (active(meeting).entryLocked && !host) throw new MeetingError(403, 'room_locked');
     };
-    active();
-    await openRoom(meeting.room);
-    const identity = randomBytes(24).toString('base64url');
-    const grant = new AccessToken(config.apiKey, config.apiSecret, {
-      identity, name, ttl: '5m', metadata: JSON.stringify({ host }),
-    });
-    grant.addGrant({
-      room: meeting.room, roomJoin: true, canSubscribe: true, canPublish: true,
-      canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
-      canPublishData: true, canUpdateOwnMetadata: false,
-    });
-    const token = await grant.toJwt();
-    active();
-    return reply(res, 200, { url: config.sfuUrl, token, identity });
+    checkEntry();
+    if (!host && meeting.waitingRoom) return reply(res, 202, enqueue(meeting, signer!, name));
+    const grant = await grantFor(meeting, name, host);
+    checkEntry();
+    if (typeof observer === 'string') delegate(meeting.room, observer);
+    return reply(res, 200, grant);
   }
 
   return async (req: IncomingMessage, res: ServerResponse, path: string) => {

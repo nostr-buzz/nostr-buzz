@@ -1,6 +1,6 @@
 # nostr.buzz calls
 
-The web client uses `https://push.nostr.buzz` as its broker origin. The existing HTTPS vhost routes grant requests to the independent broker and WebSocket signaling to LiveKit. Media connects directly to the advertised public IP. The client owns media encryption and call invitations.
+The web client uses `https://push.nostr.buzz` as its broker origin. The existing HTTPS vhost routes grant requests to the independent broker and WebSocket signaling to LiveKit. Media normally connects directly to the advertised public IP. Meetings can also use the authenticated TURN/TLS fallback described below. The client owns media encryption and call invitations.
 
 | Public request | Result |
 | --- | --- |
@@ -18,14 +18,19 @@ Use `/api/meetings` on the public broker origin. Encode each slug path segment w
 
 | Request | Body and authorization | Success |
 | --- | --- | --- |
-| `POST /api/meetings` | `{slug,title,password?}`, signed | `201 {slug,title,owner,locked}` |
-| `GET /api/meetings/:encodedSlug` | Public | `200 {slug,title,owner,locked}` for an active meeting |
-| `POST /api/meetings/:encodedSlug/join` | `{name,password?}`, optionally signed | `200 {url,token,identity}` |
+| `POST /api/meetings` | `{slug,title,password?,waitingRoom?}`, signed | `201` with public room information |
+| `GET /api/meetings/:encodedSlug` | Public | `200 {slug,title,owner,locked,entryLocked,waitingRoom}` for an active meeting |
+| `POST /api/meetings/:encodedSlug/join` | `{name,password?,observer?}`, signed for hosts and waiting-room guests | `200 {url,token,identity}` or `202 {waiting:true,ticket}` |
+| `POST /api/meetings/:encodedSlug/admission` | `{ticket,cancel?}`, signed by the requesting guest | `202` while waiting, `200` when admitted, `204` on cancellation |
+| `POST /api/meetings/:encodedSlug/moderate` | `{action,ticket?,identity?}`, signed | `200 {locked,waiting:[{ticket,name}]}` |
 | `POST /api/meetings/:encodedSlug/end` | `{}`, signed by owner | `204` after the media room has closed or its absence is confirmed |
 
 - Slugs consist of groups of Unicode letters or numbers separated by single ASCII hyphens. Leading, repeated and trailing hyphens are invalid. The broker stores and looks up the lowercase NFC form, up to 60 Unicode code points. For example, `Team-جلسه` becomes `team-جلسه`. The stored form is returned on creation.
 - Title and name are required, trimmed, and limited to 120 and 80 Unicode code points respectively. Control characters are rejected. Omit `password` for an open meeting. When supplied it must be a nonempty string of up to 256 UTF-8 bytes. Passwords are case-sensitive and retain spaces. Unknown JSON fields return `400`.
 - The owner's 64-character lowercase hex pubkey comes from the create signature. The signing owner may join without a password. Other signers have guest permissions. A supplied invalid authorization returns `401` even on a public meeting.
+- Public room information uses `locked` for password protection and `entryLocked` for a host-imposed pause on entry. Existing participants stay connected while entry is paused. Guests can create a temporary signing key for the waiting room. Keep it through polling and cancellation.
+- The host can sign `approve` or `deny` with a ticket, `mute` or `remove` with the LiveKit participant identity, and `lock` or `unlock` for the room. An optional ephemeral `observer` public key in the owner's join request can sign `list` during the session. This lets the host see who is waiting without repeatedly prompting their account signer.
+- Pending requests expire after 15 minutes. If the admission response is lost, the guest can retrieve the same grant for 90 seconds by polling with the same ticket and signer. Removal disconnects a participant and clears their recoverable grant. On self-hosted LiveKit, already issued tokens remain valid until expiry. [LiveKit token lifecycle](https://docs.livekit.io/frontends/reference/tokens-grants/#self-hosted-deployments)
 - Serialize the POST body once. Compute lowercase hex SHA-256 over those exact UTF-8 bytes, including whitespace. Sign a kind-27235 event with empty content, an integer Unix timestamp within 60 seconds, and exactly one two-element tag for each of `u` (absolute, **as-sent** percent-encoded public URL), `method` (`POST`), and `payload` (digest). Send `Authorization: Nostr <base64 of UTF-8 signed event JSON>` with the original body bytes. This applies to the literal `{}` as well. Each verified event ID is consumed once, including across restarts. Add a fresh random `nonce` tag to distinct requests with otherwise identical signing material in the same second. [NIP-98 HTTP Auth](https://github.com/nostr-protocol/nips/blob/master/98.md)
 - A grant has a five-minute admission lifetime and a fresh random identity. Its participant `metadata` is a JSON string containing `{"host":true}` for the signing owner or `{"host":false}` for a guest. Clients should read this value from LiveKit. Participants can publish microphone, camera, screen video/audio, and data messages. Only the broker can set participant metadata or administer rooms.
 
@@ -46,7 +51,7 @@ Run one broker process per SQLite volume. Creation atomically reserves the norma
 
 Meetings have their own 32-seat LiveKit service, signing key, and public signaling prefix `/meeting-sfu`. Its `room.auto_create: false` setting prevents a still-valid participant grant from recreating a retired generation. The separate key also prevents a meeting grant from working at the one-to-one signaling endpoint. The internal room-management API stays on the Docker network. [LiveKit room management](https://docs.livekit.io/intro/basics/rooms-participants-tracks/rooms/)
 
-Meeting admission has a separate fixed one-minute window. Before reading bodies or verifying signatures, the broker limits meeting requests to 2,400 total, 180 per IP, 90 POSTs per IP and 120 join attempts per slug. Password checks allow 12 guest attempts per IP and slug per minute. At most 64 requests and two scrypt operations run concurrently. SQLite reserves up to 32 meeting slugs per owner and 4,096 across the broker. Ending releases the reservation. A 429 includes `Retry-After`.
+Meeting admission has a separate fixed one-minute window. The broker allows 2,400 requests total, including up to 600 waiting-room polls per IP. Other meeting requests have limits of 180 per IP, 90 POSTs per IP and 120 join attempts per slug. Password checks allow 12 guest attempts per IP and slug per minute. At most 64 requests and two scrypt operations run concurrently. SQLite reserves up to 32 meeting slugs per owner and 4,096 across the broker. Ending releases the reservation. A 429 includes `Retry-After`.
 
 ## Local meeting integration
 
@@ -111,12 +116,45 @@ The local switch requires an HTTP loopback public origin and loopback bind addre
 
 ## Production prerequisites
 
+The development site enables Meetings locally. After the public broker and media routes pass a two-client test, set the GitHub Actions repository variable `MEETINGS_ENABLED=true` and run the Pages workflow to enable the menu and invite routes on the public site. For an independent production build, set `VITE_MEETINGS_ENABLED=true`.
+
 - Use a Linux host with Docker Compose and the existing external Docker network `proxy`. The checked deployment runs nginx-proxy in container `proxy` with an ACME-issued certificate for `push.nostr.buzz`.
 - Set `MEDIA_IP` to the public IPv4 that reaches this SFU. Open or forward TCP 7881 and UDP 7882 for one-to-one calls and TCP 7891 and UDP 7892 for meetings to the same ports on the host in the provider and host firewalls. HTTPS 443 already reaches the proxy. Keep TCP 7880 and 8788 unpublished.
 - Set the web build's `VITE_CALL_BROKER_URL` to the HTTPS origin when overriding its default. The project's Pages workflow reads `CALL_BROKER_URL` for that setting.
 - Keep the host clock synchronized. Plan a brief call interruption for SFU upgrades.
 
-The existing coturn listener at `push.nostr.buzz:3478` serves UDP and TCP for peer-to-peer calls. Its peer policy excludes the media host's own public IP and private ranges. Consequently it cannot relay to this co-located SFU. TLS is disabled on coturn, and the HTTPS proxy occupies TCP 443. This deployment advertises direct ICE/UDP and ICE/TCP. Providing TURN/TLS on 443 requires a separate reachable relay address or coordinated TCP routing and certificates. A compatible external coturn can be configured through LiveKit's `rtc.turn_servers` with a mounted `secret_file` and short-lived participant credentials. Verify an actual relay-only call before advertising it. [LiveKit server configuration](https://github.com/livekit/livekit/blob/v1.13.11/config-sample.yaml)
+The existing coturn listener at `push.nostr.buzz:3478` serves peer-to-peer calls. Its peer policy excludes the media host's own public IP and private ranges. The optional meeting relay runs inside `meeting-sfu` and uses that service's signing key. LiveKit gives each admitted participant expiring TURN credentials over signaling. New allocations have a five-minute credential lifetime and a limit of 12 concurrent allocations per participant. Established allocations can refresh during longer meetings. [LiveKit TURN authentication](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/turn.go)
+
+### Meeting TURN/TLS ingress
+
+The base Compose deployment runs direct meeting media. Add `compose.meeting-turn.yaml` once these prerequisites are in place.
+
+1. Assign a TURN hostname and a reachable public IPv4 endpoint on **TCP 443**. This LiveKit release advertises `turns:<hostname>:443?transport=tcp` even when the listener uses another port. Use a dedicated public address with TCP forwarding, or an existing layer-4 router that can route the TURN hostname by TLS SNI. The current wildcard HTTPS listener may already own every local address on port 443. A separate frontend forwarding to host TCP 5349 avoids a port collision. DNS should advertise only addresses that serve the relay. [LiveKit ICE server advertisement](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/roommanager.go#L994-L1026)
+2. Forward raw TCP from that frontend to the chosen host bind address and port. Use TLS passthrough with no HTTP handling or PROXY header. The container terminates TLS on TCP 5349. Permit the frontend to reach the backend in both host and provider firewalls. Size the path for sustained meeting bandwidth and long-lived TCP sessions. On restricted client networks, allow the TURN hostname on TCP 443 as well as the meeting's HTTPS/WSS signaling origin. [LiveKit deployment guide](https://docs.livekit.io/transport/self-hosting/deployment/)
+3. Install a publicly trusted certificate chain for the TURN hostname as `fullchain.pem` and its matching key as `privkey.pem` in a dedicated directory. Place actual PEM files there so certificate-manager symlinks resolve inside the container mount. Give container UID 10001 directory traversal and file read access. One installation uses root-owned files, group 10001, directory mode 0750 and key mode 0640. On renewal, replace both files and coordinate a restart of the meeting SFU to load them.
+4. Check the **server-side UDP path**. The relay allocates UDP sockets in the container on ports 30000–30999 and sends to the SFU's advertised `MEDIA_IP:7892`. With Docker bridge networking, routing and NAT must support this round trip from the container back to its published media port, including return traffic. This requires hairpin NAT when `MEDIA_IP` is a NAT address. The range is for relay allocations. Clients on the restricted network use TCP 443. Keep the allocation range private to the media path and verify it from outside with relay-only ICE. For an SFU-only egress policy, permit the allocation sockets to reach the meeting SFU's UDP media port and drop their traffic to other destinations.
+
+Set the following values in the release directory's local `.env`. `MEETING_TURN_BIND_IP` must be assigned on the Docker host. The public frontend address can be different.
+
+| Variable | Value |
+| --- | --- |
+| `MEETING_TURN_DOMAIN` | DNS name on the certificate, without a scheme or port |
+| `MEETING_TURN_BIND_IP` | Specific host IPv4 reachable from the TCP frontend |
+| `MEETING_TURN_HOST_PORT` | Backend TCP port, default 5349. Use 443 only on a separately available address and socket |
+| `MEETING_TURN_CERT_DIR` | Dedicated PEM directory, default `/etc/nostr-buzz-calls/meeting-turn` |
+
+With the base services already running, drain active meetings before recreating their SFU. From the deployment directory, the following commands validate the merged inputs and apply only the meeting service.
+
+```sh
+docker compose -f compose.yaml -f compose.meeting-turn.yaml config --quiet
+docker compose -f compose.yaml -f compose.meeting-turn.yaml up -d --no-deps meeting-sfu
+```
+
+Include both Compose files on subsequent deployments while the fallback is enabled. To return to direct-only meetings, drain active meetings and run `docker compose -f compose.yaml up -d --no-deps --force-recreate meeting-sfu`.
+
+### Verify the restricted network path
+
+From two independent endpoint sessions, join a disposable meeting with fresh broker grants. For acceptance testing, pass `{ rtcConfig: { iceTransportPolicy: 'relay' } }` as the third argument to the LiveKit SDK's `room.connect`. Let the SDK obtain ICE servers and credentials from the SFU. Publish microphone and camera at both ends. In each browser's WebRTC stats, follow the transport's `selectedCandidatePairId` to its `localCandidateId`. Verify `candidateType=relay`, `relayProtocol=tls` and a `turns:` URL for the deployed hostname on port 443. Check every active publishing and subscribing connection. Over a second sample, confirm increasing inbound audio samples and decoded video frames at **both** endpoints. A successful certificate handshake or a gathered relay candidate alone does not verify the media path.
 
 ## Install after release coordination
 

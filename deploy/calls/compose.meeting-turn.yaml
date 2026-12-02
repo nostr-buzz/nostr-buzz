@@ -1,0 +1,17 @@
+# Apply with -f compose.yaml -f compose.meeting-turn.yaml.
+services:
+  meeting-sfu:
+    environment:
+      LIVEKIT_TURN_ENABLED: "true"
+      LIVEKIT_TURN_DOMAIN: ${MEETING_TURN_DOMAIN:?Set the DNS name on the TURN certificate}
+    ports:
+      - target: 5349
+        published: "${MEETING_TURN_HOST_PORT:-5349}"
+        host_ip: ${MEETING_TURN_BIND_IP:?Set the host IPv4 address for TURN ingress}
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: ${MEETING_TURN_CERT_DIR:-/etc/nostr-buzz-calls/meeting-turn}
+        target: /run/meeting-turn
+        read_only: true
+        bind: {create_host_path: false}

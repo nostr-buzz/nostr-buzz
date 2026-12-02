@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Logo } from '@/components/brand/Brand';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { meetingsEnabled } from '@/lib/meetings/enabled';
 
 const destinations = [
   { id: 'messenger', to: '/', label: 'Messenger', icon: MessageCircle },
@@ -36,7 +37,7 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" collisionPadding={8} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
-        {destinations.map(({ id, to, label, icon: Icon }) => (
+        {destinations.filter(({ id }) => id !== 'meeting' || meetingsEnabled).map(({ id, to, label, icon: Icon }) => (
           <DropdownMenuItem key={id} asChild className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium aria-[current=location]:bg-accent/60">
             <Link to={to} aria-current={current === id ? 'location' : undefined}>
               <Icon className="size-5" aria-hidden="true" />

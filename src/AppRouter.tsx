@@ -25,6 +25,7 @@ import { WriteArticlePage } from "./pages/social/WriteArticlePage";
 import { SocialLayout } from "./components/social/SocialLayout";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { Skeleton } from "./components/ui/skeleton";
+import { meetingsEnabled } from "./lib/meetings/enabled";
 
 const MeetingHub = lazy(() => import("./pages/MeetingHub"));
 const MeetingPage = lazy(() => import("./pages/MeetingPage"));
@@ -69,8 +70,10 @@ export function AppRouter() {
                 <Route path="/social/people" element={<PeoplePage />} />
                 <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>
-              <Route path="/meeting" element={<Suspense fallback={<MeetingLoading />}><MeetingHub /></Suspense>} />
-              <Route path="/meeting/:slug" element={<Suspense fallback={<MeetingLoading />}><MeetingPage /></Suspense>} />
+              {meetingsEnabled && <>
+                <Route path="/meeting" element={<Suspense fallback={<MeetingLoading />}><MeetingHub /></Suspense>} />
+                <Route path="/meeting/:slug" element={<Suspense fallback={<MeetingLoading />}><MeetingPage /></Suspense>} />
+              </>}
               {/* Group invite links: /join/<group npub>#k=… */}
               <Route path="/join/:npub" element={<JoinPage />} />
               {/* NIP-19 route for npub1, note1, naddr1, nevent1, nprofile1 */}

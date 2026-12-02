@@ -4,6 +4,18 @@ rtc:
   tcp_port: 7891
   udp_port: 7892
   use_external_ip: false
+turn:
+  # compose.meeting-turn.yaml enables the listener once DNS, TLS and TCP 443 are ready.
+  enabled: false
+  tls_port: 5349
+  udp_port: 0
+  external_tls: false
+  cert_file: /run/meeting-turn/fullchain.pem
+  key_file: /run/meeting-turn/privkey.pem
+  ttl_seconds: 300
+  per_user_relay_allocation_limit: 12
+  relay_range_start: 30000
+  relay_range_end: 30999
 room:
   auto_create: false
   max_participants: 32

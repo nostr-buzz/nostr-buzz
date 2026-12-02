@@ -1,56 +1,102 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Focus, Maximize, Minimize } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
 import { ParticipantTile, ScreenTile } from './MeetingTracks';
+import type { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import type { MeetingParticipant } from './useMeetingMedia';
 
-export function MeetingGallery({ people }: { people: MeetingParticipant[] }) {
+interface GalleryProps {
+  people: MeetingParticipant[];
+  focused: boolean;
+  onFocusChange: (value: boolean) => void;
+  display: ReturnType<typeof useMeetingFocusFullscreen>;
+}
+
+export function MeetingGallery({ people, focused, onFocusChange, display }: GalleryProps) {
   const [page, setPage] = useState(0);
-  const [selectedScreen, setSelectedScreen] = useState('');
+  const [source, setSource] = useState('auto');
+  const picker = useRef<HTMLSelectElement>(null);
   const mobile = useIsMobile();
   const screens = people.filter(person => person.sharing);
-  const screen = screens.find(person => person.identity === selectedScreen) ?? screens[0];
-  const perPage = screen && mobile ? 2 : 4;
-  const pages = Math.ceil(people.length / perPage);
+  const pinnedPerson = people.find(person => source === 'camera:' + person.identity);
+  const pinnedScreen = screens.find(person => source === 'screen:' + person.identity);
+  // Forget an ended share or departed participant, even if that identity returns.
+  if (source !== 'auto' && source !== 'gallery' && !pinnedPerson && !pinnedScreen) setSource('auto');
+
+  const screen = pinnedPerson || source === 'gallery' ? undefined : pinnedScreen ?? screens[0];
+  const mainPerson = pinnedPerson ?? (focused && !screen ? people.find(person => !person.isLocal) ?? people[0] : undefined);
+  const presenting = Boolean(screen || mainPerson);
+  const participants = mainPerson ? people.filter(person => person !== mainPerson) : people;
+  const perPage = presenting && mobile ? 2 : 4;
+  const pages = Math.max(1, Math.ceil(participants.length / perPage));
   const current = Math.min(page, pages - 1);
-  const visible = people.slice(current * perPage, (current + 1) * perPage);
+  const visible = participants.slice(current * perPage, (current + 1) * perPage);
+  const showPeople = !focused && visible.length > 0;
+
+  function choose(next: string) {
+    setSource(next);
+    setPage(0);
+    if (next === 'gallery') onFocusChange(false);
+  }
+  function pin(value: string) {
+    choose(value === source ? 'auto' : value);
+    // A tile can move or disappear when pinned. Keep keyboard focus on a stable control.
+    picker.current?.focus({ preventScroll: true });
+  }
 
   return <>
     <div className={cn(
-      'grid h-[clamp(10rem,62vw,54dvh)] min-h-0 gap-px bg-stone-950 lg:h-auto lg:flex-1',
-      screen ? 'grid-rows-[minmax(0,1fr)_minmax(0,25%)]' : 'grid-rows-[minmax(0,1fr)]',
+      'grid h-[clamp(10rem,62vw,54dvh)] min-h-0 min-w-0 gap-px bg-stone-950 lg:h-auto lg:flex-1',
+      focused && 'h-[max(14rem,60dvh)]',
+      display.fullscreen && 'h-auto flex-1',
+      presenting && showPeople ? 'grid-rows-[minmax(0,1fr)_minmax(0,25%)]' : 'grid-rows-[minmax(0,1fr)]',
     )}>
-      {screen && <ScreenTile person={screen} />}
-      <div
+      {screen && <ScreenTile person={screen} pinned={!!pinnedScreen} onPin={() => pin('screen:' + screen.identity)} />}
+      {mainPerson && <ParticipantTile person={mainPerson} solo compact={false} pinned={!!pinnedPerson}
+        onPin={() => pin('camera:' + mainPerson.identity)} />}
+      {showPeople && <div
         className={cn('grid min-h-0 min-w-0 auto-rows-fr gap-px',
-          screen ? 'mx-auto w-full grid-flow-col auto-cols-fr' : visible.length > 1 && 'grid-cols-2',
-          !screen && visible.length === 3 && '[&>figure:first-child]:col-span-2',
+          presenting ? 'mx-auto w-full grid-flow-col auto-cols-fr' : visible.length > 1 && 'grid-cols-2',
+          !presenting && visible.length === 3 && '[&>figure:first-child]:col-span-2',
         )}
-        style={screen ? { maxWidth: `${visible.length * 12}rem` } : undefined}
+        style={presenting ? { maxWidth: `${visible.length * 12}rem` } : undefined}
       >
-        {visible.map(person => <ParticipantTile key={person.identity} person={person} compact={!!screen} solo={!screen && people.length === 1} />)}
-      </div>
+        {visible.map(person => <ParticipantTile key={person.identity} person={person} compact={presenting}
+          solo={!presenting && people.length === 1} pinned={false} onPin={() => pin('camera:' + person.identity)} />)}
+      </div>}
     </div>
-    {(pages > 1 || screens.length > 1) && (
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t px-2 py-1">
-        {screens.length > 1 && (
-          <select aria-label="Shared screen" value={screen.identity} onChange={e => setSelectedScreen(e.target.value)}
-            className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm">
-            {screens.map(person => <option key={person.identity} value={person.identity}>{person.name} · Screen</option>)}
-          </select>
-        )}
-        {pages > 1 && (
-          <nav aria-label="Participant pages" className="flex items-center gap-2">
-            <Button size="icon" variant="ghost" aria-label="Previous participants" disabled={current === 0}
-              onClick={() => setPage(current - 1)}><ChevronLeft /></Button>
-            <span aria-live="polite" className="text-sm tabular-nums">{current + 1} / {pages}</span>
-            <Button size="icon" variant="ghost" aria-label="Next participants" disabled={current + 1 === pages}
-              onClick={() => setPage(current + 1)}><ChevronRight /></Button>
-          </nav>
-        )}
-      </div>
-    )}
+    <div role="group" aria-label="Stage view" className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t px-2 py-1">
+      <select ref={picker} aria-label="Stage source" title="Choose what to pin on your stage" value={source}
+        onChange={event => choose(event.target.value)} className="h-9 min-w-0 max-w-44 flex-[1_1_9rem] truncate rounded-md border bg-background px-2 text-sm">
+        <option value="auto">Automatic view</option>
+        <option value="gallery">Participant gallery</option>
+        {screens.length > 0 && <optgroup label="Pin a shared screen">
+          {screens.map(person => <option key={person.identity} value={'screen:' + person.identity}>{person.name} · Screen</option>)}
+        </optgroup>}
+        <optgroup label="Pin a participant">
+          {people.map(person => <option key={person.identity} value={'camera:' + person.identity}>{person.name} · Camera</option>)}
+        </optgroup>
+      </select>
+      <Button type="button" variant={focused ? 'secondary' : 'ghost'} size="sm" aria-label="Focus stage" aria-pressed={focused}
+        title={focused ? 'Exit focus view' : 'Focus stage'} onClick={() => onFocusChange(!focused)}>
+        <Focus aria-hidden="true" /> Focus
+      </Button>
+      {display.available && <Button type="button" variant="ghost" size="icon" aria-label={display.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+        title={display.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => void display.toggle()}>
+        {display.fullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+      </Button>}
+      {showPeople && pages > 1 && (
+        <nav aria-label="Participant pages" className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" aria-label="Previous participants" disabled={current === 0}
+            onClick={() => setPage(current - 1)}><ChevronLeft /></Button>
+          <span aria-live="polite" className="text-sm tabular-nums">{current + 1} / {pages}</span>
+          <Button size="icon" variant="ghost" aria-label="Next participants" disabled={current + 1 === pages}
+            onClick={() => setPage(current + 1)}><ChevronRight /></Button>
+        </nav>
+      )}
+    </div>
+    {display.error && <p role="status" className="px-2 text-center text-sm text-destructive">{display.error}</p>}
   </>;
 }

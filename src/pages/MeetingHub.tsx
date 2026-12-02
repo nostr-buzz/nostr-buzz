@@ -8,6 +8,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { createMeeting, meetingError, meetingPath, roomFromInvite, roomSlug, validSlug } from '@/lib/meetings/api';
@@ -44,6 +45,7 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
   const [title, setTitle] = useState('');
   const [customSlug, setCustomSlug] = useState<string>();
   const [password, setPassword] = useState('');
+  const [waitingRoom, setWaitingRoom] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -61,7 +63,7 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
     setBusy(true);
     setError('');
     try {
-      const info = await createMeeting(slug, title.trim(), password, user, controller.signal);
+      const info = await createMeeting(slug, title.trim(), password, user, controller.signal, waitingRoom);
       if (!controller.signal.aborted) void navigate(meetingPath(info.slug));
     } catch (reason) {
       if (!controller.signal.aborted) setError(meetingError(reason));
@@ -84,7 +86,11 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
       </div>
       <div className="space-y-2"><Label htmlFor="meeting-password">Room password <span className="font-normal text-muted-foreground">(optional)</span></Label>
         <Input id="meeting-password" type="password" autoComplete="new-password" value={password} disabled={busy} maxLength={128} onChange={e => setPassword(e.target.value)} />
-        <p className="text-xs text-muted-foreground">Leave this empty to let anyone with the link join.</p>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <div><Label htmlFor="waiting-room">Waiting room</Label>
+          <p id="waiting-description" className="mt-1 text-sm text-muted-foreground">Choose who enters the meeting.</p></div>
+        <Switch id="waiting-room" aria-describedby="waiting-description" checked={waitingRoom} onCheckedChange={setWaitingRoom} disabled={busy} />
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button disabled={busy || !title.trim() || !slug} className="h-11 w-full rounded-full"><Video />{busy ? 'Creating room…' : 'Create meeting'}</Button>

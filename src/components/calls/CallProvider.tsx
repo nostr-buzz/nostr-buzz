@@ -11,6 +11,7 @@ import { useDM } from '@/hooks/useDM';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import type { joinMediaRoom } from '@/lib/calls/mediaRoom';
+import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { updateCallWake, type WorkerMessage } from '@/lib/push/store';
@@ -675,7 +676,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           controlError={controlError}
           muted={muted}
           cameraOff={cameraOff}
-          mirrored={facing === 'user'}
+          mirrored={mirrorSelfView(localStream?.getVideoTracks()[0], facing)}
           ringing={ringing}
           reconnecting={reconnecting}
           minimized={minimized}
@@ -721,7 +722,7 @@ interface CallScreenProps {
 }
 
 function CallScreen(props: CallScreenProps) {
-  const { session, phase, localStream, remoteStream, muted, cameraOff, mirrored, ringing, reconnecting, minimized } = props;
+  const { session, phase, localStream, remoteStream, muted, cameraOff, ringing, reconnecting, minimized } = props;
   const author = useAuthor(session.peer);
   const name = displayName(session.peer, author.data?.metadata);
   const remoteRef = useRef<HTMLVideoElement>(null);
@@ -855,10 +856,8 @@ function CallScreen(props: CallScreenProps) {
           playsInline
           muted
           aria-label="Your camera"
-          className={cn(
-            'absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10 aspect-[3/4] w-28 rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 sm:w-36',
-            mirrored && '-scale-x-100',
-          )}
+          className={cn('absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10 aspect-[3/4] w-28 rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 sm:w-36',
+            props.mirrored && '-scale-x-100')}
         />
       )}
 

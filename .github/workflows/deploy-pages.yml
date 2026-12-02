@@ -98,6 +98,7 @@ jobs:
           # notifications only work while the app is open.
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
           VITE_CALL_BROKER_URL: ${{ vars.CALL_BROKER_URL }}
+          VITE_MEETINGS_ENABLED: ${{ vars.MEETINGS_ENABLED }}
           # Set only for a names-only refresh: keep the version that is live.
           APP_VERSION: ${{ needs.check.outputs.version }}
           APP_BUILT_AT: ${{ needs.check.outputs.built_at }}

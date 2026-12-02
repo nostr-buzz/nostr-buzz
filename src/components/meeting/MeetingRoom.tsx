@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ConnectionState, type Room } from 'livekit-client';
-import { Check, Link2, Loader2, PhoneOff, Users } from 'lucide-react';
+import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, Users } from 'lucide-react';
 import { BeeMark } from '@/components/brand/Brand';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
+import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
 
 const connectionLabels: Record<ConnectionState, string> = {
@@ -109,15 +110,23 @@ function CopyInvite({ link }: { link: string }) {
   );
 }
 
-export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
+export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, onEnd }: {
   room: Room; title: string; link: string; isHost: boolean; onLeave: () => void; onEnd: () => Promise<void>;
+  hostControls?: ReactNode;
 }) {
   const media = useMeetingMedia(room);
   const people = [media.local, ...media.remotes];
+  const [focused, setFocused] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const panelId = useId();
+  const display = useMeetingFocusFullscreen();
+  const stageOnly = focused || display.fullscreen;
   return (
     <main className="safe-sides min-h-dvh bg-background text-foreground">
-      <div className="mx-auto grid max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8">
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
+      <div className={cn('mx-auto grid grid-cols-1',
+        display.fullscreen ? 'h-dvh grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] pb-[var(--safe-bottom)]'
+          : 'max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
+        <header className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4', display.fullscreen && 'hidden')}>
           <div className="flex min-w-0 max-w-full items-center gap-3">
             <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
               <BeeMark className="size-9 sm:size-12" />
@@ -137,18 +146,27 @@ export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
               </div>
             </div>
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div role="group" aria-label="Meeting actions" className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <CopyInvite key={link} link={link} />
+            {isHost && hostControls}
             {isHost && <ConfirmExit end onConfirm={onEnd} />}
           </div>
         </header>
 
-        <div className="grid min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
-          <section aria-label="Meeting stage" className="flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border bg-card shadow-sm">
-            <MeetingGallery people={people} />
+        <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
+          !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>
+          <section aria-label="Meeting stage" className={cn('flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border bg-card shadow-sm',
+            display.fullscreen && 'rounded-none border-0')}>
+            <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display} />
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
           </section>
-          <aside className="flex min-h-0 min-w-0 flex-col">
+          {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
+            className="h-11 w-full justify-start lg:hidden" onClick={() => setPanelOpen(open => !open)}>
+            <MessagesSquare aria-hidden="true" /> Collaboration
+            <ChevronDown aria-hidden="true" className={cn('ml-auto', panelOpen && 'rotate-180')} />
+          </Button>}
+          <aside id={panelId} aria-label="Collaboration panel" className={cn('min-h-0 min-w-0 flex-col',
+            stageOnly ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex')}>
             <MeetingCollaboration room={room} />
           </aside>
         </div>

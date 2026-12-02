@@ -50,6 +50,7 @@ services:
       - ./livekit.yaml:/etc/livekit.yaml:ro
     networks:
       proxy: {aliases: [buzz-call-sfu]}
+  # Add compose.meeting-turn.yaml to enable the authenticated meeting relay.
   meeting-sfu:
     <<: *restricted
     image: livekit/livekit-server:v1.13.11

@@ -1,11 +1,21 @@
-import type { NostrSigner } from '@nostrify/nostrify';
+import { NSecSigner, type NostrSigner } from '@nostrify/nostrify';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { getToken } from 'nostr-tools/nip98';
 import { z } from 'zod';
 
 const roomInfo = z.object({
   slug: z.string(), title: z.string(), locked: z.boolean(), owner: z.string().regex(/^[a-f0-9]{64}$/),
+  entryLocked: z.boolean().default(false), waitingRoom: z.boolean().default(false),
 });
 const admission = z.object({ url: z.string().url(), token: z.string().min(1), identity: z.string().min(1) });
+const pending = z.object({ waiting: z.literal(true), ticket: z.string().min(1) });
+const moderation = z.object({
+  locked: z.boolean(),
+  waiting: z.array(z.object({ ticket: z.string(), name: z.string() })),
+});
+export type MeetingAction = { action: 'list' | 'lock' | 'unlock' }
+  | { action: 'approve' | 'deny'; ticket: string }
+  | { action: 'mute' | 'remove'; identity: string };
 
 /** Only the broker sets participant metadata on meeting grants. */
 export function hasHostRole(metadata?: string) {
@@ -51,9 +61,18 @@ const loopback = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].inclu
 const localDev = import.meta.env.DEV && loopback(location.hostname);
 const broker = import.meta.env.VITE_CALL_BROKER_URL?.trim() || (localDev ? location.origin : 'https://push.nostr.buzz');
 
-type Author = { pubkey: string; signer: NostrSigner };
+export type MeetingAuthor = { pubkey: string; signer: NostrSigner };
 
-async function request(path: string, signal: AbortSignal, payload?: Record<string, string>, author?: Author) {
+export function temporaryMeetingIdentity(): MeetingAuthor {
+  const secret = generateSecretKey();
+  return { pubkey: getPublicKey(secret), signer: new NSecSigner(secret) };
+}
+
+class MeetingServiceError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function request(path: string, signal: AbortSignal, payload?: Record<string, string | boolean>, author?: MeetingAuthor) {
   const origin = new URL(broker);
   if (origin.protocol !== 'https:' && !(localDev && origin.protocol === 'http:' && loopback(origin.hostname))) {
     throw new Error('The meeting service address is invalid.');
@@ -91,17 +110,24 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
       not_found: 'This meeting has ended or the link is incorrect.',
       slug_taken: 'This room link is already in use. Choose a different name.',
       replayed_authorization: 'Please authorize the request again.',
+      room_locked: 'The host has locked this meeting.',
+      admission_denied: 'The host declined your request to join.',
+      admission_decided: 'Another host has already handled this request.',
+      ticket_used: 'Your admission has expired. Ask to join again.',
+      ticket_expired: 'Your request expired. Ask to join again.',
+      waiting_room_full: 'The waiting room is full. Try again shortly.',
+      participant_not_found: 'This person has already left the meeting.',
       rate_limited: 'Too many attempts. Please try again in a minute.',
       meeting_quota: 'The room limit has been reached. End an unused meeting and try again.',
     };
     const message = result.success && Object.hasOwn(messages, result.data.error) ? messages[result.data.error] : undefined;
-    throw new Error(message ?? 'The meeting service is unavailable. Please try again.');
+    throw new MeetingServiceError(message ?? 'The meeting service is unavailable. Please try again.', response.status);
   }
   return response;
 }
 
-export async function createMeeting(slug: string, title: string, password: string, author: Author, signal: AbortSignal) {
-  const response = await request('', signal, { slug, title, ...(password ? { password } : {}) }, author);
+export async function createMeeting(slug: string, title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false) {
+  const response = await request('', signal, { slug, title, ...(password ? { password } : {}), ...(waitingRoom ? { waitingRoom } : {}) }, author);
   return roomInfo.parse(await response.json());
 }
 
@@ -109,9 +135,10 @@ export async function getMeeting(slug: string, signal: AbortSignal) {
   return roomInfo.parse(await (await request('/' + encodeURIComponent(slug), signal)).json());
 }
 
-export async function joinMeeting(slug: string, name: string, password: string, signal: AbortSignal, host?: Author) {
-  const response = await request('/' + encodeURIComponent(slug) + '/join', signal, { name, ...(password ? { password } : {}) }, host);
-  const grant = admission.parse(await response.json());
+async function readAdmission(response: Response) {
+  const data: unknown = await response.json();
+  if (response.status === 202) return pending.parse(data);
+  const grant = admission.parse(data);
   const url = new URL(grant.url);
   if (url.username || url.password || (url.protocol !== 'wss:' && !(localDev && url.protocol === 'ws:' && loopback(url.hostname)))) {
     throw new Error('The meeting server address is invalid.');
@@ -119,7 +146,31 @@ export async function joinMeeting(slug: string, name: string, password: string, 
   return grant;
 }
 
-export async function endMeeting(slug: string, host: Author, signal: AbortSignal) {
+export async function joinMeeting(slug: string, name: string, password: string, signal: AbortSignal, author?: MeetingAuthor, observer?: string) {
+  return readAdmission(await request('/' + encodeURIComponent(slug) + '/join', signal, {
+    name, ...(password ? { password } : {}), ...(observer ? { observer } : {}),
+  }, author));
+}
+
+export async function checkAdmission(slug: string, ticket: string, guest: MeetingAuthor, signal: AbortSignal) {
+  return readAdmission(await request('/' + encodeURIComponent(slug) + '/admission', signal, { ticket }, guest));
+}
+
+export function retryAdmission(reason: unknown) {
+  return reason instanceof TypeError || (reason instanceof DOMException && reason.name === 'TimeoutError') ||
+    (reason instanceof MeetingServiceError && (reason.status >= 500 || reason.status === 429));
+}
+
+export async function cancelAdmission(slug: string, ticket: string, guest: MeetingAuthor) {
+  await request('/' + encodeURIComponent(slug) + '/admission', AbortSignal.timeout(5000), { ticket, cancel: true }, guest);
+}
+
+export async function moderateMeeting(slug: string, action: MeetingAction, author: MeetingAuthor, signal: AbortSignal) {
+  const response = await request('/' + encodeURIComponent(slug) + '/moderate', signal, action, author);
+  return moderation.parse(await response.json());
+}
+
+export async function endMeeting(slug: string, host: MeetingAuthor, signal: AbortSignal) {
   await request('/' + encodeURIComponent(slug) + '/end', signal, {}, host);
 }
 
