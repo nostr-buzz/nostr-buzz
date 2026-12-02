@@ -770,6 +770,27 @@ function CallScreen(props: CallScreenProps) {
     if (remoteRef.current) remoteRef.current.srcObject = remoteVideo ? new MediaStream([remoteVideo]) : null;
   }, [remoteVideo]);
 
+  // A camera held the same way as this screen fills it, like a phone call. A picture of the
+  // other shape (a laptop camera on a phone) is shown whole, so nobody is cropped out.
+  const [fillVideo, setFillVideo] = useState(false);
+  useEffect(() => {
+    const video = remoteRef.current;
+    if (!video) return;
+    const fit = () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      setFillVideo((video.videoWidth >= video.videoHeight) === (window.innerWidth >= window.innerHeight));
+    };
+    fit();
+    video.addEventListener('loadedmetadata', fit);
+    video.addEventListener('resize', fit);
+    window.addEventListener('resize', fit);
+    return () => {
+      video.removeEventListener('loadedmetadata', fit);
+      video.removeEventListener('resize', fit);
+      window.removeEventListener('resize', fit);
+    };
+  }, [remoteVideo]);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -888,7 +909,7 @@ function CallScreen(props: CallScreenProps) {
         playsInline
         muted
         aria-label={screenVideo ? `${name}'s shared screen` : `${name}'s video`}
-        className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : 'absolute inset-0 size-full object-contain',
+        className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : cn('absolute inset-0 size-full', fillVideo ? 'object-cover' : 'object-contain'),
           (!showRemoteVideo || collapsed) && 'hidden')}
       />
       {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
@@ -916,7 +937,7 @@ function CallScreen(props: CallScreenProps) {
             : 'items-center pt-[max(4rem,calc(env(safe-area-inset-top)+3rem))] text-center',
         )}
       >
-        {!showRemoteVideo && <UserAvatar pubkey={session.peer} className={cn('size-32 text-5xl ring-4 ring-white/10', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />}
+        {!showRemoteVideo && <UserAvatar pubkey={session.peer} className={cn('size-32 ring-4 ring-white/10 [&_[data-slot=avatar-fallback]]:text-5xl', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />}
         <h2 className={cn('max-w-full truncate font-display font-bold drop-shadow', showRemoteVideo ? 'text-xl' : 'mt-6 text-3xl')} dir="auto">
           {name}
         </h2>
@@ -933,40 +954,50 @@ function CallScreen(props: CallScreenProps) {
         )}
       </ScrollArea>
 
-      <div className={cn('relative z-[5] order-2 flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pt-4 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.75rem))] sm:gap-4 sm:px-6', showRemoteVideo && 'bg-gradient-to-t from-black/75 to-transparent', collapsed && 'hidden')}>
+      <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
+        phase === 'incoming' ? 'justify-around' : 'justify-center',
+        showRemoteVideo && 'max-w-none bg-gradient-to-t from-black/80 via-black/40 to-transparent', collapsed && 'hidden')}>
         {phase === 'incoming' ? (
           <>
-            <RoundButton label="Decline" tone="danger" large onClick={props.onDecline}>
-              <PhoneOff className="size-7" />
+            <RoundButton label="Decline" caption="Decline" tone="danger" large onClick={props.onDecline}>
+              <PhoneOff className="size-8" />
             </RoundButton>
-            <RoundButton label="Accept" tone="accept" large onClick={props.onAccept}>
-              {session.video ? <Video className="size-7" /> : <Phone className="size-7" />}
+            <RoundButton label="Accept" caption="Accept" tone="accept" large onClick={props.onAccept}>
+              {session.video ? <Video className="size-8" /> : <Phone className="size-8" />}
             </RoundButton>
           </>
         ) : phase === 'ended' ? null : (
           <>
-            <RoundButton label={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
+            <RoundButton label={muted ? 'Unmute' : 'Mute'} caption={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
-            {phase === 'active' && <CallAudioOutput audioRef={audioRef} visible={!collapsed} />}
+            {phase === 'active' && (
+              <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
+                <CallAudioOutput audioRef={audioRef} visible={!collapsed} />
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">Audio</span>
+              </div>
+            )}
             {(session.video || session.roomCall) && (
               <>
-                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
+                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} caption="Camera" disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
                   {cameraOff ? <VideoOff className="size-6" /> : <Video className="size-6" />}
                 </RoundButton>
-                <RoundButton label="Switch camera" className="sm:hidden" disabled={!props.controlsReady || cameraOff || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
-                  <SwitchCamera className="size-6" />
-                </RoundButton>
+                {/* Only while the camera is on: a dead button would crowd a voice call. */}
+                {!cameraOff && (
+                  <RoundButton label="Switch camera" caption="Flip" className="sm:hidden" disabled={!props.controlsReady || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
+                    <SwitchCamera className="size-6" />
+                  </RoundButton>
+                )}
               </>
             )}
             {phase === 'active' && (
-              <RoundButton label={props.sharing ? 'Stop sharing' : 'Share screen'} active={props.sharing}
+              <RoundButton label={props.sharing ? 'Stop sharing' : 'Share screen'} caption={props.sharing ? 'Stop' : 'Share'} active={props.sharing}
                 disabled={props.sharePending || !props.controlsReady} onClick={props.onToggleShare}>
                 {props.sharing ? <ScreenShareOff className="size-6" /> : <MonitorUp className="size-6" />}
               </RoundButton>
             )}
-            <RoundButton label="Hang up" tone="danger" large onClick={props.onHangUp}>
-              <PhoneOff className="size-7" />
+            <RoundButton label="Hang up" caption="End" tone="danger" onClick={props.onHangUp}>
+              <PhoneOff className="size-6" />
             </RoundButton>
           </>
         )}
@@ -977,6 +1008,7 @@ function CallScreen(props: CallScreenProps) {
 
 function RoundButton({
   label,
+  caption,
   tone = 'neutral',
   active,
   large,
@@ -986,6 +1018,8 @@ function RoundButton({
   children,
 }: {
   label: string;
+  /** A word under the button, so nobody has to guess an icon in the middle of a call. */
+  caption?: string;
   tone?: 'neutral' | 'danger' | 'accept';
   active?: boolean;
   large?: boolean;
@@ -995,23 +1029,25 @@ function RoundButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
-        large ? 'size-12 sm:size-[4.5rem]' : 'size-11 sm:size-14',
-        tone === 'danger' && 'bg-red-600 text-white hover:bg-red-500',
-        tone === 'accept' && 'bg-emerald-600 text-white hover:bg-emerald-500',
-        tone === 'neutral' && (active ? 'bg-white text-stone-950' : 'bg-white/15 text-white hover:bg-white/25'),
-        className,
-      )}
-    >
-      {children}
-    </button>
+    <div className={cn('flex flex-col items-center gap-1.5', large ? 'w-24 shrink-0' : 'max-w-20 min-w-0 flex-1 basis-0', className)}>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        aria-pressed={active}
+        onClick={onClick}
+        className={cn(
+          'flex shrink-0 items-center justify-center rounded-full shadow-lg backdrop-blur-md transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none motion-reduce:transition-none',
+          large ? 'size-[4.5rem]' : 'size-13 sm:size-14',
+          tone === 'danger' && 'bg-red-600 text-white hover:bg-red-500',
+          tone === 'accept' && 'bg-emerald-600 text-white hover:bg-emerald-500',
+          tone === 'neutral' && (active ? 'bg-white text-stone-950' : 'bg-white/15 text-white hover:bg-white/25'),
+        )}
+      >
+        {children}
+      </button>
+      {caption && <span aria-hidden="true" className={cn('max-w-full truncate text-white/80', large ? 'text-sm' : 'text-xs')}>{caption}</span>}
+    </div>
   );
 }
