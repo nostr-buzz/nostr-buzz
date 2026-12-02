@@ -19,12 +19,12 @@ export function MeetingGallery({ people }: { people: MeetingParticipant[] }) {
 
   return <>
     <div className={cn(
-      'grid h-[clamp(10rem,62vw,54dvh)] min-h-0 gap-2 bg-stone-950 p-2 lg:h-auto lg:flex-1',
+      'grid h-[clamp(10rem,62vw,54dvh)] min-h-0 gap-px bg-stone-950 lg:h-auto lg:flex-1',
       screen ? 'grid-rows-[minmax(0,1fr)_minmax(0,25%)]' : 'grid-rows-[minmax(0,1fr)]',
     )}>
       {screen && <ScreenTile person={screen} />}
       <div
-        className={cn('grid min-h-0 min-w-0 auto-rows-fr gap-2',
+        className={cn('grid min-h-0 min-w-0 auto-rows-fr gap-px',
           screen ? 'mx-auto w-full grid-flow-col auto-cols-fr' : visible.length > 1 && 'grid-cols-2',
           !screen && visible.length === 3 && '[&>figure:first-child]:col-span-2',
         )}

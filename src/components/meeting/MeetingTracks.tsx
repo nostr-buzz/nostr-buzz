@@ -26,10 +26,7 @@ export function ParticipantTile({ person, solo, compact }: { person: MeetingPart
   const micLabel = person.micEnabled ? (person.speaking ? 'Speaking' : 'Microphone on') : 'Microphone off';
   const MicIcon = person.micEnabled ? (person.speaking ? AudioLines : Mic) : MicOff;
   return (
-    <figure className={cn(
-      'relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip rounded-lg border-2 border-stone-700 bg-linear-to-br from-stone-800 via-stone-900 to-stone-950 text-stone-50',
-      person.speaking && 'border-honey',
-    )}>
+    <figure className="relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip bg-linear-to-br from-stone-800 via-stone-900 to-stone-950 text-stone-50">
       {person.camera ? (
         <MeetingVideo track={person.camera} label={`${label} camera`}
           className={cn('absolute inset-0 size-full', compact ? 'object-cover' : 'object-contain', person.isLocal && '-scale-x-100')} />
@@ -52,7 +49,7 @@ export function ParticipantTile({ person, solo, compact }: { person: MeetingPart
           )}
         </span>
         <span role="img" aria-label={micLabel} title={micLabel}
-          className={cn('shrink-0 rounded-full bg-black/65 p-2', compact && 'p-1', person.speaking && person.micEnabled && 'text-honey')}>
+          className={cn('shrink-0 rounded-full bg-black/65 p-2', compact && 'p-1', person.speaking && person.micEnabled && 'bg-honey text-honey-foreground')}>
           <MicIcon aria-hidden="true" className="size-4" />
         </span>
       </figcaption>
@@ -63,7 +60,7 @@ export function ParticipantTile({ person, solo, compact }: { person: MeetingPart
 export function ScreenTile({ person }: { person: MeetingParticipant }) {
   const label = person.isLocal ? 'Your shared screen' : `${person.name}’s shared screen`;
   return (
-    <figure className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-clip rounded-lg border border-stone-700 bg-stone-950 text-stone-50">
+    <figure className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-stone-950 text-stone-50">
       <div className="relative grid min-h-0 place-items-center">
         {person.screen && (
           <MeetingVideo track={person.screen} label={label} className="absolute inset-0 size-full object-contain" />

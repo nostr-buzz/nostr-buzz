@@ -115,8 +115,8 @@ export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
   const media = useMeetingMedia(room);
   const people = [media.local, ...media.remotes];
   return (
-    <main className="safe-sides min-h-dvh bg-background pb-[max(1rem,var(--safe-bottom))] text-foreground lg:h-dvh">
-      <div className="mx-auto flex max-w-screen-2xl flex-col gap-4 px-3 pt-[max(1rem,var(--safe-top))] sm:px-6 lg:h-full lg:gap-6 lg:px-8">
+    <main className="safe-sides min-h-dvh bg-background text-foreground">
+      <div className="mx-auto grid max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8">
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 max-w-full items-center gap-3">
             <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
@@ -143,7 +143,7 @@ export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
           </div>
         </header>
 
-        <div className="grid min-h-0 gap-4 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
+        <div className="grid min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
           <section aria-label="Meeting stage" className="flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border bg-card shadow-sm">
             <MeetingGallery people={people} />
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
