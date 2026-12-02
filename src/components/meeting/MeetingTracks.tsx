@@ -80,7 +80,7 @@ export function ScreenTile({ person, pinned, onPin }: TileProps) {
           <MeetingVideo track={person.screen} label={label} className="absolute inset-0 size-full object-contain" />
         )}
         {(!person.screen || person.screenPaused) && (
-          <span className="relative rounded-md bg-stone-900 px-4 py-2 text-sm">
+          <span className="relative rounded-full bg-stone-900 px-4 py-2 text-sm">
             {person.screenPaused ? 'Screen share paused' : 'Waiting for shared screen'}
           </span>
         )}

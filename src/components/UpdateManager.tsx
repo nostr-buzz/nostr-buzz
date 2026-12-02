@@ -100,7 +100,7 @@ export function UpdateManager() {
 
   return (
     <NoticePortal>
-      <div data-notice="update" className="pointer-events-auto order-2 flex items-center self-center rounded-xl border border-amber-300/70 bg-primary text-sm font-semibold text-primary-foreground shadow-lg duration-300 animate-in fade-in slide-in-from-bottom-1 motion-reduce:animate-none">
+      <div data-notice="update" className="pointer-events-auto order-2 flex items-center self-center rounded-full border border-amber-300/70 bg-primary text-sm font-semibold text-primary-foreground shadow-lg duration-300 animate-in fade-in slide-in-from-bottom-1 motion-reduce:animate-none">
         <button
           type="button"
           onClick={() => applyUpdate()}

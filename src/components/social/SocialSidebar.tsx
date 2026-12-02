@@ -46,7 +46,7 @@ function ReadingShelf() {
         </Link></li>)}</ul> : isLoading ? <Skeleton className="h-20" /> : <p className="text-sm text-muted-foreground">No more articles from your relays.</p>}
     </section>
     {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">In these articles</h2>
-      <ul className="flex flex-wrap gap-2">{topics.map(topic => <li key={topic} className="max-w-full truncate rounded-md bg-muted px-3 py-1.5 text-sm"><bdi>#{topic}</bdi></li>)}</ul>
+      <ul className="flex flex-wrap gap-2">{topics.map(topic => <li key={topic} className="max-w-full truncate rounded-full bg-muted px-3 py-1.5 text-sm"><bdi>#{topic}</bdi></li>)}</ul>
     </section>}
   </>;
 }
