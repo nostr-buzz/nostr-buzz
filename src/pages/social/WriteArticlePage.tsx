@@ -3,14 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, FolderOpen, ImagePlus, Loader2 } from 'lucide-react';
 import { verifyEvent } from 'nostr-tools';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
-import { ArticleEditor } from '@/components/social/ArticleEditor';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
@@ -34,6 +33,8 @@ import {
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
 
 type Field = 'title' | 'summary' | 'topics' | 'image' | 'body';
+
+const ArticleEditor = lazy(async () => ({ default: (await import('@/components/social/ArticleEditor')).ArticleEditor }));
 
 function BackToReads() {
   return <Button asChild variant="ghost" size="icon" className="rounded-full">
@@ -240,13 +241,15 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
               : image && <BlobImage key={image} src={image} alt="Cover preview" className="rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
           </div>
           <p className="text-sm text-muted-foreground">Draft text stays on this device until you publish. Files you upload go to your selected Blossom servers immediately.</p>
-          <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange}
-            emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
-            previewHeader={<header className="mb-6 space-y-3">
-              {image && <BlobImage src={image} alt="Article cover" className="rounded-lg bg-muted/50" imgClassName="media-contain" />}
-              <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || 'Untitled article'} tags={emojiTags} /></h2>
-              {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere"><CustomEmojiText text={draft.summary} tags={emojiTags} /></p>}
-            </header>} />
+          <Suspense fallback={<div role="status" className="min-h-64 rounded-xl border bg-card p-4 text-sm text-muted-foreground">Loading editor…</div>}>
+            <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange}
+              emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
+              previewHeader={<header className="mb-6 space-y-3">
+                {image && <BlobImage src={image} alt="Article cover" className="rounded-lg bg-muted/50" imgClassName="media-contain" />}
+                <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || 'Untitled article'} tags={emojiTags} /></h2>
+                {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere"><CustomEmojiText text={draft.summary} tags={emojiTags} /></p>}
+              </header>} />
+          </Suspense>
         </fieldset>
       </div>
     </>

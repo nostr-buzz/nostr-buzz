@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
+import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { Button } from '@/components/ui/button';
 import { promptInstall, useCanInstall } from '@/lib/install';
@@ -16,6 +17,11 @@ export function Landing() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
+      <header className="safe-sides border-b bg-card pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-14 max-w-xl items-center px-2 sm:px-4">
+          <AppSwitcher current="messenger" />
+        </div>
+      </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-10 text-center">
         <Bee3D interactive label="The nostr.buzz bee" className="size-56 sm:size-64" />
 

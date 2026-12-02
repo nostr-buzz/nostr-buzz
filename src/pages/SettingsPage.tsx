@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
+import { Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useId, useState } from 'react';
@@ -10,7 +10,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
-import { AppSwitcher } from '@/components/social/AppSwitcher';
+import { SectionHeader } from '@/components/SectionHeader';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -58,22 +58,12 @@ import { cn } from '@/lib/utils';
  * no social navigation. Settings are grouped by what they affect.
  */
 export default function SettingsPage() {
-  const navigate = useNavigate();
   const { user } = useCurrentUser();
   useSeoMeta({ title: 'Settings · nostr.buzz' });
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (
     <div className="min-h-dvh bg-muted/30">
-      <header className="sticky top-0 z-10 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-2 sm:px-4">
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
-            <ArrowLeft className="size-5" />
-          </Button>
-          <h1 className="font-display text-xl font-bold">Settings</h1>
-          <AppSwitcher className="ml-auto" />
-        </div>
-      </header>
+      <SectionHeader section="settings" />
 
       {!user ? (
         <main className="mx-auto max-w-2xl px-4 py-10">

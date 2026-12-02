@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Compass, Ellipsis, Feather, Home, Library, MessageCircle, Settings, User, Users } from 'lucide-react';
+import { Bell, BookOpen, Compass, Ellipsis, Feather, Home, Library, MessageCircle, Settings, User, Users, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
@@ -76,13 +76,14 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     { to: '/social', label: 'Home', icon: Home },
     { to: '/social/reads', label: 'Reads', icon: BookOpen },
     { to: '/social/explore', label: 'Explore', icon: Compass },
-    { to: '/social/people', label: 'People', icon: Users, inMore: !!user },
+    { to: '/social/people', label: 'People', icon: Users, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: 'Notifications', icon: Bell, badge: unseen, inMore: true }] : []),
     { to: '/', label: 'Messages', icon: MessageCircle, badge: user ? totalUnread : undefined },
+    { to: '/wallet', label: 'Wallet', icon: Wallet, inMore: true },
     ...(user ? [
       { to: `/${nip19.npubEncode(user.pubkey)}`, label: 'Profile', icon: User, inMore: true },
-      { to: '/settings', label: 'Settings', icon: Settings, inMore: true },
     ] : []),
+    { to: '/settings', label: 'Settings', icon: Settings, inMore: true },
   ];
   const moreItems = items.filter((item) => item.inMore);
 

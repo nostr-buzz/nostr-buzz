@@ -18,7 +18,7 @@ test('App', () => {
 
 test.each([
   { menuName: 'account', triggerName: /^Open account menu for /, itemName: /^My profile$/ },
-  { menuName: 'app switcher', triggerName: /^Switch between Messenger, Social and Wallet$/, itemName: /^Messenger/ },
+  { menuName: 'app switcher', triggerName: /^Switch section$/, itemName: /^Wallet$/ },
 ])('opening the social sidebar $menuName menu leaves the document interactive', async ({ triggerName, itemName }) => {
   const pubkey = '1'.repeat(64);
   localStorage.setItem('nostr:login', JSON.stringify([{

@@ -1,0 +1,25 @@
+import { ArrowLeft } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+
+import { AppSwitcher } from '@/components/social/AppSwitcher';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+export function SectionHeader({ section }: { section: 'wallet' | 'settings' }) {
+  const navigate = useNavigate();
+  const back = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate('/', { replace: true });
+  };
+  return (
+    <header className="safe-sides sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md">
+      <div className={cn('mx-auto flex h-14 items-center gap-2 px-2 sm:px-4', section === 'wallet' ? 'max-w-xl' : 'max-w-2xl')}>
+        <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label="Back" onClick={back}>
+          <ArrowLeft className="size-5" />
+        </Button>
+        <h1 className="font-display text-xl font-bold">{section === 'wallet' ? 'Wallet' : 'Settings'}</h1>
+        <AppSwitcher current={section} className="ms-auto" />
+      </div>
+    </header>
+  );
+}

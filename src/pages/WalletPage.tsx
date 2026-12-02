@@ -1,12 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { LoginArea } from '@/components/auth/LoginArea';
-import { AppSwitcher } from '@/components/social/AppSwitcher';
+import { SectionHeader } from '@/components/SectionHeader';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +28,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWallet } from '@/hooks/useWallet';
 import { useWalletZapMessages } from '@/hooks/useWalletZapMessages';
+import { nip05ServiceAvailable } from '@/lib/nip05';
 import { outgoingNote, paymentNotesVersion, subscribePaymentNotes } from '@/lib/wallet/paymentNotes';
 import { readStoredWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
@@ -36,29 +36,23 @@ import { cn } from '@/lib/utils';
 
 /** The Wallet app: connect a Lightning wallet, see the balance, send, receive and see history. */
 export default function WalletPage() {
-  const navigate = useNavigate();
   const { user } = useCurrentUser();
   const wallet = useWallet();
   useSeoMeta({ title: 'Wallet · nostr.buzz' });
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/'));
 
   return (
     <div className="wallet-page min-h-dvh bg-muted/30">
-      <header className="sticky top-0 z-10 border-b bg-card pt-[env(safe-area-inset-top)] dark:bg-background/90 dark:backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-xl items-center gap-2 px-2 sm:px-4">
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
-            <ArrowLeft className="size-5" />
-          </Button>
-          <h1 className="font-display text-xl font-bold">Wallet</h1>
-          <AppSwitcher current="wallet" className="ml-auto" />
-        </div>
-      </header>
+      <SectionHeader section="wallet" />
       <main className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+3rem)]">
         {!user ? (
-          <div className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
-            <p className="text-muted-foreground">Join to use a wallet.</p>
-            <LoginArea className="mt-4 max-w-40" />
-          </div>
+          <section className="rounded-3xl border bg-card px-6 py-10 text-center shadow-sm">
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-400/15 text-amber-700 dark:text-amber-400">
+              <Wallet aria-hidden="true" className="size-7" />
+            </span>
+            <h2 className="mt-4 font-display text-2xl font-bold">Your Bitcoin wallet</h2>
+            <p className="mt-2 text-muted-foreground">Join to send, receive and zap with your wallet.</p>
+            <LoginArea className="mt-6 max-w-40" />
+          </section>
         ) : wallet.configured ? (
           <WalletHome />
         ) : (
@@ -132,10 +126,10 @@ function WalletSetup() {
 }
 
 /** The address that pays this wallet: registered with the built-in wallet, or given by the NWC string. */
-function useWalletAddress(backend: WalletBackend) {
+function useWalletAddress(backend: WalletBackend | null) {
   return useQuery({
-    queryKey: ['wallet', 'address'],
-    queryFn: async () => (backend.addresses ? ((await backend.addresses.get()) ?? null) : (backend.lightningAddress ?? null)),
+    queryKey: backend ? ['wallet', 'address'] : ['wallet', 'address', 'opening'],
+    queryFn: backend ? async () => (backend.addresses ? ((await backend.addresses.get()) ?? null) : (backend.lightningAddress ?? null)) : skipToken,
     staleTime: 60_000,
     retry: false,
   });
@@ -151,7 +145,7 @@ function Row({
     <button
       type="button"
       {...buttonProps}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
+      className="flex w-full items-center gap-3 px-4 py-3 text-left enabled:hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none disabled:opacity-60 motion-safe:transition-colors"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground/80">
         <Icon className="size-5" />
@@ -201,78 +195,74 @@ function WalletHome() {
     );
   }
 
-  if (!backend) {
-    return (
-      <div className="space-y-4" aria-busy="true">
-        <Skeleton className="h-44 w-full rounded-3xl" />
-        <Skeleton className="h-12 w-full rounded-full" />
-        <Skeleton className="h-16 w-full rounded-2xl" />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5">
       <BalanceCard backend={backend} />
       <div className="grid grid-cols-2 gap-3">
-        <Button className="h-12 rounded-full text-base font-bold" onClick={() => setDialog('receive')}>
+        <Button disabled={!backend} className="h-12 rounded-full text-base font-bold" onClick={() => setDialog('receive')}>
           <ArrowDownLeft /> Receive
         </Button>
-        <Button variant="outline" className="h-12 rounded-full text-base font-bold" onClick={() => setDialog('send')}>
+        <Button disabled={!backend} variant="outline" className="h-12 rounded-full text-base font-bold" onClick={() => setDialog('send')}>
           <ArrowUpRight /> Send
         </Button>
       </div>
-      {backend.kind === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
-      <History backend={backend} />
-      <Button variant="ghost" className="w-full rounded-full text-muted-foreground" onClick={() => setDialog('disconnect')}>
+      {configured === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
+      <section aria-label="History">
+        <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">History</h2>
+        <div className="overflow-hidden rounded-2xl border bg-card">
+          {backend ? <History backend={backend} /> : <HistoryLoading />}
+        </div>
+      </section>
+      <Button disabled={!backend} variant="ghost" className="w-full rounded-full text-muted-foreground" onClick={() => setDialog('disconnect')}>
         <LogOut /> Disconnect wallet
       </Button>
 
-      <SendDialog open={dialog === 'send'} onOpenChange={(open) => setDialog(open ? 'send' : null)} backend={backend} />
-      <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />
+      {backend && <SendDialog open={dialog === 'send'} onOpenChange={(open) => setDialog(open ? 'send' : null)} backend={backend} />}
+      {backend && <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />}
       <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
-      {backend.addresses && (
+      {backend?.addresses && (
         <LightningAddressDialog addresses={backend.addresses} open={dialog === 'address'} onOpenChange={(open) => setDialog(open ? 'address' : null)} />
       )}
-      {backend.kind === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
+      {backend?.kind === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
     </div>
   );
 }
 
 /** Settings for the built-in wallet. */
-function SparkRows({ backend, onOpen }: { backend: WalletBackend; onOpen: (dialog: 'address' | 'phrase') => void }) {
+function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen: (dialog: 'address' | 'phrase') => void }) {
   const address = useWalletAddress(backend);
+  const connections = <Row disabled={!backend} icon={Link2} title="Connected apps" value="Manage app access" />;
   return (
     <div className="divide-y overflow-hidden rounded-2xl border bg-card">
-      {backend.addresses && (
+      {(backend ? backend.addresses : nip05ServiceAvailable()) && (
         <Row
           icon={Zap}
           title="Lightning address"
-          value={address.isLoading ? '…' : (address.data ?? 'Get one for zaps')}
+          disabled={!backend}
+          value={address.isPending ? '…' : (address.data ?? 'Get one for zaps')}
           onClick={() => onOpen('address')}
         />
       )}
-      <SparkConnectionsDialog>
-        <Row icon={Link2} title="Connected apps" value="Manage Nostr Wallet Connect access" />
-      </SparkConnectionsDialog>
-      <Row icon={KeyRound} title="Recovery phrase" value="Back up your wallet" onClick={() => onOpen('phrase')} />
+      {backend ? <SparkConnectionsDialog>{connections}</SparkConnectionsDialog> : connections}
+      <Row disabled={!backend} icon={KeyRound} title="Recovery phrase" value="Back up your wallet" onClick={() => onOpen('phrase')} />
     </div>
   );
 }
 
-function BalanceCard({ backend }: { backend: WalletBackend }) {
+function BalanceCard({ backend }: { backend: WalletBackend | null }) {
   const [hidden, setHidden] = useLocalStorage('nostr-buzz:wallet-hidden', false);
   const address = useWalletAddress(backend);
   const balance = useQuery({
-    queryKey: ['wallet', 'balance', backend.kind],
-    queryFn: () => backend.getBalance(),
+    queryKey: ['wallet', 'balance', backend?.kind],
+    queryFn: backend ? () => backend.getBalance() : skipToken,
     refetchInterval: 30_000,
+    retry: false,
   });
   return (
     <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
       <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
         <Wallet className="size-4" />
-        <span className="min-w-0 flex-1 truncate">{backend.label}</span>
+        <span className="min-w-0 flex-1 truncate">{backend?.label ?? 'Wallet balance'}</span>
         <button
           type="button"
           onClick={() => setHidden(!hidden)}
@@ -282,16 +272,21 @@ function BalanceCard({ backend }: { backend: WalletBackend }) {
           {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
-      <p className="mt-4 font-display text-5xl font-extrabold tracking-tight tabular-nums">
-        {balance.isLoading ? <Loader2 className="inline size-10 animate-spin text-muted-foreground" /> : hidden ? '•••••' : (balance.data ?? 0).toLocaleString()}
-        <span className="ml-2 text-xl font-bold text-amber-700 dark:text-amber-400">sats</span>
-      </p>
-      {balance.isError && <p className="mt-2 text-sm text-destructive dark:text-red-300">{balance.error instanceof Error ? balance.error.message : 'Could not load the balance.'}</p>}
-      {address.data && (
-        <p className="mt-3 truncate text-sm text-muted-foreground dark:text-white/70" dir="ltr">
-          ⚡ {address.data}
-        </p>
-      )}
+      <div className="mt-4 flex min-h-12 items-center gap-2 font-display font-extrabold tracking-tight tabular-nums">
+        {hidden ? <span className="text-5xl" aria-label="Balance hidden">•••••</span>
+          : balance.isPending ? <Skeleton aria-hidden="true" className="h-9 w-28 motion-reduce:animate-none" />
+          : <span className="text-5xl">{balance.data?.toLocaleString() ?? '—'}</span>}
+        <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">sats</span>
+      </div>
+      <div className="mt-3 min-h-5 text-sm text-muted-foreground dark:text-white/70" role="status">
+        {balance.isError ? (
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span>{balance.data === undefined ? 'Balance unavailable.' : 'Showing last known balance.'}</span>
+            <button type="button" disabled={balance.isFetching} onClick={() => void balance.refetch()} className="rounded font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">Retry</button>
+          </div>
+        ) : !backend ? 'Opening wallet…' : balance.isPending ? 'Loading balance…'
+          : address.data ? <p dir="ltr" className="truncate">⚡ {address.data}</p> : null}
+      </div>
       <Zap className="pointer-events-none absolute -right-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
     </div>
   );
@@ -318,63 +313,76 @@ function History({ backend }: { backend: WalletBackend }) {
     refetchInterval: 30_000,
     retry: false,
   });
-  return (
-    <section aria-label="History">
-      <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">History</h2>
-      <div className="overflow-hidden rounded-2xl border bg-card">
-        {txs.isLoading ? (
-          <div className="space-y-3 p-4">
-            {Array.from({ length: 3 }, (_, index) => (
-              <Skeleton key={index} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : txs.isError ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">This wallet doesn't share its history.</p>
-        ) : !txs.data?.length ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">No payments yet.</p>
-        ) : (
-          <ul className="divide-y">
-            {txs.data.map((tx) => {
-              const incoming = tx.direction === 'incoming';
-              const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id];
-              const title = tx.description && tx.description !== message ? tx.description : (incoming ? 'Received' : 'Sent');
-              return (
-                <li key={tx.direction + ':' + tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3">
-                  <span
-                    className={cn(
-                      'flex size-10 shrink-0 items-center justify-center rounded-full',
-                      incoming ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground',
-                    )}
-                  >
-                    {incoming ? <ArrowDownLeft className="size-5" /> : <ArrowUpRight className="size-5" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span dir="auto" className="block font-medium wrap-anywhere">
-                      {title}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      <RelativeTime seconds={tx.createdAt} />
-                      {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? 'Pending' : 'Failed'}`}
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      'shrink-0 font-semibold tabular-nums',
-                      incoming && 'text-emerald-600 dark:text-emerald-400',
-                      tx.status === 'failed' && 'line-through opacity-60',
-                    )}
-                  >
-                    {incoming ? '+' : '−'}
-                    {tx.amountSats.toLocaleString()}
-                  </span>
-                  {message && <p dir="auto" className="col-span-2 col-start-2 mt-1 min-w-0 text-start text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{message}</p>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+  if (txs.isPending) return <HistoryLoading />;
+  if (txs.isError && !txs.data?.length) {
+    return (
+      <div className="space-y-2 p-4 text-center text-sm">
+        <p role="status" className="text-muted-foreground">Transaction history is unavailable.</p>
+        <Button variant="outline" size="sm" className="rounded-full" disabled={txs.isFetching} onClick={() => void txs.refetch()}>Try again</Button>
       </div>
-    </section>
+    );
+  }
+  if (!txs.data?.length) return <p className="px-4 py-8 text-center text-sm text-muted-foreground">No payments yet.</p>;
+  return (
+    <ul className="divide-y">
+      {txs.data.map((tx) => {
+        const incoming = tx.direction === 'incoming';
+        const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id];
+        const title = tx.description && tx.description !== message ? tx.description : (incoming ? 'Received' : 'Sent');
+        return (
+          <li key={tx.direction + ':' + tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3">
+            <span
+              className={cn(
+                'flex size-10 shrink-0 items-center justify-center rounded-full',
+                incoming ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {incoming ? <ArrowDownLeft className="size-5" /> : <ArrowUpRight className="size-5" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span dir="auto" className="block font-medium wrap-anywhere">
+                {title}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                <RelativeTime seconds={tx.createdAt} />
+                {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? 'Pending' : 'Failed'}`}
+              </span>
+            </span>
+            <span
+              className={cn(
+                'shrink-0 font-semibold tabular-nums',
+                incoming && 'text-emerald-600 dark:text-emerald-400',
+                tx.status === 'failed' && 'line-through opacity-60',
+              )}
+            >
+              {incoming ? '+' : '−'}
+              {tx.amountSats.toLocaleString()}
+            </span>
+            {message && <p dir="auto" className="col-span-2 col-start-2 mt-1 min-w-0 text-start text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{message}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function HistoryLoading() {
+  return (
+    <div role="status">
+      <span className="sr-only">Loading transactions…</span>
+      <div aria-hidden="true" className="divide-y">
+        {[0, 1, 2].map(row => (
+          <div key={row} className="flex items-center gap-3 px-4 py-3">
+            <Skeleton className="size-10 shrink-0 rounded-full motion-reduce:animate-none" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3 w-24 motion-reduce:animate-none" />
+              <Skeleton className="h-2 w-14 motion-reduce:animate-none" />
+            </div>
+            <Skeleton className="h-3 w-10 motion-reduce:animate-none" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
