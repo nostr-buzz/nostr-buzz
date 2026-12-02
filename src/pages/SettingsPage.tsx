@@ -52,6 +52,7 @@ import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
 import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
+import { pushGet } from '@/lib/push/store';
 import { cn } from '@/lib/utils';
 
 /**
@@ -348,16 +349,29 @@ function NotificationsSection() {
   const ringStarted = useRef(0);
   useEffect(() => {
     if (ring.state !== 'waiting') return;
-    const arrived = () => setRing({ state: 'arrived', ms: performance.now() - ringStarted.current });
-    const timer = window.setTimeout(() => setRing({ state: 'missed' }), 20_000);
+    const started = ringStarted.current;
+    const finish = (arrivedAt: number) => setRing({ state: 'arrived', ms: Math.max(0, arrivedAt - started) });
+    // Two ways to hear that it arrived: a message from the service worker, and the time it
+    // writes down. iOS does not always deliver the message, and timers pause while the app
+    // is in the background, so the clock is checked instead of counted.
+    const arrived = () => finish(Date.now());
+    const check = () => {
+      void pushGet('testArrived').then((at) => {
+        if (at && at >= started) finish(at);
+        else if (Date.now() - started > 20_000) setRing({ state: 'missed' });
+      });
+    };
+    const timer = window.setInterval(check, 400);
     window.addEventListener(PUSH_TEST_ARRIVED_EVENT, arrived);
+    document.addEventListener('visibilitychange', check);
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
       window.removeEventListener(PUSH_TEST_ARRIVED_EVENT, arrived);
+      document.removeEventListener('visibilitychange', check);
     };
   }, [ring.state]);
   const ringMe = async () => {
-    ringStarted.current = performance.now();
+    ringStarted.current = Date.now();
     setRing({ state: 'waiting' });
     try {
       await sendTestCall();

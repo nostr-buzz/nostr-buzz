@@ -73,6 +73,8 @@ interface Schema {
   registration: PushRegistration;
   /** Unread count shown on the app icon. */
   badge: number;
+  /** When the last test notification reached this device (ms). Settings reads it to time a test call. */
+  testArrived: number;
 }
 
 const DB_NAME = 'nostr-buzz-push';

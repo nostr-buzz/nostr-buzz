@@ -264,7 +264,9 @@ async function onPush(event: PushEvent): Promise<void> {
   }
 
   if (payload.t === 't') {
-    // Lets an open Settings page show how long the test took to get here.
+    // Lets an open Settings page show how long the test took to get here. The time is also
+    // written down, because Safari on iOS does not always hand a worker its open windows.
+    await pushSet('testArrived', Date.now());
     for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
       client.postMessage({ type: 'test-arrived', call: payload.c === 1 } satisfies WorkerMessage);
     }
