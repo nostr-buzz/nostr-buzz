@@ -1507,7 +1507,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
       const stored = wake ? wrapSeal(seal, recipient, 1059, at + ROOM_RING_SECONDS, at) : undefined;
       const inline = stored && fitsInlinePush(stored);
-      if (stored && inline) notifyPush(stored, []);
+      const offer = recipient === to && phase === 'offer' ? 'offer' as const : undefined;
+      if (stored && inline) notifyPush(stored, [], offer);
       const relays = await discovering;
       assertActiveSigner('nip17');
       if (!relays.length || blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
@@ -1519,7 +1520,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!stored) { await live; return true; }
       // Pointer-only pushes need a readable relay copy before the device can fetch them.
       const wakeDelivery = post(stored).then(() => {
-        if (!inline && freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays);
+        if (!inline && freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays, offer);
       });
       await Promise.any([live, wakeDelivery]);
       return true;

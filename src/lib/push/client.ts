@@ -318,12 +318,16 @@ export function fitsInlinePush(event: { id: string; kind: number }): boolean {
 }
 
 /** Notify the recipient independently of the sender's notification settings. */
-export function notifyPush(event: { id: string; kind: number }, relays: string[]): void {
+/**
+ * `call: 'offer'` tells the server this wrap is a call invitation. It cannot read the wrap,
+ * and uses the hint only to attach a plain "Incoming call" for iPhones (declarative push).
+ */
+export function notifyPush(event: { id: string; kind: number }, relays: string[], call?: 'offer'): void {
   if (!PUSH_SERVER) return;
   void fetch(`${PUSH_SERVER}/notify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ event, relays: relays.slice(0, 4) }),
+    body: JSON.stringify({ event, relays: relays.slice(0, 4), ...(call && { call }) }),
     keepalive: true,
     signal: AbortSignal.timeout(6000),
   }).catch(() => undefined);

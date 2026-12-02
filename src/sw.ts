@@ -166,12 +166,40 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
+  const shownBefore = notificationsShown;
   event.waitUntil(
     onPush(event).catch((error: unknown) => {
       console.debug('Push handling failed', error);
-    }).then(() => settleBackground()),
+    }).then(async () => {
+      // A declarative push shows its plain "Incoming call" unless this worker showed
+      // something. When the worker decided to stay quiet (a blocked or muted caller, a call
+      // already over), show nothing audible and take it straight down again.
+      if (isDeclarative(event) && notificationsShown === shownBefore) await showNothing();
+    }).catch(() => undefined).then(() => settleBackground()),
   );
 });
+
+/** Counts notifications shown by this worker, to tell "handled quietly" from "showed one". */
+let notificationsShown = 0;
+const nativeShowNotification = self.registration.showNotification.bind(self.registration);
+self.registration.showNotification = (title, options) => {
+  notificationsShown++;
+  return nativeShowNotification(title, options);
+};
+
+function isDeclarative(event: PushEvent): boolean {
+  try {
+    return (event.data?.json() as { web_push?: unknown } | undefined)?.web_push === 8030;
+  } catch {
+    return false;
+  }
+}
+
+async function showNothing(): Promise<void> {
+  const tag = 'nostr-buzz-quiet';
+  await nativeShowNotification('nostr.buzz', { tag, silent: true, ...await pictures(undefined, 0) });
+  for (const shown of await self.registration.getNotifications({ tag })) shown.close();
+}
 
 /** A practice ring: looks, sounds and stays like an incoming call, then goes away by itself. */
 async function showTestCall(): Promise<void> {
@@ -229,6 +257,11 @@ async function onPush(event: PushEvent): Promise<void> {
     payload = undefined;
   }
   if (!payload || typeof payload !== 'object') return;
+  // A declarative push carries the ordinary payload inside its ready-made notification.
+  if ('web_push' in payload) {
+    payload = payload.notification?.data as PushPayload | undefined;
+    if (!payload || typeof payload !== 'object' || 'web_push' in payload) return;
+  }
 
   if (payload.t === 't') {
     // Lets an open Settings page show how long the test took to get here.

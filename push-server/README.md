@@ -218,7 +218,7 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `POST /unsubscribe` | `{ token }` | Remove a device |
 | `POST /handled` | `{ token, owner, id }` | Skip an envelope already handled by this foreground device during the delivery delay |
 | `POST /ignore` | `{ token, ids[] }` | Skip these event ids for the owner's devices (own messages) |
-| `POST /notify` | `{ event, relays[] }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read) |
+| `POST /notify` | `{ event, relays[], call? }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read). `call: "offer"` marks a call invitation; with `DECLARATIVE_PUSH_URL` set (the app's address), Safari devices get it as Declarative Web Push with a plain "Incoming call" the system shows if the app's worker does not |
 | `POST /quiet` | `{ ids[] }` | Never forward these event ids (read receipts) |
 | `POST /test` | `{ token }` | Send a test notification |
 | `GET /preview?url=` | | `{ url, title?, description?, site?, image? }` for a link, so the app never contacts the site itself |
