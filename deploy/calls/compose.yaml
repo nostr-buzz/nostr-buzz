@@ -14,16 +14,24 @@ x-key: &key
   target: /run/calls/livekit.keys
   read_only: true
   bind: {create_host_path: false}
+x-meeting-key: &meeting-key
+  type: bind
+  source: ${MEETING_KEY_FILE:-/etc/nostr-buzz-calls/meetings.keys}
+  target: /run/calls/meetings.keys
+  read_only: true
+  bind: {create_host_path: false}
 services:
   broker:
     <<: *restricted
     build: .
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://push.nostr.buzz}
+      MEETING_KEY_FILE: /run/calls/meetings.keys
     networks:
       proxy: {aliases: [buzz-call-broker]}
     volumes:
       - *key
+      - *meeting-key
       - replay:/state
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/.well-known/concord/av').then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))"]
@@ -42,6 +50,18 @@ services:
       - ./livekit.yaml:/etc/livekit.yaml:ro
     networks:
       proxy: {aliases: [buzz-call-sfu]}
+  meeting-sfu:
+    <<: *restricted
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${MEDIA_IP:?Set MEDIA_IP to the public address reachable by participants}"]
+    ports:
+      - "7891:7891/tcp"
+      - "7892:7892/udp"
+    volumes:
+      - *meeting-key
+      - ./meetings-livekit.yaml:/etc/livekit.yaml:ro
+    networks:
+      proxy: {aliases: [buzz-meeting-sfu]}
 networks:
   proxy:
     external: true

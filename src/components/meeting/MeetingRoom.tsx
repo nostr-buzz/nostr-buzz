@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react';
+import { ConnectionState, type Room } from 'livekit-client';
+import { Check, Link2, Loader2, PhoneOff, Users } from 'lucide-react';
+import { BeeMark } from '@/components/brand/Brand';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { MeetingCollaboration } from './MeetingCollaboration';
+import { MeetingControls } from './MeetingControls';
+import { ParticipantTile, ScreenTile } from './MeetingTracks';
+import { useMeetingMedia } from './useMeetingMedia';
+
+const connectionLabels: Record<ConnectionState, string> = {
+  [ConnectionState.Connected]: 'Connected',
+  [ConnectionState.Connecting]: 'Connecting',
+  [ConnectionState.Reconnecting]: 'Reconnecting',
+  [ConnectionState.SignalReconnecting]: 'Reconnecting',
+  [ConnectionState.Disconnected]: 'Disconnected',
+};
+
+function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () => void | Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const action = end ? 'End for everyone' : 'Leave meeting';
+  async function confirm() {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      await onConfirm();
+      setOpen(false);
+    } catch {
+      setError(`Could not ${end ? 'end' : 'leave'} the meeting. Try again.`);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <AlertDialog open={open} onOpenChange={next => {
+      if (!pending) { setOpen(next); setError(''); }
+    }}>
+      <AlertDialogTrigger asChild>
+        {end ? (
+          <Button type="button" variant="outline" className="h-11 rounded-xl text-red-700 dark:text-red-300">
+            End for everyone
+          </Button>
+        ) : (
+          <Button type="button" variant="destructive" aria-label="Leave meeting"
+            className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-1 text-xs sm:max-w-24">
+            <PhoneOff className="size-5" /> Leave
+          </Button>
+        )}
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{end ? 'End this meeting for everyone?' : 'Leave this meeting?'}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {end ? 'Everyone in the room will be disconnected.' : 'You’ll disconnect. Other participants can stay in the room.'}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Stay in meeting</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={pending} onClick={event => {
+            event.preventDefault();
+            void confirm();
+          }}>
+            {pending && <Loader2 className="motion-safe:animate-spin" />} {action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function CopyInvite({ link }: { link: string }) {
+  const [status, setStatus] = useState<'ready' | 'copied' | 'manual'>('ready');
+  useEffect(() => {
+    if (status !== 'copied') return;
+    const timer = window.setTimeout(() => setStatus('ready'), 2500);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setStatus('copied');
+    } catch {
+      setStatus('manual');
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Button type="button" disabled={!link} onClick={() => void copy()} className="h-11 rounded-xl">
+        {status === 'copied' ? <Check /> : <Link2 />}
+        <span aria-live="polite">{status === 'copied' ? 'Invite copied' : 'Copy invite'}</span>
+      </Button>
+      {status === 'manual' && (
+        <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+          Copy this invite link
+          <input readOnly value={link} onFocus={event => event.currentTarget.select()}
+            className="h-10 w-44 max-w-full rounded-lg border bg-background px-2 text-base text-foreground" />
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function MeetingRoom({ room, title, link, isHost, onLeave, onEnd }: {
+  room: Room; title: string; link: string; isHost: boolean; onLeave: () => void; onEnd: () => Promise<void>;
+}) {
+  const media = useMeetingMedia(room);
+  const people = [media.local, ...media.remotes];
+  const sharing = people.filter(person => person.sharing);
+  const solo = people.length === 1 && sharing.length === 0;
+  return (
+    <main className="safe-sides min-h-dvh bg-background pb-[max(1rem,var(--safe-bottom))] text-foreground">
+      <div className="mx-auto max-w-screen-2xl space-y-4 px-3 pt-[max(1rem,var(--safe-top))] sm:space-y-6 sm:px-6 lg:px-8 lg:pt-[max(2rem,var(--safe-top))]">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 max-w-full items-center gap-3">
+            <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
+              <BeeMark className="size-9 sm:size-12" />
+            </div>
+            <div className="min-w-0">
+              <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight sm:text-4xl lg:text-[2.5rem]">{title || 'Meeting'}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <span role="status" className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className={cn('size-2 rounded-full bg-amber-500',
+                    media.connection === ConnectionState.Connected && 'bg-emerald-600',
+                    media.connection === ConnectionState.Disconnected && 'bg-red-600')} />
+                  {connectionLabels[media.connection]}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="size-4" aria-hidden="true" /> {people.length} {people.length === 1 ? 'participant' : 'participants'}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <CopyInvite key={link} link={link} />
+            {isHost && <ConfirmExit end onConfirm={onEnd} />}
+          </div>
+        </header>
+
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)] lg:gap-6">
+          <section aria-label="Meeting stage" className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm">
+            <div className="@container max-h-[62dvh] space-y-2 overflow-y-auto bg-stone-950 p-2 sm:p-3 lg:max-h-[max(55dvh,calc(100dvh-15rem))]">
+              {sharing.map(person => <ScreenTile key={person.identity} person={person} />)}
+              <div className={cn('grid gap-2', !solo && 'grid-cols-2', (people.length > 4 || sharing.length > 0) && '@2xl:grid-cols-3')}>
+                {people.map(person => <ParticipantTile key={person.identity} person={person} solo={solo} />)}
+              </div>
+            </div>
+            <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
+          </section>
+          <aside className="min-w-0">
+            <MeetingCollaboration room={room} />
+          </aside>
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, MessageCircle, Newspaper, Settings, Wallet } from 'lucide-react';
+import { Check, ChevronDown, MessageCircle, Newspaper, Settings, Video, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Logo } from '@/components/brand/Brand';
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 const destinations = [
   { id: 'messenger', to: '/', label: 'Messenger', icon: MessageCircle },
   { id: 'social', to: '/social', label: 'Social', icon: Newspaper },
+  { id: 'meeting', to: '/meeting', label: 'Meeting', icon: Video },
   { id: 'wallet', to: '/wallet', label: 'Wallet', icon: Wallet },
   { id: 'settings', to: '/settings', label: 'Settings', icon: Settings },
 ] as const;

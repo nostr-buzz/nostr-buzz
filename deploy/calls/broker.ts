@@ -5,24 +5,40 @@ import { isIP } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { AccessToken, TrackSource } from 'livekit-server-sdk';
 import { validateEvent, verifyEvent } from 'nostr-tools/pure';
+import { createMeetingsHandler } from './meetings.ts';
 
 const capability = '/.well-known/concord/av';
 const roomPath = /^\/\.well-known\/concord\/av\/([0-9a-f]{64})$/;
 const hex32 = /^[0-9a-f]{64}$/;
 
-function httpsOrigin(value: string): string {
+const local = process.env.ALLOW_INSECURE_LOCALHOST === '1';
+const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(host);
+function publicOrigin(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== 'https:' || value !== url.origin) throw new Error('Expected a bare HTTPS origin.');
+  const allowed = local ? url.protocol === 'http:' && loopback(url.hostname) : url.protocol === 'https:';
+  if (!allowed || value !== url.origin) throw new Error('Invalid public broker origin.');
   return value;
 }
 
-const brokerOrigin = httpsOrigin(process.env.PUBLIC_ORIGIN ?? 'https://push.nostr.buzz');
-const sfuUrl = brokerOrigin.replace(/^https:/, 'wss:');
+const host = process.env.HOST ?? (local ? '127.0.0.1' : '0.0.0.0');
+if (local && !loopback(host)) throw new Error('Local development requires a loopback listener.');
+const brokerOrigin = publicOrigin(process.env.PUBLIC_ORIGIN ?? 'https://push.nostr.buzz');
+const sfuUrl = brokerOrigin.replace(/^http/, 'ws');
 const sfuHealthUrl = process.env.SFU_HEALTH_URL ?? 'http://buzz-call-sfu:7880/';
-const keys = readFileSync(process.env.KEY_FILE ?? '/run/calls/livekit.keys', 'utf8').trim();
-const credentials = /^(LK[a-f0-9]{32}): ([a-f0-9]{64})$/.exec(keys);
-if (!credentials) throw new Error('Invalid LiveKit key file. Use the calls provisioning command.');
-const [, apiKey, apiSecret] = credentials;
+function readKey(path: string) {
+  const keys = readFileSync(path, 'utf8').trim();
+  const credentials = /^(LK[a-f0-9]{32}): ([a-f0-9]{64})$/.exec(keys);
+  if (!credentials) throw new Error('Invalid LiveKit key file. Use the calls provisioning command.');
+  return { apiKey: credentials[1], apiSecret: credentials[2] };
+}
+const { apiKey, apiSecret } = readKey(process.env.KEY_FILE ?? '/run/calls/livekit.keys');
+const meetingKey = process.env.MEETING_KEY_FILE ? readKey(process.env.MEETING_KEY_FILE) : undefined;
+if (meetingKey?.apiKey === apiKey || meetingKey?.apiSecret === apiSecret) throw new Error('Use independent meeting credentials.');
+const meetingUrl = new URL(process.env.MEETING_SFU_URL ?? sfuUrl + '/meeting-sfu');
+if (meetingUrl.username || meetingUrl.password || meetingUrl.search || meetingUrl.hash ||
+    !(meetingUrl.protocol === 'wss:' || (local && loopback(meetingUrl.hostname) && meetingUrl.protocol === 'ws:'))) {
+  throw new Error('Invalid public meeting SFU URL.');
+}
 
 // Keep only room-scoped nonce digests for the CORD-07 replay window, including across restarts.
 const db = new DatabaseSync(process.env.REPLAY_DB ?? '/state/replay.sqlite');
@@ -32,6 +48,12 @@ const reserve = db.prepare('INSERT INTO used(digest, expires) VALUES (?, ?) ON C
 const seconds = () => Math.floor(Date.now() / 1000);
 prune.run(seconds());
 setInterval(() => prune.run(seconds()), 30_000).unref();
+
+const serveMeetings = meetingKey && createMeetingsHandler({
+  db, brokerOrigin, local, ...meetingKey, sfuUrl: meetingUrl.href.replace(/\/$/, ''),
+  apiUrl: process.env.MEETING_SFU_API_URL ?? (local ? meetingUrl.origin.replace(/^ws/, 'http') : 'http://buzz-meeting-sfu:7880'),
+  reserveEvent: (id, now) => Boolean(reserve.run('nip98:' + id, now + 240).changes),
+});
 
 let healthyAt = 0;
 async function checkSfu() {
@@ -102,6 +124,11 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const path = req.url ?? '';
+  if (path === '/api/meetings' || path.startsWith('/api/meetings/')) {
+    if (serveMeetings) return serveMeetings(req, res, path);
+    res.writeHead(503, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }).end('{"error":"service_unavailable"}');
+    return;
+  }
   const room = roomPath.exec(path)?.[1];
   if (path !== capability && !room) return end(404);
   // Public protocol endpoint. Authentication uses the signed header, never cookies.
@@ -152,4 +179,4 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 const server = createServer({ maxHeaderSize: 8192, requestTimeout: 10000, headersTimeout: 10000 }, (req, res) => {
   void serve(req, res).catch(() => res.writeHead(503).end());
 });
-server.listen(Number(process.env.PORT ?? 8788), process.env.HOST ?? '0.0.0.0');
+server.listen(Number(process.env.PORT ?? 8788), host);

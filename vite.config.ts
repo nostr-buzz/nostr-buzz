@@ -95,6 +95,14 @@ export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
+    proxy: {
+      "/api/meetings": "http://127.0.0.1:8791",
+      "/meeting-sfu/rtc": {
+        target: "http://127.0.0.1:17880",
+        ws: true,
+        rewrite: path => path.replace(/^\/meeting-sfu/, ""),
+      },
+    },
   },
   // Prebundle the lazy wallet and its history dependencies in the same optimizer run.
   optimizeDeps: {

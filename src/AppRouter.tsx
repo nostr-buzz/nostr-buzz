@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
 
@@ -23,6 +24,16 @@ import { ReadsPage } from "./pages/social/ReadsPage";
 import { WriteArticlePage } from "./pages/social/WriteArticlePage";
 import { SocialLayout } from "./components/social/SocialLayout";
 import { IncomingZaps } from "./components/social/IncomingZaps";
+import { Skeleton } from "./components/ui/skeleton";
+
+const MeetingHub = lazy(() => import("./pages/MeetingHub"));
+const MeetingPage = lazy(() => import("./pages/MeetingPage"));
+
+function MeetingLoading() {
+  return <div role="status" aria-label="Loading meeting" className="mx-auto max-w-xl space-y-4 p-6">
+    <Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full rounded-2xl" />
+  </div>;
+}
 
 export function AppRouter() {
   return (
@@ -58,6 +69,8 @@ export function AppRouter() {
                 <Route path="/social/people" element={<PeoplePage />} />
                 <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>
+              <Route path="/meeting" element={<Suspense fallback={<MeetingLoading />}><MeetingHub /></Suspense>} />
+              <Route path="/meeting/:slug" element={<Suspense fallback={<MeetingLoading />}><MeetingPage /></Suspense>} />
               {/* Group invite links: /join/<group npub>#k=… */}
               <Route path="/join/:npub" element={<JoinPage />} />
               {/* NIP-19 route for npub1, note1, naddr1, nevent1, nprofile1 */}

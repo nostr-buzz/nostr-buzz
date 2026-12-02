@@ -1,5 +1,6 @@
 *
 !Dockerfile
 !broker.ts
+!meetings.ts
 !package.json
 !package-lock.json
