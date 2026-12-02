@@ -29,7 +29,7 @@ export function ParticipantTile({ person, solo, compact }: { person: MeetingPart
     <figure className="relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip bg-linear-to-br from-stone-800 via-stone-900 to-stone-950 text-stone-50">
       {person.camera ? (
         <MeetingVideo track={person.camera} label={`${label} camera`}
-          className={cn('absolute inset-0 size-full', compact ? 'object-cover' : 'object-contain', person.isLocal && '-scale-x-100')} />
+          className={cn('absolute inset-0 size-full object-cover', person.isLocal && '-scale-x-100')} />
       ) : (
         <div aria-hidden="true" className={cn(
           'mb-4 grid size-14 place-items-center rounded-full border border-amber-300/25 bg-linear-to-br from-stone-700 to-amber-950 font-display text-xl font-semibold text-amber-100 ring-8 ring-white/3 sm:size-20 sm:text-3xl',
