@@ -243,7 +243,7 @@ function highlight(id: string) {
 function DaySeparator({ seconds }: { seconds: number }) {
   return (
     <div className="flex justify-center py-2">
-      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur" />
+      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur [&>time]:inline-block [&>time]:first-letter:uppercase" />
     </div>
   );
 }

@@ -271,59 +271,62 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
             onSend={voice.send}
           />
         ) : (
-        <div className="flex items-end gap-1 md:gap-1.5">
-          <EmojiPicker onSelect={insertEmoji}>
-            <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground" aria-label="Insert emoji" disabled={!canEncrypt}>
-              <Smile className="size-6" />
-            </Button>
-          </EmojiPicker>
-
-          <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-3xl border bg-card px-4 py-2 shadow-sm transition-shadow focus-within:border-foreground/25"
-            onKeyDownCapture={onKeyDown} onPasteCapture={onPaste} onBlur={() => setMentionAt(undefined)}>
-            <MessageEditor ref={field} value={text} definitions={definitions} disabled={!canEncrypt}
-              group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
-              activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
-              onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
-              hint={canEncrypt ? 'Message' : removed ? "You're not a member" : mutedHere ? "You can't send messages here" : 'Encryption not supported'} />
-          </div>
-
-          {!editing && !basic && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0 rounded-full text-muted-foreground"
-                aria-label="Attach photo or file"
-                disabled={!canEncrypt}
-                onClick={() => fileRef.current?.click()}
-              >
-                <Paperclip className="size-6" />
+        <div className="flex items-end gap-1.5 md:gap-2">
+          {/* One field, like a messenger: emoji on the left, attach and voice on the right, text between. */}
+          <div className="flex min-w-0 flex-1 items-end rounded-3xl border bg-card shadow-sm transition-colors focus-within:border-foreground/25">
+            <EmojiPicker onSelect={insertEmoji}>
+              <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label="Insert emoji" disabled={!canEncrypt}>
+                <Smile className="size-6" />
               </Button>
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                className="hidden"
-                tabIndex={-1}
-                onChange={(event) => {
-                  sendFiles([...(event.target.files ?? [])]);
-                  event.target.value = '';
-                }}
-              />
-              {canRecord && !hasText && (
+            </EmojiPicker>
+
+            <div className="flex min-h-11 min-w-0 flex-1 items-center py-2"
+              onKeyDownCapture={onKeyDown} onPasteCapture={onPaste} onBlur={() => setMentionAt(undefined)}>
+              <MessageEditor ref={field} value={text} definitions={definitions} disabled={!canEncrypt}
+                group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
+                activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
+                onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
+                hint={canEncrypt ? 'Message' : removed ? "You're not a member" : mutedHere ? "You can't send messages here" : 'Encryption not supported'} />
+            </div>
+
+            {!editing && !basic ? (
+              <>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-11 shrink-0 rounded-full text-muted-foreground"
-                  aria-label="Record voice message"
+                  className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
+                  aria-label="Attach photo or file"
                   disabled={!canEncrypt}
-                  onClick={() => voice.start().catch(fail('Could not record'))}
+                  onClick={() => fileRef.current?.click()}
                 >
-                  <Mic className="size-6" />
+                  <Paperclip className="size-6" />
                 </Button>
-              )}
-            </>
-          )}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  tabIndex={-1}
+                  onChange={(event) => {
+                    sendFiles([...(event.target.files ?? [])]);
+                    event.target.value = '';
+                  }}
+                />
+                {canRecord && !hasText && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
+                    aria-label="Record voice message"
+                    disabled={!canEncrypt}
+                    onClick={() => voice.start().catch(fail('Could not record'))}
+                  >
+                    <Mic className="size-6" />
+                  </Button>
+                )}
+              </>
+            ) : <span className="w-3 shrink-0" aria-hidden="true" />}
+          </div>
 
           {hasText || justSent || editing || conversation.isSelf || !canEncrypt ? (
             <Button

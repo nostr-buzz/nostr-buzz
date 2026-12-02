@@ -6,14 +6,17 @@ import { cn } from '@/lib/utils';
 const exactDay = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' });
 
-type Props = { seconds: number; dateOnly?: boolean; className?: string };
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+/** `clock` shows the time of day (as in a chat bubble) in place of "5 minutes ago". */
+type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; className?: string };
 
 export function RelativeTime({ seconds, ...props }: Props) {
   const date = new Date(seconds * 1000);
   return Number.isFinite(date.getTime()) ? <TimeButton date={date} {...props} /> : null;
 }
 
-function TimeButton({ date, dateOnly = false, className }: Omit<Props, 'seconds'> & { date: Date }) {
+function TimeButton({ date, dateOnly = false, clock: showClock = false, className }: Omit<Props, 'seconds'> & { date: Date }) {
   const timestamp = date.getTime();
   const clock = useMemo(() => watchRelativeTime(timestamp, dateOnly), [timestamp, dateOnly]);
   const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
@@ -23,7 +26,7 @@ function TimeButton({ date, dateOnly = false, className }: Omit<Props, 'seconds'
       <PopoverTrigger asChild>
         <button type="button" title={exact} onClick={event => event.stopPropagation()}
           className={cn('cursor-pointer rounded-sm border-0 text-start outline-none focus-visible:bg-primary focus-visible:text-primary-foreground forced-colors:focus-visible:outline-auto', className)}>
-          <time dateTime={date.toISOString()}>{label}</time>
+          <time dateTime={date.toISOString()} className={showClock ? 'tabular-nums' : undefined}>{showClock ? clockTime.format(date) : label}</time>
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label={dateOnly ? 'Exact date' : 'Exact date and time'} side="top" collisionPadding={12}
