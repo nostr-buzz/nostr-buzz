@@ -193,7 +193,7 @@ async function storeEmoji(url: string, blob: Blob): Promise<void> {
  * picture is usually still there. Returns its address, held to the same rules as any other
  * emoji address (https, no credentials); the download is checked like every emoji.
  */
-function unwrappedImageUrl(url: string): string | undefined {
+export function unwrappedImageUrl(url: string): string | undefined {
   try {
     const outer = new URL(url);
     if (!outer.pathname.endsWith('/_next/image')) return undefined;
