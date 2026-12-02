@@ -42,6 +42,8 @@ const MAX_RELAYS = 8;
 const MAX_ZAP_ISSUERS = 4;
 const ZAP_WINDOW_SECONDS = 300;
 const MESSAGE_WINDOW_SECONDS = 30 * 60;
+/** How long a call rings (src/lib/calls/roomKeys.ts). */
+const ROOM_RING_SECONDS = 45;
 const ZAP_CATCHUP_LIMIT = 32;
 const DEFAULT_RECEIPT_RELAY = 'wss://relay.dreamith.to/';
 const ZAP_RELAYS = [DEFAULT_RECEIPT_RELAY, 'wss://relay.ditto.pub/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.primal.net/'];
@@ -497,9 +499,14 @@ function forwardZap(event, relay) {
  * not yet the phone showing it. Only counts and durations are kept, no ids.
  */
 const pushTimings = new Map();
-function recordPush(kind, waitMs, providerMs, ok) {
+function pushEntry(kind) {
   let entry = pushTimings.get(kind);
-  if (!entry) pushTimings.set(kind, (entry = { sent: 0, failed: 0, wait: [], provider: [] }));
+  if (!entry) pushTimings.set(kind, (entry = { sent: 0, failed: 0, retried: 0, wait: [], provider: [] }));
+  return entry;
+}
+
+function recordPush(kind, waitMs, providerMs, ok) {
+  const entry = pushEntry(kind);
   if (ok) entry.sent++; else entry.failed++;
   entry.wait.push(waitMs);
   if (ok) entry.provider.push(providerMs);
@@ -515,33 +522,55 @@ function pushStats() {
     return { n: sorted.length, p50: at(0.5), p95: at(0.95) };
   };
   return Object.fromEntries([...pushTimings].map(([kind, entry]) =>
-    [kind, { sent: entry.sent, failed: entry.failed, waitMs: summary(entry.wait), providerMs: summary(entry.provider) }]));
+    [kind, { sent: entry.sent, failed: entry.failed, retried: entry.retried, waitMs: summary(entry.wait), providerMs: summary(entry.provider) }]));
 }
+
+/**
+ * A call invitation is only worth something while the phone can still ring. When the push
+ * provider is slow or answers with a temporary error, try again quickly instead of dropping
+ * the call: each attempt gets a short deadline, with a short pause before the next.
+ */
+const URGENT_ATTEMPT_MS = 5000;
+const URGENT_RETRY_AFTER_MS = [300, 1000];
 
 async function deliver(sub, payload, ttl = 60, trace) {
   const handedAt = Date.now();
+  const urgent = trace?.kind === 'urgent';
   const done = (ok) => { if (trace) recordPush(trace.kind, handedAt - trace.receivedAt, Date.now() - handedAt, ok); };
-  try {
-    const request = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
-      TTL: ttl,
-      urgency: 'high',
-    });
-    const status = await sendToProvider(request, ttl);
-    if (status < 200 || status >= 300) throw Object.assign(new Error('Push provider unavailable'), { statusCode: status });
-    done(true);
-    return true;
-  } catch (error) {
-    done(false);
-    const status = error?.statusCode;
-    if ((status === 404 || status === 410) && subs.get(sub.token)?.endpoint === sub.endpoint) {
-      // The browser dropped this subscription.
-      subs.delete(sub.token);
-      saveSubs();
-      scheduleRefresh();
-    } else {
-      log('Push failed', status ?? error?.message);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const remaining = ttl - Math.floor((Date.now() - handedAt) / 1000);
+      const request = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
+        TTL: Math.max(1, remaining),
+        urgency: 'high',
+      });
+      const status = await sendToProvider(request, Math.max(1, remaining), urgent ? URGENT_ATTEMPT_MS : undefined);
+      if (status < 200 || status >= 300) throw Object.assign(new Error('Push provider unavailable'), { statusCode: status });
+      done(true);
+      return true;
+    } catch (error) {
+      const status = error?.statusCode;
+      const gone = status === 404 || status === 410;
+      // No answer (0), rate limiting and server errors can pass; a refusal of the request cannot.
+      const temporary = status === undefined || status === 0 || status === 429 || status >= 500;
+      const pause = URGENT_RETRY_AFTER_MS[attempt];
+      if (urgent && !gone && temporary && pause !== undefined && Date.now() - handedAt + pause < (ttl - 2) * 1000 &&
+          subs.get(sub.token)?.endpoint === sub.endpoint) {
+        pushEntry(trace.kind).retried++;
+        await new Promise(resolve => setTimeout(resolve, pause));
+        continue;
+      }
+      done(false);
+      if (gone && subs.get(sub.token)?.endpoint === sub.endpoint) {
+        // The browser dropped this subscription.
+        subs.delete(sub.token);
+        saveSubs();
+        scheduleRefresh();
+      } else {
+        log('Push failed', status ?? error?.message);
+      }
+      return false;
     }
-    return false;
   }
 }
 
@@ -854,7 +883,11 @@ const routes = {
 
   'POST /test': async (body) => {
     const sub = requireSub(body);
-    const ok = await deliver(sub, JSON.stringify({ t: 't' }));
+    // `call` asks for a test that travels and rings like a real call invitation.
+    const call = body.call === true;
+    const ok = call
+      ? await deliver(sub, JSON.stringify({ t: 't', c: 1 }), ROOM_RING_SECONDS, { kind: 'urgent', receivedAt: Date.now() })
+      : await deliver(sub, JSON.stringify({ t: 't' }));
     if (!ok) throw new HttpError(502, 'Push service rejected the message');
     return { ok: true };
   },

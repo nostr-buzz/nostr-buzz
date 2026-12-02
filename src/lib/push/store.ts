@@ -286,14 +286,16 @@ export function safeNotificationPath(value: unknown): string | undefined {
 /** Messages the service worker posts to open windows. */
 export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent }
   | { type: 'call-answer'; owner: string; callId: string }
-  | { type: 'call-wake'; owner: string; envelope: NostrEvent };
+  | { type: 'call-wake'; owner: string; envelope: NostrEvent }
+  /** A test notification reached this device (`call` when it was the call-style test). */
+  | { type: 'test-arrived'; call: boolean };
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =
   | SocialPush
   | { t: 'e'; e: unknown }
   | { t: 'r'; id: string; r: string[] }
-  | { t: 't' };
+  | { t: 't'; c?: 1 };
 
 export interface SocialPush {
   t: 's';
