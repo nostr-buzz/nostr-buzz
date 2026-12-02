@@ -155,7 +155,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
 
         <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
           !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>
-          <section aria-label="Meeting stage" className={cn('flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border bg-card shadow-sm',
+          <section aria-label="Meeting stage" className={cn('flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
             display.fullscreen && 'rounded-none border-0')}>
             <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display} />
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />

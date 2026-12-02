@@ -92,7 +92,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
         <DialogDescription>
           {tab === 'scan' ? 'Scan a profile, post, invite, wallet code or web link.' : 'Others scan this to chat with you.'}
         </DialogDescription>
-        <div role="tablist" aria-label="QR code" className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+        <div role="tablist" aria-label="QR code" className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
           {(['scan', 'code'] as const).map((value) => (
             <button
               key={value}
@@ -105,7 +105,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
                 setWebsite(undefined);
               }}
               className={cn(
-                'rounded-md py-1.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                'rounded-full py-1.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                 tab === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
               )}
             >

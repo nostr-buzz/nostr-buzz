@@ -233,7 +233,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                   key={emoji}
                   onSelect={() => react(emoji)}
                   aria-label={`React with ${emoji}`}
-                  className="size-9 justify-center rounded-md p-0 text-2xl leading-none"
+                  className="size-9 justify-center rounded-full p-0 text-2xl leading-none"
                 >
                   {emoji}
                 </Item>
@@ -392,7 +392,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     const invite = parseInvite(message);
     return (
       <CenteredEvent message={message}>
-        <div className="flex max-w-full items-center gap-2 rounded-xl border bg-background/90 py-1.5 pr-1.5 pl-3 text-sm">
+        <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pr-1.5 pl-3 text-sm">
           <Users className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="min-w-0 truncate" dir="auto">
             {mine ? 'You sent an invite to' : 'Invite to'} <b>{invite?.name ?? 'a group'}</b>
@@ -400,7 +400,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           {invite && (
             <Link
               to={conversationRoute(invite.groupId)}
-              className="shrink-0 rounded-md bg-primary px-3 py-0.5 font-semibold text-primary-foreground hover:bg-primary/90"
+              className="shrink-0 rounded-full bg-primary px-3 py-0.5 font-semibold text-primary-foreground hover:bg-primary/90"
             >
               Open
             </Link>
