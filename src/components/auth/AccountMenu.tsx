@@ -1,4 +1,4 @@
-import { Bookmark, Download, LogOut, Moon, Settings, Star, UserIcon, UserPlus } from 'lucide-react';
+import { Bookmark, Check, ChevronRight, Copy, Download, LogOut, Moon, Settings, Star, UserPlus } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -29,7 +29,9 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
 import { useLoginActions } from '@/hooks/useLoginActions';
+import { Switch } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
+import { useToast } from '@/hooks/useToast';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { promptInstall, useCanInstall } from '@/lib/install';
@@ -40,7 +42,9 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const { user, metadata } = useCurrentUser();
   const { otherUsers, setLogin } = useLoggedInAccounts();
   const { logout } = useLoginActions();
-  const { setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
   const canInstall = useCanInstall();
   const [installed] = useState(isStandalone);
   const [installHelp, setInstallHelp] = useState(false);
@@ -53,6 +57,20 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const npub = nip19.npubEncode(user.pubkey);
 
   const name = displayName(user.pubkey, metadata);
+  // The readable address when there is one, as people know it (name@site, or just the site).
+  const address = metadata?.nip05?.trim().replace(/^_@/, '');
+  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const row = 'min-h-10 gap-3 rounded-lg px-2.5 text-[0.9375rem] [&_svg]:size-[1.125rem] [&_svg]:text-muted-foreground';
+
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(npub);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast({ title: 'Could not copy', variant: 'destructive' });
+    }
+  };
   const inFooter = placement === 'sidebar-footer';
 
   return (
@@ -76,51 +94,66 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
           side={inFooter ? 'top' : 'bottom'}
           align={inFooter ? 'start' : 'end'}
           collisionPadding={8}
-          className="w-64 p-1.5"
+          className="w-72 max-w-[calc(100vw-1rem)] rounded-2xl p-2 shadow-xl"
         >
-          <DropdownMenuLabel className="flex items-center gap-3 py-2">
-            <UserAvatar pubkey={user.pubkey} className="size-10" />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold" dir="auto">
-                {name}
+          {/* Who is signed in. The card opens the profile; the button beside it copies the public id. */}
+          <div className="flex items-center gap-1 rounded-xl bg-muted/60 p-1">
+            <DropdownMenuItem onSelect={() => navigate(`/${npub}`)} aria-label={`View profile of ${name}`}
+              className="min-w-0 flex-1 gap-3 rounded-lg p-2">
+              <UserAvatar pubkey={user.pubkey} className="size-11" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-left font-semibold" dir="auto">{name}</span>
+                <span className="block truncate text-xs text-muted-foreground" dir="ltr">{address || shortNpub(user.pubkey)}</span>
               </span>
-              <span className="block truncate text-xs font-normal text-muted-foreground">{shortNpub(user.pubkey)}</span>
-            </span>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => navigate(`/${npub}`)}>
-            <UserIcon /> My profile
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate(conversationRoute(user.pubkey))}>
-            <Bookmark /> Saved messages
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setStarredOpen(true)}>
-            <Star /> Starred messages
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate('/settings')}>
-            <Settings /> Settings
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark')}
-          >
-            <Moon /> Toggle dark mode
-          </DropdownMenuItem>
-          {!installed && (
-            <DropdownMenuItem onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>
-              <Download /> Install app
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </DropdownMenuItem>
+            <DropdownMenuItem aria-label={copied ? 'Copied' : 'Copy public id'} title="Copy public id (npub)"
+              onSelect={(event) => { event.preventDefault(); void copyId(); }}
+              className="size-10 shrink-0 justify-center rounded-lg p-0 [&_svg]:size-[1.125rem]">
+              {copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Copy className="text-muted-foreground" />}
+            </DropdownMenuItem>
+          </div>
+
+          <div className="mt-1.5">
+            <DropdownMenuItem className={row} onSelect={() => navigate(conversationRoute(user.pubkey))}>
+              <Bookmark /> Saved messages
+            </DropdownMenuItem>
+            <DropdownMenuItem className={row} onSelect={() => setStarredOpen(true)}>
+              <Star /> Starred messages
+            </DropdownMenuItem>
+            <DropdownMenuItem className={row} onSelect={() => navigate('/settings')}>
+              <Settings /> Settings
+            </DropdownMenuItem>
+            {/* Stays open, so the change is seen before the menu goes away. */}
+            <DropdownMenuItem className={row} role="menuitemcheckbox" aria-checked={dark}
+              onSelect={(event) => { event.preventDefault(); setTheme(dark ? 'light' : 'dark'); }}>
+              <Moon /> <span className="flex-1">Dark mode</span>
+              <Switch checked={dark} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
+            </DropdownMenuItem>
+            {!installed && (
+              <DropdownMenuItem className={row} onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>
+                <Download /> Install app
+              </DropdownMenuItem>
+            )}
+          </div>
+
+          <DropdownMenuSeparator className="my-1.5" />
+          {otherUsers.length > 0 && (
+            <DropdownMenuLabel className="px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">Switch account</DropdownMenuLabel>
           )}
-          <DropdownMenuSeparator />
           {otherUsers.map((account) => (
-            <DropdownMenuItem key={account.id} onSelect={() => setLogin(account.id)}>
-              <UserAvatar pubkey={account.pubkey} className="size-6" />
-              <span className="truncate">Switch to {displayName(account.pubkey, account.metadata)}</span>
+            <DropdownMenuItem key={account.id} className={cn(row, 'min-h-12')} onSelect={() => setLogin(account.id)}>
+              <UserAvatar pubkey={account.pubkey} className="size-8" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-left" dir="auto">{displayName(account.pubkey, account.metadata)}</span>
+                <span className="block truncate text-xs text-muted-foreground" dir="ltr">{shortNpub(account.pubkey)}</span>
+              </span>
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem onSelect={() => setAuthOpen(true)}>
+          <DropdownMenuItem className={row} onSelect={() => setAuthOpen(true)}>
             <UserPlus /> Add account
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => setConfirmLogout(true)}>
+          <DropdownMenuItem variant="destructive" className={cn(row, '[&_svg]:!text-destructive')} onSelect={() => setConfirmLogout(true)}>
             <LogOut /> Log out
           </DropdownMenuItem>
         </DropdownMenuContent>
