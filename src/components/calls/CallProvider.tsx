@@ -974,7 +974,7 @@ function CallScreen(props: CallScreenProps) {
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
                 <CallAudioOutput audioRef={audioRef} visible={!collapsed} />
-                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">Audio</span>
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">Speaker</span>
               </div>
             )}
             {(session.video || session.roomCall) && (
