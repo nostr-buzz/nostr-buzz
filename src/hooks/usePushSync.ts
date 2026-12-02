@@ -102,7 +102,8 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
   useEffect(() => {
     const listener = (event: Event) => {
       const url = (event as CustomEvent<unknown>).detail;
-      if (typeof url === 'string') navigate(url);
+      // Already there: don't stack a second copy that Back would have to step through.
+      if (typeof url === 'string') navigate(url, { replace: url === window.location.pathname + window.location.search });
     };
     window.addEventListener(PUSH_NAVIGATE_EVENT, listener);
     return () => window.removeEventListener(PUSH_NAVIGATE_EVENT, listener);

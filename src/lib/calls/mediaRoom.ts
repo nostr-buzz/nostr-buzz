@@ -90,6 +90,22 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   callbacks: MediaRoomCallbacks): Promise<MediaRoomHandle> {
   signal.throwIfAborted();
   if (!isE2EESupported() || !globalThis.crypto?.subtle || typeof Worker === 'undefined') throw unavailable();
+  // The person has already tapped Call or Answer. Open the microphone (and camera) now,
+  // while the room is being joined, so their start-up time is not added on top of it.
+  // Nothing is sent until the tracks are published below, encrypted.
+  const capture = createLocalTracks({ audio: true, video: video && { facingMode: 'user' as const, resolution: VideoPresets.h720.resolution } });
+  const releaseCapture = () => { void capture.then(tracks => { for (const track of tracks) track.stop(); }, () => undefined); };
+  capture.catch(() => undefined);
+  try {
+    return await joinWithCapture(invite, signal, callbacks, capture);
+  } catch (error) {
+    releaseCapture();
+    throw error;
+  }
+}
+
+async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callbacks: MediaRoomCallbacks,
+  capture: Promise<LocalTrack[]>): Promise<MediaRoomHandle> {
   const { roomKey, mediaKey, callId } = deriveCallKeys(invite.secret);
   const keyProvider = new ExternalE2EEKeyProvider({ keySize: 256 });
   let grant: Awaited<ReturnType<typeof brokerGrant>>;
@@ -373,11 +389,9 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
     verifiedRoom = true;
     syncPeer();
     active.throwIfAborted();
-    // Start receiving while the local devices are being opened. Request both devices
-    // together and negotiate their encrypted publications in parallel on video calls.
-    const capture = createLocalTracks({ audio: true, video: video && cameraOptions() })
-      .then(tracks => Promise.all(tracks.map(publish)));
-    const tracks = await untilAborted(capture, active);
+    // Receiving has started. The devices were opened while joining: negotiate their
+    // encrypted publications in parallel on video calls.
+    const tracks = await untilAborted(capture.then(opened => Promise.all(opened.map(publish))), active);
     active.throwIfAborted();
     const microphone = tracks.find(track => track.source === Track.Source.Microphone);
     if (!microphone) throw new DOMException('No microphone available.', 'NotFoundError');

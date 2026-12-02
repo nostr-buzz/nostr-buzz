@@ -77,6 +77,35 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
   });
 }
 
+/**
+ * The same test the media client makes for encrypted calls, done here so placing a call
+ * does not wait for that client to download first.
+ */
+function encryptedCallsSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  return 'RTCRtpScriptTransform' in window ||
+    (typeof RTCRtpSender !== 'undefined' && 'createEncodedStreams' in RTCRtpSender.prototype);
+}
+
+/** The call service this app places its own calls through. */
+const CALL_BROKER = (import.meta.env.VITE_CALL_BROKER_URL?.trim() || 'https://push.nostr.buzz').replace(/\/+$/, '');
+
+/**
+ * Open a connection to the call service while the phone rings, so answering does not start
+ * with a DNS lookup and a TLS handshake. Only for the app's own service, which this device
+ * already talks to for notifications: an invitation can name any server, and a server the
+ * caller picked must not learn this device's address before the call is answered.
+ */
+function warmCallService(broker: string): void {
+  try {
+    if (!PUSH_SERVER || new URL(broker).origin !== new URL(CALL_BROKER).origin || new URL(PUSH_SERVER).origin !== new URL(CALL_BROKER).origin) return;
+  } catch { return; }
+  // Same request mode as the access request that follows, so the browser reuses the connection.
+  void fetch(CALL_BROKER + '/.well-known/concord/av', {
+    credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000),
+  }).catch(() => undefined);
+}
+
 function mediaError(error: unknown, video: boolean): string {
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return video ? 'Camera or microphone is blocked' : 'Microphone is blocked';
@@ -289,7 +318,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const startCall = useCallback((peer: string, video: boolean) => {
     if (!supported || !me || peer === me || activeId.current) return;
     const { callId, secret } = mintRoomCall();
-    const broker = (import.meta.env.VITE_CALL_BROKER_URL?.trim() || 'https://push.nostr.buzz').replace(/\/+$/, '');
+    const broker = CALL_BROKER;
     const invite = { secret, broker };
     const next = { callId, peer, incoming: false, video, roomCall: invite };
     beginSession(next);
@@ -298,19 +327,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void sendRoomSignal(peer, callId, 'end');
       finish('No answer');
     }, ROOM_RING_SECONDS * 1000);
+    if (!encryptedCallsSupported()) {
+      finish('Update your browser to make an encrypted call');
+      return;
+    }
+    // The media client is a large download. Fetch it while the invitation goes out
+    // instead of making the other phone wait for it before it can ring.
+    void import('@/lib/calls/mediaRoom').catch(() => undefined);
     void (async () => {
       try {
-        const [{ isE2EESupported }, probe] = await Promise.all([
-          import('@/lib/calls/mediaRoom'),
-          fetch(broker + '/.well-known/concord/av', {
-            credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
-          }),
-        ]);
+        const probe = await fetch(broker + '/.well-known/concord/av', {
+          credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
+        });
         if (activeId.current !== callId) return;
-        if (!isE2EESupported()) {
-          finish('Update your browser to make an encrypted call');
-          return;
-        }
         if (probe.status !== 204) { finish('Call service unavailable'); return; }
         const sent = await sendRoomSignal(peer, callId, 'offer', invite, video);
         if (activeId.current !== callId) return;
@@ -433,6 +462,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (offer.roomCall) {
       // Load our media client while ringing so pickup doesn't wait for the download.
       void import('@/lib/calls/mediaRoom').catch(() => undefined);
+      warmCallService(offer.roomCall.broker);
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
     timers.current.ring = window.setTimeout(() => finish('Missed call'), remaining);
@@ -761,6 +791,18 @@ function CallScreen(props: CallScreenProps) {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  // Move focus into the call when it takes over the screen, so a screen reader announces it
+  // and keys no longer reach the page behind. Focus goes to the screen itself, not to a
+  // button: someone typing must not answer or decline with the next key press.
+  const screenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    screenRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
   // Keep the screen on during a call.
   useEffect(() => {
     let lock: WakeLockSentinel | undefined;
@@ -803,11 +845,13 @@ function CallScreen(props: CallScreenProps) {
 
   return (
     <div
+      ref={screenRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal={!collapsed}
       aria-label={`${kind === 'video' ? 'Video' : 'Voice'} call with ${name}`}
       className={cn(
-        'fixed z-[95] overflow-hidden text-white',
+        'fixed z-[95] overflow-hidden text-white outline-none',
         collapsed
           ? 'inset-x-0 top-0 bg-emerald-700 pt-[env(safe-area-inset-top)] shadow-lg'
           : 'inset-0 flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',

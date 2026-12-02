@@ -32,7 +32,8 @@ export function UpdateManager() {
   const update = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState);
   /** The version whose pill was closed; it still installs quietly later. */
   const [hidden, setHidden] = useState<string>();
-  const showPill = update.available && hidden !== update.latest;
+  // Never over a call: the pill would sit on the answer buttons, and a tap on it reloads the app.
+  const showPill = update.available && hidden !== update.latest && phase === 'idle';
 
   const sending = useMemo(
     () => conversations.some((conversation) => conversation.messages.slice(-5).some((message) => message.status === 'sending')),

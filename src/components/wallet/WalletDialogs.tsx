@@ -11,7 +11,7 @@ import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
-import { readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { invoicePaymentHash, readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
 import type { WalletScan } from '@/lib/qr';
@@ -453,9 +453,13 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
   const [invoice, setInvoice] = useState<{ value: string; sats: number; since: number }>();
   const [paid, setPaid] = useState(false);
 
+  /** Bumped on close, so an invoice that arrives afterwards is not shown the next time. */
+  const request = useRef(0);
+
   const close = (value: boolean) => {
     onOpenChange(value);
     if (!value) {
+      request.current++;
       setInvoice(undefined);
       setPaid(false);
       setAmount('');
@@ -469,11 +473,12 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
     if (!(sats > 0)) return;
     setBusy(true);
     setError(undefined);
+    const current = ++request.current;
     try {
       const value = await backend.makeInvoice(sats, note.trim() || undefined);
-      setInvoice({ value, sats, since: Math.floor(Date.now() / 1000) - 60 });
+      if (request.current === current) setInvoice({ value, sats, since: Math.floor(Date.now() / 1000) - 60 });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not create an invoice.');
+      if (request.current === current) setError(reason instanceof Error ? reason.message : 'Could not create an invoice.');
     } finally {
       setBusy(false);
     }
@@ -488,8 +493,12 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
         const txs = await backend.listTransactions(10);
         if (stopped) return;
         const terms = backend.kind === 'spark' ? readHistoryInvoice(invoice.value) : undefined;
+        // This invoice's own payment hash. Amount and time alone would also match an
+        // earlier payment of the same size and show "Received" for an unpaid invoice.
+        const hash = terms ? undefined : invoicePaymentHash(invoice.value);
         if (txs.some((tx) => tx.direction === 'incoming' && tx.status === 'completed' && tx.amountSats === invoice.sats &&
-          (terms ? tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice) : tx.createdAt >= invoice.since))) {
+          (terms ? tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice)
+            : hash && tx.paymentHash ? tx.paymentHash === hash : tx.createdAt >= invoice.since))) {
           setPaid(true);
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
         }

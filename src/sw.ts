@@ -29,7 +29,8 @@ import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { exactIds, flushExactReads, storedReadSession, suppressReadNotification, type MessageAlertRef } from '@/lib/push/dmReads';
-import { base64UrlToBytes, claimZapAlert, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
+import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
+import { base64UrlToBytes, claimZapAlert, closeExactNotifications, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
@@ -54,6 +55,18 @@ const CALL_ACTIONS = [
 /** A call notification alerts again this often, like a phone that keeps ringing. */
 const RING_REPEAT_MS = 6000;
 const RING_REPEATS = 3;
+/**
+ * How long a notification may wait for things it can do without. A ringing call takes a
+ * picture only if it is already on the device; a message waits a moment for one.
+ */
+const CALL_PICTURE_MS = 120;
+const PICTURE_MS = 600;
+/** The app's own icons are stored on the device; this only covers the very first notification. */
+const APP_ICON_MS = 300;
+/** Asking the server whether another device already read a message must not hold the message back. */
+const READ_CHECK_MS = 1200;
+/** Work that may finish after its notification is on screen. */
+const BACKGROUND_MS = 10_000;
 
 /** Notification options browsers support but TypeScript's DOM lib doesn't list. */
 interface RichNotificationOptions extends NotificationOptions {
@@ -122,6 +135,8 @@ self.addEventListener('sync', event => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(Promise.all([
     self.clients.claim(),
+    // Keep the app's own icons on the device so a notification needs no network for them.
+    pictures(undefined, 0, 5000),
     // Earlier versions could leave a status banner in Notification Center.
     self.registration.getNotifications({ tag: 'nostr-buzz-quiet' })
       .then(items => items.filter(item => item.tag === 'nostr-buzz-quiet').forEach(item => item.close())).catch(() => undefined),
@@ -152,9 +167,37 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     onPush(event).catch((error: unknown) => {
       console.debug('Push handling failed', error);
-    }),
+    }).then(() => settleBackground()),
   );
 });
+
+const background = new Set<Promise<unknown>>();
+/** Let late work (a read check, a picture download) finish after the notification is shown. */
+function later(work: Promise<unknown>): void {
+  const safe = work.catch(() => undefined);
+  background.add(safe);
+  void safe.finally(() => background.delete(safe));
+}
+
+async function settleBackground(): Promise<void> {
+  await Promise.race([
+    Promise.allSettled([...background, settleNotificationIcons()]),
+    new Promise(resolve => setTimeout(resolve, BACKGROUND_MS)),
+  ]);
+}
+
+/**
+ * The icon and badge for a notification, as bytes the browser needs no network to show.
+ * `remote` is a sender's picture; it is used only when it is ready within `budgetMs`.
+ */
+async function pictures(remote: string | undefined, budgetMs: number, appBudgetMs = APP_ICON_MS): Promise<{ icon: string; badge: string }> {
+  const [app, badge, picture] = await Promise.all([
+    notificationIcon(ICON, appBudgetMs, true),
+    notificationIcon(BADGE, appBudgetMs, true),
+    notificationIcon(remote, budgetMs),
+  ]);
+  return { icon: picture ?? app ?? ICON, badge: badge ?? BADGE };
+}
 
 async function onPush(event: PushEvent): Promise<void> {
   let payload: PushPayload | undefined;
@@ -168,8 +211,7 @@ async function onPush(event: PushEvent): Promise<void> {
   if (payload.t === 't') {
     await self.registration.showNotification('Notifications work 🐝', {
       body: 'You will get messages here, even with the app closed.',
-      icon: ICON,
-      badge: BADGE,
+      ...await pictures(undefined, 0),
       tag: 'nostr-buzz-test',
       data: { url: '/settings', lines: [] } satisfies NotificationData,
     });
@@ -231,14 +273,24 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
   // The server puts the signed kind-7 source ID in notice.id. Its per-endpoint
   // delivery hash is private to the server, and target identifies the liked post.
   const ref = { owner: event.owner, envelope: event.id };
-  if (like && await suppressReadNotification(self.registration, ref)) return;
+  const shown = gate();
+  try {
+    if (like && await readWithinBudget(ref, shown.opened)) return;
+    await showSocial(event, like, actor, ref);
+  } finally {
+    shown.open(false);
+  }
+}
+
+async function showSocial(event: SocialPush, like: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
+  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
   const latest = await pushGet('state');
   if (!latest || !allowed(latest)) return;
   const title = latest.previews && actor
     ? `${like ? 'Liked' : 'Followed'} by ${actor.name}` : (like ? 'New like' : 'New follower');
   const url = like && event.target ? '/' + nip19.noteEncode(event.target) : '/' + nip19.npubEncode(event.actor);
   await self.registration.showNotification(title, {
-    icon: (latest.previews && actor?.picture) || ICON, badge: BADGE, silent: !latest.sound,
+    ...await pictures(latest.previews ? actor?.picture : undefined, PICTURE_MS), silent: !latest.sound,
     tag: `social:${event.owner}:${event.id}`, data: { url, lines: [], owner: event.owner,
       ...(like && { receiptIds: [event.id] }) } satisfies NotificationData,
   });
@@ -261,8 +313,7 @@ async function deliverZap(receipt: NostrEvent, owner: string): Promise<void> {
   if (!latest || !verifiedZap(receipt, owner, latest)) return;
   const { title, body, url } = formatZapAlert(zap, latest.previews, profile?.name);
   await self.registration.showNotification(title, {
-    body, icon: (latest.previews && profile?.picture) || ICON,
-    badge: BADGE, silent: latest.sound !== true,
+    body, ...await pictures(latest.previews ? profile?.picture : undefined, PICTURE_MS), silent: latest.sound !== true,
     tag: 'zap:' + owner + ':' + zap.paymentHash,
     data: { url, lines: [] } satisfies NotificationData,
   });
@@ -288,16 +339,19 @@ function parseEvent(value: unknown): NostrEvent | undefined {
   return event as NostrEvent;
 }
 
-/** Events too big for a push payload are fetched from the relay that had them. */
-/** Try each relay in turn: some only serve gift wraps after a login. */
+/**
+ * Events too big for a push payload are fetched from the relays that had them.
+ * Several are asked because some only serve gift wraps after a login.
+ */
 async function fetchEvent(id: string, relays: string[]): Promise<NostrEvent | undefined> {
   if (!HEX64.test(id) || !Array.isArray(relays)) return undefined;
   const urls = relays.map((relay) => normalizeRelayUrl(String(relay))).filter((relay): relay is string => !!relay?.startsWith('wss://'));
-  for (const url of urls.slice(0, 3)) {
+  // Ask them together: one silent relay must not hold the message back for its whole timeout.
+  return Promise.any(urls.slice(0, 3).map(async (url) => {
     const event = await fetchEventFrom(url, { ids: [id] }, event => event.id === id, 5000);
-    if (event) return event;
-  }
-  return undefined;
+    if (!event) throw new Error('Not on this relay');
+    return event;
+  })).catch(() => undefined);
 }
 
 function fetchEventFrom(url: string, filter: { ids: string[] } | { kinds: number[]; authors: string[] },
@@ -548,12 +602,35 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 /* ------------------------------- notifications ------------------------------ */
 
 async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
+  const shown = gate();
+  try {
+    await presentAlert(alert, ref, shown);
+  } finally {
+    shown.open(false);
+  }
+}
+
+interface Gate {
+  /** Resolves once the notification is on screen (true when it was counted on the badge) or was skipped. */
+  opened: Promise<boolean>;
+  open(counted: boolean): void;
+}
+
+function gate(): Gate {
+  let open!: (counted: boolean) => void;
+  const opened = new Promise<boolean>((resolve) => { open = resolve; });
+  return { opened, open };
+}
+
+async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Promise<void> {
   // Stack the latest lines of a chat into one notification, like native messengers.
   // A reaction has its own tag so reading it cannot dismiss other chat lines.
   const tag = alert.receiptIds ? `reaction:${ref.owner}:${ref.envelope}` : alert.tag;
   const existing = await self.registration.getNotifications({ tag });
   const checkRead = !alert.callId && !alert.quietUpdate;
-  if (checkRead && await suppressReadNotification(self.registration, ref)) return;
+  // Start the picture now so it downloads while the read check is on its way.
+  const loadingPictures = pictures(alert.icon, alert.callId ? CALL_PICTURE_MS : PICTURE_MS);
+  if (checkRead && await readWithinBudget(ref, shown.opened)) return;
   const latest = await pushGet('state');
   if (!latest?.enabled || latest.me !== ref.owner ||
       (!alert.callId && !alert.quietUpdate && ref.at && ref.room && covers(latest.read?.[ref.room] ?? 0, latest.readIds?.[ref.room], ref.at, ref.envelope))) return;
@@ -574,8 +651,7 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
 
   const options: RichNotificationOptions = {
     ...(lines.length > 0 && { body: lines.join('\n') }),
-    icon: alert.icon ?? ICON,
-    badge: BADGE,
+    ...await loadingPictures,
     tag,
     renotify: !alert.quietUpdate,
     silent: alert.quietUpdate || !alert.sound,
@@ -610,6 +686,7 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   const badge = ((await pushGet('badge')) ?? 0) + 1;
   await pushSet('badge', badge);
   await setBadge(badge);
+  shown.open(true);
 
   if (!alert.callId) return;
   const deadline = (alert.ringUntil ?? (alert.at ?? 0) + RING_SECONDS) * 1000;
@@ -632,8 +709,36 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
         url: conversationRoute(alert.tag), line: 'Missed call', quietUpdate: true }, ref);
       return;
     }
+    // The caller's picture may have arrived since the first ring.
+    options.icon = readyNotificationIcon(alert.icon) ?? options.icon;
     if (!await present()) return;
   }
+}
+
+/**
+ * Was this already read, here or on another device? The local answer is immediate. The
+ * server's answer is used when it comes within the budget; when it comes later and says
+ * "read", the notification that was shown in the meantime is taken down again.
+ */
+async function readWithinBudget(ref: MessageAlertRef, shown: Promise<boolean>): Promise<boolean> {
+  let late = false;
+  const check = suppressReadNotification(self.registration, ref).then(async (read) => {
+    if (!read || !late) return read;
+    // The answer can land just before the notification does: wait for it, then take it down.
+    const counted = await shown;
+    await closeExactNotifications(self.registration, ref.owner, new Set(exactIds(ref))).catch(() => undefined);
+    if (counted) {
+      const badge = Math.max(0, ((await pushGet('badge')) ?? 0) - 1);
+      await pushSet('badge', badge);
+      await setBadge(badge);
+    }
+    return read;
+  });
+  const read = await Promise.race([check, new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), READ_CHECK_MS))]);
+  if (read !== undefined) return read;
+  late = true;
+  later(check);
+  return false;
 }
 
 async function setBadge(count: number): Promise<void> {

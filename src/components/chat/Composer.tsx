@@ -117,12 +117,20 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const fail = (title: string) => (error: unknown) =>
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
 
+  const [justSent, setJustSent] = useState(false);
+  const justSentTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(justSentTimer.current), []);
+
   const submit = () => {
     const view = field.current;
     if (!view) return;
     const value = encodeMentions(view.state.doc.toString().trim(), mentions);
     if (!value || !canEncrypt) return;
     setText('');
+    // Send turns into BUZZ once the field is empty. Hold that back so a double tap cannot buzz.
+    setJustSent(true);
+    window.clearTimeout(justSentTimer.current);
+    justSentTimer.current = window.setTimeout(() => setJustSent(false), 700);
     const emojis = pickedEmoji;
     setPickedEmoji([]);
     setMentions([]);
@@ -317,7 +325,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
             </>
           )}
 
-          {hasText || editing || conversation.isSelf || !canEncrypt ? (
+          {hasText || justSent || editing || conversation.isSelf || !canEncrypt ? (
             <Button
               type="button"
               size="icon"

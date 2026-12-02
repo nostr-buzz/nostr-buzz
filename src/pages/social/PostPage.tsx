@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
@@ -54,6 +54,9 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
       ) : !event ? (
         <FeedEmpty>
           <p>This post wasn't found on your relays.</p>
+          <Button variant="outline" className="mt-4 mr-2 rounded-full" disabled={note.isFetching} onClick={() => void note.refetch()}>
+            <RefreshCw className={note.isFetching ? 'motion-safe:animate-spin' : undefined} /> Try again
+          </Button>
           <Button asChild variant="outline" className="mt-4 rounded-full">
             <a href={`https://njump.me/${nip19.noteEncode(id)}`} target="_blank" rel="noopener noreferrer">
               <ExternalLink /> Try njump.me
