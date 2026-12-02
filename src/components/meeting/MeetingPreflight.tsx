@@ -43,7 +43,7 @@ function CameraPreview({ stream }: { stream: MediaStream }) {
     return () => { element.srcObject = null; };
   }, [stream]);
   return (
-    <div className="relative aspect-video overflow-hidden rounded-xl bg-black">
+    <div className="relative aspect-video overflow-hidden rounded-xl bg-black shadow-sm">
       <video ref={video} autoPlay playsInline muted aria-label="Private camera preview"
         onPlaying={() => setPaused(false)} onPause={() => setPaused(true)}
         className={cn('size-full object-contain', mirrorSelfView(stream.getVideoTracks()[0]) && '-scale-x-100')} />
@@ -181,35 +181,39 @@ function DeviceInput({ device, devices, enabled, deviceId, disabled, change, onR
   const label = camera ? 'Camera' : 'Microphone';
   const Icon = camera ? (enabled ? Video : VideoOff) : (enabled ? Mic : MicOff);
   const options = devices.filter(d => d.kind === (camera ? 'videoinput' : 'audioinput'));
+  const controls = (
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
+      <Button type="button" variant={enabled ? 'default' : 'outline'} className="h-11 justify-start rounded-full px-4"
+        disabled={disabled} aria-label={label} aria-pressed={enabled} onClick={() => {
+          setError('');
+          change({ [device]: !enabled });
+        }}>
+        <Icon aria-hidden="true" /> {enabled ? 'On' : 'Off'}
+      </Button>
+      <select aria-label={`${label} device`} value={deviceId ?? ''} disabled={disabled}
+        className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        onChange={event => {
+          setError('');
+          change({ [camera ? 'cameraId' : 'microphoneId']: event.target.value || undefined });
+        }}>
+        <option value="">{label}: system default</option>
+        {deviceId && !options.some(d => d.deviceId === deviceId) && <option value={deviceId}>Selected {device}</option>}
+        {options.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${label} ${i + 1}`}</option>)}
+      </select>
+    </div>
+  );
+  const preview = enabled && !disabled ? (
+    <PrivatePreview key={deviceId ?? ''} device={device} deviceId={deviceId} onReady={onReady}
+      onFailure={message => { setError(message); change({ [device]: false }); }} />
+  ) : camera && (
+    <div className="grid aspect-video place-content-center justify-items-center gap-2 rounded-xl bg-muted text-sm text-muted-foreground">
+      <VideoOff aria-hidden="true" className="size-7" />{disabled && enabled ? 'Preview paused' : 'Camera is off'}
+    </div>
+  );
   return (
-    <div className="grid min-w-0 gap-2">
-      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
-        <Button type="button" variant={enabled ? 'secondary' : 'outline'} className="h-11 justify-start"
-          disabled={disabled} aria-label={label} aria-pressed={enabled} onClick={() => {
-            setError('');
-            change({ [device]: !enabled });
-          }}>
-          <Icon aria-hidden="true" /> {label} {enabled ? 'on' : 'off'}
-        </Button>
-        <select aria-label={`${label} device`} value={deviceId ?? ''} disabled={disabled}
-          className="h-11 w-full min-w-0 rounded-lg border bg-background px-2 text-base text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onChange={event => {
-            setError('');
-            change({ [camera ? 'cameraId' : 'microphoneId']: event.target.value || undefined });
-          }}>
-          <option value="">System default</option>
-          {deviceId && !options.some(d => d.deviceId === deviceId) && <option value={deviceId}>Selected {device}</option>}
-          {options.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${label} ${i + 1}`}</option>)}
-        </select>
-      </div>
-      {enabled && !disabled ? (
-        <PrivatePreview key={deviceId ?? ''} device={device} deviceId={deviceId} onReady={onReady}
-          onFailure={message => { setError(message); change({ [device]: false }); }} />
-      ) : camera && (
-        <div className="grid aspect-video place-content-center justify-items-center gap-2 rounded-xl bg-muted text-sm text-muted-foreground">
-          <VideoOff aria-hidden="true" />{disabled && enabled ? 'Preview paused' : 'Camera off'}
-        </div>
-      )}
+    <div className="grid min-w-0 gap-2.5">
+      {/* The picture leads, like a mirror; the microphone's controls lead its level. */}
+      {camera ? <>{preview}{controls}</> : <>{controls}{preview}</>}
       {!enabled && error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );
@@ -229,12 +233,12 @@ export function MeetingPreflight({ value, onChange, disabled }: {
   }
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-4">
-      <legend className="font-semibold">Private preview</legend>
-      <p className="text-sm text-muted-foreground">Only you can see this preview. Devices you turn on will be shared when you join.</p>
+      <legend className="sr-only">Private preview</legend>
       <DeviceInput device="camera" enabled={value.camera} deviceId={value.cameraId} devices={devices}
         disabled={disabled} change={change} onReady={refreshDevices} />
       <DeviceInput device="microphone" enabled={value.microphone} deviceId={value.microphoneId} devices={devices}
         disabled={disabled} change={change} onReady={refreshDevices} />
+      <p className="text-sm text-muted-foreground">Only you see this until you join. What is on will be shared.</p>
     </fieldset>
   );
 }

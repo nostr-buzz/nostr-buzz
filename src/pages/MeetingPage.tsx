@@ -178,44 +178,55 @@ function Lobby({ slug }: { slug: string }) {
   }
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
-      <div className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
+      <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />Meeting</Link></Button>
-        <section className="mt-6 space-y-6 rounded-3xl border bg-card p-6 text-card-foreground shadow-sm sm:mt-12 sm:p-8">
-          {!validSlug(slug) || info.isError ? (
-            <>
-              <h1 className="font-display text-2xl font-bold">Meeting unavailable</h1>
-              <p role="alert" className="text-sm text-muted-foreground">{!validSlug(slug) ? 'This room link is invalid.' : meetingError(info.error)}</p>
-              {validSlug(slug) && <Button variant="outline" disabled={info.isFetching} onClick={() => void info.refetch()}>Try again</Button>}
-            </>
-          ) : !info.data ? (
-            <div role="status" aria-label="Opening meeting" className="space-y-4"><Skeleton className="size-14 rounded-2xl" /><Skeleton className="h-8 w-2/3" /><Skeleton className="h-11 w-full" /></div>
-          ) : (
-            <>
-              <div className="flex items-center gap-4">
-                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"><Video aria-hidden="true" /></span>
-                <div className="min-w-0"><h1 dir="auto" className="font-display text-2xl font-bold wrap-anywhere">{info.data.title}</h1>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4" /> : <Link2 className="size-4" />}{info.data.entryLocked ? 'The host has locked this meeting' : info.data.waitingRoom ? 'The host admits people from the waiting room' : info.data.locked ? 'Password-protected meeting' : 'Anyone with the link can join'}</p></div>
+        {!validSlug(slug) || info.isError ? (
+          <section className="mx-auto mt-6 max-w-xl space-y-4 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm sm:mt-12 sm:p-8">
+            <h1 className="font-display text-2xl font-bold">Meeting unavailable</h1>
+            <p role="alert" className="text-muted-foreground">{!validSlug(slug) ? 'This room link is invalid.' : meetingError(info.error)}</p>
+            {validSlug(slug) && <Button variant="outline" className="rounded-full" disabled={info.isFetching} onClick={() => void info.refetch()}>Try again</Button>}
+          </section>
+        ) : !info.data ? (
+          <div role="status" aria-label="Opening meeting" className="mt-6 grid gap-6 sm:mt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <Skeleton className="aspect-video w-full rounded-2xl" />
+            <div className="space-y-4"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-11 w-full" /><Skeleton className="h-12 w-full rounded-full" /></div>
+          </div>
+        ) : (
+          <>
+            <header className="mt-4 flex items-center gap-4 sm:mt-8">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Video aria-hidden="true" className="size-7" /></span>
+              <div className="min-w-0">
+                <h1 dir="auto" className="font-display text-2xl leading-tight font-bold wrap-anywhere sm:text-3xl">{info.data.title}</h1>
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4 shrink-0" /> : <Link2 className="size-4 shrink-0" />}{info.data.entryLocked ? 'The host has locked this meeting' : info.data.waitingRoom ? 'The host admits people from the waiting room' : info.data.locked ? 'Password-protected meeting' : 'Anyone with the link can join'}</p>
               </div>
-              <div className="space-y-2"><Label htmlFor="invite-link">Invite link</Label>
-                <div className="flex gap-2"><Input id="invite-link" ref={linkInput} readOnly dir="ltr" value={link} onFocus={event => event.currentTarget.select()} />
-                  <Button variant="outline" type="button" onClick={() => void copy()} aria-label="Copy invite link">{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></Button></div>
-              </div>
-              <form onSubmit={enter} className="space-y-4 border-t pt-5">
+            </header>
+            {/* A lobby: check how you look and sound on one side, say who you are and join on the other. */}
+            <form onSubmit={enter} className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+              <section aria-label="Camera and microphone" className="rounded-2xl border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+                {canJoin && !connecting ? <MeetingPreflight value={devices} onChange={setDevices} /> : (
+                  <div role="status" className="grid aspect-video place-items-center rounded-xl bg-muted px-6 text-center text-muted-foreground">
+                    {canJoin ? 'Joining…' : 'Finish your current call before joining.'}
+                  </div>
+                )}
+              </section>
+              <section aria-label="Join" className="space-y-5 rounded-2xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
                 <div className="space-y-2"><Label htmlFor="guest-name">Your name</Label>
-                  <Input id="guest-name" value={name} disabled={connecting} maxLength={60} dir="auto" required autoComplete="nickname" onChange={event => setEnteredName(event.target.value)} /></div>
+                  <Input id="guest-name" className="h-11" value={name} disabled={connecting} maxLength={60} dir="auto" required autoComplete="nickname" onChange={event => setEnteredName(event.target.value)} /></div>
                 {info.data.locked && !host && <div className="space-y-2"><Label htmlFor="guest-password">Room password</Label>
-                  <Input id="guest-password" required value={password} disabled={connecting} maxLength={128} autoComplete="current-password" type="password" onChange={event => setPassword(event.target.value)} /></div>}
-                {canJoin && !connecting && <MeetingPreflight value={devices} onChange={setDevices} />}
-                {!canJoin && <p className="text-sm text-muted-foreground">Finish your current call before joining.</p>}
+                  <Input id="guest-password" className="h-11" required value={password} disabled={connecting} maxLength={128} autoComplete="current-password" type="password" onChange={event => setPassword(event.target.value)} /></div>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-                {waiting ? <div className="space-y-3">
-                  <p role="status" className="text-sm">{retrying ? 'Reconnecting to the waiting room…' : 'Waiting for the host to admit you…'}</p>
-                  <Button type="button" variant="outline" onClick={() => attempt.current?.abort()}>Cancel request</Button>
-                </div> : <Button className="h-12 w-full rounded-full" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? 'Joining…' : info.data.waitingRoom && !host ? 'Ask to join' : 'Join meeting'}</Button>}
-              </form>
-            </>
-          )}
-        </section>
+                {waiting ? <div className="space-y-3 rounded-xl bg-muted p-4">
+                  <p role="status" className="text-sm font-medium">{retrying ? 'Reconnecting to the waiting room…' : 'Waiting for the host to admit you…'}</p>
+                  <Button type="button" variant="outline" className="rounded-full" onClick={() => attempt.current?.abort()}>Cancel request</Button>
+                </div> : <Button className="h-12 w-full rounded-full text-base" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? 'Joining…' : info.data.waitingRoom && !host ? 'Ask to join' : 'Join meeting'}</Button>}
+                <div className="space-y-2 border-t pt-5"><Label htmlFor="invite-link">Invite link</Label>
+                  <div className="flex gap-2"><Input id="invite-link" ref={linkInput} readOnly dir="ltr" value={link} className="h-11" onFocus={event => event.currentTarget.select()} />
+                    <Button variant="outline" type="button" className="h-11 shrink-0" onClick={() => void copy()} aria-label="Copy invite link">{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></Button></div>
+                </div>
+              </section>
+            </form>
+          </>
+        )}
       </div>
     </main>
   );
