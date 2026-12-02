@@ -18,7 +18,6 @@ import { useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
 import { articleRepost, contentWarning, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
-import { cn } from '@/lib/utils';
 
 const views = { posts: 'Posts', people: 'People', media: 'Media', topics: 'Topics' } as const;
 
@@ -160,7 +159,7 @@ export function ExplorePage() {
           const next = new URLSearchParams(params);
           next.set('view', key);
           return <Link key={key} to={{ pathname: '/social/explore', search: next.toString() }} aria-current={key === selected ? 'page' : undefined}
-            className={cn('border-b-2 border-transparent px-2 py-3 text-sm font-semibold text-muted-foreground hover:text-foreground', key === selected && 'border-primary text-foreground')}>{label}</Link>;
+            className="social-filter-link px-2">{label}</Link>;
         })}
       </nav>
     </SocialHeader>

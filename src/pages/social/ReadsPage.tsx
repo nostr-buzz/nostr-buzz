@@ -13,7 +13,6 @@ import { useArticles } from '@/hooks/useArticles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { draftLibraryRoute, newDraftRoute } from '@/lib/social/articleDrafts';
 import { articleCoordinate } from '@/lib/social/articles';
-import { cn } from '@/lib/utils';
 
 function ArticleList({ author }: { author?: string }) {
   const { articles, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useArticles(author);
@@ -68,10 +67,7 @@ export function ReadsPage() {
             { label: 'My articles', to: '/social/reads?mine=1', selected: mine },
             { label: 'My drafts', to: draftLibraryRoute, selected: drafts },
           ].map((item) => (
-            <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined} className={cn(
-              'border-b-2 px-4 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-safe:transition-colors',
-              item.selected ? 'border-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}>{item.label}</Link>
+            <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined} className="social-filter-link px-4">{item.label}</Link>
           ))}
         </nav>
       </SocialHeader>

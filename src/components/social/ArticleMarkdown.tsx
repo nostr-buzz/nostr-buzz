@@ -8,7 +8,7 @@ import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { articleRelayHints } from '@/lib/social/articles';
 
-const linkStyle = 'rounded-sm text-amber-800 underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300';
+const linkStyle = 'rounded-sm font-semibold text-amber-800 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300';
 const entities: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
 
 function decodeText(value: string): string {

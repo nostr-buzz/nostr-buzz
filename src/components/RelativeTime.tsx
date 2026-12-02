@@ -22,12 +22,12 @@ function TimeButton({ date, dateOnly = false, className }: Omit<Props, 'seconds'
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" title={exact} onClick={event => event.stopPropagation()}
-          className={cn('cursor-pointer rounded-sm text-start hover:underline focus-visible:outline-2 focus-visible:outline-ring', className)}>
+          className={cn('cursor-pointer rounded-sm border-0 text-start outline-none focus-visible:bg-primary focus-visible:text-primary-foreground forced-colors:focus-visible:outline-auto', className)}>
           <time dateTime={date.toISOString()}>{label}</time>
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label={dateOnly ? 'Exact date' : 'Exact date and time'} side="top" collisionPadding={12}
-        onClick={event => event.stopPropagation()} className="z-[110] w-fit max-w-[calc(100vw-1.5rem)] px-3 py-2 text-sm tabular-nums">
+        onClick={event => event.stopPropagation()} className="z-[110] w-fit max-w-[calc(100vw-1.5rem)] border-0 px-3 py-2 text-sm tabular-nums">
         {exact}
       </PopoverContent>
     </Popover>

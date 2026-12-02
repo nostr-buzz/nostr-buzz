@@ -36,13 +36,13 @@ function ReadingShelf() {
   const topics = [...new Set(picks.flatMap(article => article.topics))].slice(0, 10);
   return <>
     <section>
-      <Link to="/social/reads" className="mb-2 flex items-center justify-between py-1 font-display text-base font-bold hover:underline">
+      <Link to="/social/reads" className="mb-2 flex items-center justify-between py-1 font-display text-base font-bold hover:text-amber-800 dark:hover:text-amber-300">
         More to read <BookOpen aria-hidden="true" className="size-4 text-muted-foreground" />
       </Link>
       {picks.length ? <ul className="divide-y divide-border/60">{picks.map(article =>
         <li key={article.event.id}><Link to={articleRoute(article)} className="group block rounded-sm py-3">
           <AuthorName pubkey={article.event.pubkey} className="block truncate text-xs text-muted-foreground" />
-          <span dir="auto" className="mt-1 line-clamp-2 text-start font-semibold leading-snug group-hover:underline [overflow-wrap:anywhere]"><CustomEmojiText text={article.title} tags={article.event.tags} /></span>
+          <span dir="auto" className="mt-1 line-clamp-2 text-start font-semibold leading-snug group-hover:text-amber-800 dark:group-hover:text-amber-300 [overflow-wrap:anywhere]"><CustomEmojiText text={article.title} tags={article.event.tags} /></span>
         </Link></li>)}</ul> : isLoading ? <Skeleton className="h-20" /> : <p className="text-sm text-muted-foreground">No more articles from your relays.</p>}
     </section>
     {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">In these articles</h2>

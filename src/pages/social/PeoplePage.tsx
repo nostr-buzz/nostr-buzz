@@ -9,7 +9,6 @@ import { SocialHeader } from '@/components/social/SocialLayout';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { displayName } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 export default function PeoplePage({ pubkey }: { pubkey?: string }) {
   const { user } = useCurrentUser();
@@ -32,8 +31,8 @@ export default function PeoplePage({ pubkey }: { pubkey?: string }) {
             {(['following', 'followers'] as const).map((list) => {
               const active = (list === 'followers') === followers;
               return (
-                <Link key={list} to={`?list=${list}`} aria-current={active ? 'page' : undefined} className="flex flex-1 justify-center hover:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                  <span className={cn('border-b-4 px-1 py-3 text-sm font-semibold', active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')}>{list === 'following' ? 'Following' : 'Followers'}</span>
+                <Link key={list} to={`?list=${list}`} aria-current={active ? 'page' : undefined} className="social-filter-link flex-1">
+                  {list === 'following' ? 'Following' : 'Followers'}
                 </Link>
               );
             })}

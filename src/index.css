@@ -257,6 +257,22 @@
   }
 }
 
+/* Apply the same link appearance to router links, external links and custom link controls. */
+:where(a[href], [role="link"]) {
+  border-width: 0;
+  text-decoration-line: none;
+}
+
+@layer components {
+  .social-filter-link {
+    @apply inline-flex items-center justify-center rounded-md py-3 text-sm font-semibold text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+  }
+
+  .social-filter-link[aria-current="page"] {
+    @apply bg-accent font-bold text-accent-foreground;
+  }
+}
+
 /* Scale emoji relative to their surrounding text, including reduced-motion canvas frames. */
 .native-emoji {
   font-size: var(--native-emoji-size, 1.18em);

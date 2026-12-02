@@ -18,7 +18,6 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { postRoute } from '@/lib/social/notes';
-import { cn } from '@/lib/utils';
 
 export default function NotificationsPage() {
   const { user } = useCurrentUser();
@@ -48,8 +47,8 @@ export default function NotificationsPage() {
               return (
                 <Link key={label} to={label === 'Zaps' ? '?filter=zaps' : '/social/notifications'}
                   aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
-                  className="flex flex-1 justify-center hover:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                  <span className={cn('border-b-4 px-1 py-3 text-sm font-semibold', active ? 'border-primary' : 'border-transparent text-muted-foreground')}>{label}</span>
+                  className="social-filter-link flex-1">
+                  {label}
                 </Link>
               );
             })}

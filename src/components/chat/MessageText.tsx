@@ -72,10 +72,10 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
     if (part.type === 'text') return <CustomEmojiText key={index} text={part.value} tags={emojiTags} />;
-    if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold underline underline-offset-2">Read article</Link>;
+    if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">Read article</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (
-        <Link key={index} to={`/social/explore?q=${encodeURIComponent(part.value)}`} className="font-medium text-amber-700 hover:underline dark:text-amber-400">
+        <Link key={index} to={`/social/explore?q=${encodeURIComponent(part.value)}`} className="font-semibold text-amber-700 hover:opacity-80 dark:text-amber-400">
           {part.value}
         </Link>
       ) : (
@@ -86,7 +86,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
       // Shown as a card below; otherwise a plain link to the post.
       if (renderQuote) return null;
       return (
-        <Link key={index} to={`/${part.quote.reference}`} className="font-medium underline decoration-1 underline-offset-2 hover:opacity-80">
+        <Link key={index} to={`/${part.quote.reference}`} className="font-semibold hover:opacity-80">
           {`${part.quote.reference.slice(0, 12)}…`}
         </Link>
       );
@@ -96,7 +96,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         <Link
           key={index}
           to={`/${nip19.npubEncode(part.pubkey)}`}
-          className="font-semibold underline decoration-1 underline-offset-2 hover:opacity-80"
+          className="font-semibold hover:opacity-80"
         >
           @<AuthorName pubkey={part.pubkey} />
         </Link>
@@ -114,7 +114,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           key={index}
           type="button"
           onClick={() => viewer.open([{ kind, src: safe }])}
-          className="inline-flex items-center gap-1 rounded font-medium underline decoration-1 underline-offset-2 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="inline-flex items-center gap-1 rounded font-semibold hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {kind === 'image' ? <ImageIcon className="size-4" /> : <PlayCircle className="size-4" />}
           {kind === 'image' ? 'Photo' : 'Video'}
@@ -127,7 +127,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         href={part.safe}
         target="_blank"
         rel="noopener noreferrer nofollow"
-        className="font-medium underline decoration-1 underline-offset-2 [overflow-wrap:anywhere] hover:opacity-80"
+        className="font-semibold [overflow-wrap:anywhere] hover:opacity-80"
       >
         {prettyUrl(part.value)}
       </a>
