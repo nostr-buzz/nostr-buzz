@@ -58,6 +58,26 @@ import { cn } from '@/lib/utils';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Swipe a message this far to the left to reply to it. */
 const REPLY_SWIPE = 56;
+const eventDateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
+
+function CenteredEvent({ message, children, delivery }: {
+  message: ChatMessage;
+  children: ReactNode;
+  delivery?: ReactNode;
+}) {
+  const date = new Date(message.created_at * 1000);
+  return (
+    <div id={`msg-${message.id}`} className="relative flex justify-center px-4 py-2">
+      <div className="grid min-w-0 max-w-full gap-1">
+        {children}
+        <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+          <time dateTime={date.toISOString()}>{eventDateTime.format(date)}</time>
+          {delivery}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -318,7 +338,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isTimerMessage(message)) {
     const seconds = timerSeconds(message);
     return (
-      <div id={`msg-${message.id}`} className="flex justify-center px-4 py-2">
+      <CenteredEvent message={message}>
         <span className="flex max-w-full items-center gap-1.5 rounded-full border bg-background/90 px-3 py-1 text-xs text-muted-foreground">
           <Timer className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span className="min-w-0 truncate">
@@ -326,7 +346,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             {seconds > 0 ? `set messages to disappear after ${timerLabel(seconds)}` : 'turned off disappearing messages'}
           </span>
         </span>
-      </div>
+      </CenteredEvent>
     );
   }
 
@@ -335,8 +355,8 @@ export function MessageBubble(props: MessageBubbleProps) {
     const video = isVideoCall(message);
     const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
     return (
-      <div id={`msg-${message.id}`} className="flex justify-center px-4 py-2">
-        <div className="grid max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
+      <CenteredEvent message={message}>
+        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
           {video ? <Video className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Phone className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
           <span className="min-w-0 truncate">
             {mine ? 'Outgoing' : 'Incoming'} {video ? 'video' : 'voice'} call
@@ -350,20 +370,19 @@ export function MessageBubble(props: MessageBubbleProps) {
               {mine ? 'Call again' : 'Call back'}
             </button>
           )}
-          <time dateTime={new Date(message.created_at * 1000).toISOString()} className="col-span-full justify-self-end text-xs text-muted-foreground">{formatMessageTime(message.created_at)}</time>
         </div>
-      </div>
+      </CenteredEvent>
     );
   }
 
   /* --------------------------- joined by invite link -------------------------- */
   if (isGroupJoin(message)) {
     return (
-      <div id={`msg-${message.id}`} className="flex justify-center px-4 py-1.5">
+      <CenteredEvent message={message}>
         <span className="max-w-full truncate rounded-full bg-background/80 px-3 py-1 text-xs text-muted-foreground" dir="auto">
           {mine ? 'You' : <AuthorName pubkey={message.pubkey} className="font-semibold" />} joined the group
         </span>
-      </div>
+      </CenteredEvent>
     );
   }
 
@@ -371,7 +390,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isGroupInvite(message)) {
     const invite = parseInvite(message);
     return (
-      <div id={`msg-${message.id}`} className="flex justify-center px-4 py-2">
+      <CenteredEvent message={message}>
         <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pr-1.5 pl-3 text-sm">
           <Users className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="min-w-0 truncate" dir="auto">
@@ -386,7 +405,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             </Link>
           )}
         </div>
-      </div>
+      </CenteredEvent>
     );
   }
 
@@ -394,35 +413,31 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isBuzz(message)) {
     const fresh = nowSeconds() - message.created_at < 20;
     return (
-      <div id={`msg-${message.id}`} className="relative flex justify-center px-4 py-2">
+      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} />}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
               ref={contextTrigger}
               tabIndex={-1}
               className={cn(
-                'grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm select-none dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
+                'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm select-none dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
                 fresh && 'buzz-bubble-fresh',
               )}
             >
               <BeeMark className="size-7" wiggle={fresh} />
-              <span dir="auto">
+              <span dir="auto" className="wrap-anywhere">
                 {mine ? 'You sent a BUZZ!!!' : (
                   <>
                     <AuthorName pubkey={message.pubkey} /> sent you a BUZZ!!!
                   </>
                 )}
               </span>
-              <span className="col-span-full flex items-center justify-self-end gap-1 text-xs font-normal opacity-75">
-                <time dateTime={new Date(message.created_at * 1000).toISOString()}>{formatMessageTime(message.created_at)}</time>
-                {mine && <DeliveryIcon status={message.status} read={read} />}
-              </span>
             </div>
           </ContextMenuTrigger>
           <ContextMenuContent className="w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>{menu(CONTEXT_KIT)}</ContextMenuContent>
         </ContextMenu>
         {overlays}
-      </div>
+      </CenteredEvent>
     );
   }
 

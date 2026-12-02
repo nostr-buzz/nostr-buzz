@@ -25,7 +25,7 @@ export function AppShell() {
 
   useSeoMeta({
     title: totalUnread > 0 ? `(${totalUnread}) nostr.buzz` : 'nostr.buzz',
-    description: 'Private chats on Nostr with a BUZZ.',
+    description: 'Share posts and articles, chat privately, make voice or video calls, and send bitcoin with your built-in Nostr wallet.',
   });
 
   // Keep the composer right on top of the mobile keyboard.

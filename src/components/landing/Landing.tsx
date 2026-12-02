@@ -1,4 +1,4 @@
-import { Download, Lock } from 'lucide-react';
+import { Download, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -20,9 +20,12 @@ export function Landing() {
         <Bee3D interactive label="The nostr.buzz bee" className="size-56 sm:size-64" />
 
         <h1 className="mt-4 font-display text-5xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
-          Private chats with a <span className="text-amber-500">BUZZ</span>
+          Your community on <span className="text-amber-600 dark:text-amber-400">Nostr</span>
         </h1>
-        <p className="mt-5 text-lg text-muted-foreground sm:text-xl">No phone number. No email. Just you and your friends.</p>
+        <p className="mt-5 text-lg text-pretty text-muted-foreground sm:text-xl">
+          Share posts and articles, chat privately, and make voice or video calls.
+          Send bitcoin to friends and zap creators from your built-in wallet.
+        </p>
 
         <LoginArea className="mt-9 [&_button]:h-13 [&_button]:px-10 [&_button]:text-lg" />
 
@@ -37,7 +40,7 @@ export function Landing() {
         )}
 
         <p className="mt-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Lock className="size-3.5" /> End-to-end encrypted on Nostr
+          <KeyRound className="size-3.5" aria-hidden="true" /> Join without a phone number or email
         </p>
       </main>
 
