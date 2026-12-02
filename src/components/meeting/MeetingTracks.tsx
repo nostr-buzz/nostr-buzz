@@ -27,7 +27,7 @@ type TileProps = { person: MeetingParticipant; pinned: boolean; onPin: () => voi
 function TilePin({ label, pinned, onPin }: { label: string } & Pick<TileProps, 'pinned' | 'onPin'>) {
   const action = (pinned ? 'Unpin ' : 'Pin ') + label;
   return <Button type="button" size="icon-sm" variant="ghost" aria-label={action} title={action}
-    className="size-8 rounded-full bg-black/65 text-white hover:bg-stone-700 hover:text-white focus-visible:ring-inset focus-visible:ring-white"
+    className="relative size-8 rounded-full bg-black/65 text-white after:absolute after:top-1/2 after:left-1/2 after:hidden after:size-11 after:-translate-1/2 hover:bg-stone-700 hover:text-white focus-visible:ring-inset focus-visible:ring-white pointer-coarse:after:block"
     onClick={onPin}>
     {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
   </Button>;

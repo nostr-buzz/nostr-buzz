@@ -43,7 +43,11 @@ export function useVoiceRecorder(onRecorded: (file: File) => void) {
     onRecordedRef.current = onRecorded;
   }, [onRecorded]);
 
+  /** Changes on every stop, so a microphone that opens after a cancel is closed again. */
+  const attemptRef = useRef(0);
+
   const release = () => {
+    attemptRef.current++;
     clearInterval(timerRef.current);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
@@ -67,6 +71,7 @@ export function useVoiceRecorder(onRecorded: (file: File) => void) {
     if (phase !== 'idle') return;
     if (!voiceRecordingSupported()) throw new Error("This browser can't record audio.");
     setPhase('starting');
+    const attempt = ++attemptRef.current;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -76,8 +81,21 @@ export function useVoiceRecorder(onRecorded: (file: File) => void) {
         ? new Error('Allow microphone access to record.')
         : error;
     }
+    if (attemptRef.current !== attempt) {
+      // Cancelled while the browser was still asking for the microphone.
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
     const mimeType = pickMimeType();
-    const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 48_000 });
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 48_000 });
+    } catch (error) {
+      // Without a recorder nothing would ever turn the microphone off again.
+      for (const track of stream.getTracks()) track.stop();
+      setPhase('idle');
+      throw error;
+    }
     streamRef.current = stream;
     recorderRef.current = recorder;
     chunksRef.current = [];

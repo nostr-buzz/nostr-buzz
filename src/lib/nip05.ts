@@ -19,15 +19,22 @@ export interface Nip05Check {
   pubkey?: string;
 }
 
+/** A stalled server must end in an error the user can retry, not an endless spinner. */
+function deadline(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(8000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 export async function checkNip05Name(name: string, signal?: AbortSignal): Promise<Nip05Check> {
-  const response = await fetch(`${PUSH_SERVER}/nip05/check?name=${encodeURIComponent(name)}`, { signal });
+  const response = await fetch(`${PUSH_SERVER}/nip05/check?name=${encodeURIComponent(name)}`, { signal: deadline(signal) });
   if (!response.ok) throw new Error("Couldn't check the name.");
   return (await response.json()) as Nip05Check;
 }
 
 export async function lookupNip05Name(pubkey: string, signal?: AbortSignal): Promise<string | null> {
-  const response = await fetch(`${PUSH_SERVER}/nip05/lookup?pubkey=${pubkey}`, { signal });
-  if (!response.ok) return null;
+  const response = await fetch(`${PUSH_SERVER}/nip05/lookup?pubkey=${pubkey}`, { signal: deadline(signal) });
+  // The server answers 200 with a null name when there is none, so anything else is a failure.
+  if (!response.ok) throw new Error('Could not check your name.');
   const body = (await response.json()) as { name?: unknown };
   return typeof body.name === 'string' ? body.name : null;
 }
@@ -61,7 +68,7 @@ export interface LightningAddressInfo {
 }
 
 export async function lookupLightningAddress(pubkey: string, signal?: AbortSignal): Promise<LightningAddressInfo> {
-  const response = await fetch(`${PUSH_SERVER}/lnaddr/lookup?pubkey=${pubkey}`, { signal });
+  const response = await fetch(`${PUSH_SERVER}/lnaddr/lookup?pubkey=${pubkey}`, { signal: deadline(signal) });
   if (!response.ok) throw new Error('Could not check your Lightning address.');
   const body = (await response.json()) as { name?: unknown; address?: unknown };
   return { name: typeof body.name === 'string' ? body.name : null, address: typeof body.address === 'string' ? body.address : null };

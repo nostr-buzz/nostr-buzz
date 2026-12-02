@@ -48,6 +48,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
 import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
+import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
 import { isStandalone, requestNotificationPermission, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
@@ -202,9 +203,7 @@ function screenInfo(): { short: boolean; text: string } {
   probe.remove();
   return {
     // Measured here: this page is outside the messenger frame that marks the attribute.
-    short:
-      document.documentElement.hasAttribute('data-short-viewport') ||
-      (isStandalone() && window.matchMedia('(orientation: portrait)').matches && window.screen.height - window.innerHeight > 24),
+    short: document.documentElement.hasAttribute('data-short-viewport') || missingViewportStrip(isStandalone()) > 0,
     text: `Screen ${window.screen.width}×${window.screen.height} · app area ${window.innerWidth}×${window.innerHeight} · insets ${insets}`,
   };
 }
@@ -236,7 +235,7 @@ function AppearanceSection() {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      {isMobile && (
+      {isMobile && isAppleTouchDevice() && (
         <div className="border-t">
           <SettingSwitch
             label="Fill the whole screen"

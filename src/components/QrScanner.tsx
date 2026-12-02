@@ -1,4 +1,4 @@
-import { CameraOff, Flashlight, FlashlightOff, ImageUp, Loader2, SwitchCamera } from 'lucide-react';
+import { CameraOff, Flashlight, FlashlightOff, ImageUp, Loader2, RotateCw, SwitchCamera } from 'lucide-react';
 import { type ChangeEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -6,7 +6,15 @@ import { Button } from '@/components/ui/button';
 import { decodeQr } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 
-type CameraStatus = 'starting' | 'live' | 'blocked' | 'missing';
+type CameraProblem = 'blocked' | 'missing' | 'busy' | 'stopped';
+type CameraStatus = 'starting' | 'live' | CameraProblem;
+
+const problems: Record<CameraProblem, { title: string; hint: string }> = {
+  blocked: { title: 'Camera is blocked', hint: 'Allow camera access in your browser settings, or use a photo of the code.' },
+  missing: { title: 'No camera found', hint: 'Use a photo of the code instead.' },
+  busy: { title: 'Camera is in use', hint: 'Close other apps using the camera, then try again.' },
+  stopped: { title: 'Camera stopped', hint: 'Try again, or use a photo of the code.' },
+};
 
 /** Return a message to keep scanning, or accept the code and leave the scanner. */
 export function QrScanner({ onText }: { onText: (text: string) => string | undefined }) {
@@ -18,6 +26,7 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
   const trackRef = useRef<MediaStreamTrack | undefined>(undefined);
   const [status, setStatus] = useState<CameraStatus>('starting');
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [attempt, setAttempt] = useState(0);
   const [canFlip, setCanFlip] = useState(false);
   const [torch, setTorch] = useState<'none' | 'off' | 'on'>('none');
   const [error, setError] = useState<string>();
@@ -69,8 +78,10 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
           video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
         });
       } catch (error) {
-        const blocked = error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
-        if (!stopped) setStatus(blocked ? 'blocked' : 'missing');
+        const name = error instanceof DOMException ? error.name : '';
+        const problem: CameraProblem = name === 'NotAllowedError' || name === 'SecurityError' ? 'blocked'
+          : name === 'NotReadableError' || name === 'AbortError' ? 'busy' : 'missing';
+        if (!stopped) setStatus(problem);
         return;
       }
       if (stopped) {
@@ -84,7 +95,7 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
         if (!stopped) {
           for (const track of stream.getTracks()) track.stop();
           video.srcObject = null;
-          setStatus('missing');
+          setStatus('stopped');
         }
         return;
       }
@@ -92,6 +103,17 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
 
       const [track] = stream.getVideoTracks();
       trackRef.current = track;
+      // The system took the camera away (another app, a call, a pulled plug): the picture would freeze.
+      track?.addEventListener('ended', () => {
+        if (stopped) return;
+        stopped = true;
+        window.clearTimeout(timer);
+        for (const other of stream?.getTracks() ?? []) other.stop();
+        video.srcObject = null;
+        trackRef.current = undefined;
+        setTorch('none');
+        setStatus('stopped');
+      }, { once: true });
       const capabilities = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
       setTorch(capabilities?.torch ? 'off' : 'none');
       setStatus('live');
@@ -111,7 +133,7 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
       video.srcObject = null;
       trackRef.current = undefined;
     };
-  }, [facing]);
+  }, [facing, attempt]);
 
   const flip = () => {
     setStatus('starting');
@@ -152,7 +174,14 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
     }
   };
 
-  const unavailable = status === 'blocked' || status === 'missing';
+  const retry = () => {
+    setError(undefined);
+    setStatus('starting');
+    setAttempt((current) => current + 1);
+  };
+
+  const problem = status === 'starting' || status === 'live' ? undefined : problems[status];
+  const unavailable = !!problem;
 
   return (
     <>
@@ -168,14 +197,14 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
         <canvas ref={canvasRef} hidden />
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
 
-        {unavailable ? (
+        {problem ? (
           <ScrollArea className="size-full" viewportClassName="flex flex-col items-center justify-center-safe gap-3 overscroll-contain px-8 text-center">
             <span className="flex size-16 items-center justify-center rounded-full bg-white/10">
               <CameraOff className="size-7" />
             </span>
-            <p className="font-display text-lg font-bold">{status === 'blocked' ? 'Camera is blocked' : 'No camera found'}</p>
+            <p className="font-display text-lg font-bold">{problem.title}</p>
             <p role="status" className="max-w-xs text-sm text-white/80">
-              {error ?? (status === 'blocked' ? 'Allow camera access in your browser settings, or use a photo of the code.' : 'Use a photo of the code instead.')}
+              {error ?? problem.hint}
             </p>
           </ScrollArea>
         ) : (
@@ -200,9 +229,14 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
       </div>
       <div className="flex shrink-0 items-center justify-center gap-4 bg-black px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-white">
         {unavailable ? (
-          <Button className="rounded-full" onClick={() => fileRef.current?.click()}>
-            <ImageUp /> Choose photo
-          </Button>
+          <>
+            <Button variant="secondary" className="rounded-full" onClick={retry}>
+              <RotateCw /> Try again
+            </Button>
+            <Button className="rounded-full" onClick={() => fileRef.current?.click()}>
+              <ImageUp /> Choose photo
+            </Button>
+          </>
         ) : (
           <>
             <CameraButton label="Scan from a photo" onClick={() => fileRef.current?.click()}>

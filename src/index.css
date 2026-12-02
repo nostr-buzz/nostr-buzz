@@ -453,6 +453,13 @@ body[data-scroll-locked] > .os-scrollbar,
 }
 
 
+/* Browsers without dynamic viewport units: never fall back to an unsized shell. */
+@supports not (height: 100dvh) {
+  .app-viewport {
+    height: var(--vv-height, 100vh);
+  }
+}
+
 /* While the messenger is open the page itself never scrolls; only its panes do. */
 :root[data-app-shell],
 :root[data-app-shell] body {

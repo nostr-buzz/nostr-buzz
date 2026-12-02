@@ -159,7 +159,7 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
-                {busy && <Loader2 className="animate-spin" />}
+                {busy && <Loader2 className="motion-safe:animate-spin" />}
                 {busy ? 'Setting up…' : 'Continue'}
               </Button>
             </DialogFooter>
@@ -230,7 +230,7 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
         </DialogBody>
         <DialogFooter>
           <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
-            {busy && <Loader2 className="animate-spin" />}
+            {busy && <Loader2 className="motion-safe:animate-spin" />}
             {busy ? 'Restoring…' : 'Restore'}
           </Button>
         </DialogFooter>
@@ -314,19 +314,21 @@ export function LightningAddressDialog({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const updateProfile = useUpdateProfile();
-  const address = useQuery({ queryKey: ['wallet', 'address'], queryFn: () => addresses.get().then((value) => value ?? null), enabled: open });
+  const address = useQuery({ queryKey: ['wallet', 'address'], queryFn: () => addresses.get().then((value) => value ?? null), enabled: open, retry: false });
   // The name@nostr.buzz this account already holds becomes its Lightning address.
-  const owned = useQuery({ queryKey: ['wallet', 'owned-name'], queryFn: () => addresses.ownedName().then((value) => value ?? null), enabled: open });
+  const owned = useQuery({ queryKey: ['wallet', 'owned-name'], queryFn: () => addresses.ownedName().then((value) => value ?? null), enabled: open, retry: false });
   const ownedName = owned.data ?? undefined;
   const [name, setName] = useState(() => suggestUsername(metadata?.name));
-  const [free, setFree] = useState<'idle' | 'checking' | 'yes' | 'no' | 'invalid'>('idle');
+  const [free, setFree] = useState<'idle' | 'checking' | 'yes' | 'no' | 'invalid' | 'error'>('idle');
   const [busy, setBusy] = useState<'register' | 'profile' | 'remove' | null>(null);
   const current = address.data ?? undefined;
+  // A failed lookup is not "no address": offering the claim form then would be wrong.
+  const lookupFailed = address.isError || (owned.isError && !ownedName);
   const onProfile = !!current && metadata?.lud16?.toLowerCase() === current.toLowerCase();
 
   // Check the name a moment after typing stops.
   useEffect(() => {
-    if (!open || current || ownedName || !name) return;
+    if (!open || current || ownedName || lookupFailed || !name) return;
     let stopped = false;
     const timer = setTimeout(() => {
       if (!USERNAME.test(name) || /[._-]{2}/.test(name)) {
@@ -336,14 +338,14 @@ export function LightningAddressDialog({
       setFree('checking');
       addresses.available(name).then(
         (yes) => !stopped && setFree(yes ? 'yes' : 'no'),
-        () => !stopped && setFree('idle'),
+        () => !stopped && setFree('error'),
       );
     }, 400);
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [name, open, current, ownedName, addresses]);
+  }, [name, open, current, ownedName, lookupFailed, addresses]);
 
   const putOnProfile = async (value: string) => {
     setBusy('profile');
@@ -433,11 +435,30 @@ export function LightningAddressDialog({
             <DialogFooter className="flex-col sm:flex-col">
               {!onProfile && (
                 <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void putOnProfile(current)}>
-                  {busy === 'profile' ? <Loader2 className="animate-spin" /> : <UserRound />} Use on my profile
+                  {busy === 'profile' ? <Loader2 className="motion-safe:animate-spin" /> : <UserRound />} Use on my profile
                 </Button>
               )}
               <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
-                {busy === 'remove' ? <Loader2 className="animate-spin" /> : <Trash2 />} Turn off
+                {busy === 'remove' ? <Loader2 className="motion-safe:animate-spin" /> : <Trash2 />} Turn off
+              </Button>
+            </DialogFooter>
+          </>
+        ) : lookupFailed ? (
+          <>
+            <DialogBody>
+              <p role="alert" className="text-sm text-destructive">Could not load your address.</p>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                className="h-11 w-full rounded-full"
+                disabled={address.isFetching || owned.isFetching}
+                onClick={() => {
+                  if (address.isError) void address.refetch();
+                  if (owned.isError) void owned.refetch();
+                }}
+              >
+                Retry
               </Button>
             </DialogFooter>
           </>
@@ -454,7 +475,7 @@ export function LightningAddressDialog({
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void register()}>
-                {busy === 'register' ? <Loader2 className="animate-spin" /> : <Zap />} Turn on
+                {busy === 'register' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />} Turn on
               </Button>
             </DialogFooter>
           </>
@@ -481,13 +502,13 @@ export function LightningAddressDialog({
               <p
                 className={cn(
                   'flex min-h-5 items-center gap-1.5 text-sm',
-                  free === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : free === 'no' || free === 'invalid' ? 'text-destructive' : 'text-muted-foreground',
+                  free === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : free === 'no' || free === 'invalid' || free === 'error' ? 'text-destructive' : 'text-muted-foreground',
                 )}
                 aria-live="polite"
               >
                 {free === 'checking' && (
                   <>
-                    <Loader2 className="size-4 animate-spin" /> Checking…
+                    <Loader2 className="size-4 motion-safe:animate-spin" /> Checking…
                   </>
                 )}
                 {free === 'yes' && (
@@ -500,12 +521,13 @@ export function LightningAddressDialog({
                     <X className="size-4" /> Taken. Try another.
                   </>
                 )}
+                {free === 'error' && 'Could not check. Try again.'}
                 {free === 'invalid' && 'Use 3 to 30 letters, numbers, dots, dashes or underscores.'}
               </p>
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy} onClick={() => void register()}>
-                {busy === 'register' && <Loader2 className="animate-spin" />} Get {name ? `${name}@${addresses.domain}` : 'address'}
+                {busy === 'register' && <Loader2 className="motion-safe:animate-spin" />} Get {name ? `${name}@${addresses.domain}` : 'address'}
               </Button>
             </DialogFooter>
           </>

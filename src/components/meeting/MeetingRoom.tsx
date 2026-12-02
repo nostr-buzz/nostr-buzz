@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { ConnectionState, type Room } from 'livekit-client';
 import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, Users } from 'lucide-react';
 import { BeeMark } from '@/components/brand/Brand';
@@ -118,6 +118,10 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
   const people = [media.local, ...media.remotes];
   const [focused, setFocused] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  // Chat lines and files that arrived while the collaboration panel was not on screen.
+  const [unread, setUnread] = useState(0);
+  const countActivity = useCallback((count: number, visible: boolean) => setUnread(seen => visible ? 0 : seen + count), []);
+  const unseen = panelOpen ? 0 : unread;
   const panelId = useId();
   const display = useMeetingFocusFullscreen();
   const stageOnly = focused || display.fullscreen;
@@ -161,13 +165,15 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
           </section>
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
-            className="h-11 w-full justify-start lg:hidden" onClick={() => setPanelOpen(open => !open)}>
+            aria-label={unseen ? `Collaboration, ${unseen} new` : undefined}
+            className="h-11 w-full justify-start lg:hidden" onClick={() => { setPanelOpen(open => !open); setUnread(0); }}>
             <MessagesSquare aria-hidden="true" /> Collaboration
+            {unseen > 0 && <span aria-hidden="true" className="rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground tabular-nums">{unseen > 99 ? '99+' : unseen}</span>}
             <ChevronDown aria-hidden="true" className={cn('ml-auto', panelOpen && 'rotate-180')} />
           </Button>}
           <aside id={panelId} aria-label="Collaboration panel" className={cn('min-h-0 min-w-0 flex-col',
             stageOnly ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex')}>
-            <MeetingCollaboration room={room} />
+            <MeetingCollaboration room={room} onActivity={countActivity} />
           </aside>
         </div>
       </div>
