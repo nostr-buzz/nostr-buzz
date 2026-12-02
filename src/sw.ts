@@ -173,6 +173,26 @@ self.addEventListener('push', (event) => {
   );
 });
 
+/** A practice ring: looks, sounds and stays like an incoming call, then goes away by itself. */
+async function showTestCall(): Promise<void> {
+  const tag = 'nostr-buzz-test-call';
+  const sound = (await pushGet('state'))?.sound !== false;
+  const options: RichNotificationOptions = {
+    body: '📞 Test call. This is how a call rings.',
+    ...await pictures(undefined, 0),
+    tag,
+    renotify: true,
+    silent: !sound,
+    requireInteraction: true,
+    actions: [{ action: 'dismiss', title: 'Dismiss' }],
+    data: { url: '/settings', lines: [] } satisfies NotificationData,
+    ...(sound ? { vibrate: CALL_VIBRATION } : {}),
+  };
+  await self.registration.showNotification('nostr.buzz', options);
+  await new Promise(resolve => setTimeout(resolve, 15_000));
+  for (const shown of await self.registration.getNotifications({ tag })) shown.close();
+}
+
 const background = new Set<Promise<unknown>>();
 /** Let late work (a read check, a picture download) finish after the notification is shown. */
 function later(work: Promise<unknown>): void {
@@ -211,6 +231,11 @@ async function onPush(event: PushEvent): Promise<void> {
   if (!payload || typeof payload !== 'object') return;
 
   if (payload.t === 't') {
+    // Lets an open Settings page show how long the test took to get here.
+    for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+      client.postMessage({ type: 'test-arrived', call: payload.c === 1 } satisfies WorkerMessage);
+    }
+    if (payload.c === 1) return showTestCall();
     await self.registration.showNotification('Notifications work 🐝', {
       body: 'You will get messages here, even with the app closed.',
       ...await pictures(undefined, 0),

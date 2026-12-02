@@ -1,7 +1,7 @@
-import { Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Plus, Sun, Trash2, X } from 'lucide-react';
+import { Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -49,7 +49,7 @@ import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
 import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
 import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
-import { isStandalone, requestNotificationPermission, sendTestPush } from '@/lib/push/client';
+import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
@@ -343,6 +343,37 @@ function NotificationsSection() {
     }
   };
 
+  // "Ring me": a practice call through the real push path, timed from the tap to its arrival here.
+  const [ring, setRing] = useState<{ state: 'idle' | 'waiting' | 'missed' } | { state: 'arrived'; ms: number }>({ state: 'idle' });
+  const ringStarted = useRef(0);
+  useEffect(() => {
+    if (ring.state !== 'waiting') return;
+    const arrived = () => setRing({ state: 'arrived', ms: performance.now() - ringStarted.current });
+    const timer = window.setTimeout(() => setRing({ state: 'missed' }), 20_000);
+    window.addEventListener(PUSH_TEST_ARRIVED_EVENT, arrived);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(PUSH_TEST_ARRIVED_EVENT, arrived);
+    };
+  }, [ring.state]);
+  const ringMe = async () => {
+    ringStarted.current = performance.now();
+    setRing({ state: 'waiting' });
+    try {
+      await sendTestCall();
+    } catch (error) {
+      setRing({ state: 'idle' });
+      toast({ title: 'Test call failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    }
+  };
+  const ringText = ring.state === 'arrived'
+    ? `Rang after ${(ring.ms / 1000).toFixed(1)} s`
+    : ring.state === 'waiting'
+      ? 'Ringing this device…'
+      : ring.state === 'missed'
+        ? 'Nothing arrived in 20 s. Check battery saver and notification settings for this app.'
+        : 'See how fast an incoming call reaches this device';
+
   const status = push.needsInstall
     ? 'Add nostr.buzz to your Home Screen first (Share, then Add to Home Screen).'
     : !push.supported
@@ -431,6 +462,13 @@ function NotificationsSection() {
         <SettingInline label="Test" description="Send yourself a notification" />
         <Button variant="outline" size="sm" className="rounded-full" onClick={() => void test()} disabled={!on || testing}>
           {testing ? <Loader2 className="animate-spin" /> : null} Send test
+        </Button>
+      </div>
+      <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
+        <SettingInline label="Test call" description={ringText} />
+        <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void ringMe()}
+          disabled={!on || !pushEnabled || push.delivery !== 'push' || ring.state === 'waiting'}>
+          {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} Ring me
         </Button>
       </div>
     </Section>

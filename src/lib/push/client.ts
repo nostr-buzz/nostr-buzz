@@ -107,6 +107,8 @@ export function registerServiceWorker(): void {
     if (data?.type === 'navigate') {
       const url = safeNotificationPath(data.url);
       if (url) window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: url }));
+    } else if (data?.type === 'test-arrived') {
+      window.dispatchEvent(new CustomEvent(PUSH_TEST_ARRIVED_EVENT));
     } else if (data?.type === 'zap') {
       window.dispatchEvent(new CustomEvent(PUSH_ZAP_EVENT, { detail: { owner: data.owner, receipt: data.receipt } }));
     }
@@ -334,6 +336,24 @@ export function notifyPush(event: { id: string; kind: number }, relays: string[]
 export async function quietWraps(ids: string[]): Promise<void> {
   if (!PUSH_SERVER || ids.length === 0) return;
   await api('/quiet', { ids }, 1500).catch(() => undefined);
+}
+
+/** Fires in open windows when a test notification reaches this device. */
+export const PUSH_TEST_ARRIVED_EVENT = 'nostr-buzz:test-arrived';
+
+/**
+ * Ring this device the way an incoming call would: the same server path, urgency and
+ * retries, and a notification that looks and vibrates like a call. Resolves once the push
+ * server has handed it to the phone's push provider.
+ */
+export async function sendTestCall(): Promise<void> {
+  const target = latestTarget;
+  if (!target?.enabled || !target.push) throw new Error('Turn on push when the app is closed first.');
+  verifiedFingerprint = undefined;
+  await syncPush(target);
+  if (delivery === 'blocked') throw new Error('Allow notifications for this installed app in your device settings.');
+  if (delivery !== 'push' || latestTarget?.owner !== target.owner) throw new Error('This device could not register for push.');
+  await api('/test', { token: getToken(), call: true });
 }
 
 export async function sendTestPush(background: boolean): Promise<void> {
