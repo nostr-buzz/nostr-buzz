@@ -61,7 +61,7 @@ export function ReadsPage() {
             <Link to={newDraftRoute}><PenLine aria-hidden="true" /> {drafts ? 'New draft' : 'Write article'}</Link>
           </Button>
         </div>
-        <nav aria-label="Article feeds" className="flex px-4 sm:px-6">
+        <nav aria-label="Article feeds" className="flex px-4 pb-2 sm:px-6">
           {[
             { label: 'Latest', to: '/social/reads', selected: !mine && !drafts },
             { label: 'My articles', to: '/social/reads?mine=1', selected: mine },
