@@ -1198,7 +1198,7 @@ const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
-const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log);
+const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log, dmReads.hasRead);
 // Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
 const sessionKey = crypto.randomBytes(32);
 const sessionMac = (scope, challenge, access) => crypto.createHmac('sha256', sessionKey)

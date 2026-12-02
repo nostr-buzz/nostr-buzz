@@ -81,6 +81,7 @@ function CenteredEvent({ message, children, delivery }: {
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  viewer: string;
   mine: boolean;
   conversation: Conversation;
   /** First message of a run from the same author. */
@@ -552,6 +553,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                 emoji={group.emoji}
                 tags={group.custom ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined}
                 count={group.pubkeys.length}
+                readOwner={props.viewer}
+                readIds={group.readIds}
                 selected={!!group.mine}
                 onClick={() => react(group.emoji, group.custom)}
                 disabled={!canReact}

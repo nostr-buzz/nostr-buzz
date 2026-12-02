@@ -27,7 +27,8 @@ import { shortNpub } from '@/lib/format';
 import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
-import { alreadyRead, type MessageAlertRef } from '@/lib/push/dmReads';
+import { dmReactionReadId } from '@/lib/dm/reactionReadId';
+import { exactIds, suppressReadNotification, type MessageAlertRef } from '@/lib/push/dmReads';
 import { base64UrlToBytes, claimZapAlert, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
@@ -66,6 +67,7 @@ interface NotificationData {
   owner?: string;
   at?: number;
   envelope?: string;
+  receiptIds?: string[];
   url: string;
   lines: string[];
   roomCall?: boolean;
@@ -92,6 +94,7 @@ interface Alert {
   encryptedInvite?: NostrEvent;
   /** Replace what is shown without alerting again (a call that was not answered). */
   quietUpdate?: boolean;
+  receiptIds?: string[];
 }
 
 self.addEventListener('install', () => {
@@ -171,8 +174,10 @@ async function onPush(event: PushEvent): Promise<void> {
   const focused = windows.find(client => client.visibilityState === 'visible' && client.focused);
   if (focused && alert.encryptedInvite) {
     if (await passCallToWindow(focused, state.me, alert.encryptedInvite)) return;
-  } else if (focused && (alert.callId || alert.quietUpdate || new URL(focused.url).pathname === alert.url)) return;
-  const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id, room: alert.at ? alert.tag : undefined, at: alert.at };
+  } else if (focused && (alert.callId || alert.quietUpdate ||
+      (!alert.receiptIds && new URL(focused.url).pathname === alert.url))) return;
+  const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id,
+    room: alert.at && !alert.receiptIds ? alert.tag : undefined, at: alert.at, receiptIds: alert.receiptIds };
   await showAlert({ ...alert, sound: state.sound !== false }, ref);
 }
 
@@ -205,6 +210,10 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
   const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
   if (!allowed(state)) return;
   const actor = state.previews ? await publicActor(event.actor, state) : undefined;
+  // The server puts the signed kind-7 source ID in notice.id. Its per-endpoint
+  // delivery hash is private to the server, and target identifies the liked post.
+  const ref = { owner: event.owner, envelope: event.id };
+  if (like && await suppressReadNotification(self.registration, ref)) return;
   const latest = await pushGet('state');
   if (!latest || !allowed(latest)) return;
   const title = latest.previews && actor
@@ -212,8 +221,10 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
   const url = like && event.target ? '/' + nip19.noteEncode(event.target) : '/' + nip19.npubEncode(event.actor);
   await self.registration.showNotification(title, {
     icon: (latest.previews && actor?.picture) || ICON, badge: BADGE, silent: !latest.sound,
-    tag: `social:${event.owner}:${event.id}`, data: { url, lines: [] } satisfies NotificationData,
+    tag: `social:${event.owner}:${event.id}`, data: { url, lines: [], owner: event.owner,
+      ...(like && { receiptIds: [event.id] }) } satisfies NotificationData,
   });
+  if (like) await suppressReadNotification(self.registration, ref, true);
 }
 
 async function deliverZap(receipt: NostrEvent, owner: string): Promise<void> {
@@ -509,6 +520,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     tag: conversationId,
     title: isRoom ? roomName : sender,
     line: isRoom ? `${sender}: ${text}` : text,
+    ...(rumor.kind === DM_KIND.reaction && { receiptIds: [dmReactionReadId(state.me, rumor.id)] }),
     url,
     icon,
     at: rumor.created_at,
@@ -519,8 +531,11 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
 async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   // Stack the latest lines of a chat into one notification, like native messengers.
-  const existing = await self.registration.getNotifications({ tag: alert.tag });
-  if (!alert.callId && !alert.quietUpdate && await alreadyRead(ref)) return;
+  // A reaction has its own tag so reading it cannot dismiss other chat lines.
+  const tag = alert.receiptIds ? `reaction:${ref.owner}:${ref.envelope}` : alert.tag;
+  const existing = await self.registration.getNotifications({ tag });
+  const checkRead = !alert.callId && !alert.quietUpdate;
+  if (checkRead && await suppressReadNotification(self.registration, ref)) return;
   const latest = await pushGet('state');
   if (!latest?.enabled || latest.me !== ref.owner ||
       (!alert.callId && !alert.quietUpdate && ref.at && ref.room && covers(latest.read?.[ref.room] ?? 0, latest.readIds?.[ref.room], ref.at, ref.envelope))) return;
@@ -531,7 +546,8 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   if (alert.ringUntil && alert.callId && (nowSeconds() >= alert.ringUntil || latest.blocked?.includes(alert.tag) ||
       latest.muted.includes(alert.tag) || !latest.known.includes(alert.tag) ||
       !await updateCallWake(ref.owner, alert.tag, alert.callId, 'notify'))) return;
-  const previous = (existing[0]?.data as NotificationData | undefined)?.lines ?? [];
+  const prior = existing[0]?.data as NotificationData | undefined;
+  const previous = !alert.receiptIds && prior?.owner === ref.owner ? prior.lines ?? [] : [];
   const lines: string[] = [];
   if (alert.line) {
     if (!alert.buzz) lines.push(...previous.slice(-4));
@@ -542,13 +558,14 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
     ...(lines.length > 0 && { body: lines.join('\n') }),
     icon: alert.icon ?? ICON,
     badge: BADGE,
-    tag: alert.tag,
+    tag,
     renotify: !alert.quietUpdate,
     silent: alert.quietUpdate || !alert.sound,
     requireInteraction: !!alert.callId,
     ...(alert.callId ? { actions: CALL_ACTIONS } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
     data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
+      ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
       ...(alert.ringUntil && alert.encryptedInvite && { encryptedInvite: alert.encryptedInvite }) } satisfies NotificationData,
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : BUZZ_VIBRATION } : {}),
   };
@@ -561,6 +578,7 @@ async function showAlert(alert: Alert, ref: MessageAlertRef): Promise<void> {
   };
   const present = async () => {
     await self.registration.showNotification(alert.title, options);
+    if (checkRead && await suppressReadNotification(self.registration, ref, true)) return false;
     // A sibling can answer during either initial presentation or a repeat.
     if (alert.ringUntil && alert.callId && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) {
       (await ringingNotification())?.close();

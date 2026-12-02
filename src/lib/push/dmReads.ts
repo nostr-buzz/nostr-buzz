@@ -3,7 +3,7 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hex } from '@scure/base';
 import { covers } from '../dm/readCursor';
-import { pushGet } from './store';
+import { closeExactNotifications, exactReads, isReceiptId, pushGet } from './store';
 
 export interface ReadSession {
   owner: string;
@@ -19,14 +19,20 @@ export function roomReference(session: ReadSession, conversationId: string): str
 
 export class ReadSessionExpired extends Error {}
 
+export async function storedReadSession(owner: string): Promise<ReadSession | undefined> {
+  const stored = await pushGet('dmReadSession', owner) ?? await pushGet('dmReadSession');
+  if (stored?.owner === owner) return stored;
+}
+
 export async function syncReadMarks(
   session: ReadSession, rooms: [string, number, string[]?][], events: string[], check?: string, signal?: AbortSignal, firstSeen?: number,
-): Promise<{ baseline?: number; marks: Record<string, number>; ties: Record<string, string[]>; read: boolean }> {
+  checks?: string[],
+): Promise<{ baseline?: number; marks: Record<string, number>; ties: Record<string, string[]>; read: boolean; seen?: string[] }> {
   const deadline = AbortSignal.timeout(4000);
   const response = await fetch(session.server + '/dm-read/sync', {
     method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store',
     headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rooms, events, check, firstSeen }), signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    body: JSON.stringify({ rooms, events, check, firstSeen, checks }), signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
   });
   if (response.status === 401) throw new ReadSessionExpired();
   if (!response.ok) throw new Error('Read sync HTTP ' + response.status);
@@ -38,18 +44,62 @@ export interface MessageAlertRef {
   envelope: string;
   room?: string;
   at?: number;
+  /** Additional opaque exact IDs for this event, e.g. a recipient-specific DM reaction key. */
+  receiptIds?: readonly string[];
+}
+
+export function exactIds(ref: MessageAlertRef): string[] {
+  return [...new Set([ref.envelope, ...(ref.receiptIds?.slice(0, 4) ?? [])].filter(isReceiptId))];
+}
+
+export async function locallyRead(ref: MessageAlertRef): Promise<boolean> {
+  const ids = exactIds(ref);
+  return (await exactReads(ref.owner).catch(() => [])).some(row => ids.includes(row.id));
+}
+
+/** HTTP retries are idempotent. Confirm only the generations actually sent by this tab. */
+export async function flushExactReads(session: ReadSession, signal: AbortSignal): Promise<boolean> {
+  const pending = (await exactReads(session.owner)).filter(row => row.pending);
+  for (let offset = 0; offset < Math.min(pending.length, 512); offset += 128) {
+    signal.throwIfAborted();
+    const batch = pending.slice(offset, offset + 128);
+    const sent = new Map(batch.map(row => [row.id, row.retryUntil]));
+    const result = await syncReadMarks(session, [], [...sent.keys()], undefined, signal);
+    if (!result?.marks || typeof result.read !== 'boolean') throw new Error('Invalid read acknowledgment');
+    signal.throwIfAborted();
+    await exactReads(session.owner, rows => rows.map(row => row.pending && sent.get(row.id) === row.retryUntil
+      ? { ...row, pending: false } : row));
+  }
+  return pending.length > 512;
 }
 
 /** Recheck at presentation time: even a push already queued at Apple or Google may now be read. */
 export async function alreadyRead(ref: MessageAlertRef): Promise<boolean> {
-  const session = await pushGet('dmReadSession');
-  if (!session || session.owner !== ref.owner || session.expires <= Date.now()) return false;
-  try {
-    const key = ref.room && roomReference(session, ref.room);
-    const result = await syncReadMarks(session, key ? [[key, 0]] : [], [], ref.envelope);
-    return result.read || !!(key && ref.at && covers(result.marks[key], result.ties[key], ref.at, ref.envelope));
-  } catch {
-    // The server checked before handoff. Keep offline notification delivery available.
-    return false;
+  if (await locallyRead(ref)) return true;
+  const session = await storedReadSession(ref.owner);
+  if (session && session.expires > Date.now()) {
+    try {
+      const key = !ref.receiptIds && ref.room && roomReference(session, ref.room);
+      const ids = exactIds(ref);
+      const [first, ...aliases] = ids;
+      const result = await syncReadMarks(session, key ? [[key, 0]] : [], [], first, undefined, undefined,
+        aliases.length ? aliases : undefined);
+      if (result.read || (key && ref.at && covers(result.marks[key], result.ties[key], ref.at, ref.envelope))) return true;
+      if (Array.isArray(result.seen)) {
+        if (result.seen.some(id => aliases.includes(id))) return true;
+      } else {
+        // The older server supports one exact check at a time.
+        const rest = await Promise.allSettled(aliases.map(id => syncReadMarks(session, [], [], id)));
+        if (rest.some(check => check.status === 'fulfilled' && check.value.read)) return true;
+      }
+    } catch { /* Keep notification delivery available offline. */ }
   }
+  // The read can commit while authentication or the network check is in flight.
+  return locallyRead(ref);
+}
+
+export async function suppressReadNotification(registration: ServiceWorkerRegistration, ref: MessageAlertRef, localOnly = false) {
+  if (!await (localOnly ? locallyRead(ref) : alreadyRead(ref))) return false;
+  await closeExactNotifications(registration, ref.owner, new Set(exactIds(ref))).catch(() => {});
+  return true;
 }

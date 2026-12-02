@@ -1,14 +1,14 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useReconcileSocialReactionReads } from '@/hooks/useReconcileSocialReactionReads';
 import { useSocialNotifications } from '@/hooks/useSocial';
+import { useReactionReadIds } from '@/lib/push/reactionReads';
 
-/**
- * When the user last opened Notifications (unix seconds), per account on this device.
- * One small store so the badge in the navigation clears the moment the page is opened.
- */
 const listeners = new Set<() => void>();
-const storageKey = (pubkey: string | undefined) => `nostr-buzz:social-seen:${pubkey ?? 'anon'}`;
+// Older versions marked every notification through this timestamp. Keep that baseline intact.
+const legacySeenKey = (owner: string | undefined) => `nostr-buzz:social-seen:${owner ?? 'anon'}`;
+const nonReactionSeenKey = (owner: string | undefined) => `${legacySeenKey(owner)}:non-reactions`;
 
 function read(key: string): number {
   try {
@@ -27,16 +27,22 @@ function subscribe(listener: () => void) {
   };
 }
 
-function useLastSeen(): number {
-  const { user } = useCurrentUser();
-  const key = storageKey(user?.pubkey);
+function useLastSeen(key: string): number {
   return useSyncExternalStore(subscribe, () => read(key), () => 0);
 }
 
 export function useUnseenNotifications(): number {
+  const { user } = useCurrentUser();
+  const owner = user?.pubkey;
   const { items } = useSocialNotifications();
-  const lastSeen = useLastSeen();
-  return items.filter((item) => item.event.created_at > lastSeen).length;
+  const readIds = useReactionReadIds(owner);
+  const legacySeen = useLastSeen(legacySeenKey(owner));
+  const nonReactionSeen = useLastSeen(nonReactionSeenKey(owner));
+  const unseen = items.filter(({ type, event }) => type === 'like'
+    ? event.created_at > legacySeen && !readIds.has(event.id)
+    : event.created_at > Math.max(legacySeen, nonReactionSeen));
+  useReconcileSocialReactionReads(owner, unseen);
+  return unseen.length;
 }
 
 export function useMarkNotificationsSeen(): () => void {
@@ -44,7 +50,7 @@ export function useMarkNotificationsSeen(): () => void {
   const pubkey = user?.pubkey;
   return useCallback(() => {
     try {
-      localStorage.setItem(storageKey(pubkey), String(Math.floor(Date.now() / 1000)));
+      localStorage.setItem(nonReactionSeenKey(pubkey), String(Math.floor(Date.now() / 1000)));
     } catch {
       // Storage blocked: the badge just stays.
     }

@@ -59,6 +59,7 @@ import {
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
 import { advanceRead, covers, type ReadCursors } from '@/lib/dm/readCursor';
+import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
 import { saveDraft } from '@/lib/drafts';
 import {
@@ -151,6 +152,17 @@ class MessageStore {
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
 
+  constructor(private readonly owner: string | undefined) {}
+
+  private key(message: ChatMessage): string {
+    // IndexedDB stores one record per delivery. Keep rewraps distinct in memory
+    // too, so hydration order cannot lose a receipt or mix group epochs.
+    if (message.kind === DM_KIND.reaction && message.pubkey !== this.owner && message.envelopeId) {
+      return `reaction-wrap:${message.envelopeId}`;
+    }
+    return message.id;
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -167,8 +179,9 @@ class MessageStore {
   upsert(messages: ChatMessage[], immediate = false) {
     if (messages.length === 0) return;
     for (const message of messages) {
-      const previous = this.messages.get(message.id);
-      this.messages.set(message.id, previous ? { ...previous, ...message } : message);
+      const key = this.key(message);
+      const previous = this.messages.get(key);
+      this.messages.set(key, previous ? { ...previous, ...message } : message);
     }
     this.emit(immediate);
   }
@@ -180,8 +193,8 @@ class MessageStore {
     this.emit(true);
   }
 
-  remove(id: string) {
-    if (this.messages.delete(id)) this.emit(true);
+  remove(message: ChatMessage | string) {
+    if (this.messages.delete(typeof message === 'string' ? message : this.key(message))) this.emit(true);
   }
 
   private emit(immediate: boolean) {
@@ -342,20 +355,33 @@ function buildConversation(
   }
 
   const reactions = new Map<string, ReactionGroup[]>();
+  const visibleTargets = new Set(messages.map(message => message.id));
   for (const message of list) {
-    if (message.kind !== DM_KIND.reaction || isDeleted(message)) continue;
+    if (message.kind !== DM_KIND.reaction || message.created_at <= clearedAt || isDeleted(message)) continue;
     const target = [...message.tags].reverse().find(([name, value]) => name === 'e' && value)?.[1];
+    if (!target || !visibleTargets.has(target)) continue;
     const reaction = readReaction(message.content, message.tags);
-    if (!target || !reaction) continue;
+    if (!reaction) continue;
     const groups = reactions.get(target) ?? [];
-    let group = groups.find((g) => g.key === reaction.key);
-    if (!group) {
-      group = { ...reaction, pubkeys: [] };
-      groups.push(group);
+    let badge = groups.find((g) => g.key === reaction.key);
+    if (!badge) {
+      badge = { ...reaction, pubkeys: [], readIds: [] };
+      groups.push(badge);
     }
-    if (!group.pubkeys.includes(message.pubkey)) group.pubkeys.push(message.pubkey);
-    if (message.pubkey === me) group.mine = message;
+    if (!badge.pubkeys.includes(message.pubkey)) badge.pubkeys.push(message.pubkey);
+    if (message.pubkey === me) {
+      badge.mine = message;
+    } else if (message.protocol === 'nip17') {
+      badge.readIds.push(dmReactionReadId(me, message.id));
+      // Personal gift wraps can identify generic pushes before decryption. An epoch
+      // wrap is shared by the room, so only the account-scoped receipt leaves it.
+      const wrap = message.envelopeId;
+      if (!group && !message.via && wrap && wrap !== message.id && /^[a-f0-9]{64}$/.test(wrap)) badge.readIds.push(wrap);
+    }
     reactions.set(target, groups);
+  }
+  for (const groups of reactions.values()) {
+    for (const reaction of groups) reaction.readIds = [...new Set(reaction.readIds)].sort();
   }
 
   let subject: string | undefined;
@@ -575,7 +601,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const blocked = useBlockedSet();
   const myRelays = useQuery({ ...dmRelayInfoQueryOptions(nostr, me ?? '', discoveryRelays), enabled: !!me });
 
-  const [store] = useState(() => new MessageStore());
+  const [store] = useState(() => new MessageStore(me));
   // Start reading the on-device cache right away so chats render before any relay answers.
   const [cachedRecords] = useState(() => (me ? loadCachedMessages(me) : Promise.resolve([])));
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
@@ -720,15 +746,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   useEffect(() => {
     if (!me) return;
     let next = Infinity;
-    const expired: string[] = [];
+    const expired: ChatMessage[] = [];
     for (const message of snapshot) {
       const expiration = expirationOf(message);
       if (expiration === undefined) continue;
-      if (expiration <= clock) expired.push(message.id);
+      if (expiration <= clock) expired.push(message);
       else next = Math.min(next, expiration);
     }
     if (expired.length > 0) {
-      for (const id of expired) store.remove(id);
+      for (const message of expired) store.remove(message);
       void deleteExpiredMessages(me, clock);
     }
     if (next === Infinity) return;
@@ -790,6 +816,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   });
 
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
+    // Reaction delivery alone cannot acknowledge a badge the user has yet to see.
+    if (message.kind === DM_KIND.reaction) return;
     if (me) acknowledgeForegroundMessage(me, message.envelopeId ?? message.id, message.created_at);
     if (!me || message.pubkey === me) return;
     // No sound, notification, buzz or ringing from someone the user blocked.

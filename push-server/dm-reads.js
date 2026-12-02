@@ -1,4 +1,4 @@
-// Read cursors and short-lived gift-wrap acknowledgments share the backed-up SQLite file.
+// Read cursors and exact DM envelope / public reaction acknowledgments share the backed-up SQLite file.
 // An account proves ownership once with NIP-98. Its device subscription is not a credential.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -61,8 +61,9 @@ export function openDmReads(file, secret) {
     },
     hasRead,
     sync(owner, body) {
-      const { rooms, events, check, firstSeen } = body ?? {};
+      const { rooms, events, check, checks, firstSeen } = body ?? {};
       if (!Array.isArray(rooms) || rooms.length > BATCH || !Array.isArray(events) || events.length > BATCH ||
+          (checks !== undefined && (!Array.isArray(checks) || checks.length > BATCH || !checks.every(validId))) ||
           (firstSeen !== undefined && (!Number.isSafeInteger(firstSeen) || firstSeen < 1 || firstSeen > Date.now() / 1000 + 60)) ||
           !rooms.every(row => validRoom(row, Math.floor(Date.now() / 1000))) ||
           !events.every(validId) || (check !== undefined && !validId(check))) return;
@@ -104,7 +105,9 @@ export function openDmReads(file, secret) {
         db.exec('ROLLBACK');
         throw error;
       }
-      return { marks, ties, baseline, read: check !== undefined && hasRead(owner, check) };
+      const result = { marks, ties, baseline, read: check !== undefined && hasRead(owner, check) };
+      if (checks !== undefined) result.seen = [...new Set(checks)].filter(id => hasRead(owner, id));
+      return result;
     },
     prune: () => prune.run(Date.now()),
     close: () => db.close(),

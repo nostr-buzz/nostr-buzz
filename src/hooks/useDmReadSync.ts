@@ -4,16 +4,17 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { covers, type ReadCursors } from '@/lib/dm/readCursor';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { DM_KIND } from '@/lib/dm/types';
-import { PUSH_SERVER } from '@/lib/push/client';
-import { type ReadSession, ReadSessionExpired, roomReference, syncReadMarks } from '@/lib/push/dmReads';
-import { pushGet, pushSet } from '@/lib/push/store';
+import { PUSH_SERVER, reconcileReadNotifications } from '@/lib/push/client';
+import { flushExactReads, type ReadSession, ReadSessionExpired, roomReference, storedReadSession, syncReadMarks } from '@/lib/push/dmReads';
+import { subscribeReactionReads } from '@/lib/push/reactionReads';
+import { pushSet } from '@/lib/push/store';
 
 const BATCH = 128;
 const REFRESH = 15_000;
 const THREE_DAYS = 3 * 86400;
 
 async function openSession(user: NUser, signal: AbortSignal, renew: boolean): Promise<ReadSession> {
-  const stored = await pushGet('dmReadSession');
+  const stored = await storedReadSession(user.pubkey);
   if (!renew && stored?.owner === user.pubkey && stored.server === PUSH_SERVER && stored.expires > Date.now() + 60_000) return stored;
   const url = new URL(PUSH_SERVER + '/dm-read/session', location.origin).href;
   const auth = await getToken(url, 'POST', event => user.signer.signEvent(event), true, {});
@@ -28,7 +29,7 @@ async function openSession(user: NUser, signal: AbortSignal, renew: boolean): Pr
     throw new Error('Invalid read session');
   }
   signal.throwIfAborted();
-  await pushSet('dmReadSession', session);
+  await pushSet('dmReadSession', session, user.pubkey);
   return session;
 }
 
@@ -41,9 +42,16 @@ export function useDmReadSync(
   const latest = useEffectEvent(() => ({ conversations, messages, read, readIds, firstSeen }));
   const merge = useEffectEvent(onRemote);
   const wake = useRef<(() => void) | undefined>(undefined);
+  const previousOwner = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!user) { void pushSet('dmReadSession', undefined); return; }
+    if (!user) {
+      if (previousOwner.current) void pushSet('dmReadSession', undefined, previousOwner.current);
+      previousOwner.current = undefined;
+      void pushSet('dmReadSession', undefined);
+      return;
+    }
+    previousOwner.current = user.pubkey;
     if (!PUSH_SERVER) return;
     const account = user;
     const controller = new AbortController();
@@ -59,6 +67,7 @@ export function useDmReadSync(
     let refreshAt = 0;
     let retryAt = 0;
     let retryDelay = 2000;
+    let noticeOffset = 0;
 
     async function sync() {
       const { conversations, messages, read, readIds, firstSeen } = latest();
@@ -67,6 +76,8 @@ export function useDmReadSync(
         session = await openSession(account, signal, renew);
         renew = false;
       }
+      if (await flushExactReads(session, signal)) again = true;
+      signal.throwIfAborted();
       const now = Math.floor(Date.now() / 1000);
       const refresh = Date.now() >= refreshAt;
       const roomIds = new Set([...Object.keys(read), ...conversations.map(c => c.id)]);
@@ -82,7 +93,7 @@ export function useDmReadSync(
       }
       const events = new Map<string, number>();
       for (const message of messages) {
-        if (message.pubkey === account.pubkey || message.kind === DM_KIND.call || message.kind === DM_KIND.read ||
+        if (message.pubkey === account.pubkey || message.kind === DM_KIND.call || message.kind === DM_KIND.read || message.kind === DM_KIND.reaction ||
             message.created_at < now - THREE_DAYS || !covers(read[message.conversationId] ?? 0, readIds?.[message.conversationId], message.created_at, message.envelopeId ?? message.id)) continue;
         const id = message.envelopeId ?? (message.protocol === 'nip04' ? message.id : undefined);
         if (id && !envelopes.has(id)) events.set(id, message.created_at);
@@ -110,6 +121,7 @@ export function useDmReadSync(
         if (Object.keys(updates).length || (baseline && baseline < firstSeen)) merge({ read: updates, readIds: boundaries }, baseline);
       }
       if (refresh) {
+        noticeOffset = await reconcileReadNotifications(session, noticeOffset, signal).catch(() => noticeOffset);
         refreshAt = Date.now() + REFRESH;
         for (const [id, at] of envelopes) if (at < now - THREE_DAYS) envelopes.delete(id);
       }
@@ -138,18 +150,28 @@ export function useDmReadSync(
       }, Math.max(80, retryAt - Date.now()));
     }
     const refresh = () => { if (!document.hidden) { refreshAt = 0; schedule(); } };
+    const online = () => {
+      retryAt = 0;
+      retryDelay = 2000;
+      clearTimeout(timer);
+      timer = undefined;
+      refreshAt = 0;
+      schedule();
+    };
     wake.current = schedule;
+    const unsubscribe = subscribeReactionReads(account.pubkey, schedule);
     schedule();
     const interval = setInterval(refresh, REFRESH);
-    window.addEventListener('online', refresh);
+    window.addEventListener('online', online);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
     return () => {
       controller.abort();
+      unsubscribe();
       wake.current = undefined;
       clearInterval(interval);
       clearTimeout(timer);
-      window.removeEventListener('online', refresh);
+      window.removeEventListener('online', online);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };

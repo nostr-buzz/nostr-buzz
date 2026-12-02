@@ -59,6 +59,8 @@ export interface ReactionGroup {
   emoji: string;
   custom?: CustomEmoji;
   pubkeys: string[];
+  /** Exact notification receipts for eligible incoming reactions represented by this button. */
+  readIds: string[];
   /** The current user's reaction rumor for this emoji (used to toggle it off). */
   mine?: ChatMessage;
 }

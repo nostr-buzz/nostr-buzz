@@ -12,11 +12,12 @@ import { readReaction } from '@/lib/dm/emoji';
 interface Props {
   events: NostrEvent[];
   viewer?: string;
+  targetAuthor: string;
   onSend: (token: string, tags: string[][]) => Promise<unknown>;
   onRemove: (events: NostrEvent[]) => Promise<unknown>;
 }
 
-interface ReactionGroup { token: string; tags: string[][]; authors: Set<string>; mine: NostrEvent[] }
+interface ReactionGroup { token: string; tags: string[][]; authors: Set<string>; mine: NostrEvent[]; incoming: string[] }
 
 function groupReactions(events: NostrEvent[], viewer?: string) {
   const grouped = new Map<string, ReactionGroup>();
@@ -25,16 +26,17 @@ function groupReactions(events: NostrEvent[], viewer?: string) {
     if (!reaction) continue;
     const { key, emoji: token, custom } = reaction;
     const group: ReactionGroup = grouped.get(key) ?? {
-      token, tags: custom ? emojiTagsForText(token, [custom]) : [], authors: new Set(), mine: [],
+      token, tags: custom ? emojiTagsForText(token, [custom]) : [], authors: new Set(), mine: [], incoming: [],
     };
     group.authors.add(event.pubkey);
     if (event.pubkey === viewer) group.mine.push(event);
+    else group.incoming.push(event.id);
     grouped.set(key, group);
   }
   return grouped;
 }
 
-export function SocialReactions({ events, viewer, onSend, onRemove }: Props) {
+export function SocialReactions({ events, viewer, targetAuthor, onSend, onRemove }: Props) {
   const groups = useMemo(() => groupReactions(events, viewer), [events, viewer]);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,7 +61,7 @@ export function SocialReactions({ events, viewer, onSend, onRemove }: Props) {
     </EmojiPicker>}
     {[...groups.entries()].slice(0, expanded ? undefined : 6).map(([key, group]) => (
       <EmojiReactionButton key={key} emoji={group.token} tags={group.tags} count={group.authors.size}
-        selected={group.mine.length > 0} showSingleCount
+        selected={group.mine.length > 0} context="post" readOwner={viewer === targetAuthor ? viewer : undefined} readIds={group.incoming}
         disabled={!viewer || busy || (group.token.startsWith(':') && !group.tags.length && !group.mine.length)}
         onClick={() => void toggle(group.token, group.tags)} />
     ))}

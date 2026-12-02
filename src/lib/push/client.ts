@@ -4,8 +4,9 @@
  */
 import { covers } from '../dm/readCursor';
 import { sanitizeUrl } from '../sanitize';
-import { alreadyRead, type MessageAlertRef } from './dmReads';
-import { base64UrlToBytes, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
+import { alreadyRead, exactIds, type MessageAlertRef, type ReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
+import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
+import { base64UrlToBytes, closeExactNotifications, exactReads, isReceiptId, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
 const DEFAULT_PUSH_SERVER = 'https://push.nostr.buzz';
@@ -366,16 +367,31 @@ export function writePushState(state: PushState | undefined): Promise<void> {
 export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false, ref?: MessageAlertRef, picture?: string): Promise<void> {
   if (delivery === 'push' || notificationPermission() !== 'granted') return;
   const path = safeNotificationPath(url) ?? '/';
-  const options = { body, tag, icon: sanitizeUrl(picture) ?? ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope } };
+  const receiptIds = ref?.receiptIds && exactIds(ref);
+  const options = { body, tag: receiptIds ? `reaction:${ref!.owner}:${ref!.envelope}` : tag,
+    icon: sanitizeUrl(picture) ?? ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope, receiptIds } };
   try {
     // Mobile browsers only allow notifications from a service worker.
     const registration = await getRegistration();
-    if (ref && await alreadyRead(ref)) return;
     if (registration) {
+      if (ref && await suppressReadNotification(registration, ref)) return;
       await registration.showNotification(title, options);
+      if (ref) await suppressReadNotification(registration, ref, true);
       return;
     }
+    if (ref && await alreadyRead(ref)) return;
     const notification = new Notification(title, options);
+    if (ref) {
+      const check = () => {
+        if (exactIds(ref).some(id => getReactionReadIds(ref.owner).has(id))) {
+          notification.close();
+          unsubscribe();
+        }
+      };
+      const unsubscribe = subscribeReactionReads(ref.owner, check);
+      notification.addEventListener('close', unsubscribe, { once: true });
+      check();
+    }
     notification.onclick = () => {
       window.focus();
       window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: path }));
@@ -384,6 +400,33 @@ export async function showLocalNotification(title: string, body: string, tag: st
   } catch {
     // Notifications are best effort.
   }
+}
+
+/** Revisit a bounded rotating slice of visible banners when another device may have read them. */
+export async function reconcileReadNotifications(session: ReadSession, offset: number, signal: AbortSignal): Promise<number> {
+  const registration = await navigator.serviceWorker?.getRegistration('/');
+  if (!registration) return offset;
+  const notices = await registration.getNotifications();
+  const candidates = notices.filter(({ data, tag }) => data?.owner === session.owner && !data.callId &&
+    !(data.lines?.length > 1) && (Array.isArray(data.receiptIds) || tag === 'nostr-buzz-message'));
+  const ids = [...new Set<string>(candidates.flatMap(({ data }) => {
+    return [data.envelope, ...(Array.isArray(data.receiptIds) ? data.receiptIds.slice(0, 5) : [])].filter(isReceiptId);
+  }))];
+  if (!ids.length) return 0;
+  const local = new Set((await exactReads(session.owner)).map(row => row.id));
+  const seen = new Set(ids.filter(id => local.has(id)));
+  await closeExactNotifications(registration, session.owner, seen);
+  const batch = Array.from({ length: Math.min(ids.length, 128) }, (_, index) => ids[(offset + index) % ids.length]);
+  const checks = batch.filter(id => !seen.has(id));
+  if (checks.length) {
+    const result = await syncReadMarks(session, [], [], undefined, signal, undefined, checks);
+    const remote = Array.isArray(result.seen) ? result.seen.filter(id => checks.includes(id)) : [];
+    signal.throwIfAborted();
+    await closeExactNotifications(registration, session.owner, new Set(remote));
+    const reactions = new Set(candidates.flatMap(n => n.data.receiptIds ?? []));
+    await cacheConfirmedReactionReads(session.owner, remote.filter(id => reactions.has(id)));
+  }
+  return (offset + batch.length) % ids.length;
 }
 
 /** Dismiss a chat's notifications once it has been read. */

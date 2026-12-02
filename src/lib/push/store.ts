@@ -80,7 +80,7 @@ const STORE = 'kv';
 
 let dbPromise: Promise<IDBDatabase | undefined> | undefined;
 
-function openDb(): Promise<IDBDatabase | undefined> {
+async function openDb(): Promise<IDBDatabase | undefined> {
   dbPromise ??= new Promise((resolve) => {
     try {
       if (typeof indexedDB === 'undefined') {
@@ -91,22 +91,29 @@ function openDb(): Promise<IDBDatabase | undefined> {
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => { db.close(); dbPromise = undefined; };
+        resolve(db);
+      };
       request.onerror = () => resolve(undefined);
       request.onblocked = () => resolve(undefined);
     } catch {
       resolve(undefined);
     }
   });
-  return dbPromise;
+  const opening = dbPromise;
+  const db = await opening;
+  if (!db && opening === dbPromise) dbPromise = undefined;
+  return db;
 }
 
-export async function pushGet<K extends keyof Schema>(key: K): Promise<Schema[K] | undefined> {
+export async function pushGet<K extends keyof Schema>(key: K, owner?: K extends 'dmReadSession' ? string : never): Promise<Schema[K] | undefined> {
   const db = await openDb();
   if (!db) return undefined;
   return new Promise((resolve) => {
     try {
-      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
+      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(owner ? [key, owner] : key);
       request.onsuccess = () => resolve(request.result as Schema[K] | undefined);
       request.onerror = () => resolve(undefined);
     } catch {
@@ -115,14 +122,15 @@ export async function pushGet<K extends keyof Schema>(key: K): Promise<Schema[K]
   });
 }
 
-export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] | undefined): Promise<void> {
+export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] | undefined, owner?: K extends 'dmReadSession' ? string : never): Promise<void> {
   const db = await openDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
     try {
       const tx = db.transaction(STORE, 'readwrite');
-      if (value === undefined) tx.objectStore(STORE).delete(key);
-      else tx.objectStore(STORE).put(value, key);
+      const storageKey = owner ? [key, owner] : key;
+      if (value === undefined) tx.objectStore(STORE).delete(storageKey);
+      else tx.objectStore(STORE).put(value, storageKey);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
@@ -130,6 +138,63 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
       resolve();
     }
   });
+}
+
+export interface ExactRead {
+  id: string;
+  retryUntil: number;
+  pending: boolean;
+}
+
+export const EXACT_READ_LIMIT = 4096;
+export const EXACT_READ_TTL = 3 * 86_400_000;
+export function isReceiptId(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9a-f]{64}$/.test(id);
+}
+
+/** Update one owner's seen set and outbox together, serialized across pages and workers. */
+export async function exactReads(owner: string, edit?: (rows: ExactRead[]) => ExactRead[]): Promise<ExactRead[]> {
+  if (!isReceiptId(owner)) return [];
+  const db = await openDb();
+  if (!db) {
+    if (edit) throw new Error('Read receipt storage is unavailable');
+    return [];
+  }
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, edit ? 'readwrite' : 'readonly');
+    const store = tx.objectStore(STORE);
+    const key = ['exact-reads-v1', owner];
+    const request = store.get(key);
+    let result: ExactRead[] = [];
+    request.onsuccess = () => {
+      const stored: ExactRead[] = request.result ?? [];
+      const now = Date.now();
+      // The delivery window expires, but a badge must not become unread again on day four.
+      const expired = stored.some(row => row.pending && row.retryUntil <= now);
+      const rows = expired ? stored.map(row => row.pending && row.retryUntil <= now ? { ...row, pending: false } : row) : stored;
+      try {
+        result = edit ? edit(rows) : rows;
+        if (edit && result !== stored) store.put(result, key);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('Read receipt transaction failed'));
+  });
+}
+
+/** Only close notifications whose whole displayed content belongs to an exact read. */
+export async function closeExactNotifications(registration: ServiceWorkerRegistration, owner: string, ids: ReadonlySet<string>) {
+  if (!ids.size) return;
+  for (const notification of await registration.getNotifications()) {
+    const data = notification.data;
+    if (data?.owner !== owner || data.callId || data.lines?.length > 1) continue;
+    if (ids.has(data.envelope) || (Array.isArray(data.receiptIds) && data.receiptIds.some((id: string) => ids.has(id)))) {
+      notification.close();
+    }
+  }
 }
 
 type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean; answerBefore?: number };

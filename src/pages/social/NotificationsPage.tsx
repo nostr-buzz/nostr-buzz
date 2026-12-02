@@ -17,6 +17,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
+import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { postRoute } from '@/lib/social/notes';
 
 export default function NotificationsPage() {
@@ -31,7 +32,7 @@ export default function NotificationsPage() {
 
   useSeoMeta({ title: 'Notifications · nostr.buzz' });
 
-  // Opening the page counts as seeing everything up to now (and again when new ones arrive while open).
+  // Keep the page-open behavior for non-reactions. Likes are read as their rows become visible.
   useEffect(() => {
     markSeen();
   }, [markSeen, newestId]);
@@ -86,6 +87,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
   const navigate = useNavigate();
   const target = useNote(item.articlePath || item.type === 'reply' || item.type === 'mention' ? undefined : item.targetId);
   const hiddenPreview = useIsBlocked(target.data?.pubkey);
+  const likeRowRef = useVisibleReactionReads<HTMLDivElement>(owner, item.type === 'like' ? [item.event.id] : undefined);
 
   if ((item.type === 'reply' && !item.articlePath) || item.type === 'mention') return <PostCard event={item.event} />;
 
@@ -102,7 +104,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
   };
 
   return (
-    <div className="relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30">
+    <div ref={item.type === 'like' ? likeRowRef : undefined} className="relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30">
       <action.icon className={`mt-1 size-7 shrink-0 ${action.className}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">

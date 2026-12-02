@@ -24,6 +24,7 @@ import { useArticleInteractions } from '@/hooks/useArticleInteractions';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
+import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { type Article, articleCoordinate } from '@/lib/social/articles';
 import { compactCount, contentWarning } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
@@ -112,6 +113,9 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const canZap = !!actions.profileUrl;
   const loaded = active && !actions.loading;
+  const likeRef = useVisibleReactionReads<HTMLButtonElement>(
+    loaded && user?.pubkey === article.event.pubkey ? article.event.pubkey : undefined, stats.incomingLikeIds,
+  );
   const count = (n: number) => loaded && n > 0 ? compactCount(n) : null;
   const signIn = () => {
     if (!user) toast({ title: 'Sign in to interact with this article' });
@@ -156,7 +160,7 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
           </DropdownMenuContent>
         </DropdownMenu>
         {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
-        <button type="button" className={cn(control, stats.myLikes.length > 0 && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
+        <button ref={likeRef} type="button" className={cn(control, stats.myLikes.length > 0 && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
           aria-label={`${stats.myLikes.length ? 'Unlike' : 'Like'} article (${stats.likes})`} aria-pressed={stats.myLikes.length > 0}
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>
           <Heart className={cn('size-[18px]', stats.myLikes.length > 0 && 'fill-current')} />{count(stats.likes)}
@@ -176,7 +180,7 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <SocialReactions events={stats.reactions} viewer={user?.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
+      <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={article.event.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
       {stats.zaps.length > 0 && <ZapActivity zaps={stats.zaps} focus={reader} />}
       {showComments && (
         <section id={commentsId} aria-label="Article comments" className="mt-4 space-y-4">

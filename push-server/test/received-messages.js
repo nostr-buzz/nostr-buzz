@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { InvoiceStatus } from '@buildonspark/spark-sdk/proto/spark';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { readSparkSettlement } from '../spark-invoices.js';
 import { openDmReads } from '../dm-reads.js';
 import { openReceivedMessages } from '../received-messages.js';
+import { openSocialPush } from '../social-push.js';
 
 test('a zap paid directly settles only against its own finalized Spark invoice', async () => {
   const job = { id: 'receive-id', hash: 'ab'.repeat(32), spark: 'recipient', fallback: 'per-payment-invoice' };
@@ -112,6 +114,119 @@ test('read on either device suppresses only that account and preserves concurren
     assert.equal(sync(owner, [[room, 0]]).marks[room], at + 1);
   } finally {
     db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('batch badge checks return only the authenticated account’s unexpired acknowledgments across devices', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'buzz-badge-checks-'));
+  const file = join(dir, 'received.sqlite');
+  const owner = 'a'.repeat(64), other = 'b'.repeat(64);
+  const first = '1'.repeat(64), second = '2'.repeat(64), otherOnly = '3'.repeat(64), fresh = '4'.repeat(64);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let reads = openDmReads(file, 'fixture-key');
+  const sync = (token, fields) => {
+    const account = reads.authenticate('Bearer ' + token);
+    assert.ok(account);
+    return reads.sync(account, { rooms: [], events: [], ...fields });
+  };
+  try {
+    const phone = reads.session(owner).token;
+    const unrelated = reads.session(other).token;
+    sync(phone, { events: [first, second] });
+    sync(unrelated, { events: [otherOnly] });
+    now++;
+    const tablet = reads.session(owner).token;
+    reads.close();
+    reads = openDmReads(file, 'fixture-key');
+    const checks = [second, otherOnly, first, second, fresh];
+    const result = sync(tablet, { checks, check: otherOnly });
+    assert.deepEqual(result.seen, [second, first]);
+    assert.equal(result.read, false);
+    assert.deepEqual(sync(unrelated, { checks, owner }).seen, [otherOnly]);
+    assert.deepEqual(sync(tablet, { checks: [] }).seen, []);
+    const legacy = sync(tablet, { check: first });
+    assert.equal(legacy.read, true);
+    assert.equal(Object.hasOwn(legacy, 'seen'), false);
+
+    const batch = Array.from({ length: 128 }, (_, i) => i.toString(16).padStart(64, '0'));
+    assert.deepEqual(sync(phone, { checks: batch }).seen, []);
+    for (const invalid of [Array(129).fill(first), null, first, [1], ['A'.repeat(64)], ['abc']]) {
+      assert.equal(sync(phone, { events: [fresh], checks: invalid }), undefined);
+    }
+    assert.deepEqual(sync(tablet, { checks: [fresh, otherOnly] }).seen, []);
+    assert.deepEqual(sync(phone, { events: [fresh], checks: [fresh] }).seen, [fresh]);
+    now += 3 * 86_400_000;
+    assert.deepEqual(sync(tablet, { checks }).seen, []);
+  } finally {
+    reads.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('public reaction handoff checks the exact account acknowledgment before and after the viewing delay', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'buzz-reaction-reads-'));
+  const file = join(dir, 'received.sqlite');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
+  const at = Math.floor(Date.now() / 1000);
+  const author = generateSecretKey(), actor = generateSecretKey();
+  const owner = getPublicKey(author), other = getPublicKey(actor);
+  const relay = 'wss://fixture.example/';
+  const subs = new Map(['phone', 'tablet'].map(token => [token, {
+    token, owner, endpoint: token, socialRelays: [relay], socialSince: { [relay]: at },
+  }]));
+  const sign = (key, kind, content, tags) => finalizeEvent({ kind, created_at: at, content, tags }, key);
+  const post = sign(author, 1, 'post', []);
+  const reaction = content => sign(actor, 7, content, [['e', post.id], ['p', owner]]);
+  const seen = reaction('+'), viewing = reaction('👍'), unread = reaction('🔥');
+  let reads = openDmReads(file, 'fixture-key');
+  const acknowledge = (account, ...events) => {
+    const bearer = reads.session(account).token;
+    reads.sync(reads.authenticate('Bearer ' + bearer), { rooms: [], events });
+  };
+  const sent = [];
+  const social = openSocialPush(file, subs, (sub, payload) => {
+    sent.push([sub.token, JSON.parse(payload).id]);
+    return true;
+  }, assert.fail, (account, id) => reads.hasRead(account, id));
+  social.setDevices(new Map([[owner, new Set(subs.keys())]]));
+  const channel = social.channel(relay);
+  const requests = [];
+  channel.setOwners(new Set([owner]), { readyState: WebSocket.OPEN, send: data => {
+    const [type, id, filter] = JSON.parse(data);
+    if (type === 'REQ') requests.push({ id, filter });
+  } });
+  const stream = requests[0].id;
+  channel.message(['EOSE', stream]);
+  const publish = event => {
+    channel.message(['EVENT', stream, event]);
+    const lookup = requests.at(-1);
+    assert.deepEqual(lookup.filter.ids, [post.id]);
+    channel.message(['EVENT', lookup.id, post]);
+    channel.message(['EOSE', lookup.id]);
+  };
+  const tick = async ms => { t.mock.timers.tick(ms); await new Promise(resolve => setImmediate(resolve)); };
+  try {
+    acknowledge(owner, seen.id, post.id);
+    acknowledge(other, unread.id);
+    reads.close();
+    reads = openDmReads(file, 'fixture-key');
+    publish(seen);
+    publish(viewing);
+    publish(unread);
+    await tick(1000);
+    assert.deepEqual(sent, []);
+    acknowledge(owner, viewing.id);
+    publish(unread); // A relay repeat cannot reset the first copy's deadline.
+    await tick(500);
+    assert.deepEqual(sent, [['phone', unread.id], ['tablet', unread.id]]);
+    publish(unread);
+    await tick(1500);
+    assert.equal(sent.length, 2);
+  } finally {
+    channel.disconnect();
+    reads.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

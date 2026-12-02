@@ -28,6 +28,7 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { noteQueryKey, type PostStats, usePostStats, useNote, useSocialRelays, useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
+import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { uniqueRelays } from '@/lib/dm/relays';
@@ -211,6 +212,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
 
 function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats: PostStats; canZapAuthor: boolean }) {
   const { user } = useCurrentUser();
+  const likeRef = useVisibleReactionReads<HTMLButtonElement>(user?.pubkey === event.pubkey ? event.pubkey : undefined, stats.incomingLikeIds);
   const actions = useSocialActions();
   const { toast } = useToast();
   // Shown at once, before relays report the new like or repost.
@@ -295,7 +297,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <button type="button" aria-label={`Like (${likes})`} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
+      <button ref={likeRef} type="button" aria-label={`Like (${likes})`} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
         <Heart className={cn('size-[18px]', isLiked && 'fill-current')} />
         {likes > 0 && compactCount(likes)}
       </button>
@@ -324,7 +326,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
       )}
       {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} open onOpenChange={(value) => !value && setDialog(null)} />}
       <div className="basis-full">
-        <SocialReactions events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
+        <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={event.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
       </div>
     </div>
   );

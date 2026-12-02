@@ -13,6 +13,10 @@ const MAX_MATCHES = 256;
 const MAX_PROBES = 16;
 const FOLLOWER_CAP = 512;
 const EDGE_BUDGET = 131_072;
+const REACTION_GRACE_MS = 1500;
+const REACTION_RETRY_MS = [2000, 10_000, 30_000];
+const MAX_PENDING = 4096;
+const MAX_PENDING_REACTIONS = 2048;
 
 function signed(event) {
   return event && validKey(event.pubkey) && validKey(event.id) && typeof event.sig === 'string' && event.sig.length === 128 &&
@@ -43,12 +47,13 @@ export function socialRegistration(subs, token, owner, endpoint, urls) {
     [url, continuing && prior.socialRelays?.includes(url) ? prior.socialSince?.[url] ?? start : start])) };
 }
 
-export function openSocialPush(filename, subs, deliver, log) {
+export function openSocialPush(filename, subs, deliver, log, hasRead) {
   const db = new DatabaseSync(filename);
   db.exec('CREATE TABLE IF NOT EXISTS social_handoffs (key BLOB PRIMARY KEY, expires INTEGER NOT NULL) WITHOUT ROWID;' +
     'CREATE INDEX IF NOT EXISTS social_expiry ON social_handoffs(expires);' +
     'CREATE TABLE IF NOT EXISTS social_followers (owner TEXT, actor TEXT, at INTEGER NOT NULL, PRIMARY KEY(owner,actor)) WITHOUT ROWID');
   const claim = db.prepare('INSERT OR IGNORE INTO social_handoffs VALUES (?,?)');
+  const claimed = db.prepare('SELECT 1 FROM social_handoffs WHERE key=?');
   const release = db.prepare('DELETE FROM social_handoffs WHERE key=?');
   const expire = db.prepare('DELETE FROM social_handoffs WHERE expires<=?');
   // Positive evidence survives an outage of the only relay that held it. Absence
@@ -74,40 +79,117 @@ export function openSocialPush(filename, subs, deliver, log) {
   const baselines = new Map();
   let edges = 0;
   const heads = new Map();
-  const queue = new Map();
+  const pending = new Map();
+  const readyFollows = new Set();
+  const readyReactions = new Set();
+  let pendingReactions = 0;
+  let runningReactions = 0;
   let running = 0;
+  let nextReadErrorLog = 0;
+
+  function reactionRead(notice) {
+    try {
+      return hasRead(notice.owner, notice.id);
+    } catch {
+      // A missing read result cannot establish that a fresh reaction was seen.
+      if (Date.now() >= nextReadErrorLog) {
+        nextReadErrorLog = Date.now() + 60_000;
+        log('Reaction read lookup unavailable');
+      }
+      return false;
+    }
+  }
 
   function eligible(sub, notice, relay) {
     return sub?.owner === notice.owner && sub.socialRelays?.includes(relay) &&
       sub.socialSince?.[relay] <= notice.at && notice.at + WINDOW > seconds();
   }
 
-  async function send({ token, endpoint, notice, relay, key }) {
+  async function send({ token, endpoint, notice, sources, key }) {
     const sub = subs.get(token);
-    if (!eligible(sub, notice, relay) || sub.endpoint !== endpoint) return;
+    if (sub?.endpoint !== endpoint || !sources.some(relay => eligible(sub, notice, relay))) return;
+    if (notice.type === 'like' && reactionRead(notice)) return;
     // Reserve durably before Web Push. A process failure after provider acceptance
     // must not duplicate the alert. Only an observed failure releases its claim.
     flush();
-    if (!claim.run(key, notice.at + WINDOW + 60).changes) return;
-    if (!await deliver(sub, JSON.stringify(notice), Math.min(WINDOW, notice.at + WINDOW - seconds()))) release.run(key);
+    const ttl = Math.min(WINDOW, notice.at + WINDOW - seconds());
+    if (ttl <= 0 || !claim.run(key, notice.at + WINDOW + 60).changes) return;
+    try {
+      if (await deliver(sub, JSON.stringify(notice), ttl)) return;
+    } catch {
+      log('Social push transport unavailable');
+    }
+    release.run(key);
+    return false;
+  }
+
+  function deferReaction(job, ms) {
+    setTimeout(() => { readyReactions.add(job); drain(); }, ms).unref();
+  }
+
+  async function run(job) {
+    const reaction = job.notice.type === 'like';
+    running++;
+    if (reaction) runningReactions++;
+    let retryMs;
+    try {
+      if (await send(job) === false && reaction) retryMs = REACTION_RETRY_MS[job.failures++];
+    } catch (error) {
+      log('Social push handoff failed', error.message);
+    } finally {
+      running--;
+      if (reaction) runningReactions--;
+      if (retryMs && Date.now() + retryMs < (job.notice.at + WINDOW) * 1000) {
+        deferReaction(job, retryMs);
+      } else {
+        pending.delete(job.id);
+        if (reaction) pendingReactions--;
+      }
+      drain();
+    }
   }
 
   function drain() {
-    while (running < 16 && queue.size) {
-      const [id, job] = queue.entries().next().value;
-      queue.delete(id);
-      running++;
-      void send(job).catch(error => log('Social push handoff failed', error.message)).finally(() => { running--; drain(); });
+    while (running < 16) {
+      const ready = readyFollows.size ? readyFollows : readyReactions;
+      if (!ready.size || (ready === readyReactions && runningReactions >= 12)) return;
+      const job = ready.values().next().value;
+      ready.delete(job);
+      void run(job);
     }
   }
 
   function notify(relay, notice) {
+    const reaction = notice.type === 'like';
+    if (reaction && reactionRead(notice)) return;
     for (const token of devices.get(notice.owner) ?? []) {
       const sub = subs.get(token);
       if (!eligible(sub, notice, relay)) continue;
       const key = createHash('sha256').update(JSON.stringify([sub.endpoint, notice.owner, notice.id])).digest();
-      if (queue.size >= 4096) break;
-      queue.set(key.toString('hex'), { token, endpoint: sub.endpoint, notice, relay, key });
+      const id = key.toString('hex');
+      const existing = pending.get(id);
+      if (existing) {
+        // Preserve the first deadline and only retain sources this registration still watches.
+        existing.token = token;
+        existing.sources = sub.socialRelays.filter(url => url === relay || existing.sources.includes(url));
+        continue;
+      }
+      if (pending.size >= MAX_PENDING || (reaction && pendingReactions >= MAX_PENDING_REACTIONS)) break;
+      // Repeat copies of an accepted event must not fill the viewing-delay queue
+      // ahead of endpoints that missed the first copy under load.
+      if (reaction) {
+        try {
+          if (claimed.get(key)) continue;
+        } catch { /* The atomic reservation at handoff remains authoritative. */ }
+      }
+      const job = { token, endpoint: sub.endpoint, notice, sources: [relay], id, key, failures: 0 };
+      pending.set(id, job);
+      if (reaction) {
+        pendingReactions++;
+        deferReaction(job, REACTION_GRACE_MS);
+      } else {
+        readyFollows.add(job);
+      }
     }
     drain();
   }

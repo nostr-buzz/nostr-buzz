@@ -187,6 +187,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
                     {newDay && <DaySeparator seconds={message.created_at} />}
                     <MessageBubble
                       message={message}
+                      viewer={me}
                       mine={message.pubkey === me}
                       conversation={conversation}
                       first={!groupsWith(previous, message) || newDay}

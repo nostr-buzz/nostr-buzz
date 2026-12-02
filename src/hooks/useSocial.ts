@@ -203,12 +203,13 @@ interface PostInteractions {
   reposts: number;
   lastRepostAt?: number;
   likes: number;
+  incomingLikeIds: string[];
   /** The user's own like (kind 7), so it can be undone. */
   myLike?: NostrEvent;
   myReposts: NostrEvent[];
 }
 
-const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, myReposts: [] };
+const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, incomingLikeIds: [], myReposts: [] };
 
 export interface PostStats extends PostInteractions {
   zaps: PostZap[];
@@ -234,7 +235,7 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       if (blocked.has(event.pubkey)) continue;
       const id = event.kind === NOTE ? replyInfo(event).parentId : event.kind === REPOST ? repostedId(event) : targetId(event);
       if (!id || (event.kind === NOTE && isProbablySpam(event, trusted)) || (event.kind === REACTION && event.content.trim() === '-')) continue;
-      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], myReposts: [] };
+      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], incomingLikeIds: [], myReposts: [] };
       if (event.kind === NOTE) entry.replies++;
       if (event.kind === REPOST) {
         entry.reposts++;
@@ -243,7 +244,8 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       if (event.kind === REACTION) {
         if (['', '+'].includes(event.content.trim())) {
           entry.likes++;
-          if (event.pubkey === user?.pubkey && !entry.myLike) entry.myLike = event;
+          if (event.pubkey === user?.pubkey) entry.myLike ??= event;
+          else if (user) entry.incomingLikeIds.push(event.id);
         } else entry.reactions.push(event);
       }
       stats.set(id, entry);
@@ -297,8 +299,10 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       requests.add(zap.requestId);
       return true;
     });
+    const interactions = counts.get(post.id) ?? EMPTY_INTERACTIONS;
     return {
-      ...(counts?.get(post.id) ?? EMPTY_INTERACTIONS),
+      ...interactions,
+      incomingLikeIds: post.pubkey === viewer ? interactions.incomingLikeIds : EMPTY_INTERACTIONS.incomingLikeIds,
       lastRepostAt: lastRepost.get(post.id),
       zaps: unique.sort((a, b) => b.at - a.at).map(({ zap }) => zap),
     };

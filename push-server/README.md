@@ -22,6 +22,14 @@ Opening a chat or marking it read updates the account even on a device with noti
 
 A device opts in by including up to eight public `wss://` URLs in `socialRelays` at registration. An empty list disables likes and follows on that device. The server checks signed reactions against the author of the referenced post and watches signed contact lists for new followers. Registering a device does not announce past activity. Social alerts expire after five minutes.
 
+When a device displays a like or emoji reaction, it can acknowledge the **kind-7 event ID** through the existing read session. Send `POST /dm-read/sync` with `Authorization: Bearer <read-session token>` and `{"rooms":[],"events":["<reaction ID>"]}`. The bearer identifies the recipient account. Each batch accepts up to 128 lowercase 64-hex IDs. Another installation of that account can check one with `{"rooms":[],"events":[],"check":"<reaction ID>"}` and read the response’s `read` boolean. Exact acknowledgments persist in SQLite for three days. Other reactions to the same post remain eligible for delivery.
+
+To reconcile a badge across devices, send `{"rooms":[],"events":[],"checks":["<reaction ID>","<another ID>"]}` to the same endpoint. The response includes `seen` only when the request includes `checks`. It lists the distinct IDs already acknowledged by the authenticated account, in request order. An empty batch or a batch with no matches returns `"seen":[]`. Checking an ID does not mark it read. A request can combine `checks` with `check` and with new acknowledgments in `events`, which are visible in the response. Invalid IDs or more than 128 entries in `checks` return HTTP 400 before any writes.
+
+The server gives each verified reaction 1.5 seconds for a foreground read to arrive. A duplicate relay copy shares the original deadline. Before each endpoint handoff, including retries, the server rechecks the account’s read, the current subscription and the event’s remaining lifetime. A missing acknowledgment or unavailable read lookup leaves a fresh reaction eligible. After a transport failure the server can retry after 2, 10 and 30 seconds, within the original five-minute window. Accepted handoffs are deduplicated across restarts per endpoint, owner and event. A read received after provider handoff can be checked by the device before display.
+
+Delayed, queued and in-flight reactions share a cap of 2,048 endpoint deliveries within the social limit of 4,096. Waiting reactions occupy no sending slots. Up to 12 of the 16 social sends may be reactions, leaving capacity for follows. DMs, urgent calls and zaps use their existing delivery paths.
+
 ### Incoming zap push
 
 Devices can include two optional fields in their existing `POST /subscribe` registration.
