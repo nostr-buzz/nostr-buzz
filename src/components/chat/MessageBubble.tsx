@@ -66,7 +66,8 @@ function CenteredEvent({ message, children, delivery }: {
 }) {
   return (
     <div id={`msg-${message.id}`} className="relative flex justify-center px-4 py-2">
-      <div className="grid min-w-0 max-w-full gap-1">
+      <div className="grid min-w-0 max-w-full gap-1 select-none [-webkit-touch-callout:none]"
+        onContextMenu={event => event.preventDefault()}>
         {children}
         <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
           <RelativeTime seconds={message.created_at} />
@@ -412,29 +413,19 @@ export function MessageBubble(props: MessageBubbleProps) {
     const fresh = nowSeconds() - message.created_at < 20;
     return (
       <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} />}>
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <div
-              ref={contextTrigger}
-              tabIndex={-1}
-              className={cn(
-                'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm select-none dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
-                fresh && 'buzz-bubble-fresh',
-              )}
-            >
-              <BeeMark className="size-7" wiggle={fresh} />
-              <span dir="auto" className="wrap-anywhere">
-                {mine ? 'You sent a BUZZ!!!' : (
-                  <>
-                    <AuthorName pubkey={message.pubkey} /> sent you a BUZZ!!!
-                  </>
-                )}
-              </span>
-            </div>
-          </ContextMenuTrigger>
-          <ContextMenuContent className="w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>{menu(CONTEXT_KIT)}</ContextMenuContent>
-        </ContextMenu>
-        {overlays}
+        <div className={cn(
+          'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
+          fresh && 'buzz-bubble-fresh',
+        )}>
+          <BeeMark className="size-7" wiggle={fresh} />
+          <span dir="auto" className="wrap-anywhere">
+            {mine ? 'You sent a BUZZ!!!' : (
+              <>
+                <AuthorName pubkey={message.pubkey} /> sent you a BUZZ!!!
+              </>
+            )}
+          </span>
+        </div>
       </CenteredEvent>
     );
   }
