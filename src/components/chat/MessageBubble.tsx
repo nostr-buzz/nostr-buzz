@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark } from '@/components/brand/Brand';
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { EmojiReactionButton } from '@/components/EmojiReactionButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { DeliveryIcon } from '@/components/chat/ChatListItem';
 import { EncryptedFile } from '@/components/chat/EncryptedFile';
@@ -544,27 +545,17 @@ export function MessageBubble(props: MessageBubbleProps) {
         </ContextMenu>
 
         {reactions && reactions.length > 0 && (
-          <div className={cn('mt-1 flex flex-wrap gap-1', mine ? 'justify-end' : 'justify-start')}>
+          <div className={cn('mt-1 flex flex-wrap gap-x-2 gap-y-1', mine ? 'justify-end' : 'justify-start')}>
             {reactions.map((group) => (
-              <button
+              <EmojiReactionButton
                 key={group.key}
-                type="button"
+                emoji={group.emoji}
+                tags={group.custom ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined}
+                count={group.pubkeys.length}
+                selected={!!group.mine}
                 onClick={() => react(group.emoji, group.custom)}
                 disabled={!canReact}
-                aria-pressed={!!group.mine}
-                aria-label={`${group.emoji} ${group.pubkeys.length}`}
-                className={cn(
-                  'inline-flex h-7 items-center gap-1 rounded-full border px-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  group.mine
-                    ? 'border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-400/60 dark:bg-amber-400/20 dark:text-amber-50'
-                    : 'border-border bg-background/90 hover:bg-accent',
-                )}
-              >
-                {group.custom
-                  ? <CustomEmojiText text={group.emoji} tags={[['emoji', group.custom.shortcode, group.custom.url]]} />
-                  : <CustomEmojiText text={group.emoji} />}
-                {group.pubkeys.length > 1 && <span className="text-xs font-semibold">{group.pubkeys.length}</span>}
-              </button>
+              />
             ))}
           </div>
         )}

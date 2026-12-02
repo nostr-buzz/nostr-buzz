@@ -2,13 +2,12 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { SmilePlus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
-import { CustomEmojiText } from '@/components/CustomEmoji';
+import { EmojiReactionButton } from '@/components/EmojiReactionButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/useToast';
 import { emojiTagsForText } from '@/lib/customEmoji';
 import { readReaction } from '@/lib/dm/emoji';
-import { cn } from '@/lib/utils';
 
 interface Props {
   events: NostrEvent[];
@@ -54,17 +53,15 @@ export function SocialReactions({ events, viewer, onSend, onRemove }: Props) {
     } finally { lock.current = false; setBusy(false); }
   }
   if (!viewer && !groups.size) return null;
-  return <div role="group" aria-label="Emoji reactions" className="flex flex-wrap items-center gap-1">
+  return <div role="group" aria-label="Emoji reactions" className="flex flex-wrap items-center gap-x-2 gap-y-1">
     {viewer && <EmojiPicker onSelect={(token, emoji) => void toggle(token, emojiTagsForText(token, emoji ? [emoji] : []))}>
       <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label="Add emoji reaction" title="Add emoji reaction"><SmilePlus /></Button>
     </EmojiPicker>}
     {[...groups.entries()].slice(0, expanded ? undefined : 6).map(([key, group]) => (
-      <button type="button" key={key} aria-pressed={!!group.mine.length} aria-label={`${group.token} reaction (${group.authors.size})`}
+      <EmojiReactionButton key={key} emoji={group.token} tags={group.tags} count={group.authors.size}
+        selected={group.mine.length > 0} showSingleCount
         disabled={!viewer || busy || (group.token.startsWith(':') && !group.tags.length && !group.mine.length)}
-        className={cn('inline-flex min-h-9 items-center gap-1 rounded-full border px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring', group.mine.length > 0 && 'border-primary bg-accent')}
-        onClick={() => void toggle(group.token, group.tags)}>
-        <CustomEmojiText text={group.token} tags={group.tags} /> {group.authors.size}
-      </button>
+        onClick={() => void toggle(group.token, group.tags)} />
     ))}
     {groups.size > 6 && <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fewer reactions' : 'More reactions'}</Button>}
   </div>;
