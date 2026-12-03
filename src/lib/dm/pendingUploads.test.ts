@@ -1,3 +1,5 @@
+import { File as NodeFile } from 'node:buffer';
+
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from './pendingUploads';
@@ -26,6 +28,9 @@ let store: ReturnType<typeof fakeCaches>;
 beforeEach(() => {
   store = fakeCaches();
   vi.stubGlobal('caches', store.caches);
+  // Node's Response only understands Node's own File. The test page's File is a different
+  // class, and what Response does with it differs between Node versions.
+  vi.stubGlobal('File', NodeFile);
 });
 afterEach(() => vi.unstubAllGlobals());
 
