@@ -107,9 +107,12 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
 
   const body = (entry: (typeof entries)[number], index: number, active: boolean) => (
     <>
-      <span className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-        <entry.icon aria-hidden="true" className={cn('size-[1.375rem]', active && 'stroke-[2.4]')} />
-        <Badge count={entry.badge} />
+      <span className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+        {/* The count hangs on the icon itself, so it stays inside the item and is not cut off at its edge. */}
+        <span className="relative flex">
+          <entry.icon aria-hidden="true" className={cn('size-[1.375rem]', active && 'stroke-[2.4]')} />
+          <Badge count={entry.badge} />
+        </span>
       </span>
       <span
         ref={(node) => { labels.current[index] = node; }}

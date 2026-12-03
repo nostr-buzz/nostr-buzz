@@ -3,6 +3,8 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
 
+import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
+
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
@@ -42,7 +44,8 @@ function SocialNavLink({ item, active }: { item: NavItem; active: boolean }) {
       title={item.label}
       className={cn(
         'flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors xl:justify-start',
-        active ? 'bg-accent font-semibold text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
+        // The sliding highlight behind the links marks the current one.
+        active ? 'font-semibold text-accent-foreground hover:bg-transparent' : 'text-muted-foreground hover:text-foreground',
       )}
     >
       <span className="relative">
@@ -132,8 +135,17 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
         <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start md:flex xl:w-52">
           <aside aria-label="Social sidebar" className="flex flex-col items-stretch overscroll-y-contain px-3 py-4 *:shrink-0 xl:px-4">
             <AppSwitcher current="social" collapsible className="mb-6 min-h-11 justify-center xl:self-start" />
-            <nav aria-label="Social" className="flex flex-col gap-1">
-              {items.map((item) => <SocialNavLink key={item.to} item={item} active={item.to === activePath} />)}
+            <nav aria-label="Social">
+              {/* One highlight that slides to the current section, in place of a background per link. */}
+              <Highlight mode="parent" controlledItems hover={false} click={false}
+                value={items.some((item) => item.to === activePath) ? activePath : null}
+                className="rounded-xl bg-accent" containerClassName="flex flex-col gap-1">
+                {items.map((item) => (
+                  <HighlightItem key={item.to} value={item.to} className="relative z-10">
+                    <SocialNavLink item={item} active={item.to === activePath} />
+                  </HighlightItem>
+                ))}
+              </Highlight>
             </nav>
             {composeAction(false)}
             <div className="mt-auto pt-8">
