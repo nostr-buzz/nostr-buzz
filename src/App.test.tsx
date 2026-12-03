@@ -1,4 +1,4 @@
-import { fireEvent, render, within } from '@testing-library/react';
+import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 
 import App from './App';
@@ -29,8 +29,9 @@ test.each([
   try {
     const trigger = await screen.findByRole('button', { name: triggerName });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: itemName })).toBeVisible();
+    await screen.findByRole('menu');
+    // Menu items fade in a moment after the menu opens, and the menu may re-render meanwhile.
+    await waitFor(() => expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: itemName })).toBeVisible());
     expect(document.body).not.toHaveAttribute('data-scroll-locked');
     expect(document.body.style.pointerEvents).not.toBe('none');
   } finally {
