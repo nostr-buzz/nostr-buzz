@@ -38,6 +38,11 @@ export interface PushState {
   zapIssuers?: string[];
   /** Public relays for social alerts, absent on older devices or when disabled. */
   socialRelays?: string[];
+  /**
+   * Set when mentions and replies should alert only from people the user follows: the
+   * follow list. Absent means anyone who is not blocked may alert.
+   */
+  mentionFollows?: string[];
   /** Pubkeys the user follows or already chats with. Others are message requests. */
   known: string[];
   /** Display info by pubkey or group id. */

@@ -12,6 +12,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   notifications: false,
   pushNotifications: true,
   socialNotifications: true,
+  mentionsFromFollowsOnly: false,
   notificationSound: true,
   notificationPreviews: true,
   readReceipts: true,

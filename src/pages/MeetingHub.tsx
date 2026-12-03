@@ -49,9 +49,10 @@ export default function MeetingHub() {
 
         {/* Two tabs, as before: one thing to do at a time. */}
         <Tabs defaultValue={user ? 'create' : 'join'}>
-          <TabsList className="grid h-12 w-full grid-cols-2 rounded-full p-1">
-            <TabsTrigger value="create" className="rounded-full text-base">New meeting</TabsTrigger>
-            <TabsTrigger value="join" className="rounded-full text-base">Join a meeting</TabsTrigger>
+          {/* The list is sized by its tabs (44px, a full touch target) plus even padding, so a tab never stands taller than the bar around it. */}
+          <TabsList className="grid w-full grid-cols-2 gap-1 rounded-full p-1.5 group-data-[orientation=horizontal]/tabs:h-auto">
+            <TabsTrigger value="create" className="h-11 rounded-full text-base data-[state=active]:shadow-sm"><Video aria-hidden="true" className="size-4" />New meeting</TabsTrigger>
+            <TabsTrigger value="join" className="h-11 rounded-full text-base data-[state=active]:shadow-sm"><Link2 aria-hidden="true" className="size-4" />Join a meeting</TabsTrigger>
           </TabsList>
           <TabsContent value="create" className="pt-4">
             <section aria-label="New meeting" className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">

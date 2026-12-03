@@ -342,7 +342,9 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
       typeof event.id !== 'string' || !HEX64.test(event.id) || event.actor === event.owner ||
       !Number.isSafeInteger(event.at) || event.at < nowSeconds() - 300 || event.at > nowSeconds() + 60 ||
       (needsTarget && (typeof event.target !== 'string' || !HEX64.test(event.target)))) return;
-  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
+  // With "only from people I follow" on, a mention or reply from anyone else stays quiet.
+  const stranger = (s?: PushState) => (event.type === 'mention' || event.type === 'reply') && !!s?.mentionFollows && !s.mentionFollows.includes(event.actor);
+  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor) && !stranger(s);
   if (!allowed(state)) return;
   const actor = state.previews ? await publicActor(event.actor, state) : undefined;
   // The server puts the signed kind-7 source ID in notice.id. Its per-endpoint
@@ -358,7 +360,8 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
 }
 
 async function showSocial(event: SocialPush, like: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
-  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
+  const stranger = (s?: PushState) => (event.type === 'mention' || event.type === 'reply') && !!s?.mentionFollows && !s.mentionFollows.includes(event.actor);
+  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor) && !stranger(s);
   const latest = await pushGet('state');
   if (!latest || !allowed(latest)) return;
   const [named, plain] = SOCIAL_TITLES[event.type];

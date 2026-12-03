@@ -157,6 +157,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         previews: settings.notificationPreviews,
         sound: settings.notificationSound,
         buzzFromStrangers: settings.buzzFromStrangers,
+        ...(settings.mentionsFromFollowsOnly && { mentionFollows: [...follows].filter((pubkey) => !blocked.includes(pubkey)) }),
         muted,
         read, readIds,
         blocked,
@@ -176,7 +177,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, queryClient, issuerKey, policy, socialRelays]);
+  }, [me, secret, conversations, follows, muted, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, queryClient, issuerKey, policy, socialRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {
