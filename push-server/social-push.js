@@ -328,9 +328,13 @@ class SocialChannel {
       const recipients = owners.slice(i, i + 256);
       const main = this.request([
         { kinds: [7], '#p': recipients, since: this.started, limit: 0 },
+        // Notes that mention or answer an owner, and reposts of an owner's notes.
+        { kinds: [1, 6], '#p': recipients, since: this.started, limit: 0 },
         { kinds: [3], '#p': recipients, limit: 64 },
       ], (event, live) => {
         if (event?.kind === 7 && live) this.reaction(event);
+        if (event?.kind === 1 && live) this.mention(event);
+        if (event?.kind === 6 && live) this.repost(event);
         if (event?.kind === 3) this.contacts(event, live);
       }, () => {
         this.baselineQueue.push(...recipients);
@@ -436,6 +440,36 @@ class SocialChannel {
           (event.created_at === result.created_at && event.id < result.id))) result = event;
     }, finish, () => { this.probes--; });
     this.requests.get(id).timer = setTimeout(() => { this.cancel(id); this.probes--; }, 4000).unref();
+  }
+
+  /**
+   * A note that tags an owner: a mention, or a reply when it also points at another note.
+   * Tagging someone is all a mention is, so there is nothing further to verify. One note
+   * may tag several owners; each hears about it once.
+   */
+  mention(event) {
+    if (event.created_at < Math.max(this.started, seconds() - WINDOW) || !Array.isArray(event.tags)) return;
+    const owners = new Set();
+    for (const tag of event.tags) {
+      if (tag?.[0] === 'p' && this.owners.has(tag[1]) && tag[1] !== event.pubkey) owners.add(tag[1]);
+      if (owners.size >= 8) break;
+    }
+    if (!owners.size || !signed(event)) return;
+    const type = event.tags.some(tag => tag?.[0] === 'e' && validKey(tag[1])) ? 'reply' : 'mention';
+    for (const owner of owners) {
+      this.state.notify(this.url, { t: 's', type, owner, actor: event.pubkey, id: event.id, at: event.created_at });
+    }
+  }
+
+  repost(event) {
+    if (event.created_at < Math.max(this.started, seconds() - WINDOW) || !Array.isArray(event.tags)) return;
+    const owner = event.tags.findLast(tag => tag?.[0] === 'p')?.[1];
+    const target = event.tags.findLast(tag => tag?.[0] === 'e')?.[1];
+    if (!this.owners.has(owner) || event.pubkey === owner || !validKey(target) || !signed(event)) return;
+    // As with reactions: check that the reposted note really is the owner's.
+    this.lookup({ ids: [target], authors: [owner] }, post => post?.id === target && post.pubkey === owner, () => {
+      this.state.notify(this.url, { t: 's', type: 'repost', owner, actor: event.pubkey, id: event.id, at: event.created_at, target });
+    });
   }
 
   reaction(event) {

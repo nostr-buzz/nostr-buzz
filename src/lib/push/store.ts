@@ -314,7 +314,7 @@ export interface DeclarativePush {
 
 export interface SocialPush {
   t: 's';
-  type: 'like' | 'follow';
+  type: 'like' | 'follow' | 'mention' | 'reply' | 'repost';
   owner: string;
   actor: string;
   id: string;

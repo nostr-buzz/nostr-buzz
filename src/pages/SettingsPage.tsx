@@ -433,7 +433,8 @@ function NotificationsSection() {
         disabled={!on || !push.serverConfigured}
       />
       <SettingSwitch
-        label="Likes and new followers"
+        label="Social activity"
+        description="Likes, follows, mentions, replies and reposts"
         checked={social}
         onCheckedChange={setSocial}
         disabled={!on || !pushEnabled || !push.serverConfigured}
