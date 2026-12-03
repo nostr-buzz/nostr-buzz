@@ -182,7 +182,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
 
   return (
     <>
-      <DialogHeader className="border-b px-5 pt-5 pb-4 text-left">
+      <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
         <div className="flex items-center gap-2">
           {mode === 'group' && !pick && (
             <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={() => setMode('direct')}>
@@ -198,7 +198,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
       <DialogBody className="px-2 py-2">
         <div className="px-3 pb-2">
           <div className="relative mt-3">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               autoFocus
               value={input}
@@ -206,9 +206,9 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
               placeholder="name, npub1…, or you@domain.com"
               aria-label="Search people"
               dir="auto"
-              className="h-11 rounded-xl pl-9"
+              className="h-11 rounded-xl ps-9"
             />
-            {searching && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+            {searching && <Loader2 className="absolute top-1/2 end-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
           </div>
           {mode === 'group' && (
             <>
@@ -314,7 +314,7 @@ function ActionRow({ icon, label, onClick }: { icon: React.ReactNode; label: str
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">{icon}</span>
       {label}
@@ -343,7 +343,7 @@ function PersonRow({
       type="button"
       onClick={onClick}
       aria-pressed={selectable ? selected : undefined}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <UserAvatar pubkey={candidate.pubkey} className="size-10" />
       <span className="min-w-0 flex-1">
@@ -372,7 +372,7 @@ function SelectedChip({ pubkey, onRemove }: { pubkey: string; onRemove: () => vo
   const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
   const name = displayName(pubkey, metadata);
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent py-0.5 pr-1 pl-0.5 text-sm">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent py-0.5 pe-1 ps-0.5 text-sm">
       <UserAvatar pubkey={pubkey} className="size-6" />
       <span className="max-w-32 truncate" dir="auto">
         {name}

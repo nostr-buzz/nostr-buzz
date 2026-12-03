@@ -127,7 +127,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pe-[max(0.75rem,env(safe-area-inset-right))] ps-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
       // Touching the bar or moving focus into it brings it back to full size.
       onPointerDownCapture={() => setMinimized(false)}
       onFocusCapture={() => setMinimized(false)}
@@ -137,7 +137,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
         data-minimized={minimized || undefined}
         className="pointer-events-auto relative flex items-center rounded-full border bg-background/90 p-1 shadow-lg backdrop-blur-md"
       >
-        <span aria-hidden="true" className={cn('absolute top-1 left-1 rounded-full bg-accent transition-[transform,width,height,opacity]', MOTION)} style={highlightStyle} />
+        <span aria-hidden="true" className={cn('absolute top-1 start-1 rounded-full bg-accent transition-[transform,width,height,opacity]', MOTION)} style={highlightStyle} />
         {entries.map((entry, index) => {
           const active = index === activeIndex;
           const style = { width: widthOf(index), height: size };

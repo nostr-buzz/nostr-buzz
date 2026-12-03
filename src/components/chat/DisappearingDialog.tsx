@@ -47,7 +47,7 @@ export function DisappearingDialog({
                 aria-checked={selected}
                 onClick={() => choose(option.seconds)}
                 className={cn(
-                  'flex w-full items-center justify-between rounded-xl px-3 py-3 text-left font-medium transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  'flex w-full items-center justify-between rounded-xl px-3 py-3 text-start font-medium transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                   selected && 'text-amber-700 dark:text-amber-400',
                 )}
               >

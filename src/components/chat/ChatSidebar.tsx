@@ -85,7 +85,7 @@ export function ChatSidebar() {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-1 px-3">
-        <AppSwitcher current="messenger" className="mr-auto" />
+        <AppSwitcher current="messenger" className="me-auto" />
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Scan QR code" onClick={() => setScannerOpen(true)}>
           <ScanLine className="size-5" />
         </Button>
@@ -94,21 +94,21 @@ export function ChatSidebar() {
 
       <div className="px-3 pb-2">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search"
             aria-label="Search chats and messages"
             dir="auto"
-            className="h-10 rounded-full border-transparent bg-muted pr-9 pl-9 shadow-none focus-visible:bg-background"
+            className="h-10 rounded-full border-transparent bg-muted pe-9 ps-9 shadow-none focus-visible:bg-background"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
               <X className="size-4" />
             </button>
@@ -193,7 +193,7 @@ export function ChatSidebar() {
         type="button"
         onClick={() => setNewChatOpen(true)}
         aria-label="Start a new chat"
-        className="absolute right-5 bottom-[calc(var(--safe-bottom)+1.25rem)] flex size-14 items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
+        className="absolute end-5 bottom-[calc(var(--safe-bottom)+1.25rem)] flex size-14 items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
       >
         <MessageSquarePlus className="size-6" />
       </button>

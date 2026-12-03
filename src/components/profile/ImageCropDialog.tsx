@@ -144,7 +144,7 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
             alt=""
             draggable={false}
             onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-            className="pointer-events-none absolute top-0 left-0 max-w-none origin-top-left"
+            className="pointer-events-none absolute top-0 start-0 max-w-none origin-top-left"
             style={natural ? { width: natural.width * scale, height: natural.height * scale, transform: `translate(${position.x}px, ${position.y}px)` } : { opacity: 0 }}
           />
           {/* What will be kept: a circle for profile photos, the full frame for banners. */}

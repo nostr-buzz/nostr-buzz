@@ -52,14 +52,14 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
           <DialogTitle>Forward to</DialogTitle>
           <DialogDescription className="sr-only">Pick a chat to send a copy of this message to.</DialogDescription>
           <div className="relative mt-2">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search"
               aria-label="Search chats"
               dir="auto"
-              className="h-10 rounded-full border-transparent bg-muted pl-9 shadow-none focus-visible:bg-background"
+              className="h-10 rounded-full border-transparent bg-muted ps-9 shadow-none focus-visible:bg-background"
             />
           </div>
         </DialogHeader>
@@ -71,7 +71,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
                 <button
                   type="button"
                   onClick={() => forward(conversation.id)}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <ConversationAvatar conversation={conversation} className="size-11 shrink-0" />
                   <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-medium" />

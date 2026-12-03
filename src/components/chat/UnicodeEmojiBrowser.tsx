@@ -43,9 +43,9 @@ export default function UnicodeEmojiBrowser({ onSelect, search, before }: { onSe
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {search === undefined && <div className="relative mx-2 my-1">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input type="search" aria-label="Search all emoji" placeholder="Search all emoji" autoComplete="off"
-          className="rounded-full pl-9" value={query}
+          className="rounded-full ps-9" value={query}
           onChange={event => { setQuery(event.target.value); setLimit(PAGE_SIZE); }} />
       </div>}
       <ScrollArea key={query} className="flex-1" style={{ paddingInlineEnd: 'calc(var(--scrollbar-rail) + 4px)' }}>

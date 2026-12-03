@@ -117,10 +117,10 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
         <Input id="meeting-title" required maxLength={80} value={title} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder="Design review" dir="auto" className="h-11" />
       </div>
       <div className="space-y-2"><Label htmlFor="meeting-slug">Room link</Label>
-        <div className="flex h-11 min-w-0 items-center rounded-md border border-input bg-transparent pl-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-          <Link2 aria-hidden="true" className="mr-2 size-4 shrink-0 text-muted-foreground" />
+        <div className="flex h-11 min-w-0 items-center rounded-md border border-input bg-transparent ps-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+          <Link2 aria-hidden="true" className="me-2 size-4 shrink-0 text-muted-foreground" />
           <span dir="ltr" className="shrink-0 text-sm text-muted-foreground">{location.host}/meeting/</span>
-          <input id="meeting-slug" className="h-full min-w-0 flex-1 bg-transparent pr-3 text-base font-medium outline-none" value={slug} disabled={busy} dir="auto"
+          <input id="meeting-slug" className="h-full min-w-0 flex-1 bg-transparent pe-3 text-base font-medium outline-none" value={slug} disabled={busy} dir="auto"
             maxLength={120} autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={e => setCustomSlug(e.target.value)} />
         </div>
       </div>
@@ -129,9 +129,9 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
         <div className="space-y-2 p-4"><Label htmlFor="meeting-password">Password <span className="font-normal text-muted-foreground">(optional)</span></Label>
           <div className="relative">
             <Input id="meeting-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} disabled={busy} maxLength={128}
-              onChange={e => setPassword(e.target.value)} className="h-11 pr-11" />
+              onChange={e => setPassword(e.target.value)} className="h-11 pe-11" />
             <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              className="absolute inset-y-0 end-0 grid w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
             </button>
           </div>
@@ -165,9 +165,9 @@ function FindRoom() {
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-2"><Label htmlFor="meeting-invite">Link or room name</Label>
         <div className="relative">
-          <Link2 aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Link2 aria-hidden="true" className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input id="meeting-invite" value={input} onChange={e => { setInput(e.target.value); setError(''); }} placeholder="nostr.buzz/meeting/design-review"
-            autoCapitalize="none" autoComplete="off" spellCheck={false} dir="auto" className="h-11 pl-9" />
+            autoCapitalize="none" autoComplete="off" spellCheck={false} dir="auto" className="h-11 ps-9" />
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

@@ -46,7 +46,7 @@ function PhraseGrid({ words }: { words: string[] }) {
       <ol className={cn('grid grid-cols-3 gap-2 transition', !shown && 'pointer-events-none blur-md select-none')} aria-hidden={!shown}>
         {words.map((word, index) => (
           <li key={index} className="flex min-w-0 items-baseline gap-1.5 rounded-lg border bg-muted/40 px-2 py-2">
-            <span className="w-5 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+            <span className="w-5 shrink-0 text-end text-xs text-muted-foreground tabular-nums">{index + 1}</span>
             <span className="truncate font-mono text-sm font-semibold" dir="ltr">
               {word}
             </span>
@@ -418,7 +418,7 @@ export function LightningAddressDialog({
               <button
                 type="button"
                 onClick={() => void copyText(current, toast, 'Address copied')}
-                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
                 <span className="min-w-0 flex-1 truncate font-semibold" dir="ltr">
@@ -482,8 +482,8 @@ export function LightningAddressDialog({
         ) : (
           <>
             <DialogBody className="space-y-3">
-              <div className="flex h-12 items-center rounded-xl border bg-background pr-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
-                <AtSign className="ml-3 size-4 shrink-0 text-muted-foreground" />
+              <div className="flex h-12 items-center rounded-xl border bg-background pe-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
+                <AtSign className="ms-3 size-4 shrink-0 text-muted-foreground" />
                 <Input
                   value={name}
                   onChange={(event) => {

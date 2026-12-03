@@ -20,7 +20,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
   return (
     <ul className="space-y-0.5">
       {entries.map(({ message, peer, outgoing, video }) => (
-        <li key={message.id} className="flex items-center gap-1 rounded-xl pr-1 hover:bg-accent/70">
+        <li key={message.id} className="flex items-center gap-1 rounded-xl pe-1 hover:bg-accent/70">
           <Link
             to={conversationRoute(peer)}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"

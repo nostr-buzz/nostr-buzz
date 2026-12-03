@@ -216,7 +216,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
           ) : playing ? (
             <Pause className="size-5 fill-current" />
           ) : (
-            <Play className="ml-0.5 size-5 fill-current" />
+            <Play className="ms-0.5 size-5 fill-current" />
           )}
         </button>
 
@@ -254,7 +254,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
         </div>
       </div>
 
-      <div className="flex items-center gap-1 pl-14 text-xs">
+      <div className="flex items-center gap-1 ps-14 text-xs">
         <span className="tabular-nums opacity-75" aria-live="off">
           {error ? <span className="text-destructive">{error}</span> : `${clock(playing || time > 0 ? time : total)}${total > 0 && (playing || time > 0) ? ` / ${clock(total)}` : ''}`}
         </span>

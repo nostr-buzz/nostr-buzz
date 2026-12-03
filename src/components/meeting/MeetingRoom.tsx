@@ -169,7 +169,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
             className="h-11 w-full justify-start lg:hidden" onClick={() => { setPanelOpen(open => !open); setUnread(0); }}>
             <MessagesSquare aria-hidden="true" /> Collaboration
             {unseen > 0 && <span aria-hidden="true" className="rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground tabular-nums">{unseen > 99 ? '99+' : unseen}</span>}
-            <ChevronDown aria-hidden="true" className={cn('ml-auto', panelOpen && 'rotate-180')} />
+            <ChevronDown aria-hidden="true" className={cn('ms-auto', panelOpen && 'rotate-180')} />
           </Button>}
           <aside id={panelId} aria-label="Collaboration panel" className={cn('min-h-0 min-w-0 flex-col',
             stageOnly ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex')}>

@@ -123,7 +123,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         <button
           type="button"
           onClick={() => setManual(true)}
-          className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-black/5 p-3 text-left text-sm transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+          className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-black/5 p-3 text-start text-sm transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
         >
           <Download className="size-5 shrink-0" />
           <span>
@@ -181,7 +181,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
           type="button"
           aria-label="Full screen"
           onClick={() => viewer.open([{ kind: 'video', src, name }])}
-          className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          className="absolute top-2 end-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
         >
           <Maximize2 className="size-4" />
         </button>

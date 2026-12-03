@@ -86,7 +86,7 @@ export function ChatEncryptionDialog({ conversationId, open, onOpenChange }: {
                   disabled={picker.unavailable(mode.value)}
                   onChange={() => { if (picker.choose(mode.value)) onOpenChange(false); }} />
                 <ModeLabel mode={mode} hasTimer={picker.hasTimer} />
-                {picker.current === mode.value && <Check className="ml-auto size-4 shrink-0 text-primary" aria-hidden="true" />}
+                {picker.current === mode.value && <Check className="ms-auto size-4 shrink-0 text-primary" aria-hidden="true" />}
               </label>
             ))}
           </fieldset>

@@ -102,7 +102,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
               className="min-w-0 flex-1 gap-3 rounded-lg p-2">
               <UserAvatar pubkey={user.pubkey} className="size-11" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-left font-semibold" dir="auto">{name}</span>
+                <span className="block truncate text-start font-semibold" dir="auto">{name}</span>
                 <span className="block truncate text-xs text-muted-foreground" dir="ltr">{address || shortNpub(user.pubkey)}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -145,7 +145,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
             <DropdownMenuItem key={account.id} className={cn(row, 'min-h-12')} onSelect={() => setLogin(account.id)}>
               <UserAvatar pubkey={account.pubkey} className="size-8" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-left" dir="auto">{displayName(account.pubkey, account.metadata)}</span>
+                <span className="block truncate text-start" dir="auto">{displayName(account.pubkey, account.metadata)}</span>
                 <span className="block truncate text-xs text-muted-foreground" dir="ltr">{shortNpub(account.pubkey)}</span>
               </span>
             </DropdownMenuItem>

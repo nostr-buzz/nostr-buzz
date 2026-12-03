@@ -174,7 +174,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
                 <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
               </>
             )}
-            <PostMenu event={event} relayHints={relayHints} className="ml-auto" />
+            <PostMenu event={event} relayHints={relayHints} className="ms-auto" />
           </div>
 
           {replyTo && (
@@ -190,7 +190,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             <button
               type="button"
               onClick={() => setRevealed(true)}
-              className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-left text-sm text-muted-foreground hover:bg-accent/50"
+              className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-start text-sm text-muted-foreground hover:bg-accent/50"
             >
               <span className="font-semibold text-foreground">{warning}</span> · Show
             </button>
@@ -280,7 +280,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const button = 'flex items-center justify-center gap-1.5 rounded-full p-2 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
   return (
-    <div className="mt-1 -ml-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ml-3">
+    <div className="mt-1 -ms-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ms-3">
       <button type="button" aria-label={`Reply (${stats.replies})`} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
         <MessageCircle className="size-[18px]" />
         {stats.replies > 0 && compactCount(stats.replies)}
@@ -366,7 +366,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
           <button
             type="button"
             aria-label="Post options"
-            className={cn('-my-1 flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500 pointer-coarse:-my-2.5 pointer-coarse:-mr-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11', className)}
+            className={cn('-my-1 flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500 pointer-coarse:-my-2.5 pointer-coarse:-me-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11', className)}
           >
             <MoreHorizontal className="size-[18px]" />
           </button>

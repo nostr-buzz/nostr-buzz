@@ -72,7 +72,7 @@ function CenteredEvent({ message, children, delivery }: {
       <div className="grid min-w-0 max-w-full gap-1 select-none [-webkit-touch-callout:none]"
         onContextMenu={event => event.preventDefault()}>
         {children}
-        <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+        <div className="ms-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
           <RelativeTime seconds={message.created_at} clock />
           {delivery}
         </div>
@@ -322,7 +322,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             react(emoji, custom);
           }}
         >
-          <span aria-hidden="true" className={cn('pointer-events-none absolute top-1/2 size-px', mine ? 'right-4' : 'left-4')} />
+          <span aria-hidden="true" className={cn('pointer-events-none absolute top-1/2 size-px', mine ? 'end-4' : 'start-4')} />
         </EmojiPicker>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
@@ -341,7 +341,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                   </span>
                   <ul className="min-w-0 flex-1 space-y-1 pt-1.5 text-sm">
                     {group.pubkeys.map(pubkey => (
-                      <li key={pubkey} className="truncate text-left" dir="auto">
+                      <li key={pubkey} className="truncate text-start" dir="auto">
                         {pubkey === props.viewer ? 'You' : <AuthorName pubkey={pubkey} />}
                       </li>
                     ))}
@@ -428,7 +428,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     const invite = parseInvite(message);
     return (
       <CenteredEvent message={message}>
-        <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pr-1.5 pl-3 text-sm">
+        <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pe-1.5 ps-3 text-sm">
           <Users className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="min-w-0 truncate" dir="auto">
             {mine ? 'You sent an invite to' : 'Invite to'} <b>{invite?.name ?? 'a group'}</b>
@@ -539,7 +539,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 !emojiOnly && [
                   'rounded-2xl px-3 py-1.5 shadow-sm',
                   mine ? 'bg-bubble-out text-bubble-out-foreground' : 'bg-bubble-in text-bubble-in-foreground',
-                  last && (mine ? 'rounded-br-md' : 'rounded-bl-md'),
+                  last && (mine ? 'rounded-ee-md' : 'rounded-es-md'),
                 ],
                 message.kind === DM_KIND.file && (isPhoto ? 'p-1' : 'p-1.5'),
                 // A message that is only a picture, video, audio or file gets a thin frame.
@@ -558,7 +558,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                   type="button"
                   onClick={() => onJump(replyTarget.id)}
                   className={cn(
-                    'mb-1 block w-full min-w-0 rounded-md border-l-[3px] border-amber-500 px-2 py-1 text-left text-sm',
+                    'mb-1 block w-full min-w-0 rounded-md border-s-[3px] border-amber-500 px-2 py-1 text-start text-sm',
                     mine ? 'bg-amber-900/10 dark:bg-black/20' : 'bg-amber-500/10',
                   )}
                 >

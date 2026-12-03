@@ -54,7 +54,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
       ) : !event ? (
         <FeedEmpty>
           <p>This post wasn't found on your relays.</p>
-          <Button variant="outline" className="mt-4 mr-2 rounded-full" disabled={note.isFetching} onClick={() => void note.refetch()}>
+          <Button variant="outline" className="mt-4 me-2 rounded-full" disabled={note.isFetching} onClick={() => void note.refetch()}>
             <RefreshCw className={note.isFetching ? 'motion-safe:animate-spin' : undefined} /> Try again
           </Button>
           <Button asChild variant="outline" className="mt-4 rounded-full">

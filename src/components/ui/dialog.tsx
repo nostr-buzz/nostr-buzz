@@ -123,7 +123,7 @@ function DialogContent({
         {...sheetDrag}
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background shadow-lg outline-none sm:max-w-lg",
+          "fixed top-[50%] start-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background shadow-lg outline-none sm:max-w-lg",
           !flush && "modal-padding",
           className
         )}
@@ -135,7 +135,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/15 focus-visible:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-3 end-3 flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/15 focus-visible:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -150,7 +150,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex min-w-0 shrink-0 flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex min-w-0 shrink-0 flex-col gap-2 text-center sm:text-start", className)}
       {...props}
     />
   )

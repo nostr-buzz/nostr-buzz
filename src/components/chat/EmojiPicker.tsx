@@ -183,9 +183,9 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
             </Tabs.List>
           {/* One search for everything: Unicode emoji by name and custom emoji by shortcode. */}
           <div className="relative mx-2 mt-2 shrink-0">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input type="search" aria-label="Search emoji" placeholder="Search emoji" autoComplete="off" enterKeyHint="search"
-              className="h-9 rounded-full pl-9" value={search} onChange={event => setSearch(event.target.value)} />
+              className="h-9 rounded-full ps-9" value={search} onChange={event => setSearch(event.target.value)} />
           </div>
           {term ? (
             <div className="flex min-h-0 flex-1 flex-col pt-1">

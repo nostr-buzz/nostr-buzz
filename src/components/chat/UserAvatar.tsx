@@ -97,8 +97,8 @@ export function ConversationAvatar({ conversation, className }: { conversation: 
     const [first, second] = conversation.participants;
     return (
       <div aria-hidden="true" className={cn('relative size-10 shrink-0', className)}>
-        <UserAvatar pubkey={first} className="absolute top-0 left-0 size-[70%] ring-2 ring-background" />
-        <UserAvatar pubkey={second} className="absolute right-0 bottom-0 size-[70%] ring-2 ring-background" />
+        <UserAvatar pubkey={first} className="absolute top-0 start-0 size-[70%] ring-2 ring-background" />
+        <UserAvatar pubkey={second} className="absolute end-0 bottom-0 size-[70%] ring-2 ring-background" />
       </div>
     );
   }

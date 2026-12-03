@@ -127,7 +127,7 @@ export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src
             type="button"
             aria-label="Full screen"
             onClick={onExpand}
-            className="absolute top-2 right-2 flex size-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className="absolute top-2 end-2 flex size-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
           >
             <Maximize2 className="size-4" />
           </button>
@@ -153,7 +153,7 @@ export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src
           <ProgressRing progress={media.progress} />
         ) : (
           <span className="flex size-14 items-center justify-center rounded-full bg-black/55 shadow-lg backdrop-blur-sm transition-transform hover:scale-105">
-            {media.error ? <RotateCcw className="size-6" /> : <Play className="ml-0.5 size-6 fill-white" />}
+            {media.error ? <RotateCcw className="size-6" /> : <Play className="ms-0.5 size-6 fill-white" />}
           </span>
         )}
       </span>
@@ -216,7 +216,7 @@ export function RemoteFileCard({ src, framed = true }: { src: string; framed?: b
         else setStarted(true);
       }}
       className={cn(
-        'flex w-72 max-w-full items-center gap-3 rounded-xl p-3 text-left text-sm transition-colors',
+        'flex w-72 max-w-full items-center gap-3 rounded-xl p-3 text-start text-sm transition-colors',
         framed ? 'border bg-muted/40 hover:bg-accent' : 'bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10',
       )}
     >

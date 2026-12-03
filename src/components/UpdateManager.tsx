@@ -105,7 +105,7 @@ export function UpdateManager() {
         <button
           type="button"
           onClick={() => applyUpdate()}
-          className="flex items-center gap-2 rounded-full py-2.5 pr-2 pl-4 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none"
+          className="flex items-center gap-2 rounded-full py-2.5 pe-2 ps-4 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <RefreshCw className="size-4" />
           New version ready. Tap to update
@@ -114,7 +114,7 @@ export function UpdateManager() {
           type="button"
           aria-label="Close"
           onClick={() => setHidden(update.latest)}
-          className="mr-1 flex size-9 items-center justify-center rounded-full hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="me-1 flex size-9 items-center justify-center rounded-full hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <X className="size-4" />
         </button>

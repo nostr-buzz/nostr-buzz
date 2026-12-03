@@ -94,7 +94,7 @@ function SetupCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-start shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-600 dark:text-amber-400">
         <Icon className="size-6" />
@@ -171,7 +171,7 @@ function Row({
     <button
       type="button"
       {...buttonProps}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left enabled:hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none disabled:opacity-60 motion-safe:transition-colors"
+      className="flex w-full items-center gap-3 px-4 py-3 text-start enabled:hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none disabled:opacity-60 motion-safe:transition-colors"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground/80">
         <Icon className="size-5" />
@@ -360,7 +360,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
           : address.data ? <p dir="ltr" className="truncate">⚡ {address.data}</p> : null}
       </div>
       <BitcoinRate price={price} />
-      <Zap className="pointer-events-none absolute -right-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
+      <Zap className="pointer-events-none absolute -end-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
     </div>
   );
 }

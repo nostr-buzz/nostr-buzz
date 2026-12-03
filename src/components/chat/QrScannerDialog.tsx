@@ -87,7 +87,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
 
   return (
     <>
-      <DialogHeader className="border-b px-5 pt-5 pb-4 text-left">
+      <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
         <DialogTitle className="font-display text-xl">{tab === 'scan' ? 'Scan a QR code' : 'My code'}</DialogTitle>
         <DialogDescription>
           {tab === 'scan' ? 'Scan a profile, post, invite, wallet code or web link.' : 'Others scan this to chat with you.'}
@@ -150,7 +150,7 @@ function Found({ pubkey, isMe, onChat, onRescan }: { pubkey: string; isMe: boole
       <DialogBody className="flex flex-col items-center justify-center-safe gap-1 px-6 py-4 text-center">
         <div className="relative">
           <UserAvatar pubkey={pubkey} className="size-28 text-4xl" />
-          <span className="absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background">
+          <span className="absolute -end-1 -bottom-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background">
             <Check className="size-5" />
           </span>
         </div>

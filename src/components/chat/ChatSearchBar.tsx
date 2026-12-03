@@ -61,14 +61,14 @@ export function ChatSearchBar({ conversation, onClose }: { conversation: Convers
           aria-label="Search this chat"
           enterKeyHint="search"
           dir="auto"
-          className="h-10 w-full rounded-full bg-muted pr-9 pl-4 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-10 w-full rounded-full bg-muted pe-9 ps-4 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
         {query && (
           <button
             type="button"
             onClick={() => change('')}
             aria-label="Clear search"
-            className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           >
             <X className="size-4" />
           </button>

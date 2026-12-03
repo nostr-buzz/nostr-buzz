@@ -115,7 +115,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-amber-500/50 px-3 py-2.5 text-left text-sm font-medium text-amber-700 transition-colors hover:bg-amber-400/10 dark:text-amber-400"
+        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-amber-500/50 px-3 py-2.5 text-start text-sm font-medium text-amber-700 transition-colors hover:bg-amber-400/10 dark:text-amber-400"
       >
         <Sparkles className="size-4 shrink-0" /> Get a free name@{NIP05_DOMAIN}
       </button>
@@ -148,7 +148,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
           aria-label="Name"
           className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none"
         />
-        <span className="shrink-0 border-l bg-muted px-3 py-2 text-sm text-muted-foreground" dir="ltr">
+        <span className="shrink-0 border-s bg-muted px-3 py-2 text-sm text-muted-foreground" dir="ltr">
           @{NIP05_DOMAIN}
         </span>
       </div>

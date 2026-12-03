@@ -173,7 +173,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
 
   return (
     <div className="z-[5] flex items-center gap-2 border-b bg-background/85 px-3 py-1.5 backdrop-blur-md md:px-4">
-      <button type="button" onClick={jump} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left">
+      <button type="button" onClick={jump} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-start">
         <span className="flex h-9 flex-col gap-0.5" aria-hidden="true">
           {pinned.slice(0, 4).map((item, i) => (
             <span key={item.id} className={cn('w-0.5 flex-1 rounded-full', i === current % 4 ? 'bg-primary' : 'bg-muted-foreground/30')} />

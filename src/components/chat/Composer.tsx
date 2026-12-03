@@ -236,9 +236,9 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
       <div className="mx-auto max-w-4xl">
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {context && (
-          <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pr-1.5 pl-3">
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
             {editing ? <Pencil className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Reply className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
-            <div className="min-w-0 flex-1 border-l-2 border-amber-500 pl-2">
+            <div className="min-w-0 flex-1 border-s-2 border-amber-500 ps-2">
               <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                 {editing ? 'Edit message' : <>Reply to <AuthorName pubkey={context.pubkey} /></>}
               </p>

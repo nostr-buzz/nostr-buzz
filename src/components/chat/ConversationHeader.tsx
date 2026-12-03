@@ -153,7 +153,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         <button
           type="button"
           onClick={onOpenInfo}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-start transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ConversationAvatar conversation={conversation} className="size-10" />
           <span className="min-w-0">

@@ -230,7 +230,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
           type="button"
           onClick={scrollToBottom}
           aria-label={newCount > 0 ? `${newCount} new messages, scroll to bottom` : 'Scroll to bottom'}
-          className="absolute right-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="absolute end-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ArrowDown className="size-5" />
           {newCount > 0 && (

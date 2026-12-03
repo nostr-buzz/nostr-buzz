@@ -505,13 +505,13 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                   type={showKey ? 'text' : 'password'}
                   value={nsec}
                   readOnly
-                  className="pr-10 font-mono"
+                  className="pe-10 font-mono"
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                  className="absolute end-0 top-0 h-full px-3 hover:bg-transparent"
                   onClick={() => setShowKey(!showKey)}
                 >
                   {showKey ? (
@@ -530,7 +530,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
             </DialogBody>
             <DialogFooter>
               <Button onClick={downloadAndProceed} className="w-full h-12 rounded-full">
-                <Download className="w-4 h-4 mr-2" />
+                <Download className="w-4 h-4 me-2" />
                 Download &amp; continue
               </Button>
             </DialogFooter>
@@ -730,7 +730,7 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
           }}
           placeholder="nsec1… or bunker://…"
           autoComplete="off"
-          className={`pr-10 ${
+          className={`pe-10 ${
             loginError ? 'border-destructive focus-visible:ring-destructive' : ''
           }`}
         />
@@ -747,7 +747,7 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+              className="absolute end-0 top-0 h-full px-3 hover:bg-transparent"
               title="More login options"
             >
               <Upload className="h-4 w-4 text-muted-foreground" />

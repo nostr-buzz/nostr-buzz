@@ -160,7 +160,7 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
         <Button type="button" variant="outline" className="h-11 rounded-full"><ScanLine /> Scan QR</Button>
       </DialogTrigger>
       <DialogContent flush showCloseButton={false} className="flex h-[min(40rem,calc(100dvh-1rem))] flex-col gap-0 overflow-hidden sm:max-w-md">
-        <DialogHeader className="shrink-0 px-4 pt-4 pb-3 text-left">
+        <DialogHeader className="shrink-0 px-4 pt-4 pb-3 text-start">
           <div className="flex items-center gap-2">
             <DialogClose asChild>
               <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label="Back to Send"><ArrowLeft /></Button>
@@ -381,7 +381,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                     {step.lnurlNote.shared && !step.omitWalletMetadata && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
                 </div>
               ) : (
-                <div className="space-y-1 text-left">
+                <div className="space-y-1 text-start">
                   <Input placeholder="Private history note (optional)" aria-label="Private history note" aria-describedby="send-private-help"
                     maxLength={140} value={comment} onChange={event => setComment(event.target.value)} dir="auto" />
                   <p id="send-private-help" className="text-xs text-muted-foreground">Stays in your wallet history on this device.</p>
@@ -534,7 +534,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
                 <button
                   type="button"
                   onClick={() => void copy(backend.lightningAddress ?? '', toast, 'Address copied')}
-                  className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 text-left hover:bg-accent"
+                  className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 text-start hover:bg-accent"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs text-muted-foreground">Your Lightning address</span>

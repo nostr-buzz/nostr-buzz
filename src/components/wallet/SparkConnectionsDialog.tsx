@@ -80,7 +80,7 @@ function ConnectionsContent(props: CreationState) {
       }}
     >
       <Tabs defaultValue="device" className="min-h-0 gap-4">
-        <TabsList aria-label="Connection host" className="mr-8 w-auto shrink-0">
+        <TabsList aria-label="Connection host" className="me-8 w-auto shrink-0">
           <TabsTrigger value="device" ref={deviceTab} disabled={creating}>This device</TabsTrigger>
           <TabsTrigger value="hosted" disabled={creating}>Hosted by nostr.buzz</TabsTrigger>
         </TabsList>

@@ -136,7 +136,7 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
             style={{ opacity: 1 - fade }}
           >
             <span className="px-1 text-sm font-semibold text-white/85 tabular-nums">{count > 1 ? `${index + 1} / ${count}` : ''}</span>
-            <div className="pointer-events-auto ml-auto flex items-center gap-2">
+            <div className="pointer-events-auto ms-auto flex items-center gap-2">
               {canShare && (
                 <ViewerButton label="Share" onClick={() => void share()} disabled={!media.src}>
                   <Share2 />
@@ -154,12 +154,12 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
           </div>
 
           {index > 0 && (
-            <ViewerButton label="Previous" onClick={() => go(-1)} className="absolute top-1/2 left-4 hidden -translate-y-1/2 sm:flex">
+            <ViewerButton label="Previous" onClick={() => go(-1)} className="absolute top-1/2 start-4 hidden -translate-y-1/2 sm:flex">
               <ChevronLeft />
             </ViewerButton>
           )}
           {index < count - 1 && (
-            <ViewerButton label="Next" onClick={() => go(1)} className="absolute top-1/2 right-4 hidden -translate-y-1/2 sm:flex">
+            <ViewerButton label="Next" onClick={() => go(1)} className="absolute top-1/2 end-4 hidden -translate-y-1/2 sm:flex">
               <ChevronRight />
             </ViewerButton>
           )}

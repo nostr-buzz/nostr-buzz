@@ -96,7 +96,7 @@ export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetP
   );
 }
 
-const ROW = 'flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] font-medium transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none';
+const ROW = 'flex w-full items-center gap-3 px-4 py-3 text-start text-[15px] font-medium transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none';
 
 function ChatToggles({ conversation }: { conversation: Conversation }) {
   const { isMuted, toggleMute, isPinned, togglePin } = useDM();
@@ -128,7 +128,7 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
 
   return (
     <>
-      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
+      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pe-14">
         <SheetTitle className="truncate" dir="auto"><ProfileEmojiText text={name} tags={author.data?.event?.tags} /></SheetTitle>
         <SheetDescription className="sr-only">Profile and chat settings</SheetDescription>
       </SheetHeader>
@@ -172,7 +172,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
 
   return (
     <>
-      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
+      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pe-14">
         <SheetTitle className="truncate font-display text-xl">
           <ConversationTitle conversation={conversation} />
         </SheetTitle>
@@ -196,7 +196,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
                   <UserAvatar pubkey={pubkey} className="size-10" />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     <AuthorName pubkey={pubkey} />
-                    {pubkey === me && <span className="ml-1 text-muted-foreground">(you)</span>}
+                    {pubkey === me && <span className="ms-1 text-muted-foreground">(you)</span>}
                   </span>
                 </Link>
               </li>
@@ -246,7 +246,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
 
   return (
     <>
-      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pr-14">
+      <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pe-14">
         <SheetTitle className="truncate font-display text-xl" dir="auto">
           {group.name}
         </SheetTitle>
@@ -280,7 +280,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
           <button
             type="button"
             onClick={() => void copyId()}
-            className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors hover:bg-accent"
+            className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors hover:bg-accent"
           >
             <span className="min-w-0 flex-1 font-mono text-xs break-all text-muted-foreground">{npub}</span>
             <Copy className="size-4 shrink-0" />
@@ -307,7 +307,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
                   <UserAvatar pubkey={pubkey} className="size-10" />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     <AuthorName pubkey={pubkey} />
-                    {pubkey === me && <span className="ml-1 text-muted-foreground">(you)</span>}
+                    {pubkey === me && <span className="ms-1 text-muted-foreground">(you)</span>}
                   </span>
                   {group.admins.includes(pubkey) && <span className="text-xs text-muted-foreground">admin</span>}
                   {group.muted[pubkey] !== undefined && <span className="text-xs text-destructive">muted</span>}
@@ -488,7 +488,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
               type="button"
               onClick={() => fileRef.current?.click()}
               aria-label="Upload group photo"
-              className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
+              className="absolute -end-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
             >
               {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
             </button>
@@ -561,7 +561,7 @@ function InviteLinkSection({ group }: { group: GroupView }) {
           <button
             type="button"
             onClick={() => void copy()}
-            className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors hover:bg-accent"
+            className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors hover:bg-accent"
           >
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{link}</span>
             <Copy className="size-4 shrink-0" />

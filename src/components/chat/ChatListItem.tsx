@@ -211,7 +211,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}
-                    <ConversationTitle conversation={conversation} className="block truncate text-left font-semibold" />
+                    <ConversationTitle conversation={conversation} className="block truncate text-start font-semibold" />
                   </Link>
                   {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label="Muted" />}
                   {mine && last && !buzz && (
@@ -225,7 +225,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                   <p
                     dir="auto"
                     className={cn(
-                      'min-w-0 flex-1 truncate text-left text-sm text-muted-foreground',
+                      'min-w-0 flex-1 truncate text-start text-sm text-muted-foreground',
                       buzz && !(draft && !active) && 'font-semibold text-amber-700 dark:text-amber-400',
                     )}
                   >
