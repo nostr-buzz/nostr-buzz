@@ -350,12 +350,14 @@
   --os-handle-bg-active: var(--foreground);
 }
 
-[data-slot="scroll-area"]:not([data-modal-scroll]):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
+/* .overlay-rail opts a list out: its rows have their own padding, so the thin scrollbar
+ * can sit over that padding and the rows stay centred between both edges. */
+[data-slot="scroll-area"]:not([data-modal-scroll], .overlay-rail):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
 :root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)) > #root {
   padding-right: calc(var(--scrollbar-rail) + 4px);
 }
 
-[data-slot="scroll-area"]:not([data-modal-scroll]):has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
+[data-slot="scroll-area"]:not([data-modal-scroll], .overlay-rail):has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
 :root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)) > #root {
   padding-left: calc(var(--scrollbar-rail) + 4px);
 }
