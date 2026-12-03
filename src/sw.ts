@@ -325,13 +325,26 @@ function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | unde
   return parseZapNotification(receipt, owner, state.zapIssuers, new Set([...(state.blocked ?? []), owner]));
 }
 
+/** Notification titles by kind of social activity: with the person's name, and without. */
+const SOCIAL_TITLES: Record<SocialPush['type'], [string, string]> = {
+  like: ['Liked by', 'New like'],
+  follow: ['Followed by', 'New follower'],
+  mention: ['Mentioned by', 'New mention'],
+  reply: ['Reply from', 'New reply'],
+  repost: ['Reposted by', 'New repost'],
+};
+
 async function deliverSocial(event: SocialPush, state: PushState): Promise<void> {
   const like = event.type === 'like';
-  if ((!like && event.type !== 'follow') || typeof event.actor !== 'string' || !HEX64.test(event.actor) ||
+  // A like or a repost points at the owner's note; a mention or a reply is itself the note to open.
+  const needsTarget = like || event.type === 'repost';
+  if (!SOCIAL_TITLES[event.type] || typeof event.actor !== 'string' || !HEX64.test(event.actor) ||
       typeof event.id !== 'string' || !HEX64.test(event.id) || event.actor === event.owner ||
       !Number.isSafeInteger(event.at) || event.at < nowSeconds() - 300 || event.at > nowSeconds() + 60 ||
-      (like && (typeof event.target !== 'string' || !HEX64.test(event.target)))) return;
-  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
+      (needsTarget && (typeof event.target !== 'string' || !HEX64.test(event.target)))) return;
+  // With "only from people I follow" on, a mention or reply from anyone else stays quiet.
+  const stranger = (s?: PushState) => (event.type === 'mention' || event.type === 'reply') && !!s?.mentionFollows && !s.mentionFollows.includes(event.actor);
+  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor) && !stranger(s);
   if (!allowed(state)) return;
   const actor = state.previews ? await publicActor(event.actor, state) : undefined;
   // The server puts the signed kind-7 source ID in notice.id. Its per-endpoint
@@ -347,12 +360,14 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
 }
 
 async function showSocial(event: SocialPush, like: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
-  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor);
+  const stranger = (s?: PushState) => (event.type === 'mention' || event.type === 'reply') && !!s?.mentionFollows && !s.mentionFollows.includes(event.actor);
+  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor) && !stranger(s);
   const latest = await pushGet('state');
   if (!latest || !allowed(latest)) return;
-  const title = latest.previews && actor
-    ? `${like ? 'Liked' : 'Followed'} by ${actor.name}` : (like ? 'New like' : 'New follower');
-  const url = like && event.target ? '/' + nip19.noteEncode(event.target) : '/' + nip19.npubEncode(event.actor);
+  const [named, plain] = SOCIAL_TITLES[event.type];
+  const title = latest.previews && actor ? `${named} ${actor.name}` : plain;
+  const url = event.type === 'follow' ? '/' + nip19.npubEncode(event.actor)
+    : '/' + nip19.noteEncode(event.type === 'mention' || event.type === 'reply' ? event.id : event.target ?? event.id);
   await self.registration.showNotification(title, {
     ...await pictures(latest.previews ? actor?.picture : undefined, PICTURE_MS), silent: !latest.sound,
     tag: `social:${event.owner}:${event.id}`, data: { url, lines: [], owner: event.owner,

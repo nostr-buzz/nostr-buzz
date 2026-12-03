@@ -38,6 +38,8 @@ export interface ChatSettings {
   pushNotifications: boolean;
   /** Push notifications for likes and new followers. */
   socialNotifications: boolean;
+  /** Mentions and replies alert only when they come from someone the user follows. */
+  mentionsFromFollowsOnly: boolean;
   /** Let notifications play the system sound (off = silent notifications). */
   notificationSound: boolean;
   /** Include message text in desktop notifications. */

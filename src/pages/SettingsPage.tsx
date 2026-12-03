@@ -316,6 +316,7 @@ function NotificationsSection() {
   const [previews, setPreviews] = useSetting('notificationPreviews');
   const [pushEnabled, setPushEnabled] = useSetting('pushNotifications');
   const [social, setSocial] = useSetting('socialNotifications');
+  const [followsOnly, setFollowsOnly] = useSetting('mentionsFromFollowsOnly');
   const [systemSound, setSystemSound] = useSetting('notificationSound');
   const [messageSound, setMessageSound] = useSetting('messageSound');
   const [tone, setTone] = useSetting('messageTone');
@@ -433,10 +434,18 @@ function NotificationsSection() {
         disabled={!on || !push.serverConfigured}
       />
       <SettingSwitch
-        label="Likes and new followers"
+        label="Social activity"
+        description="Likes, follows, mentions, replies and reposts"
         checked={social}
         onCheckedChange={setSocial}
         disabled={!on || !pushEnabled || !push.serverConfigured}
+      />
+      <SettingSwitch
+        label="Mentions only from people I follow"
+        description="Mentions and replies from anyone else stay quiet"
+        checked={followsOnly}
+        onCheckedChange={setFollowsOnly}
+        disabled={!on || !pushEnabled || !push.serverConfigured || !social}
       />
       <SettingSwitch
         label="Show message preview"
