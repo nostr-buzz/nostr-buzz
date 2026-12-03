@@ -14,6 +14,7 @@ import { useFeed } from '@/hooks/useSocial';
 import { articleRoute } from '@/lib/social/articles';
 import { contentWarning, NOTE, recentTopics } from '@/lib/social/notes';
 
+import { t } from '@/lib/i18n';
 const wideScreen = '(min-width: 64rem)';
 function subscribeWidth(notify: () => void) {
   const media = window.matchMedia(wideScreen);
@@ -26,7 +27,7 @@ function ActiveTopics() {
   const notes = feed.events.filter(event => event.kind === NOTE && event.content.trim() && !contentWarning(event));
   const topics = recentTopics(notes).slice(0, 10);
   if (!topics.length) return null;
-  return <section><h2 className="mb-3 font-display text-base font-bold">Active topics</h2><TopicLinks topics={topics} /></section>;
+  return <section><h2 className="mb-3 font-display text-base font-bold">{t('Active topics')}</h2><TopicLinks topics={topics} /></section>;
 }
 
 function ReadingShelf() {
@@ -43,9 +44,9 @@ function ReadingShelf() {
         <li key={article.event.id}><Link to={articleRoute(article)} className="group block rounded-sm py-3">
           <AuthorName pubkey={article.event.pubkey} className="block truncate text-xs text-muted-foreground" />
           <span dir="auto" className="mt-1 line-clamp-2 text-start font-semibold leading-snug group-hover:text-amber-800 dark:group-hover:text-amber-300 [overflow-wrap:anywhere]"><CustomEmojiText text={article.title} tags={article.event.tags} /></span>
-        </Link></li>)}</ul> : isLoading ? <Skeleton className="h-20" /> : <p className="text-sm text-muted-foreground">No more articles from your relays.</p>}
+        </Link></li>)}</ul> : isLoading ? <Skeleton className="h-20" /> : <p className="text-sm text-muted-foreground">{t('No more articles from your relays.')}</p>}
     </section>
-    {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">In these articles</h2>
+    {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">{t('In these articles')}</h2>
       <ul className="flex flex-wrap gap-2">{topics.map(topic => <li key={topic} className="max-w-full truncate rounded-full bg-muted px-3 py-1.5 text-sm"><bdi>#{topic}</bdi></li>)}</ul>
     </section>}
   </>;
@@ -60,7 +61,7 @@ export function SocialSidebar() {
   const reading = pathname.startsWith('/social/reads') || pathname.startsWith('/naddr1');
   return (
     <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-64 shrink-0 self-start xl:w-80">
-      <aside aria-label="Discover on Nostr" className="space-y-7 overscroll-y-contain px-4 py-5 xl:px-6">
+      <aside aria-label={t('Discover on Nostr')} className="space-y-7 overscroll-y-contain px-4 py-5 xl:px-6">
         {pathname !== '/social/explore' && <DiscoverySearch />}
         {reading ? <ReadingShelf /> : !networkExplore && <ActiveTopics />}
         {user && pathname !== '/social/people' && <div className="-mx-4 border-t"><PeopleList key={user.pubkey} owner={user.pubkey} preview /></div>}

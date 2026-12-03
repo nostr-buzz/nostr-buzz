@@ -32,6 +32,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
 
+import { t } from '@/lib/i18n';
 interface AuthDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -258,8 +259,8 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
       setStep('profile');
     } catch {
       toast({
-        title: 'Download failed',
-        description: 'Could not download the key file. Please copy it manually.',
+        title: t('Download failed'),
+        description: t('Could not download the key file. Please copy it manually.'),
         variant: 'destructive',
       });
     }
@@ -330,11 +331,11 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
     e.target.value = '';
 
     if (!file.type.startsWith('image/')) {
-      toast({ title: 'Please select an image.', variant: 'destructive' });
+      toast({ title: t('Please select an image.'), variant: 'destructive' });
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast({ title: 'Image too large (max 5MB).', variant: 'destructive' });
+      toast({ title: t('Image too large (max 5MB).'), variant: 'destructive' });
       return;
     }
 
@@ -343,7 +344,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
       const url = tags[0]?.[1];
       if (url) setProfileData((prev) => ({ ...prev, picture: url }));
     } catch {
-      toast({ title: 'Upload failed.', variant: 'destructive' });
+      toast({ title: t('Upload failed.'), variant: 'destructive' });
     }
   };
 
@@ -368,7 +369,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
 
         if (!expectedPubkey || currentUser?.pubkey !== expectedPubkey) {
           toast({
-            title: 'Profile not saved',
+            title: t('Profile not saved'),
             description:
               'The new account is not active yet, so your profile was not published (this prevents overwriting another account). Try again from your profile settings.',
             variant: 'destructive',
@@ -384,8 +385,8 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
       }
     } catch {
       toast({
-        title: 'Profile setup failed',
-        description: 'Your account was created but the profile could not be saved. You can update it later.',
+        title: t('Profile setup failed'),
+        description: t('Your account was created but the profile could not be saved. You can update it later.'),
         variant: 'destructive',
       });
     } finally {
@@ -438,7 +439,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                 onClick={() => setStep('login')}
                 className="w-full text-muted-foreground"
               >
-                Log in to an existing account
+                {t('Log in to an existing account')}
               </Button>
             </DialogFooter>
           </>
@@ -462,11 +463,11 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
 
               <div className="space-y-1">
                 <p className="font-medium">
-                  {isGenerating ? 'Creating your key…' : 'Your key is your identity'}
+                  {isGenerating ? t('Creating your key…') : t('Your key is your identity')}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {isGenerating
-                    ? 'This only takes a moment.'
+                    ? t('This only takes a moment.')
                     : "We'll create a secret key for you. Keep it safe."}
                 </p>
               </div>
@@ -474,7 +475,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
             <DialogFooter className="flex-col sm:flex-col">
               {!isGenerating && (
                 <Button onClick={generateKey} className="w-full h-12 rounded-full">
-                  Generate key
+                  {t('Generate key')}
                 </Button>
               )}
 
@@ -482,7 +483,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                 onClick={() => setStep('welcome')}
                 className="text-sm text-muted-foreground hover:text-foreground"
               >
-                Back
+                {t('Back')}
               </button>
             </DialogFooter>
           </>
@@ -497,7 +498,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
               </div>
 
               <p className="text-sm text-muted-foreground text-center">
-                Store your key somewhere safe. You'll need it to log in again.
+                {t('Store your key somewhere safe. You\'ll need it to log in again.')}
               </p>
 
               <div className="relative">
@@ -505,13 +506,13 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                   type={showKey ? 'text' : 'password'}
                   value={nsec}
                   readOnly
-                  className="pr-10 font-mono"
+                  className="pe-10 font-mono"
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                  className="absolute end-0 top-0 h-full px-3 hover:bg-transparent"
                   onClick={() => setShowKey(!showKey)}
                 >
                   {showKey ? (
@@ -524,13 +525,13 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
 
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
                 <p className="text-xs text-amber-900 dark:text-amber-300">
-                  This key is your only way to access your account. If you lose it, you lose the account.
+                  {t('This key is your only way to access your account. If you lose it, you lose the account.')}
                 </p>
               </div>
             </DialogBody>
             <DialogFooter>
               <Button onClick={downloadAndProceed} className="w-full h-12 rounded-full">
-                <Download className="w-4 h-4 mr-2" />
+                <Download className="w-4 h-4 me-2" />
                 Download &amp; continue
               </Button>
             </DialogFooter>
@@ -542,13 +543,13 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
           <>
             <DialogBody className="space-y-4">
               <p className="text-sm text-muted-foreground text-center">
-                Tell others a bit about yourself (optional).
+                {t('Tell others a bit about yourself (optional).')}
               </p>
 
               <div className={`space-y-4 ${isPublishing ? 'opacity-50 pointer-events-none' : ''}`}>
                 <div className="space-y-1.5">
                   <label htmlFor="profile-name" className="text-sm font-medium">
-                    Display name
+                    {t('Display name')}
                   </label>
                   <Input
                     id="profile-name"
@@ -556,13 +557,13 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                     onChange={(e) =>
                       setProfileData((prev) => ({ ...prev, name: e.target.value }))
                     }
-                    placeholder="Your name"
+                    placeholder={t('Your name')}
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <label htmlFor="profile-about" className="text-sm font-medium">
-                    Bio
+                    {t('Bio')}
                   </label>
                   <Textarea
                     id="profile-about"
@@ -570,7 +571,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                     onChange={(e) =>
                       setProfileData((prev) => ({ ...prev, about: e.target.value }))
                     }
-                    placeholder="A little about you…"
+                    placeholder={t('A little about you…')}
                     className="resize-none"
                     rows={3}
                   />
@@ -578,7 +579,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
 
                 <div className="space-y-1.5">
                   <label htmlFor="profile-picture" className="text-sm font-medium">
-                    Avatar
+                    {t('Avatar')}
                   </label>
                   <div className="flex gap-2">
                     <Input
@@ -587,7 +588,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                       onChange={(e) =>
                         setProfileData((prev) => ({ ...prev, picture: e.target.value }))
                       }
-                      placeholder="https://…"
+                      placeholder={t('https://…')}
                       className="flex-1"
                     />
                     <input
@@ -603,7 +604,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                       size="icon"
                       onClick={() => avatarFileInputRef.current?.click()}
                       disabled={isUploading}
-                      title="Upload avatar"
+                      title={t('Upload avatar')}
                     >
                       {isUploading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -621,7 +622,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                 disabled={isPublishing}
                 className="w-full h-12 rounded-full"
               >
-                {isPublishing ? 'Saving…' : 'Finish'}
+                {isPublishing ? t('Saving…') : t('Finish')}
               </Button>
               <Button
                 variant="ghost"
@@ -629,7 +630,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                 disabled={isPublishing}
                 className="w-full rounded-full"
               >
-                Skip for now
+                {t('Skip for now')}
               </Button>
             </DialogFooter>
           </>
@@ -644,7 +645,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
               </DialogBody>
               <DialogFooter className="items-center sm:justify-center">
                 <Button variant="outline" onClick={handleConnectRetry} className="rounded-full">
-                  Try again
+                  {t('Try again')}
                 </Button>
               </DialogFooter>
             </>
@@ -662,7 +663,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                   onClick={handleConnectRetry}
                   className="text-sm text-primary hover:underline underline-offset-4 font-medium"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
               </DialogFooter>
             </>
@@ -728,9 +729,9 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
             setLoginInput(e.target.value);
             if (loginError) setLoginError('');
           }}
-          placeholder="nsec1… or bunker://…"
+          placeholder={t('nsec1… or bunker://…')}
           autoComplete="off"
-          className={`pr-10 ${
+          className={`pe-10 ${
             loginError ? 'border-destructive focus-visible:ring-destructive' : ''
           }`}
         />
@@ -747,8 +748,8 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-              title="More login options"
+              className="absolute end-0 top-0 h-full px-3 hover:bg-transparent"
+              title={t('More login options')}
             >
               <Upload className="h-4 w-4 text-muted-foreground" />
             </Button>
@@ -756,11 +757,11 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
               <FileUp className="h-4 w-4" />
-              Select key file
+              {t('Select key file')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onOpenSignerApp}>
               <ExternalLink className="h-4 w-4" />
-              Open signer app
+              {t('Open signer app')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -774,9 +775,9 @@ const NsecLoginForm: React.FC<NsecLoginFormProps> = ({
         disabled={isLoggingIn || !loginInput.trim()}
         className="w-full rounded-full"
       >
-        {isLoggingIn ? 'Logging in…' : 'Log in'}
+        {isLoggingIn ? t('Logging in…') : t('Log in')}
       </Button>
-      <button type="button" onClick={onBack} className="text-sm text-muted-foreground hover:text-foreground">Back</button>
+      <button type="button" onClick={onBack} className="text-sm text-muted-foreground hover:text-foreground">{t('Back')}</button>
     </DialogFooter>
   </form>
 );

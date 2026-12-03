@@ -57,13 +57,14 @@ import { formatDistanceToNow } from 'date-fns';
 import { pushGet } from '@/lib/push/store';
 import { cn } from '@/lib/utils';
 
+import { type Language, language, LANGUAGES, setLanguage, t } from '@/lib/i18n';
 /**
  * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
  * no social navigation. Settings are grouped by what they affect.
  */
 export default function SettingsPage() {
   const { user } = useCurrentUser();
-  useSeoMeta({ title: 'Settings · nostr.buzz' });
+  useSeoMeta({ title: t('Settings · nostr.buzz') });
 
   return (
     <div className="min-h-dvh bg-muted/30">
@@ -72,27 +73,27 @@ export default function SettingsPage() {
       {!user ? (
         <main className="mx-auto max-w-2xl px-4 py-10">
           <div className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
-            <p className="text-muted-foreground">Join to change your settings.</p>
+            <p className="text-muted-foreground">{t('Join to change your settings.')}</p>
             <LoginArea className="mt-4 max-w-40" />
           </div>
         </main>
       ) : (
         <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+4rem)]">
-          <Group title="General" description="For Messenger and Social">
+          <Group title={t('General')} description={t('For Messenger and Social')}>
             <ProfileCard />
             <AppearanceSection />
             <SafetySection />
           </Group>
-          <Group title="Messenger" description="Private chats">
+          <Group title={t('Messenger')} description={t('Private chats')}>
             <BuzzSection />
             <NotificationsSection />
             <ChatsSection />
             <InboxRelaysSection />
           </Group>
-          <Group title="Network" description="Where your profile and posts are published">
+          <Group title={t('Network')} description={t('Where your profile and posts are published')}>
             <NetworkRelaysSection />
           </Group>
-          <Group title="Account">
+          <Group title={t('Account')}>
             <StorageSection />
             <AboutSection />
           </Group>
@@ -178,8 +179,8 @@ function ProfileCard() {
           type="button"
           onClick={() =>
             navigator.clipboard.writeText(npub).then(
-              () => toast({ title: 'npub copied' }),
-              () => toast({ title: 'Could not copy', variant: 'destructive' }),
+              () => toast({ title: t('npub copied') }),
+              () => toast({ title: t('Could not copy'), variant: 'destructive' }),
             )
           }
           className="mt-0.5 inline-flex max-w-full items-center gap-1.5 rounded text-sm text-muted-foreground hover:text-foreground"
@@ -188,8 +189,8 @@ function ProfileCard() {
           <Copy className="size-3.5 shrink-0" />
         </button>
       </div>
-      <Button variant="outline" className="rounded-full" aria-label="Edit profile" onClick={() => setEditOpen(true)}>
-        <Pencil /> <span className="hidden sm:inline">Edit</span>
+      <Button variant="outline" className="rounded-full" aria-label={t('Edit profile')} onClick={() => setEditOpen(true)}>
+        <Pencil /> <span className="hidden sm:inline">{t('Edit')}</span>
       </Button>
       <EditProfileDialog open={editOpen} onOpenChange={setEditOpen} />
     </div>
@@ -216,33 +217,49 @@ function AppearanceSection() {
   const [fullScreen, setFullScreen] = useSetting('edgeToEdge');
   const isMobile = useIsMobile();
   return (
-    <Section title="Appearance">
+    <Section title={t('Appearance')}>
       <div className="flex flex-col gap-3 px-4 py-4">
-        <span className="font-medium">Theme</span>
+        <span className="font-medium">{t('Theme')}</span>
         <ToggleGroup
           type="single"
           value={theme}
           onValueChange={(value) => value && setTheme(value as Theme)}
           variant="outline"
-          aria-label="Theme"
+          aria-label={t('Theme')}
           className="w-full"
         >
-          <ToggleGroupItem value="light" aria-label="Light" className="flex-1 gap-1.5 px-3">
-            <Sun className="size-4" /> Light
+          <ToggleGroupItem value="light" aria-label={t('Light')} className="flex-1 gap-1.5 px-3">
+            <Sun className="size-4" /> {t('Light')}
           </ToggleGroupItem>
-          <ToggleGroupItem value="dark" aria-label="Dark" className="flex-1 gap-1.5 px-3">
-            <Moon className="size-4" /> Dark
+          <ToggleGroupItem value="dark" aria-label={t('Dark')} className="flex-1 gap-1.5 px-3">
+            <Moon className="size-4" /> {t('Dark')}
           </ToggleGroupItem>
-          <ToggleGroupItem value="system" aria-label="System" className="flex-1 gap-1.5 px-3">
-            <Monitor className="size-4" /> Auto
+          <ToggleGroupItem value="system" aria-label={t('System')} className="flex-1 gap-1.5 px-3">
+            <Monitor className="size-4" /> {t('Auto')}
           </ToggleGroupItem>
         </ToggleGroup>
+      </div>
+      <div className="flex flex-col gap-3 border-t px-4 py-4">
+        <span className="font-medium">{t('Language')}</span>
+        <ToggleGroup
+          type="single"
+          value={language()}
+          onValueChange={(value) => value && setLanguage(value as Language)}
+          variant="outline"
+          aria-label={t('Language')}
+          className="w-full"
+        >
+          {LANGUAGES.map(({ id, name }) => (
+            <ToggleGroupItem key={id} value={id} lang={id} className="flex-1 px-3">{name}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <p className="text-sm text-muted-foreground">{t('Changing it restarts the app.')}</p>
       </div>
       {isMobile && isAppleTouchDevice() && (
         <div className="border-t">
           <SettingSwitch
-            label="Fill the whole screen"
-            description="For the installed app on iPhone. Turning it off restarts the app."
+            label={t('Fill the whole screen')}
+            description={t('For the installed app on iPhone. Turning it off restarts the app.')}
             checked={fullScreen}
             onCheckedChange={(value) => {
               setFullScreen(value);
@@ -258,9 +275,9 @@ function AppearanceSection() {
 }
 
 const VIBRATION_TEXT: Record<HapticSupport, string> = {
-  vibration: 'When a buzz arrives or you send one',
+  vibration: t('When a buzz arrives or you send one'),
   ios: 'iPhone: light taps when you send a buzz. Needs System Haptics on.',
-  none: 'Not supported on this device',
+  none: t('Not supported on this device'),
 };
 
 function BuzzSection() {
@@ -271,28 +288,28 @@ function BuzzSection() {
   const [support] = useState(hapticSupport);
 
   return (
-    <Section title="Buzz">
+    <Section title={t('Buzz')}>
       <div className="flex items-center gap-4 border-b bg-amber-50 px-4 py-4 dark:bg-amber-400/10">
         <BeeMark className="size-12 shrink-0" />
         <p className="min-w-0 flex-1 text-sm">
-          <span className="block font-semibold">Test your buzz</span>
-          <span className="text-muted-foreground">Try it on yourself.</span>
+          <span className="block font-semibold">{t('Test your buzz')}</span>
+          <span className="text-muted-foreground">{t('Try it on yourself.')}</span>
         </p>
         <HapticPress onPress={() => triggerBuzz({})} className={cn(buttonVariants(), 'cursor-pointer rounded-full select-none')}>
-          Buzz me
+          {t('Buzz me')}
         </HapticPress>
       </div>
-      <SettingSwitch label="Buzz sound" checked={buzzSound} onCheckedChange={setBuzzSound} />
-      <SettingSwitch label="Shake the screen" checked={buzzShake} onCheckedChange={setBuzzShake} />
-      <SettingSwitch label="Vibrate" description={VIBRATION_TEXT[support]} checked={vibrate} onCheckedChange={setVibrate} />
+      <SettingSwitch label={t('Buzz sound')} checked={buzzSound} onCheckedChange={setBuzzSound} />
+      <SettingSwitch label={t('Shake the screen')} checked={buzzShake} onCheckedChange={setBuzzShake} />
+      <SettingSwitch label={t('Vibrate')} description={VIBRATION_TEXT[support]} checked={vibrate} onCheckedChange={setVibrate} />
       {support !== 'none' && (
         <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
-          <SettingInline label="Test vibration" description="Tap to feel it" />
+          <SettingInline label={t('Test vibration')} description={t('Tap to feel it')} />
           <HapticPress
             onPress={() => hapticBuzz([200, 100, 200, 100, 300])}
             className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0 cursor-pointer rounded-full select-none')}
           >
-            Vibrate
+            {t('Vibrate')}
           </HapticPress>
         </div>
       )}
@@ -332,16 +349,16 @@ function NotificationsSection() {
     }
     const permission = await requestNotificationPermission();
     if (permission === 'granted') setNotifications(true);
-    else toast({ title: 'Notifications are blocked', description: 'Allow them for this site in your browser settings.', variant: 'destructive' });
+    else toast({ title: t('Notifications are blocked'), description: t('Allow them for this site in your browser settings.'), variant: 'destructive' });
   };
 
   const test = async () => {
     setTesting(true);
     try {
       await sendTestPush(pushEnabled);
-      toast({ title: 'Test sent' });
+      toast({ title: t('Test sent') });
     } catch (error) {
-      toast({ title: 'Test failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Test failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setTesting(false);
     }
@@ -380,24 +397,24 @@ function NotificationsSection() {
       await sendTestCall();
     } catch (error) {
       setRing({ state: 'idle' });
-      toast({ title: 'Test call failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Test call failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     }
   };
   const ringText = ring.state === 'arrived'
     ? `Rang after ${(ring.ms / 1000).toFixed(1)} s`
     : ring.state === 'waiting'
-      ? 'Ringing this device…'
+      ? t('Ringing this device…')
       : ring.state === 'missed'
-        ? 'Nothing arrived in 20 s. Check battery saver and notification settings for this app.'
-        : 'See how fast an incoming call reaches this device';
+        ? t('Nothing arrived in 20 s. Check battery saver and notification settings for this app.')
+        : t('See how fast an incoming call reaches this device');
 
   const status = push.needsInstall
-    ? 'Add nostr.buzz to your Home Screen first (Share, then Add to Home Screen).'
+    ? t('Add nostr.buzz to your Home Screen first (Share, then Add to Home Screen).')
     : !push.supported
-      ? 'Not supported in this browser.'
+      ? t('Not supported in this browser.')
       : push.permission === 'denied'
-        ? 'Blocked. Allow notifications in your browser settings.'
-        : 'Messages, calls, buzzes and incoming zaps';
+        ? t('Blocked. Allow notifications in your browser settings.')
+        : t('Messages, calls, buzzes and incoming zaps');
 
   // When a push last reached this device: a quick way to see that closed-app delivery works.
   const [lastPush, setLastPush] = useState<number>();
@@ -406,69 +423,69 @@ function NotificationsSection() {
   }, [ring.state]);
 
   const pushStatus = !push.serverConfigured
-    ? 'Not available in this build'
+    ? t('Not available in this build')
     : !on || !pushEnabled
-      ? 'Get notifications when nostr.buzz is closed'
+      ? t('Get notifications when nostr.buzz is closed')
       : push.delivery === 'push'
-        ? lastPush ? `On. Last one arrived ${formatDistanceToNow(lastPush, { addSuffix: true })}.` : 'On. This device is registered.'
+        ? lastPush ? `On. Last one arrived ${formatDistanceToNow(lastPush, { addSuffix: true })}.` : t('On. This device is registered.')
         : push.delivery === 'blocked'
           ? 'Allow notifications for this installed app in your device settings, then return here.'
           : push.delivery === 'error'
-            ? 'Registration failed. Trying again automatically.'
-            : 'Connecting…';
+            ? t('Registration failed. Trying again automatically.')
+            : t('Connecting…');
 
   return (
-    <Section title="Notifications">
+    <Section title={t('Notifications')}>
       <SettingSwitch
-        label="Notifications"
+        label={t('Notifications')}
         description={status}
         checked={on}
         onCheckedChange={(value) => void toggle(value)}
         disabled={!push.supported || push.permission === 'denied'}
       />
       <SettingSwitch
-        label="Push when the app is closed"
+        label={t('Push when the app is closed')}
         description={pushStatus}
         checked={on && pushEnabled && push.serverConfigured}
         onCheckedChange={setPushEnabled}
         disabled={!on || !push.serverConfigured}
       />
       <SettingSwitch
-        label="Social activity"
-        description="Likes, follows, mentions, replies and reposts"
+        label={t('Social activity')}
+        description={t('Likes, follows, mentions, replies and reposts')}
         checked={social}
         onCheckedChange={setSocial}
         disabled={!on || !pushEnabled || !push.serverConfigured}
       />
       <SettingSwitch
-        label="Mentions only from people I follow"
-        description="Mentions and replies from anyone else stay quiet"
+        label={t('Mentions only from people I follow')}
+        description={t('Mentions and replies from anyone else stay quiet')}
         checked={followsOnly}
         onCheckedChange={setFollowsOnly}
         disabled={!on || !pushEnabled || !push.serverConfigured || !social}
       />
       <SettingSwitch
-        label="Show message preview"
-        description={user?.method === 'nsec' ? 'Name and text in the notification' : 'This login keeps closed-app alerts generic'}
+        label={t('Show message preview')}
+        description={user?.method === 'nsec' ? t('Name and text in the notification') : t('This login keeps closed-app alerts generic')}
         checked={previews}
         onCheckedChange={setPreviews}
         disabled={!on}
       />
       <SettingSwitch
-        label="Notification sound"
-        description="Your device's sound. Off shows them silently."
+        label={t('Notification sound')}
+        description={t('Your device\'s sound. Off shows them silently.')}
         checked={systemSound}
         onCheckedChange={setSystemSound}
         disabled={!on}
       />
       <SettingSwitch
-        label="In-app sound"
-        description="For new messages while nostr.buzz is open"
+        label={t('In-app sound')}
+        description={t('For new messages while nostr.buzz is open')}
         checked={messageSound}
         onCheckedChange={setMessageSound}
       />
       <div className="flex flex-col gap-3 border-b px-4 py-3.5">
-        <span className={cn('font-medium', !messageSound && 'text-muted-foreground')}>Tone</span>
+        <span className={cn('font-medium', !messageSound && 'text-muted-foreground')}>{t('Tone')}</span>
         <ToggleGroup
           type="single"
           value={tone}
@@ -478,7 +495,7 @@ function NotificationsSection() {
             playMessageSound(value as MessageTone);
           }}
           variant="outline"
-          aria-label="In-app sound tone"
+          aria-label={t('In-app sound tone')}
           className="w-full"
           disabled={!messageSound}
         >
@@ -490,13 +507,13 @@ function NotificationsSection() {
         </ToggleGroup>
       </div>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-        <SettingInline label="Test" description="Send yourself a notification" />
+        <SettingInline label={t('Test')} description={t('Send yourself a notification')} />
         <Button variant="outline" size="sm" className="rounded-full" onClick={() => void test()} disabled={!on || testing}>
-          {testing ? <Loader2 className="animate-spin" /> : null} Send test
+          {testing ? <Loader2 className="animate-spin" /> : null} {t('Send test')}
         </Button>
       </div>
       <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
-        <SettingInline label="Test call" description={ringText} />
+        <SettingInline label={t('Test call')} description={ringText} />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void ringMe()}
           disabled={!on || !pushEnabled || push.delivery !== 'push' || ring.state === 'waiting'}>
           {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} Ring me
@@ -513,20 +530,20 @@ function SafetySection() {
   const [blockedOpen, setBlockedOpen] = useState(false);
 
   return (
-    <Section title="Privacy & safety">
+    <Section title={t('Privacy & safety')}>
       <SettingSwitch
-        label="Link previews"
-        description="Loaded by the nostr.buzz server, so sites don't see you"
+        label={t('Link previews')}
+        description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}
         checked={linkPreviews}
         onCheckedChange={setLinkPreviews}
       />
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
-          label="Blocked"
-          description={blockedCount === 0 ? 'No one' : `${blockedCount} ${blockedCount === 1 ? 'person' : 'people'}, in chats and posts`}
+          label={t('Blocked')}
+          description={blockedCount === 0 ? t('No one') : `${blockedCount} ${blockedCount === 1 ? 'person' : 'people'}, in chats and posts`}
         />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setBlockedOpen(true)}>
-          Manage
+          {t('Manage')}
         </Button>
       </div>
       <BlockedPeopleDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
@@ -542,29 +559,29 @@ function ChatsSection() {
   const [receipts, setReceipts] = useSetting('readReceipts');
 
   return (
-    <Section title="Chats">
-      <SettingSwitch label="Enter to send" description="Shift + Enter for a new line" checked={enterToSend} onCheckedChange={setEnterToSend} />
+    <Section title={t('Chats')}>
+      <SettingSwitch label={t('Enter to send')} description="Shift + Enter for a new line" checked={enterToSend} onCheckedChange={setEnterToSend} />
       <SettingSwitch
-        label="Typing indicator"
-        description="Show when you’re typing in one-to-one chats"
+        label={t('Typing indicator')}
+        description={t('Show when you’re typing in one-to-one chats')}
         checked={shareTyping}
         onCheckedChange={setShareTyping}
       />
       <SettingSwitch
-        label="Read receipts"
-        description="Show others two ticks when you read their messages"
+        label={t('Read receipts')}
+        description={t('Show others two ticks when you read their messages')}
         checked={receipts}
         onCheckedChange={setReceipts}
       />
       <SettingSwitch
-        label="Buzzes from strangers"
-        description="From people you don't follow"
+        label={t('Buzzes from strangers')}
+        description={t('From people you don\'t follow')}
         checked={strangers}
         onCheckedChange={setStrangers}
       />
       <SettingSwitch
-        label="Receive older-format messages"
-        description="Include messages from apps that use basic encryption"
+        label={t('Receive older-format messages')}
+        description={t('Include messages from apps that use basic encryption')}
         checked={legacy}
         onCheckedChange={setLegacy}
       />
@@ -621,11 +638,11 @@ function RelayEditor({
             </Button>
           </li>
         ))}
-        {relays.length === 0 && <li className="border-b px-4 py-3 text-sm text-muted-foreground">No relays yet.</li>}
+        {relays.length === 0 && <li className="border-b px-4 py-3 text-sm text-muted-foreground">{t('No relays yet.')}</li>}
       </ul>
       <div className="flex gap-2 px-4 py-3">
         <label htmlFor={inputId} className="sr-only">
-          Relay address
+          {t('Relay address')}
         </label>
         <Input
           id={inputId}
@@ -644,7 +661,7 @@ function RelayEditor({
           aria-invalid={!!error}
           className="font-mono text-sm"
         />
-        <Button variant="outline" onClick={add} aria-label="Add relay">
+        <Button variant="outline" onClick={add} aria-label={t('Add relay')}>
           <Plus />
         </Button>
       </div>
@@ -668,35 +685,35 @@ function InboxRelaysSection() {
     publish.mutate(relays, {
       onSuccess: () => {
         setDraft(null);
-        toast({ title: 'Inbox relays published' });
+        toast({ title: t('Inbox relays published') });
       },
-      onError: (error) => toast({ title: 'Could not publish', description: error.message, variant: 'destructive' }),
+      onError: (error) => toast({ title: t('Could not publish'), description: error.message, variant: 'destructive' }),
     });
   };
 
   return (
     <Section
-      title="Private message inbox"
-      description="Where you receive messages. Use 1 to 3 relays."
+      title={t('Private message inbox')}
+      description={t('Where you receive messages. Use 1 to 3 relays.')}
     >
       {info.isLoading ? (
         <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Loading your inbox…
+          <Loader2 className="size-4 animate-spin" /> {t('Loading your inbox…')}
         </div>
       ) : (
         <>
           {current.length === 0 && draft === null && (
             <p className="border-b bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
-              No inbox published yet.
+              {t('No inbox published yet.')}
             </p>
           )}
           <RelayEditor relays={relays} onChange={setDraft} max={MAX_INBOX_RELAYS} />
           <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">
             <Button variant="ghost" onClick={() => setDraft(DEFAULT_INBOX_RELAYS)}>
-              Use recommended
+              {t('Use recommended')}
             </Button>
             <Button onClick={save} disabled={publish.isPending || relays.length === 0 || (!dirty && current.length > 0)}>
-              {publish.isPending && <Loader2 className="animate-spin" />} {current.length === 0 && !dirty ? 'Publish' : 'Save'}
+              {publish.isPending && <Loader2 className="animate-spin" />} {current.length === 0 && !dirty ? t('Publish') : t('Save')}
             </Button>
           </div>
         </>
@@ -731,14 +748,14 @@ function NetworkRelaysSection() {
       });
       updateConfig((current) => ({ ...current, relayMetadata: { relays: cleaned, updatedAt: nowSeconds() } }));
       setDraft(null);
-      toast({ title: 'Relays saved' });
+      toast({ title: t('Relays saved') });
     } catch (error) {
-      toast({ title: 'Could not save relays', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not save relays'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     }
   };
 
   return (
-    <Section title="Network relays" description="For your profile and public data.">
+    <Section title={t('Network relays')} description={t('For your profile and public data.')}>
       <RelayEditor
         relays={[...new Set(relays.map(relay => normalizeRelayUrl(relay.url)).filter(url => url !== undefined))]}
         onChange={setUrls}
@@ -769,7 +786,7 @@ function NetworkRelaysSection() {
       {draft && (
         <div className="flex justify-end gap-2 border-t px-4 py-3">
           <Button variant="ghost" onClick={() => setDraft(null)}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button onClick={() => void save()} disabled={isPending}>
             {isPending && <Loader2 className="animate-spin" />} Save & publish
@@ -789,39 +806,39 @@ function StorageSection() {
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   return (
-    <Section title="Account & storage">
+    <Section title={t('Account & storage')}>
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-        <SettingInline label="Export all chats" description="A backup file. It's not encrypted." />
+        <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
-          <Download /> Export
+          <Download /> {t('Export')}
         </Button>
       </div>
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-        <SettingInline label="Clear message cache" description="Reload messages from relays" />
+        <SettingInline label={t('Clear message cache')} description={t('Reload messages from relays')} />
         <Button variant="outline" className="shrink-0" onClick={() => setConfirm(true)}>
-          <Trash2 /> Clear
+          <Trash2 /> {t('Clear')}
         </Button>
       </div>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-        <SettingInline label="Log out" description="Back up your key first" />
+        <SettingInline label={t('Log out')} description={t('Back up your key first')} />
         <Button variant="destructive" className="shrink-0" onClick={() => setConfirmLogout(true)}>
-          <LogOut /> Log out
+          <LogOut /> {t('Log out')}
         </Button>
       </div>
 
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Clear the local cache?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Clear the local cache?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
             <AlertDialogDescription>
-              Messages will reload from relays.
+              {t('Messages will reload from relays.')}
             </AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void clearLocalCache()}>Clear cache</AlertDialogAction>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void clearLocalCache()}>{t('Clear cache')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -829,15 +846,15 @@ function StorageSection() {
       <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Log out of nostr.buzz?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Log out of nostr.buzz?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
             <AlertDialogDescription>
-              Back up your secret key (nsec) first.
+              {t('Back up your secret key (nsec) first.')}
             </AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -845,7 +862,7 @@ function StorageSection() {
                 navigate('/');
               }}
             >
-              Log out
+              {t('Log out')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -869,23 +886,23 @@ function AboutSection() {
   };
 
   return (
-    <Section title="About">
+    <Section title={t('About')}>
       <div className="flex items-center gap-4 border-b px-4 py-5">
         <BeeMark className="size-14" />
         <div>
           <Wordmark className="text-xl" />
           <p className="text-sm text-muted-foreground">
-            Private chats and posts on Nostr.
+            {t('Private chats and posts on Nostr.')}
           </p>
         </div>
       </div>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
-          label="Version"
+          label={t('Version')}
           description={<>{APP_VERSION.split('-')[0]}{Number.isFinite(built.getTime()) && <> · <RelativeTime seconds={built.getTime() / 1000} /></>}</>}
         />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void check()} disabled={checking}>
-          {checking ? <Loader2 className="animate-spin" /> : null} Check now
+          {checking ? <Loader2 className="animate-spin" /> : null} {t('Check now')}
         </Button>
       </div>
       <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{display.text}</p>

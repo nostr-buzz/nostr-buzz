@@ -7,13 +7,14 @@ import { cn } from '@/lib/utils';
 import { MeetingAudio } from './MeetingTracks';
 import type { useMeetingMedia } from './useMeetingMedia';
 
+import { t } from '@/lib/i18n';
 type Capture = 'microphone' | 'camera' | 'screen';
 type Media = ReturnType<typeof useMeetingMedia>;
 
 function captureError(device: Capture, error: unknown) {
   const failure = error instanceof Error ? MediaDeviceFailure.getFailure(error) : undefined;
   if (device === 'screen') {
-    return failure === MediaDeviceFailure.PermissionDenied ? 'Screen sharing was canceled or blocked.' : 'Could not change screen sharing. Try again.';
+    return failure === MediaDeviceFailure.PermissionDenied ? t('Screen sharing was canceled or blocked.') : t('Could not change screen sharing. Try again.');
   }
   if (failure === MediaDeviceFailure.PermissionDenied) return `Allow ${device} access in your browser and try again.`;
   if (failure === MediaDeviceFailure.NotFound) return `Connect a ${device} and try again.`;
@@ -91,29 +92,29 @@ export function MeetingControls({ room, media, leave }: { room: Room; media: Med
   return (
     <div className="border-t bg-card p-2 sm:p-3">
       {sound && media.audio.map(({ sid, track }) => <MeetingAudio key={sid} track={track} />)}
-      {sound && !media.canPlayAudio && <p role="status" className="mb-2 text-center text-sm text-muted-foreground">Tap Sound to hear the room.</p>}
+      {sound && !media.canPlayAudio && <p role="status" className="mb-2 text-center text-sm text-muted-foreground">{t('Tap Sound to hear the room.')}</p>}
       {!media.canPlayVideo && (
         <div className="mb-2 text-center">
           <Button type="button" variant="outline" disabled={startingPlayback} onClick={() => void playback(false)}>
-            <Play /> Resume video playback
+            <Play /> {t('Resume video playback')}
           </Button>
         </div>
       )}
       {error && <p role="alert" className="mb-2 px-2 text-sm text-destructive">{error}</p>}
-      <div role="group" aria-label="Meeting controls" className="flex items-center justify-center gap-1 sm:gap-2">
-        <Control label="Mic" action={media.local.micEnabled ? 'Mute microphone' : 'Unmute microphone'} active={media.local.micEnabled}
+      <div role="group" aria-label={t('Meeting controls')} className="flex items-center justify-center gap-1 sm:gap-2">
+        <Control label={t('Mic')} action={media.local.micEnabled ? t('Mute microphone') : t('Unmute microphone')} active={media.local.micEnabled}
           pending={pending === 'microphone'} disabled={disabled} onClick={() => void toggle('microphone')}>
           {media.local.micEnabled ? <Mic className="size-5" /> : <MicOff className="size-5" />}
         </Control>
-        <Control label="Camera" action={media.local.cameraEnabled ? 'Turn camera off' : 'Turn camera on'} active={media.local.cameraEnabled}
+        <Control label={t('Camera')} action={media.local.cameraEnabled ? t('Turn camera off') : t('Turn camera on')} active={media.local.cameraEnabled}
           pending={pending === 'camera'} disabled={disabled} onClick={() => void toggle('camera')}>
           {media.local.cameraEnabled ? <Video className="size-5" /> : <VideoOff className="size-5" />}
         </Control>
-        <Control label="Share" action={media.local.sharing ? 'Stop sharing screen' : 'Share screen'} active={media.local.sharing}
+        <Control label={t('Share')} action={media.local.sharing ? t('Stop sharing screen') : t('Share screen')} active={media.local.sharing}
           pending={pending === 'screen'} disabled={disabled} onClick={() => void toggle('screen')}>
           {media.local.sharing ? <ScreenShareOff className="size-5" /> : <MonitorUp className="size-5" />}
         </Control>
-        <Control label="Sound" action={soundPlaying ? 'Mute room sound' : 'Play room sound'} active={soundPlaying}
+        <Control label={t('Sound')} action={soundPlaying ? t('Mute room sound') : t('Play room sound')} active={soundPlaying}
           disabled={startingPlayback} onClick={() => void playback(true)}>
           {soundPlaying ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
         </Control>

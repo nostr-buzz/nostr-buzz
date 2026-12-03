@@ -14,11 +14,12 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { draftLibraryRoute, newDraftRoute } from '@/lib/social/articleDrafts';
 import { articleCoordinate } from '@/lib/social/articles';
 
+import { t } from '@/lib/i18n';
 function ArticleList({ author }: { author?: string }) {
   const { articles, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useArticles(author);
   if (isLoading && !articles.length) {
     return (
-      <div aria-busy="true" aria-label="Loading articles" className="motion-reduce:[&_*]:animate-none">
+      <div aria-busy="true" aria-label={t('Loading articles')} className="motion-reduce:[&_*]:animate-none">
         {[0, 1, 2, 3].map((index) => (
           <div key={index} className="space-y-3 border-b px-4 py-5 sm:px-6" aria-hidden="true">
             <Skeleton className="h-5 w-1/3" />
@@ -31,13 +32,13 @@ function ArticleList({ author }: { author?: string }) {
     );
   }
   return (
-    <section aria-label={author ? 'My articles' : 'Latest articles'}>
+    <section aria-label={author ? t('My articles') : t('Latest articles')}>
       {articles.map((article) => <ArticleCard key={articleCoordinate(article)} article={article} />)}
-      {!articles.length && <FeedEmpty>{author ? 'No published articles found for this account.' : 'No articles found on your relays.'}</FeedEmpty>}
+      {!articles.length && <FeedEmpty>{author ? t('No published articles found for this account.') : t('No articles found on your relays.')}</FeedEmpty>}
       {hasNextPage && (
         <div className="flex justify-center py-6">
           <Button variant="outline" className="rounded-full" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-            {isFetchingNextPage ? 'Loading more…' : 'Load more articles'}
+            {isFetchingNextPage ? t('Loading more…') : t('Load more articles')}
           </Button>
         </div>
       )}
@@ -50,29 +51,29 @@ export function ReadsPage() {
   const [params] = useSearchParams();
   const drafts = params.get('drafts') === '1';
   const mine = !drafts && params.get('mine') === '1';
-  useSeoMeta({ title: 'Reads · nostr.buzz', description: 'Read long-form articles on Nostr.' });
+  useSeoMeta({ title: t('Reads · nostr.buzz'), description: t('Read long-form articles on Nostr.') });
 
   return (
     <>
       <SocialHeader>
         <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <h1 className="font-display text-2xl font-bold tracking-tight">Reads</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight">{t('Reads')}</h1>
           <Button asChild className="rounded-full">
-            <Link to={newDraftRoute}><PenLine aria-hidden="true" /> {drafts ? 'New draft' : 'Write article'}</Link>
+            <Link to={newDraftRoute}><PenLine aria-hidden="true" /> {drafts ? t('New draft') : t('Write article')}</Link>
           </Button>
         </div>
-        <nav aria-label="Article feeds" className="flex px-4 pb-2 sm:px-6">
+        <nav aria-label={t('Article feeds')} className="flex px-4 pb-2 sm:px-6">
           {[
-            { label: 'Latest', to: '/social/reads', selected: !mine && !drafts },
-            { label: 'My articles', to: '/social/reads?mine=1', selected: mine },
-            { label: 'My drafts', to: draftLibraryRoute, selected: drafts },
+            { label: t('Latest'), to: '/social/reads', selected: !mine && !drafts },
+            { label: t('My articles'), to: '/social/reads?mine=1', selected: mine },
+            { label: t('My drafts'), to: draftLibraryRoute, selected: drafts },
           ].map((item) => (
             <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined} className="social-filter-link px-4">{item.label}</Link>
           ))}
         </nav>
       </SocialHeader>
       {(mine || drafts) && !user ? (
-        <FeedEmpty><p className="mb-4">{drafts ? 'Sign in to see your drafts on this device.' : 'Sign in to see your published articles.'}</p><LoginArea /></FeedEmpty>
+        <FeedEmpty><p className="mb-4">{drafts ? t('Sign in to see your drafts on this device.') : t('Sign in to see your published articles.')}</p><LoginArea /></FeedEmpty>
       ) : drafts && user ? (
         <ArticleDraftList key={user.pubkey} pubkey={user.pubkey} />
       ) : <ArticleList key={mine ? user?.pubkey : 'latest'} author={mine ? user?.pubkey : undefined} />}

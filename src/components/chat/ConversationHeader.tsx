@@ -23,7 +23,7 @@ import {
   Video,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
@@ -56,15 +56,24 @@ import { useChatExport } from '@/hooks/useChatExport';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { watchRelativeTime } from '@/lib/relativeTime';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 
+import { t } from '@/lib/i18n';
 interface ConversationHeaderProps {
   conversation: Conversation;
   onOpenInfo: () => void;
   /** Open the in-chat search bar. */
   onSearch: () => void;
+}
+
+/** "Active now", "Active 5 minutes ago", "Active yesterday": kept current by the shared clock. */
+function ActiveLabel({ seconds }: { seconds: number }) {
+  const clock = useMemo(() => watchRelativeTime(seconds * 1000, false), [seconds]);
+  const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
+  return <>{t('Active')} {label}</>;
 }
 
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
@@ -96,25 +105,31 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
 
   const online = useOnline();
   const isTyping = online && !!other && typingPeer === other && !blocked;
+  // Nostr has no presence, and announcing one would tell everyone when a person is around.
+  // What is already known is when they last wrote here, so that is what is shown.
+  const lastWrote = useMemo(
+    () => (other && !blocked ? conversation.messages.findLast((message) => message.pubkey === other)?.created_at : undefined),
+    [conversation.messages, other, blocked],
+  );
   const subtitle = !online
-    ? 'Waiting for network…'
+    ? t('Waiting for network…')
     : conversation.isSelf
-    ? 'Private notes'
+    ? t('Private notes')
     : conversation.group?.removed
-      ? 'Not a member'
+      ? t('Not a member')
       : conversation.isGroup
-      ? `${conversation.participants.length + 1} members`
+      ? `${conversation.participants.length + 1} ${t('members')}`
       : basic
-        ? 'Enhanced security off'
+        ? t('Enhanced security off')
         : author.data?.metadata?.nip05 || 'End-to-end encrypted';
 
   const copyNpub = async () => {
     if (!other) return;
     try {
       await navigator.clipboard.writeText(nip19.npubEncode(other));
-      toast({ title: 'npub copied' });
+      toast({ title: t('npub copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -125,7 +140,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           variant="ghost"
           size="icon"
           className="shrink-0 rounded-full md:hidden"
-          aria-label="Back to chats"
+          aria-label={t('Back to chats')}
           onClick={() => {
             // Step back when the list is the previous page, so the system back button does
             // not reopen this chat afterwards. Opened directly (a notification): go to the list.
@@ -139,14 +154,14 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         <button
           type="button"
           onClick={onOpenInfo}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-start transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ConversationAvatar conversation={conversation} className="size-10" />
           <span className="min-w-0">
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
-              <span aria-live="polite" className="truncate">{isTyping ? 'Typing…' : subtitle}</span>
+              <span aria-live="polite" className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
                   <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}
@@ -158,14 +173,14 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
 
         {canCall && (
           <>
-            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Voice call" onClick={() => calls.startCall(other, false)}>
+            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Voice call')} onClick={() => calls.startCall(other, false)}>
               <Phone className="size-5" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
               className="hidden shrink-0 rounded-full sm:inline-flex"
-              aria-label="Video call"
+              aria-label={t('Video call')}
               onClick={() => calls.startCall(other, true)}
             >
               <Video className="size-5" />
@@ -173,66 +188,66 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           </>
         )}
 
-        <Button variant="ghost" size="icon" className="hidden shrink-0 rounded-full md:inline-flex" aria-label="Search this chat" onClick={onSearch}>
+        <Button variant="ghost" size="icon" className="hidden shrink-0 rounded-full md:inline-flex" aria-label={t('Search this chat')} onClick={onSearch}>
           <Search className="size-5" />
         </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Chat options">
+            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Chat options')}>
               <MoreVertical className="size-5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onSelect={onOpenInfo}>
-              <Info /> {conversation.isGroup ? 'Group info' : 'View profile'}
+              <Info /> {conversation.isGroup ? t('Group info') : t('View profile')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onSearch}>
-              <Search /> Search
+              <Search /> {t('Search')}
             </DropdownMenuItem>
             {other && !blocked && <ChatEncryptionMenu conversationId={conversation.id} openMobile={() => setEncryptionOpen(true)} />}
             {canCall && (
               <>
                 <DropdownMenuItem onSelect={() => calls.startCall(other, false)}>
-                  <Phone /> Voice call
+                  <Phone /> {t('Voice call')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => calls.startCall(other, true)}>
-                  <Video /> Video call
+                  <Video /> {t('Video call')}
                 </DropdownMenuItem>
               </>
             )}
             {other && (
               <DropdownMenuItem onSelect={() => void copyNpub()}>
-                <Copy /> Copy npub
+                <Copy /> {t('Copy npub')}
               </DropdownMenuItem>
             )}
             {canSetTimer && (
               <DropdownMenuItem onSelect={() => setTimerOpen(true)}>
-                <Timer /> Disappearing messages
+                <Timer /> {t('Disappearing messages')}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => togglePin(conversation.id)}>
-              {pinned ? <PinOff /> : <Pin />} {pinned ? 'Unpin chat' : 'Pin chat'}
+              {pinned ? <PinOff /> : <Pin />} {pinned ? t('Unpin chat') : t('Pin chat')}
             </DropdownMenuItem>
             {!conversation.isSelf && (
               <DropdownMenuItem onSelect={() => toggleMute(conversation.id)}>
-                {muted ? <Bell /> : <BellOff />} {muted ? 'Unmute' : 'Mute notifications'}
+                {muted ? <Bell /> : <BellOff />} {muted ? t('Unmute') : t('Mute notifications')}
               </DropdownMenuItem>
             )}
             {(conversation.messages.length > 0 || conversation.group) && (
               <DropdownMenuItem onSelect={() => toggleArchive(conversation.id)}>
-                {archived ? <ArchiveRestore /> : <Archive />} {archived ? 'Unarchive' : 'Archive chat'}
+                {archived ? <ArchiveRestore /> : <Archive />} {archived ? t('Unarchive') : t('Archive chat')}
               </DropdownMenuItem>
             )}
             {conversation.messages.length > 0 && (
               <DropdownMenuItem onSelect={() => void exportChat(conversation)}>
-                <Download /> Export chat
+                <Download /> {t('Export chat')}
               </DropdownMenuItem>
             )}
             {canDeleteChat && (
               <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                <Trash2 /> Delete chat
+                <Trash2 /> {t('Delete chat')}
               </DropdownMenuItem>
             )}
             {other && (
@@ -240,11 +255,11 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 <DropdownMenuSeparator />
                 {blocked ? (
                   <DropdownMenuItem onSelect={() => unblock(other)}>
-                    <ShieldCheck /> Unblock
+                    <ShieldCheck /> {t('Unblock')}
                   </DropdownMenuItem>
                 ) : (
                   <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
-                    <Ban /> Block
+                    <Ban /> {t('Block')}
                   </DropdownMenuItem>
                 )}
               </>
@@ -258,13 +273,13 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this chat?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Delete this chat?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>Removed from this device only. New messages will show up again.</AlertDialogDescription>
+            <AlertDialogDescription>{t('Removed from this device only. New messages will show up again.')}</AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -273,7 +288,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 navigate('/', { replace: true });
               }}
             >
-              Delete
+              {t('Delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

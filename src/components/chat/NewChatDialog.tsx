@@ -21,6 +21,7 @@ import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conv
 import { displayName, shortNpub } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const HEX64 = /^[0-9a-f]{64}$/;
 /** Turns "npub…", "nprofile…", hex or "name@domain" into a pubkey. */
 function useResolvedIdentifier(input: string) {
@@ -127,15 +128,15 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
 
     if (!needle) {
       return [
-        { section: 'Recent', items: take(recent.map((pubkey) => ({ pubkey }))) },
-        { section: 'Following', items: take(contacts.data ?? []) },
+        { section: t('Recent'), items: take(recent.map((pubkey) => ({ pubkey }))) },
+        { section: t('Following'), items: take(contacts.data ?? []) },
       ].filter((group) => group.items.length > 0);
     }
 
     const sections: { section: string; items: Candidate[] }[] = [];
-    if (resolved.pubkey) sections.push({ section: 'Nostr user', items: take([{ pubkey: resolved.pubkey }]) });
-    sections.push({ section: 'Following', items: take((contacts.data ?? []).filter((c) => matches(c, needle)).slice(0, 30)) });
-    sections.push({ section: 'Everyone on Nostr', items: take(remote.data ?? []) });
+    if (resolved.pubkey) sections.push({ section: t('Nostr user'), items: take([{ pubkey: resolved.pubkey }]) });
+    sections.push({ section: t('Following'), items: take((contacts.data ?? []).filter((c) => matches(c, needle)).slice(0, 30)) });
+    sections.push({ section: t('Everyone on Nostr'), items: take(remote.data ?? []) });
     return sections.filter((group) => group.items.length > 0);
   }, [term, me, pick?.exclude, recent, contacts.data, resolved.pubkey, remote.data]);
 
@@ -168,7 +169,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
       onDone();
     } catch (error) {
       toast({
-        title: pick ? 'Could not add members' : 'Could not create group',
+        title: pick ? t('Could not add members') : t('Could not create group'),
         description: error instanceof Error ? error.message : undefined,
         variant: 'destructive',
       });
@@ -182,33 +183,33 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
 
   return (
     <>
-      <DialogHeader className="border-b px-5 pt-5 pb-4 text-left">
+      <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
         <div className="flex items-center gap-2">
           {mode === 'group' && !pick && (
-            <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={() => setMode('direct')}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('Back')} onClick={() => setMode('direct')}>
               <ArrowLeft />
             </Button>
           )}
           <DialogTitle className="font-display text-xl">
-            {pick ? pick.title : mode === 'group' ? 'New group' : 'New chat'}
+            {pick ? pick.title : mode === 'group' ? t('New group') : t('New chat')}
           </DialogTitle>
         </div>
-        <DialogDescription>{mode === 'group' ? 'Pick people.' : 'Name, npub or NIP-05.'}</DialogDescription>
+        <DialogDescription>{mode === 'group' ? t('Pick people.') : t('Name, npub or NIP-05.')}</DialogDescription>
       </DialogHeader>
       <DialogBody className="px-2 py-2">
         <div className="px-3 pb-2">
           <div className="relative mt-3">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               autoFocus
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="name, npub1…, or you@domain.com"
-              aria-label="Search people"
+              placeholder={t('name, npub1…, or you@domain.com')}
+              aria-label={t('Search people')}
               dir="auto"
-              className="h-11 rounded-xl pl-9"
+              className="h-11 rounded-xl ps-9"
             />
-            {searching && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+            {searching && <Loader2 className="absolute top-1/2 end-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
           </div>
           {mode === 'group' && (
             <>
@@ -216,8 +217,8 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
                 <Input
                   value={groupName}
                   onChange={(event) => setGroupName(event.target.value)}
-                  placeholder="Group name"
-                  aria-label="Group name"
+                  placeholder={t('Group name')}
+                  aria-label={t('Group name')}
                   dir="auto"
                   maxLength={80}
                   className="mt-2 h-11 rounded-xl"
@@ -235,11 +236,11 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
         </div>
         {mode === 'direct' && !term && (
           <div className="mb-1 space-y-0.5">
-            <ActionRow icon={<Users className="size-5" />} label="New group" onClick={() => setMode('group')} />
+            <ActionRow icon={<Users className="size-5" />} label={t('New group')} onClick={() => setMode('group')} />
             {onScan && (
               <ActionRow
                 icon={<ScanLine className="size-5" />}
-                label="Scan QR code"
+                label={t('Scan QR code')}
                 onClick={() => {
                   onDone();
                   onScan();
@@ -248,7 +249,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
             )}
             <ActionRow
               icon={<Bookmark className="size-5" />}
-              label="Saved messages"
+              label={t('Saved messages')}
               onClick={() => {
                 navigate(conversationRoute(me));
                 onDone();
@@ -291,7 +292,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
 
         {results.length === 0 && !loadingContacts && !searching && (
           <p className="px-6 py-10 text-center text-sm text-muted-foreground">
-            {term ? 'No one found. Try an npub.' : 'Paste an npub to start.'}
+            {term ? t('No one found. Try an npub.') : t('Paste an npub to start.')}
           </p>
         )}
       </DialogBody>
@@ -300,7 +301,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
         <DialogFooter className="border-t p-4">
           <Button className="h-11 w-full rounded-xl" disabled={selected.length === 0 || busy} onClick={() => void confirm()}>
             {busy ? <Loader2 className="animate-spin" /> : <Users />}
-            {pick ? pick.confirmLabel : 'Create group'}
+            {pick ? pick.confirmLabel : t('Create group')}
             {selected.length > 0 ? ` · ${selected.length}` : ''}
           </Button>
         </DialogFooter>
@@ -314,7 +315,7 @@ function ActionRow({ icon, label, onClick }: { icon: React.ReactNode; label: str
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">{icon}</span>
       {label}
@@ -343,7 +344,7 @@ function PersonRow({
       type="button"
       onClick={onClick}
       aria-pressed={selectable ? selected : undefined}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <UserAvatar pubkey={candidate.pubkey} className="size-10" />
       <span className="min-w-0 flex-1">
@@ -372,7 +373,7 @@ function SelectedChip({ pubkey, onRemove }: { pubkey: string; onRemove: () => vo
   const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
   const name = displayName(pubkey, metadata);
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent py-0.5 pr-1 pl-0.5 text-sm">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent py-0.5 pe-1 ps-0.5 text-sm">
       <UserAvatar pubkey={pubkey} className="size-6" />
       <span className="max-w-32 truncate" dir="auto">
         {name}

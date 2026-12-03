@@ -18,6 +18,7 @@ import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const Composer = lazy(() => import('@/components/chat/Composer').then(module => ({ default: module.Composer })));
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
@@ -74,7 +75,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
     if (!canAttach) return;
     for (const file of event.dataTransfer.files) {
       sendFile(conversationId, file, { subject: pendingSubject }).catch((error: unknown) =>
-        toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+        toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
       );
     }
   };
@@ -118,7 +119,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
       ) : (
         <>
           {other && conversation.isRequest && <RequestNotice pubkey={other} />}
-          <Suspense fallback={<div role="status" aria-label="Loading message editor" className="h-16 shrink-0 border-t bg-background" />}>
+          <Suspense fallback={<div role="status" aria-label={t('Loading message editor')} className="h-16 shrink-0 border-t bg-background" />}>
             <Composer
               key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
               conversation={displayed}
@@ -136,8 +137,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
       {dragging && canAttach && (
         <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-primary bg-background/85 backdrop-blur-sm">
           <ImageUp className="size-10 text-amber-600 dark:text-amber-400" />
-          <p className="font-display text-lg font-bold">Drop to send</p>
-          <p className="text-sm text-muted-foreground">Encrypted before upload</p>
+          <p className="font-display text-lg font-bold">{t('Drop to send')}</p>
+          <p className="text-sm text-muted-foreground">{t('Encrypted before upload')}</p>
         </div>
       )}
     </div>
@@ -167,13 +168,13 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
 
   const unpin = () => {
     setGroupPinned(group.id, message.id, false).catch((error: unknown) =>
-      toast({ title: 'Could not unpin', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+      toast({ title: t('Could not unpin'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
     );
   };
 
   return (
     <div className="z-[5] flex items-center gap-2 border-b bg-background/85 px-3 py-1.5 backdrop-blur-md md:px-4">
-      <button type="button" onClick={jump} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left">
+      <button type="button" onClick={jump} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-start">
         <span className="flex h-9 flex-col gap-0.5" aria-hidden="true">
           {pinned.slice(0, 4).map((item, i) => (
             <span key={item.id} className={cn('w-0.5 flex-1 rounded-full', i === current % 4 ? 'bg-primary' : 'bg-muted-foreground/30')} />
@@ -189,7 +190,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
         </span>
       </button>
       {group.isAdmin ? (
-        <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-muted-foreground" aria-label="Unpin" onClick={unpin}>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-muted-foreground" aria-label={t('Unpin')} onClick={unpin}>
           <X />
         </Button>
       ) : (

@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { cropImage } from '@/lib/imageCrop';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const MAX_ZOOM = 4;
 
 interface Size {
@@ -38,7 +39,7 @@ export function ImageCropDialog({ file, title, aspect, shape, output, onCancel, 
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Drag to move. Zoom with the slider.</DialogDescription>
+          <DialogDescription>{t('Drag to move. Zoom with the slider.')}</DialogDescription>
         </DialogHeader>
         {file && <Cropper key={`${file.name}:${file.lastModified}:${file.size}`} file={file} aspect={aspect} shape={shape} output={output} onCancel={onCancel} onCropped={onCropped} />}
       </DialogContent>
@@ -144,7 +145,7 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
             alt=""
             draggable={false}
             onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-            className="pointer-events-none absolute top-0 left-0 max-w-none origin-top-left"
+            className="pointer-events-none absolute top-0 start-0 max-w-none origin-top-left"
             style={natural ? { width: natural.width * scale, height: natural.height * scale, transform: `translate(${position.x}px, ${position.y}px)` } : { opacity: 0 }}
           />
           {/* What will be kept: a circle for profile photos, the full frame for banners. */}
@@ -170,18 +171,18 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
         </div>
 
         <div className="flex items-center gap-3">
-          <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom - 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
+          <button type="button" aria-label={t('Zoom out')} onClick={() => zoomTo(zoom - 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
             <ZoomOut className="size-5" />
           </button>
-          <Slider value={[zoom]} min={1} max={MAX_ZOOM} step={0.01} onValueChange={([value]) => zoomTo(value)} aria-label="Zoom" className="flex-1" />
-          <button type="button" aria-label="Zoom in" onClick={() => zoomTo(zoom + 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
+          <Slider value={[zoom]} min={1} max={MAX_ZOOM} step={0.01} onValueChange={([value]) => zoomTo(value)} aria-label={t('Zoom')} className="flex-1" />
+          <button type="button" aria-label={t('Zoom in')} onClick={() => zoomTo(zoom + 0.25)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent">
             <ZoomIn className="size-5" />
           </button>
         </div>
       </DialogBody>
       <DialogFooter className="flex-row justify-end">
         <Button variant="ghost" className="rounded-full" onClick={onCancel}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button className="rounded-full px-6 font-bold" disabled={!natural || busy} onClick={() => void apply()}>
           {busy && <Loader2 className="animate-spin" />} Apply

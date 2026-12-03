@@ -16,12 +16,13 @@ import { useFollowers } from '@/hooks/useFollowers';
 import { displayName, shortNpub } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 export function PeopleList({ owner, followers = false, preview = false }: { owner?: string; followers?: boolean; preview?: boolean }) {
   const outgoing = useFollows(followers ? undefined : owner);
   const incoming = useFollowers(followers ? owner : undefined);
   const query = followers ? incoming : outgoing;
   const keys = followers ? [...new Set(incoming.data?.pages.flatMap((batch) => batch.pubkeys))] : outgoing.data;
-  const label = followers ? 'Followers' : 'Following';
+  const label = followers ? t('Followers') : t('Following');
   const blocked = useBlockedSet();
   const [page, setPage] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -48,11 +49,11 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
       </div>
       {!owner ? (
         <div className="space-y-3 rounded-xl border border-dashed p-4">
-          <p className="text-sm text-muted-foreground">Join to see the people you follow.</p>
+          <p className="text-sm text-muted-foreground">{t('Join to see the people you follow.')}</p>
           <LoginArea />
         </div>
       ) : query.isPending ? (
-        <div aria-label="Loading people" aria-busy="true" className="space-y-4 py-2">
+        <div aria-label={t('Loading people')} aria-busy="true" className="space-y-4 py-2">
           {Array.from({ length: preview ? 3 : 5 }, (_, index) => (
             <div key={index} className="flex items-center gap-3">
               <Skeleton className="size-10 rounded-full" />
@@ -65,11 +66,11 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
         </div>
       ) : !query.data && query.isError ? (
         <div className="space-y-2 text-sm">
-          <p className="text-muted-foreground">Couldn’t load this list.</p>
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>
+          <p className="text-muted-foreground">{t('Couldn’t load this list.')}</p>
+          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{t('Try again')}</Button>
         </div>
       ) : people.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{followers ? 'No followers found on your relays.' : 'No followed accounts to show.'}</p>
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{followers ? t('No followers found on your relays.') : t('No followed accounts to show.')}</p>
       ) : (
         <ul className={cn('divide-y divide-border/60', preview && '-mx-2')}>
           {visible.map((pubkey, index) => {
@@ -102,14 +103,14 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
       )}
       {!preview && lastPage > 0 && (
         <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
-          <Button variant="outline" size="sm" disabled={current === 0} onClick={() => changePage(current - 1)}><ChevronLeft /> Previous</Button>
+          <Button variant="outline" size="sm" disabled={current === 0} onClick={() => changePage(current - 1)}><ChevronLeft />{' '}{t('Previous')}</Button>
           <span aria-live="polite" className="text-sm tabular-nums text-muted-foreground">{start + 1}–{start + visible.length} of {people.length}</span>
-          <Button variant="outline" size="sm" disabled={current === lastPage} onClick={() => changePage(current + 1)}>Next <ChevronRight /></Button>
+          <Button variant="outline" size="sm" disabled={current === lastPage} onClick={() => changePage(current + 1)}>{t('Next')}{' '}<ChevronRight /></Button>
         </div>
       )}
       {followers && current === lastPage && incoming.hasNextPage && (
         <Button variant="outline" className="mt-4 w-full rounded-full" disabled={incoming.isFetchingNextPage} onClick={() => void incoming.fetchNextPage()}>
-          {incoming.isFetchingNextPage ? 'Loading followers…' : 'Find more followers'}
+          {incoming.isFetchingNextPage ? t('Loading followers…') : t('Find more followers')}
         </Button>
       )}
     </section>

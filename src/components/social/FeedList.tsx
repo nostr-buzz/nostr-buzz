@@ -19,6 +19,7 @@ import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { articleRepost, articleRepostFilters, NOTE, REPOST, repostedEvent, repostedId, resolveArticleReposts } from '@/lib/social/notes';
 
+import { t } from '@/lib/i18n';
 const CHUNK = 40;
 
 /** Resolve pointer-only reposts together, including posts only available on their hinted relay. */
@@ -56,7 +57,7 @@ function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAu
       <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" /> <AuthorName pubkey={event.pubkey} className="truncate" /> reposted
     </Link>
     {user?.pubkey === event.pubkey
-      ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label="Remove your repost" title="Remove your repost" onClick={() => setRemoving(true)}><Undo2 /></Button>
+      ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label={t('Remove your repost')} title={t('Remove your repost')} onClick={() => setRemoving(true)}><Undo2 /></Button>
       : event.pubkey !== originalAuthor && <SocialBlockMenu pubkey={event.pubkey} />}
     {removing && <DeletePostDialog targets={[event]} onClose={() => setRemoving(false)} />}
   </div>;
@@ -124,7 +125,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
           <RepostHeader event={event} originalAuthor={original?.pubkey} />
           {event.kind === REPOST && note ? <PostCard event={note} stats={stats} relayHints={reference?.[2] ? [reference[2]] : undefined} />
             : article ? <ArticleCard article={article} />
-            : <p className="border-b px-4 py-3 text-sm text-muted-foreground">Original unavailable</p>}
+            : <p className="border-b px-4 py-3 text-sm text-muted-foreground">{t('Original unavailable')}</p>}
         </div>;
       })}
     </div>
@@ -160,7 +161,7 @@ export function FeedList({ events, loading, hasMore, loadingMore, onMore, empty 
 
   if (loading && events.length === 0) {
     return (
-      <div aria-busy="true" aria-label="Loading posts">
+      <div aria-busy="true" aria-label={t('Loading posts')}>
         {Array.from({ length: 6 }, (_, index) => (
           <PostSkeleton key={index} />
         ))}
@@ -182,13 +183,13 @@ export function FeedList({ events, loading, hasMore, loadingMore, onMore, empty 
       ))}
       <div ref={sentinel} className="flex justify-center py-6">
         {loadingMore ? (
-          <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading more" />
+          <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label={t('Loading more')} />
         ) : hasMore ? (
           <Button variant="ghost" className="rounded-full" onClick={onMore}>
-            Show more
+            {t('Show more')}
           </Button>
         ) : (
-          <span className="text-sm text-muted-foreground">You're all caught up</span>
+          <span className="text-sm text-muted-foreground">{t('You\'re all caught up')}</span>
         )}
       </div>
     </div>

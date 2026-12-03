@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 export interface BottomNavItem {
   to: string;
   label: string;
@@ -51,7 +52,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
   accessory?: ReactNode;
 }) {
   const moreActive = moreItems.some((item) => item.to === activePath);
-  const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: 'More', icon: Ellipsis, badge: unseen, more: true }] : [])];
+  const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: t('More'), icon: Ellipsis, badge: unseen, more: true }] : [])];
   const activeIndex = entries.findIndex((entry) => (entry.more ? moreActive : entry.to === activePath));
 
   const [minimized, setMinimized] = useState(false);
@@ -127,17 +128,17 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pe-[max(0.75rem,env(safe-area-inset-right))] ps-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
       // Touching the bar or moving focus into it brings it back to full size.
       onPointerDownCapture={() => setMinimized(false)}
       onFocusCapture={() => setMinimized(false)}
     >
       <nav
-        aria-label="Social"
+        aria-label={t('Social')}
         data-minimized={minimized || undefined}
         className="pointer-events-auto relative flex items-center rounded-full border bg-background/90 p-1 shadow-lg backdrop-blur-md"
       >
-        <span aria-hidden="true" className={cn('absolute top-1 left-1 rounded-full bg-accent transition-[transform,width,height,opacity]', MOTION)} style={highlightStyle} />
+        <span aria-hidden="true" className={cn('absolute top-1 start-1 rounded-full bg-accent transition-[transform,width,height,opacity]', MOTION)} style={highlightStyle} />
         {entries.map((entry, index) => {
           const active = index === activeIndex;
           const style = { width: widthOf(index), height: size };
@@ -152,7 +153,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
           return (
             <DropdownMenu key="more">
               <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={unseen ? `More (${unseen} new notifications)` : 'More'} className={itemClass(active)} style={style}>
+                <button type="button" aria-label={unseen ? `More (${unseen} new notifications)` : t('More')} className={itemClass(active)} style={style}>
                   {body(entry, index, active)}
                 </button>
               </DropdownMenuTrigger>

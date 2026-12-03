@@ -7,10 +7,11 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { useToast } from '@/hooks/useToast';
 import type { ChatSecurityMode } from '@/lib/dm/types';
 
+import { t } from '@/lib/i18n';
 const modes = [
-  { value: 'automatic', label: 'Automatic', description: 'Start with enhanced security. Match incoming messages when compatible.', icon: Sparkles },
-  { value: 'enhanced', label: 'Enhanced security on', description: 'Encrypt messages and hide the sender on the relay.', icon: ShieldCheck },
-  { value: 'basic', label: 'Enhanced security off', description: 'Text stays encrypted. Relays can see who’s talking and when.', icon: Lock },
+  { value: 'automatic', label: t('Automatic'), description: t('Start with enhanced security. Match incoming messages when compatible.'), icon: Sparkles },
+  { value: 'enhanced', label: t('Enhanced security on'), description: t('Encrypt messages and hide the sender on the relay.'), icon: ShieldCheck },
+  { value: 'basic', label: t('Enhanced security off'), description: t('Text stays encrypted. Relays can see who’s talking and when.'), icon: Lock },
 ] as const;
 
 function useModePicker(conversationId: string) {
@@ -21,7 +22,7 @@ function useModePicker(conversationId: string) {
       setChatSecurityMode(conversationId, mode);
       return true;
     } catch {
-      toast({ title: 'Could not save the encryption setting on this device', variant: 'destructive' });
+      toast({ title: t('Could not save the encryption setting on this device'), variant: 'destructive' });
       return false;
     }
   }
@@ -46,13 +47,13 @@ function ModeLabel({ mode, hasTimer }: { mode: typeof modes[number]; hasTimer: b
 export function ChatEncryptionMenu({ conversationId, openMobile }: { conversationId: string; openMobile: () => void }) {
   const picker = useModePicker(conversationId);
   const mobile = useIsMobile();
-  if (mobile) return <DropdownMenuItem onSelect={openMobile}><ShieldCheck /> Encryption</DropdownMenuItem>;
+  if (mobile) return <DropdownMenuItem onSelect={openMobile}><ShieldCheck />{' '}{t('Encryption')}</DropdownMenuItem>;
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger><ShieldCheck /> Encryption</DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger><ShieldCheck />{' '}{t('Encryption')}</DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent className="w-64" collisionPadding={8}>
-          <DropdownMenuRadioGroup value={picker.current} aria-label="Encryption">
+          <DropdownMenuRadioGroup value={picker.current} aria-label={t('Encryption')}>
             {modes.map((mode) => (
               <DropdownMenuRadioItem key={mode.value} value={mode.value} aria-label={mode.label}
                 disabled={picker.unavailable(mode.value)} onSelect={() => picker.choose(mode.value)} className="items-start py-2">
@@ -74,19 +75,19 @@ export function ChatEncryptionDialog({ conversationId, open, onOpenChange }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Encryption</DialogTitle>
-          <DialogDescription>Choose how new messages are sent in this chat.</DialogDescription>
+          <DialogTitle>{t('Encryption')}</DialogTitle>
+          <DialogDescription>{t('Choose how new messages are sent in this chat.')}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <fieldset className="space-y-1">
-            <legend className="sr-only">Encryption mode</legend>
+            <legend className="sr-only">{t('Encryption mode')}</legend>
             {modes.map((mode) => (
               <label key={mode.value} className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm has-checked:bg-accent/60 has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:opacity-50">
                 <input type="radio" name="chat-encryption" className="sr-only" aria-label={mode.label} checked={picker.current === mode.value}
                   disabled={picker.unavailable(mode.value)}
                   onChange={() => { if (picker.choose(mode.value)) onOpenChange(false); }} />
                 <ModeLabel mode={mode} hasTimer={picker.hasTimer} />
-                {picker.current === mode.value && <Check className="ml-auto size-4 shrink-0 text-primary" aria-hidden="true" />}
+                {picker.current === mode.value && <Check className="ms-auto size-4 shrink-0 text-primary" aria-hidden="true" />}
               </label>
             ))}
           </fieldset>

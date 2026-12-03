@@ -3,6 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { watchRelativeTime } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const exactDay = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' });
 
@@ -47,7 +48,7 @@ function TimeButton({ date, dateOnly = false, clock: showClock = false, compact 
           <time dateTime={date.toISOString()} className={showClock || compact ? 'tabular-nums' : undefined}>{showClock ? clockTime.format(date) : compact ? listTime(date) : label}</time>
         </button>
       </PopoverTrigger>
-      <PopoverContent aria-label={dateOnly ? 'Exact date' : 'Exact date and time'} side="top" collisionPadding={12}
+      <PopoverContent aria-label={dateOnly ? t('Exact date') : t('Exact date and time')} side="top" collisionPadding={12}
         onClick={event => event.stopPropagation()} className="z-[110] w-fit max-w-[calc(100vw-1.5rem)] border-0 px-3 py-2 text-sm tabular-nums">
         {exact}
       </PopoverContent>

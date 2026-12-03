@@ -15,12 +15,13 @@ import { useWallet } from '@/hooks/useWallet';
 import type { LightningAddressService } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 async function copyText(value: string, toast: ReturnType<typeof useToast>['toast'], label: string) {
   try {
     await navigator.clipboard.writeText(value);
     toast({ title: label });
   } catch {
-    toast({ title: 'Could not copy', variant: 'destructive' });
+    toast({ title: t('Could not copy'), variant: 'destructive' });
   }
 }
 
@@ -46,7 +47,7 @@ function PhraseGrid({ words }: { words: string[] }) {
       <ol className={cn('grid grid-cols-3 gap-2 transition', !shown && 'pointer-events-none blur-md select-none')} aria-hidden={!shown}>
         {words.map((word, index) => (
           <li key={index} className="flex min-w-0 items-baseline gap-1.5 rounded-lg border bg-muted/40 px-2 py-2">
-            <span className="w-5 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+            <span className="w-5 shrink-0 text-end text-xs text-muted-foreground tabular-nums">{index + 1}</span>
             <span className="truncate font-mono text-sm font-semibold" dir="ltr">
               {word}
             </span>
@@ -60,7 +61,7 @@ function PhraseGrid({ words }: { words: string[] }) {
           className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl bg-background/40 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <Eye className="size-5" />
-          Tap to show
+          {t('Tap to show')}
         </button>
       )}
     </div>
@@ -100,11 +101,11 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
     setError(undefined);
     try {
       await createSpark(words.join(' '));
-      toast({ title: 'Your wallet is ready ⚡' });
+      toast({ title: t('Your wallet is ready ⚡') });
       onOpenChange(false);
       reset();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not create the wallet.');
+      setError(reason instanceof Error ? reason.message : t('Could not create the wallet.'));
     } finally {
       setBusy(false);
     }
@@ -116,38 +117,38 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
         {words.length === 0 ? (
           <>
             <DialogHeader>
-              <DialogTitle>Create a wallet</DialogTitle>
-              <DialogDescription>A Bitcoin wallet that lives in nostr.buzz.</DialogDescription>
+              <DialogTitle>{t('Create a wallet')}</DialogTitle>
+              <DialogDescription>{t('A Bitcoin wallet that lives in nostr.buzz.')}</DialogDescription>
             </DialogHeader>
             <DialogBody>
               <ul className="space-y-4">
-                <Point icon={KeyRound} title="Only you hold the keys">
-                  Your sats are yours. Not even nostr.buzz can move them.
+                <Point icon={KeyRound} title={t('Only you hold the keys')}>
+                  {t('Your sats are yours. Not even nostr.buzz can move them.')}
                 </Point>
-                <Point icon={Zap} title="Instant and cheap">
-                  Lightning and Spark, straight from your phone.
+                <Point icon={Zap} title={t('Instant and cheap')}>
+                  {t('Lightning and Spark, straight from your phone.')}
                 </Point>
-                <Point icon={ShieldAlert} title="12 words back it up">
-                  Write them down. They are the only way back in.
+                <Point icon={ShieldAlert} title={t('12 words back it up')}>
+                  {t('Write them down. They are the only way back in.')}
                 </Point>
               </ul>
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" onClick={() => void newPhrase()}>
-                Create wallet
+                {t('Create wallet')}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Your recovery phrase</DialogTitle>
-              <DialogDescription>Write these words down in order. Anyone with them can take your sats.</DialogDescription>
+              <DialogTitle>{t('Your recovery phrase')}</DialogTitle>
+              <DialogDescription>{t('Write these words down in order. Anyone with them can take your sats.')}</DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
               <PhraseGrid words={words} />
               <Button variant="ghost" size="sm" className="self-start rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
-                <Copy /> Copy
+                <Copy /> {t('Copy')}
               </Button>
               <div className="flex items-start gap-3 rounded-xl border p-3">
                 <Checkbox id={checkboxId} checked={saved} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
@@ -160,7 +161,7 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
                 {busy && <Loader2 className="motion-safe:animate-spin" />}
-                {busy ? 'Setting up…' : 'Continue'}
+                {busy ? t('Setting up…') : t('Continue')}
               </Button>
             </DialogFooter>
           </>
@@ -193,11 +194,11 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
     setError(undefined);
     try {
       await createSpark(phrase);
-      toast({ title: 'Wallet restored' });
+      toast({ title: t('Wallet restored') });
       onOpenChange(false);
       setPhrase('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not restore the wallet.');
+      setError(reason instanceof Error ? reason.message : t('Could not restore the wallet.'));
     } finally {
       setBusy(false);
     }
@@ -207,8 +208,8 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Restore a wallet</DialogTitle>
-          <DialogDescription>Type your 12 or 24 words, in order, with a space between them.</DialogDescription>
+          <DialogTitle>{t('Restore a wallet')}</DialogTitle>
+          <DialogDescription>{t('Type your 12 or 24 words, in order, with a space between them.')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
           <Textarea
@@ -220,8 +221,8 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
-            placeholder="word word word …"
-            aria-label="Recovery phrase"
+            placeholder={t('word word word …')}
+            aria-label={t('Recovery phrase')}
             aria-invalid={!!error}
             className="font-mono"
           />
@@ -231,7 +232,7 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
         <DialogFooter>
           <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
             {busy && <Loader2 className="motion-safe:animate-spin" />}
-            {busy ? 'Restoring…' : 'Restore'}
+            {busy ? t('Restoring…') : t('Restore')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -251,7 +252,7 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
     let stopped = false;
     recoveryPhrase().then(
       (value) => !stopped && setPhrase({ words: value.split(' ') }),
-      (error: unknown) => !stopped && setPhrase({ error: error instanceof Error ? error.message : 'Could not unlock it.' }),
+      (error: unknown) => !stopped && setPhrase({ error: error instanceof Error ? error.message : t('Could not unlock it.') }),
     );
     return () => {
       stopped = true;
@@ -264,8 +265,8 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Recovery phrase</DialogTitle>
-          <DialogDescription>Only look at this in private. Anyone with these words can take your sats.</DialogDescription>
+          <DialogTitle>{t('Recovery phrase')}</DialogTitle>
+          <DialogDescription>{t('Only look at this in private. Anyone with these words can take your sats.')}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {phrase.error ? (
@@ -279,7 +280,7 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
         {phrase.words && !phrase.error && (
           <DialogFooter>
             <Button variant="outline" className="rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
-              <Copy /> Copy
+              <Copy /> {t('Copy')}
             </Button>
           </DialogFooter>
         )}
@@ -352,9 +353,9 @@ export function LightningAddressDialog({
     try {
       // The same name is also a verified identity: use it when the profile has none.
       await updateProfile({ lud16: value, ...(metadata?.nip05 ? {} : { nip05: value }) });
-      toast({ title: 'Zaps now come to this wallet' });
+      toast({ title: t('Zaps now come to this wallet') });
     } catch (reason) {
-      toast({ title: 'Could not update your profile', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not update your profile'), description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -366,9 +367,9 @@ export function LightningAddressDialog({
       const value = await addresses.register(ownedName ?? name);
       queryClient.setQueryData(['wallet', 'address'], value);
       queryClient.setQueryData(['wallet', 'owned-name'], value.split('@')[0]);
-      toast({ title: `${value} is yours`, description: 'Ready for payments in a few minutes.' });
+      toast({ title: `${value} is yours`, description: t('Ready for payments in a few minutes.') });
     } catch (reason) {
-      toast({ title: 'Could not get this address', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not get this address'), description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -379,7 +380,7 @@ export function LightningAddressDialog({
     try {
       await addresses.remove();
     } catch (reason) {
-      toast({ title: 'Could not remove it', description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not remove it'), description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
       setBusy(null);
       return;
     }
@@ -388,11 +389,11 @@ export function LightningAddressDialog({
     try {
       // The address no longer works, so take it off the profile too.
       if (onProfile) await updateProfile({ lud16: undefined });
-      toast({ title: 'Lightning address turned off' });
+      toast({ title: t('Lightning address turned off') });
     } catch (reason) {
       toast({
-        title: 'Address removed, but your profile still shows it',
-        description: reason instanceof Error ? reason.message : 'Edit your profile to remove it.',
+        title: t('Address removed, but your profile still shows it'),
+        description: reason instanceof Error ? reason.message : t('Edit your profile to remove it.'),
         variant: 'destructive',
       });
     } finally {
@@ -404,8 +405,8 @@ export function LightningAddressDialog({
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Lightning address</DialogTitle>
-          <DialogDescription>Your name for receiving sats and zaps.</DialogDescription>
+          <DialogTitle>{t('Lightning address')}</DialogTitle>
+          <DialogDescription>{t('Your name for receiving sats and zaps.')}</DialogDescription>
         </DialogHeader>
 
         {address.isLoading || owned.isLoading ? (
@@ -418,7 +419,7 @@ export function LightningAddressDialog({
               <button
                 type="button"
                 onClick={() => void copyText(current, toast, 'Address copied')}
-                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
                 <span className="min-w-0 flex-1 truncate font-semibold" dir="ltr">
@@ -428,7 +429,7 @@ export function LightningAddressDialog({
               </button>
               {onProfile && (
                 <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
-                  <Check className="size-4" /> On your profile. Zaps come here.
+                  <Check className="size-4" /> {t('On your profile. Zaps come here.')}
                 </p>
               )}
             </DialogBody>
@@ -446,7 +447,7 @@ export function LightningAddressDialog({
         ) : lookupFailed ? (
           <>
             <DialogBody>
-              <p role="alert" className="text-sm text-destructive">Could not load your address.</p>
+              <p role="alert" className="text-sm text-destructive">{t('Could not load your address.')}</p>
             </DialogBody>
             <DialogFooter>
               <Button
@@ -458,7 +459,7 @@ export function LightningAddressDialog({
                   if (owned.isError) void owned.refetch();
                 }}
               >
-                Retry
+                {t('Retry')}
               </Button>
             </DialogFooter>
           </>
@@ -471,7 +472,7 @@ export function LightningAddressDialog({
                   {ownedName}@{addresses.domain}
                 </span>
               </p>
-              <p className="text-sm text-muted-foreground">Receive sats and zaps with the name you already have.</p>
+              <p className="text-sm text-muted-foreground">{t('Receive sats and zaps with the name you already have.')}</p>
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void register()}>
@@ -482,15 +483,15 @@ export function LightningAddressDialog({
         ) : (
           <>
             <DialogBody className="space-y-3">
-              <div className="flex h-12 items-center rounded-xl border bg-background pr-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
-                <AtSign className="ml-3 size-4 shrink-0 text-muted-foreground" />
+              <div className="flex h-12 items-center rounded-xl border bg-background pe-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
+                <AtSign className="ms-3 size-4 shrink-0 text-muted-foreground" />
                 <Input
                   value={name}
                   onChange={(event) => {
                     setFree('idle');
                     setName(event.target.value.toLowerCase().replace(/\s/g, '').slice(0, 30));
                   }}
-                  aria-label="Name"
+                  aria-label={t('Name')}
                   placeholder="name"
                   autoCapitalize="none"
                   autoComplete="off"
@@ -508,17 +509,17 @@ export function LightningAddressDialog({
               >
                 {free === 'checking' && (
                   <>
-                    <Loader2 className="size-4 motion-safe:animate-spin" /> Checking…
+                    <Loader2 className="size-4 motion-safe:animate-spin" /> {t('Checking…')}
                   </>
                 )}
                 {free === 'yes' && (
                   <>
-                    <Check className="size-4" /> Available
+                    <Check className="size-4" /> {t('Available')}
                   </>
                 )}
                 {free === 'no' && (
                   <>
-                    <X className="size-4" /> Taken. Try another.
+                    <X className="size-4" /> {t('Taken. Try another.')}
                   </>
                 )}
                 {free === 'error' && 'Could not check. Try again.'}

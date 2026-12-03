@@ -59,7 +59,7 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
-          "group/alert-dialog-content fixed top-[50%] left-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background modal-padding shadow-lg data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg",
+          "group/alert-dialog-content fixed top-[50%] start-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background modal-padding shadow-lg data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg",
           className
         )}
         {...props}
@@ -76,7 +76,7 @@ function AlertDialogHeader({
     <div
       data-slot="alert-dialog-header"
       className={cn(
-        "shrink-0 min-w-0 grid place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-6 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
+        "shrink-0 min-w-0 grid place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-6 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-start sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
         className
       )}
       {...props}
@@ -85,7 +85,7 @@ function AlertDialogHeader({
 }
 
 function AlertDialogBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <DialogBody data-slot="alert-dialog-body" className={cn("space-y-3 text-center sm:text-left", className)} {...props} />
+  return <DialogBody data-slot="alert-dialog-body" className={cn("space-y-3 text-center sm:text-start", className)} {...props} />
 }
 
 function AlertDialogFooter({

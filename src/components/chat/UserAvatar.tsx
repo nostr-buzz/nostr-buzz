@@ -12,6 +12,7 @@ import { tokenizeEmojiMessage } from '@/lib/messageParts';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** Fallback avatar colors, all ≥ 4.5:1 against white text. */
 const FALLBACK_COLORS = ['#b45309', '#7c3aed', '#0f766e', '#be123c', '#1d4ed8', '#4d7c0f', '#c2410c', '#6d28d9'];
 
@@ -97,8 +98,8 @@ export function ConversationAvatar({ conversation, className }: { conversation: 
     const [first, second] = conversation.participants;
     return (
       <div aria-hidden="true" className={cn('relative size-10 shrink-0', className)}>
-        <UserAvatar pubkey={first} className="absolute top-0 left-0 size-[70%] ring-2 ring-background" />
-        <UserAvatar pubkey={second} className="absolute right-0 bottom-0 size-[70%] ring-2 ring-background" />
+        <UserAvatar pubkey={first} className="absolute top-0 start-0 size-[70%] ring-2 ring-background" />
+        <UserAvatar pubkey={second} className="absolute end-0 bottom-0 size-[70%] ring-2 ring-background" />
       </div>
     );
   }
@@ -116,7 +117,7 @@ export function AuthorName({ pubkey, className }: { pubkey: string; className?: 
 }
 
 export function ConversationTitle({ conversation, className }: { conversation: Conversation; className?: string }) {
-  if (conversation.isSelf) return <span className={className}>Saved messages</span>;
+  if (conversation.isSelf) return <span className={className}>{t('Saved messages')}</span>;
   if (conversation.subject) {
     return (
       <span className={className} dir="auto">

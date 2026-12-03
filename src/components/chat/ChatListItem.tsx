@@ -20,12 +20,13 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** One tick: sent. Two blue ticks: the other person has read it. */
 export function DeliveryIcon({ status, read, className }: { status?: DeliveryStatus; read?: boolean; className?: string }) {
-  if (status === 'sending') return <Clock className={cn('size-3.5', className)} aria-label="Sending" />;
-  if (status === 'failed') return <AlertCircle className={cn('size-3.5 text-destructive', className)} aria-label="Not delivered" />;
-  if (read) return <CheckCheck className={cn('size-3.5', className, 'text-sky-500 opacity-100 dark:text-sky-400')} aria-label="Read" />;
-  return <Check className={cn('size-3.5', className)} aria-label="Sent" />;
+  if (status === 'sending') return <Clock className={cn('size-3.5', className)} aria-label={t('Sending')} />;
+  if (status === 'failed') return <AlertCircle className={cn('size-3.5 text-destructive', className)} aria-label={t('Not delivered')} />;
+  if (read) return <CheckCheck className={cn('size-3.5', className, 'text-sky-500 opacity-100 dark:text-sky-400')} aria-label={t('Read')} />;
+  return <Check className={cn('size-3.5', className)} aria-label={t('Sent')} />;
 }
 
 /** Width of one swipe action button. */
@@ -65,7 +66,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   // Swipe right: pin. Swipe left: mark as read and mute (outer, runs on a full swipe).
   const leading: SwipeAction[] = [
     {
-      label: pinned ? 'Unpin' : 'Pin',
+      label: pinned ? t('Unpin') : t('Pin'),
       icon: pinned ? PinOff : Pin,
       className: 'bg-amber-500 text-stone-950',
       run: () => togglePin(conversation.id),
@@ -73,17 +74,17 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   ];
   const trailing: SwipeAction[] = [];
   if (unread > 0) {
-    trailing.push({ label: 'Read', icon: CheckCheck, className: 'bg-sky-700 text-white', run: () => markRead(conversation.id) });
+    trailing.push({ label: t('Read'), icon: CheckCheck, className: 'bg-sky-700 text-white', run: () => markRead(conversation.id) });
   }
   trailing.push({
-    label: archived ? 'Unarchive' : 'Archive',
+    label: archived ? t('Unarchive') : t('Archive'),
     icon: archived ? ArchiveRestore : Archive,
     className: 'bg-emerald-700 text-white',
     run: () => toggleArchive(conversation.id),
   });
   if (!conversation.isSelf) {
     trailing.push({
-      label: muted ? 'Unmute' : 'Mute',
+      label: muted ? t('Unmute') : t('Mute'),
       icon: muted ? Bell : BellOff,
       className: 'bg-stone-600 text-white',
       run: () => toggleMute(conversation.id),
@@ -211,9 +212,9 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}
-                    <ConversationTitle conversation={conversation} className="block truncate text-left font-semibold" />
+                    <ConversationTitle conversation={conversation} className="block truncate text-start font-semibold" />
                   </Link>
-                  {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label="Muted" />}
+                  {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label={t('Muted')} />}
                   {mine && last && !buzz && (
                     <DeliveryIcon status={last.status} read={last.created_at <= conversation.peerReadUntil} className="text-amber-600 dark:text-amber-400" />
                   )}
@@ -225,31 +226,31 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                   <p
                     dir="auto"
                     className={cn(
-                      'min-w-0 flex-1 truncate text-left text-sm text-muted-foreground',
+                      'min-w-0 flex-1 truncate text-start text-sm text-muted-foreground',
                       buzz && !(draft && !active) && 'font-semibold text-amber-700 dark:text-amber-400',
                     )}
                   >
                     {draft && !active ? (
                       <>
-                        <span className="font-medium text-red-600 dark:text-red-400">Draft: </span>
+                        <span className="font-medium text-red-600 dark:text-red-400">{t('Draft:')}{' '}</span>
                         {draft.replace(/\s+/g, ' ').trim()}
                       </>
                     ) : (
                       <>
-                        {last && mine && <span className="text-foreground/80">You: </span>}
+                        {last && mine && <span className="text-foreground/80">{t('You:')}{' '}</span>}
                         {last && !mine && conversation.isGroup && (
                           <span className="text-foreground/80">
                             <AuthorName pubkey={last.pubkey} />:{' '}
                           </span>
                         )}
-                        {last ? <PreviewText text={messagePreview(last)} tags={conversation.isRequest ? undefined : last.tags} /> : 'No messages yet'}
+                        {last ? <PreviewText text={messagePreview(last)} tags={conversation.isRequest ? undefined : last.tags} /> : t('No messages yet')}
                       </>
                     )}
                   </p>
                   {conversation.unreadMentions > 0 && (
                     <span
                       className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
-                      aria-label="You were mentioned"
+                      aria-label={t('You were mentioned')}
                     >
                       @
                     </span>
@@ -265,7 +266,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                       {unread > 99 ? '99+' : unread}
                     </span>
                   ) : (
-                    pinned && <Pin className="size-3.5 shrink-0 rotate-45 opacity-60" aria-label="Pinned" />
+                    pinned && <Pin className="size-3.5 shrink-0 rotate-45 opacity-60" aria-label={t('Pinned')} />
                   )}
                 </div>
               </div>
@@ -274,21 +275,21 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
           <ContextMenuContent className="w-48">
             <ContextMenuItem onSelect={() => togglePin(conversation.id)}>
               {pinned ? <PinOff /> : <Pin />}
-              {pinned ? 'Unpin' : 'Pin to top'}
+              {pinned ? t('Unpin') : t('Pin to top')}
             </ContextMenuItem>
             <ContextMenuItem onSelect={() => toggleMute(conversation.id)}>
               {muted ? <Bell /> : <BellOff />}
-              {muted ? 'Unmute' : 'Mute'}
+              {muted ? t('Unmute') : t('Mute')}
             </ContextMenuItem>
             {unread > 0 && (
               <ContextMenuItem onSelect={() => markRead(conversation.id)}>
                 <CheckCheck />
-                Mark as read
+                {t('Mark as read')}
               </ContextMenuItem>
             )}
             <ContextMenuItem onSelect={() => toggleArchive(conversation.id)}>
               {archived ? <ArchiveRestore /> : <Archive />}
-              {archived ? 'Unarchive' : 'Archive'}
+              {archived ? t('Unarchive') : t('Archive')}
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>

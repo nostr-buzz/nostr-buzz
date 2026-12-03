@@ -13,60 +13,61 @@ import type { CustomEmoji } from '@/lib/customEmoji';
 import { canShowEmoji } from '@/lib/emojiSupport';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const UnicodeEmojiBrowser = lazy(() => import('@/components/chat/UnicodeEmojiBrowser'));
 
 // Every tab uses the same line icons, so the row reads as one set of controls.
 const CATEGORIES: { id: string; label: string; icon: LucideIcon; emojis?: string[] }[] = [
   {
     id: 'smileys',
-    label: 'Smileys',
+    label: t('Smileys'),
     icon: Smile,
     emojis:
       '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 👻 👽 🤖 💩'.split(' '),
   },
   {
     id: 'gestures',
-    label: 'Gestures',
+    label: t('Gestures'),
     icon: ThumbsUp,
     emojis:
       '👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 👏 🙌 👐 🤲 💪 🫶 ✍️ 💅 🤳 👀 🧠 🫡 🙈 🙉 🙊'.split(' '),
   },
   {
     id: 'hearts',
-    label: 'Hearts & sparkle',
+    label: t('Hearts & sparkle'),
     icon: Heart,
     emojis: '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 🔥 ✨ ⭐ 🌟 💫 💯 💥 💢 💤 🎉 🎊'.split(' '),
   },
   {
     id: 'nature',
-    label: 'Bees & nature',
+    label: t('Bees & nature'),
     icon: Flower2,
     emojis:
       '🐝 🍯 🌻 🌼 🌸 🌺 🌹 🌷 🦋 🐞 🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦄 🐢 🐍 🐙 🐬 🐳 🌈 ☀️ 🌙 ⚡ ❄️ 🌊 🌵 🍀'.split(' '),
   },
   {
     id: 'food',
-    label: 'Food & drink',
+    label: t('Food & drink'),
     icon: Pizza,
     emojis:
       '🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥑 🍅 🌶️ 🌽 🥕 🍞 🧀 🍳 🍔 🍟 🍕 🌭 🌮 🍣 🍜 🍰 🎂 🍩 🍪 🍫 🍬 🍭 ☕ 🍵 🧋 🍺 🍷 🥂'.split(' '),
   },
   {
     id: 'activity',
-    label: 'Activity & objects',
+    label: t('Activity & objects'),
     icon: Trophy,
     emojis:
       '⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🎮 🎲 🧩 🎯 🎸 🎹 🎤 🎧 🎬 🎨 🏆 🥇 🎁 🎈 🚀 ✈️ 🚗 🏠 ⏰ 💡 📱 💻 📷 💰 💸 🔑 🔒 📚 ✏️ 🗓️'.split(' '),
   },
   {
     id: 'symbols',
-    label: 'Symbols',
+    label: t('Symbols'),
     icon: Hash,
     emojis: '✅ ❌ ❓ ❗ ⚠️ 🚫 💬 💭 🔔 🔕 📌 📎 🔗 ➕ ➖ ✔️ ☑️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🆗 🆕 🆒 ♻️ 🏁'.split(' '),
   },
   // The two tabs that search: every Unicode emoji, and the person's own emoji packs.
-  { id: 'all', label: 'All emoji', icon: Search },
-  { id: 'custom', label: 'Custom emoji', icon: Sticker },
+  { id: 'all', label: t('All emoji'), icon: Search },
+  { id: 'custom', label: t('Custom emoji'), icon: Sticker },
 ];
 
 const MAX_RECENT = 24;
@@ -87,7 +88,7 @@ interface EmojiPickerProps {
 export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenChange }: EmojiPickerProps) {
   const [recent, setRecent] = useLocalStorage<string[]>('nostr-buzz:recent-emoji', []);
   const [active, setActive] = useState(recent.length > 0 ? 'recent' : 'smileys');
-  const categories = recent.length > 0 ? [{ id: 'recent', label: 'Recently used', icon: Clock, emojis: recent }, ...CATEGORIES] : CATEGORIES;
+  const categories = recent.length > 0 ? [{ id: 'recent', label: t('Recently used'), icon: Clock, emojis: recent }, ...CATEGORIES] : CATEGORIES;
   const current = categories.find((category) => category.id === active) ?? categories[0];
   const touchEditor = useRef<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -137,7 +138,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
         onKeyDown={() => { touchEditor.current = null; }}>
         {children}
       </PopoverTrigger>
-      <PopoverContent ref={setPanel} align={align} side="top" collisionPadding={collisionPadding} aria-label="Emoji picker"
+      <PopoverContent ref={setPanel} align={align} side="top" collisionPadding={collisionPadding} aria-label={t('Emoji picker')}
         className="flex h-80 max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-1rem))] max-w-(--radix-popover-content-available-width) flex-col overflow-hidden p-0 pointer-coarse:data-[state=open]:animate-none pointer-coarse:data-[state=closed]:animate-none motion-reduce:animate-none"
         onOpenAutoFocus={event => {
           event.preventDefault();
@@ -163,7 +164,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
         }}>
         <Tabs.Root value={current.id} onValueChange={setActive} className="flex min-h-0 flex-1 flex-col">
           {/* All tabs share the width, so none is hidden behind a sideways scroll. */}
-            <Tabs.List aria-label="Emoji categories" className="flex shrink-0 border-b p-1">
+            <Tabs.List aria-label={t('Emoji categories')} className="flex shrink-0 border-b p-1">
               {categories.map((category) => (
                 <Tabs.Trigger
                   key={category.id}
@@ -183,13 +184,13 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
             </Tabs.List>
           {/* One search for everything: Unicode emoji by name and custom emoji by shortcode. */}
           <div className="relative mx-2 mt-2 shrink-0">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" aria-label="Search emoji" placeholder="Search emoji" autoComplete="off" enterKeyHint="search"
-              className="h-9 rounded-full pl-9" value={search} onChange={event => setSearch(event.target.value)} />
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input type="search" aria-label={t('Search emoji')} placeholder={t('Search emoji')} autoComplete="off" enterKeyHint="search"
+              className="h-9 rounded-full ps-9" value={search} onChange={event => setSearch(event.target.value)} />
           </div>
           {term ? (
             <div className="flex min-h-0 flex-1 flex-col pt-1">
-              <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">Searching…</p>}>
+              <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">{t('Searching…')}</p>}>
                 <UnicodeEmojiBrowser key={term} onSelect={pick} search={search} before={<CustomMatches term={term} onSelect={onSelect} />} />
               </Suspense>
             </div>
@@ -197,7 +198,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
           <p className="shrink-0 px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
           {current.id === 'all' || current.id === 'custom' ? (
             <Tabs.Content value={current.id} className="flex min-h-0 flex-1 flex-col">
-              {current.id === 'custom' ? <CustomEmojiGrid onSelect={onSelect} /> : <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">Loading emoji…</p>}>
+              {current.id === 'custom' ? <CustomEmojiGrid onSelect={onSelect} /> : <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">{t('Loading emoji…')}</p>}>
                 <UnicodeEmojiBrowser onSelect={pick} search="" />
               </Suspense>}
             </Tabs.Content>
@@ -264,9 +265,9 @@ function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
           );
         })}
       </div>
-      {!emojis.length && <p role="status" className="px-3 pb-3 text-sm text-muted-foreground">No custom emoji available.</p>}
+      {!emojis.length && <p role="status" className="px-3 pb-3 text-sm text-muted-foreground">{t('No custom emoji available.')}</p>}
       {emojis.length > limit && <Button type="button" variant="ghost" size="sm" className="mb-2 w-full"
-        onClick={() => setLimit(limit + CUSTOM_PAGE_SIZE)}>Show more emoji</Button>}
+        onClick={() => setLimit(limit + CUSTOM_PAGE_SIZE)}>{t('Show more emoji')}</Button>}
     </ScrollArea>
   </>;
 }

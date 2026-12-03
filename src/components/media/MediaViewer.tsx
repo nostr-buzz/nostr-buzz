@@ -19,6 +19,7 @@ import { useLocation } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const MAX_SCALE = 4;
 
@@ -119,9 +120,9 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
           className="fixed inset-0 z-[60] text-white outline-none duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
           <DialogPrimitive.Title className="sr-only">
-            {item.kind === 'video' ? 'Video' : 'Photo'} {index + 1} of {count}
+            {item.kind === 'video' ? t('Video') : t('Photo')} {index + 1} of {count}
           </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">Swipe or use the arrow keys to move. Double tap to zoom.</DialogPrimitive.Description>
+          <DialogPrimitive.Description className="sr-only">{t('Swipe or use the arrow keys to move. Double tap to zoom.')}</DialogPrimitive.Description>
 
           <div className="absolute inset-0">
             {item.kind === 'image' ? (
@@ -136,17 +137,17 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
             style={{ opacity: 1 - fade }}
           >
             <span className="px-1 text-sm font-semibold text-white/85 tabular-nums">{count > 1 ? `${index + 1} / ${count}` : ''}</span>
-            <div className="pointer-events-auto ml-auto flex items-center gap-2">
+            <div className="pointer-events-auto ms-auto flex items-center gap-2">
               {canShare && (
-                <ViewerButton label="Share" onClick={() => void share()} disabled={!media.src}>
+                <ViewerButton label={t('Share')} onClick={() => void share()} disabled={!media.src}>
                   <Share2 />
                 </ViewerButton>
               )}
-              <ViewerButton label="Save" onClick={() => media.src && saveBlobUrl(media.src, name)} disabled={!media.src}>
+              <ViewerButton label={t('Save')} onClick={() => media.src && saveBlobUrl(media.src, name)} disabled={!media.src}>
                 <Download />
               </ViewerButton>
               <DialogPrimitive.Close asChild>
-                <ViewerButton label="Close">
+                <ViewerButton label={t('Close')}>
                   <X />
                 </ViewerButton>
               </DialogPrimitive.Close>
@@ -154,12 +155,12 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
           </div>
 
           {index > 0 && (
-            <ViewerButton label="Previous" onClick={() => go(-1)} className="absolute top-1/2 left-4 hidden -translate-y-1/2 sm:flex">
+            <ViewerButton label={t('Previous')} onClick={() => go(-1)} className="absolute top-1/2 start-4 hidden -translate-y-1/2 sm:flex">
               <ChevronLeft />
             </ViewerButton>
           )}
           {index < count - 1 && (
-            <ViewerButton label="Next" onClick={() => go(1)} className="absolute top-1/2 right-4 hidden -translate-y-1/2 sm:flex">
+            <ViewerButton label={t('Next')} onClick={() => go(1)} className="absolute top-1/2 end-4 hidden -translate-y-1/2 sm:flex">
               <ChevronRight />
             </ViewerButton>
           )}
@@ -196,7 +197,7 @@ function StageError({ media }: { media: BlobMedia }) {
         onClick={media.retry}
         className="rounded-full bg-white/15 px-4 py-2 font-semibold text-white transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
       >
-        Try again
+        {t('Try again')}
       </button>
     </div>
   );

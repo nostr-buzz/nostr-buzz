@@ -25,6 +25,7 @@ import { hapticTick } from '@/lib/haptics';
 import { parseScannedCode } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 type Tab = 'scan' | 'code';
 
 interface QrScannerDialogProps {
@@ -87,12 +88,12 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
 
   return (
     <>
-      <DialogHeader className="border-b px-5 pt-5 pb-4 text-left">
-        <DialogTitle className="font-display text-xl">{tab === 'scan' ? 'Scan a QR code' : 'My code'}</DialogTitle>
+      <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
+        <DialogTitle className="font-display text-xl">{tab === 'scan' ? t('Scan a QR code') : t('My code')}</DialogTitle>
         <DialogDescription>
-          {tab === 'scan' ? 'Scan a profile, post, invite, wallet code or web link.' : 'Others scan this to chat with you.'}
+          {tab === 'scan' ? t('Scan a profile, post, invite, wallet code or web link.') : t('Others scan this to chat with you.')}
         </DialogDescription>
-        <div role="tablist" aria-label="QR code" className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+        <div role="tablist" aria-label={t('QR code')} className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
           {(['scan', 'code'] as const).map((value) => (
             <button
               key={value}
@@ -109,7 +110,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
                 tab === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              {value === 'scan' ? 'Scan' : 'My code'}
+              {value === 'scan' ? t('Scan') : t('My code')}
             </button>
           ))}
         </div>
@@ -121,13 +122,13 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
         <>
           <DialogBody className="flex flex-col items-center justify-center-safe gap-3 px-6 text-center">
             <ExternalLink aria-hidden="true" className="size-8 text-primary" />
-            <h3 className="font-display text-xl font-bold">Website link</h3>
+            <h3 className="font-display text-xl font-bold">{t('Website link')}</h3>
             <p dir="ltr" className="max-w-full font-semibold wrap-anywhere">{new URL(website).host}</p>
             <p dir="ltr" className="max-w-full text-sm text-muted-foreground wrap-anywhere">{website}</p>
           </DialogBody>
           <DialogFooter className="px-4 pb-4">
-            <Button variant="outline" onClick={() => setWebsite(undefined)}>Scan another</Button>
-            <Button asChild><a href={website} target="_blank" rel="noopener noreferrer" onClick={onDone}>Open website <ExternalLink /></a></Button>
+            <Button variant="outline" onClick={() => setWebsite(undefined)}>{t('Scan another')}</Button>
+            <Button asChild><a href={website} target="_blank" rel="noopener noreferrer" onClick={onDone}>{t('Open website')}{' '}<ExternalLink /></a></Button>
           </DialogFooter>
         </>
       ) : found ? (
@@ -150,22 +151,22 @@ function Found({ pubkey, isMe, onChat, onRescan }: { pubkey: string; isMe: boole
       <DialogBody className="flex flex-col items-center justify-center-safe gap-1 px-6 py-4 text-center">
         <div className="relative">
           <UserAvatar pubkey={pubkey} className="size-28 text-4xl" />
-          <span className="absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background">
+          <span className="absolute -end-1 -bottom-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background">
             <Check className="size-5" />
           </span>
         </div>
         <h3 className="mt-4 max-w-full truncate font-display text-2xl font-bold" dir="auto">
           {displayName(pubkey, metadata)}
         </h3>
-        <p className="max-w-full truncate text-sm text-muted-foreground">{isMe ? 'This is your code' : metadata?.nip05 || shortNpub(pubkey)}</p>
+        <p className="max-w-full truncate text-sm text-muted-foreground">{isMe ? t('This is your code') : metadata?.nip05 || shortNpub(pubkey)}</p>
       </DialogBody>
       <DialogFooter className="items-center px-4 pb-4 sm:justify-center">
         <div className="flex w-full max-w-xs flex-col gap-2">
           <Button className="h-12 rounded-xl text-base" onClick={onChat} autoFocus>
-            <MessageCircle /> {isMe ? 'Saved messages' : 'Message'}
+            <MessageCircle /> {isMe ? t('Saved messages') : t('Message')}
           </Button>
           <Button variant="ghost" className="h-11 rounded-xl" onClick={onRescan}>
-            <ScanLine /> Scan another
+            <ScanLine /> {t('Scan another')}
           </Button>
         </div>
       </DialogFooter>
@@ -188,9 +189,9 @@ function MyCode() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(npub);
-      toast({ title: 'npub copied' });
+      toast({ title: t('npub copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -209,11 +210,11 @@ function MyCode() {
       <DialogFooter className="items-center px-4 pb-4 sm:justify-center">
         <div className="flex gap-2">
           <Button variant="outline" className="rounded-full" onClick={() => void copy()}>
-            <Copy /> Copy npub
+            <Copy /> {t('Copy npub')}
           </Button>
           {canShare && (
             <Button variant="outline" className="rounded-full" onClick={() => void navigator.share({ title: name, url: link }).catch(() => undefined)}>
-              <Share2 /> Share
+              <Share2 /> {t('Share')}
             </Button>
           )}
         </div>

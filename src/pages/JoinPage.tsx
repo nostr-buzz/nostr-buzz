@@ -24,6 +24,7 @@ import {
 } from '@/lib/groups/groups';
 import { sanitizeUrl } from '@/lib/sanitize';
 
+import { t } from '@/lib/i18n';
 /** /join/<group npub>#k=…  Opens an invite link and lets the user join the group. */
 export default function JoinPage() {
   const { npub } = useParams<{ npub: string }>();
@@ -63,12 +64,12 @@ export default function JoinPage() {
   });
 
   const state = check.data?.status === 'ok' ? check.data.state : undefined;
-  const name = state?.name ?? invite?.name ?? 'Group';
+  const name = state?.name ?? invite?.name ?? t('Group');
   const picture = sanitizeUrl(state?.picture);
   const existing = invite && user ? getConversation(invite.groupId).group : undefined;
   const isMember = !!existing && !existing.removed;
 
-  useSeoMeta({ title: `Join ${name} · nostr.buzz`, description: 'Group invite on nostr.buzz.' });
+  useSeoMeta({ title: `Join ${name} · nostr.buzz`, description: t('Group invite on nostr.buzz.') });
 
   const join = async () => {
     if (!invite) return;
@@ -77,7 +78,7 @@ export default function JoinPage() {
       const groupId = await joinGroup(invite);
       navigate(conversationRoute(groupId));
     } catch (error) {
-      toast({ title: 'Could not join', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not join'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setJoining(false);
     }
@@ -94,7 +95,7 @@ export default function JoinPage() {
       <main className="flex flex-1 items-center justify-center p-4">
         <div className="w-full max-w-sm rounded-3xl border bg-background p-8 text-center">
           {!invite ? (
-            <Notice icon={<Link2Off className="size-8" />} title="Invalid invite link" />
+            <Notice icon={<Link2Off className="size-8" />} title={t('Invalid invite link')} />
           ) : check.isLoading ? (
             <div className="flex flex-col items-center gap-3">
               <Skeleton className="size-24 rounded-full" />
@@ -102,7 +103,7 @@ export default function JoinPage() {
               <Skeleton className="h-4 w-24" />
             </div>
           ) : check.data?.status === 'expired' ? (
-            <Notice icon={<Link2Off className="size-8" />} title="This link has expired" />
+            <Notice icon={<Link2Off className="size-8" />} title={t('This link has expired')} />
           ) : (
             <>
               {picture ? (
@@ -112,7 +113,7 @@ export default function JoinPage() {
                   <Users className="size-10" />
                 </div>
               )}
-              <p className="mt-4 text-sm text-muted-foreground">You're invited to</p>
+              <p className="mt-4 text-sm text-muted-foreground">{t('You\'re invited to')}</p>
               <h1 className="font-display text-2xl font-bold break-words" dir="auto">
                 {name}
               </h1>
@@ -126,12 +127,12 @@ export default function JoinPage() {
               <div className="mt-6">
                 {!user ? (
                   <div className="flex flex-col items-center gap-2">
-                    <p className="text-sm text-muted-foreground">Log in to join.</p>
+                    <p className="text-sm text-muted-foreground">{t('Log in to join.')}</p>
                     <LoginArea className="[&_button]:h-11 [&_button]:px-8" />
                   </div>
                 ) : isMember ? (
                   <Button asChild className="h-11 w-full rounded-xl">
-                    <Link to={conversationRoute(invite.groupId)}>Open group</Link>
+                    <Link to={conversationRoute(invite.groupId)}>{t('Open group')}</Link>
                   </Button>
                 ) : (
                   <Button className="h-11 w-full rounded-xl" disabled={joining} onClick={() => void join()}>
@@ -140,7 +141,7 @@ export default function JoinPage() {
                 )}
               </div>
               <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                <Lock className="size-3" /> End-to-end encrypted
+                <Lock className="size-3" /> {t('End-to-end encrypted')}
               </p>
             </>
           )}
@@ -156,7 +157,7 @@ function Notice({ icon, title }: { icon: React.ReactNode; title: string }) {
       <span className="text-muted-foreground">{icon}</span>
       <h1 className="font-display text-xl font-bold">{title}</h1>
       <Button asChild variant="outline" className="mt-2 rounded-full">
-        <Link to="/">Back to chats</Link>
+        <Link to="/">{t('Back to chats')}</Link>
       </Button>
     </div>
   );

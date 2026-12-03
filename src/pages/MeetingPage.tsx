@@ -20,6 +20,7 @@ import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
   retryAdmission, temporaryMeetingIdentity, validSlug } from '@/lib/meetings/api';
 
+import { t } from '@/lib/i18n';
 function pause(ms: number, signal: AbortSignal) {
   signal.throwIfAborted();
   return new Promise<void>((resolve, reject) => {
@@ -62,7 +63,7 @@ function Lobby({ slug }: { slug: string }) {
   const host = !!user && user.pubkey === info.data?.owner;
   const canJoin = phase === 'idle' || phase === 'ended';
   const link = location.origin + meetingPath(slug);
-  useSeoMeta({ title: (info.data?.title ?? 'Meeting') + ' · nostr.buzz' });
+  useSeoMeta({ title: (info.data?.title ?? t('Meeting')) + ' · nostr.buzz' });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,8 +127,8 @@ function Lobby({ slug }: { slug: string }) {
         setActive(null);
         setDevices({ microphone: false, camera: false });
         const messages: Partial<Record<DisconnectReason, string>> = {
-          [DisconnectReason.ROOM_DELETED]: 'The host ended this meeting.',
-          [DisconnectReason.PARTICIPANT_REMOVED]: 'The host removed you from this meeting.',
+          [DisconnectReason.ROOM_DELETED]: t('The host ended this meeting.'),
+          [DisconnectReason.PARTICIPANT_REMOVED]: t('The host removed you from this meeting.'),
         };
         setError((reason !== undefined && messages[reason]) || 'You were disconnected. You can join again.');
         void info.refetch();
@@ -140,7 +141,7 @@ function Lobby({ slug }: { slug: string }) {
       const media = await publishMeetingDevices(room, devices);
       if (session.current === room && !controller.signal.aborted) {
         const warnings = Object.values(media).flatMap(device => device.status === 'failed' ? [device.message] : []);
-        if (warnings.length) toast({ title: 'Check your devices', description: warnings.join(' ') });
+        if (warnings.length) toast({ title: t('Check your devices'), description: warnings.join(' ') });
       }
     } catch (reason) {
       if (session.current === room) session.current = null;
@@ -179,15 +180,15 @@ function Lobby({ slug }: { slug: string }) {
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
       <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
-        <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />Meeting</Link></Button>
+        <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
         {!validSlug(slug) || info.isError ? (
           <section className="mx-auto mt-6 max-w-xl space-y-4 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm sm:mt-12 sm:p-8">
-            <h1 className="font-display text-2xl font-bold">Meeting unavailable</h1>
-            <p role="alert" className="text-muted-foreground">{!validSlug(slug) ? 'This room link is invalid.' : meetingError(info.error)}</p>
-            {validSlug(slug) && <Button variant="outline" className="rounded-full" disabled={info.isFetching} onClick={() => void info.refetch()}>Try again</Button>}
+            <h1 className="font-display text-2xl font-bold">{t('Meeting unavailable')}</h1>
+            <p role="alert" className="text-muted-foreground">{!validSlug(slug) ? t('This room link is invalid.') : meetingError(info.error)}</p>
+            {validSlug(slug) && <Button variant="outline" className="rounded-full" disabled={info.isFetching} onClick={() => void info.refetch()}>{t('Try again')}</Button>}
           </section>
         ) : !info.data ? (
-          <div role="status" aria-label="Opening meeting" className="mt-6 grid grid-cols-1 gap-6 sm:mt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div role="status" aria-label={t('Opening meeting')} className="mt-6 grid grid-cols-1 gap-6 sm:mt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
             <Skeleton className="aspect-video w-full rounded-2xl" />
             <div className="space-y-4"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-11 w-full" /><Skeleton className="h-12 w-full rounded-full" /></div>
           </div>
@@ -197,31 +198,31 @@ function Lobby({ slug }: { slug: string }) {
               <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Video aria-hidden="true" className="size-7" /></span>
               <div className="min-w-0">
                 <h1 dir="auto" className="font-display text-2xl leading-tight font-bold wrap-anywhere sm:text-3xl">{info.data.title}</h1>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4 shrink-0" /> : <Link2 className="size-4 shrink-0" />}{info.data.entryLocked ? 'The host has locked this meeting' : info.data.waitingRoom ? 'The host admits people from the waiting room' : info.data.locked ? 'Password-protected meeting' : 'Anyone with the link can join'}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4 shrink-0" /> : <Link2 className="size-4 shrink-0" />}{info.data.entryLocked ? t('The host has locked this meeting') : info.data.waitingRoom ? t('The host admits people from the waiting room') : info.data.locked ? t('Password-protected meeting') : t('Anyone with the link can join')}</p>
               </div>
             </header>
             {/* A lobby: check how you look and sound on one side, say who you are and join on the other. */}
             <form onSubmit={enter} className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
-              <section aria-label="Camera and microphone" className="rounded-2xl border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+              <section aria-label={t('Camera and microphone')} className="rounded-2xl border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
                 {canJoin && !connecting ? <MeetingPreflight value={devices} onChange={setDevices} /> : (
                   <div role="status" className="grid aspect-video place-items-center rounded-xl bg-muted px-6 text-center text-muted-foreground">
-                    {canJoin ? 'Joining…' : 'Finish your current call before joining.'}
+                    {canJoin ? t('Joining…') : t('Finish your current call before joining.')}
                   </div>
                 )}
               </section>
-              <section aria-label="Join" className="space-y-5 rounded-2xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
-                <div className="space-y-2"><Label htmlFor="guest-name">Your name</Label>
+              <section aria-label={t('Join')} className="space-y-5 rounded-2xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
+                <div className="space-y-2"><Label htmlFor="guest-name">{t('Your name')}</Label>
                   <Input id="guest-name" className="h-11" value={name} disabled={connecting} maxLength={60} dir="auto" required autoComplete="nickname" onChange={event => setEnteredName(event.target.value)} /></div>
-                {info.data.locked && !host && <div className="space-y-2"><Label htmlFor="guest-password">Room password</Label>
+                {info.data.locked && !host && <div className="space-y-2"><Label htmlFor="guest-password">{t('Room password')}</Label>
                   <Input id="guest-password" className="h-11" required value={password} disabled={connecting} maxLength={128} autoComplete="current-password" type="password" onChange={event => setPassword(event.target.value)} /></div>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {waiting ? <div className="space-y-3 rounded-xl bg-muted p-4">
-                  <p role="status" className="text-sm font-medium">{retrying ? 'Reconnecting to the waiting room…' : 'Waiting for the host to admit you…'}</p>
-                  <Button type="button" variant="outline" className="rounded-full" onClick={() => attempt.current?.abort()}>Cancel request</Button>
-                </div> : <Button className="h-12 w-full rounded-full text-base" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? 'Joining…' : info.data.waitingRoom && !host ? 'Ask to join' : 'Join meeting'}</Button>}
-                <div className="space-y-2 border-t pt-5"><Label htmlFor="invite-link">Invite link</Label>
+                  <p role="status" className="text-sm font-medium">{retrying ? t('Reconnecting to the waiting room…') : t('Waiting for the host to admit you…')}</p>
+                  <Button type="button" variant="outline" className="rounded-full" onClick={() => attempt.current?.abort()}>{t('Cancel request')}</Button>
+                </div> : <Button className="h-12 w-full rounded-full text-base" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? t('Joining…') : info.data.waitingRoom && !host ? t('Ask to join') : t('Join meeting')}</Button>}
+                <div className="space-y-2 border-t pt-5"><Label htmlFor="invite-link">{t('Invite link')}</Label>
                   <div className="flex gap-2"><Input id="invite-link" ref={linkInput} readOnly dir="ltr" value={link} className="h-11" onFocus={event => event.currentTarget.select()} />
-                    <Button variant="outline" type="button" className="h-11 shrink-0" onClick={() => void copy()} aria-label="Copy invite link">{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></Button></div>
+                    <Button variant="outline" type="button" className="h-11 shrink-0" onClick={() => void copy()} aria-label={t('Copy invite link')}>{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? t('Copied') : t('Copy')}</span></Button></div>
                 </div>
               </section>
             </form>

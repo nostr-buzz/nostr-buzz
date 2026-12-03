@@ -58,6 +58,7 @@ import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Swipe a message this far to the left to reply to it. */
 const REPLY_SWIPE = 56;
@@ -72,7 +73,7 @@ function CenteredEvent({ message, children, delivery }: {
       <div className="grid min-w-0 max-w-full gap-1 select-none [-webkit-touch-callout:none]"
         onContextMenu={event => event.preventDefault()}>
         {children}
-        <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+        <div className="ms-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
           <RelativeTime seconds={message.created_at} clock />
           {delivery}
         </div>
@@ -191,7 +192,7 @@ export function MessageBubble(props: MessageBubbleProps) {
 
   const react = (emoji: string, custom?: CustomEmoji) => {
     toggleReaction(message, emoji, custom).catch((error: unknown) =>
-      toast({ title: 'Reaction failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+      toast({ title: t('Reaction failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
     );
   };
 
@@ -214,15 +215,15 @@ export function MessageBubble(props: MessageBubbleProps) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(message.content);
-      toast({ title: 'Copied' });
+      toast({ title: t('Copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
   const remove = () => {
     deleteMessage(message).catch((error: unknown) =>
-      toast({ title: 'Delete failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+      toast({ title: t('Delete failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
     );
   };
 
@@ -232,7 +233,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       <>
         {canReact && (
           <>
-            <div className="flex gap-0.5 p-1" role="group" aria-label="Quick reactions">
+            <div className="flex gap-0.5 p-1" role="group" aria-label={t('Quick reactions')}>
               {QUICK_REACTIONS.map((emoji) => (
                 <Item
                   key={emoji}
@@ -245,65 +246,65 @@ export function MessageBubble(props: MessageBubbleProps) {
               ))}
             </div>
             <Item onSelect={() => { openPickerAfterMenu.current = true; }}>
-              <SmilePlus /> More reactions
+              <SmilePlus /> {t('More reactions')}
             </Item>
             <Separator />
           </>
         )}
         {!!reactions?.length && (
           <Item onSelect={() => setReactionsOpen(true)}>
-            <Users /> Reactions
+            <Users /> {t('Reactions')}
           </Item>
         )}
         {canReply && (
           <Item onSelect={() => onReply(message)}>
-            <Reply /> Reply
+            <Reply /> {t('Reply')}
           </Item>
         )}
         {canForward && (
           <Item onSelect={() => setForwarding(true)}>
-            <Forward /> Forward
+            <Forward /> {t('Forward')}
           </Item>
         )}
         {!isLocal && !message.status && (
           <Item onSelect={() => toggleStar(message)}>
-            {starred ? <StarOff /> : <Star />} {starred ? 'Unstar' : 'Star'}
+            {starred ? <StarOff /> : <Star />} {starred ? t('Unstar') : t('Star')}
           </Item>
         )}
         {canPin && groupId && (
           <Item
             onSelect={() =>
               setGroupPinned(groupId, message.id, !isPinned).catch((error: unknown) =>
-                toast({ title: 'Could not update pin', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+                toast({ title: t('Could not update pin'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
               )
             }
           >
-            {isPinned ? <PinOff /> : <Pin />} {isPinned ? 'Unpin' : 'Pin'}
+            {isPinned ? <PinOff /> : <Pin />} {isPinned ? t('Unpin') : t('Pin')}
           </Item>
         )}
         {message.kind !== DM_KIND.file && message.content && (
           <Item onSelect={() => void copy()}>
-            <Copy /> Copy text
+            <Copy /> {t('Copy text')}
           </Item>
         )}
         {canEdit && (
           <Item onSelect={() => onEdit(message)}>
-            <Pencil /> Edit
+            <Pencil /> {t('Edit')}
           </Item>
         )}
         {message.status === 'failed' && canRetry && (
           <Item onSelect={() => void retryMessage(message)}>
-            <RotateCw /> Retry sending
+            <RotateCw /> {t('Retry sending')}
           </Item>
         )}
         {message.status === 'failed' && (
           <Item variant="destructive" onSelect={() => discardMessage(message)}>
-            <Trash2 /> Discard
+            <Trash2 /> {t('Discard')}
           </Item>
         )}
         {canDelete && message.status !== 'failed' && (
           <Item variant="destructive" onSelect={() => setConfirmDelete(true)}>
-            <Trash2 /> Delete for everyone
+            <Trash2 /> {t('Delete for everyone')}
           </Item>
         )}
       </>
@@ -322,7 +323,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             react(emoji, custom);
           }}
         >
-          <span aria-hidden="true" className={cn('pointer-events-none absolute top-1/2 size-px', mine ? 'right-4' : 'left-4')} />
+          <span aria-hidden="true" className={cn('pointer-events-none absolute top-1/2 size-px', mine ? 'end-4' : 'start-4')} />
         </EmojiPicker>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
@@ -331,7 +332,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         <Dialog open onOpenChange={setReactionsOpen}>
           <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle>Reactions</DialogTitle>
+              <DialogTitle>{t('Reactions')}</DialogTitle>
             </DialogHeader>
             <DialogBody className="max-h-[60dvh] space-y-3 overflow-y-auto">
               {(reactions ?? []).map(group => (
@@ -341,8 +342,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                   </span>
                   <ul className="min-w-0 flex-1 space-y-1 pt-1.5 text-sm">
                     {group.pubkeys.map(pubkey => (
-                      <li key={pubkey} className="truncate text-left" dir="auto">
-                        {pubkey === props.viewer ? 'You' : <AuthorName pubkey={pubkey} />}
+                      <li key={pubkey} className="truncate text-start" dir="auto">
+                        {pubkey === props.viewer ? t('You') : <AuthorName pubkey={pubkey} />}
                       </li>
                     ))}
                   </ul>
@@ -355,15 +356,15 @@ export function MessageBubble(props: MessageBubbleProps) {
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete for everyone?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Delete for everyone?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>Some apps may still show it.</AlertDialogDescription>
+            <AlertDialogDescription>{t('Some apps may still show it.')}</AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove}>
-              Delete
+              {t('Delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -379,7 +380,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         <span className="flex max-w-full items-center gap-1.5 rounded-full border bg-background/90 px-3 py-1 text-xs text-muted-foreground">
           <Timer className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span className="min-w-0 truncate">
-            {mine ? 'You' : <AuthorName pubkey={message.pubkey} className="font-medium" />}{' '}
+            {mine ? t('You') : <AuthorName pubkey={message.pubkey} className="font-medium" />}{' '}
             {seconds > 0 ? `set messages to disappear after ${timerLabel(seconds)}` : 'turned off disappearing messages'}
           </span>
         </span>
@@ -396,7 +397,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
           {video ? <Video className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Phone className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
           <span className="min-w-0 truncate">
-            {mine ? 'Outgoing' : 'Incoming'} {video ? 'video' : 'voice'} call
+            {mine ? t('Outgoing') : t('Incoming')} {video ? 'video' : 'voice'} call
           </span>
           {other && calls.supported && (
             <button
@@ -404,7 +405,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               onClick={() => calls.startCall(other, video)}
               className="shrink-0 rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              {mine ? 'Call again' : 'Call back'}
+              {mine ? t('Call again') : t('Call back')}
             </button>
           )}
         </div>
@@ -417,7 +418,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     return (
       <CenteredEvent message={message}>
         <span className="max-w-full truncate rounded-full bg-background/80 px-3 py-1 text-xs text-muted-foreground" dir="auto">
-          {mine ? 'You' : <AuthorName pubkey={message.pubkey} className="font-semibold" />} joined the group
+          {mine ? t('You') : <AuthorName pubkey={message.pubkey} className="font-semibold" />} joined the group
         </span>
       </CenteredEvent>
     );
@@ -428,17 +429,17 @@ export function MessageBubble(props: MessageBubbleProps) {
     const invite = parseInvite(message);
     return (
       <CenteredEvent message={message}>
-        <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pr-1.5 pl-3 text-sm">
+        <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pe-1.5 ps-3 text-sm">
           <Users className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="min-w-0 truncate" dir="auto">
-            {mine ? 'You sent an invite to' : 'Invite to'} <b>{invite?.name ?? 'a group'}</b>
+            {mine ? t('You sent an invite to') : t('Invite to')} <b>{invite?.name ?? 'a group'}</b>
           </span>
           {invite && (
             <Link
               to={conversationRoute(invite.groupId)}
               className="shrink-0 rounded-full bg-primary px-3 py-0.5 font-semibold text-primary-foreground hover:bg-primary/90"
             >
-              Open
+              {t('Open')}
             </Link>
           )}
         </div>
@@ -457,7 +458,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         )}>
           <BeeMark className="size-7" wiggle={fresh} />
           <span dir="auto" className="wrap-anywhere">
-            {mine ? 'You sent a BUZZ!!!' : (
+            {mine ? t('You sent a BUZZ!!!') : (
               <>
                 <AuthorName pubkey={message.pubkey} /> sent you a BUZZ!!!
               </>
@@ -483,14 +484,14 @@ export function MessageBubble(props: MessageBubbleProps) {
         (message.kind === DM_KIND.file || mediaLayout.onlyMedia) && 'px-1.5 pb-0.5',
       )}
     >
-      {expiresAt !== undefined && <Timer className="size-3" aria-label="Disappearing message" />}
-      {starred && <Star className="size-3 fill-current" aria-label="Starred" />}
-      {isPinned && <Pin className="size-3" aria-label="Pinned" />}
+      {expiresAt !== undefined && <Timer className="size-3" aria-label={t('Disappearing message')} />}
+      {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
+      {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
       {edited && <span>edited</span>}
       {/* The day is on the divider above; a bubble only needs the time. */}
       <RelativeTime seconds={message.created_at} clock />
       {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}
-      {message.protocol === 'nip04' && <span title="Sent with basic encryption">· Basic</span>}
+      {message.protocol === 'nip04' && <span title={t('Sent with basic encryption')}>{t('· Basic')}</span>}
     </span>
   );
 
@@ -513,7 +514,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       </span>
       {showAvatar &&
         (last ? (
-          <Link to={`/${nip19.npubEncode(message.pubkey)}`} className="shrink-0 rounded-full" aria-label="Open profile">
+          <Link to={`/${nip19.npubEncode(message.pubkey)}`} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
             <UserAvatar pubkey={message.pubkey} className="size-8" />
           </Link>
         ) : (
@@ -539,7 +540,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 !emojiOnly && [
                   'rounded-2xl px-3 py-1.5 shadow-sm',
                   mine ? 'bg-bubble-out text-bubble-out-foreground' : 'bg-bubble-in text-bubble-in-foreground',
-                  last && (mine ? 'rounded-br-md' : 'rounded-bl-md'),
+                  last && (mine ? 'rounded-ee-md' : 'rounded-es-md'),
                 ],
                 message.kind === DM_KIND.file && (isPhoto ? 'p-1' : 'p-1.5'),
                 // A message that is only a picture, video, audio or file gets a thin frame.
@@ -558,7 +559,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                   type="button"
                   onClick={() => onJump(replyTarget.id)}
                   className={cn(
-                    'mb-1 block w-full min-w-0 rounded-md border-l-[3px] border-amber-500 px-2 py-1 text-left text-sm',
+                    'mb-1 block w-full min-w-0 rounded-md border-s-[3px] border-amber-500 px-2 py-1 text-start text-sm',
                     mine ? 'bg-amber-900/10 dark:bg-black/20' : 'bg-amber-500/10',
                   )}
                 >
@@ -608,20 +609,20 @@ export function MessageBubble(props: MessageBubbleProps) {
 
         {isLocal && message.status === 'sending' && (
           <button type="button" className="mt-1 text-xs font-medium text-muted-foreground underline underline-offset-2" onClick={() => discardMessage(message)}>
-            Cancel
+            {t('Cancel')}
           </button>
         )}
 
         {message.status === 'failed' && (
           <div className="mt-1 flex gap-3 text-xs font-medium text-destructive">
-            <span>{online ? 'Not delivered' : 'Sends when online'}</span>
+            <span>{online ? t('Not delivered') : t('Sends when online')}</span>
             {canRetry && (
               <button type="button" className="underline underline-offset-2" onClick={() => void retryMessage(message)}>
-                Retry
+                {t('Retry')}
               </button>
             )}
             <button type="button" className="underline underline-offset-2" onClick={() => discardMessage(message)}>
-              Discard
+              {t('Discard')}
             </button>
           </div>
         )}
@@ -644,7 +645,7 @@ function ActionsButton({ children, ref, onCloseAutoFocus }: {
         <button
           ref={ref}
           type="button"
-          aria-label="Message actions"
+          aria-label={t('Message actions')}
           className="mb-1 hidden size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 md:flex"
         >
           <MoreHorizontal className="size-4" />

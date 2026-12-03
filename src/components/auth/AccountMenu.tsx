@@ -38,6 +38,7 @@ import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 export function AccountMenu({ placement = 'header' }: { placement?: 'header' | 'sidebar-footer' }) {
   const { user, metadata } = useCurrentUser();
   const { otherUsers, setLogin } = useLoggedInAccounts();
@@ -68,7 +69,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
   const inFooter = placement === 'sidebar-footer';
@@ -80,7 +81,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={inFooter ? `Open account menu for ${name}` : 'Open menu'}
+            aria-label={inFooter ? `Open account menu for ${name}` : t('Open menu')}
             className={cn(
               'shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
               inFooter ? 'flex w-full min-w-0 items-center gap-3 p-2 text-start hover:bg-accent' : 'transition-transform hover:scale-105',
@@ -102,12 +103,12 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
               className="min-w-0 flex-1 gap-3 rounded-lg p-2">
               <UserAvatar pubkey={user.pubkey} className="size-11" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-left font-semibold" dir="auto">{name}</span>
+                <span className="block truncate text-start font-semibold" dir="auto">{name}</span>
                 <span className="block truncate text-xs text-muted-foreground" dir="ltr">{address || shortNpub(user.pubkey)}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </DropdownMenuItem>
-            <DropdownMenuItem aria-label={copied ? 'Copied' : 'Copy public id'} title="Copy public id (npub)"
+            <DropdownMenuItem aria-label={copied ? t('Copied') : t('Copy public id')} title={t('Copy public id (npub)')}
               onSelect={(event) => { event.preventDefault(); void copyId(); }}
               className="size-10 shrink-0 justify-center rounded-lg p-0 [&_svg]:size-[1.125rem]">
               {copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Copy className="text-muted-foreground" />}
@@ -116,45 +117,45 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
 
           <div className="mt-1.5">
             <DropdownMenuItem className={row} onSelect={() => navigate(conversationRoute(user.pubkey))}>
-              <Bookmark /> Saved messages
+              <Bookmark /> {t('Saved messages')}
             </DropdownMenuItem>
             <DropdownMenuItem className={row} onSelect={() => setStarredOpen(true)}>
-              <Star /> Starred messages
+              <Star /> {t('Starred messages')}
             </DropdownMenuItem>
             <DropdownMenuItem className={row} onSelect={() => navigate('/settings')}>
-              <Settings /> Settings
+              <Settings /> {t('Settings')}
             </DropdownMenuItem>
             {/* Stays open, so the change is seen before the menu goes away. */}
             <DropdownMenuItem className={row} role="menuitemcheckbox" aria-checked={dark}
               onSelect={(event) => { event.preventDefault(); setTheme(dark ? 'light' : 'dark'); }}>
-              <Moon /> <span className="flex-1">Dark mode</span>
+              <Moon /> <span className="flex-1">{t('Dark mode')}</span>
               <Switch checked={dark} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
             </DropdownMenuItem>
             {!installed && (
               <DropdownMenuItem className={row} onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>
-                <Download /> Install app
+                <Download /> {t('Install app')}
               </DropdownMenuItem>
             )}
           </div>
 
           <DropdownMenuSeparator className="my-1.5" />
           {otherUsers.length > 0 && (
-            <DropdownMenuLabel className="px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">Switch account</DropdownMenuLabel>
+            <DropdownMenuLabel className="px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">{t('Switch account')}</DropdownMenuLabel>
           )}
           {otherUsers.map((account) => (
             <DropdownMenuItem key={account.id} className={cn(row, 'min-h-12')} onSelect={() => setLogin(account.id)}>
               <UserAvatar pubkey={account.pubkey} className="size-8" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-left" dir="auto">{displayName(account.pubkey, account.metadata)}</span>
+                <span className="block truncate text-start" dir="auto">{displayName(account.pubkey, account.metadata)}</span>
                 <span className="block truncate text-xs text-muted-foreground" dir="ltr">{shortNpub(account.pubkey)}</span>
               </span>
             </DropdownMenuItem>
           ))}
           <DropdownMenuItem className={row} onSelect={() => setAuthOpen(true)}>
-            <UserPlus /> Add account
+            <UserPlus /> {t('Add account')}
           </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" className={cn(row, '[&_svg]:!text-destructive')} onSelect={() => setConfirmLogout(true)}>
-            <LogOut /> Log out
+            <LogOut /> {t('Log out')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -166,15 +167,15 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
       <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Log out of nostr.buzz?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Log out of nostr.buzz?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
             <AlertDialogDescription>
-              Back up your secret key (nsec) first.
+              {t('Back up your secret key (nsec) first.')}
             </AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -182,7 +183,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
                 navigate('/');
               }}
             >
-              Log out
+              {t('Log out')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

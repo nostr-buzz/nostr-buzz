@@ -82,6 +82,47 @@ interface Schema {
   lastPush: number;
   /** When the last test notification reached this device (ms). Settings reads it to time a test call. */
   testArrived: number;
+  /** Replies typed into a notification, waiting for the app to send them. */
+  pendingReplies: PendingReply[];
+}
+
+/** A reply written in a notification. The service worker cannot sign or send it, so the app does. */
+export interface PendingReply {
+  owner: string;
+  /** Conversation id: the other person's pubkey or the group id. */
+  room: string;
+  text: string;
+  /** Unix seconds it was written. */
+  at: number;
+}
+
+const MAX_PENDING_REPLIES = 20;
+const MAX_REPLY_LENGTH = 4000;
+/** A reply nobody sent for this long is dropped: by then it would read as a new, odd message. */
+const REPLY_MAX_AGE_SECONDS = 2 * 24 * 60 * 60;
+
+/** Add a reply to the waiting list. Returns the new list. Pure: storage is the caller's job. */
+export function withReply(waiting: PendingReply[] | undefined, reply: PendingReply): PendingReply[] {
+  const text = reply.text.trim().slice(0, MAX_REPLY_LENGTH);
+  if (!text) return waiting ?? [];
+  return [...(waiting ?? []), { ...reply, text }].slice(-MAX_PENDING_REPLIES);
+}
+
+/** Split the waiting list into this account's replies to send now and what stays. Too-old replies are dropped. */
+export function splitReplies(waiting: PendingReply[] | undefined, owner: string, now: number): { mine: PendingReply[]; rest: PendingReply[] } {
+  const fresh = (waiting ?? []).filter(reply => reply.at > now - REPLY_MAX_AGE_SECONDS && typeof reply.text === 'string' && reply.text.trim());
+  return { mine: fresh.filter(reply => reply.owner === owner), rest: fresh.filter(reply => reply.owner !== owner) };
+}
+
+/**
+ * May this social push alert? Checked when the push arrives and again just before showing,
+ * since the person can change settings in between.
+ */
+export function socialAlertAllowed(state: PushState | undefined, event: Pick<SocialPush, 'type' | 'actor' | 'owner'>): boolean {
+  if (!state?.enabled || !state.socialRelays?.length || state.me !== event.owner || state.blocked?.includes(event.actor)) return false;
+  // With "only from people I follow" on, a mention or reply from anyone else stays quiet.
+  const fromStranger = (event.type === 'mention' || event.type === 'reply') && !!state.mentionFollows && !state.mentionFollows.includes(event.actor);
+  return !fromStranger;
 }
 
 const DB_NAME = 'nostr-buzz-push';
@@ -297,7 +338,9 @@ export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; o
   | { type: 'call-answer'; owner: string; callId: string }
   | { type: 'call-wake'; owner: string; envelope: NostrEvent }
   /** A test notification reached this device (`call` when it was the call-style test). */
-  | { type: 'test-arrived'; call: boolean };
+  | { type: 'test-arrived'; call: boolean }
+  /** A reply typed into a notification is waiting in `pendingReplies`. */
+  | { type: 'reply-waiting' };
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =

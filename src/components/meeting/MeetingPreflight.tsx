@@ -5,6 +5,7 @@ import { mirrorSelfView } from '@/lib/calls/selfView';
 import { cn } from '@/lib/utils';
 import { captureOptions, deviceError, type MeetingDeviceChoice, type MeetingInput } from './meetingPreflightMedia';
 
+import { t } from '@/lib/i18n';
 export type { MeetingDeviceChoice } from './meetingPreflightMedia';
 
 function useInputDevices(permissionRevision: number) {
@@ -44,12 +45,12 @@ function CameraPreview({ stream }: { stream: MediaStream }) {
   }, [stream]);
   return (
     <div className="relative aspect-video overflow-hidden rounded-xl bg-black shadow-sm">
-      <video ref={video} autoPlay playsInline muted aria-label="Private camera preview"
+      <video ref={video} autoPlay playsInline muted aria-label={t('Private camera preview')}
         onPlaying={() => setPaused(false)} onPause={() => setPaused(true)}
         className={cn('size-full object-contain', mirrorSelfView(stream.getVideoTracks()[0]) && '-scale-x-100')} />
       {paused && <div className="absolute inset-0 grid place-items-center">
         <Button type="button" variant="secondary" onClick={() => void video.current?.play().catch(() => setPaused(true))}>
-          Resume preview
+          {t('Resume preview')}
         </Button>
       </div>}
     </div>
@@ -99,13 +100,13 @@ function MicrophoneLevel({ stream }: { stream: MediaStream }) {
       audio.current = null;
     };
   }, [stream]);
-  if (state === 'unavailable') return <p role="status" className="text-sm text-muted-foreground">Your microphone is on. This browser can’t show its level.</p>;
+  if (state === 'unavailable') return <p role="status" className="text-sm text-muted-foreground">{t('Your microphone is on. This browser can’t show its level.')}</p>;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-      <span>Mic level</span>
-      <meter ref={attachMeter} min={0} max={100} aria-label="Microphone input level" className="h-4 min-w-16 flex-1" />
+      <span>{t('Mic level')}</span>
+      <meter ref={attachMeter} min={0} max={100} aria-label={t('Microphone input level')} className="h-4 min-w-16 flex-1" />
       {state === 'paused' && <Button type="button" variant="outline" className="min-h-11"
-        onClick={() => void audio.current?.resume().catch(() => setState('unavailable'))}>Start level meter</Button>}
+        onClick={() => void audio.current?.resume().catch(() => setState('unavailable'))}>{t('Start level meter')}</Button>}
     </div>
   );
 }
@@ -178,7 +179,7 @@ function DeviceInput({ device, devices, enabled, deviceId, disabled, change, onR
 }) {
   const [error, setError] = useState('');
   const camera = device === 'camera';
-  const label = camera ? 'Camera' : 'Microphone';
+  const label = camera ? t('Camera') : t('Microphone');
   const Icon = camera ? (enabled ? Video : VideoOff) : (enabled ? Mic : MicOff);
   const options = devices.filter(d => d.kind === (camera ? 'videoinput' : 'audioinput'));
   const controls = (
@@ -188,7 +189,7 @@ function DeviceInput({ device, devices, enabled, deviceId, disabled, change, onR
           setError('');
           change({ [device]: !enabled });
         }}>
-        <Icon aria-hidden="true" /> {enabled ? 'On' : 'Off'}
+        <Icon aria-hidden="true" /> {enabled ? t('On') : t('Off')}
       </Button>
       <select aria-label={`${label} device`} value={deviceId ?? ''} disabled={disabled}
         className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -207,7 +208,7 @@ function DeviceInput({ device, devices, enabled, deviceId, disabled, change, onR
       onFailure={message => { setError(message); change({ [device]: false }); }} />
   ) : camera && (
     <div className="grid aspect-video place-content-center justify-items-center gap-2 rounded-xl bg-muted text-sm text-muted-foreground">
-      <VideoOff aria-hidden="true" className="size-7" />{disabled && enabled ? 'Preview paused' : 'Camera is off'}
+      <VideoOff aria-hidden="true" className="size-7" />{disabled && enabled ? t('Preview paused') : t('Camera is off')}
     </div>
   );
   return (
@@ -233,12 +234,12 @@ export function MeetingPreflight({ value, onChange, disabled }: {
   }
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-4">
-      <legend className="sr-only">Private preview</legend>
+      <legend className="sr-only">{t('Private preview')}</legend>
       <DeviceInput device="camera" enabled={value.camera} deviceId={value.cameraId} devices={devices}
         disabled={disabled} change={change} onReady={refreshDevices} />
       <DeviceInput device="microphone" enabled={value.microphone} deviceId={value.microphoneId} devices={devices}
         disabled={disabled} change={change} onReady={refreshDevices} />
-      <p className="text-sm text-muted-foreground">Only you see this until you join. What is on will be shared.</p>
+      <p className="text-sm text-muted-foreground">{t('Only you see this until you join. What is on will be shared.')}</p>
     </fieldset>
   );
 }

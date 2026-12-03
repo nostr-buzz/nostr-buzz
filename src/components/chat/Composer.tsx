@@ -25,6 +25,7 @@ import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions
 import { foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
@@ -151,12 +152,12 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
 
   const sendFiles = (files: File[]) => {
     if (basic) {
-      toast({ title: 'Turn on enhanced security to send files in this chat.' });
+      toast({ title: t('Turn on enhanced security to send files in this chat.') });
       return;
     }
     for (const file of files) {
       if (file.size > MAX_FILE_SIZE) {
-        toast({ title: 'File too large', description: `${file.name} is over 100 MB.`, variant: 'destructive' });
+        toast({ title: t('File too large'), description: `${file.name} is over 100 MB.`, variant: 'destructive' });
         continue;
       }
       sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject }).catch(fail('Upload failed'));
@@ -236,11 +237,11 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
       <div className="mx-auto max-w-4xl">
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {context && (
-          <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pr-1.5 pl-3">
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
             {editing ? <Pencil className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Reply className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
-            <div className="min-w-0 flex-1 border-l-2 border-amber-500 pl-2">
+            <div className="min-w-0 flex-1 border-s-2 border-amber-500 ps-2">
               <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                {editing ? 'Edit message' : <>Reply to <AuthorName pubkey={context.pubkey} /></>}
+                {editing ? t('Edit message') : <>Reply to <AuthorName pubkey={context.pubkey} /></>}
               </p>
               <p className="truncate text-sm text-muted-foreground" dir="auto">
                 <PreviewText text={messagePreview(context)} tags={context.tags} />
@@ -250,7 +251,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
               variant="ghost"
               size="icon-sm"
               className="rounded-full"
-              aria-label={editing ? 'Cancel edit' : 'Cancel reply'}
+              aria-label={editing ? t('Cancel edit') : t('Cancel reply')}
               onClick={() => {
                 if (editing) {
                   setText('');
@@ -275,7 +276,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
           {/* One field, like a messenger: emoji on the left, attach and voice on the right, text between. */}
           <div className="flex min-w-0 flex-1 items-end rounded-3xl border bg-card shadow-sm transition-colors focus-within:border-foreground/25">
             <EmojiPicker onSelect={insertEmoji}>
-              <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label="Insert emoji" disabled={!canEncrypt}>
+              <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label={t('Insert emoji')} disabled={!canEncrypt}>
                 <Smile className="size-6" />
               </Button>
             </EmojiPicker>
@@ -286,7 +287,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                 group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
                 activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
                 onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
-                hint={canEncrypt ? 'Message' : removed ? "You're not a member" : mutedHere ? "You can't send messages here" : 'Encryption not supported'} />
+                hint={canEncrypt ? t('Message') : removed ? "You're not a member" : mutedHere ? "You can't send messages here" : t('Encryption not supported')} />
             </div>
 
             {!editing && !basic ? (
@@ -295,7 +296,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                   variant="ghost"
                   size="icon"
                   className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
-                  aria-label="Attach photo or file"
+                  aria-label={t('Attach photo or file')}
                   disabled={!canEncrypt}
                   onClick={() => fileRef.current?.click()}
                 >
@@ -317,7 +318,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                     variant="ghost"
                     size="icon"
                     className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
-                    aria-label="Record voice message"
+                    aria-label={t('Record voice message')}
                     disabled={!canEncrypt}
                     onClick={() => voice.start().catch(fail('Could not record'))}
                   >
@@ -333,7 +334,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
               type="button"
               size="icon"
               className={cn('size-11 shrink-0 rounded-full transition-transform active:scale-95', !hasText && 'opacity-60')}
-              aria-label={editing ? 'Save changes' : 'Send message'}
+              aria-label={editing ? t('Save changes') : t('Send message')}
               disabled={!hasText || !canEncrypt}
               // Keep the keyboard and selection through the tap. Click handles activation,
               // including keyboard and assistive technology, once the gesture completes.
@@ -369,15 +370,15 @@ function VoiceRecordingBar({
   const nearLimit = MAX_VOICE_SECONDS - seconds <= 15;
   return (
     <div className="flex items-center gap-1 md:gap-1.5">
-      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label="Cancel recording" onClick={onCancel}>
+      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Cancel recording')} onClick={onCancel}>
         <Trash2 className="size-5" />
       </Button>
       <div role="status" aria-live="polite" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card px-4 shadow-sm">
         <span className="size-2.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" aria-hidden="true" />
         <span className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>{time}</span>
-        <span className="truncate text-sm text-muted-foreground">{starting ? 'Starting…' : 'Recording'}</span>
+        <span className="truncate text-sm text-muted-foreground">{starting ? t('Starting…') : t('Recording')}</span>
       </div>
-      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label="Send voice message" disabled={starting} onClick={onSend}>
+      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} disabled={starting} onClick={onSend}>
         <SendHorizontal className="size-5" />
       </Button>
     </div>

@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
 
+import { t } from '@/lib/i18n';
 interface PostMedia {
   images: ReadonlySet<string>;
   videos: ReadonlySet<string>;
@@ -174,7 +175,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
                 <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
               </>
             )}
-            <PostMenu event={event} relayHints={relayHints} className="ml-auto" />
+            <PostMenu event={event} relayHints={relayHints} className="ms-auto" />
           </div>
 
           {replyTo && (
@@ -190,7 +191,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             <button
               type="button"
               onClick={() => setRevealed(true)}
-              className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-left text-sm text-muted-foreground hover:bg-accent/50"
+              className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-start text-sm text-muted-foreground hover:bg-accent/50"
             >
               <span className="font-semibold text-foreground">{warning}</span> · Show
             </button>
@@ -241,7 +242,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
   const needLogin = () => {
     if (user) return false;
-    toast({ title: 'Join to like, reply and repost' });
+    toast({ title: t('Join to like, reply and repost') });
     return true;
   };
 
@@ -252,7 +253,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
       if (stats.myLike) await actions.unlike(stats.myLike);
       else await actions.like(event);
     } catch (error) {
-      fail(stats.myLike ? 'Could not unlike' : 'Could not like')(error);
+      fail(stats.myLike ? t('Could not unlike') : t('Could not like'))(error);
     } finally {
       setLiked(undefined);
     }
@@ -270,7 +271,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
       if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) await navigator.share({ url });
       else {
         await navigator.clipboard.writeText(url);
-        toast({ title: 'Link copied' });
+        toast({ title: t('Link copied') });
       }
     } catch {
       // Share sheet closed.
@@ -280,7 +281,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const button = 'flex items-center justify-center gap-1.5 rounded-full p-2 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
   return (
-    <div className="mt-1 -ml-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ml-3">
+    <div className="mt-1 -ms-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ms-3">
       <button type="button" aria-label={`Reply (${stats.replies})`} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
         <MessageCircle className="size-[18px]" />
         {stats.replies > 0 && compactCount(stats.replies)}
@@ -299,10 +300,10 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuItem onSelect={() => stats.myReposts.length ? setRemoving(stats.myReposts) : repost()} disabled={reposted}>
-            <Repeat2 /> {stats.myReposts.length ? 'Undo repost' : 'Repost'}
+            <Repeat2 /> {stats.myReposts.length ? t('Undo repost') : t('Repost')}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => !needLogin() && setDialog('quote')}>
-            <Quote /> Quote
+            <Quote /> {t('Quote')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -314,7 +315,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
 
       <button
         type="button"
-        aria-label="Send a zap"
+        aria-label={t('Send a zap')}
         disabled={!canZapAuthor}
         className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-500 disabled:opacity-40', zapped && 'text-amber-500')}
         onClick={() => !needLogin() && setDialog('zap')}
@@ -322,7 +323,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
       </button>
 
-      <button type="button" aria-label="Share" className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => void share()}>
+      <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => void share()}>
         <Share className="size-[18px]" />
       </button>
 
@@ -355,7 +356,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
       await navigator.clipboard.writeText(value);
       toast({ title: `${label} copied` });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -365,22 +366,22 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label="Post options"
-            className={cn('-my-1 flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500 pointer-coarse:-my-2.5 pointer-coarse:-mr-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11', className)}
+            aria-label={t('Post options')}
+            className={cn('-my-1 flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500 pointer-coarse:-my-2.5 pointer-coarse:-me-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11', className)}
           >
             <MoreHorizontal className="size-[18px]" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuItem onSelect={() => void copy(event.content, 'Text')}>
-            <Copy /> Copy text
+            <Copy /> {t('Copy text')}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void copy(shareUrl(event), 'Link')}>
-            <Link2 /> Copy link
+            <Link2 /> {t('Copy link')}
           </DropdownMenuItem>
           {user && !mine && (
             <DropdownMenuItem onSelect={() => navigate(conversationRoute(event.pubkey))}>
-              <MessageSquare /> Message
+              <MessageSquare /> {t('Message')}
             </DropdownMenuItem>
           )}
           {user && (
@@ -388,11 +389,11 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
               <DropdownMenuSeparator />
               {mine ? (
                 <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                  <Trash2 /> Delete post
+                  <Trash2 /> {t('Delete post')}
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
-                  <Ban /> Block
+                  <Ban /> {t('Block')}
                 </DropdownMenuItem>
               )}
             </>
@@ -414,7 +415,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   const blocked = useIsBlocked(event?.pubkey);
   if (blocked) return null;
   if (note.isLoading) return <Skeleton className="h-20 w-full rounded-xl" />;
-  if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">Post not found</p>;
+  if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('Post not found')}</p>;
   const media = imetaMedia(event);
   return (
     <div

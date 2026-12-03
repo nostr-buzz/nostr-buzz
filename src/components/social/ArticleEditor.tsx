@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { ArticleEditorInsert, type InsertTarget } from './ArticleEditorInsert';
 import { formatSelection, replaceSelection, type Format, type TextEdit } from './articleEditorFormatting';
 
+import { t } from '@/lib/i18n';
 type Action = Format | 'image' | 'link';
 type View = 'write' | 'preview' | 'split';
 
@@ -28,31 +29,31 @@ interface Tool {
 
 const tools: readonly Tool[][] = [
   [
-    { action: 'h1', label: 'Heading 1', icon: Heading1 },
-    { action: 'h2', label: 'Heading 2', icon: Heading2 },
-    { action: 'h3', label: 'Heading 3', icon: Heading3 },
+    { action: 'h1', label: t('Heading 1'), icon: Heading1 },
+    { action: 'h2', label: t('Heading 2'), icon: Heading2 },
+    { action: 'h3', label: t('Heading 3'), icon: Heading3 },
   ], [
-    { action: 'bold', label: 'Bold', icon: Bold, shortcut: 'B' },
-    { action: 'italic', label: 'Italic', icon: Italic, shortcut: 'I' },
-    { action: 'strike', label: 'Strikethrough', icon: Strikethrough },
+    { action: 'bold', label: t('Bold'), icon: Bold, shortcut: 'B' },
+    { action: 'italic', label: t('Italic'), icon: Italic, shortcut: 'I' },
+    { action: 'strike', label: t('Strikethrough'), icon: Strikethrough },
   ], [
-    { action: 'bullet', label: 'Bulleted list', icon: List },
-    { action: 'number', label: 'Numbered list', icon: ListOrdered },
-    { action: 'quote', label: 'Block quote', icon: Quote },
+    { action: 'bullet', label: t('Bulleted list'), icon: List },
+    { action: 'number', label: t('Numbered list'), icon: ListOrdered },
+    { action: 'quote', label: t('Block quote'), icon: Quote },
   ], [
-    { action: 'link', label: 'Insert link', icon: Link2, shortcut: 'K' },
-    { action: 'image', label: 'Insert image', icon: ImagePlus },
-    { action: 'code', label: 'Inline code', icon: Code2, shortcut: 'E' },
-    { action: 'fence', label: 'Code block', icon: SquareCode },
-    { action: 'table', label: 'Insert table', icon: Table2 },
-    { action: 'rule', label: 'Horizontal rule', icon: Minus },
+    { action: 'link', label: t('Insert link'), icon: Link2, shortcut: 'K' },
+    { action: 'image', label: t('Insert image'), icon: ImagePlus },
+    { action: 'code', label: t('Inline code'), icon: Code2, shortcut: 'E' },
+    { action: 'fence', label: t('Code block'), icon: SquareCode },
+    { action: 'table', label: t('Insert table'), icon: Table2 },
+    { action: 'rule', label: t('Horizontal rule'), icon: Minus },
   ],
 ];
 
 const views = [
-  { id: 'write', label: 'Write', icon: Pencil },
-  { id: 'preview', label: 'Preview', icon: Eye },
-  { id: 'split', label: 'Split', icon: Columns2 },
+  { id: 'write', label: t('Write'), icon: Pencil },
+  { id: 'preview', label: t('Preview'), icon: Eye },
+  { id: 'split', label: t('Split'), icon: Columns2 },
 ] as const;
 
 interface ArticleEditorProps {
@@ -118,8 +119,8 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
   return (
     <div className="@container min-w-0 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor="article-body">Article text</Label>
-        <ToggleGroup.Root type="single" role="radiogroup" value={view} aria-label="Editor view" className="flex rounded-lg border bg-muted/60 p-1"
+        <Label htmlFor="article-body">{t('Article text')}</Label>
+        <ToggleGroup.Root type="single" role="radiogroup" value={view} aria-label={t('Editor view')} className="flex rounded-lg border bg-muted/60 p-1"
           onValueChange={next => {
             const selected = views.find(item => item.id === next);
             if (!selected) return;
@@ -138,7 +139,7 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
       </div>
       <div className="min-w-0 rounded-xl border bg-card shadow-xs">
         {view !== 'preview' && (
-          <Toolbar.Root aria-label="Markdown formatting" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t-xl border-b bg-muted/30 p-2">
+          <Toolbar.Root aria-label={t('Markdown formatting')} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t-xl border-b bg-muted/30 p-2">
             {tools.map(group => (
               <div key={group[0].action} className="flex max-w-full flex-wrap items-center">
                 {group.map(({ action, label, icon: Icon, shortcut }) => (
@@ -161,7 +162,7 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
               if (definition) onPickEmoji(definition);
               apply(replaceSelection(target.start, target.end, token));
             }}>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Insert emoji" title="Insert emoji" disabled={disabled}><Smile /></Button>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('Insert emoji')} title={t('Insert emoji')} disabled={disabled}><Smile /></Button>
             </EmojiPicker>
           </Toolbar.Root>
         )}
@@ -178,20 +179,20 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
           <div hidden={view === 'preview'} className="min-w-0">
             <Textarea ref={field} id="article-body" required dir="auto" disabled={disabled}
               value={value} onChange={event => onChange(event.target.value)} onKeyDown={onKeyDown}
-              placeholder="Write your article…"
+              placeholder={t('Write your article…')}
               className="field-sizing-fixed h-80 min-h-64 resize-y rounded-none border-0 bg-transparent p-4 text-lg leading-relaxed shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none md:text-lg dark:bg-transparent" />
           </div>
           {view !== 'write' && <PreviewContainer className={cn('min-w-0', view === 'split' && 'max-h-80 border-t @xl:border-s @xl:border-t-0')}>
-            <section aria-label="Article body preview" className="min-h-64 min-w-0 p-4">
-            {view === 'split' && <h3 className="mb-3 text-sm font-medium text-muted-foreground">Preview</h3>}
+            <section aria-label={t('Article body preview')} className="min-h-64 min-w-0 p-4">
+            {view === 'split' && <h3 className="mb-3 text-sm font-medium text-muted-foreground">{t('Preview')}</h3>}
             {view === 'preview' && previewHeader}
             {previewValue.trim() ? <ArticleMarkdown content={previewValue} emojiTags={emojiTags} />
-              : <p className="rounded-lg border border-dashed px-4 py-8 text-center text-muted-foreground">Write some article text to see a preview.</p>}
+              : <p className="rounded-lg border border-dashed px-4 py-8 text-center text-muted-foreground">{t('Write some article text to see a preview.')}</p>}
             </section>
           </PreviewContainer>}
         </div>
         <div className="flex items-center justify-between gap-2 rounded-b-xl border-t bg-muted/25 px-4 py-2 text-xs font-medium text-muted-foreground">
-          <span>Markdown</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
+          <span>{t('Markdown')}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
         </div>
       </div>
     </div>

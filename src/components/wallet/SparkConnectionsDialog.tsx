@@ -14,10 +14,11 @@ import { useSparkConnections } from '@/hooks/useSparkConnections';
 import type { PaymentMode } from '@/lib/wallet/sparkConnections';
 import { pairingLifetimeMs, type PairingStatus, type PairingUpdate, type SyncDetails } from '@/lib/wallet/sparkMobilePairing';
 
+import { t } from '@/lib/i18n';
 const paymentModes = {
-  blocked: { label: 'Block payments', status: 'Payments blocked' },
-  ask: { label: 'Ask me before each payment', status: 'Each payment needs approval' },
-  automatic: { label: 'Allow automatic payments', status: 'Automatic payments allowed' },
+  blocked: { label: t('Block payments'), status: t('Payments blocked') },
+  ask: { label: t('Ask me before each payment'), status: t('Each payment needs approval') },
+  automatic: { label: t('Allow automatic payments'), status: t('Automatic payments allowed') },
 } satisfies Record<PaymentMode, { label: string; status: string }>;
 
 function PaymentAccessField({ value, onChange, disabled }: {
@@ -26,7 +27,7 @@ function PaymentAccessField({ value, onChange, disabled }: {
   const group = useId();
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-2">
-      <legend className="text-sm font-medium">Payment access</legend>
+      <legend className="text-sm font-medium">{t('Payment access')}</legend>
       <div className="divide-y rounded-xl border">
         {(['blocked', 'ask', 'automatic'] as const).map(mode => (
           <label key={mode} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
@@ -39,7 +40,7 @@ function PaymentAccessField({ value, onChange, disabled }: {
               <span id={group + mode} className="font-medium">{paymentModes[mode].label}</span>
               {mode === 'automatic' && (
                 <span id={group + '-limit'} className="block text-muted-foreground">
-                  This app can spend your entire available balance without asking.
+                  {t('This app can spend your entire available balance without asking.')}
                 </span>
               )}
             </span>
@@ -80,9 +81,9 @@ function ConnectionsContent(props: CreationState) {
       }}
     >
       <Tabs defaultValue="device" className="min-h-0 gap-4">
-        <TabsList aria-label="Connection host" className="mr-8 w-auto shrink-0">
-          <TabsTrigger value="device" ref={deviceTab} disabled={creating}>This device</TabsTrigger>
-          <TabsTrigger value="hosted" disabled={creating}>Hosted by nostr.buzz</TabsTrigger>
+        <TabsList aria-label={t('Connection host')} className="me-8 w-auto shrink-0">
+          <TabsTrigger value="device" ref={deviceTab} disabled={creating}>{t('This device')}</TabsTrigger>
+          <TabsTrigger value="hosted" disabled={creating}>{t('Hosted by nostr.buzz')}</TabsTrigger>
         </TabsList>
         <TabsContent value="device" className="flex min-h-0 min-w-0 flex-auto flex-col data-[state=inactive]:hidden gap-4">
           <DeviceConnectionsContent {...props} />
@@ -116,7 +117,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
       const link = await create(name.trim(), { paymentMode, allowHistory });
       setPairing({ id: new URL(link).hostname, name: name.trim(), link });
     } catch (error) {
-      setFeedback(error instanceof Error && error.message ? error.message : 'Could not create the connection. Try again.');
+      setFeedback(error instanceof Error && error.message ? error.message : t('Could not create the connection. Try again.'));
     } finally {
       setCreating(false);
     }
@@ -138,14 +139,14 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
       ) : (
         <>
           <DialogHeader>
-            <DialogTitle>Connected apps</DialogTitle>
+            <DialogTitle>{t('Connected apps')}</DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <DialogDescription>
-              Apps can check your balance and create invoices while nostr.buzz is open with this Spark wallet active.
+              {t('Apps can check your balance and create invoices while nostr.buzz is open with this Spark wallet active.')}
             </DialogDescription>
             {connections.length ? (
-              <ul aria-label="Connected apps" className="divide-y rounded-xl border">
+              <ul aria-label={t('Connected apps')} className="divide-y rounded-xl border">
                 {connections.map((app) => (
                   <li key={app.id} className="grid grid-cols-[1fr_auto] items-center gap-3 p-3">
                     <div className="min-w-0 flex-1">
@@ -165,13 +166,13 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                       aria-label={`Revoke access for ${app.name}`}
                       onClick={() => void revokeConnection(app.id, app.name)}
                     >
-                      Revoke
+                      {t('Revoke')}
                     </Button>
                     {editing?.id === app.id && (
                       <div className="col-span-2 space-y-2">
                         <PaymentAccessField value={editing.mode} onChange={mode => setEditing({ id: app.id, mode })} />
                         <div className="flex justify-end gap-2">
-                          <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                          <Button variant="ghost" onClick={() => setEditing(null)}>{t('Cancel')}</Button>
                           <Button disabled={editing.mode === app.paymentMode} onClick={async () => {
                             try {
                               await updateAccess(app.id, { paymentMode: editing.mode });
@@ -179,12 +180,12 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                             } catch {
                               setFeedback('Could not change payment access. Try again.');
                             }
-                          }}>Save access</Button>
+                          }}>{t('Save access')}</Button>
                         </div>
                       </div>
                     )}
                     <label className="col-span-2 flex min-h-9 items-center justify-between gap-3 text-sm">
-                      Share transaction history
+                      {t('Share transaction history')}
                       <Switch
                         aria-label={`Share transaction history with ${app.name}`}
                         checked={app.allowHistory}
@@ -192,18 +193,18 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                       />
                     </label>
                     <Button variant="outline" className="col-span-2" onClick={() => setPairing({ id: app.id, name: app.name })}>
-                      Sync for this phone
+                      {t('Sync for this phone')}
                     </Button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">No connected apps yet.</p>
+              <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">{t('No connected apps yet.')}</p>
             )}
             {available ? (
               <form id={formId} className="space-y-4" onSubmit={createConnection}>
                 <div className="space-y-2">
-                  <Label htmlFor={nameId}>App name</Label>
+                  <Label htmlFor={nameId}>{t('App name')}</Label>
                   <Input
                     id={nameId}
                     value={name}
@@ -213,14 +214,14 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                     maxLength={64}
                     autoComplete="off"
                     dir="auto"
-                    placeholder="e.g. Podcast player"
+                    placeholder={t('e.g. Podcast player')}
                     className="h-11"
                   />
                 </div>
                 <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
                   <div className="space-y-1">
-                    <Label htmlFor={historyId}>Share transaction history</Label>
-                    <p id={`${historyId}-hint`} className="text-sm text-muted-foreground">Let this app read your Lightning invoices, payments, and shared payment or zap messages.</p>
+                    <Label htmlFor={historyId}>{t('Share transaction history')}</Label>
+                    <p id={`${historyId}-hint`} className="text-sm text-muted-foreground">{t('Let this app read your Lightning invoices, payments, and shared payment or zap messages.')}</p>
                   </div>
                   <Switch id={historyId} checked={allowHistory} onCheckedChange={setAllowHistory}
                     aria-describedby={`${historyId}-hint`} disabled={creating} />
@@ -229,7 +230,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
               </form>
             ) : (
               <p role="status" className="rounded-xl bg-muted p-4 text-sm">
-                App connections are unavailable in this browser. Open nostr.buzz directly in an up-to-date browser and activate this Spark wallet.
+                {t('App connections are unavailable in this browser. Open nostr.buzz directly in an up-to-date browser and activate this Spark wallet.')}
               </p>
             )}
             <p role="status" className="text-sm empty:hidden">{feedback}</p>
@@ -238,7 +239,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
             <DialogFooter>
               <Button type="submit" form={formId} disabled={!name.trim() || creating} className="h-11 w-full rounded-full">
                 {creating && <Loader2 className="motion-safe:animate-spin" />}
-                {creating ? 'Waiting for wallet relay…' : 'Create connection'}
+                {creating ? t('Waiting for wallet relay…') : t('Create connection')}
               </Button>
             </DialogFooter>
           )}
@@ -277,12 +278,12 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="truncate">{link ? 'Connect' : 'Sync'} <bdi>{name}</bdi></DialogTitle>
+        <DialogTitle className="truncate">{link ? t('Connect') : t('Sync')} <bdi>{name}</bdi></DialogTitle>
       </DialogHeader>
       <WalletPairingLink link={link} preparing={status === 'preparing'}>
         <DialogDescription>
-          {link ? 'Copy the link into the app’s Nostr Wallet Connect settings, or scan the QR code on another device. Anyone with the link has this app’s access.'
-            : 'Switch to the connected app and refresh. To finish pairing, use the link you previously copied.'}
+          {link ? t('Copy the link into the app’s Nostr Wallet Connect settings, or scan the QR code on another device. Anyone with the link has this app’s access.')
+            : t('Switch to the connected app and refresh. To finish pairing, use the link you previously copied.')}
         </DialogDescription>
         <p role="status" className="rounded-xl bg-muted p-3 text-sm">
           {status === 'preparing' && 'Syncing wallet activity for this phone…'}
@@ -290,20 +291,20 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
           {status === 'ready' && !sync && ' Reload nostr.buzz to enable balance and history sync on this phone.'}
           {status === 'ready' && sync && (
             <span className="mt-2 block">
-              {sync.balance && (sync.history === 'synced' ? 'Balance and history synced' : 'Balance synced')}
+              {sync.balance && (sync.history === 'synced' ? t('Balance and history synced') : t('Balance synced'))}
               {!sync.balance && sync.history === 'synced' && 'History synced'}
               {(sync.balance || sync.history === 'synced') && <> <RelativeTime seconds={sync.asOf / 1000} />. </>}
               {sync.recentCount !== undefined && `Includes the latest ${sync.recentCount} transactions. `}
               {!sync.balance && 'Balance unavailable. '}
               {sync.history === 'unavailable' && 'History unavailable.'}
-              <span className="block">Pairing expires <RelativeTime seconds={(sync.asOf + pairingLifetimeMs) / 1000} />.</span>
+              <span className="block">{t('Pairing expires')}{' '}<RelativeTime seconds={(sync.asOf + pairingLifetimeMs) / 1000} />.</span>
             </span>
           )}
           {status === 'ended' && 'The mobile pairing window has ended.'}
           {status === 'unavailable' && 'Mobile pairing is unavailable. Keep this wallet visible and connect from another device.'}
         </p>
         {(status === 'ended' || status === 'unavailable' || status === 'ready') && (
-          <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>Sync again</Button>
+          <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>{t('Sync again')}</Button>
         )}
       </WalletPairingLink>
     </>

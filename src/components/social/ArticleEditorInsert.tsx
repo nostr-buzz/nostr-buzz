@@ -9,6 +9,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { resourceMarkdown } from './articleEditorFormatting';
 
+import { t } from '@/lib/i18n';
 export interface InsertTarget {
   revision: number;
   start: number;
@@ -52,8 +53,8 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
   const safeUrl = uploaded ?? sanitizeUrl(url);
   const invalidUrl = !!url.trim() && !safeUrl;
   const message = error || upload.error?.message || (upload.isSuccess && (uploaded
-    ? 'Upload complete. The article changed. Place your cursor and insert it again.'
-    : 'The upload server returned an invalid URL. Try another file or enter an HTTPS URL.'));
+    ? t('Upload complete. The article changed. Place your cursor and insert it again.')
+    : t('The upload server returned an invalid URL. Try another file or enter an HTTPS URL.')));
 
   // Apply the result after React commits the draft and its current callbacks.
   // A keyed draft switch unmounts this picker before it can apply a late result.
@@ -79,7 +80,7 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
   }
 
   return (
-    <section aria-label={image ? 'Insert image' : 'Insert link'} aria-busy={uploading}
+    <section aria-label={image ? t('Insert image') : t('Insert link')} aria-busy={uploading}
       className="space-y-3 border-b bg-muted/25 px-4 py-4"
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
@@ -93,7 +94,7 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
         }
       }}>
       <div className="space-y-2">
-        <Label htmlFor="article-resource-url">{image ? 'Image URL' : 'Link URL'}</Label>
+        <Label htmlFor="article-resource-url">{image ? t('Image URL') : t('Link URL')}</Label>
         <div className="flex flex-wrap gap-2">
           <Input ref={urlField} id="article-resource-url" type="url" dir="ltr" placeholder="https://"
             className="min-w-36 flex-1 bg-background focus-visible:ring-2 focus-visible:ring-ring"
@@ -101,9 +102,9 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
             aria-describedby={invalidUrl ? 'article-resource-url-error' : undefined}
             onChange={event => { upload.reset(); setUrl(event.target.value); setFile(undefined); setError(''); }} />
           <Button type="button" variant="outline" disabled={disabled || uploading} onClick={() => picker.current?.click()}>
-            <Upload aria-hidden="true" />{image ? 'Choose image' : 'Choose file'}
+            <Upload aria-hidden="true" />{image ? t('Choose image') : t('Choose file')}
           </Button>
-          <input ref={picker} type="file" hidden accept={image ? 'image/*' : undefined} aria-label={image ? 'Choose image to upload' : 'Choose file to upload'}
+          <input ref={picker} type="file" hidden accept={image ? 'image/*' : undefined} aria-label={image ? t('Choose image to upload') : t('Choose file to upload')}
             disabled={disabled || uploading} onChange={event => {
               const chosen = event.target.files?.[0];
               event.target.value = '';
@@ -121,20 +122,20 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
         </div>
         {image && file && <div className="overflow-hidden rounded-lg bg-muted/50"><LocalMediaPreview file={file} uploadedUrl={uploaded} /></div>}
         {file && <p dir="auto" className="text-sm wrap-anywhere text-muted-foreground">{file.name}</p>}
-        {invalidUrl && <p id="article-resource-url-error" className="text-sm text-destructive">Enter a valid HTTPS URL.</p>}
+        {invalidUrl && <p id="article-resource-url-error" className="text-sm text-destructive">{t('Enter a valid HTTPS URL.')}</p>}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="article-resource-label">{image ? 'Alt text' : 'Link text'}</Label>
+        <Label htmlFor="article-resource-label">{image ? t('Alt text') : t('Link text')}</Label>
         <Input id="article-resource-label" dir="auto" value={label} disabled={disabled || uploading}
-          placeholder={image ? 'Describe the image for readers' : 'Text shown in the article'}
+          placeholder={image ? t('Describe the image for readers') : t('Text shown in the article')}
           className="bg-background focus-visible:ring-2 focus-visible:ring-ring" onChange={event => setLabel(event.target.value)} />
       </div>
       {message && <p role="alert" className="text-sm wrap-anywhere">{message}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>
         <Button type="button" disabled={disabled || uploading || (!file && !safeUrl)} onClick={insert}>
           {uploading && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-          {uploading ? 'Uploading…' : file && !uploaded ? 'Upload and insert' : image ? 'Insert image' : 'Insert link'}
+          {uploading ? t('Uploading…') : file && !uploaded ? t('Upload and insert') : image ? t('Insert image') : t('Insert link')}
         </Button>
       </div>
     </section>

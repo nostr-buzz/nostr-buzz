@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/useToast';
 import { emojiTagsForText } from '@/lib/customEmoji';
 import { readReaction } from '@/lib/dm/emoji';
 
+import { t } from '@/lib/i18n';
 interface Props {
   events: NostrEvent[];
   viewer?: string;
@@ -51,13 +52,13 @@ export function SocialReactions({ events, viewer, targetAuthor, onSend, onRemove
       if (mine?.length) await onRemove(mine);
       else await onSend(token, tags);
     } catch (error) {
-      toast({ title: 'Could not update reaction', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not update reaction'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally { lock.current = false; setBusy(false); }
   }
   if (!viewer && !groups.size) return null;
-  return <div role="group" aria-label="Emoji reactions" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+  return <div role="group" aria-label={t('Emoji reactions')} className="flex flex-wrap items-center gap-x-2 gap-y-1">
     {viewer && <EmojiPicker onSelect={(token, emoji) => void toggle(token, emojiTagsForText(token, emoji ? [emoji] : []))}>
-      <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label="Add emoji reaction" title="Add emoji reaction"><SmilePlus /></Button>
+      <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t('Add emoji reaction')} title={t('Add emoji reaction')}><SmilePlus /></Button>
     </EmojiPicker>}
     {[...groups.entries()].slice(0, expanded ? undefined : 6).map(([key, group]) => (
       <EmojiReactionButton key={key} emoji={group.token} tags={group.tags} count={group.authors.size}
@@ -65,6 +66,6 @@ export function SocialReactions({ events, viewer, targetAuthor, onSend, onRemove
         disabled={!viewer || busy || (group.token.startsWith(':') && !group.tags.length && !group.mine.length)}
         onClick={() => void toggle(group.token, group.tags)} />
     ))}
-    {groups.size > 6 && <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fewer reactions' : 'More reactions'}</Button>}
+    {groups.size > 6 && <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? t('Fewer reactions') : t('More reactions')}</Button>}
   </div>;
 }

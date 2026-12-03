@@ -15,6 +15,7 @@ import { fileNameFor, type MediaKind, safeMediaType, toDisplayImage } from '@/li
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const MAX_AUTO_DOWNLOAD = 25 * 1024 * 1024;
 
 /** Decrypted object URLs, kept for the whole session so scrolling never re-downloads. */
@@ -100,7 +101,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   const isAudio = mimeType.startsWith('audio/');
 
   if (!remoteUrl && !message.localPreviewUrl) {
-    return <FileNotice icon={<AlertTriangle className="size-4" />} text="Invalid file link." />;
+    return <FileNotice icon={<AlertTriangle className="size-4" />} text={t('Invalid file link.')} />;
   }
   if (!supported) {
     return <FileNotice icon={<AlertTriangle className="size-4" />} text={`Unsupported encryption (${algorithm}).`} />;
@@ -111,9 +112,9 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       return (
         <div className="flex items-center gap-2 rounded-lg bg-black/5 p-3 text-sm dark:bg-white/5">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
-          <span className="flex-1">Couldn't load file.</span>
+          <span className="flex-1">{t('Couldn\'t load file.')}</span>
           <Button size="xs" variant="outline" onClick={() => (encrypted ? void query.refetch() : plain.retry())}>
-            Retry
+            {t('Retry')}
           </Button>
         </div>
       );
@@ -123,11 +124,11 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         <button
           type="button"
           onClick={() => setManual(true)}
-          className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-black/5 p-3 text-left text-sm transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+          className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-black/5 p-3 text-start text-sm transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
         >
           <Download className="size-5 shrink-0" />
           <span>
-            <span className="block font-medium">Download file</span>
+            <span className="block font-medium">{t('Download file')}</span>
             <span className="block text-xs opacity-75">
               {mimeType} · {formatBytes(size)}
             </span>
@@ -151,7 +152,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
           onClick={() => viewer.open([{ kind: 'image', src, name }])}
           className="relative block max-w-full overflow-hidden rounded-xl bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5"
           style={boxStyle}
-          aria-label="Open photo"
+          aria-label={t('Open photo')}
         >
           <img
             src={src}
@@ -179,9 +180,9 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         <video src={src} controls playsInline preload="metadata" className="size-full rounded-xl bg-black object-contain" />
         <button
           type="button"
-          aria-label="Full screen"
+          aria-label={t('Full screen')}
           onClick={() => viewer.open([{ kind: 'video', src, name }])}
-          className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          className="absolute top-2 end-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
         >
           <Maximize2 className="size-4" />
         </button>

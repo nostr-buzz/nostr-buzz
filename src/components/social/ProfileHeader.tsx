@@ -28,6 +28,7 @@ import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
+import { t } from '@/lib/i18n';
 /** "_@domain.com" is the domain's own name: show just the domain. */
 function prettyNip05(nip05: string): string {
   return nip05.startsWith('_@') ? nip05.slice(2) : nip05;
@@ -89,20 +90,20 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
   const copyNpub = async () => {
     try {
       await navigator.clipboard.writeText(npub);
-      toast({ title: 'npub copied' });
+      toast({ title: t('npub copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
   // What sits opposite the name.
   const primary = isMe ? (
     <Button variant="outline" className="h-9 rounded-full px-4 font-bold" onClick={() => setDialog('edit')}>
-      <Pencil /> Edit profile
+      <Pencil /> {t('Edit profile')}
     </Button>
   ) : blocked ? (
     <Button variant="outline" className="h-9 rounded-full px-4 font-bold" onClick={() => unblock(pubkey)}>
-      <ShieldCheck /> Unblock
+      <ShieldCheck /> {t('Unblock')}
     </Button>
   ) : user ? (
     <FollowButton pubkey={pubkey} icon={false} className="h-9 min-w-24 px-5 font-bold" />
@@ -121,7 +122,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
         {banner && (
           <button
             type="button"
-            aria-label="Open banner"
+            aria-label={t('Open banner')}
             onClick={() => viewer.open([{ kind: 'image', src: banner }])}
             className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
           >
@@ -133,7 +134,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
       <div className="px-4 sm:px-5">
         <button
           type="button"
-          aria-label="Open profile photo"
+          aria-label={t('Open profile photo')}
           disabled={!picture}
           onClick={() => picture && viewer.open([{ kind: 'image', src: picture }])}
           className={cn(
@@ -157,10 +158,10 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
                 aria-label={`Copy npub (${shortNpub(pubkey)})`}
               >
                 <span className="truncate">{metadata?.nip05 ? prettyNip05(metadata.nip05) : shortNpub(pubkey)}</span>
-                {verified && <BadgeCheck className="size-4 shrink-0 fill-amber-400 text-background" aria-label="Verified address" />}
+                {verified && <BadgeCheck className="size-4 shrink-0 fill-amber-400 text-background" aria-label={t('Verified address')} />}
                 <Copy className="size-3.5 shrink-0 opacity-60" />
               </button>
-              {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">Follows you</span>}
+              {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{t('Follows you')}</span>}
             </div>
           </div>
           {primary && <div className="shrink-0 pt-0.5">{primary}</div>}
@@ -191,21 +192,21 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           </div>
         )}
 
-        <nav aria-label="Profile connections" className="mt-2 flex items-center gap-4 text-sm">
+        <nav aria-label={t('Profile connections')} className="mt-2 flex items-center gap-4 text-sm">
           <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
             {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}Following
           </Link>
-          <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">Followers</Link>
+          <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('Followers')}</Link>
         </nav>
 
         <div className="mt-4 flex gap-2">
           {page && user && !isMe && !blocked && chatId && (
-            <Tile icon={MessageCircle} label="Message" onClick={() => navigate(conversationRoute(chatId))} />
+            <Tile icon={MessageCircle} label={t('Message')} onClick={() => navigate(conversationRoute(chatId))} />
           )}
-          {page && user && isMe && <Tile icon={Bookmark} label="Saved" onClick={() => navigate(conversationRoute(user.pubkey))} />}
+          {page && user && isMe && <Tile icon={Bookmark} label={t('Saved')} onClick={() => navigate(conversationRoute(user.pubkey))} />}
           {user && !isMe && !blocked && chatId && <BuzzButton conversationId={chatId} variant="tile" className="min-w-0 flex-1" />}
-          {zappable && <Tile icon={Zap} label="Zap" iconClassName="fill-amber-400 text-amber-500" onClick={() => setDialog('zap')} />}
-          <Tile icon={QrCode} label="Share" onClick={() => setDialog('share')} />
+          {zappable && <Tile icon={Zap} label={t('Zap')} iconClassName="fill-amber-400 text-amber-500" onClick={() => setDialog('zap')} />}
+          <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />
         </div>
       </div>
 
@@ -227,7 +228,7 @@ function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: stri
       await navigator.clipboard.writeText(value);
       toast({ title: `${label} copied` });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -244,7 +245,7 @@ function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: stri
       <DialogContent className="sm:max-w-sm">
         <DialogHeader className="items-center text-center">
           <DialogTitle className="w-full truncate" title={name} dir="auto"><ProfileEmojiText text={name} tags={emojiTags} /></DialogTitle>
-          <DialogDescription>Scan to chat on nostr.buzz or any Nostr app.</DialogDescription>
+          <DialogDescription>{t('Scan to chat on nostr.buzz or any Nostr app.')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col items-center gap-4">
           <UserAvatar pubkey={pubkey} className="size-14 shrink-0" />
@@ -254,15 +255,15 @@ function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: stri
         <DialogFooter className="flex-col sm:flex-col">
           <div className="grid w-full grid-cols-2 gap-2">
             <Button variant="outline" className="rounded-xl" onClick={() => void copy(npub, 'npub')}>
-              <Copy /> Copy npub
+              <Copy /> {t('Copy npub')}
             </Button>
             <Button variant="outline" className="rounded-xl" onClick={() => void copy(link, 'Link')}>
-              <Link2 /> Copy link
+              <Link2 /> {t('Copy link')}
             </Button>
           </div>
           {typeof navigator.share === 'function' && (
             <Button className="w-full rounded-xl" onClick={() => void share()}>
-              <Share2 /> Share
+              <Share2 /> {t('Share')}
             </Button>
           )}
         </DialogFooter>

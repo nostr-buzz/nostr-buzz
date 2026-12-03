@@ -37,6 +37,7 @@ import { readStoredWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** The Wallet app: connect a Lightning wallet, see the balance, send, receive and see history. */
 export default function WalletPage() {
   const { user } = useCurrentUser();
@@ -48,7 +49,7 @@ export default function WalletPage() {
     if (incomingScan) setIncomingScan(undefined);
   }, [incomingScan, setIncomingScan]);
   const clearScan = () => setScan(undefined);
-  useSeoMeta({ title: 'Wallet · nostr.buzz' });
+  useSeoMeta({ title: t('Wallet · nostr.buzz') });
 
   return (
     <div className="wallet-page min-h-dvh bg-muted/30">
@@ -71,8 +72,8 @@ function WalletIntro({ join = false }: { join?: boolean }) {
   return (
     <section className={cn('rounded-3xl bg-primary p-6 text-primary-foreground shadow-sm', join && 'py-10 text-center')}>
       {join ? <Wallet aria-hidden="true" className="mx-auto size-10" /> : <Zap aria-hidden="true" className="size-10 fill-current" />}
-      <h2 className="mt-3 font-display text-2xl font-extrabold">Your Bitcoin wallet</h2>
-      <p className="mt-1">{join ? 'Join to send, receive and zap with your wallet.' : 'Send, receive and zap with Lightning, right inside nostr.buzz.'}</p>
+      <h2 className="mt-3 font-display text-2xl font-extrabold">{t('Your Bitcoin wallet')}</h2>
+      <p className="mt-1">{join ? t('Join to send, receive and zap with your wallet.') : t('Send, receive and zap with Lightning, right inside nostr.buzz.')}</p>
       {join && <LoginArea className="mt-6 max-w-40 [&>button]:bg-primary-foreground [&>button]:text-primary [&>button:hover]:bg-primary-foreground/90" />}
       <BitcoinRate price={price} />
     </section>
@@ -94,7 +95,7 @@ function SetupCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex w-full items-center gap-4 rounded-2xl border bg-card p-4 text-start shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-600 dark:text-amber-400">
         <Icon className="size-6" />
@@ -116,23 +117,23 @@ function WalletSetup({ scan, clearScan }: { scan?: WalletScan; clearScan: () => 
       <WalletIntro />
       {scan?.type === 'payment' && (
         <div className="flex items-center gap-3 rounded-2xl border bg-card p-4">
-          <p role="status" className="flex-1 text-sm">Set up a wallet to continue with your scanned payment.</p>
-          <Button variant="ghost" size="sm" onClick={clearScan}>Cancel</Button>
+          <p role="status" className="flex-1 text-sm">{t('Set up a wallet to continue with your scanned payment.')}</p>
+          <Button variant="ghost" size="sm" onClick={clearScan}>{t('Cancel')}</Button>
         </div>
       )}
 
       <div className="grid auto-rows-fr gap-4">
-        <SetupCard icon={Zap} title="Create a wallet" text="Built in, on Spark. Only you hold the keys." onClick={() => setDialog('create')} />
+        <SetupCard icon={Zap} title={t('Create a wallet')} text={t('Built in, on Spark. Only you hold the keys.')} onClick={() => setDialog('create')} />
         <SetupCard
           icon={KeyRound}
-          title="Restore with a recovery phrase"
-          text="Open your existing Spark wallet on this device."
+          title={t('Restore with a recovery phrase')}
+          text={t('Open your existing Spark wallet on this device.')}
           onClick={() => setDialog('restore')}
         />
         <SetupCard
           icon={Link2}
-          title="Connect a wallet"
-          text="Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect."
+          title={t('Connect a wallet')}
+          text={t('Alby Hub, Primal, Coinos or any wallet with Nostr Wallet Connect.')}
           onClick={() => setDialog('connect')}
         />
       </div>
@@ -171,7 +172,7 @@ function Row({
     <button
       type="button"
       {...buttonProps}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left enabled:hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none disabled:opacity-60 motion-safe:transition-colors"
+      className="flex w-full items-center gap-3 px-4 py-3 text-start enabled:hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none disabled:opacity-60 motion-safe:transition-colors"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground/80">
         <Icon className="size-5" />
@@ -200,19 +201,19 @@ function WalletHome({ scanned, clearScan }: { scanned?: PaymentRequest; clearSca
   if (status === 'error') {
     return (
       <div className="rounded-2xl border bg-card p-6 text-center">
-        <p className="font-semibold">The wallet couldn't be opened</p>
+        <p className="font-semibold">{t('The wallet couldn\'t be opened')}</p>
         <p className="mt-1 text-sm text-muted-foreground">{error}</p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button variant="outline" className="rounded-full" onClick={() => void connect().catch(() => undefined)}>
-            <RefreshCw /> Try again
+            <RefreshCw /> {t('Try again')}
           </Button>
           {configured === 'spark' && (
             <Button variant="outline" className="rounded-full" onClick={() => setDialog('phrase')}>
-              <KeyRound /> Recovery phrase
+              <KeyRound /> {t('Recovery phrase')}
             </Button>
           )}
           <Button variant="ghost" className="rounded-full text-destructive hover:text-destructive" onClick={() => setDialog('disconnect')}>
-            <LogOut /> Disconnect
+            <LogOut /> {t('Disconnect')}
           </Button>
         </div>
         <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
@@ -226,21 +227,21 @@ function WalletHome({ scanned, clearScan }: { scanned?: PaymentRequest; clearSca
       <BalanceCard backend={backend} />
       <div className="grid grid-cols-2 gap-3">
         <Button disabled={!backend} className="h-12 rounded-full text-base font-bold" onClick={() => setDialog('receive')}>
-          <ArrowDownLeft /> Receive
+          <ArrowDownLeft /> {t('Receive')}
         </Button>
         <Button disabled={!backend} variant="outline" className="h-12 rounded-full text-base font-bold" onClick={() => setDialog('send')}>
-          <ArrowUpRight /> Send
+          <ArrowUpRight /> {t('Send')}
         </Button>
       </div>
       {configured === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
-      <section aria-label="History">
-        <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">History</h2>
+      <section aria-label={t('History')}>
+        <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t('History')}</h2>
         <div className="overflow-hidden rounded-2xl border bg-card">
           {backend ? <History backend={backend} /> : <HistoryLoading />}
         </div>
       </section>
       <Button disabled={!backend} variant="ghost" className="w-full rounded-full text-muted-foreground" onClick={() => setDialog('disconnect')}>
-        <LogOut /> Disconnect wallet
+        <LogOut /> {t('Disconnect wallet')}
       </Button>
 
       {backend && (
@@ -267,20 +268,20 @@ function WalletHome({ scanned, clearScan }: { scanned?: PaymentRequest; clearSca
 /** Settings for the built-in wallet. */
 function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen: (dialog: 'address' | 'phrase') => void }) {
   const address = useWalletAddress(backend);
-  const connections = <Row disabled={!backend} icon={Link2} title="Connected apps" value="Manage app access" />;
+  const connections = <Row disabled={!backend} icon={Link2} title={t('Connected apps')} value="Manage app access" />;
   return (
     <div className="divide-y overflow-hidden rounded-2xl border bg-card">
       {(backend ? backend.addresses : nip05ServiceAvailable()) && (
         <Row
           icon={Zap}
-          title="Lightning address"
+          title={t('Lightning address')}
           disabled={!backend}
-          value={address.isPending ? '…' : (address.data ?? (address.isError ? 'Could not load' : 'Get one for zaps'))}
+          value={address.isPending ? '…' : (address.data ?? (address.isError ? t('Could not load') : t('Get one for zaps')))}
           onClick={() => onOpen('address')}
         />
       )}
       {backend ? <SparkConnectionsDialog>{connections}</SparkConnectionsDialog> : connections}
-      <Row disabled={!backend} icon={KeyRound} title="Recovery phrase" value="Back up your wallet" onClick={() => onOpen('phrase')} />
+      <Row disabled={!backend} icon={KeyRound} title={t('Recovery phrase')} value="Back up your wallet" onClick={() => onOpen('phrase')} />
     </div>
   );
 }
@@ -290,21 +291,21 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 function BitcoinRate({ price }: { price: ReturnType<typeof useBitcoinPrice> }) {
   const quote = price.data;
   return (
-    <div role="group" aria-label="Bitcoin price in US dollars" className="mt-4 flex min-h-8 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-current/15 pt-3 text-sm">
+    <div role="group" aria-label={t('Bitcoin price in US dollars')} className="mt-4 flex min-h-8 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-current/15 pt-3 text-sm">
       {quote ? (
         <>
           <span className="font-semibold tabular-nums">1 BTC = {usd.format(quote.USD)}</span>
           <span className="text-xs">
-            {price.isError || price.isPaused ? 'Last known · ' : ''}Mempool · <RelativeTime seconds={quote.time} />
+            {price.isError || price.isPaused ? t('Last known · ') : ''}Mempool · <RelativeTime seconds={quote.time} />
           </span>
         </>
       ) : price.isPending && !price.isPaused ? (
-        <Skeleton role="status" aria-label="Loading Bitcoin price" className="h-4 w-32 bg-current/15 motion-reduce:animate-none" />
+        <Skeleton role="status" aria-label={t('Loading Bitcoin price')} className="h-4 w-32 bg-current/15 motion-reduce:animate-none" />
       ) : (
         <>
-          <span>BTC/USD price unavailable</span>
+          <span>{t('BTC/USD price unavailable')}</span>
           <button type="button" disabled={price.isFetching || price.isPaused} onClick={() => void price.refetch()}
-            className="rounded font-semibold focus-visible:outline-2 focus-visible:outline-ring">{price.isPaused ? 'Offline' : 'Retry'}</button>
+            className="rounded font-semibold focus-visible:outline-2 focus-visible:outline-ring">{price.isPaused ? t('Offline') : t('Retry')}</button>
         </>
       )}
     </div>
@@ -327,25 +328,25 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
     <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
       <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
         <Wallet className="size-4" />
-        <span className="min-w-0 flex-1 truncate">{backend?.label ?? 'Wallet balance'}</span>
+        <span className="min-w-0 flex-1 truncate">{backend?.label ?? t('Wallet balance')}</span>
         <button
           type="button"
           onClick={() => setHidden(!hidden)}
-          aria-label={hidden ? 'Show balance' : 'Hide balance'}
+          aria-label={hidden ? t('Show balance') : t('Hide balance')}
           className="rounded-full p-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-white/10"
         >
           {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
       <div className="mt-4 flex min-h-12 items-center gap-2 font-display font-extrabold tracking-tight tabular-nums">
-        {hidden ? <span className="text-5xl" aria-label="Balance hidden">•••••</span>
+        {hidden ? <span className="text-5xl" aria-label={t('Balance hidden')}>•••••</span>
           : balance.isPending ? <Skeleton aria-hidden="true" className="h-9 w-28 motion-reduce:animate-none" />
           : <span className="text-5xl">{balance.data?.toLocaleString() ?? '—'}</span>}
         <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">sats</span>
       </div>
       {!hidden && (
         <div className="mt-1 min-h-5 text-sm text-muted-foreground tabular-nums dark:text-white/70">
-          {dollars !== undefined && <span aria-label="Estimated balance in US dollars">
+          {dollars !== undefined && <span aria-label={t('Estimated balance in US dollars')}>
             {dollars > 0 && dollars < 0.01 ? '< $0.01' : `≈ ${usd.format(dollars)}`} USD
           </span>}
         </div>
@@ -353,14 +354,14 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
       <div className="mt-3 min-h-5 text-sm text-muted-foreground dark:text-white/70" role="status">
         {balance.isError ? (
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span>{balance.data === undefined ? 'Balance unavailable.' : 'Showing last known balance.'}</span>
-            <button type="button" disabled={balance.isFetching} onClick={() => void balance.refetch()} className="rounded font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">Retry</button>
+            <span>{balance.data === undefined ? t('Balance unavailable.') : t('Showing last known balance.')}</span>
+            <button type="button" disabled={balance.isFetching} onClick={() => void balance.refetch()} className="rounded font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">{t('Retry')}</button>
           </div>
-        ) : !backend ? 'Opening wallet…' : balance.isPending ? 'Loading balance…'
+        ) : !backend ? t('Opening wallet…') : balance.isPending ? t('Loading balance…')
           : address.data ? <p dir="ltr" className="truncate">⚡ {address.data}</p> : null}
       </div>
       <BitcoinRate price={price} />
-      <Zap className="pointer-events-none absolute -right-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
+      <Zap className="pointer-events-none absolute -end-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />
     </div>
   );
 }
@@ -390,18 +391,18 @@ function History({ backend }: { backend: WalletBackend }) {
   if (txs.isError && !txs.data?.length) {
     return (
       <div className="space-y-2 p-4 text-center text-sm">
-        <p role="status" className="text-muted-foreground">Transaction history is unavailable.</p>
-        <Button variant="outline" size="sm" className="rounded-full" disabled={txs.isFetching} onClick={() => void txs.refetch()}>Try again</Button>
+        <p role="status" className="text-muted-foreground">{t('Transaction history is unavailable.')}</p>
+        <Button variant="outline" size="sm" className="rounded-full" disabled={txs.isFetching} onClick={() => void txs.refetch()}>{t('Try again')}</Button>
       </div>
     );
   }
-  if (!txs.data?.length) return <p className="px-4 py-8 text-center text-sm text-muted-foreground">No payments yet.</p>;
+  if (!txs.data?.length) return <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t('No payments yet.')}</p>;
   return (
     <ul className="divide-y">
       {txs.data.map((tx) => {
         const incoming = tx.direction === 'incoming';
         const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id];
-        const title = tx.description && tx.description !== message ? tx.description : (incoming ? 'Received' : 'Sent');
+        const title = tx.description && tx.description !== message ? tx.description : (incoming ? t('Received') : t('Sent'));
         return (
           <li key={tx.direction + ':' + tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3">
             <span
@@ -418,7 +419,7 @@ function History({ backend }: { backend: WalletBackend }) {
               </span>
               <span className="block text-xs text-muted-foreground">
                 <RelativeTime seconds={tx.createdAt} />
-                {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? 'Pending' : 'Failed'}`}
+                {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? t('Pending') : t('Failed')}`}
               </span>
             </span>
             <span
@@ -442,7 +443,7 @@ function History({ backend }: { backend: WalletBackend }) {
 function HistoryLoading() {
   return (
     <div role="status">
-      <span className="sr-only">Loading transactions…</span>
+      <span className="sr-only">{t('Loading transactions…')}</span>
       <div aria-hidden="true" className="divide-y">
         {[0, 1, 2].map(row => (
           <div key={row} className="flex items-center gap-3 px-4 py-3">
@@ -472,31 +473,31 @@ function DisconnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     <AlertDialog open={open} onOpenChange={toggle}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{builtIn ? 'Remove the wallet?' : 'Disconnect the wallet?'}</AlertDialogTitle>
+          <AlertDialogTitle>{builtIn ? t('Remove the wallet?') : t('Disconnect the wallet?')}</AlertDialogTitle>
         </AlertDialogHeader>
         <AlertDialogBody>
           <AlertDialogDescription>
             {builtIn
-              ? 'It is removed from this device. Without your recovery phrase, any sats in it are lost for good.'
-              : 'The connection is removed from this device. Your funds stay in your wallet.'}
+              ? t('It is removed from this device. Without your recovery phrase, any sats in it are lost for good.')
+              : t('The connection is removed from this device. Your funds stay in your wallet.')}
           </AlertDialogDescription>
           {builtIn && (
             <div className="flex items-start gap-3 rounded-xl border p-3">
               <Checkbox id={checkboxId} checked={hasPhrase} onCheckedChange={(value) => setHasPhrase(value === true)} className="mt-0.5" />
               <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
-                I have my recovery phrase written down.
+                {t('I have my recovery phrase written down.')}
               </Label>
             </div>
           )}
         </AlertDialogBody>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
           <AlertDialogAction
             disabled={builtIn && !hasPhrase}
             variant="destructive"
             onClick={() => void disconnect()}
           >
-            {builtIn ? 'Remove' : 'Disconnect'}
+            {builtIn ? t('Remove') : t('Disconnect')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

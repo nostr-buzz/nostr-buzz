@@ -26,6 +26,7 @@ import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
 export function ChatSidebar() {
@@ -85,8 +86,8 @@ export function ChatSidebar() {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-1 px-3">
-        <AppSwitcher current="messenger" className="mr-auto" />
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Scan QR code" onClick={() => setScannerOpen(true)}>
+        <AppSwitcher current="messenger" className="me-auto" />
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Scan QR code')} onClick={() => setScannerOpen(true)}>
           <ScanLine className="size-5" />
         </Button>
         <AccountMenu />
@@ -94,21 +95,21 @@ export function ChatSidebar() {
 
       <div className="px-3 pb-2">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search"
-            aria-label="Search chats and messages"
+            placeholder={t('Search')}
+            aria-label={t('Search chats and messages')}
             dir="auto"
-            className="h-10 rounded-full border-transparent bg-muted pr-9 pl-9 shadow-none focus-visible:bg-background"
+            className="h-10 rounded-full border-transparent bg-muted pe-9 ps-9 shadow-none focus-visible:bg-background"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              aria-label={t('Clear search')}
+              className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
               <X className="size-4" />
             </button>
@@ -117,7 +118,7 @@ export function ChatSidebar() {
       </div>
 
       {tabs.length > 1 && (
-        <div role="tablist" aria-label="Chat folders" className="flex gap-1 px-3 pb-2">
+        <div role="tablist" aria-label={t('Chat folders')} className="flex gap-1 px-3 pb-2">
           {tabs.map((value) => (
             <button
               key={value}
@@ -131,9 +132,9 @@ export function ChatSidebar() {
               )}
             >
               {value === 'chats'
-                ? 'Chats'
+                ? t('Chats')
                 : value === 'calls'
-                  ? 'Calls'
+                  ? t('Calls')
                   : value === 'requests'
                     ? `Requests · ${requestCount}`
                     : `Archived · ${archivedCount}`}
@@ -144,7 +145,7 @@ export function ChatSidebar() {
 
       {!online && (
         <p role="status" className="mx-3 mb-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-          <WifiOff className="size-4 shrink-0" /> No connection. Waiting for network…
+          <WifiOff className="size-4 shrink-0" /> {t('No connection. Waiting for network…')}
         </p>
       )}
 
@@ -155,7 +156,7 @@ export function ChatSidebar() {
       </div>
 
       <ScrollArea asChild className="overlay-rail flex-1">
-        <nav aria-label="Conversations" className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
+        <nav aria-label={t('Conversations')} className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
           {activeTab === 'calls' ? (
             <CallsList entries={callHistory} />
           ) : loading ? (
@@ -165,11 +166,11 @@ export function ChatSidebar() {
               {visible.length > 0 && (
                 <ul className="space-y-0.5">
                   {deferredQuery && messageHits.length > 0 && (
-                    <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">Chats</li>
+                    <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{t('Chats')}</li>
                   )}
                   {activeTab === 'requests' && !deferredQuery && (
                     <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
-                      People you don't follow. Reply to accept.
+                      {t('People you don\'t follow. Reply to accept.')}
                     </li>
                   )}
                   {visible.map((conversation) => (
@@ -182,7 +183,7 @@ export function ChatSidebar() {
               <MessageSearchResults hits={messageHits} query={deferredQuery} />
             </>
           ) : query ? (
-            <p className="px-4 py-10 text-center text-sm text-muted-foreground">No results.</p>
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
           ) : (
             <EmptyChats onNewChat={() => setNewChatOpen(true)} />
           )}
@@ -193,7 +194,7 @@ export function ChatSidebar() {
         type="button"
         onClick={() => setNewChatOpen(true)}
         aria-label="Start a new chat"
-        className="absolute right-5 bottom-[calc(var(--safe-bottom)+1.25rem)] flex size-14 items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
+        className="absolute end-5 bottom-[calc(var(--safe-bottom)+1.25rem)] flex size-14 items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
       >
         <MessageSquarePlus className="size-6" />
       </button>
@@ -206,7 +207,7 @@ export function ChatSidebar() {
 
 function ChatListSkeleton() {
   return (
-    <div className="space-y-1 px-1" aria-busy="true" aria-label="Loading chats">
+    <div className="space-y-1 px-1" aria-busy="true" aria-label={t('Loading chats')}>
       {Array.from({ length: 7 }, (_, index) => (
         <div key={index} className="flex items-center gap-3 px-2 py-2.5">
           <Skeleton className="size-13 rounded-full" />
@@ -224,12 +225,12 @@ function EmptyChats({ onNewChat }: { onNewChat: () => void }) {
   return (
     <div className="mx-2 mt-6 rounded-2xl border border-dashed px-6 py-10 text-center">
       <Bee3D className="mx-auto size-36" />
-      <p className="mt-1 font-display text-lg font-bold">No chats yet</p>
+      <p className="mt-1 font-display text-lg font-bold">{t('No chats yet')}</p>
       <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
-        Start a chat and send a BUZZ.
+        {t('Start a chat and send a BUZZ.')}
       </p>
       <Button className="mt-5 rounded-full" onClick={onNewChat}>
-        <SquarePen /> New chat
+        <SquarePen /> {t('New chat')}
       </Button>
     </div>
   );

@@ -32,13 +32,14 @@ import {
 } from '@/lib/social/articleDrafts';
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
 
+import { t } from '@/lib/i18n';
 type Field = 'title' | 'summary' | 'topics' | 'image' | 'body';
 
 const ArticleEditor = lazy(async () => ({ default: (await import('@/components/social/ArticleEditor')).ArticleEditor }));
 
 function BackToReads() {
   return <Button asChild variant="ghost" size="icon" className="rounded-full">
-    <Link to="/social/reads" aria-label="Back to Reads"><ArrowLeft /></Link>
+    <Link to="/social/reads" aria-label={t('Back to Reads')}><ArrowLeft /></Link>
   </Button>;
 }
 
@@ -133,7 +134,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       if (!url) throw new Error('The upload server returned an invalid image URL.');
       if (active.current) edit('image', url);
     } catch (cause) {
-      if (active.current) setCoverError(cause instanceof Error ? cause.message : 'Try uploading the cover again.');
+      if (active.current) setCoverError(cause instanceof Error ? cause.message : t('Try uploading the cover again.'));
     } finally {
       coverUploading.current = false;
       if (active.current) setCoverPreview('');
@@ -172,7 +173,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       removeDraft(pubkey, submission);
       if (active.current) navigate(route, { replace: true });
     } catch (cause) {
-      if (active.current) setError(cause instanceof Error ? cause.message : 'Could not publish. Try again.');
+      if (active.current) setError(cause instanceof Error ? cause.message : t('Could not publish. Try again.'));
     } finally {
       publishing.current = false;
       if (active.current) setBusy(false);
@@ -184,9 +185,9 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       <SocialHeader>
         <div className="flex items-center gap-2 px-2 py-3 sm:px-4">
           <BackToReads />
-          <h1 className="flex-1 font-display text-xl font-bold">Write article</h1>
+          <h1 className="flex-1 font-display text-xl font-bold">{t('Write article')}</h1>
           <Button className="rounded-full px-5 font-semibold motion-safe:active:scale-95 motion-reduce:transition-none" disabled={busy || upload.isPending || bodyPending || !draft.body.trim() || invalidImage} onClick={() => void publish()}>
-            {busy ? 'Publishing…' : 'Publish'}
+            {busy ? t('Publishing…') : t('Publish')}
           </Button>
         </div>
       </SocialHeader>
@@ -195,57 +196,57 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
           <UserAvatar pubkey={pubkey} className="size-8" />
           <div className="min-w-0 flex-1">
             <AuthorName pubkey={pubkey} className="block truncate text-sm font-semibold" />
-            <p role="status" className="text-xs text-muted-foreground">{savedInMemory ? 'Device storage unavailable. Draft kept in this tab.' : draft.updated ? 'Draft saved on this device' : 'New draft'}</p>
+            <p role="status" className="text-xs text-muted-foreground">{savedInMemory ? t('Device storage unavailable. Draft kept in this tab.') : draft.updated ? t('Draft saved on this device') : t('New draft')}</p>
           </div>
           <Button asChild variant="outline" size="sm" className="rounded-full">
-            <Link to={draftLibraryRoute}><FolderOpen aria-hidden="true" /> My drafts</Link>
+            <Link to={draftLibraryRoute}><FolderOpen aria-hidden="true" />{' '}{t('My drafts')}</Link>
           </Button>
         </div>
         {error && <div role="alert" className="rounded-lg border border-destructive/40 px-4 py-3 text-sm wrap-anywhere">
-          <p className="font-semibold">Your draft is still here.</p><p>{error}</p>
-          {!writeRelays.length && <Link to="/settings" className="font-medium underline">Open Settings</Link>}
+          <p className="font-semibold">{t('Your draft is still here.')}</p><p>{error}</p>
+          {!writeRelays.length && <Link to="/settings" className="font-medium underline">{t('Open Settings')}</Link>}
         </div>}
         <fieldset disabled={busy} className="min-w-0 space-y-5">
-          <legend className="sr-only">Article draft</legend>
+          <legend className="sr-only">{t('Article draft')}</legend>
           <div className="space-y-2">
-            <Label htmlFor="article-title">Title</Label>
-            <Input id="article-title" autoFocus value={draft.title} onChange={e => edit('title', e.target.value)} dir="auto" placeholder="Article title" className={`${fieldClass} h-14 font-display text-2xl font-bold tracking-tight md:text-3xl`} />
+            <Label htmlFor="article-title">{t('Title')}</Label>
+            <Input id="article-title" autoFocus value={draft.title} onChange={e => edit('title', e.target.value)} dir="auto" placeholder={t('Article title')} className={`${fieldClass} h-14 font-display text-2xl font-bold tracking-tight md:text-3xl`} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="article-summary">Summary</Label>
-            <Textarea id="article-summary" value={draft.summary} onChange={e => edit('summary', e.target.value)} dir="auto" placeholder="A short introduction for readers" className={fieldClass} />
+            <Label htmlFor="article-summary">{t('Summary')}</Label>
+            <Textarea id="article-summary" value={draft.summary} onChange={e => edit('summary', e.target.value)} dir="auto" placeholder={t('A short introduction for readers')} className={fieldClass} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="article-topics">Topics</Label>
-            <Input id="article-topics" value={draft.topics} onChange={e => edit('topics', e.target.value)} dir="auto" placeholder="Separate topics with commas" className={fieldClass} />
+            <Label htmlFor="article-topics">{t('Topics')}</Label>
+            <Input id="article-topics" value={draft.topics} onChange={e => edit('topics', e.target.value)} dir="auto" placeholder={t('Separate topics with commas')} className={fieldClass} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="article-image">Cover image URL</Label>
+            <Label htmlFor="article-image">{t('Cover image URL')}</Label>
             <div className="flex items-center gap-2">
               <Input id="article-image" type="url" value={draft.image} disabled={upload.isPending} onChange={e => { setCoverError(''); edit('image', e.target.value); }} placeholder="https://" aria-invalid={invalidImage} aria-describedby={invalidImage ? 'cover-error' : undefined} className={fieldClass} />
               <Button type="button" variant="outline" disabled={upload.isPending} onClick={() => coverPicker.current?.click()}>
                 {upload.isPending ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <ImagePlus aria-hidden="true" />}
-                Upload cover
+                {t('Upload cover')}
               </Button>
-              <input ref={coverPicker} type="file" accept={coverTypes} aria-label="Choose cover image" disabled={upload.isPending} hidden onChange={event => {
+              <input ref={coverPicker} type="file" accept={coverTypes} aria-label={t('Choose cover image')} disabled={upload.isPending} hidden onChange={event => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
                 if (file) void uploadCover(file);
               }} />
             </div>
-            {invalidImage && <p id="cover-error" className="text-sm text-destructive">Enter an HTTPS image URL or leave this field empty.</p>}
-            {upload.isPending && <p role="status" className="text-sm text-muted-foreground">Uploading cover…</p>}
+            {invalidImage && <p id="cover-error" className="text-sm text-destructive">{t('Enter an HTTPS image URL or leave this field empty.')}</p>}
+            {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t('Uploading cover…')}</p>}
             {coverError && <p role="alert" className="text-sm text-destructive">Could not upload cover. {coverError}</p>}
             {coverPreview
-              ? <img src={coverPreview} alt="Cover preview" className="media-contain rounded-xl bg-muted/50" />
-              : image && <BlobImage key={image} src={image} alt="Cover preview" className="rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
+              ? <img src={coverPreview} alt={t('Cover preview')} className="media-contain rounded-xl bg-muted/50" />
+              : image && <BlobImage key={image} src={image} alt={t('Cover preview')} className="rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
           </div>
-          <p className="text-sm text-muted-foreground">Draft text stays on this device until you publish. Files you upload go to your selected Blossom servers immediately.</p>
-          <Suspense fallback={<div role="status" className="min-h-64 rounded-xl border bg-card p-4 text-sm text-muted-foreground">Loading editor…</div>}>
+          <p className="text-sm text-muted-foreground">{t('Draft text stays on this device until you publish. Files you upload go to your selected Blossom servers immediately.')}</p>
+          <Suspense fallback={<div role="status" className="min-h-64 rounded-xl border bg-card p-4 text-sm text-muted-foreground">{t('Loading editor…')}</div>}>
             <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange}
               emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
               previewHeader={<header className="mb-6 space-y-3">
-                {image && <BlobImage src={image} alt="Article cover" className="rounded-lg bg-muted/50" imgClassName="media-contain" />}
+                {image && <BlobImage src={image} alt={t('Article cover')} className="rounded-lg bg-muted/50" imgClassName="media-contain" />}
                 <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || 'Untitled article'} tags={emojiTags} /></h2>
                 {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere"><CustomEmojiText text={draft.summary} tags={emojiTags} /></p>}
               </header>} />
@@ -265,7 +266,7 @@ export function WriteArticlePage() {
   const { user } = useCurrentUser();
   const [params] = useSearchParams();
   const { state } = useLocation();
-  useSeoMeta({ title: 'Write article · nostr.buzz' });
+  useSeoMeta({ title: t('Write article · nostr.buzz') });
   if (user) {
     const identifier = params.get('draft');
     if (identifier === null) return <NewDraft pubkey={user.pubkey} />;
@@ -276,16 +277,16 @@ export function WriteArticlePage() {
   }
   return (
     <>
-      <SocialHeader><div className="flex items-center gap-2 px-2 py-3 sm:px-4"><BackToReads /><h1 className="font-display text-xl font-bold">Write article</h1></div></SocialHeader>
+      <SocialHeader><div className="flex items-center gap-2 px-2 py-3 sm:px-4"><BackToReads /><h1 className="font-display text-xl font-bold">{t('Write article')}</h1></div></SocialHeader>
       {user ? (
         <FeedEmpty>
-          <p className="mb-4">This draft could not be found for this account on this device.</p>
+          <p className="mb-4">{t('This draft could not be found for this account on this device.')}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button asChild variant="outline" className="rounded-full"><Link to={draftLibraryRoute}>My drafts</Link></Button>
-            <Button asChild className="rounded-full"><Link to={newDraftRoute}>New draft</Link></Button>
+            <Button asChild variant="outline" className="rounded-full"><Link to={draftLibraryRoute}>{t('My drafts')}</Link></Button>
+            <Button asChild className="rounded-full"><Link to={newDraftRoute}>{t('New draft')}</Link></Button>
           </div>
         </FeedEmpty>
-      ) : <FeedEmpty><p className="mb-4">Sign in to write and save article drafts.</p><LoginArea /></FeedEmpty>}
+      ) : <FeedEmpty><p className="mb-4">{t('Sign in to write and save article drafts.')}</p><LoginArea /></FeedEmpty>}
     </>
   );
 }

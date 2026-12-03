@@ -15,6 +15,7 @@ import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { dayKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const PAGE_SIZE = 120;
 const GROUP_WINDOW = 5 * 60;
 
@@ -172,7 +173,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
           role="log"
           aria-live="polite"
           aria-relevant="additions"
-          aria-label="Messages"
+          aria-label={t('Messages')}
         >
           <div ref={contentRef} className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
             {hasMore && (
@@ -185,7 +186,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
                   }}
                   className="rounded-full bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur hover:bg-background"
                 >
-                  Load earlier messages
+                  {t('Load earlier messages')}
                 </button>
               </div>
             )}
@@ -229,8 +230,8 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label={newCount > 0 ? `${newCount} new messages, scroll to bottom` : 'Scroll to bottom'}
-          className="absolute right-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={newCount > 0 ? `${newCount} new messages, scroll to bottom` : t('Scroll to bottom')}
+          className="absolute end-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ArrowDown className="size-5" />
           {newCount > 0 && (
@@ -276,7 +277,7 @@ function MessagesSkeleton() {
     { mine: true, width: 'w-32' },
   ];
   return (
-    <div className="space-y-2 px-4 py-4" aria-busy="true" aria-label="Loading messages">
+    <div className="space-y-2 px-4 py-4" aria-busy="true" aria-label={t('Loading messages')}>
       {rows.map((row, index) => (
         <div key={index} className={cn('flex', row.mine ? 'justify-end' : 'justify-start')}>
           <Skeleton className={cn('h-10 rounded-2xl bg-background/70', row.width)} />
@@ -302,14 +303,14 @@ function EmptyConversation({ conversation }: { conversation: Conversation }) {
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           {conversation.isSelf
-            ? 'Private notes only you can read.'
+            ? t('Private notes only you can read.')
             : blocked
-              ? 'Blocked. Unblock to see this chat again.'
-              : 'Say hi 👋 or send a BUZZ!'}
+              ? t('Blocked. Unblock to see this chat again.')
+              : t('Say hi 👋 or send a BUZZ!')}
         </p>
         {!conversation.isSelf && !blocked && <BuzzButton conversationId={conversation.id} variant="large" className="mt-5 w-full" />}
         <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <Lock className="size-3" /> End-to-end encrypted
+          <Lock className="size-3" /> {t('End-to-end encrypted')}
         </p>
       </div>
     </div>

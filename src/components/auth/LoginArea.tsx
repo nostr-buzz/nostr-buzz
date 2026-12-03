@@ -6,6 +6,7 @@ import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
 import { AccountSwitcher } from './AccountSwitcher';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** Minimal shape of the NIP-07 provider injected at `window.nostr`. */
 interface Nip07Provider {
   getPublicKey(): Promise<string>;
@@ -57,7 +58,7 @@ export function LoginArea({ className }: LoginAreaProps) {
           onClick={handleJoin}
           className="flex items-center gap-2 px-5 py-2 rounded-full bg-primary text-primary-foreground font-medium transition-all hover:bg-primary/90 animate-scale-in"
         >
-          <span className="truncate">Join</span>
+          <span className="truncate">{t('Join')}</span>
         </Button>
       )}
 

@@ -9,6 +9,7 @@ import { useIsFollowing, useSetFollowing } from '@/hooks/useFollowActions';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
+import { t } from '@/lib/i18n';
 /** Follow / Following. On hover, "Following" offers to unfollow (like X). */
 export function FollowButton({ pubkey, className, icon = true }: { pubkey: string; className?: string; icon?: boolean }) {
   const { user } = useCurrentUser();
@@ -22,11 +23,11 @@ export function FollowButton({ pubkey, className, icon = true }: { pubkey: strin
       className={cn('group rounded-full hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive', className)}
       onClick={() => unfollow(pubkey)}
       disabled={pending}
-      aria-label="Following. Tap to unfollow"
+      aria-label={t('Following. Tap to unfollow')}
     >
       {icon && <UserCheck className="group-hover:hidden" />}
-      <span className="group-hover:hidden">Following</span>
-      <span className="hidden group-hover:inline">Unfollow</span>
+      <span className="group-hover:hidden">{t('Following')}</span>
+      <span className="hidden group-hover:inline">{t('Unfollow')}</span>
     </Button>
   ) : (
     <Button className={cn('rounded-full', className)} disabled={pending} onClick={() => follow(pubkey)}>

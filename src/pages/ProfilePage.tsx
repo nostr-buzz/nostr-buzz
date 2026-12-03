@@ -17,6 +17,7 @@ import { displayName, shortNpub } from '@/lib/format';
 import { isReply } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 type Tab = 'posts' | 'replies' | 'reposts';
 
 /** A person's public profile and posts (like X), inside the social layout. */
@@ -50,7 +51,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
     <SocialLayout>
       <SocialHeader>
         <div className="flex h-14 items-center gap-4 px-2">
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label="Back" onClick={back}>
+          <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Back')} onClick={back}>
             <ArrowLeft className="size-5" />
           </Button>
           <div className="min-w-0">
@@ -77,7 +78,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
         <ProfileHeader pubkey={pubkey} variant="page" />
       )}
 
-      <div role="tablist" aria-label="Profile" className="mt-4 flex border-b">
+      <div role="tablist" aria-label={t('Profile')} className="mt-4 flex border-b">
         {(['posts', 'replies', 'reposts'] as const).map((key) => (
           <button
             key={key}
@@ -88,7 +89,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
             className="flex flex-1 justify-center transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
           >
             <span className={cn('border-b-4 py-3 text-[15px]', tab === key ? 'border-primary font-bold' : 'border-transparent text-muted-foreground')}>
-              {key === 'posts' ? 'Posts' : key === 'replies' ? 'Replies' : 'Reposts'}
+              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : t('Reposts')}
             </span>
           </button>
         ))}
@@ -102,7 +103,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
         onMore={() => {
           if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
         }}
-        empty={<FeedEmpty>{blocked ? 'You blocked this person.' : tab === 'replies' ? 'No replies yet.' : tab === 'reposts' ? 'No reposts yet.' : 'No posts yet.'}</FeedEmpty>}
+        empty={<FeedEmpty>{blocked ? t('You blocked this person.') : tab === 'replies' ? t('No replies yet.') : tab === 'reposts' ? t('No reposts yet.') : t('No posts yet.')}</FeedEmpty>}
       />
     </SocialLayout>
   );

@@ -1,0 +1,43 @@
+name: Push server health
+
+# Calls and messages reach closed apps only through the push server. If it stops, nothing in
+# the app says so: notifications just never arrive. This check fails when the server does not
+# answer as healthy, and GitHub then emails the failure to the repository's watchers
+# (Settings > Notifications > Actions: "Send notifications for failed workflows only").
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: push-health
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
+    steps:
+      - name: Ask the push server how it is
+        run: |
+          url="${PUSH_SERVER_URL:-https://push.nostr.buzz}"
+          # Three tries, a minute apart: one lost request or a restart is not an outage.
+          for attempt in 1 2 3; do
+            if body=$(curl --silent --show-error --fail --max-time 15 "$url/health"); then
+              # Healthy means it says so and is connected to at least one relay.
+              if echo "$body" | jq -e '.ok == true and (.relays // 0) > 0' > /dev/null; then
+                echo "Healthy: $(echo "$body" | jq -c '{ok, relays, subscriptions}')"
+                exit 0
+              fi
+              echo "Attempt $attempt: answered but not healthy: $(echo "$body" | jq -c '{ok, relays, subscriptions}' 2>/dev/null || echo 'unreadable answer')"
+            else
+              echo "Attempt $attempt: no answer from $url/health"
+            fi
+            [ "$attempt" -lt 3 ] && sleep 60
+          done
+          echo "::error::The push server is not healthy. Calls and messages are not reaching closed apps."
+          exit 1

@@ -25,6 +25,7 @@ import { type Article, articleRoute } from '@/lib/social/articles';
 import { contentWarning } from '@/lib/social/notes';
 import './article-reader.css';
 
+import { t } from '@/lib/i18n';
 function Reader({ article, relays }: { article: Article; relays: string[] }) {
   const { event, title, summary, image, publishedAt, minutes, topics } = article;
   const { data: author } = useAuthor(event.pubkey);
@@ -52,13 +53,13 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
       {warning && !revealed ? (
         <div className="rounded-xl border border-dashed p-6">
           <p dir="auto" className="mb-3 font-semibold wrap-anywhere">{warning}</p>
-          <Button variant="outline" onClick={() => setRevealedId(event.id)}>Show article</Button>
+          <Button variant="outline" onClick={() => setRevealedId(event.id)}>{t('Show article')}</Button>
         </div>
       ) : (
         <>
           {image && <BlobImage src={image} lazy={false} alt="" className="mb-6 w-full rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
           <ArticleMarkdown content={event.content} emojiTags={event.tags} />
-          {topics.length > 0 && <footer aria-label="Article topics" className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
+          {topics.length > 0 && <footer aria-label={t('Article topics')} className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
         </>
       )}
       <ArticleInteractions article={article} hints={relays} reader />
@@ -68,7 +69,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
 
 function ReaderSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading article" className="space-y-6 px-4 py-8 motion-reduce:[&_*]:animate-none sm:px-8">
+    <div aria-busy="true" aria-label={t('Loading article')} className="space-y-6 px-4 py-8 motion-reduce:[&_*]:animate-none sm:px-8">
       <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-3/5" /></div>
       <div className="flex items-center gap-3"><Skeleton className="size-11 rounded-full" /><Skeleton className="h-4 w-32" /></div>
       <Skeleton className="aspect-video w-full rounded-xl" />
@@ -81,15 +82,15 @@ export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: strin
   const { article, isLoading } = useArticle(pubkey, identifier, relays);
   const blocked = useIsBlocked(pubkey);
   const { toast } = useToast();
-  useSeoMeta({ title: `${article?.title ?? 'Article'} · nostr.buzz` });
+  useSeoMeta({ title: `${article?.title ?? t('Article')} · nostr.buzz` });
 
   const copyLink = async () => {
     if (!article) return;
     try {
       await navigator.clipboard.writeText(new URL(articleRoute(article, relays), window.location.origin).href);
-      toast({ title: 'Link copied' });
+      toast({ title: t('Link copied') });
     } catch {
-      toast({ title: 'Could not copy the link', description: 'You can copy the address from your browser.', variant: 'destructive' });
+      toast({ title: t('Could not copy the link'), description: t('You can copy the address from your browser.'), variant: 'destructive' });
     }
   };
 
@@ -97,16 +98,16 @@ export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: strin
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-4 px-2 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="rounded-full"><Link to="/social/reads" aria-label="Back to Reads"><ArrowLeft /></Link></Button>
-          <span className="font-display text-xl font-bold">Article</span>
-          {article && <Button variant="ghost" size="icon" className="ms-auto rounded-full" aria-label="Copy article link" title="Copy article link" onClick={copyLink}><Link2 /></Button>}
+          <Button asChild variant="ghost" size="icon" className="rounded-full"><Link to="/social/reads" aria-label={t('Back to Reads')}><ArrowLeft /></Link></Button>
+          <span className="font-display text-xl font-bold">{t('Article')}</span>
+          {article && <Button variant="ghost" size="icon" className="ms-auto rounded-full" aria-label={t('Copy article link')} title={t('Copy article link')} onClick={copyLink}><Link2 /></Button>}
         </div>
         {article && <span aria-hidden="true" className="article-reading-progress" />}
       </SocialHeader>
-      {blocked ? <FeedEmpty>You blocked this person.</FeedEmpty>
+      {blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
         : article ? <Reader key={`${pubkey}:${identifier}`} article={article} relays={relays} />
         : isLoading ? <ReaderSkeleton />
-        : <FeedEmpty><p className="font-semibold text-foreground">Article unavailable</p><p className="mt-1">This article couldn't be found on the connected relays.</p></FeedEmpty>}
+        : <FeedEmpty><p className="font-semibold text-foreground">{t('Article unavailable')}</p><p className="mt-1">{t('This article couldn\'t be found on the connected relays.')}</p></FeedEmpty>}
     </>
   );
 }

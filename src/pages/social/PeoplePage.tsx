@@ -10,29 +10,30 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { displayName } from '@/lib/format';
 
+import { t } from '@/lib/i18n';
 export default function PeoplePage({ pubkey }: { pubkey?: string }) {
   const { user } = useCurrentUser();
   const owner = pubkey ?? user?.pubkey;
   const author = useAuthor(pubkey);
   const [params] = useSearchParams();
   const followers = params.get('list') === 'followers';
-  const title = pubkey ? displayName(pubkey, author.data?.metadata) : 'People';
-  useSeoMeta({ title: `${title} · ${followers ? 'Followers' : 'Following'} · nostr.buzz` });
+  const title = pubkey ? displayName(pubkey, author.data?.metadata) : t('People');
+  useSeoMeta({ title: `${title} · ${followers ? t('Followers') : t('Following')} · nostr.buzz` });
 
   return (
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-4 sm:px-6">
-          {pubkey && <Link to={`/${nip19.npubEncode(pubkey)}`} aria-label="Back to profile" className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft className="size-5" /></Link>}
+          {pubkey && <Link to={`/${nip19.npubEncode(pubkey)}`} aria-label={t('Back to profile')} className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft className="size-5" /></Link>}
           <h1 dir="auto" className="truncate font-display text-xl font-bold"><ProfileEmojiText text={title} tags={author.data?.event?.tags} /></h1>
         </div>
         {owner && (
-          <nav aria-label="Connections" className="flex">
+          <nav aria-label={t('Connections')} className="flex">
             {(['following', 'followers'] as const).map((list) => {
               const active = (list === 'followers') === followers;
               return (
                 <Link key={list} to={`?list=${list}`} aria-current={active ? 'page' : undefined} className="social-filter-link flex-1">
-                  {list === 'following' ? 'Following' : 'Followers'}
+                  {list === 'following' ? t('Following') : t('Followers')}
                 </Link>
               );
             })}

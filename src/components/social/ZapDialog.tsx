@@ -27,6 +27,7 @@ import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 
+import { t } from '@/lib/i18n';
 const PRESETS = [21, 100, 500, 1000, 5000, 21000];
 
 type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
@@ -87,7 +88,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
   const delivery = pay?.allowsNostr ? 'zap' : pay?.commentAllowed ? 'comment' : 'local';
   const audience = JSON.stringify([lnurl, pay?.callback, delivery]);
   const comment = draft.audience === audience ? draft.text : '';
-  const noteLabel = delivery === 'zap' ? 'Public zap message' : delivery === 'comment' ? 'Comment to recipient' : 'Private history note';
+  const noteLabel = delivery === 'zap' ? t('Public zap message') : delivery === 'comment' ? t('Comment to recipient') : t('Private history note');
   const active = useRef<AbortController | null>(null);
   const [openingKind] = useState(wallet.configured);
   const openingWallet = useRef(wallet.backend);
@@ -142,7 +143,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
           if (signal.aborted) return;
           if (alreadyPaid(error)) setStep({ name: 'done', sats: payment.sats, alreadyPaid: true });
           else setStep({ ...payment, name: 'invoice', retry: true, omitWalletMetadata: payment.omitWalletMetadata || error instanceof NwcMetadataRejectedError,
-            issue: error instanceof Error ? error.message : 'Your wallet could not pay.' });
+            issue: error instanceof Error ? error.message : t('Your wallet could not pay.') });
         }
         return;
       }
@@ -155,14 +156,14 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
         if (signal.aborted) return;
         if (alreadyPaid(error)) setStep({ name: 'done', sats: payment.sats, alreadyPaid: true });
         else if (uncertainPayment(error)) setStep({ name: 'done', sats: payment.sats, pending: true });
-        else setStep({ name: 'invoice', ...payment, issue: error instanceof Error ? error.message : 'Your browser wallet could not pay.' });
+        else setStep({ name: 'invoice', ...payment, issue: error instanceof Error ? error.message : t('Your browser wallet could not pay.') });
         return;
       }
       setStep({ name: 'invoice', ...payment });
     } catch (error) {
       if (signal.aborted) return;
       setStep({ name: 'amount' });
-      toast({ title: 'Could not zap', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not zap'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       active.current = null;
     }
@@ -199,9 +200,9 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast({ title: 'Invoice copied' });
+      toast({ title: t('Invoice copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -212,11 +213,11 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
-            <span className="shrink-0 whitespace-nowrap">Zap</span>
+            <span className="shrink-0 whitespace-nowrap">{t('Zap')}</span>
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
-            ? 'No fee' : event?.kind === ARTICLE_KIND ? 'Send sats for this article.' : event ? 'Send sats for this post.' : 'Send sats with Lightning.'}</DialogDescription>
+            ? t('No fee') : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
@@ -243,8 +244,8 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
                 </div>
                 <Input
                   inputMode="numeric"
-                  placeholder="Other amount (sats)"
-                  aria-label="Other amount in sats"
+                  placeholder={t('Other amount (sats)')}
+                  aria-label={t('Other amount in sats')}
                   value={custom}
                   onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
                 />
@@ -252,17 +253,17 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
                   <div className="space-y-1">
                     <Input placeholder={noteLabel + ' (optional)'} aria-label={noteLabel} aria-describedby="zap-message-help"
                       maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value })} />
-                    <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? 'Your signed message can appear in the public zap receipt.'
+                    <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? t('Your signed message can appear in the public zap receipt.')
                       : delivery === 'comment' ? `Shared with the recipient’s wallet. Up to ${pay.commentAllowed} characters.`
-                      : 'This recipient doesn’t accept comments. Your note stays in your wallet history on this device.'}
+                      : t('This recipient doesn’t accept comments. Your note stays in your wallet history on this device.')}
                       {wallet.configured && delivery !== 'local' && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
                   </div>
                 )}
-                {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">This recipient doesn’t accept comments.</p>}
+                {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">{t('This recipient doesn’t accept comments.')}</p>}
                 {descriptor.isError && (
                   <div role="alert" className="space-y-1 text-sm">
                     <p>{descriptor.error.message}</p>
-                    <Button variant="outline" onClick={() => void descriptor.refetch()}>Retry wallet lookup</Button>
+                    <Button variant="outline" onClick={() => void descriptor.refetch()}>{t('Retry wallet lookup')}</Button>
                   </div>
                 )}
               </fieldset>
@@ -270,7 +271,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <DialogFooter>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
                 {step.name === 'working' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-                {user ? `Zap ${amount > 0 ? amount.toLocaleString() : ''} sats` : 'Log in to zap'}
+                {user ? `Zap ${amount > 0 ? amount.toLocaleString() : ''} sats` : t('Log in to zap')}
               </Button>
             </DialogFooter>
           </>
@@ -281,7 +282,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <DialogBody className="flex flex-col items-center gap-4">
               {step.issue && <p role="alert" className="text-sm text-destructive">{step.issue}</p>}
               {step.retry && <Button variant="outline" className="w-full" onClick={() => void zap(step)}>
-                {step.omitWalletMetadata ? 'Pay without wallet metadata' : 'Retry with connected wallet'}
+                {step.omitWalletMetadata ? t('Pay without wallet metadata') : t('Retry with connected wallet')}
               </Button>}
               <PaymentQRCode invoice={step.invoice} />
               <p className="text-center text-sm text-muted-foreground">
@@ -291,11 +292,11 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <DialogFooter className="flex-row">
               <Button asChild className="h-11 flex-1 rounded-xl">
                 <a href={`lightning:${step.invoice}`}>
-                  <Wallet /> Open wallet
+                  <Wallet /> {t('Open wallet')}
                 </a>
               </Button>
               <Button variant="outline" className="h-11 rounded-xl" onClick={() => void copy(step.invoice)}>
-                <Copy /> Copy
+                <Copy /> {t('Copy')}
               </Button>
             </DialogFooter>
           </>
@@ -307,14 +308,14 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
               <span className="flex size-14 items-center justify-center rounded-full bg-amber-400 text-stone-950">
                 <Check className="size-7" />
               </span>
-              <p className="font-display text-lg font-bold">{step.alreadyPaid ? 'Invoice already paid' : `${step.pending ? 'Sending' : 'Zapped'} ${step.sats.toLocaleString()} sats`}</p>
-              {step.pending && <p className="text-sm text-muted-foreground">Check wallet history for confirmation before sending again.</p>}
+              <p className="font-display text-lg font-bold">{step.alreadyPaid ? t('Invoice already paid') : `${step.pending ? t('Sending') : t('Zapped')} ${step.sats.toLocaleString()} sats`}</p>
+              {step.pending && <p className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
               {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
             </DialogBody>
             <DialogFooter className="items-center sm:justify-center">
               <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
-                Done
+                {t('Done')}
               </Button>
             </DialogFooter>
           </>

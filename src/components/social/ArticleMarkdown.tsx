@@ -8,6 +8,7 @@ import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { articleRelayHints } from '@/lib/social/articles';
 
+import { t } from '@/lib/i18n';
 const linkStyle = 'rounded-sm font-semibold text-amber-800 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300';
 const entities: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
 
@@ -54,7 +55,7 @@ function ArticleImage({ src, alt }: { src: string; alt: string }) {
   return (
     <span ref={ref} className="my-4 block">
       {media.src ? <img src={media.src} alt={alt} className="mx-auto max-h-[80dvh] max-w-full rounded-lg object-contain" />
-        : <span className="block rounded-lg bg-muted p-4 text-sm text-muted-foreground">{alt || (media.error ? 'Image unavailable' : 'Loading image…')}</span>}
+        : <span className="block rounded-lg bg-muted p-4 text-sm text-muted-foreground">{alt || (media.error ? t('Image unavailable') : t('Loading image…'))}</span>}
     </span>
   );
 }

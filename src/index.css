@@ -776,3 +776,8 @@ body[data-scroll-locked] > .os-scrollbar,
     animation-duration: 1.8s;
   }
 }
+
+/* Right-to-left languages: arrows that mean "back" and "forward" point the other way. */
+[dir="rtl"] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-log-out, .lucide-reply, .lucide-forward) {
+  transform: scaleX(-1);
+}

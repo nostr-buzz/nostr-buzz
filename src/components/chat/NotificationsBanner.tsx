@@ -7,6 +7,7 @@ import { usePushStatus } from '@/hooks/usePushSync';
 import { useToast } from '@/hooks/useToast';
 import { requestNotificationPermission } from '@/lib/push/client';
 
+import { t } from '@/lib/i18n';
 const DISMISSED_KEY = 'nostr-buzz:notifications-prompt';
 
 function wasDismissed(): boolean {
@@ -44,9 +45,9 @@ export function NotificationsBanner() {
     setAsking(false);
     if (permission === 'granted') {
       updateSettings({ notifications: true });
-      toast({ title: 'Notifications are on 🐝' });
+      toast({ title: t('Notifications are on 🐝') });
     } else if (permission === 'denied') {
-      toast({ title: 'Notifications are blocked', description: 'Allow them in your browser settings.', variant: 'destructive' });
+      toast({ title: t('Notifications are blocked'), description: t('Allow them in your browser settings.'), variant: 'destructive' });
       dismiss();
     }
   };
@@ -55,9 +56,9 @@ export function NotificationsBanner() {
     return (
       <SetupPrompt
         icon={<Share className="size-5" />}
-        title="Install for notifications"
-        text="Tap Share, then Add to Home Screen."
-        dismiss={{ label: 'Got it', onClick: dismiss }}
+        title={t('Install for notifications')}
+        text={t('Tap Share, then Add to Home Screen.')}
+        dismiss={{ label: t('Got it'), onClick: dismiss }}
       />
     );
   }
@@ -65,10 +66,10 @@ export function NotificationsBanner() {
   return (
     <SetupPrompt
       icon={<BellRing className="size-5" />}
-      title="Turn on notifications"
-      text="Never miss a message or a buzz."
-      action={{ label: 'Turn on', onClick: () => void enable(), disabled: asking }}
-      dismiss={{ label: 'Later', onClick: dismiss }}
+      title={t('Turn on notifications')}
+      text={t('Never miss a message or a buzz.')}
+      action={{ label: t('Turn on'), onClick: () => void enable(), disabled: asking }}
+      dismiss={{ label: t('Later'), onClick: dismiss }}
     />
   );
 }

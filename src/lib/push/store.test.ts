@@ -1,0 +1,69 @@
+import { expect, it } from 'vitest';
+
+import { type PushState, socialAlertAllowed, splitReplies, withReply } from './store';
+
+const me = 'a'.repeat(64);
+const friend = 'b'.repeat(64);
+const stranger = 'c'.repeat(64);
+const NOW = 1_800_000_000;
+
+const state = (extra: Partial<PushState> = {}): PushState => ({
+  me, enabled: true, previews: true, sound: true, buzzFromStrangers: false, muted: [], known: [], names: {}, groups: {}, groupMuted: {},
+  socialRelays: ['wss://relay.example/'], ...extra,
+});
+const push = (type: 'like' | 'follow' | 'mention' | 'reply' | 'repost', actor: string) => ({ type, actor, owner: me });
+
+it('alerts for anyone who is not blocked while the follows-only choice is off', () => {
+  for (const type of ['like', 'follow', 'mention', 'reply', 'repost'] as const) {
+    expect(socialAlertAllowed(state(), push(type, stranger))).toBe(true);
+  }
+});
+
+it('with follows-only on, keeps mentions and replies from strangers quiet and nothing else', () => {
+  const followsOnly = state({ mentionFollows: [friend] });
+  expect(socialAlertAllowed(followsOnly, push('mention', friend))).toBe(true);
+  expect(socialAlertAllowed(followsOnly, push('reply', friend))).toBe(true);
+  expect(socialAlertAllowed(followsOnly, push('mention', stranger))).toBe(false);
+  expect(socialAlertAllowed(followsOnly, push('reply', stranger))).toBe(false);
+  expect(socialAlertAllowed(followsOnly, push('like', stranger))).toBe(true);
+  expect(socialAlertAllowed(followsOnly, push('follow', stranger))).toBe(true);
+  expect(socialAlertAllowed(followsOnly, push('repost', stranger))).toBe(true);
+  // Following nobody with the choice on means no mention alerts at all.
+  expect(socialAlertAllowed(state({ mentionFollows: [] }), push('mention', friend))).toBe(false);
+});
+
+it('never alerts when notifications are off, for another account, without relays, or from a blocked person', () => {
+  expect(socialAlertAllowed(undefined, push('like', friend))).toBe(false);
+  expect(socialAlertAllowed(state({ enabled: false }), push('like', friend))).toBe(false);
+  expect(socialAlertAllowed(state({ me: stranger }), push('like', friend))).toBe(false);
+  expect(socialAlertAllowed(state({ socialRelays: [] }), push('like', friend))).toBe(false);
+  expect(socialAlertAllowed(state({ socialRelays: undefined }), push('like', friend))).toBe(false);
+  expect(socialAlertAllowed(state({ blocked: [friend], mentionFollows: [friend] }), push('mention', friend))).toBe(false);
+});
+
+it('queues a reply typed into a notification, trimmed, and drops an empty one', () => {
+  const one = withReply(undefined, { owner: me, room: friend, text: '  on my way  ', at: NOW });
+  expect(one).toEqual([{ owner: me, room: friend, text: 'on my way', at: NOW }]);
+  expect(withReply(one, { owner: me, room: friend, text: '   ', at: NOW })).toEqual(one);
+  expect(withReply(undefined, { owner: me, room: friend, text: 'x'.repeat(9000), at: NOW })[0].text).toHaveLength(4000);
+});
+
+it('keeps only the newest replies when too many wait', () => {
+  let waiting = withReply(undefined, { owner: me, room: friend, text: 'first', at: NOW });
+  for (let index = 0; index < 25; index++) waiting = withReply(waiting, { owner: me, room: friend, text: `reply ${index}`, at: NOW });
+  expect(waiting).toHaveLength(20);
+  expect(waiting.at(-1)?.text).toBe('reply 24');
+  expect(waiting.some(reply => reply.text === 'first')).toBe(false);
+});
+
+it('hands each account its own replies and drops the ones that waited too long', () => {
+  const waiting = [
+    { owner: me, room: friend, text: 'mine', at: NOW - 60 },
+    { owner: stranger, room: friend, text: 'theirs', at: NOW - 60 },
+    { owner: me, room: friend, text: 'stale', at: NOW - 3 * 24 * 60 * 60 },
+  ];
+  const { mine, rest } = splitReplies(waiting, me, NOW);
+  expect(mine.map(reply => reply.text)).toEqual(['mine']);
+  expect(rest.map(reply => reply.text)).toEqual(['theirs']);
+  expect(splitReplies(undefined, me, NOW)).toEqual({ mine: [], rest: [] });
+});

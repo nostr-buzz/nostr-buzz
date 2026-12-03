@@ -20,6 +20,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useBlockList } from '@/hooks/useBlockList';
 import { displayName } from '@/lib/format';
 
+import { t } from '@/lib/i18n';
 /** "Block X?" confirmation. */
 export function BlockDialog({ pubkey, open, onOpenChange, children }: {
   pubkey: string; open?: boolean; onOpenChange?: (open: boolean) => void; children?: ReactElement;
@@ -39,14 +40,14 @@ function BlockConfirmation({ pubkey }: { pubkey: string }) {
   const { block } = useBlockActions();
   return <>
     <AlertDialogHeader>
-      <AlertDialogTitle>Block <span dir="auto">{displayName(pubkey, author.data?.metadata)}</span>?</AlertDialogTitle>
+      <AlertDialogTitle>{t('Block')}{' '}<span dir="auto">{displayName(pubkey, author.data?.metadata)}</span>?</AlertDialogTitle>
     </AlertDialogHeader>
     <AlertDialogBody>
-      <AlertDialogDescription>Their posts and notifications will be hidden. You won't receive messages, buzzes or calls from them. They won't be told.</AlertDialogDescription>
+      <AlertDialogDescription>{t('Their posts and notifications will be hidden. You won\'t receive messages, buzzes or calls from them. They won\'t be told.')}</AlertDialogDescription>
     </AlertDialogBody>
     <AlertDialogFooter>
-      <AlertDialogCancel>Cancel</AlertDialogCancel>
-      <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>Block</AlertDialogAction>
+      <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+      <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>{t('Block')}</AlertDialogAction>
     </AlertDialogFooter>
   </>;
 }
@@ -62,7 +63,7 @@ export function BlockedNotice({ pubkey }: { pubkey: string }) {
           You blocked <AuthorName pubkey={pubkey} className="font-semibold" />.
         </p>
         <Button variant="outline" className="shrink-0 rounded-full" disabled={pending} onClick={() => unblock(pubkey)}>
-          <ShieldCheck /> Unblock
+          <ShieldCheck /> {t('Unblock')}
         </Button>
       </div>
     </div>
@@ -79,17 +80,17 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
         <DialogHeader className="border-b px-6 pt-6 pb-4">
-          <DialogTitle>Blocked</DialogTitle>
-          <DialogDescription>Saved in your Nostr mute list, so it works on every device.</DialogDescription>
+          <DialogTitle>{t('Blocked')}</DialogTitle>
+          <DialogDescription>{t('Saved in your Nostr mute list, so it works on every device.')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="max-h-[60dvh]">
           {data?.unreadable && (
             <p className="mx-6 mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-400/10">
-              Some blocks are encrypted and this login can't read them.
+              {t('Some blocks are encrypted and this login can\'t read them.')}
             </p>
           )}
           {pubkeys.length === 0 ? (
-            <p className="px-6 py-10 text-center text-muted-foreground">No one is blocked.</p>
+            <p className="px-6 py-10 text-center text-muted-foreground">{t('No one is blocked.')}</p>
           ) : (
             <ul className="divide-y">
               {pubkeys.map((pubkey) => (
@@ -97,7 +98,7 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
                   <UserAvatar pubkey={pubkey} className="size-10" />
                   <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium" />
                   <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => unblock(pubkey)}>
-                    Unblock
+                    {t('Unblock')}
                   </Button>
                 </li>
               ))}
@@ -119,7 +120,7 @@ export function RequestNotice({ pubkey }: { pubkey: string }) {
           <AuthorName pubkey={pubkey} className="font-semibold" /> isn't in your contacts. Reply to accept.
         </p>
         <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-destructive hover:text-destructive" onClick={() => setConfirm(true)}>
-          <Ban /> Block
+          <Ban /> {t('Block')}
         </Button>
       </div>
       <BlockDialog pubkey={pubkey} open={confirm} onOpenChange={setConfirm} />

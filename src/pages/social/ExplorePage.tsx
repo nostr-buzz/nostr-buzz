@@ -19,7 +19,8 @@ import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
 import { articleRepost, contentWarning, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
 
-const views = { posts: 'Posts', people: 'People', media: 'Media', topics: 'Topics' } as const;
+import { t } from '@/lib/i18n';
+const views = { posts: t('Posts'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
 
 function PeopleResults({ people }: { people: ContactProfile[] }) {
   return <ul className="divide-y">{people.map(person =>
@@ -32,11 +33,11 @@ function PeopleResults({ people }: { people: ContactProfile[] }) {
 function SearchPeople({ query }: { query: string }) {
   const search = useProfileSearch(query);
   if (search.data?.length) return <PeopleResults people={search.data} />;
-  if (search.isFetching) return <Skeleton aria-label="Searching profiles" className="m-5 h-16" />;
-  if (search.isError) return <FeedEmpty><p>Couldn’t reach the search relays.</p>
-    <button type="button" onClick={() => void search.refetch()} className="mt-2 rounded-lg px-3 py-2 font-semibold text-foreground underline">Try again</button>
+  if (search.isFetching) return <Skeleton aria-label={t('Searching profiles')} className="m-5 h-16" />;
+  if (search.isError) return <FeedEmpty><p>{t('Couldn’t reach the search relays.')}</p>
+    <button type="button" onClick={() => void search.refetch()} className="mt-2 rounded-lg px-3 py-2 font-semibold text-foreground underline">{t('Try again')}</button>
   </FeedEmpty>;
-  return <FeedEmpty>No matching profiles found on the search relays.</FeedEmpty>;
+  return <FeedEmpty>{t('No matching profiles found on the search relays.')}</FeedEmpty>;
 }
 
 function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
@@ -44,8 +45,8 @@ function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
   const profiles = useContactProfiles([...new Set(keys)]);
   const byPubkey = new Map(profiles.data?.map(p => [p.pubkey, p]));
   return <ul className="divide-y">{suggestions.map(p => {
-    const reason = p.following ? (p.follower ? 'You follow each other' : 'You follow')
-      : p.follower ? 'Follows you' : p.via.length > 1 ? `${p.via.length} shared connections`
+    const reason = p.following ? (p.follower ? t('You follow each other') : t('You follow'))
+      : p.follower ? t('Follows you') : p.via.length > 1 ? `${p.via.length} shared connections`
       : `Connected through ${displayName(p.via[0], byPubkey.get(p.via[0])?.metadata)}`;
     return <li key={p.pubkey} className="flex items-center gap-3 px-4 py-3 sm:px-6">
       <ProfileSearchLink {...byPubkey.get(p.pubkey)} pubkey={p.pubkey} reason={reason} reasonTags={byPubkey.get(p.via[0])?.emojiTags} />
@@ -95,7 +96,7 @@ function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
       .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
   }, [directAuthors, widerAuthors, visible, tag, needle]);
   return <FeedList events={posts} loading={loading || isLoading} hasMore={false} loadingMore={false} onMore={() => {}}
-    empty={<FeedEmpty>{needle ? 'No matching posts in your network.' : 'No posts from your network yet.'}</FeedEmpty>} />;
+    empty={<FeedEmpty>{needle ? t('No matching posts in your network.') : t('No posts from your network yet.')}</FeedEmpty>} />;
 }
 
 function PeopleOnTopic({ network, tag }: { network: ReturnType<typeof useExploreNetwork>; tag: string }) {
@@ -103,8 +104,8 @@ function PeopleOnTopic({ network, tag }: { network: ReturnType<typeof useExplore
   const keys = [...new Set(visible.filter(e => !isReply(e)).map(e => e.pubkey))].slice(0, 24);
   const profiles = useContactProfiles(keys);
   if (keys.length) return <PeopleResults people={profiles.data ?? keys.map(pubkey => ({ pubkey }))} />;
-  if (network.loading || isLoading) return <Skeleton aria-label="Loading your network" className="m-5 h-20" />;
-  return <FeedEmpty>No one in your network has posted about this topic yet.</FeedEmpty>;
+  if (network.loading || isLoading) return <Skeleton aria-label={t('Loading your network')} className="m-5 h-20" />;
+  return <FeedEmpty>{t('No one in your network has posted about this topic yet.')}</FeedEmpty>;
 }
 
 function NetworkDiscovery({ owner, people, tag, needle }: { owner: string; people: boolean; tag?: string; needle: string }) {
@@ -112,8 +113,8 @@ function NetworkDiscovery({ owner, people, tag, needle }: { owner: string; peopl
   if (!people) return <NetworkPosts {...network} tag={tag} needle={needle} />;
   if (tag) return <PeopleOnTopic network={network} tag={tag} />;
   if (network.suggestions.length) return <NetworkPeople suggestions={network.suggestions} />;
-  return network.loading ? <Skeleton aria-label="Loading your network" className="m-5 h-20" />
-    : <FeedEmpty>Follow people to discover more accounts through your network.</FeedEmpty>;
+  return network.loading ? <Skeleton aria-label={t('Loading your network')} className="m-5 h-20" />
+    : <FeedEmpty>{t('Follow people to discover more accounts through your network.')}</FeedEmpty>;
 }
 
 function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: string; needle: string }) {
@@ -132,15 +133,15 @@ function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: st
   const topics = useMemo(() => recentTopics(notes.filter(e => !contentWarning(e))).filter(t => t.includes(needle.replace(/^#/, ''))), [notes, needle]);
 
   if (selected === 'topics') {
-    if (loading && !notes.length) return <Skeleton aria-label="Loading recent activity" className="m-5 h-20" />;
-    return topics.length ? <div className="p-5"><TopicLinks topics={topics.slice(0, 80)} /></div> : <FeedEmpty>No matching topics in recent posts.</FeedEmpty>;
+    if (loading && !notes.length) return <Skeleton aria-label={t('Loading recent activity')} className="m-5 h-20" />;
+    return topics.length ? <div className="p-5"><TopicLinks topics={topics.slice(0, 80)} /></div> : <FeedEmpty>{t('No matching topics in recent posts.')}</FeedEmpty>;
   }
   return <FeedList events={posts} loading={loading} hasMore={false} loadingMore={false} onMore={() => {}}
-    empty={<FeedEmpty>No matching photos or videos in recent posts.</FeedEmpty>} />;
+    empty={<FeedEmpty>{t('No matching photos or videos in recent posts.')}</FeedEmpty>} />;
 }
 
 export function ExplorePage() {
-  useSeoMeta({ title: 'Explore · nostr.buzz' });
+  useSeoMeta({ title: t('Explore · nostr.buzz') });
   const [params] = useSearchParams();
   const view = params.get('view') ?? 'posts';
   const selected = Object.hasOwn(views, view) ? view : 'posts';
@@ -151,10 +152,10 @@ export function ExplorePage() {
 
   return <>
     <SocialHeader>
-      <div className="space-y-3 px-4 pt-4 sm:px-6"><h1 className="font-display text-xl font-bold">Explore</h1>
+      <div className="space-y-3 px-4 pt-4 sm:px-6"><h1 className="font-display text-xl font-bold">{t('Explore')}</h1>
         <DiscoverySearch key={query + selected} initial={query} section={params.has('view') ? selected : undefined} />
       </div>
-      <nav aria-label="Explore categories" className="mt-2 flex gap-1 px-3 sm:gap-4 sm:px-5">
+      <nav aria-label={t('Explore categories')} className="mt-2 flex gap-1 px-3 sm:gap-4 sm:px-5">
         {Object.entries(views).map(([key, label]) => {
           const next = new URLSearchParams(params);
           next.set('view', key);
@@ -167,7 +168,7 @@ export function ExplorePage() {
       {selected === 'media' || selected === 'topics' ? <PublicDiscovery selected={selected} tag={tag} needle={needle} />
         : selected === 'people' && query && !tag ? <SearchPeople query={query} />
         : user ? <NetworkDiscovery key={user.pubkey} owner={user.pubkey} people={selected === 'people'} tag={tag} needle={needle} />
-        : <FeedEmpty><p className="mb-3">Sign in to discover posts and people from your network.</p><LoginArea /></FeedEmpty>}
+        : <FeedEmpty><p className="mb-3">{t('Sign in to discover posts and people from your network.')}</p><LoginArea /></FeedEmpty>}
     </section>
   </>;
 }

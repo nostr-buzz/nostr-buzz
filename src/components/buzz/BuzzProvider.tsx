@@ -11,6 +11,7 @@ import { displayName } from '@/lib/format';
 import { hapticBuzz } from '@/lib/haptics';
 import { BUZZ_VIBRATION, playBuzzSound, primeAudio } from '@/lib/sounds';
 
+import { t } from '@/lib/i18n';
 const OUTGOING_VIBRATION = [90, 50, 90, 50, 160];
 
 interface Toast extends BuzzEffectOptions {
@@ -117,7 +118,7 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
 function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   const navigate = useNavigate();
   const author = useAuthor(toast.from);
-  const name = toast.from ? displayName(toast.from, author.data?.metadata) : 'Someone';
+  const name = toast.from ? displayName(toast.from, author.data?.metadata) : t('Someone');
 
   return (
     <>
@@ -135,19 +136,19 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
               if (toast.conversationId) navigate(conversationRoute(toast.conversationId));
               onClose();
             }}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pr-14 pl-4 text-left outline-none focus-visible:ring-4 focus-visible:ring-stone-950/40"
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pe-14 ps-4 text-start outline-none focus-visible:ring-4 focus-visible:ring-stone-950/40"
           >
             <img src="/bee.png" alt="" className="bee-wiggle size-12 shrink-0 drop-shadow" />
             <span className="min-w-0">
-              <span className="block font-display text-xl font-extrabold tracking-tight">BUZZ!!!</span>
+              <span className="block font-display text-xl font-extrabold tracking-tight">{t('BUZZ!!!')}</span>
               <span className="block truncate text-sm font-medium">{name} buzzed you · tap to open</span>
             </span>
           </button>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t('Close')}
             onClick={onClose}
-            className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-stone-950/70 hover:bg-stone-950/10 hover:text-stone-950 focus-visible:ring-2 focus-visible:ring-stone-950/40 focus-visible:outline-none"
+            className="absolute top-1/2 end-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-stone-950/70 hover:bg-stone-950/10 hover:text-stone-950 focus-visible:ring-2 focus-visible:ring-stone-950/40 focus-visible:outline-none"
           >
             <X className="size-5" />
           </button>

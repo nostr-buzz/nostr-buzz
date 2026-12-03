@@ -16,6 +16,7 @@ import { claimZapAlert, formatZapAlert } from '@/lib/push/store';
 import { ZAP_RECEIPT } from '@/lib/social/notes';
 import { parseSocialZapReceipt, parseZapNotification, type ZapNotification } from '@/lib/social/zapNotification';
 
+import { t } from '@/lib/i18n';
 const HISTORY_LIMIT = 100;
 const focused = () => document.visibilityState === 'visible' && document.hasFocus();
 
@@ -44,7 +45,7 @@ export function IncomingZaps() {
       toast({
         title: alert.title,
         description: <span dir="auto" className="line-clamp-3 break-words">{alert.body}</span>,
-        action: <ToastAction altText="View zap" onClick={() => navigate(alert.url)}>View</ToastAction>,
+        action: <ToastAction altText={t('View zap')} onClick={() => navigate(alert.url)}>{t('View')}</ToastAction>,
       });
     } else {
       const picture = settings.notificationPreviews && !zap.anonymous ? author?.picture : undefined;
