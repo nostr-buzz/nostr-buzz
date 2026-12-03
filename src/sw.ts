@@ -257,6 +257,8 @@ async function onPush(event: PushEvent): Promise<void> {
     payload = undefined;
   }
   if (!payload || typeof payload !== 'object') return;
+  // Proof for Settings that pushes reach this device at all.
+  void pushSet('lastPush', Date.now());
   // A declarative push carries the ordinary payload inside its ready-made notification.
   if ('web_push' in payload) {
     payload = payload.notification?.data as PushPayload | undefined;

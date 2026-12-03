@@ -42,6 +42,9 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  /** Until when a smooth scroll to the newest message is still moving (ms). */
+  const glidingUntil = useRef(0);
   const atBottomRef = useRef(true);
   const lastIdRef = useRef<string | undefined>(undefined);
   const heightBeforeLoadRef = useRef<number | null>(null);
@@ -72,6 +75,9 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
     if (lastIdRef.current === undefined) {
       element.scrollTop = element.scrollHeight;
     } else if (lastId !== lastIdRef.current && (atBottomRef.current || lastMessage?.pubkey === me)) {
+      // Sending always brings the view down, and counts as being at the bottom from now on.
+      atBottomRef.current = true;
+      glidingUntil.current = Date.now() + 600;
       element.scrollTo({ top: element.scrollHeight, behavior: scrollBehavior() });
     }
     lastIdRef.current = lastId;
@@ -83,16 +89,28 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
     }
   }, [lastMessage, me, limit]);
 
-  // When the chat area shrinks (keyboard opens, composer grows), stay on the newest message.
+  // Stay on the newest message when the room for it changes: the chat area shrinks (keyboard
+  // opens, composer grows) or the messages themselves grow after they appeared (a picture
+  // or link preview finishes loading, a reaction or "Not delivered" row is added). Without
+  // the second part the last message slid partly out of view under the composer.
   useEffect(() => {
     const element = scrollRef.current;
+    const content = contentRef.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     let height = element.clientHeight;
+    let contentHeight = content?.offsetHeight ?? 0;
     const observer = new ResizeObserver(() => {
-      if (element.clientHeight !== height && atBottomRef.current) element.scrollTop = element.scrollHeight;
+      const resized = element.clientHeight !== height;
+      const grew = !!content && content.offsetHeight > contentHeight;
       height = element.clientHeight;
+      contentHeight = content?.offsetHeight ?? 0;
+      if (!atBottomRef.current || (!resized && !grew)) return;
+      // While a glide to a new message is under way, keep gliding to the new bottom.
+      if (grew && !resized && Date.now() < glidingUntil.current) element.scrollTo({ top: element.scrollHeight, behavior: scrollBehavior() });
+      else element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);
+    if (content) observer.observe(content);
     return () => observer.disconnect();
   }, []);
 
@@ -156,7 +174,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
           aria-relevant="additions"
           aria-label="Messages"
         >
-          <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
+          <div ref={contentRef} className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
             {hasMore && (
               <div className="flex justify-center py-3">
                 <button

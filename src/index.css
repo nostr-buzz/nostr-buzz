@@ -350,14 +350,24 @@
   --os-handle-bg-active: var(--foreground);
 }
 
-[data-slot="scroll-area"]:not([data-modal-scroll]):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
+/* .overlay-rail opts a list out: its rows have their own padding, so the thin scrollbar
+ * can sit over that padding and the rows stay centred between both edges. */
+[data-slot="scroll-area"]:not([data-modal-scroll], .overlay-rail):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)),
 :root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)) > #root {
   padding-right: calc(var(--scrollbar-rail) + 4px);
 }
 
-[data-slot="scroll-area"]:not([data-modal-scroll]):has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
+[data-slot="scroll-area"]:not([data-modal-scroll], .overlay-rail):has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)),
 :root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible.os-scrollbar-rtl:not(.os-scrollbar-unusable)) > #root {
   padding-left: calc(var(--scrollbar-rail) + 4px);
+}
+
+/* A page that scrolls keeps room on the right for the scrollbar rail. On pages whose
+ * content is a centred column with its own side margin, that extra room made the right
+ * margin twice the left. There the column takes the room back: the thin scrollbar fits
+ * inside the column's own margin without touching the content. */
+:root:not([data-app-shell]) body:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable, .os-scrollbar-rtl)) .balance-rail {
+  margin-right: calc(0px - var(--scrollbar-rail) - 4px);
 }
 
 /* The rail sits against the modal frame. Keep both edges of the form aligned with

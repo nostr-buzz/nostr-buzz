@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
@@ -40,3 +41,42 @@ global.ResizeObserver = vi.fn(class {
   unobserve = vi.fn();
   disconnect = vi.fn();
 });
+
+// jsdom has no Web Animations API; the animated menus and dialogs call element.animate().
+// A stand-in that ends at once lets them open and close in tests.
+if (!Element.prototype.animate) {
+  Element.prototype.animate = function animate(this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
+    // Land on the last keyframe at once, as a finished animation with fill would.
+    const end: Record<string, unknown> = Array.isArray(keyframes) ? { ...keyframes.at(-1) }
+      : Object.fromEntries(Object.entries(keyframes ?? {}).map(([name, value]) => [name, Array.isArray(value) ? value.at(-1) : value]));
+    for (const [name, value] of Object.entries(end)) {
+      if (name !== 'offset' && name !== 'easing' && name !== 'composite' && (typeof value === 'string' || typeof value === 'number')) {
+        this.style.setProperty(name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), String(value));
+      }
+    }
+    const animation = {
+      finished: Promise.resolve(),
+      playState: 'finished',
+      currentTime: 0,
+      effect: null,
+      cancel: () => undefined,
+      finish: () => undefined,
+      play: () => undefined,
+      pause: () => undefined,
+      reverse: () => undefined,
+      commitStyles: () => undefined,
+      persist: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      onfinish: null,
+      oncancel: null,
+    };
+    return animation as unknown as Animation;
+  };
+}
+
+// Animations do not advance in jsdom, which would leave menus at their starting opacity.
+// Jump every motion animation straight to its end state.
+MotionGlobalConfig.skipAnimations = true;
+
+if (!Element.prototype.getAnimations) Element.prototype.getAnimations = () => [];

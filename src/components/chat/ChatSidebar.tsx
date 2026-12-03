@@ -154,7 +154,7 @@ export function ChatSidebar() {
         <NotificationsBanner />
       </div>
 
-      <ScrollArea asChild className="flex-1">
+      <ScrollArea asChild className="overlay-rail flex-1">
         <nav aria-label="Conversations" className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
           {activeTab === 'calls' ? (
             <CallsList entries={callHistory} />
