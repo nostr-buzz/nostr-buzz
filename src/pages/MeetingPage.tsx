@@ -177,7 +177,7 @@ function Lobby({ slug }: { slug: string }) {
       hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />;
   }
   return (
-    <main className="safe-sides balance-rail min-h-dvh bg-muted/30 text-foreground">
+    <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
       <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />Meeting</Link></Button>
         {!validSlug(slug) || info.isError ? (

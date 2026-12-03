@@ -25,7 +25,7 @@ export default function MeetingHub() {
   const { user } = useCurrentUser();
   useSeoMeta({ title: 'Meeting · nostr.buzz' });
   return (
-    <div className="balance-rail min-h-dvh bg-muted/30 text-foreground">
+    <div className="min-h-dvh bg-muted/30 text-foreground">
       <SectionHeader section="meeting" />
       <main className="safe-sides">
         {/* The side padding is on this inner element: .safe-sides sets its own (for the notch) and would replace it. */}
