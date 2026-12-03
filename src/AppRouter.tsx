@@ -9,28 +9,30 @@ import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
 import ChatPage from "./pages/ChatPage";
 import Index from "./pages/Index";
-import JoinPage from "./pages/JoinPage";
 import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
-import SettingsPage from "./pages/SettingsPage";
-import WalletPage from "./pages/WalletPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
-import PeoplePage from "./pages/social/PeoplePage";
 import SocialHome from "./pages/social/SocialHome";
-import { ExplorePage } from "./pages/social/ExplorePage";
-import { ReadsPage } from "./pages/social/ReadsPage";
-import { WriteArticlePage } from "./pages/social/WriteArticlePage";
 import { SocialLayout } from "./components/social/SocialLayout";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { Skeleton } from "./components/ui/skeleton";
 
+// Pages most visits never open are downloaded when first opened, so the first screen
+// (chats, the feed) does not wait for them.
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const WalletPage = lazy(() => import("./pages/WalletPage"));
+const JoinPage = lazy(() => import("./pages/JoinPage"));
+const PeoplePage = lazy(() => import("./pages/social/PeoplePage"));
+const ExplorePage = lazy(() => import("./pages/social/ExplorePage").then(module => ({ default: module.ExplorePage })));
+const ReadsPage = lazy(() => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })));
+const WriteArticlePage = lazy(() => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })));
 const MeetingHub = lazy(() => import("./pages/MeetingHub"));
 const MeetingPage = lazy(() => import("./pages/MeetingPage"));
 
-function MeetingLoading() {
-  return <div role="status" aria-label="Loading meeting" className="mx-auto max-w-xl space-y-4 p-6">
+function PageLoading() {
+  return <div role="status" aria-label="Loading" className="mx-auto max-w-xl space-y-4 p-6">
     <Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full rounded-2xl" />
   </div>;
 }
@@ -57,22 +59,22 @@ export function AppRouter() {
                 <Route path="/chat/:id" element={<ChatPage />} />
               </Route>
               {/* Settings are shared by Messenger and Social, so they have their own page. */}
-              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/settings" element={<Suspense fallback={<PageLoading />}><SettingsPage /></Suspense>} />
               {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
-              <Route path="/wallet" element={<WalletPage />} />
+              <Route path="/wallet" element={<Suspense fallback={<PageLoading />}><WalletPage /></Suspense>} />
               {/* Social timelines, discovery and long-form publishing share the same navigation. */}
               <Route element={<SocialLayout />}>
                 <Route path="/social" element={<SocialHome />} />
-                <Route path="/social/reads" element={<ReadsPage />} />
-                <Route path="/social/reads/write" element={<WriteArticlePage />} />
-                <Route path="/social/explore" element={<ExplorePage />} />
-                <Route path="/social/people" element={<PeoplePage />} />
+                <Route path="/social/reads" element={<Suspense fallback={<PageLoading />}><ReadsPage /></Suspense>} />
+                <Route path="/social/reads/write" element={<Suspense fallback={<PageLoading />}><WriteArticlePage /></Suspense>} />
+                <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
+                <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
                 <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>
-              <Route path="/meeting" element={<Suspense fallback={<MeetingLoading />}><MeetingHub /></Suspense>} />
-              <Route path="/meeting/:slug" element={<Suspense fallback={<MeetingLoading />}><MeetingPage /></Suspense>} />
+              <Route path="/meeting" element={<Suspense fallback={<PageLoading />}><MeetingHub /></Suspense>} />
+              <Route path="/meeting/:slug" element={<Suspense fallback={<PageLoading />}><MeetingPage /></Suspense>} />
               {/* Group invite links: /join/<group npub>#k=… */}
-              <Route path="/join/:npub" element={<JoinPage />} />
+              <Route path="/join/:npub" element={<Suspense fallback={<PageLoading />}><JoinPage /></Suspense>} />
               {/* NIP-19 route for npub1, note1, naddr1, nevent1, nprofile1 */}
               <Route path="/:nip19" element={<NIP19Page />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

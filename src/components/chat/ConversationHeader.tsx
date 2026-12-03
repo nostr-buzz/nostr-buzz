@@ -23,7 +23,7 @@ import {
   Video,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
@@ -56,6 +56,7 @@ import { useChatExport } from '@/hooks/useChatExport';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { watchRelativeTime } from '@/lib/relativeTime';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
@@ -65,6 +66,13 @@ interface ConversationHeaderProps {
   onOpenInfo: () => void;
   /** Open the in-chat search bar. */
   onSearch: () => void;
+}
+
+/** "Active now", "Active 5 minutes ago", "Active yesterday": kept current by the shared clock. */
+function ActiveLabel({ seconds }: { seconds: number }) {
+  const clock = useMemo(() => watchRelativeTime(seconds * 1000, false), [seconds]);
+  const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
+  return <>Active {label}</>;
 }
 
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
@@ -96,6 +104,12 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
 
   const online = useOnline();
   const isTyping = online && !!other && typingPeer === other && !blocked;
+  // Nostr has no presence, and announcing one would tell everyone when a person is around.
+  // What is already known is when they last wrote here, so that is what is shown.
+  const lastWrote = useMemo(
+    () => (other && !blocked ? conversation.messages.findLast((message) => message.pubkey === other)?.created_at : undefined),
+    [conversation.messages, other, blocked],
+  );
   const subtitle = !online
     ? 'Waiting for network…'
     : conversation.isSelf
@@ -146,7 +160,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
-              <span aria-live="polite" className="truncate">{isTyping ? 'Typing…' : subtitle}</span>
+              <span aria-live="polite" className="truncate">{isTyping ? 'Typing…' : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
                   <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}
