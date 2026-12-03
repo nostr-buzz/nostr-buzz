@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { createMeeting, meetingError, meetingPath, roomFromInvite, roomSlug, validSlug } from '@/lib/meetings/api';
 
@@ -19,7 +20,7 @@ const FEATURES = [
   { icon: ShieldCheck, label: 'Waiting room' },
 ];
 
-/** Start a meeting or open one from a link. Both are on the page at once: nothing to switch between. */
+/** Start a meeting or open one from a link. */
 export default function MeetingHub() {
   const { user } = useCurrentUser();
   useSeoMeta({ title: 'Meeting · nostr.buzz' });
@@ -28,7 +29,7 @@ export default function MeetingHub() {
       <SectionHeader section="meeting" />
       <main className="safe-sides">
         {/* The side padding is on this inner element: .safe-sides sets its own (for the notch) and would replace it. */}
-        <div className="mx-auto max-w-4xl px-4 pt-6 pb-[max(2rem,var(--safe-bottom))] sm:px-6 sm:pt-10">
+        <div className="mx-auto max-w-xl px-4 pt-6 pb-[max(2rem,var(--safe-bottom))] sm:px-6 sm:pt-10">
         <header className="mb-6 sm:mb-8">
           <div className="flex items-center gap-4">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Video aria-hidden="true" className="size-7" /></span>
@@ -46,23 +47,30 @@ export default function MeetingHub() {
           </ul>
         </header>
 
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-          <section aria-labelledby="new-meeting" className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
-            <h3 id="new-meeting" className="font-display text-xl font-bold">New meeting</h3>
-            <p className="mt-1 mb-5 text-sm text-muted-foreground">Name it, then share the link.</p>
-            {user ? <CreateRoom key={user.pubkey} user={user} /> : (
-              <div className="space-y-4 rounded-xl border border-dashed p-5 text-center">
-                <p className="text-muted-foreground">Sign in to host a meeting.</p>
-                <LoginArea className="mx-auto max-w-40" />
-              </div>
-            )}
-          </section>
-          <section aria-labelledby="join-meeting" className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
-            <h3 id="join-meeting" className="font-display text-xl font-bold">Join a meeting</h3>
-            <p className="mt-1 mb-5 text-sm text-muted-foreground">Paste a link or type the room name.</p>
-            <FindRoom />
-          </section>
-        </div>
+        {/* Two tabs, as before: one thing to do at a time. */}
+        <Tabs defaultValue={user ? 'create' : 'join'}>
+          <TabsList className="grid h-12 w-full grid-cols-2 rounded-full p-1">
+            <TabsTrigger value="create" className="rounded-full text-base">New meeting</TabsTrigger>
+            <TabsTrigger value="join" className="rounded-full text-base">Join a meeting</TabsTrigger>
+          </TabsList>
+          <TabsContent value="create" className="pt-4">
+            <section aria-label="New meeting" className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
+              <p className="mb-5 text-sm text-muted-foreground">Name it, then share the link.</p>
+              {user ? <CreateRoom key={user.pubkey} user={user} /> : (
+                <div className="space-y-4 rounded-xl border border-dashed p-5 text-center">
+                  <p className="text-muted-foreground">Sign in to host a meeting.</p>
+                  <LoginArea className="mx-auto max-w-40" />
+                </div>
+              )}
+            </section>
+          </TabsContent>
+          <TabsContent value="join" className="pt-4">
+            <section aria-label="Join a meeting" className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
+              <p className="mb-5 text-sm text-muted-foreground">Paste a link or type the room name.</p>
+              <FindRoom />
+            </section>
+          </TabsContent>
+        </Tabs>
         </div>
       </main>
     </div>
