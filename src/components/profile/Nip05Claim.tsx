@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { checkNip05Name, claimNip05Name, lookupNip05Name, NIP05_DOMAIN, NIP05_NAME_PATTERN, nip05ServiceAvailable, releaseNip05Name } from '@/lib/nip05';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 type Status = { state: 'idle' } | { state: 'checking' } | { state: 'available' } | { state: 'unavailable'; reason: string };
 
 /** "Get a free name@nostr.buzz": pick a name, see if it's free, claim it into the NIP-05 field. */
@@ -36,17 +37,17 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
     const controller = new AbortController();
     const timer = setTimeout(() => {
       if (!NIP05_NAME_PATTERN.test(name) || /[._-]{2}/.test(name) || /[._-]$/.test(name)) {
-        setStatus({ state: 'unavailable', reason: 'Use 2 to 30 letters, numbers, dots, dashes or underscores.' });
+        setStatus({ state: 'unavailable', reason: t('Use 2 to 30 letters, numbers, dots, dashes or underscores.') });
         return;
       }
       setStatus({ state: 'checking' });
       checkNip05Name(name, controller.signal).then(
         (result) =>
           setStatus(
-            result.available || result.pubkey === pubkey ? { state: 'available' } : { state: 'unavailable', reason: result.reason ?? 'Not available.' },
+            result.available || result.pubkey === pubkey ? { state: 'available' } : { state: 'unavailable', reason: result.reason ?? t('Not available.') },
           ),
         (error: unknown) => {
-          if (!controller.signal.aborted) setStatus({ state: 'unavailable', reason: error instanceof Error ? error.message : 'Try again.' });
+          if (!controller.signal.aborted) setStatus({ state: 'unavailable', reason: error instanceof Error ? error.message : t('Try again.') });
         },
       );
     }, 400);
@@ -66,9 +67,9 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
       setOwned(result.name);
       onUse(result.nip05);
       setOpen(false);
-      toast({ title: `${result.nip05} is yours`, description: 'Save your profile to show it.' });
+      toast({ title: `${result.nip05} is yours`, description: t('Save your profile to show it.') });
     } catch (error) {
-      toast({ title: 'Could not claim it', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not claim it'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(false);
     }
@@ -80,9 +81,9 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
       await releaseNip05Name(user.signer);
       if (value.trim().toLowerCase() === ownedAddress) onUse('');
       setOwned(null);
-      toast({ title: 'Name released' });
+      toast({ title: t('Name released') });
     } catch (error) {
-      toast({ title: 'Could not release it', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not release it'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(false);
     }
@@ -97,14 +98,14 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
         </span>
         {value.trim().toLowerCase() !== ownedAddress && (
           <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={() => onUse(ownedAddress)}>
-            Use it
+            {t('Use it')}
           </Button>
         )}
         <Button size="sm" variant="ghost" className="h-8 rounded-full" onClick={() => setOpen(true)}>
-          Change
+          {t('Change')}
         </Button>
         <Button size="sm" variant="ghost" className="h-8 rounded-full text-destructive hover:text-destructive" disabled={busy} onClick={() => void release()}>
-          Release
+          {t('Release')}
         </Button>
       </div>
     );
@@ -126,7 +127,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
     <div className="space-y-2 rounded-xl border bg-muted/40 p-3">
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold">Your {NIP05_DOMAIN} name</span>
-        <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="rounded-full p-1 text-muted-foreground hover:bg-accent">
+        <button type="button" aria-label={t('Close')} onClick={() => setOpen(false)} className="rounded-full p-1 text-muted-foreground hover:bg-accent">
           <X className="size-4" />
         </button>
       </div>
@@ -145,7 +146,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
           autoCorrect="off"
           spellCheck={false}
           placeholder="yourname"
-          aria-label="Name"
+          aria-label={t('Name')}
           className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base outline-none"
         />
         <span className="shrink-0 border-s bg-muted px-3 py-2 text-sm text-muted-foreground" dir="ltr">
@@ -163,12 +164,12 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
           {status.state === 'checking' && <Loader2 className="size-3.5 animate-spin" />}
           {status.state === 'available' && <Check className="size-3.5" />}
           {status.state === 'checking'
-            ? 'Checking…'
+            ? t('Checking…')
             : status.state === 'available'
-              ? 'Available'
+              ? t('Available')
               : status.state === 'unavailable'
                 ? status.reason
-                : 'Letters, numbers, dots, dashes, underscores.'}
+                : t('Letters, numbers, dots, dashes, underscores.')}
         </p>
         <Button size="sm" className="shrink-0 rounded-full px-4 font-bold" disabled={status.state !== 'available' || busy} onClick={() => void claim()}>
           {busy && <Loader2 className="animate-spin" />} Claim

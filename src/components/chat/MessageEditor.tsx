@@ -9,6 +9,7 @@ import { type CustomEmoji, customEmojiMatches } from '@/lib/customEmoji';
 import { unicodeEmojiMatches } from '@/lib/emojiLayout';
 import { tokenizeEmojiMessage } from '@/lib/messageParts';
 
+import { t } from '@/lib/i18n';
 const widgetRoots = new WeakMap<HTMLElement, Root>();
 
 class DraftEmoji extends WidgetType {
@@ -86,7 +87,7 @@ function controls({ disabled, hint, group, listId, activeId }: Props) {
   return [
     EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled), placeholder(hint),
     EditorView.contentAttributes.of({
-      'aria-label': 'Message', 'aria-multiline': 'true', 'aria-placeholder': hint,
+      'aria-label': t('Message'), 'aria-multiline': 'true', 'aria-placeholder': hint,
       'aria-disabled': String(disabled), 'data-keyboard-anchor': '', spellcheck: 'true',
       autocapitalize: 'sentences', autocorrect: 'on', enterkeyhint: 'enter', dir: 'auto',
       ...(group ? { 'aria-autocomplete': 'list' } : {}),

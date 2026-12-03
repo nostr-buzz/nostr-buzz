@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BOARD_HEIGHT, BOARD_WIDTH, INKS, MAX_POINTS, MAX_STROKES, newStroke, type Ink, type Stroke } from './whiteboardProtocol';
 
+import { t } from '@/lib/i18n';
 type Point = [number, number];
 type Draft = { pointer: number | 'keyboard'; ink: Ink; points: number[] };
 
@@ -101,7 +102,7 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
 
   return <div className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Pen color">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={t('Pen color')}>
         {(Object.keys(INKS) as Ink[]).map(color =>
           <Button key={color} type="button" size="icon" variant={ink === color ? 'outline' : 'ghost'}
             aria-label={color + ' pen'} title={color + ' pen'} aria-pressed={ink === color}
@@ -109,11 +110,11 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
             <span className="size-4 rounded-full" style={{ backgroundColor: INKS[color] }} />
           </Button>)}
       </div>
-      <Button type="button" size="sm" variant="ghost" disabled={!connected} onClick={sync}><RefreshCw />Sync board</Button>
+      <Button type="button" size="sm" variant="ghost" disabled={!connected} onClick={sync}><RefreshCw />{t('Sync board')}</Button>
     </div>
     <div className="overflow-hidden rounded-xl border bg-white">
       <svg viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} className="block aspect-[5/3] max-h-[55dvh] w-full touch-none select-none bg-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700"
-        tabIndex={connected ? 0 : -1} role="application" aria-label="Shared drawing surface" aria-describedby={hint}
+        tabIndex={connected ? 0 : -1} role="application" aria-label={t('Shared drawing surface')} aria-describedby={hint}
         onPointerDown={start} onPointerMove={move}
         onPointerUp={e => { if (draft.current?.pointer === e.pointerId) { move(e); finish(); } }}
         onLostPointerCapture={e => { if (draft.current?.pointer === e.pointerId) update(); }}
@@ -126,6 +127,6 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
       </svg>
     </div>
     <p className="text-sm text-muted-foreground">Draw to share a stroke. The board keeps the latest {MAX_STROKES} strokes.</p>
-    <p id={hint} className="sr-only">Use arrow keys to move the pen. Hold Shift for larger steps. Press Space to start or finish a stroke, or Escape to cancel.</p>
+    <p id={hint} className="sr-only">{t('Use arrow keys to move the pen. Hold Shift for larger steps. Press Space to start or finish a stroke, or Escape to cancel.')}</p>
   </div>;
 }

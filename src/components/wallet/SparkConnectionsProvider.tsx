@@ -15,6 +15,7 @@ import { prepareMobilePairing, type PairingUpdate } from '@/lib/wallet/sparkMobi
 import { announceConnection, type ApproveSparkPayment, refreshSparkConnectionInfo, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
 import type { WalletBackend } from '@/lib/wallet/types';
 
+import { t } from '@/lib/i18n';
 const changed = 'nostr-buzz:nwc-apps-changed';
 function subscribe(notify: () => void) {
   const onStorage = (event: StorageEvent) => {
@@ -148,15 +149,15 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
                 Send {confirmation.details.sats.toLocaleString()} sats from your Spark wallet, with a maximum fee of {confirmation.details.feeSats.toLocaleString()} sats.
               </AlertDialogDescription>
               <details className="min-w-0 text-sm">
-                <summary className="cursor-pointer font-medium">Lightning invoice</summary>
+                <summary className="cursor-pointer font-medium">{t('Lightning invoice')}</summary>
                 <ScrollArea asChild className="mt-2">
                   <p className="max-h-24 break-all font-mono text-xs" dir="ltr">{confirmation.details.invoice}</p>
                 </ScrollArea>
               </details>
             </AlertDialogBody>
             <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => confirmation.finish(false)}>Decline</AlertDialogCancel>
-              <AlertDialogAction onClick={() => confirmation.finish(true)}>Approve payment</AlertDialogAction>
+              <AlertDialogCancel onClick={() => confirmation.finish(false)}>{t('Decline')}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => confirmation.finish(true)}>{t('Approve payment')}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         )}

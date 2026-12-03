@@ -8,13 +8,14 @@ import { useCalls } from '@/hooks/useCalls';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** The app's own call log: who, which way, when, and a button to call again. */
 export function CallsList({ entries }: { entries: CallEntry[] }) {
   const calls = useCalls();
   const canCall = calls.supported && calls.phase === 'idle';
 
   if (entries.length === 0) {
-    return <p className="px-4 py-10 text-center text-sm text-muted-foreground">No calls yet.</p>;
+    return <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No calls yet.')}</p>;
   }
 
   return (
@@ -35,7 +36,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
                   <ArrowDownLeft className="size-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                 )}
                 <span className="truncate">
-                  {outgoing ? 'Outgoing' : 'Incoming'} {video ? 'video' : 'voice'} call
+                  {outgoing ? t('Outgoing') : t('Incoming')} {video ? 'video' : 'voice'} call
                 </span>
               </span>
             </span>
@@ -44,7 +45,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
           <button
             type="button"
             disabled={!canCall}
-            aria-label={`${video ? 'Video' : 'Voice'} call`}
+            aria-label={`${video ? t('Video') : t('Voice')} call`}
             onClick={() => calls.startCall(peer, video)}
             className={cn(
               'flex size-11 shrink-0 items-center justify-center rounded-full text-amber-600 transition-colors hover:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-amber-400',

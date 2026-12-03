@@ -7,6 +7,7 @@ import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { NOTE } from '@/lib/social/notes';
 
+import { t } from '@/lib/i18n';
 export function DeletePostDialog({ targets, relayHints, onClose }: { targets: readonly NostrEvent[]; relayHints?: string[]; onClose: () => void }) {
   const actions = useSocialActions();
   const { toast } = useToast();
@@ -17,24 +18,24 @@ export function DeletePostDialog({ targets, relayHints, onClose }: { targets: re
     setPending(true);
     try {
       await actions.remove(targets, relayHints);
-      toast({ title: repost ? 'Repost removed' : 'Post deleted' });
+      toast({ title: repost ? t('Repost removed') : t('Post deleted') });
       onClose();
     } catch {
       setPending(false);
-      toast({ title: 'Could not delete', description: 'Check your connection and try again.', variant: 'destructive' });
+      toast({ title: t('Could not delete'), description: t('Check your connection and try again.'), variant: 'destructive' });
     }
   }
   return <AlertDialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
     <AlertDialogContent>
-      <AlertDialogHeader><AlertDialogTitle>{repost ? 'Remove your repost?' : 'Delete your post?'}</AlertDialogTitle></AlertDialogHeader>
+      <AlertDialogHeader><AlertDialogTitle>{repost ? t('Remove your repost?') : t('Delete your post?')}</AlertDialogTitle></AlertDialogHeader>
       <AlertDialogBody><AlertDialogDescription>
-        {repost ? 'This removes your repost. The original stays available.' : 'Your relays will receive a deletion request. Other people may have saved copies.'}
+        {repost ? t('This removes your repost. The original stays available.') : t('Your relays will receive a deletion request. Other people may have saved copies.')}
       </AlertDialogDescription></AlertDialogBody>
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={pending}>{t('Cancel')}</AlertDialogCancel>
         <AlertDialogAction disabled={pending} className="bg-destructive text-white hover:bg-destructive/90"
           onClick={e => { e.preventDefault(); void remove(); }}>
-          {pending ? 'Removing…' : repost ? 'Remove repost' : 'Delete post'}
+          {pending ? t('Removing…') : repost ? t('Remove repost') : t('Delete post')}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

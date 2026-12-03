@@ -18,6 +18,7 @@ import { updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** Public STUN servers: enough when at least one side has an ordinary home or office network. */
 const STUN_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 /** Don't wait longer than this for network candidates before sending the offer or answer. */
@@ -108,8 +109,8 @@ function warmCallService(broker: string): void {
 
 function mediaError(error: unknown, video: boolean): string {
   const name = error instanceof DOMException ? error.name : '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return video ? 'Camera or microphone is blocked' : 'Microphone is blocked';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return video ? 'No camera or microphone found' : 'No microphone found';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return video ? t('Camera or microphone is blocked') : t('Microphone is blocked');
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return video ? t('No camera or microphone found') : t('No microphone found');
   return 'Could not start the call';
 }
 
@@ -312,9 +313,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       } else connected.close();
     } catch (error) {
       const detail = error instanceof Error ? error.name : '';
-      const reason = detail === 'NotSupportedError' ? 'This browser does not support encrypted calls'
+      const reason = detail === 'NotSupportedError' ? t('This browser does not support encrypted calls')
         : detail === 'NotAllowedError' || detail === 'NotFoundError' ? mediaError(error, next.video)
-        : 'Could not connect to the call service';
+        : t('Could not connect to the call service');
       end(reason);
     }
   }, [finish, sendRoomSignal]);
@@ -351,7 +352,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (activeId.current !== callId) return;
         if (service !== 'up') {
           if (sent) void sendRoomSignal(peer, callId, 'end');
-          finish(service === 'down' ? 'Call service unavailable' : 'Could not reach the call service');
+          finish(service === 'down' ? t('Call service unavailable') : t('Could not reach the call service'));
           return;
         }
         if (!sent) { finish('Could not deliver the call invitation'); return; }
@@ -443,7 +444,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!session || phase === 'ended' || phase === 'idle') return;
     if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
     else void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
-    finish(phase === 'outgoing' ? 'Cancelled' : 'Call ended');
+    finish(phase === 'outgoing' ? t('Cancelled') : t('Call ended'));
   };
 
   const onOffer = useEffectEvent((offer: CallOffer) => {
@@ -488,7 +489,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (signal.from === me) {
       if (signal.roomCall && signal.peer !== session.peer) return;
       if (session.incoming && phase === 'incoming' && (signal.type === 'answer' || signal.type === 'reject')) {
-        finish(signal.type === 'answer' ? 'Answered on another device' : 'Declined');
+        finish(signal.type === 'answer' ? t('Answered on another device') : t('Declined'));
       }
       return;
     }
@@ -527,7 +528,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     } else if (signal.type === 'busy') {
       if (phase !== 'active' && phase !== 'connecting') finish('Busy');
     } else if (signal.type === 'hangup') {
-      finish(phase === 'incoming' ? 'Missed call' : 'Call ended');
+      finish(phase === 'incoming' ? t('Missed call') : t('Call ended'));
     }
   });
 
@@ -661,7 +662,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (activeId.current === id) {
         const denied = error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name);
-        setControlError(denied ? 'Screen sharing was not started.' : 'Could not change screen sharing. Try again.');
+        setControlError(denied ? t('Screen sharing was not started.') : t('Could not change screen sharing. Try again.'));
       }
     } finally {
       if (activeId.current === id) { shareBusy.current = false; setSharePending(false); }
@@ -860,17 +861,17 @@ function CallScreen(props: CallScreenProps) {
   const kind = session.video ? 'video' : 'voice';
   const status =
     phase === 'ended'
-      ? (session.ended ?? 'Call ended')
+      ? (session.ended ?? t('Call ended'))
       : phase === 'incoming'
         ? `Incoming ${kind} call`
         : phase === 'outgoing'
           ? ringing
-            ? 'Ringing…'
-            : 'Calling…'
+            ? t('Ringing…')
+            : t('Calling…')
           : phase === 'connecting'
-            ? 'Connecting…'
+            ? t('Connecting…')
             : reconnecting
-              ? 'Reconnecting…'
+              ? t('Reconnecting…')
               : formatDuration(now - (session.connectedAt ?? now));
 
   const showRemoteVideo = phase === 'active' && !!remoteVideo;
@@ -886,7 +887,7 @@ function CallScreen(props: CallScreenProps) {
       tabIndex={-1}
       role="dialog"
       aria-modal={!collapsed}
-      aria-label={`${kind === 'video' ? 'Video' : 'Voice'} call with ${name}`}
+      aria-label={`${kind === 'video' ? t('Video') : t('Voice')} call with ${name}`}
       className={cn(
         'fixed z-[95] overflow-hidden text-white outline-none',
         collapsed
@@ -911,7 +912,7 @@ function CallScreen(props: CallScreenProps) {
       {canMinimize && !collapsed && (
         <button
           type="button"
-          aria-label="Minimize call"
+          aria-label={t('Minimize call')}
           onClick={() => props.onMinimize(true)}
           className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
         >
@@ -936,7 +937,7 @@ function CallScreen(props: CallScreenProps) {
           autoPlay
           playsInline
           muted
-          aria-label="Your camera"
+          aria-label={t('Your camera')}
           className={cn('absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10 aspect-[3/4] w-28 rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 sm:w-36',
             props.mirrored && '-scale-x-100')}
         />
@@ -963,15 +964,15 @@ function CallScreen(props: CallScreenProps) {
         {phase === 'active' && !reconnecting && props.weakNetwork && (
           <p role="status" className="mt-2 flex items-center gap-1.5 rounded-full bg-amber-900/80 px-3 py-1 text-sm text-amber-50">
             <SignalLow aria-hidden="true" className="size-4" />
-            {props.weakNetwork === 'local' ? 'Your network is weak' : 'Their network is weak'}
+            {props.weakNetwork === 'local' ? t('Your network is weak') : t('Their network is weak')}
           </p>
         )}
         {props.controlError && <p role="alert" className="mt-2 text-sm text-amber-100">{props.controlError}</p>}
-        {props.sharing && <p role="status" className="mt-2 rounded-full bg-emerald-900 px-3 py-1 text-sm text-white">You’re sharing your screen</p>}
+        {props.sharing && <p role="status" className="mt-2 rounded-full bg-emerald-900 px-3 py-1 text-sm text-white">{t('You’re sharing your screen')}</p>}
         {audioBlocked && phase === 'active' && (
           <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-950"
             onClick={() => void audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => undefined)}>
-            Tap to hear the call
+            {t('Tap to hear the call')}
           </button>
         )}
       </ScrollArea>
@@ -981,44 +982,44 @@ function CallScreen(props: CallScreenProps) {
         showRemoteVideo && 'max-w-none bg-gradient-to-t from-black/80 via-black/40 to-transparent', collapsed && 'hidden')}>
         {phase === 'incoming' ? (
           <>
-            <RoundButton label="Decline" caption="Decline" tone="danger" large onClick={props.onDecline}>
+            <RoundButton label={t('Decline')} caption={t('Decline')} tone="danger" large onClick={props.onDecline}>
               <PhoneOff className="size-8" />
             </RoundButton>
-            <RoundButton label="Accept" caption="Accept" tone="accept" large onClick={props.onAccept}>
+            <RoundButton label={t('Accept')} caption={t('Accept')} tone="accept" large onClick={props.onAccept}>
               {session.video ? <Video className="size-8" /> : <Phone className="size-8" />}
             </RoundButton>
           </>
         ) : phase === 'ended' ? null : (
           <>
-            <RoundButton label={muted ? 'Unmute' : 'Mute'} caption={muted ? 'Unmute' : 'Mute'} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
+            <RoundButton label={muted ? t('Unmute') : t('Mute')} caption={muted ? t('Unmute') : t('Mute')} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
                 <CallAudioOutput audioRef={audioRef} visible={!collapsed} />
-                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">Speaker</span>
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Speaker')}</span>
               </div>
             )}
             {(session.video || session.roomCall) && (
               <>
-                <RoundButton label={cameraOff ? 'Turn camera on' : 'Turn camera off'} caption="Camera" disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
+                <RoundButton label={cameraOff ? t('Turn camera on') : t('Turn camera off')} caption={t('Camera')} disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
                   {cameraOff ? <VideoOff className="size-6" /> : <Video className="size-6" />}
                 </RoundButton>
                 {/* Only while the camera is on: a dead button would crowd a voice call. */}
                 {!cameraOff && (
-                  <RoundButton label="Switch camera" caption="Flip" className="sm:hidden" disabled={!props.controlsReady || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
+                  <RoundButton label={t('Switch camera')} caption={t('Flip')} className="sm:hidden" disabled={!props.controlsReady || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
                     <SwitchCamera className="size-6" />
                   </RoundButton>
                 )}
               </>
             )}
             {phase === 'active' && (
-              <RoundButton label={props.sharing ? 'Stop sharing' : 'Share screen'} caption={props.sharing ? 'Stop' : 'Share'} active={props.sharing}
+              <RoundButton label={props.sharing ? t('Stop sharing') : t('Share screen')} caption={props.sharing ? t('Stop') : t('Share')} active={props.sharing}
                 disabled={props.sharePending || !props.controlsReady} onClick={props.onToggleShare}>
                 {props.sharing ? <ScreenShareOff className="size-6" /> : <MonitorUp className="size-6" />}
               </RoundButton>
             )}
-            <RoundButton label="Hang up" caption="End" tone="danger" onClick={props.onHangUp}>
+            <RoundButton label={t('Hang up')} caption={t('End')} tone="danger" onClick={props.onHangUp}>
               <PhoneOff className="size-6" />
             </RoundButton>
           </>

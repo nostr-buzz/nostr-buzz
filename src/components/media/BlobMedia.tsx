@@ -8,6 +8,7 @@ import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** A round progress indicator: a spinner until the size is known, then a filling ring with %. */
 export function ProgressRing({ progress, className }: { progress?: number; className?: string }) {
   const radius = 19;
@@ -15,7 +16,7 @@ export function ProgressRing({ progress, className }: { progress?: number; class
   return (
     <span
       role="progressbar"
-      aria-label="Loading"
+      aria-label={t('Loading')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={progress === undefined ? undefined : Math.round(progress * 100)}
@@ -94,7 +95,7 @@ export function BlobImage({
             className="flex size-full min-h-24 flex-col items-center justify-center gap-1 bg-muted text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             <ImageOff className="size-5" />
-            Tap to retry
+            {t('Tap to retry')}
           </button>
         ))
       ) : (
@@ -125,7 +126,7 @@ export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src
         {onExpand && (
           <button
             type="button"
-            aria-label="Full screen"
+            aria-label={t('Full screen')}
             onClick={onExpand}
             className="absolute top-2 end-2 flex size-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
           >
@@ -140,7 +141,7 @@ export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src
     <button
       type="button"
       onClick={() => (started ? media.retry() : setStarted(true))}
-      aria-label={media.error ? 'Video did not load. Try again' : 'Play video'}
+      aria-label={media.error ? t('Video did not load. Try again') : t('Play video')}
       className={cn(
         'relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-stone-800 to-stone-950 text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         fullMedia && poster ? 'min-h-28' : 'aspect-video',
@@ -198,14 +199,14 @@ export function RemoteFileCard({ src, framed = true }: { src: string; framed?: b
   }, [started, media.src, name]);
 
   const status = media.error
-    ? 'Could not download. Tap to retry.'
+    ? t('Could not download. Tap to retry.')
     : media.src
-      ? 'Downloaded. Tap to save again.'
+      ? t('Downloaded. Tap to save again.')
       : started
         ? media.progress !== undefined
           ? `Downloading ${Math.round(media.progress * 100)}%`
-          : 'Downloading…'
-        : 'Tap to download';
+          : t('Downloading…')
+        : t('Tap to download');
 
   return (
     <button

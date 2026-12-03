@@ -19,6 +19,7 @@ import { grantPrefix, revokeGrant, sparkConnectionIdentity, supportsSparkConnect
 import { forgetWallet, readStoredWallet, saveWallet, unlockWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
 
+import { t } from '@/lib/i18n';
 /** One wallet per account; switching accounts starts fresh. */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
@@ -132,7 +133,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
         return wallet;
       } catch (reason) {
         setStatus('error');
-        setError(reason instanceof Error ? reason.message : 'Could not open the wallet.');
+        setError(reason instanceof Error ? reason.message : t('Could not open the wallet.'));
         throw reason;
       } finally {
         connecting.current = null;

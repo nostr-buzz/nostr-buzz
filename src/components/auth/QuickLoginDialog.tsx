@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useLoginActions } from '@/hooks/useLoginActions';
 
+import { t } from '@/lib/i18n';
 interface QuickLoginDialogProps {
   /** Whether the dialog is open. */
   isOpen: boolean;
@@ -55,7 +56,7 @@ export function QuickLoginDialog({
       await login.extension();
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Login failed.');
+      setError(e instanceof Error ? e.message : t('Login failed.'));
       setIsLoggingIn(false);
     }
   };
@@ -64,7 +65,7 @@ export function QuickLoginDialog({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle className="text-center">Welcome back</DialogTitle>
+          <DialogTitle className="text-center">{t('Welcome back')}</DialogTitle>
         </DialogHeader>
 
         <DialogBody>
@@ -103,7 +104,7 @@ export function QuickLoginDialog({
             {isLoggingIn ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                Logging in…
+                {t('Logging in…')}
               </>
             ) : (
               'Log in'
@@ -116,7 +117,7 @@ export function QuickLoginDialog({
             onClick={onOtherLogin}
             disabled={isLoggingIn}
           >
-            Other ways to log in
+            {t('Other ways to log in')}
           </Button>
         </DialogFooter>
       </DialogContent>

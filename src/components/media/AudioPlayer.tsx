@@ -7,6 +7,7 @@ import { saveBlobUrl } from '@/lib/media/blobs';
 import { loadWaveform, placeholderPeaks, type Waveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const RATES = [1, 1.5, 2, 0.75];
 const RATE_KEY = 'nostr-buzz:audio-rate';
 /** Players announce when they start, so only one plays at a time. */
@@ -202,7 +203,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
         <button
           type="button"
           onClick={toggle}
-          aria-label={error ? 'Try again' : playing ? 'Pause' : 'Play'}
+          aria-label={error ? t('Try again') : playing ? t('Pause') : t('Play')}
           className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none motion-reduce:transition-none"
         >
           {error ? (
@@ -224,7 +225,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
           ref={track}
           role="slider"
           tabIndex={src ? 0 : -1}
-          aria-label="Position"
+          aria-label={t('Position')}
           aria-valuemin={0}
           aria-valuemax={Math.round(total)}
           aria-valuenow={Math.round(time)}
@@ -270,7 +271,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
         {adjustable ? (
           <Popover>
             <PopoverTrigger asChild>
-              <button type="button" aria-label="Volume" className={iconButton}>
+              <button type="button" aria-label={t('Volume')} className={iconButton}>
                 <VolumeIcon />
               </button>
             </PopoverTrigger>
@@ -282,21 +283,21 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
                 step={0.05}
                 value={[muted ? 0 : volume]}
                 onValueChange={([value]) => changeVolume(value)}
-                aria-label="Volume"
+                aria-label={t('Volume')}
                 className="min-h-28"
               />
-              <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className={iconButton}>
+              <button type="button" onClick={toggleMute} aria-label={muted ? t('Unmute') : t('Mute')} className={iconButton}>
                 {muted ? <VolumeX /> : <Volume2 />}
               </button>
             </PopoverContent>
           </Popover>
         ) : (
-          <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className={iconButton}>
+          <button type="button" onClick={toggleMute} aria-label={muted ? t('Unmute') : t('Mute')} className={iconButton}>
             <VolumeIcon />
           </button>
         )}
         {name && src && (
-          <button type="button" onClick={() => saveBlobUrl(src, name)} aria-label="Save" className={iconButton}>
+          <button type="button" onClick={() => saveBlobUrl(src, name)} aria-label={t('Save')} className={iconButton}>
             <Download />
           </button>
         )}

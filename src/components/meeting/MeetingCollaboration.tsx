@@ -9,6 +9,7 @@ import { CHAT_LENGTH, MeetingCollaborationSession } from './meetingCollaboration
 import type { CollaborationAuthor } from './collaborationAuthor';
 import { MeetingWhiteboard } from './MeetingWhiteboard';
 
+import { t } from '@/lib/i18n';
 function senderLabel(sender: CollaborationAuthor, room: Room) {
   return sender.identity === room.localParticipant.identity ? sender.name + ' (you)' : sender.name;
 }
@@ -53,11 +54,11 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
   }
   const fileCount = state.files.length;
 
-  return <section ref={panel} aria-label="Meeting collaboration" className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
+  return <section ref={panel} aria-label={t('Meeting collaboration')} className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
     <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-h-0 min-w-0 flex-1 gap-3">
-      <TabsList aria-label="Meeting tools" className="grid w-full shrink-0 grid-cols-3 gap-1 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
+      <TabsList aria-label={t('Meeting tools')} className="grid w-full shrink-0 grid-cols-3 gap-1 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
         {([
-          ['chat', 'Chat', MessageSquare], ['files', fileCount ? `Files (${fileCount})` : 'Files', Folder],
+          ['chat', 'Chat', MessageSquare], ['files', fileCount ? `Files (${fileCount})` : t('Files'), Folder],
           ['board', 'Whiteboard', Pencil],
         ] as const).map(([value, label, Icon]) => (
           <TabsTrigger key={value} value={value} className="h-11 min-w-0 gap-1 px-1 data-[state=active]:font-semibold">
@@ -66,17 +67,17 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
         ))}
       </TabsList>
       {!connected && <p role="status" className="text-sm text-muted-foreground">
-        {state.connection === ConnectionState.Disconnected ? 'Room disconnected.' : 'Waiting for the room connection…'}
+        {state.connection === ConnectionState.Disconnected ? t('Room disconnected.') : t('Waiting for the room connection…')}
       </p>}
       {state.error && <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
         <span role="alert" className="text-sm">{state.error}</span>
-        <Button size="icon-sm" variant="ghost" aria-label="Dismiss error" onClick={() => session.report('')}><X /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t('Dismiss error')} onClick={() => session.report('')}><X /></Button>
       </div>}
       <TabsContent value="chat" className="flex min-h-0 min-w-0 flex-col gap-3">
         <ScrollArea asChild className="max-h-[42dvh] min-h-24 lg:max-h-none lg:min-h-0 lg:flex-1" viewportClassName="space-y-3 overscroll-contain">
-          <div ref={log} role="log" aria-label="Group chat" aria-live="polite" aria-relevant="additions"
+          <div ref={log} role="log" aria-label={t('Group chat')} aria-live="polite" aria-relevant="additions"
             onScroll={e => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
-            {state.messages.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">Start the room conversation.</p>}
+            {state.messages.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">{t('Start the room conversation.')}</p>}
             {state.messages.map(message => <div key={message.id} className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
               <bdi className="block text-xs font-semibold break-all">{senderLabel(message.sender, room)}</bdi>
               <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</p>
@@ -84,8 +85,8 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
           </div>
         </ScrollArea>
         <form onSubmit={submit} className="flex shrink-0 items-end gap-2">
-          <Textarea value={draft} onChange={e => setDraft(e.target.value)} aria-label="Message everyone in the room"
-            placeholder="Message everyone…" maxLength={CHAT_LENGTH} rows={2} disabled={!connected}
+          <Textarea value={draft} onChange={e => setDraft(e.target.value)} aria-label={t('Message everyone in the room')}
+            placeholder={t('Message everyone…')} maxLength={CHAT_LENGTH} rows={2} disabled={!connected}
             className="max-h-36 min-h-12 min-w-0 resize-y"
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -93,7 +94,7 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
                 e.currentTarget.form?.requestSubmit();
               }
             }} />
-          <Button type="submit" size="icon-lg" aria-label="Send message" disabled={!connected || state.sendingChat || !draft.trim()}>
+          <Button type="submit" size="icon-lg" aria-label={t('Send message')} disabled={!connected || state.sendingChat || !draft.trim()}>
             <Send />
           </Button>
         </form>
@@ -108,9 +109,9 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
             e.target.value = '';
             if (file) void session.sendFile(file);
           }} />
-          <p id={fileHint} className="text-sm text-muted-foreground">Shared with people here now. Up to 4 MiB per file, 8 files and 16 MiB on this device.</p>
-          {fileCount === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">No files shared yet.</p>}
-          <ul aria-label="Room files" aria-live="polite" className="space-y-2">
+          <p id={fileHint} className="text-sm text-muted-foreground">{t('Shared with people here now. Up to 4 MiB per file, 8 files and 16 MiB on this device.')}</p>
+          {fileCount === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">{t('No files shared yet.')}</p>}
+          <ul aria-label={t('Room files')} aria-live="polite" className="space-y-2">
             {state.files.map(file => <li key={file.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
               <div className="min-w-0 flex-1 basis-32">
                 <bdi className="block break-all font-medium">{file.name}</bdi>

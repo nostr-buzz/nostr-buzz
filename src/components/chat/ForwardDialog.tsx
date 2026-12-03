@@ -13,6 +13,7 @@ import { DM_KIND, type ChatMessage } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import { foldText } from '@/lib/search';
 
+import { t } from '@/lib/i18n';
 /** Pick a chat to forward a message to. */
 export function ForwardDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
   const { conversations, forwardMessage, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
@@ -39,9 +40,9 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
   const forward = (conversationId: string) => {
     onClose();
     forwardMessage(message, conversationId).then(
-      () => toast({ title: 'Forwarded' }),
+      () => toast({ title: t('Forwarded') }),
       (error: unknown) =>
-        toast({ title: 'Could not forward', description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+        toast({ title: t('Could not forward'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
     );
   };
 
@@ -49,15 +50,15 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
         <DialogHeader className="border-b px-6 pt-6 pb-4">
-          <DialogTitle>Forward to</DialogTitle>
-          <DialogDescription className="sr-only">Pick a chat to send a copy of this message to.</DialogDescription>
+          <DialogTitle>{t('Forward to')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('Pick a chat to send a copy of this message to.')}</DialogDescription>
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search"
-              aria-label="Search chats"
+              placeholder={t('Search')}
+              aria-label={t('Search chats')}
               dir="auto"
               className="h-10 rounded-full border-transparent bg-muted ps-9 shadow-none focus-visible:bg-background"
             />
@@ -65,7 +66,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
         </DialogHeader>
         <ScrollArea asChild>
           <ul className="max-h-[60dvh] overscroll-contain p-2">
-            {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No chats found.</li>}
+            {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No chats found.')}</li>}
             {targets.map((conversation) => (
               <li key={conversation.id}>
                 <button

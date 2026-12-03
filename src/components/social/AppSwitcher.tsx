@@ -5,12 +5,13 @@ import { Logo } from '@/components/brand/Brand';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const destinations = [
-  { id: 'messenger', to: '/', label: 'Messenger', icon: MessageCircle },
-  { id: 'social', to: '/social', label: 'Social', icon: Newspaper },
-  { id: 'meeting', to: '/meeting', label: 'Meeting', icon: Video },
-  { id: 'wallet', to: '/wallet', label: 'Wallet', icon: Wallet },
-  { id: 'settings', to: '/settings', label: 'Settings', icon: Settings },
+  { id: 'messenger', to: '/', label: t('Messenger'), icon: MessageCircle },
+  { id: 'social', to: '/social', label: t('Social'), icon: Newspaper },
+  { id: 'meeting', to: '/meeting', label: t('Meeting'), icon: Video },
+  { id: 'wallet', to: '/wallet', label: t('Wallet'), icon: Wallet },
+  { id: 'settings', to: '/settings', label: t('Settings'), icon: Settings },
 ] as const;
 type App = typeof destinations[number]['id'];
 
@@ -24,8 +25,8 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Switch section"
-          title="Switch section"
+          aria-label={t('Switch section')}
+          title={t('Switch section')}
           className={cn(
             'group flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-accent motion-safe:transition-colors',
             className,

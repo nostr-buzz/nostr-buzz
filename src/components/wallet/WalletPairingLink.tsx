@@ -6,6 +6,7 @@ import { DialogBody, DialogClose, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 
+import { t } from '@/lib/i18n';
 export function WalletPairingLink({ link, preparing = false, children }: { link?: string; preparing?: boolean; children: ReactNode }) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
 
@@ -23,7 +24,7 @@ export function WalletPairingLink({ link, preparing = false, children }: { link?
     <>
       <DialogBody className="space-y-4">
         {children}
-        {link && !preparing && <div role="img" aria-label="Private wallet connection QR code" className="mx-auto w-fit max-w-full rounded-xl bg-white p-3">
+        {link && !preparing && <div role="img" aria-label={t('Private wallet connection QR code')} className="mx-auto w-fit max-w-full rounded-xl bg-white p-3">
           <QRCodeCanvas value={link} size={256} />
         </div>}
         <p role="status" className="text-sm empty:hidden">
@@ -34,7 +35,7 @@ export function WalletPairingLink({ link, preparing = false, children }: { link?
           <Input
             readOnly
             value={link}
-            aria-label="Private connection link"
+            aria-label={t('Private connection link')}
             dir="ltr"
             spellCheck={false}
             onFocus={(event) => event.currentTarget.select()}
@@ -43,10 +44,10 @@ export function WalletPairingLink({ link, preparing = false, children }: { link?
       </DialogBody>
       <DialogFooter className="flex-row [&>button]:flex-1">
         {link && <Button autoFocus disabled={preparing} className="h-11 w-full rounded-full" onClick={copyLink}>
-          <Copy /> Copy link
+          <Copy /> {t('Copy link')}
         </Button>}
         <DialogClose asChild>
-          <Button variant="outline" className="h-11 rounded-full">Done</Button>
+          <Button variant="outline" className="h-11 rounded-full">{t('Done')}</Button>
         </DialogClose>
       </DialogFooter>
     </>

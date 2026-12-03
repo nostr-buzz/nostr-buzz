@@ -12,6 +12,7 @@ import { wasInAppBack } from '@/lib/backNavigation';
 import { cn } from '@/lib/utils';
 import { isAppleTouchDevice, trackVisualViewport } from '@/lib/visualViewport';
 
+import { t } from '@/lib/i18n';
 /**
  * Two-pane messenger layout. On phones only one pane shows at a time:
  * the chat list on "/", the open chat / settings everywhere else.
@@ -26,7 +27,7 @@ export function AppShell() {
 
   useSeoMeta({
     title: totalUnread > 0 ? `(${totalUnread}) nostr.buzz` : 'nostr.buzz',
-    description: 'Share posts and articles, chat privately, make voice or video calls, and send bitcoin with your built-in Nostr wallet.',
+    description: t('Share posts and articles, chat privately, make voice or video calls, and send bitcoin with your built-in Nostr wallet.'),
   });
 
   // Keep the composer right on top of the mobile keyboard.
@@ -53,7 +54,7 @@ export function AppShell() {
   return (
     <div className="app-viewport flex w-full overflow-hidden bg-background">
       <aside
-        aria-label="Chats"
+        aria-label={t('Chats')}
         className={cn(
           'h-full w-full min-w-0 flex-col border-e bg-sidebar md:flex md:w-[360px] md:shrink-0 lg:w-[400px]',
           isHome ? 'flex' : 'hidden',

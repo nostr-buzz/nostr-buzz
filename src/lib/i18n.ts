@@ -8,8 +8,6 @@
  * The language is read once, when the app starts, and changing it reloads the app. That keeps
  * `t` an ordinary function: it works in constants and outside components, with no hook.
  */
-import { fa } from './i18n.fa';
-
 export type Language = 'en' | 'fa';
 
 export const LANGUAGES: { id: Language; name: string }[] = [
@@ -18,7 +16,6 @@ export const LANGUAGES: { id: Language; name: string }[] = [
 ];
 
 const STORAGE_KEY = 'nostr-buzz:language';
-const DICTIONARIES: Record<Language, Record<string, string> | undefined> = { en: undefined, fa };
 const RTL: ReadonlySet<Language> = new Set<Language>(['fa']);
 
 function stored(): Language {
@@ -31,7 +28,21 @@ function stored(): Language {
 }
 
 const current: Language = typeof localStorage === 'undefined' ? 'en' : stored();
-const dictionary = DICTIONARIES[current];
+
+/**
+ * Only the chosen language is downloaded. English needs nothing. For another language the
+ * app waits here (a top-level await) until its words arrive, so every `t` call, even one in
+ * a constant, already has them. If they cannot be loaded the app starts in English.
+ */
+async function load(): Promise<Record<string, string> | undefined> {
+  if (current !== 'fa') return undefined;
+  try {
+    return (await import('./i18n.fa')).fa;
+  } catch {
+    return undefined;
+  }
+}
+const dictionary = await load();
 
 if (typeof document !== 'undefined') {
   document.documentElement.lang = current;

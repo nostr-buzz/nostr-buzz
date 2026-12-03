@@ -7,6 +7,7 @@ import { ParticipantTile, ScreenTile } from './MeetingTracks';
 import type { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import type { MeetingParticipant } from './useMeetingMedia';
 
+import { t } from '@/lib/i18n';
 interface GalleryProps {
   people: MeetingParticipant[];
   focused: boolean;
@@ -67,32 +68,32 @@ export function MeetingGallery({ people, focused, onFocusChange, display }: Gall
           solo={!presenting && people.length === 1} pinned={false} onPin={() => pin('camera:' + person.identity)} />)}
       </div>}
     </div>
-    <div role="group" aria-label="Stage view" className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t px-2 py-1">
-      <select ref={picker} aria-label="Stage source" title="Choose what to pin on your stage" value={source}
+    <div role="group" aria-label={t('Stage view')} className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t px-2 py-1">
+      <select ref={picker} aria-label={t('Stage source')} title={t('Choose what to pin on your stage')} value={source}
         onChange={event => choose(event.target.value)} className="h-9 min-w-0 max-w-44 flex-[1_1_9rem] truncate rounded-md border bg-background px-2 text-sm">
-        <option value="auto">Automatic view</option>
-        <option value="gallery">Participant gallery</option>
-        {screens.length > 0 && <optgroup label="Pin a shared screen">
+        <option value="auto">{t('Automatic view')}</option>
+        <option value="gallery">{t('Participant gallery')}</option>
+        {screens.length > 0 && <optgroup label={t('Pin a shared screen')}>
           {screens.map(person => <option key={person.identity} value={'screen:' + person.identity}>{person.name} · Screen</option>)}
         </optgroup>}
-        <optgroup label="Pin a participant">
+        <optgroup label={t('Pin a participant')}>
           {people.map(person => <option key={person.identity} value={'camera:' + person.identity}>{person.name} · Camera</option>)}
         </optgroup>
       </select>
-      <Button type="button" variant={focused ? 'secondary' : 'ghost'} size="sm" aria-label="Focus stage" aria-pressed={focused}
-        title={focused ? 'Exit focus view' : 'Focus stage'} onClick={() => onFocusChange(!focused)}>
-        <Focus aria-hidden="true" /> Focus
+      <Button type="button" variant={focused ? 'secondary' : 'ghost'} size="sm" aria-label={t('Focus stage')} aria-pressed={focused}
+        title={focused ? t('Exit focus view') : t('Focus stage')} onClick={() => onFocusChange(!focused)}>
+        <Focus aria-hidden="true" /> {t('Focus')}
       </Button>
-      {display.available && <Button type="button" variant="ghost" size="icon" aria-label={display.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-        title={display.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => void display.toggle()}>
+      {display.available && <Button type="button" variant="ghost" size="icon" aria-label={display.fullscreen ? t('Exit fullscreen') : t('Enter fullscreen')}
+        title={display.fullscreen ? t('Exit fullscreen') : t('Enter fullscreen')} onClick={() => void display.toggle()}>
         {display.fullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
       </Button>}
       {showPeople && pages > 1 && (
-        <nav aria-label="Participant pages" className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" aria-label="Previous participants" disabled={current === 0}
+        <nav aria-label={t('Participant pages')} className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" aria-label={t('Previous participants')} disabled={current === 0}
             onClick={() => setPage(current - 1)}><ChevronLeft /></Button>
           <span aria-live="polite" className="text-sm tabular-nums">{current + 1} / {pages}</span>
-          <Button size="icon" variant="ghost" aria-label="Next participants" disabled={current + 1 === pages}
+          <Button size="icon" variant="ghost" aria-label={t('Next participants')} disabled={current + 1 === pages}
             onClick={() => setPage(current + 1)}><ChevronRight /></Button>
         </nav>
       )}

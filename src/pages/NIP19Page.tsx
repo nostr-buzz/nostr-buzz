@@ -11,6 +11,7 @@ import PeoplePage from './social/PeoplePage';
 import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
+import { t } from '@/lib/i18n';
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
   const [params] = useSearchParams();
@@ -67,16 +68,16 @@ function ExternalContent({ identifier }: { identifier: string }) {
     <div className="chat-wallpaper flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-md rounded-3xl border bg-background p-8 text-center shadow-lg">
         <BeeMark className="mx-auto size-16" />
-        <h1 className="mt-4 font-display text-2xl font-bold">Nostr event</h1>
-        <p className="mt-2 text-muted-foreground">Open it in a Nostr viewer.</p>
+        <h1 className="mt-4 font-display text-2xl font-bold">{t('Nostr event')}</h1>
+        <p className="mt-2 text-muted-foreground">{t('Open it in a Nostr viewer.')}</p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button asChild className="rounded-full">
             <a href={`https://njump.me/${encodeURIComponent(identifier)}`} target="_blank" rel="noopener noreferrer">
-              <ExternalLink /> Open on njump.me
+              <ExternalLink /> {t('Open on njump.me')}
             </a>
           </Button>
           <Button asChild variant="outline" className="rounded-full">
-            <Link to="/">Back to chats</Link>
+            <Link to="/">{t('Back to chats')}</Link>
           </Button>
         </div>
       </div>

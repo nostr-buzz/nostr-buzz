@@ -20,6 +20,7 @@ import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { postRoute } from '@/lib/social/notes';
 
+import { t } from '@/lib/i18n';
 export default function NotificationsPage() {
   const { user } = useCurrentUser();
   const { items, isLoading } = useSocialNotifications();
@@ -30,7 +31,7 @@ export default function NotificationsPage() {
   const zapsOnly = params.get('filter') === 'zaps';
   const activity = zapsOnly ? items.filter(item => item.type === 'zap') : items;
 
-  useSeoMeta({ title: 'Notifications · nostr.buzz' });
+  useSeoMeta({ title: t('Notifications · nostr.buzz') });
 
   // Keep the page-open behavior for non-reactions. Likes are read as their rows become visible.
   useEffect(() => {
@@ -40,16 +41,16 @@ export default function NotificationsPage() {
   return (
     <>
       <SocialHeader>
-        <h1 className="flex h-14 items-center px-4 font-display text-xl font-bold">Notifications</h1>
+        <h1 className="flex h-14 items-center px-4 font-display text-xl font-bold">{t('Notifications')}</h1>
         {user && (
-          <nav aria-label="Notification filters" className="flex">
+          <nav aria-label={t('Notification filters')} className="flex">
             {(['All', 'Zaps'] as const).map(label => {
               const active = (label === 'Zaps') === zapsOnly;
               return (
                 <Link key={label} to={label === 'Zaps' ? '?filter=zaps' : '/social/notifications'}
                   aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
                   className="social-filter-link flex-1">
-                  {label}
+                  {t(label)}
                 </Link>
               );
             })}
@@ -57,17 +58,17 @@ export default function NotificationsPage() {
         )}
       </SocialHeader>
       {!user ? (
-        <FeedEmpty>Join to see who likes, reposts and replies to your posts.</FeedEmpty>
+        <FeedEmpty>{t('Join to see who likes, reposts and replies to your posts.')}</FeedEmpty>
       ) : isLoading && activity.length === 0 ? (
         Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />)
       ) : activity.length === 0 ? (
-        <FeedEmpty>{zapsOnly ? 'No incoming zaps yet.' : 'Nothing yet. Likes, replies, follows and zaps show up here.'}</FeedEmpty>
+        <FeedEmpty>{zapsOnly ? t('No incoming zaps yet.') : t('Nothing yet. Likes, replies, follows and zaps show up here.')}</FeedEmpty>
       ) : (
         <>
           {activity.slice(0, visibleCount).map(item => <NotificationRow key={item.paymentHash ?? item.event.id} item={item} owner={user.pubkey} />)}
           {visibleCount < activity.length && (
             <div className="flex justify-center py-4">
-              <Button variant="outline" className="rounded-full" onClick={() => setVisibleCount(count => count + 25)}>Show more</Button>
+              <Button variant="outline" className="rounded-full" onClick={() => setVisibleCount(count => count + 25)}>{t('Show more')}</Button>
             </div>
           )}
         </>
@@ -112,23 +113,23 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
           {item.anonymous ? (
             <span className="grid size-8 place-items-center rounded-full bg-muted"><UserRound aria-hidden="true" className="size-4" /></span>
           ) : (
-            <Link to={`/${nip19.npubEncode(item.actor)}`} aria-label="Open sender profile" className="relative z-10 rounded-full">
+            <Link to={`/${nip19.npubEncode(item.actor)}`} aria-label={t('Open sender profile')} className="relative z-10 rounded-full">
               <UserAvatar pubkey={item.actor} className="size-8" />
             </Link>
           )}
           <div className="flex items-center gap-2">
-            <button type="button" role="link" aria-label="Open notification" onClick={open}
+            <button type="button" role="link" aria-label={t('Open notification')} onClick={open}
               className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" />
             <RelativeTime seconds={item.event.created_at} className="relative z-10 text-sm text-muted-foreground" />
             {!item.anonymous && <SocialBlockMenu pubkey={item.actor} />}
           </div>
         </div>
         <p className="mt-1.5 text-[15px]">
-          {item.anonymous ? <strong>Anonymous</strong> : selfZap ? <strong>You</strong> : <AuthorName pubkey={item.actor} className="font-bold" />}{' '}
-          {reported ? <span className="text-muted-foreground" title="This signed public receipt could not be confirmed with the recipient’s current wallet.">· Reported zap</span>
-            : selfZap ? (item.articlePath ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
-            : reaction ? <>reacted with <CustomEmojiText text={reaction} tags={item.event.tags} /> to your {item.articlePath ? 'article' : 'post'}</>
-            : item.articlePath ? action.text.replace('your post', 'your article') : action.text}
+          {item.anonymous ? <strong>{t('Anonymous')}</strong> : selfZap ? <strong>{t('You')}</strong> : <AuthorName pubkey={item.actor} className="font-bold" />}{' '}
+          {reported ? <span className="text-muted-foreground" title={t('This signed public receipt could not be confirmed with the recipient’s current wallet.')}>{t('· Reported zap')}</span>
+            : selfZap ? t(item.articlePath ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
+            : reaction ? <>{t('reacted with')} <CustomEmojiText text={reaction} tags={item.event.tags} /> {t(item.articlePath ? 'to your article' : 'to your post')}</>
+            : t(item.articlePath ? action.text.replace('your post', 'your article') : action.text)}
           {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? 'sat' : 'sats'}</span>}
         </p>
         {item.comment && (item.type === 'reply'

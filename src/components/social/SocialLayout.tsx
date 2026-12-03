@@ -18,6 +18,7 @@ import { useDM } from '@/hooks/useDM';
 import { useUnseenNotifications } from '@/hooks/useSocialSeen';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 interface NavItem {
   to: string;
   label: string;
@@ -74,17 +75,17 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   }, [writing, user?.pubkey]);
 
   const items: NavItem[] = [
-    { to: '/social', label: 'Home', icon: Home },
-    { to: '/social/reads', label: 'Reads', icon: BookOpen },
-    { to: '/social/explore', label: 'Explore', icon: Compass },
-    { to: '/social/people', label: 'People', icon: Users, inMore: true },
-    ...(user ? [{ to: '/social/notifications', label: 'Notifications', icon: Bell, badge: unseen, inMore: true }] : []),
-    { to: '/', label: 'Messages', icon: MessageCircle, badge: user ? totalUnread : undefined },
-    { to: '/wallet', label: 'Wallet', icon: Wallet, inMore: true },
+    { to: '/social', label: t('Home'), icon: Home },
+    { to: '/social/reads', label: t('Reads'), icon: BookOpen },
+    { to: '/social/explore', label: t('Explore'), icon: Compass },
+    { to: '/social/people', label: t('People'), icon: Users, inMore: true },
+    ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
+    { to: '/', label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
+    { to: '/wallet', label: t('Wallet'), icon: Wallet, inMore: true },
     ...(user ? [
-      { to: `/${nip19.npubEncode(user.pubkey)}`, label: 'Profile', icon: User, inMore: true },
+      { to: `/${nip19.npubEncode(user.pubkey)}`, label: t('Profile'), icon: User, inMore: true },
     ] : []),
-    { to: '/settings', label: 'Settings', icon: Settings, inMore: true },
+    { to: '/settings', label: t('Settings'), icon: Settings, inMore: true },
   ];
   const moreItems = items.filter((item) => item.inMore);
 
@@ -95,7 +96,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
       const editor = composer.querySelector('textarea');
       if (editor?.hidden) {
         // The composer's edit action restores the textarea and its focus.
-        composer.querySelector<HTMLButtonElement>('button[aria-label="Edit text"]:enabled')?.click();
+        composer.querySelector<HTMLButtonElement>(`button[aria-label="${t('Edit text')}"]:enabled`)?.click();
       } else {
         (editor && !editor.disabled ? editor : composer).focus({ preventScroll: true });
       }
@@ -106,7 +107,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
 
   const composeAction = (mobile: boolean) => {
     if (writing || (mobile && readsIndex) || (!user && !readingArticle)) return null;
-    const label = readsIndex ? 'My articles' : readingArticle ? 'Write article' : 'New post';
+    const label = readsIndex ? t('My articles') : readingArticle ? t('Write article') : t('New post');
     const Icon = readsIndex ? Library : Feather;
     const className = cn(
       'rounded-full font-semibold motion-reduce:transition-none',
@@ -133,9 +134,9 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     <div className="safe-sides min-h-dvh bg-background text-foreground">
       <div className="mx-auto flex max-w-7xl justify-center">
         <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start md:flex xl:w-52">
-          <aside aria-label="Social sidebar" className="flex flex-col items-stretch overscroll-y-contain px-3 py-4 *:shrink-0 xl:px-4">
+          <aside aria-label={t('Social sidebar')} className="flex flex-col items-stretch overscroll-y-contain px-3 py-4 *:shrink-0 xl:px-4">
             <AppSwitcher current="social" collapsible className="mb-6 min-h-11 justify-center xl:self-start" />
-            <nav aria-label="Social">
+            <nav aria-label={t('Social')}>
               {/* One highlight that slides to the current section, in place of a background per link. */}
               <Highlight mode="parent" controlledItems hover={false} click={false}
                 value={items.some((item) => item.to === activePath) ? activePath : null}

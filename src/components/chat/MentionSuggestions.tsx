@@ -2,6 +2,7 @@ import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/User
 import { splitMentions } from '@/lib/mentions';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** One-line preview text with `nostr:npub…` references shown as @names. */
 export function PreviewText({ text, tags }: { text: string; tags?: string[][] }) {
   return (
@@ -33,7 +34,7 @@ export function MentionSuggestions({
 }) {
   if (pubkeys.length === 0) return null;
   return (
-    <ul id={id} role="listbox" aria-label="Mention someone" className="mb-2 overflow-hidden rounded-2xl border bg-popover p-1 shadow-md">
+    <ul id={id} role="listbox" aria-label={t('Mention someone')} className="mb-2 overflow-hidden rounded-2xl border bg-popover p-1 shadow-md">
       {pubkeys.map((pubkey, index) => (
         <li
           key={pubkey}

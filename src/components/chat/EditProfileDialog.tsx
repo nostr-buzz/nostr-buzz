@@ -27,6 +27,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const FIELDS = ['display_name', 'name', 'about', 'picture', 'banner', 'website', 'nip05', 'lud16'] as const;
 type Field = (typeof FIELDS)[number];
 type Form = Record<Field, string>;
@@ -34,8 +35,8 @@ type ImageField = 'picture' | 'banner';
 
 const ADDRESS = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}$/i;
 const IMAGE_SPECS: Record<ImageField, { title: string; aspect: number; shape: 'circle' | 'rect'; output: { width: number; height: number } }> = {
-  picture: { title: 'Profile photo', aspect: 1, shape: 'circle', output: { width: 512, height: 512 } },
-  banner: { title: 'Banner', aspect: 3, shape: 'rect', output: { width: 1500, height: 500 } },
+  picture: { title: t('Profile photo'), aspect: 1, shape: 'circle', output: { width: 512, height: 512 } },
+  banner: { title: t('Banner'), aspect: 3, shape: 'rect', output: { width: 1500, height: 500 } },
 };
 
 /** "example.com" → "https://example.com"; undefined when it can't be a public https link. */
@@ -84,13 +85,13 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
       <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discard changes?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Discard changes?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>Your edits haven't been saved.</AlertDialogDescription>
+            <AlertDialogDescription>{t('Your edits haven\'t been saved.')}</AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogCancel>{t('Keep editing')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -98,7 +99,7 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
                 onOpenChange(false);
               }}
             >
-              Discard
+              {t('Discard')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -141,9 +142,9 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
 
   const website = normalizeWebsite(form.website);
   const errors: Partial<Record<Field, string>> = {
-    website: website === undefined ? 'Enter a link like yoursite.com' : undefined,
-    lud16: form.lud16.trim() && !ADDRESS.test(form.lud16.trim()) ? 'Use the form you@wallet.com' : undefined,
-    nip05: form.nip05.trim() && !ADDRESS.test(form.nip05.trim()) ? 'Use the form you@yourdomain.com' : undefined,
+    website: website === undefined ? t('Enter a link like yoursite.com') : undefined,
+    lud16: form.lud16.trim() && !ADDRESS.test(form.lud16.trim()) ? t('Use the form you@wallet.com') : undefined,
+    nip05: form.nip05.trim() && !ADDRESS.test(form.nip05.trim()) ? t('Use the form you@yourdomain.com') : undefined,
   };
   const hasErrors = Object.values(errors).some(Boolean);
   const busy = saving || uploading.picture || uploading.banner;
@@ -163,7 +164,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
       setForm((current) => ({ ...current, [field]: url }));
     } catch (error) {
       setPreviews((current) => ({ ...current, [field]: undefined }));
-      toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setUploading((current) => ({ ...current, [field]: false }));
     }
@@ -174,7 +175,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast({ title: 'Choose an image', variant: 'destructive' });
+      toast({ title: t('Choose an image'), variant: 'destructive' });
       return;
     }
     // Animated GIFs would lose their animation in the cropper: use them as they are.
@@ -187,10 +188,10 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     setSaving(true);
     try {
       await updateProfile(Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])), emojiPack);
-      toast({ title: 'Profile saved' });
+      toast({ title: t('Profile saved') });
       onSaved();
     } catch (error) {
-      toast({ title: 'Could not save profile', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not save profile'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -203,11 +204,11 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
   return (
     <>
       <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:px-3">
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Close" onClick={onClose}>
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Close')} onClick={onClose}>
           <X className="size-5" />
         </Button>
-        <DialogTitle className="flex-1 font-display text-lg font-bold">Edit profile</DialogTitle>
-        <DialogDescription className="sr-only">Your photo, banner, name and links. Your profile is public.</DialogDescription>
+        <DialogTitle className="flex-1 font-display text-lg font-bold">{t('Edit profile')}</DialogTitle>
+        <DialogDescription className="sr-only">{t('Your photo, banner, name and links. Your profile is public.')}</DialogDescription>
         <Button className="rounded-full px-5 font-bold" disabled={!dirty || hasErrors || busy} onClick={() => void save()}>
           {saving && <Loader2 className="animate-spin" />} Save
         </Button>
@@ -218,12 +219,12 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         <div className="relative aspect-[3/1] bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600">
           {banner && <BlobImage key={banner} src={banner} lazy={false} className="size-full" fallback={<span />} />}
           <div className="absolute inset-0 flex items-center justify-center gap-3 bg-black/30">
-            <OverlayButton label="Change banner" onClick={() => bannerInput.current?.click()} busy={uploading.banner}>
+            <OverlayButton label={t('Change banner')} onClick={() => bannerInput.current?.click()} busy={uploading.banner}>
               <Camera className="size-5" />
             </OverlayButton>
             {banner && !uploading.banner && (
               <OverlayButton
-                label="Remove banner"
+                label={t('Remove banner')}
                 onClick={() => {
                   setPreviews((current) => ({ ...current, banner: undefined }));
                   setForm((current) => ({ ...current, banner: '' }));
@@ -251,7 +252,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
             )}
             <button
               type="button"
-              aria-label="Change profile photo"
+              aria-label={t('Change profile photo')}
               onClick={() => pictureInput.current?.click()}
               className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
@@ -260,27 +261,27 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
           </div>
 
           <div className="space-y-4 py-5">
-            <TextField label="Name" value={form.display_name} onChange={set('display_name')} max={50} />
-            <TextField label="Username" value={form.name} onChange={set('name')} max={50} hint="A short name, shown when there is no display name." />
-            <TextField label="Bio" value={form.about} onChange={set('about')} max={600} multiline />
-            <TextField label="Website" value={form.website} onChange={set('website')} placeholder="yoursite.com" inputMode="url" error={errors.website} dir="ltr" />
+            <TextField label={t('Name')} value={form.display_name} onChange={set('display_name')} max={50} />
+            <TextField label={t('Username')} value={form.name} onChange={set('name')} max={50} hint={t('A short name, shown when there is no display name.')} />
+            <TextField label={t('Bio')} value={form.about} onChange={set('about')} max={600} multiline />
+            <TextField label={t('Website')} value={form.website} onChange={set('website')} placeholder="yoursite.com" inputMode="url" error={errors.website} dir="ltr" />
             <TextField
-              label="Lightning address"
+              label={t('Lightning address')}
               value={form.lud16}
               onChange={set('lud16')}
               placeholder="you@walletofsatoshi.com"
               inputMode="email"
-              hint="Lets people zap you."
+              hint={t('Lets people zap you.')}
               error={errors.lud16}
               dir="ltr"
             />
             <TextField
-              label="Nostr address (NIP-05)"
+              label={t('Nostr address (NIP-05)')}
               value={form.nip05}
               onChange={set('nip05')}
               placeholder="you@yourdomain.com"
               inputMode="email"
-              hint="A verified name from a domain you trust."
+              hint={t('A verified name from a domain you trust.')}
               error={errors.nip05}
               dir="ltr"
             />

@@ -7,6 +7,7 @@ import { messagePreview } from '@/lib/dm/conversation';
 import { RelativeTime } from '@/components/RelativeTime';
 import { findMatch, foldText, type MessageHit, messageRoute, searchableText, snippet } from '@/lib/search';
 
+import { t } from '@/lib/i18n';
 /**
  * Single messages (search results, starred messages): tap one to open the chat right at it.
  * With a `query`, the matching part is highlighted.
@@ -28,7 +29,7 @@ export function MessageSearchResults({
   if (hits.length === 0) return null;
 
   return (
-    <section aria-label={title ?? 'Messages'}>
+    <section aria-label={title ?? t('Messages')}>
       {title && <h3 className="px-3 pt-3 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{title}</h3>}
       <ul className="space-y-0.5">
         {hits.map(({ conversation, message }) => {
@@ -50,7 +51,7 @@ export function MessageSearchResults({
                 <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground" dir="auto">
                   {(conversation.isGroup || mine) && (
                     <span className="font-medium text-foreground/80">
-                      {mine ? 'You' : <AuthorName pubkey={message.pubkey} />}:{' '}
+                      {mine ? t('You') : <AuthorName pubkey={message.pubkey} />}:{' '}
                     </span>
                   )}
                   {piece ? (

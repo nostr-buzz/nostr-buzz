@@ -7,6 +7,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { applyUpdate, checkForUpdate, consumeJustUpdated, getUpdateState, subscribeUpdate } from '@/lib/appUpdate';
 
+import { t } from '@/lib/i18n';
 /** How often an open app asks whether a new version is live. */
 const CHECK_EVERY_MS = 5 * 60 * 1000;
 /** Coming back after this long away applies a waiting update before the user starts anything. */
@@ -45,7 +46,7 @@ export function UpdateManager() {
   });
 
   useEffect(() => {
-    if (consumeJustUpdated()) toast({ title: 'nostr.buzz was updated 🐝' });
+    if (consumeJustUpdated()) toast({ title: t('nostr.buzz was updated 🐝') });
   }, [toast]);
 
   useEffect(() => {
@@ -108,11 +109,11 @@ export function UpdateManager() {
           className="flex items-center gap-2 rounded-full py-2.5 pe-2 ps-4 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <RefreshCw className="size-4" />
-          New version ready. Tap to update
+          {t('New version ready. Tap to update')}
         </button>
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t('Close')}
           onClick={() => setHidden(update.latest)}
           className="me-1 flex size-9 items-center justify-center rounded-full hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >

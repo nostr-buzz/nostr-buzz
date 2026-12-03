@@ -69,6 +69,7 @@ import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { BlobImage } from '@/components/media/BlobMedia';
 
+import { t } from '@/lib/i18n';
 interface ProfileSheetProps {
   conversation: Conversation;
   open: boolean;
@@ -105,13 +106,13 @@ function ChatToggles({ conversation }: { conversation: Conversation }) {
       {!conversation.isSelf && (
         <label className={cn(ROW, 'cursor-pointer')}>
           <Bell className="size-5 text-muted-foreground" />
-          <span className="flex-1">Notifications</span>
+          <span className="flex-1">{t('Notifications')}</span>
           <Switch checked={!isMuted(conversation.id)} onCheckedChange={() => toggleMute(conversation.id)} />
         </label>
       )}
       <label className={cn(ROW, 'cursor-pointer')}>
         <Pin className="size-5 text-muted-foreground" />
-        <span className="flex-1">Pin chat to top</span>
+        <span className="flex-1">{t('Pin chat to top')}</span>
         <Switch checked={isPinned(conversation.id)} onCheckedChange={() => togglePin(conversation.id)} />
       </label>
     </div>
@@ -120,7 +121,7 @@ function ChatToggles({ conversation }: { conversation: Conversation }) {
 
 function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Conversation }) {
   const author = useAuthor(pubkey);
-  const name = conversation.isSelf ? 'Saved messages' : displayName(pubkey, author.data?.metadata);
+  const name = conversation.isSelf ? t('Saved messages') : displayName(pubkey, author.data?.metadata);
   const npub = nip19.npubEncode(pubkey);
   const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
   const { unblock } = useBlockActions();
@@ -130,7 +131,7 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
     <>
       <SheetHeader className="shrink-0 border-b pt-[max(1rem,env(safe-area-inset-top))] pe-14">
         <SheetTitle className="truncate" dir="auto"><ProfileEmojiText text={name} tags={author.data?.event?.tags} /></SheetTitle>
-        <SheetDescription className="sr-only">Profile and chat settings</SheetDescription>
+        <SheetDescription className="sr-only">{t('Profile and chat settings')}</SheetDescription>
       </SheetHeader>
 
       <SheetBody>
@@ -142,19 +143,19 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
           <div className="divide-y overflow-hidden rounded-xl border bg-card">
             <Link to={`/${npub}`} className={ROW}>
               <Newspaper className="size-5 text-muted-foreground" />
-              <span className="flex-1">Posts and full profile</span>
+              <span className="flex-1">{t('Posts and full profile')}</span>
               <ChevronRight className="size-5 text-muted-foreground" />
             </Link>
             {!conversation.isSelf &&
               (blocked ? (
                 <button type="button" className={ROW} onClick={() => unblock(pubkey)}>
                   <ShieldCheck className="size-5 text-muted-foreground" />
-                  <span className="flex-1">Unblock</span>
+                  <span className="flex-1">{t('Unblock')}</span>
                 </button>
               ) : (
                 <button type="button" className={cn(ROW, 'text-destructive')} onClick={() => setConfirmBlock(true)}>
                   <Ban className="size-5" />
-                  <span className="flex-1">Block</span>
+                  <span className="flex-1">{t('Block')}</span>
                 </button>
               ))}
           </div>
@@ -184,7 +185,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
           <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
         </div>
         <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Members</h3>
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Members')}</h3>
           <ul className="space-y-1">
             {members.map((pubkey) => (
               <li key={pubkey}>
@@ -196,7 +197,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
                   <UserAvatar pubkey={pubkey} className="size-10" />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     <AuthorName pubkey={pubkey} />
-                    {pubkey === me && <span className="ms-1 text-muted-foreground">(you)</span>}
+                    {pubkey === me && <span className="ms-1 text-muted-foreground">{t('(you)')}</span>}
                   </span>
                 </Link>
               </li>
@@ -204,7 +205,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
           </ul>
         </section>
         <ChatToggles conversation={conversation} />
-        <p className="text-xs text-muted-foreground">Changing members starts a new group.</p>
+        <p className="text-xs text-muted-foreground">{t('Changing members starts a new group.')}</p>
       </SheetBody>
     </>
   );
@@ -230,9 +231,9 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
   const copyId = async () => {
     try {
       await navigator.clipboard.writeText(npub);
-      toast({ title: 'Group ID copied' });
+      toast({ title: t('Group ID copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -265,18 +266,18 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
           )}
           {canEdit && (
             <Button variant="outline" className="mt-2 h-11 w-full rounded-xl" onClick={() => setEditOpen(true)}>
-              <Pencil /> Edit group
+              <Pencil /> {t('Edit group')}
             </Button>
           )}
         </div>
         {group.removed && (
-          <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">You're no longer in this group.</p>
+          <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{t('You\'re no longer in this group.')}</p>
         )}
 
         {!group.removed && <InviteLinkSection group={group} />}
 
         <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Group ID</h3>
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Group ID')}</h3>
           <button
             type="button"
             onClick={() => void copyId()}
@@ -289,10 +290,10 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
 
         <section>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Members</h3>
+            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Members')}</h3>
             {canEdit && (
               <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAddOpen(true)}>
-                <UserPlus /> Add
+                <UserPlus /> {t('Add')}
               </Button>
             )}
           </div>
@@ -307,7 +308,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
                   <UserAvatar pubkey={pubkey} className="size-10" />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     <AuthorName pubkey={pubkey} />
-                    {pubkey === me && <span className="ms-1 text-muted-foreground">(you)</span>}
+                    {pubkey === me && <span className="ms-1 text-muted-foreground">{t('(you)')}</span>}
                   </span>
                   {group.admins.includes(pubkey) && <span className="text-xs text-muted-foreground">admin</span>}
                   {group.muted[pubkey] !== undefined && <span className="text-xs text-destructive">muted</span>}
@@ -315,33 +316,33 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
                 {canEdit && pubkey !== me && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Member options">
+                      <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label={t('Member options')}>
                         <MoreVertical />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={(event) => event.preventDefault()}>
                       {group.admins.includes(pubkey) ? (
                         <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, false), 'Could not update admin')}>
-                          <ShieldOff /> Remove admin
+                          <ShieldOff /> {t('Remove admin')}
                         </DropdownMenuItem>
                       ) : (
                         <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, true), 'Could not make admin')}>
-                          <ShieldCheck /> Make admin
+                          <ShieldCheck /> {t('Make admin')}
                         </DropdownMenuItem>
                       )}
                       {!group.admins.includes(pubkey) &&
                         (group.muted[pubkey] !== undefined ? (
                           <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, false), 'Could not unmute')}>
-                            <MessageSquare /> Allow messages
+                            <MessageSquare /> {t('Allow messages')}
                           </DropdownMenuItem>
                         ) : (
                           <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, true), 'Could not mute')}>
-                            <MessageSquareOff /> Mute (no sending)
+                            <MessageSquareOff /> {t('Mute (no sending)')}
                           </DropdownMenuItem>
                         ))}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(pubkey)}>
-                        <UserMinus /> Remove from group
+                        <UserMinus /> {t('Remove from group')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -355,7 +356,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
       </SheetBody>
       <SheetFooter className="border-t">
         <Button variant="ghost" className="w-full rounded-xl text-destructive hover:text-destructive" onClick={() => setConfirmLeave(true)}>
-          <LogOut /> Leave group
+          <LogOut /> {t('Leave group')}
         </Button>
       </SheetFooter>
 
@@ -365,8 +366,8 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
           open={addOpen}
           onOpenChange={setAddOpen}
           pick={{
-            title: 'Add members',
-            confirmLabel: 'Add',
+            title: t('Add members'),
+            confirmLabel: t('Add'),
             exclude: group.members,
             onConfirm: (pubkeys) => addGroupMembers(group.id, pubkeys),
           }}
@@ -376,18 +377,18 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
       <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove member?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Remove member?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>They won't see new messages.</AlertDialogDescription>
+            <AlertDialogDescription>{t('They won\'t see new messages.')}</AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => removing && remove(removing)}
             >
-              Remove
+              {t('Remove')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -396,13 +397,13 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
       <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Leave group?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Leave group?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>You can be invited again.</AlertDialogDescription>
+            <AlertDialogDescription>{t('You can be invited again.')}</AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -411,7 +412,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
                 navigate('/');
               }}
             >
-              Leave
+              {t('Leave')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -447,7 +448,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
       const [[, url]] = await upload.mutateAsync(file);
       setPicture(url);
     } catch (error) {
-      toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     }
   };
 
@@ -459,10 +460,10 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
         about: about.trim() || undefined,
         picture: sanitizeUrl(picture.trim()),
       });
-      toast({ title: 'Group updated' });
+      toast({ title: t('Group updated') });
       onDone();
     } catch (error) {
-      toast({ title: 'Could not save', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not save'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -471,8 +472,8 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="font-display text-xl">Edit group</DialogTitle>
-        <DialogDescription>Only members can see this.</DialogDescription>
+        <DialogTitle className="font-display text-xl">{t('Edit group')}</DialogTitle>
+        <DialogDescription>{t('Only members can see this.')}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
         <div className="flex items-center gap-4">
@@ -487,7 +488,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              aria-label="Upload group photo"
+              aria-label={t('Upload group photo')}
               className="absolute -end-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
             >
               {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
@@ -495,19 +496,19 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => void onPickPhoto(event)} />
           </div>
           <div className="grid flex-1 gap-1.5">
-            <Label htmlFor="group-name">Name</Label>
+            <Label htmlFor="group-name">{t('Name')}</Label>
             <Input id="group-name" value={name} onChange={(event) => setName(event.target.value)} dir="auto" maxLength={80} />
           </div>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="group-about">Description</Label>
+          <Label htmlFor="group-about">{t('Description')}</Label>
           <Textarea id="group-about" value={about} onChange={(event) => setAbout(event.target.value)} dir="auto" rows={3} maxLength={500} />
         </div>
       </DialogBody>
 
       <DialogFooter>
         <Button variant="ghost" onClick={onDone}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button onClick={() => void save()} disabled={saving || upload.isPending || !name.trim()}>
           {saving && <Loader2 className="animate-spin" />} Save
@@ -531,9 +532,9 @@ function InviteLinkSection({ group }: { group: GroupView }) {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      toast({ title: 'Invite link copied' });
+      toast({ title: t('Invite link copied') });
     } catch {
-      toast({ title: 'Could not copy', variant: 'destructive' });
+      toast({ title: t('Could not copy'), variant: 'destructive' });
     }
   };
 
@@ -541,9 +542,9 @@ function InviteLinkSection({ group }: { group: GroupView }) {
     setResetting(true);
     try {
       await resetInviteLink(group.id);
-      toast({ title: 'Invite link reset' });
+      toast({ title: t('Invite link reset') });
     } catch (error) {
-      toast({ title: 'Could not reset', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not reset'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setResetting(false);
     }
@@ -551,10 +552,10 @@ function InviteLinkSection({ group }: { group: GroupView }) {
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Invite link</h3>
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Invite link')}</h3>
       {!link ? (
         <Button variant="outline" className="h-11 w-full rounded-xl" onClick={() => setShown(true)}>
-          <Link2 /> Create invite link
+          <Link2 /> {t('Create invite link')}
         </Button>
       ) : (
         <div className="space-y-2">
@@ -568,7 +569,7 @@ function InviteLinkSection({ group }: { group: GroupView }) {
           </button>
           <div className="flex gap-2">
             <Button className="h-10 flex-1 rounded-xl" onClick={() => void copy()}>
-              <Copy /> Copy
+              <Copy /> {t('Copy')}
             </Button>
             {canShare && (
               <Button
@@ -576,11 +577,11 @@ function InviteLinkSection({ group }: { group: GroupView }) {
                 className="h-10 flex-1 rounded-xl"
                 onClick={() => void navigator.share({ title: group.name, url: link }).catch(() => undefined)}
               >
-                <Share2 /> Share
+                <Share2 /> {t('Share')}
               </Button>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">Anyone with this link can join.</p>
+          <p className="text-xs text-muted-foreground">{t('Anyone with this link can join.')}</p>
           {group.isAdmin && (
             <Button
               variant="ghost"
@@ -597,15 +598,15 @@ function InviteLinkSection({ group }: { group: GroupView }) {
       <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reset invite link?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Reset invite link?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>Old links will stop working.</AlertDialogDescription>
+            <AlertDialogDescription>{t('Old links will stop working.')}</AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => void reset()}>
-              Reset
+              {t('Reset')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

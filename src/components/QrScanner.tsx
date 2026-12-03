@@ -6,14 +6,15 @@ import { Button } from '@/components/ui/button';
 import { decodeQr } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 type CameraProblem = 'blocked' | 'missing' | 'busy' | 'stopped';
 type CameraStatus = 'starting' | 'live' | CameraProblem;
 
 const problems: Record<CameraProblem, { title: string; hint: string }> = {
-  blocked: { title: 'Camera is blocked', hint: 'Allow camera access in your browser settings, or use a photo of the code.' },
-  missing: { title: 'No camera found', hint: 'Use a photo of the code instead.' },
-  busy: { title: 'Camera is in use', hint: 'Close other apps using the camera, then try again.' },
-  stopped: { title: 'Camera stopped', hint: 'Try again, or use a photo of the code.' },
+  blocked: { title: t('Camera is blocked'), hint: t('Allow camera access in your browser settings, or use a photo of the code.') },
+  missing: { title: t('No camera found'), hint: t('Use a photo of the code instead.') },
+  busy: { title: t('Camera is in use'), hint: t('Close other apps using the camera, then try again.') },
+  stopped: { title: t('Camera stopped'), hint: t('Try again, or use a photo of the code.') },
 };
 
 /** Return a message to keep scanning, or accept the code and leave the scanner. */
@@ -191,7 +192,7 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
           playsInline
           muted
           autoPlay
-          aria-label="Camera preview"
+          aria-label={t('Camera preview')}
           className={cn('size-full object-cover', facing === 'user' && '-scale-x-100', unavailable && 'hidden')}
         />
         <canvas ref={canvasRef} hidden />
@@ -217,12 +218,12 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
               {status === 'live' && <span className="qr-scan-line absolute inset-x-5 h-0.5 rounded-full bg-amber-400 shadow-[0_0_12px_2px_rgb(251_191_36/0.7)]" />}
               {status === 'starting' && (
                 <span className="absolute inset-0 flex items-center justify-center">
-                  <Loader2 className="size-8 animate-spin text-amber-400" aria-label="Starting camera" />
+                  <Loader2 className="size-8 animate-spin text-amber-400" aria-label={t('Starting camera')} />
                 </span>
               )}
             </div>
             <p role="status" className={cn('relative mx-3 rounded-xl px-4 py-1.5 text-center text-sm font-medium', error ? 'bg-destructive text-white' : 'bg-black/50')}>
-              {error ?? 'Hold the code inside the frame'}
+              {error ?? t('Hold the code inside the frame')}
             </p>
           </div>
         )}
@@ -231,24 +232,24 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
         {unavailable ? (
           <>
             <Button variant="secondary" className="rounded-full" onClick={retry}>
-              <RotateCw /> Try again
+              <RotateCw /> {t('Try again')}
             </Button>
             <Button className="rounded-full" onClick={() => fileRef.current?.click()}>
-              <ImageUp /> Choose photo
+              <ImageUp /> {t('Choose photo')}
             </Button>
           </>
         ) : (
           <>
-            <CameraButton label="Scan from a photo" onClick={() => fileRef.current?.click()}>
+            <CameraButton label={t('Scan from a photo')} onClick={() => fileRef.current?.click()}>
               <ImageUp className="size-5" />
             </CameraButton>
             {torch !== 'none' && (
-              <CameraButton label={torch === 'on' ? 'Turn flashlight off' : 'Turn flashlight on'} active={torch === 'on'} onClick={toggleTorch}>
+              <CameraButton label={torch === 'on' ? t('Turn flashlight off') : t('Turn flashlight on')} active={torch === 'on'} onClick={toggleTorch}>
                 {torch === 'on' ? <Flashlight className="size-5" /> : <FlashlightOff className="size-5" />}
               </CameraButton>
             )}
             {canFlip && (
-              <CameraButton label="Switch camera" onClick={flip}>
+              <CameraButton label={t('Switch camera')} onClick={flip}>
                 <SwitchCamera className="size-5" />
               </CameraButton>
             )}

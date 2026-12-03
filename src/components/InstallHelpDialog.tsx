@@ -5,6 +5,7 @@ import { BeeMark } from '@/components/brand/Brand';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { isIOS } from '@/lib/push/client';
 
+import { t } from '@/lib/i18n';
 /**
  * How to install the app where the browser has no install prompt of its own
  * (Safari on iPhone and iPad, and browsers that hide the option in a menu).
@@ -16,30 +17,30 @@ export function InstallHelpDialog({ open, onOpenChange }: { open: boolean; onOpe
       <DialogContent className="sm:max-w-sm">
         <DialogHeader className="items-center text-center sm:text-center">
           <BeeMark className="size-16" />
-          <DialogTitle className="font-display text-xl">Install nostr.buzz</DialogTitle>
-          <DialogDescription>Full screen, on your home screen, with notifications.</DialogDescription>
+          <DialogTitle className="font-display text-xl">{t('Install nostr.buzz')}</DialogTitle>
+          <DialogDescription>{t('Full screen, on your home screen, with notifications.')}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <ol className="space-y-3">
             {ios ? (
               <>
                 <Step number={1} icon={<Share className="size-5" />}>
-                  Tap <b>Share</b> in Safari's toolbar.
+                  Tap <b>{t('Share')}</b> in Safari's toolbar.
                 </Step>
                 <Step number={2} icon={<PlusSquare className="size-5" />}>
-                  Choose <b>Add to Home Screen</b>.
+                  Choose <b>{t('Add to Home Screen')}</b>.
                 </Step>
                 <Step number={3}>
-                  Open it from your home screen.
+                  {t('Open it from your home screen.')}
                 </Step>
               </>
             ) : (
               <>
                 <Step number={1} icon={<MoreVertical className="size-5" />}>
-                  Open your browser's menu.
+                  {t('Open your browser\'s menu.')}
                 </Step>
                 <Step number={2} icon={<PlusSquare className="size-5" />}>
-                  Choose <b>Install app</b> or <b>Add to Home screen</b>.
+                  Choose <b>{t('Install app')}</b> or <b>{t('Add to Home screen')}</b>.
                 </Step>
               </>
             )}

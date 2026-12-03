@@ -6,6 +6,7 @@ import { mirrorSelfView } from '@/lib/calls/selfView';
 import { cn } from '@/lib/utils';
 import type { MeetingParticipant } from './useMeetingMedia';
 
+import { t } from '@/lib/i18n';
 function useTrackElement(track: Track) {
   return useCallback((element: HTMLMediaElement | null) => {
     if (!element) return;
@@ -25,7 +26,7 @@ function MeetingVideo({ track, label, className }: { track: Track; label: string
 type TileProps = { person: MeetingParticipant; pinned: boolean; onPin: () => void };
 
 function TilePin({ label, pinned, onPin }: { label: string } & Pick<TileProps, 'pinned' | 'onPin'>) {
-  const action = (pinned ? 'Unpin ' : 'Pin ') + label;
+  const action = (pinned ? t('Unpin ') : t('Pin ')) + label;
   return <Button type="button" size="icon-sm" variant="ghost" aria-label={action} title={action}
     className="relative size-8 rounded-full bg-black/65 text-white after:absolute after:top-1/2 after:left-1/2 after:hidden after:size-11 after:-translate-1/2 hover:bg-stone-700 hover:text-white focus-visible:ring-inset focus-visible:ring-white pointer-coarse:after:block"
     onClick={onPin}>
@@ -36,7 +37,7 @@ function TilePin({ label, pinned, onPin }: { label: string } & Pick<TileProps, '
 export function ParticipantTile({ person, solo, compact, pinned, onPin }: TileProps & { solo: boolean; compact: boolean }) {
   const initials = person.name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
   const label = person.isLocal && person.name !== 'You' ? `${person.name} (you)` : person.name;
-  const micLabel = person.micEnabled ? (person.speaking ? 'Speaking' : 'Microphone on') : 'Microphone off';
+  const micLabel = person.micEnabled ? (person.speaking ? t('Speaking') : t('Microphone on')) : t('Microphone off');
   const MicIcon = person.micEnabled ? (person.speaking ? AudioLines : Mic) : MicOff;
   return (
     <figure className="relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip bg-linear-to-br from-stone-800 via-stone-900 to-stone-950 text-stone-50">
@@ -56,9 +57,9 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
         compact && 'items-center px-2 pt-1 pb-1 sm:px-2 sm:pb-1')}>
         <span className="min-w-0 flex-1">
           <bdi className={cn('block truncate text-sm font-semibold sm:text-base', compact && 'text-xs sm:text-sm')}>{label}</bdi>
-          {person.isHost && <span className={compact ? 'sr-only' : 'text-xs text-amber-200'}>Host</span>}
+          {person.isHost && <span className={compact ? 'sr-only' : 'text-xs text-amber-200'}>{t('Host')}</span>}
           {person.cameraEnabled && (!person.camera || person.cameraPaused) && (
-            <span className="block text-xs text-stone-200">{person.cameraPaused ? 'Video paused' : 'Waiting for video'}</span>
+            <span className="block text-xs text-stone-200">{person.cameraPaused ? t('Video paused') : t('Waiting for video')}</span>
           )}
         </span>
         <TilePin label={label} pinned={pinned} onPin={onPin} />
@@ -72,7 +73,7 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
 }
 
 export function ScreenTile({ person, pinned, onPin }: TileProps) {
-  const label = person.isLocal ? 'Your shared screen' : `${person.name}’s shared screen`;
+  const label = person.isLocal ? t('Your shared screen') : `${person.name}’s shared screen`;
   return (
     <figure className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-stone-950 text-stone-50">
       <div className="relative grid min-h-0 place-items-center">
@@ -81,7 +82,7 @@ export function ScreenTile({ person, pinned, onPin }: TileProps) {
         )}
         {(!person.screen || person.screenPaused) && (
           <span className="relative rounded-full bg-stone-900 px-4 py-2 text-sm">
-            {person.screenPaused ? 'Screen share paused' : 'Waiting for shared screen'}
+            {person.screenPaused ? t('Screen share paused') : t('Waiting for shared screen')}
           </span>
         )}
       </div>

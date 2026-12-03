@@ -7,6 +7,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const COOLDOWN_MS = 8000;
 
 /** When each chat was last buzzed, so the countdown survives leaving and reopening the chat. */
@@ -46,8 +47,8 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     onBuzzed?.();
     sendBuzz(conversationId).catch((error: unknown) => {
       toast({
-        title: 'Buzz failed',
-        description: error instanceof Error ? error.message : 'Please try again.',
+        title: t('Buzz failed'),
+        description: error instanceof Error ? error.message : t('Please try again.'),
         variant: 'destructive',
       });
     });
@@ -72,7 +73,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     </svg>
   );
 
-  const label = coolingDown ? 'Wait a moment' : 'Send a BUZZ';
+  const label = coolingDown ? t('Wait a moment') : t('Send a BUZZ');
 
   if (variant === 'large') {
     return (
@@ -86,7 +87,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         )}
       >
         <BeeMark className="size-7 transition-transform group-hover:rotate-12 group-active:scale-90" />
-        {coolingDown ? 'Buzzed!' : 'BUZZ!'}
+        {coolingDown ? t('Buzzed!') : 'BUZZ!'}
       </HapticPress>
     );
   }
@@ -103,7 +104,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         )}
       >
         <BeeMark className="size-6 transition-transform group-hover:rotate-12 group-active:scale-90" />
-        {coolingDown ? 'Buzzed' : 'BUZZ'}
+        {coolingDown ? t('Buzzed') : 'BUZZ'}
       </HapticPress>
     );
   }
@@ -129,14 +130,14 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
           coolingDown ? 'scale-90 opacity-45' : 'motion-safe:group-hover:bee-wiggle',
         )}
       />
-      {variant === 'pill' && <span>{coolingDown ? 'Buzzed' : 'Buzz'}</span>}
+      {variant === 'pill' && <span>{coolingDown ? t('Buzzed') : t('Buzz')}</span>}
     </HapticPress>
   );
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent>{canSend ? label : 'Encryption not supported'}</TooltipContent>
+      <TooltipContent>{canSend ? label : t('Encryption not supported')}</TooltipContent>
     </Tooltip>
   );
 }

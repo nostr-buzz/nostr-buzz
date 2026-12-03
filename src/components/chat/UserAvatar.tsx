@@ -12,6 +12,7 @@ import { tokenizeEmojiMessage } from '@/lib/messageParts';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 /** Fallback avatar colors, all ≥ 4.5:1 against white text. */
 const FALLBACK_COLORS = ['#b45309', '#7c3aed', '#0f766e', '#be123c', '#1d4ed8', '#4d7c0f', '#c2410c', '#6d28d9'];
 
@@ -116,7 +117,7 @@ export function AuthorName({ pubkey, className }: { pubkey: string; className?: 
 }
 
 export function ConversationTitle({ conversation, className }: { conversation: Conversation; className?: string }) {
-  if (conversation.isSelf) return <span className={className}>Saved messages</span>;
+  if (conversation.isSelf) return <span className={className}>{t('Saved messages')}</span>;
   if (conversation.subject) {
     return (
       <span className={className} dir="auto">

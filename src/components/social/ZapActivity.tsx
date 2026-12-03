@@ -8,6 +8,7 @@ import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import type { PostZap } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const preview = focus ? 5 : 2;
@@ -15,9 +16,9 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
   const verifiedMsats = zaps.reduce((sum, zap) => sum + (zap.verified ? Math.round(zap.sats * 1000) : 0), 0);
 
   return (
-    <section aria-label="Zap activity" className="mt-1 border-t pt-2 text-sm">
+    <section aria-label={t('Zap activity')} className="mt-1 border-t pt-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-2 font-semibold">
-        <span className="inline-flex items-center gap-1"><Zap aria-hidden="true" className="size-3.5 text-amber-700 dark:text-amber-400" />Zaps</span>
+        <span className="inline-flex items-center gap-1"><Zap aria-hidden="true" className="size-3.5 text-amber-700 dark:text-amber-400" />{t('Zaps')}</span>
         {Number.isSafeInteger(verifiedMsats) && verifiedMsats > 0 && (
           <span className="font-normal text-muted-foreground">
             {(verifiedMsats / 1000).toLocaleString()} {verifiedMsats === 1000 ? 'sat' : 'sats'} verified
@@ -28,15 +29,15 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
         {visible.map(zap => (
           <li key={zap.paymentHash} className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-1.5">
-              {zap.anonymous ? <span>Anonymous</span> : (
+              {zap.anonymous ? <span>{t('Anonymous')}</span> : (
                 <Link to={`/${nip19.npubEncode(zap.actor)}`} className="max-w-full truncate font-medium hover:underline" dir="auto">
                   <AuthorName pubkey={zap.actor} />
                 </Link>
               )}
               <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {zap.sats === 1 ? 'sat' : 'sats'}</span>
               {!zap.verified && (
-                <span className="text-xs text-muted-foreground" title="This signed public receipt could not be confirmed with the recipient’s current wallet.">
-                  Reported zap
+                <span className="text-xs text-muted-foreground" title={t('This signed public receipt could not be confirmed with the recipient’s current wallet.')}>
+                  {t('Reported zap')}
                 </span>
               )}
               {!zap.anonymous && <SocialBlockMenu pubkey={zap.actor} />}
@@ -47,7 +48,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
       </ul>
       {zaps.length > preview && (
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-11 rounded px-1 font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          {expanded ? 'Show fewer zaps' : `Show ${zaps.length - preview} more ${zaps.length - preview === 1 ? 'zap' : 'zaps'}`}
+          {expanded ? t('Show fewer zaps') : `Show ${zaps.length - preview} more ${zaps.length - preview === 1 ? 'zap' : 'zaps'}`}
         </button>
       )}
     </section>

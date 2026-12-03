@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { type ArticleDraft, editDraftRoute, isTabOnlyDraft, readDrafts, removeDraft, watchDrafts } from '@/lib/social/articleDrafts';
 
+import { t } from '@/lib/i18n';
 export function ArticleDraftList({ pubkey }: { pubkey: string }) {
   const [drafts, setDrafts] = useState(() => readDrafts(pubkey));
   const [selected, setSelected] = useState<ArticleDraft>();
@@ -29,9 +30,9 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
   }
 
   return (
-    <section aria-label="My drafts">
+    <section aria-label={t('My drafts')}>
       {notice && <p role="status" className="px-4 pt-4 text-sm sm:px-6">{notice}</p>}
-      {!drafts.length && <FeedEmpty>No drafts on this device yet. Start a new draft to save it here as you write.</FeedEmpty>}
+      {!drafts.length && <FeedEmpty>{t('No drafts on this device yet. Start a new draft to save it here as you write.')}</FeedEmpty>}
       {drafts.map(draft => {
         const title = draft.title.trim() || draft.body.trim().slice(0, 48) || 'Untitled draft';
         const description = draft.summary.trim() || (draft.title.trim() && draft.body.trim().slice(0, 200));
@@ -43,7 +44,7 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
                 {description && <p dir="auto" className="line-clamp-2 wrap-anywhere text-muted-foreground"><CustomEmojiText text={description} tags={draft.emojiTags ?? []} /></p>}
               </Link>
               <p className="text-xs text-muted-foreground">
-                {isTabOnlyDraft(pubkey, draft.identifier) ? 'Saved in this tab' : 'Saved on this device'}
+                {isTabOnlyDraft(pubkey, draft.identifier) ? t('Saved in this tab') : t('Saved on this device')}
                 · <RelativeTime seconds={draft.updated / 1000} />
               </p>
             </div>
@@ -55,14 +56,14 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Delete draft?</AlertDialogTitle>
+                  <AlertDialogTitle>{t('Delete draft?')}</AlertDialogTitle>
                   <AlertDialogDescription className="wrap-anywhere">
                     “<bdi>{title}</bdi>” will be removed from your drafts on this device. This cannot be undone.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction variant="destructive" onClick={confirmDelete}>Delete draft</AlertDialogAction>
+                  <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" onClick={confirmDelete}>{t('Delete draft')}</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>

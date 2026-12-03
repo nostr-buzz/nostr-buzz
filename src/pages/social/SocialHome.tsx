@@ -12,24 +12,25 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type FeedMode, useFeed } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 export default function SocialHome() {
   const { user } = useCurrentUser();
   const [chosen, setChosen] = useState<FeedMode>('following');
   const mode: FeedMode = user ? chosen : 'global';
   const feed = useFeed(mode);
 
-  useSeoMeta({ title: 'Home · nostr.buzz', description: 'Posts from people you follow on Nostr.' });
+  useSeoMeta({ title: t('Home · nostr.buzz'), description: t('Posts from people you follow on Nostr.') });
 
   const tabs: { key: FeedMode; label: string }[] = [
-    ...(user ? [{ key: 'following' as const, label: 'Following' }] : []),
-    { key: 'global', label: 'Global' },
+    ...(user ? [{ key: 'following' as const, label: t('Following') }] : []),
+    { key: 'global', label: t('Global') },
   ];
 
   return (
     <>
       <SocialHeader>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-2xl font-bold tracking-tight max-md:sr-only">Home</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight max-md:sr-only">{t('Home')}</h1>
           <AppSwitcher current="social" className="min-h-11 md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
@@ -37,7 +38,7 @@ export default function SocialHome() {
 
       <section
         id="home-post-composer"
-        aria-label="New post"
+        aria-label={t('New post')}
         tabIndex={-1}
         className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
@@ -55,7 +56,7 @@ export default function SocialHome() {
           window.scrollTo({ top: 0 });
         }
       }}>
-        <Tabs.List aria-label="Timeline" className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex gap-5 border-b bg-card/95 px-4 backdrop-blur-md sm:px-6">
+        <Tabs.List aria-label={t('Timeline')} className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex gap-5 border-b bg-card/95 px-4 backdrop-blur-md sm:px-6">
           {tabs.map((tab) => (
             <Tabs.Trigger key={tab.key} value={tab.key} className="group relative min-h-11 px-1 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=active]:text-foreground motion-safe:transition-colors">
               {tab.label}
@@ -76,14 +77,14 @@ export default function SocialHome() {
             empty={
               mode === 'following' && feed.followsCount === 0 ? (
                 <FeedEmpty>
-                  <p className="font-semibold text-foreground">Your timeline is empty</p>
-                  <p className="mt-1">Follow people to see their posts here.</p>
+                  <p className="font-semibold text-foreground">{t('Your timeline is empty')}</p>
+                  <p className="mt-1">{t('Follow people to see their posts here.')}</p>
                   <Button className="mt-4 rounded-full" onClick={() => setChosen('global')}>
-                    Explore Global
+                    {t('Explore Global')}
                   </Button>
                 </FeedEmpty>
               ) : (
-                <FeedEmpty>No posts yet. Check your relays or try again in a moment.</FeedEmpty>
+                <FeedEmpty>{t('No posts yet. Check your relays or try again in a moment.')}</FeedEmpty>
               )
             }
           />

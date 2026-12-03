@@ -19,6 +19,7 @@ import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 const MAX_ATTACHMENTS = 4;
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const toolClass = 'size-10 rounded-full text-amber-700 hover:bg-amber-500/10 dark:text-amber-400';
@@ -69,7 +70,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
   if (!user) {
     return (
       <div className={cn('flex items-center justify-between gap-4 border-b px-4 py-4', className)}>
-        <p className="text-sm text-muted-foreground">Join to post, reply and like.</p>
+        <p className="text-sm text-muted-foreground">{t('Join to post, reply and like.')}</p>
         <LoginArea className="max-w-40" />
       </div>
     );
@@ -96,12 +97,12 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
     if (busy || uploadLock.current || !files.length) return;
     const media = files.filter(file => file.type.startsWith('image/') || safeMediaType(file.type, 'video') !== 'application/octet-stream');
     const available = MAX_ATTACHMENTS - attachments.length;
-    if (media.length < files.length) toast({ title: 'Choose a photo or a supported video file' });
+    if (media.length < files.length) toast({ title: t('Choose a photo or a supported video file') });
     const withinLimit = media.filter(file => file.size <= MAX_MEDIA_BYTES[file.type.startsWith('image/') ? 'image' : 'video']);
     if (withinLimit.length < media.length) {
-      toast({ title: 'Attachment too large', description: 'Choose photos up to 30 MB and videos up to 250 MB.' });
+      toast({ title: t('Attachment too large'), description: t('Choose photos up to 30 MB and videos up to 250 MB.') });
     }
-    if (withinLimit.length > available) toast({ title: 'You can attach up to four photos or videos' });
+    if (withinLimit.length > available) toast({ title: t('You can attach up to four photos or videos') });
     const batch = withinLimit.slice(0, available).map(file => ({ id: crypto.randomUUID(), file }));
     if (!batch.length) return;
     uploadLock.current = true;
@@ -120,7 +121,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
             : current.map(item => item.id === id ? { ...item, uploaded: { url, tags: metadata } } : item));
         } catch (error) {
           setAttachments(current => current.filter(item => item.id !== id));
-          toast({ title: 'Upload failed', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+          toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
         }
       }
     } finally {
@@ -143,10 +144,10 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
       setText('');
       emoji.clear();
       setAttachments([]);
-      toast({ title: replyTo ? 'Replied' : 'Posted' });
+      toast({ title: replyTo ? t('Replied') : t('Posted') });
       onDone?.();
     } catch (error) {
-      toast({ title: 'Could not post', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(false);
     }
@@ -188,7 +189,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           <UserAvatar pubkey={user.pubkey} className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
             {preview && text.trim() && (
-              <section aria-label="Post preview" className="min-h-16 py-2 text-lg leading-7">
+              <section aria-label={t('Post preview')} className="min-h-16 py-2 text-lg leading-7">
                 <MessageText content={text.trim()} emojiTags={emoji.tags(text)} hashtags />
               </section>
             )}
@@ -210,8 +211,8 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
               }}
               rows={2}
               dir="auto"
-              placeholder={replyTo ? 'Post your reply' : quote ? 'Add a comment' : "What's happening?"}
-              aria-label={replyTo ? 'Reply' : 'Post'}
+              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : t('What is happening?')}
+              aria-label={replyTo ? t('Reply') : t('Post')}
               className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
 
@@ -223,10 +224,10 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
                       <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
                     </div>
                     <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
-                      {!uploaded && <Loader2 role="status" aria-label="Uploading" className="size-4 shrink-0 motion-safe:animate-spin" />}
+                      {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
                       <span dir="auto" className="min-w-0 flex-1 truncate">{file.name}</span>
                       <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
-                        disabled={busy} aria-label={file.type.startsWith('video/') ? 'Remove video' : 'Remove photo'}
+                        disabled={busy} aria-label={file.type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
                         onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
                         <X className="size-4" />
                       </Button>
@@ -251,15 +252,15 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           variant="ghost"
           size="icon"
           className={toolClass}
-          title="Add photos or videos"
-          aria-label="Add photos or videos"
+          title={t('Add photos or videos')}
+          aria-label={t('Add photos or videos')}
           disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy}
           onClick={() => fileRef.current?.click()}
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
         </Button>
         <EmojiPicker onSelect={(token, definition) => { emoji.remember(definition); insertText(token); }}>
-          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label="Insert emoji" title="Insert emoji" disabled={busy || preview}>
+          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label={t('Insert emoji')} title={t('Insert emoji')} disabled={busy || preview}>
             <Smile />
           </Button>
         </EmojiPicker>
@@ -267,8 +268,8 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           variant="ghost"
           size="icon"
           className={toolClass}
-          aria-label="Insert hashtag"
-          title="Insert hashtag"
+          aria-label={t('Insert hashtag')}
+          title={t('Insert hashtag')}
           disabled={busy || preview}
           onClick={() => insertText('#', true)}
         >
@@ -278,8 +279,8 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
           variant="ghost"
           size="icon"
           className={toolClass}
-          aria-label={preview ? 'Edit text' : 'Preview post'}
-          title={preview ? 'Edit text' : 'Preview post'}
+          aria-label={preview ? t('Edit text') : t('Preview post')}
+          title={preview ? t('Edit text') : t('Preview post')}
           disabled={busy || (!preview && !hasContent)}
           onClick={() => {
             setPreview(!preview);
@@ -302,13 +303,13 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
         />
         <div className="ms-auto flex items-center gap-2">
           {text && (
-            <span className="text-xs tabular-nums text-muted-foreground" title="Character count">
+            <span className="text-xs tabular-nums text-muted-foreground" title={t('Character count')}>
               {characterCount}<span className="sr-only"> characters</span>
             </span>
           )}
           <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
             {busy && <Loader2 className="animate-spin" />}
-            {replyTo ? 'Reply' : 'Post'}
+            {replyTo ? t('Reply') : t('Post')}
           </Button>
         </div>
       </Footer>
@@ -332,8 +333,8 @@ export function ComposeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
         <DialogHeader className="px-4 pt-4">
-          <DialogTitle>{replyTo ? 'Reply' : quote ? 'Quote' : 'New post'}</DialogTitle>
-          <DialogDescription className="sr-only">Write and publish to Nostr.</DialogDescription>
+          <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
         </DialogHeader>
         <PostComposer inDialog replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
       </DialogContent>

@@ -104,6 +104,7 @@ import {
 import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, PUSH_REPLY_EVENT, quietWraps, showLocalNotification, takePendingReplies } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
+import { t } from '@/lib/i18n';
 const TWO_DAYS = 2 * 24 * 60 * 60;
 const STATUS_KIND = 30315;
 const TYPING_SECONDS = 7;
@@ -672,7 +673,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         keys,
         view: {
           id: keys.id,
-          name: current?.name ?? keys.name ?? 'Group',
+          name: current?.name ?? keys.name ?? t('Group'),
           about: current?.about,
           picture: current?.picture,
           members: [...new Set([...(current?.members ?? (me ? [me] : [])), ...(groupJoiners.get(keys.id) ?? [])])],
@@ -798,7 +799,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     assertActiveSigner(protocol);
     // Calls have their own transport and must remain answerable across chat mode changes.
     if (kind !== DM_KIND.call && currentProtocol.current?.(id) !== (protocol === 'nip04')) {
-      throw new Error(protocol === 'nip04' ? 'Select Basic security to send this message.' : 'This action requires Enhanced security.');
+      throw new Error(protocol === 'nip04' ? t('Select Basic security to send this message.') : t('This action requires Enhanced security.'));
     }
   }, [assertActiveSigner]);
   useEffect(() => {
@@ -876,7 +877,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!attending && settings.notifications) {
       const nameOf = (pubkey: string) =>
         displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
-      const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : 'New message';
+      const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : t('New message');
       void showLocalNotification(name, body, message.conversationId, route, !settings.notificationSound, alertRef);
       if (getDelivery() !== 'off') return;
     }

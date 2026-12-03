@@ -13,6 +13,7 @@ import type { MediaKind } from '@/lib/media/blobs';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
+import { t } from '@/lib/i18n';
 export type { QuoteRef } from '@/lib/messageParts';
 
 function prettyUrl(url: string): string {
@@ -72,7 +73,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
     if (part.type === 'text') return <CustomEmojiText key={index} text={part.value} tags={emojiTags} />;
-    if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">Read article</Link>;
+    if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">{t('Read article')}</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (
         <Link key={index} to={`/social/explore?q=${encodeURIComponent(part.value)}`} className="font-semibold text-amber-700 hover:opacity-80 dark:text-amber-400">
@@ -117,7 +118,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           className="inline-flex items-center gap-1 rounded font-semibold hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {kind === 'image' ? <ImageIcon className="size-4" /> : <PlayCircle className="size-4" />}
-          {kind === 'image' ? 'Photo' : 'Video'}
+          {kind === 'image' ? t('Photo') : t('Video')}
         </button>
       );
     }
@@ -148,7 +149,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
               key={`${image.safe}-${index}`}
               type="button"
               onClick={() => openAt(image.safe)}
-              aria-label={images.length > 1 ? `Open photo ${index + 1} of ${images.length}` : 'Open photo'}
+              aria-label={images.length > 1 ? `Open photo ${index + 1} of ${images.length}` : t('Open photo')}
               className={cn(
                 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5',
                 fullMedia && 'grid min-w-0 place-items-center rounded-xl',

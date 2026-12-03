@@ -14,19 +14,20 @@ import { MeetingGallery } from './MeetingGallery';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
 
+import { t } from '@/lib/i18n';
 const connectionLabels: Record<ConnectionState, string> = {
-  [ConnectionState.Connected]: 'Connected',
-  [ConnectionState.Connecting]: 'Connecting',
-  [ConnectionState.Reconnecting]: 'Reconnecting',
-  [ConnectionState.SignalReconnecting]: 'Reconnecting',
-  [ConnectionState.Disconnected]: 'Disconnected',
+  [ConnectionState.Connected]: t('Connected'),
+  [ConnectionState.Connecting]: t('Connecting'),
+  [ConnectionState.Reconnecting]: t('Reconnecting'),
+  [ConnectionState.SignalReconnecting]: t('Reconnecting'),
+  [ConnectionState.Disconnected]: t('Disconnected'),
 };
 
 function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () => void | Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const action = end ? 'End for everyone' : 'Leave meeting';
+  const action = end ? t('End for everyone') : t('Leave meeting');
   async function confirm() {
     if (pending) return;
     setPending(true);
@@ -47,25 +48,25 @@ function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () 
       <AlertDialogTrigger asChild>
         {end ? (
           <Button type="button" variant="outline" className="h-11 rounded-xl text-red-700 dark:text-red-300">
-            End for everyone
+            {t('End for everyone')}
           </Button>
         ) : (
-          <Button type="button" variant="destructive" aria-label="Leave meeting"
+          <Button type="button" variant="destructive" aria-label={t('Leave meeting')}
             className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-1 text-xs sm:max-w-24">
-            <PhoneOff className="size-5" /> Leave
+            <PhoneOff className="size-5" /> {t('Leave')}
           </Button>
         )}
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{end ? 'End this meeting for everyone?' : 'Leave this meeting?'}</AlertDialogTitle>
+          <AlertDialogTitle>{end ? t('End this meeting for everyone?') : t('Leave this meeting?')}</AlertDialogTitle>
           <AlertDialogDescription>
-            {end ? 'Everyone in the room will be disconnected.' : 'You’ll disconnect. Other participants can stay in the room.'}
+            {end ? t('Everyone in the room will be disconnected.') : t('You’ll disconnect. Other participants can stay in the room.')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Stay in meeting</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending}>{t('Stay in meeting')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={pending} onClick={event => {
             event.preventDefault();
             void confirm();
@@ -97,11 +98,11 @@ function CopyInvite({ link }: { link: string }) {
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <Button type="button" disabled={!link} onClick={() => void copy()} className="h-11 rounded-xl">
         {status === 'copied' ? <Check /> : <Link2 />}
-        <span aria-live="polite">{status === 'copied' ? 'Invite copied' : 'Copy invite'}</span>
+        <span aria-live="polite">{status === 'copied' ? t('Invite copied') : t('Copy invite')}</span>
       </Button>
       {status === 'manual' && (
         <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
-          Copy this invite link
+          {t('Copy this invite link')}
           <input readOnly value={link} onFocus={event => event.currentTarget.select()}
             className="h-10 w-44 max-w-full rounded-lg border bg-background px-2 text-base text-foreground" />
         </label>
@@ -150,7 +151,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
               </div>
             </div>
           </div>
-          <div role="group" aria-label="Meeting actions" className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <div role="group" aria-label={t('Meeting actions')} className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <CopyInvite key={link} link={link} />
             {isHost && hostControls}
             {isHost && <ConfirmExit end onConfirm={onEnd} />}
@@ -159,7 +160,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
 
         <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
           !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>
-          <section aria-label="Meeting stage" className={cn('flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
+          <section aria-label={t('Meeting stage')} className={cn('flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
             display.fullscreen && 'rounded-none border-0')}>
             <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display} />
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
@@ -167,11 +168,11 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
             aria-label={unseen ? `Collaboration, ${unseen} new` : undefined}
             className="h-11 w-full justify-start lg:hidden" onClick={() => { setPanelOpen(open => !open); setUnread(0); }}>
-            <MessagesSquare aria-hidden="true" /> Collaboration
+            <MessagesSquare aria-hidden="true" /> {t('Collaboration')}
             {unseen > 0 && <span aria-hidden="true" className="rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground tabular-nums">{unseen > 99 ? '99+' : unseen}</span>}
             <ChevronDown aria-hidden="true" className={cn('ms-auto', panelOpen && 'rotate-180')} />
           </Button>}
-          <aside id={panelId} aria-label="Collaboration panel" className={cn('min-h-0 min-w-0 flex-col',
+          <aside id={panelId} aria-label={t('Collaboration panel')} className={cn('min-h-0 min-w-0 flex-col',
             stageOnly ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex')}>
             <MeetingCollaboration room={room} onActivity={countActivity} />
           </aside>

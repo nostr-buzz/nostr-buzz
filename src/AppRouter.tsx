@@ -19,6 +19,7 @@ import { SocialLayout } from "./components/social/SocialLayout";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { Skeleton } from "./components/ui/skeleton";
 
+import { t } from '@/lib/i18n';
 // Pages most visits never open are downloaded when first opened, so the first screen
 // (chats, the feed) does not wait for them.
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
@@ -32,7 +33,7 @@ const MeetingHub = lazy(() => import("./pages/MeetingHub"));
 const MeetingPage = lazy(() => import("./pages/MeetingPage"));
 
 function PageLoading() {
-  return <div role="status" aria-label="Loading" className="mx-auto max-w-xl space-y-4 p-6">
+  return <div role="status" aria-label={t('Loading')} className="mx-auto max-w-xl space-y-4 p-6">
     <Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full rounded-2xl" />
   </div>;
 }
