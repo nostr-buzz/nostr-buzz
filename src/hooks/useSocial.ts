@@ -5,6 +5,7 @@ import { verifyEvent } from 'nostr-tools/pure';
 import { useMemo, useState } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -14,6 +15,7 @@ import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
 import { rememberDeleted } from '@/lib/social/localDeletions';
+import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
@@ -350,7 +352,7 @@ export function useReplies(id: string | undefined, hints: string[] = []) {
   return { isLoading: live.isLoading, events };
 }
 
-export type NotificationType = 'reply' | 'mention' | 'repost' | 'like' | 'zap';
+export type NotificationType = 'reply' | 'mention' | 'repost' | 'like' | 'zap' | 'follow';
 
 export interface SocialNotification {
   event: NostrEvent;
@@ -377,7 +379,41 @@ function useZapActivity(owner: string | undefined, issuers: readonly string[] | 
   return useQuery<SocialNotification[]>({ queryKey: zapActivityKey(owner, issuers), queryFn: skipToken });
 }
 
-/** Replies, mentions, reposts, likes and zaps for the user. */
+/** The first look at who follows: enough lists to know the existing followers. Later looks ask only for newer lists. */
+const FOLLOWER_BASELINE = 200;
+
+/** People who started following since this device began keeping track. */
+function useNewFollowers(owner: string | undefined, relays: string[]) {
+  const { nostr } = useNostr();
+  return useQuery<SocialNotification[]>({
+    queryKey: ['social', 'new-followers', owner ?? '', relays],
+    enabled: !!owner && relays.length > 0,
+    queryFn: async ({ signal }) => {
+      if (!owner) return [];
+      const record = readFollowerRecord(owner);
+      const lists = await queryRelays(nostr, relays, [record
+        // A few minutes of overlap: relays do not agree on the time to the second.
+        ? { kinds: [3], '#p': [owner], since: Math.max(0, record.checked - 300), limit: 100 }
+        : { kinds: [3], '#p': [owner], limit: FOLLOWER_BASELINE }], signal);
+      const following = lists.filter(list => list.kind === 3 && list.tags.some(([name, value]) => name === 'p' && value === owner));
+      // Nothing came back on the first look (relays unreachable): try again later instead of
+      // recording an empty baseline that would make every follower look new.
+      if (!record && following.length === 0) return [];
+      const next = noteFollowers(record, owner, following, Math.floor(Date.now() / 1000));
+      writeFollowerRecord(owner, next);
+      return newFollowers(next).slice(0, 100).map(({ pubkey, at, id }) => ({
+        // The contact list itself is not kept: a row needs only who, when and a stable key.
+        event: { id, pubkey, kind: 3, created_at: at, tags: [], content: '', sig: '' },
+        type: 'follow' as const,
+        actor: pubkey,
+      }));
+    },
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+}
+
+/** Replies, mentions, reposts, likes, follows and zaps for the user. */
 export function useSocialNotifications() {
   const { user } = useCurrentUser();
   const relays = useSocialRelays();
@@ -398,6 +434,9 @@ export function useSocialNotifications() {
     { kinds: [COMMENT], '#P': [owner], '#K': [String(ARTICLE_KIND)], limit: 150 },
   ] : [], 500);
   const activity = useUndeleted(live.events, relays);
+  const followers = useNewFollowers(owner, relays);
+  const { settings } = useChatSettings();
+  const followsOnly = settings.mentionsFromFollowsOnly;
   const notifications = useMemo(() => {
     const items: SocialNotification[] = [];
     for (const event of activity) {
@@ -417,10 +456,12 @@ export function useSocialNotifications() {
     return items;
   }, [activity, owner]);
   const items = useMemo(
-    () => [...notifications, ...visibleZaps]
+    () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
       .filter((item) => !blocked.has(item.actor) && !([NOTE, COMMENT].includes(item.event.kind) && isProbablySpam(item.event, trusted)))
+      // The same choice as for push alerts: mentions and replies only from people the user follows.
+      .filter((item) => !followsOnly || (item.type !== 'mention' && item.type !== 'reply') || trusted.has(item.actor))
       .sort((a, b) => b.event.created_at - a.event.created_at),
-    [notifications, visibleZaps, blocked, trusted],
+    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly],
   );
   const loadingZaps = !!user && zaps.isPending;
   return { items, isLoading: live.isLoading || loadingZaps };

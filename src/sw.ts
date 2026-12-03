@@ -30,7 +30,7 @@ import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { exactIds, flushExactReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
-import { base64UrlToBytes, claimZapAlert, closeExactNotifications, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, type SocialPush, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, closeExactNotifications, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
@@ -53,7 +53,12 @@ const CALL_ACTIONS = [
   { action: 'dismiss', title: 'Dismiss' },
 ];
 /** On a message notification (where the system shows buttons): read it without opening the app. */
-const MESSAGE_ACTIONS = [{ action: 'mark-read', title: 'Mark as read' }];
+// "Reply" opens a text field in the notification where the system has one (Android, Windows,
+// ChromeOS). Elsewhere it is an ordinary button that opens the chat.
+const MESSAGE_ACTIONS = [
+  { action: 'reply', type: 'text', title: 'Reply', placeholder: 'Message' },
+  { action: 'mark-read', title: 'Mark as read' },
+];
 /** A call notification alerts again this often, like a phone that keeps ringing. */
 const RING_REPEAT_MS = 6000;
 const RING_REPEATS = 3;
@@ -72,7 +77,7 @@ const BACKGROUND_MS = 10_000;
 
 /** Notification options browsers support but TypeScript's DOM lib doesn't list. */
 interface RichNotificationOptions extends NotificationOptions {
-  actions?: { action: string; title: string }[];
+  actions?: { action: string; title: string; type?: string; placeholder?: string }[];
   renotify?: boolean;
   vibrate?: number[];
   timestamp?: number;
@@ -342,10 +347,7 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
       typeof event.id !== 'string' || !HEX64.test(event.id) || event.actor === event.owner ||
       !Number.isSafeInteger(event.at) || event.at < nowSeconds() - 300 || event.at > nowSeconds() + 60 ||
       (needsTarget && (typeof event.target !== 'string' || !HEX64.test(event.target)))) return;
-  // With "only from people I follow" on, a mention or reply from anyone else stays quiet.
-  const stranger = (s?: PushState) => (event.type === 'mention' || event.type === 'reply') && !!s?.mentionFollows && !s.mentionFollows.includes(event.actor);
-  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor) && !stranger(s);
-  if (!allowed(state)) return;
+  if (!socialAlertAllowed(state, event)) return;
   const actor = state.previews ? await publicActor(event.actor, state) : undefined;
   // The server puts the signed kind-7 source ID in notice.id. Its per-endpoint
   // delivery hash is private to the server, and target identifies the liked post.
@@ -360,10 +362,8 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
 }
 
 async function showSocial(event: SocialPush, like: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
-  const stranger = (s?: PushState) => (event.type === 'mention' || event.type === 'reply') && !!s?.mentionFollows && !s.mentionFollows.includes(event.actor);
-  const allowed = (s?: PushState) => s?.enabled && s.socialRelays?.length && s.me === event.owner && !s.blocked?.includes(event.actor) && !stranger(s);
   const latest = await pushGet('state');
-  if (!latest || !allowed(latest)) return;
+  if (!latest || !socialAlertAllowed(latest, event)) return;
   const [named, plain] = SOCIAL_TITLES[event.type];
   const title = latest.previews && actor ? `${named} ${actor.name}` : plain;
   const url = event.type === 'follow' ? '/' + nip19.npubEncode(event.actor)
@@ -845,6 +845,14 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
   const url = safeNotificationPath(data?.url) ?? '/';
+  if (event.action === 'reply') {
+    const text = (event as NotificationEvent & { reply?: string | null }).reply?.trim();
+    // No text field on this system: the tap opens the chat, as a tap on the notification does.
+    if (text && data?.owner) {
+      event.waitUntil(sendReply(data, event.notification.tag, text, url).catch(() => undefined));
+      return;
+    }
+  }
   event.waitUntil(
     (async () => {
       const invite = data?.roomCall && data.encryptedInvite;
@@ -874,6 +882,25 @@ self.addEventListener('notificationclick', (event) => {
     })(),
   );
 });
+
+/**
+ * A reply typed into a notification. The worker has no way to sign and send a message (the
+ * key may live in an extension or on another device), so it leaves the text for the app: an
+ * open window sends it at once, without coming to the front. With no window, the app is
+ * opened on that chat and sends it as it starts.
+ */
+async function sendReply(data: NotificationData, room: string, text: string, url: string): Promise<void> {
+  if (!data.owner) return;
+  await pushSet('pendingReplies', withReply(await pushGet('pendingReplies'), { owner: data.owner, room, text, at: nowSeconds() }));
+  // Answering a message means it was read.
+  await markRead(data, room).catch(() => undefined);
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (windows.length === 0) {
+    await self.clients.openWindow(url);
+    return;
+  }
+  for (const client of windows) client.postMessage({ type: 'reply-waiting' } satisfies WorkerMessage);
+}
 
 /**
  * "Mark as read" on a notification. The chat is marked read up to that message on this

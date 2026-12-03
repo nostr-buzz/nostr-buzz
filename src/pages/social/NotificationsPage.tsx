@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { Heart, MessageCircle, Repeat2, UserRound, Zap } from 'lucide-react';
+import { Heart, MessageCircle, Repeat2, UserPlus, UserRound, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -61,7 +61,7 @@ export default function NotificationsPage() {
       ) : isLoading && activity.length === 0 ? (
         Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />)
       ) : activity.length === 0 ? (
-        <FeedEmpty>{zapsOnly ? 'No incoming zaps yet.' : 'Nothing yet. Likes, replies, reposts and zaps will show up here.'}</FeedEmpty>
+        <FeedEmpty>{zapsOnly ? 'No incoming zaps yet.' : 'Nothing yet. Likes, replies, follows and zaps show up here.'}</FeedEmpty>
       ) : (
         <>
           {activity.slice(0, visibleCount).map(item => <NotificationRow key={item.paymentHash ?? item.event.id} item={item} owner={user.pubkey} />)}
@@ -80,12 +80,13 @@ const ACTION = {
   reply: { icon: MessageCircle, className: 'text-muted-foreground', text: 'commented on the article' },
   like: { icon: Heart, className: 'fill-pink-500 text-pink-500', text: 'liked your post' },
   repost: { icon: Repeat2, className: 'text-emerald-500', text: 'reposted your post' },
+  follow: { icon: UserPlus, className: 'text-sky-500', text: 'followed you' },
   zap: { icon: Zap, className: 'fill-amber-400 text-amber-500', text: 'zapped you' },
 } as const;
 
 function NotificationRow({ item, owner }: { item: SocialNotification; owner: string }) {
   const navigate = useNavigate();
-  const target = useNote(item.articlePath || item.type === 'reply' || item.type === 'mention' ? undefined : item.targetId);
+  const target = useNote(item.articlePath || item.type === 'reply' || item.type === 'mention' || item.type === 'follow' ? undefined : item.targetId);
   const hiddenPreview = useIsBlocked(target.data?.pubkey);
   const likeRowRef = useVisibleReactionReads<HTMLDivElement>(owner, item.type === 'like' ? [item.event.id] : undefined);
 

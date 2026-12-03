@@ -6,7 +6,7 @@ import { covers } from '../dm/readCursor';
 import { sanitizeUrl } from '../sanitize';
 import { alreadyRead, exactIds, type MessageAlertRef, type ReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
 import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
-import { base64UrlToBytes, closeExactNotifications, exactReads, isReceiptId, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, type WorkerMessage } from './store';
+import { base64UrlToBytes, closeExactNotifications, exactReads, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
 const DEFAULT_PUSH_SERVER = 'https://push.nostr.buzz';
@@ -109,6 +109,8 @@ export function registerServiceWorker(): void {
       if (url) window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: url }));
     } else if (data?.type === 'test-arrived') {
       window.dispatchEvent(new CustomEvent(PUSH_TEST_ARRIVED_EVENT));
+    } else if (data?.type === 'reply-waiting') {
+      window.dispatchEvent(new CustomEvent(PUSH_REPLY_EVENT));
     } else if (data?.type === 'zap') {
       window.dispatchEvent(new CustomEvent(PUSH_ZAP_EVENT, { detail: { owner: data.owner, receipt: data.receipt } }));
     }
@@ -340,6 +342,23 @@ export function notifyPush(event: { id: string; kind: number }, relays: string[]
 export async function quietWraps(ids: string[]): Promise<void> {
   if (!PUSH_SERVER || ids.length === 0) return;
   await api('/quiet', { ids }, 1500).catch(() => undefined);
+}
+
+/** Fires in open windows when a reply typed into a notification is waiting to be sent. */
+export const PUSH_REPLY_EVENT = 'nostr-buzz:reply-waiting';
+
+/**
+ * Take this account's replies that were typed into notifications, removing them from the
+ * waiting list. A lock keeps two open tabs from both taking (and sending) the same reply.
+ */
+export async function takePendingReplies(owner: string): Promise<PendingReply[]> {
+  const take = async () => {
+    const { mine, rest } = splitReplies(await pushGet('pendingReplies'), owner, Math.floor(Date.now() / 1000));
+    if (mine.length > 0) await pushSet('pendingReplies', rest.length > 0 ? rest : undefined);
+    return mine;
+  };
+  if (typeof navigator === 'undefined' || !navigator.locks) return take();
+  return navigator.locks.request('nostr-buzz-pending-replies', take);
 }
 
 /** Fires in open windows when a test notification reaches this device. */

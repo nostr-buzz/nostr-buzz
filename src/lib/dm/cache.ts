@@ -103,6 +103,27 @@ export async function saveCachedMessages(
 /** Record id for a text message that is being sent or could not be sent. See DMProvider. */
 export const OUTBOX_PREFIX = 'outbox:';
 
+/**
+ * Turn what the cache held into the messages to show when the app starts.
+ *
+ * A text that was still being sent, or had failed, when the app closed comes back as "not
+ * delivered" (so it is retried), unless its delivered copy is here too: then its outbox entry
+ * is only a leftover, returned in `sent` for the caller to delete. Expired disappearing
+ * messages are not shown again.
+ */
+export function restoreCached(records: Pick<CacheRecord, 'eventId' | 'message'>[], now: number): { messages: ChatMessage[]; sent: string[] } {
+  const delivered = new Set(records.filter(record => !record.eventId.startsWith(OUTBOX_PREFIX)).map(record => record.message.id));
+  const messages: ChatMessage[] = [];
+  const sent: string[] = [];
+  for (const { eventId, message } of records) {
+    if (isExpired(message, now)) continue;
+    if (!eventId.startsWith(OUTBOX_PREFIX)) messages.push({ ...message, envelopeId: eventId });
+    else if (delivered.has(message.id)) sent.push(eventId);
+    else messages.push({ ...message, status: 'failed' });
+  }
+  return { messages, sent };
+}
+
 export async function deleteCachedMessage(owner: string, eventId: string): Promise<void> {
   const db = await openDb();
   if (!db) return;

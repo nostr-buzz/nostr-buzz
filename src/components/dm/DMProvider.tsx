@@ -42,7 +42,7 @@ import {
   parseCallSignal,
   RING_SECONDS,
 } from '@/lib/calls/protocol';
-import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, saveCachedMessages } from '@/lib/dm/cache';
+import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
@@ -101,7 +101,7 @@ import {
   saveKeyring,
   signGroupState,
 } from '@/lib/groups/groups';
-import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, quietWraps, showLocalNotification } from '@/lib/push/client';
+import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, PUSH_REPLY_EVENT, quietWraps, showLocalNotification, takePendingReplies } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
@@ -948,14 +948,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const now = nowSeconds();
       // A text that was still being sent, or had failed, when the app closed comes back as
       // "not delivered" with Retry, unless its delivered copy is here too.
-      const delivered = new Set(records.filter(record => !record.eventId.startsWith(OUTBOX_PREFIX)).map(record => record.message.id));
-      const messages: ChatMessage[] = [];
-      for (const { eventId, message } of records) {
-        if (isExpired(message, now)) continue;
-        if (!eventId.startsWith(OUTBOX_PREFIX)) messages.push({ ...message, envelopeId: eventId });
-        else if (delivered.has(message.id)) void deleteCachedMessage(me, eventId);
-        else messages.push({ ...message, status: 'failed' });
-      }
+      const { messages, sent } = restoreCached(records, now);
+      for (const eventId of sent) void deleteCachedMessage(me, eventId);
       store.upsert(messages, true);
       rememberInvites(messages);
       if (records.length > 0) setStatus('ready');
@@ -1821,6 +1815,23 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   useEffect(() => {
     if (synced) sendWaiting();
   }, [synced]);
+
+  // Replies typed into a notification: the service worker cannot send, so it leaves them here.
+  // They go out like any typed message, so an offline one waits in the outbox above.
+  const sendNotificationReplies = useEffectEvent(() => {
+    if (!me || !synced) return;
+    void takePendingReplies(me).then((replies) => {
+      // Only into a chat that exists here: the room comes from a stored notification.
+      for (const reply of replies) if (conversationMap.has(reply.room)) void sendText(reply.room, reply.text).catch(() => undefined);
+    }).catch(() => undefined);
+  });
+  useEffect(() => {
+    window.addEventListener(PUSH_REPLY_EVENT, sendNotificationReplies);
+    return () => window.removeEventListener(PUSH_REPLY_EVENT, sendNotificationReplies);
+  }, []);
+  useEffect(() => {
+    if (synced) sendNotificationReplies();
+  }, [synced, me]);
 
   const discardMessage = useCallback(
     (message: ChatMessage) => {
