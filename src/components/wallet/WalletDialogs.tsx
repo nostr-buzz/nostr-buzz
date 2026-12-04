@@ -440,7 +440,7 @@ function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string
   });
   if (fee.isLoading) return <p className="text-sm text-muted-foreground">{t('Checking the fee…')}</p>;
   if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : "This invoice can't be paid."}</p>;
-  return <p className="text-sm text-muted-foreground">{fee.data ? `Fee: ${fee.data.toLocaleString()} sats` : t('No fee')}</p>;
+  return <p className="text-sm text-muted-foreground">{fee.data ? `${t('Fee')}: ${fee.data.toLocaleString()} ${t('sats')}` : t('No fee')}</p>;
 }
 
 /** Create an invoice to get paid, and notice when it is paid. */
@@ -608,7 +608,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
               <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
                 <Check className="size-7" />
               </span>
-              <p className="font-display text-xl font-bold">Received {invoice.sats.toLocaleString()} sats</p>
+              <p className="font-display text-xl font-bold">{t('Received')} {invoice.sats.toLocaleString()} {t('sats')}</p>
             </DialogBody>
             <DialogFooter className="justify-center sm:justify-center">
               <Button variant="outline" className="rounded-full" onClick={() => close(false)}>

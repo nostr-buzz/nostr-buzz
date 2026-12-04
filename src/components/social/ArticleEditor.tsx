@@ -192,7 +192,7 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
           </PreviewContainer>}
         </div>
         <div className="flex items-center justify-between gap-2 rounded-b-xl border-t bg-muted/25 px-4 py-2 text-xs font-medium text-muted-foreground">
-          <span>{t('Markdown')}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
+          <span>{t('Markdown')}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? t('word') : t('words')}</span>
         </div>
       </div>
     </div>

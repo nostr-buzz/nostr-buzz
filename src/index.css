@@ -778,6 +778,36 @@ body[data-scroll-locked] > .os-scrollbar,
 }
 
 /* Right-to-left languages: arrows that mean "back" and "forward" point the other way. */
-[dir="rtl"] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-log-out, .lucide-reply, .lucide-forward) {
+[dir="rtl"] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-log-out, .lucide-reply, .lucide-forward, .lucide-send-horizontal, .lucide-undo, .lucide-redo) {
   transform: scaleX(-1);
+}
+
+/*
+ * Right-to-left languages: what is always written left to right stays that way. Keys, links,
+ * relay addresses and code keep their own order, so a dot or a slash never jumps to the
+ * other end, and they read from the left like the Latin text they are.
+ */
+[dir="rtl"] :is(code, kbd, samp, pre, .font-mono) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir="rtl"] :is(code, kbd, samp, .font-mono):not(pre, .text-center, .text-end) {
+  text-align: right;
+}
+
+/* Fields for links, addresses and numbers are typed left to right, and sit on the reading side. */
+[dir="rtl"] :is(input:is([type="url"], [type="email"], [type="tel"], [type="number"], [inputmode="url"], [inputmode="email"], [inputmode="numeric"], [inputmode="decimal"])):not([dir]) {
+  direction: ltr;
+  text-align: right;
+}
+
+/* Arabic script joins its letters: extra or tightened spacing between them breaks the joins. */
+[dir="rtl"] * {
+  letter-spacing: 0 !important;
+}
+
+/* An empty field that takes its direction from what is typed shows its hint in the app's direction. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown {
+  direction: rtl;
 }

@@ -1,10 +1,12 @@
 import { addDays, differenceInMonths, differenceInYears, intlFormatDistance, startOfDay } from 'date-fns';
 
+import { locale } from '@/lib/i18n';
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const justNow = intlFormatDistance(0, 0);
-const elapsed = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' });
+const justNow = intlFormatDistance(0, 0, { locale: locale() });
+const elapsed = new Intl.RelativeTimeFormat(locale(), { numeric: 'always' });
 
 /** Both timestamps are milliseconds. Fresh messages keep one label for their first minute. */
 export function relativeLabel(timestamp: number, now: number, dateOnly = false) {
@@ -17,7 +19,7 @@ export function relativeLabel(timestamp: number, now: number, dateOnly = false) 
     const size = unit === 'minute' ? MINUTE : HOUR;
     const count = Math.floor(age / size);
     const next = delta > 0 ? timestamp - count * size + 1 : timestamp + (count + 1) * size;
-    return { label: intlFormatDistance(timestamp, now, { unit, numeric: 'always' }), next };
+    return { label: intlFormatDistance(timestamp, now, { unit, numeric: 'always', locale: locale() }), next };
   }
 
   const day = startOfDay(timestamp);
@@ -25,7 +27,7 @@ export function relativeLabel(timestamp: number, now: number, dateOnly = false) 
   const years = differenceInYears(day, today);
   const months = differenceInMonths(day, today);
   const label = years ? elapsed.format(years, 'year') : months ? elapsed.format(months, 'month')
-    : intlFormatDistance(day, today, { unit: 'day', numeric: +day === +today ? 'auto' : 'always' });
+    : intlFormatDistance(day, today, { unit: 'day', numeric: +day === +today ? 'auto' : 'always', locale: locale() });
   const midnight = addDays(today, 1).getTime();
   const next = !dateOnly && delta >= DAY ? Math.min(midnight, timestamp - DAY + 1) : midnight;
   return { label, next };

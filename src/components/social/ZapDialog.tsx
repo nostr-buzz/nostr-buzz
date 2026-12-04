@@ -271,7 +271,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <DialogFooter>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
                 {step.name === 'working' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-                {user ? `Zap ${amount > 0 ? amount.toLocaleString() : ''} sats` : t('Log in to zap')}
+                {user ? `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}` : t('Log in to zap')}
               </Button>
             </DialogFooter>
           </>

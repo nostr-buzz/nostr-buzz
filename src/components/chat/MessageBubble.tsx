@@ -381,7 +381,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           <Timer className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span className="min-w-0 truncate">
             {mine ? t('You') : <AuthorName pubkey={message.pubkey} className="font-medium" />}{' '}
-            {seconds > 0 ? `set messages to disappear after ${timerLabel(seconds)}` : 'turned off disappearing messages'}
+            {seconds > 0 ? `${t('set messages to disappear after')} ${t(timerLabel(seconds))}` : t('turned off disappearing messages')}
           </span>
         </span>
       </CenteredEvent>

@@ -8,20 +8,21 @@
  * The language is read once, when the app starts, and changing it reloads the app. That keeps
  * `t` an ordinary function: it works in constants and outside components, with no hook.
  */
-export type Language = 'en' | 'fa';
+export type Language = 'en' | 'fa' | 'ar';
 
 export const LANGUAGES: { id: Language; name: string }[] = [
   { id: 'en', name: 'English' },
   { id: 'fa', name: 'فارسی' },
+  { id: 'ar', name: 'العربية' },
 ];
 
 const STORAGE_KEY = 'nostr-buzz:language';
-const RTL: ReadonlySet<Language> = new Set<Language>(['fa']);
+const RTL: ReadonlySet<Language> = new Set<Language>(['fa', 'ar']);
 
 function stored(): Language {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
-    return value === 'fa' ? 'fa' : 'en';
+    return LANGUAGES.find(({ id }) => id === value)?.id ?? 'en';
   } catch {
     return 'en';
   }
@@ -35,9 +36,10 @@ const current: Language = typeof localStorage === 'undefined' ? 'en' : stored();
  * a constant, already has them. If they cannot be loaded the app starts in English.
  */
 async function load(): Promise<Record<string, string> | undefined> {
-  if (current !== 'fa') return undefined;
   try {
-    return (await import('./i18n.fa')).fa;
+    if (current === 'fa') return (await import('./i18n.fa')).fa;
+    if (current === 'ar') return (await import('./i18n.ar')).ar;
+    return undefined;
   } catch {
     return undefined;
   }
@@ -51,10 +53,30 @@ if (typeof document !== 'undefined') {
 
 export const language = (): Language => current;
 export const isRtl = (): boolean => RTL.has(current);
+/** The reading direction of the app, for components that take it as a prop. */
+export const direction = (): 'ltr' | 'rtl' => (RTL.has(current) ? 'rtl' : 'ltr');
 
-/** The text in the chosen language, or as given when it has no translation. */
+/**
+ * The language for dates and times, so "5 minutes ago" and "Monday" match the rest of the app.
+ * English follows the device, as before. Arabic keeps the digits 0 to 9, like its words here do.
+ */
+export const locale = (): string | undefined =>
+  current === 'fa' ? 'fa' : current === 'ar' ? 'ar-u-nu-latn' : undefined;
+
+const rtl = RTL.has(current);
+const LATIN = /[A-Za-z]/;
+
+/**
+ * The text in the chosen language, or as given when it has no translation.
+ *
+ * In a right-to-left language an untranslated English line is wrapped in invisible marks
+ * (U+2066 and U+2069) that keep it left to right, so its full stop or question mark stays
+ * at its end and does not jump to the other side.
+ */
 export function t(text: string): string {
-  return dictionary?.[text] ?? text;
+  const translated = dictionary?.[text];
+  if (translated !== undefined) return translated;
+  return rtl && LATIN.test(text) ? `\u2066${text}\u2069` : text;
 }
 
 /** Save the choice and start the app again in it. */

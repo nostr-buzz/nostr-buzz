@@ -241,7 +241,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
             {editing ? <Pencil className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Reply className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
             <div className="min-w-0 flex-1 border-s-2 border-amber-500 ps-2">
               <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                {editing ? t('Edit message') : <>Reply to <AuthorName pubkey={context.pubkey} /></>}
+                {editing ? t('Edit message') : <>{t('Reply to')} <AuthorName pubkey={context.pubkey} /></>}
               </p>
               <p className="truncate text-sm text-muted-foreground" dir="auto">
                 <PreviewText text={messagePreview(context)} tags={context.tags} />

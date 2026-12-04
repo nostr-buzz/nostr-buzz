@@ -163,8 +163,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
               <span aria-live="polite" className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
-                <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
-                  <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}
+                <span className="flex shrink-0 items-center gap-0.5" aria-label={`${t('Messages disappear after')} ${t(timerLabel(conversation.disappearAfter))}`}>
+                  <Timer className="size-3" /> {t(timerLabel(conversation.disappearAfter))}
                 </span>
               )}
             </span>

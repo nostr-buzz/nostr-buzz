@@ -516,7 +516,7 @@ function NotificationsSection() {
         <SettingInline label={t('Test call')} description={ringText} />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void ringMe()}
           disabled={!on || !pushEnabled || push.delivery !== 'push' || ring.state === 'waiting'}>
-          {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} Ring me
+          {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} {t('Ring me')}
         </Button>
       </div>
     </Section>
@@ -560,7 +560,7 @@ function ChatsSection() {
 
   return (
     <Section title={t('Chats')}>
-      <SettingSwitch label={t('Enter to send')} description="Shift + Enter for a new line" checked={enterToSend} onCheckedChange={setEnterToSend} />
+      <SettingSwitch label={t('Enter to send')} description={t('Shift + Enter for a new line')} checked={enterToSend} onCheckedChange={setEnterToSend} />
       <SettingSwitch
         label={t('Typing indicator')}
         description={t('Show when you’re typing in one-to-one chats')}
@@ -776,7 +776,7 @@ function NetworkRelaysSection() {
                       : 'rounded-full border px-2 py-0.5 text-xs text-muted-foreground'
                   }
                 >
-                  {key}
+                  {t(key)}
                 </button>
               ))}
             </span>
@@ -882,7 +882,7 @@ function AboutSection() {
     const available = await checkForUpdate();
     setChecking(false);
     if (available) applyUpdate();
-    else toast({ title: "You're up to date" });
+    else toast({ title: t("You're up to date") });
   };
 
   return (

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -88,7 +89,7 @@ export function useSetFollowing() {
         if (context?.previous) queryClient.setQueryData(followsKey(user.pubkey), context.previous);
         else void queryClient.invalidateQueries({ queryKey: followsKey(user.pubkey) });
       }
-      toast({ title: 'Could not update', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not update'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     },
     onSuccess: (pubkeys, { pubkey }) => {
       if (user) queryClient.setQueryData(followsKey(user.pubkey), pubkeys);

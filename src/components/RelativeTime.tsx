@@ -3,16 +3,16 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { watchRelativeTime } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
-const exactDay = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
-const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' });
+import { locale, t } from '@/lib/i18n';
+const exactDay = new Intl.DateTimeFormat(locale(), { dateStyle: 'full' });
+const exactTime = new Intl.DateTimeFormat(locale(), { dateStyle: 'full', timeStyle: 'long' });
 
 // Always the 24-hour clock (20:45), whatever the device prefers.
-const clockTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clockTime = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' });
+const weekday = new Intl.DateTimeFormat(locale(), { weekday: 'short' });
+const monthDay = new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric' });
+const shortDate = new Intl.DateTimeFormat(locale(), { dateStyle: 'short' });
 
 /** The shortest label that still places a moment: time today, weekday this week, then the date. */
 function listTime(date: Date): string {

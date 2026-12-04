@@ -194,7 +194,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
 
         <nav aria-label={t('Profile connections')} className="mt-2 flex items-center gap-4 text-sm">
           <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-            {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}Following
+            {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}{t('Following')}
           </Link>
           <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('Followers')}</Link>
         </nav>

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
@@ -23,7 +24,7 @@ export function Landing() {
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-10 text-center">
-        <Bee3D interactive label="The nostr.buzz bee" className="size-56 sm:size-64" />
+        <Bee3D interactive label={t('The nostr.buzz bee')} className="size-56 sm:size-64" />
 
         <h1 className="mt-4 font-display text-5xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
           Your community on <span className="text-amber-600 dark:text-amber-400">Nostr</span>

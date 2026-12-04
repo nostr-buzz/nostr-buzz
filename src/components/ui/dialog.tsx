@@ -123,7 +123,7 @@ function DialogContent({
         {...sheetDrag}
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] start-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background shadow-lg outline-none sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background shadow-lg outline-none sm:max-w-lg",
           !flush && "modal-padding",
           className
         )}

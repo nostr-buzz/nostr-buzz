@@ -21,7 +21,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
         <span className="inline-flex items-center gap-1"><Zap aria-hidden="true" className="size-3.5 text-amber-700 dark:text-amber-400" />{t('Zaps')}</span>
         {Number.isSafeInteger(verifiedMsats) && verifiedMsats > 0 && (
           <span className="font-normal text-muted-foreground">
-            {(verifiedMsats / 1000).toLocaleString()} {verifiedMsats === 1000 ? 'sat' : 'sats'} verified
+            {(verifiedMsats / 1000).toLocaleString()} {t('sats')} {t('verified')}
           </span>
         )}
       </div>
@@ -34,7 +34,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
                   <AuthorName pubkey={zap.actor} />
                 </Link>
               )}
-              <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {zap.sats === 1 ? 'sat' : 'sats'}</span>
+              <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {t('sats')}</span>
               {!zap.verified && (
                 <span className="text-xs text-muted-foreground" title={t('This signed public receipt could not be confirmed with the recipient’s current wallet.')}>
                   {t('Reported zap')}

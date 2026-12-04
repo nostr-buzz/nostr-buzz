@@ -12,7 +12,7 @@ const Index = () => {
       <div className="my-auto max-w-sm shrink-0 text-center">
         <Bee3D interactive label={t('The nostr.buzz bee')} className="mx-auto size-[min(16rem,32dvh)]" />
         <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight">
-          Welcome to <Wordmark />
+          {t('Welcome to')} <Wordmark />
         </h1>
         <p className="mt-3 text-lg text-muted-foreground">{t('Pick a chat or start a new one.')}</p>
         <p className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-background/80 px-3 py-1 text-sm text-muted-foreground shadow-sm">
