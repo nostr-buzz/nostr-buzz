@@ -17,7 +17,7 @@ import { displayName, shortNpub } from '@/lib/format';
 import { isReply } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type Tab = 'posts' | 'replies' | 'reposts';
 
 /** A person's public profile and posts (like X), inside the social layout. */
@@ -33,7 +33,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
 
   useSeoMeta({
     title: `${name} · nostr.buzz`,
-    description: metadata?.about?.slice(0, 160) || `Send ${name} a private message or a BUZZ on nostr.buzz.`,
+    description: metadata?.about?.slice(0, 160) || tf('Send {name} a private message or a BUZZ on nostr.buzz.', { name }),
   });
 
   const events = feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event)));

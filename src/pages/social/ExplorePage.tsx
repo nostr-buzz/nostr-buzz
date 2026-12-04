@@ -19,7 +19,7 @@ import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
 import { articleRepost, contentWarning, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const views = { posts: t('Posts'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
 
 function PeopleResults({ people }: { people: ContactProfile[] }) {
@@ -46,8 +46,8 @@ function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
   const byPubkey = new Map(profiles.data?.map(p => [p.pubkey, p]));
   return <ul className="divide-y">{suggestions.map(p => {
     const reason = p.following ? (p.follower ? t('You follow each other') : t('You follow'))
-      : p.follower ? t('Follows you') : p.via.length > 1 ? `${p.via.length} shared connections`
-      : `Connected through ${displayName(p.via[0], byPubkey.get(p.via[0])?.metadata)}`;
+      : p.follower ? t('Follows you') : p.via.length > 1 ? tf('{n} shared connections', { n: p.via.length })
+      : tf('Connected through {name}', { name: displayName(p.via[0], byPubkey.get(p.via[0])?.metadata) });
     return <li key={p.pubkey} className="flex items-center gap-3 px-4 py-3 sm:px-6">
       <ProfileSearchLink {...byPubkey.get(p.pubkey)} pubkey={p.pubkey} reason={reason} reasonTags={byPubkey.get(p.via[0])?.emojiTags} />
       <FollowButton pubkey={p.pubkey} icon={false} className="h-9" />

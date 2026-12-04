@@ -55,12 +55,13 @@ function BlockConfirmation({ pubkey }: { pubkey: string }) {
 /** Shown instead of the composer in a chat with someone the user blocked. */
 export function BlockedNotice({ pubkey }: { pubkey: string }) {
   const { unblock, pending } = useBlockActions();
+  const youBlocked = t('You blocked {name}.').split('{name}');
   return (
     <div className="border-t bg-background/90 px-4 pt-3 pb-[max(0.75rem,var(--safe-bottom))] backdrop-blur-md">
       <div className="mx-auto flex max-w-4xl items-center gap-3">
         <Ban className="size-5 shrink-0 text-destructive" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-sm">
-          You blocked <AuthorName pubkey={pubkey} className="font-semibold" />.
+          {youBlocked[0]}<AuthorName pubkey={pubkey} className="font-semibold" />{youBlocked[1]}
         </p>
         <Button variant="outline" className="shrink-0 rounded-full" disabled={pending} onClick={() => unblock(pubkey)}>
           <ShieldCheck /> {t('Unblock')}
@@ -113,11 +114,12 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
 /** Above the composer in a message request: a quick way to block a stranger. */
 export function RequestNotice({ pubkey }: { pubkey: string }) {
   const [confirm, setConfirm] = useState(false);
+  const notContact = t("{name} isn't in your contacts. Reply to accept.").split('{name}');
   return (
     <div className="border-t bg-amber-50 px-4 py-2.5 dark:bg-amber-400/10">
       <div className="mx-auto flex max-w-4xl items-center gap-3">
         <p className="min-w-0 flex-1 text-sm">
-          <AuthorName pubkey={pubkey} className="font-semibold" /> isn't in your contacts. Reply to accept.
+          {notContact[0]}<AuthorName pubkey={pubkey} className="font-semibold" />{notContact[1]}
         </p>
         <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-destructive hover:text-destructive" onClick={() => setConfirm(true)}>
           <Ban /> {t('Block')}

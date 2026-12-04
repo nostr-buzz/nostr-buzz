@@ -2,7 +2,7 @@ import { Volume2 } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type OutputPicker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
 
 export function CallAudioOutput({ audioRef, visible }: { audioRef: RefObject<HTMLAudioElement | null>; visible: boolean }) {
@@ -62,7 +62,7 @@ export function CallAudioOutput({ audioRef, visible }: { audioRef: RefObject<HTM
       setOpen(false);
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        setError('Could not switch audio output. Check device access and try again.');
+        setError(t('Could not switch audio output. Check device access and try again.'));
       }
     } finally {
       choosing.current = false;
@@ -73,7 +73,7 @@ export function CallAudioOutput({ audioRef, visible }: { audioRef: RefObject<HTM
   const options = outputs.filter(d => d.deviceId !== 'default');
   if (chosen && chosen.deviceId !== 'default' && !options.some(d => d.deviceId === chosen.deviceId)) options.push(chosen);
   const routes = [{ id: '', name: t('System default') }, ...options.map((d, i) => ({
-    id: d.deviceId, name: d.label || `Audio output ${i + 1}`,
+    id: d.deviceId, name: d.label || tf('Audio output {n}', { n: i + 1 }),
   }))];
   return (
     <Popover open={visible && open} onOpenChange={next => { setOpen(next); setError(''); }}>

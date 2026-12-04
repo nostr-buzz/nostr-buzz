@@ -57,7 +57,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { pushGet } from '@/lib/push/store';
 import { cn } from '@/lib/utils';
 
-import { type Language, language, LANGUAGES, setLanguage, t } from '@/lib/i18n';
+import { type Language, language, LANGUAGES, setLanguage, t, tf } from '@/lib/i18n';
 /**
  * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
  * no social navigation. Settings are grouped by what they affect.
@@ -276,7 +276,7 @@ function AppearanceSection() {
 
 const VIBRATION_TEXT: Record<HapticSupport, string> = {
   vibration: t('When a buzz arrives or you send one'),
-  ios: 'iPhone: light taps when you send a buzz. Needs System Haptics on.',
+  ios: t('iPhone: light taps when you send a buzz. Needs System Haptics on.'),
   none: t('Not supported on this device'),
 };
 
@@ -401,7 +401,7 @@ function NotificationsSection() {
     }
   };
   const ringText = ring.state === 'arrived'
-    ? `Rang after ${(ring.ms / 1000).toFixed(1)} s`
+    ? tf('Rang after {seconds} s', { seconds: (ring.ms / 1000).toFixed(1) })
     : ring.state === 'waiting'
       ? t('Ringing this device…')
       : ring.state === 'missed'
@@ -427,9 +427,9 @@ function NotificationsSection() {
     : !on || !pushEnabled
       ? t('Get notifications when nostr.buzz is closed')
       : push.delivery === 'push'
-        ? lastPush ? `On. Last one arrived ${formatDistanceToNow(lastPush, { addSuffix: true })}.` : t('On. This device is registered.')
+        ? lastPush ? tf('On. Last one arrived {when}.', { when: formatDistanceToNow(lastPush, { addSuffix: true }) }) : t('On. This device is registered.')
         : push.delivery === 'blocked'
-          ? 'Allow notifications for this installed app in your device settings, then return here.'
+          ? t('Allow notifications for this installed app in your device settings, then return here.')
           : push.delivery === 'error'
             ? t('Registration failed. Trying again automatically.')
             : t('Connecting…');
@@ -516,7 +516,7 @@ function NotificationsSection() {
         <SettingInline label={t('Test call')} description={ringText} />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void ringMe()}
           disabled={!on || !pushEnabled || push.delivery !== 'push' || ring.state === 'waiting'}>
-          {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} Ring me
+          {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} {t('Ring me')}
         </Button>
       </div>
     </Section>
@@ -540,7 +540,7 @@ function SafetySection() {
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
           label={t('Blocked')}
-          description={blockedCount === 0 ? t('No one') : `${blockedCount} ${blockedCount === 1 ? 'person' : 'people'}, in chats and posts`}
+          description={blockedCount === 0 ? t('No one') : blockedCount === 1 ? tf('{n} person, in chats and posts', { n: blockedCount }) : tf('{n} people, in chats and posts', { n: blockedCount })}
         />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setBlockedOpen(true)}>
           {t('Manage')}
@@ -560,7 +560,7 @@ function ChatsSection() {
 
   return (
     <Section title={t('Chats')}>
-      <SettingSwitch label={t('Enter to send')} description="Shift + Enter for a new line" checked={enterToSend} onCheckedChange={setEnterToSend} />
+      <SettingSwitch label={t('Enter to send')} description={t('Shift + Enter for a new line')} checked={enterToSend} onCheckedChange={setEnterToSend} />
       <SettingSwitch
         label={t('Typing indicator')}
         description={t('Show when you’re typing in one-to-one chats')}
@@ -609,15 +609,15 @@ function RelayEditor({
     const bareHost = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d+)?(?:[/?#]|$)/i.test(value);
     const normalized = normalizeSecureRelayUrl(bareHost ? `wss://${value}` : value);
     if (!normalized) {
-      setError('Enter a valid wss:// relay address.');
+      setError(t('Enter a valid wss:// relay address.'));
       return;
     }
     if (relays.includes(normalized)) {
-      setError('That relay is already in the list.');
+      setError(t('That relay is already in the list.'));
       return;
     }
     if (max && relays.length >= max) {
-      setError(`Keep this list to ${max} relays or fewer.`);
+      setError(tf('Keep this list to {n} relays or fewer.', { n: max }));
       return;
     }
     onChange([...relays, normalized]);
@@ -633,7 +633,7 @@ function RelayEditor({
             <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate font-mono text-sm">{url.replace(/^wss:\/\//, '').replace(/\/$/, '')}</span>
             {renderExtra?.(url)}
-            <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={`Remove ${url}`} onClick={() => onChange(relays.filter((r) => r !== url))}>
+            <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={tf('Remove {name}', { name: url })} onClick={() => onChange(relays.filter((r) => r !== url))}>
               <X />
             </Button>
           </li>
@@ -776,7 +776,7 @@ function NetworkRelaysSection() {
                       : 'rounded-full border px-2 py-0.5 text-xs text-muted-foreground'
                   }
                 >
-                  {key}
+                  {t(key)}
                 </button>
               ))}
             </span>
@@ -789,7 +789,7 @@ function NetworkRelaysSection() {
             {t('Cancel')}
           </Button>
           <Button onClick={() => void save()} disabled={isPending}>
-            {isPending && <Loader2 className="animate-spin" />} Save & publish
+            {isPending && <Loader2 className="animate-spin" />} {t('Save & publish')}
           </Button>
         </div>
       )}
@@ -882,7 +882,7 @@ function AboutSection() {
     const available = await checkForUpdate();
     setChecking(false);
     if (available) applyUpdate();
-    else toast({ title: "You're up to date" });
+    else toast({ title: t("You're up to date") });
   };
 
   return (

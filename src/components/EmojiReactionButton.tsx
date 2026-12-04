@@ -1,3 +1,4 @@
+import { tf } from '@/lib/i18n';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { cn } from '@/lib/utils';
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export function EmojiReactionButton({ emoji, tags, count, selected, context = 'chat', readOwner, readIds, disabled, onClick }: Props) {
-  const label = `${emoji} reaction (${count})`;
+  const label = tf('{emoji} reaction ({n})', { emoji, n: count });
   const readRef = useVisibleReactionReads<HTMLButtonElement>(readOwner, readIds);
   return (
     <button ref={readRef} type="button" aria-label={label} title={label} aria-pressed={selected} disabled={disabled} onClick={onClick}

@@ -182,7 +182,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-semibold text-amber-700 dark:text-amber-400">
-            Pinned{pinned.length > 1 ? ` ${current + 1}/${pinned.length}` : ''}
+            {t('Pinned')}{pinned.length > 1 ? ` ${current + 1}/${pinned.length}` : ''}
           </span>
           <span className="block truncate text-sm" dir="auto">
             <AuthorName pubkey={message.pubkey} className="font-medium" />: <PreviewText text={messagePreview(message)} tags={message.tags} />

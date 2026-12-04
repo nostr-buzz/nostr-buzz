@@ -58,7 +58,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
   const onText = (text: string) => {
     const code = parseScannedCode(text);
     if (code.type === 'unsupported') return code.message;
-    if (code.type === 'connect' && configured) return 'This code connects a wallet. A wallet is already set up for this account.';
+    if (code.type === 'connect' && configured) return t('This code connects a wallet. A wallet is already set up for this account.');
     hapticTick();
     switch (code.type) {
       case 'profile':

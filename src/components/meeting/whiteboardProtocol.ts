@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { RoomEvent, type RemoteParticipant, type Room } from 'livekit-client';
 
 export const BOARD_WIDTH = 1000;
@@ -80,7 +81,7 @@ export function openWhiteboard(room: Room, signal: AbortSignal, read: () => Stro
     });
   }
   function failed() {
-    if (!signal.aborted) report('Whiteboard sharing was interrupted. Use Sync board to try again.');
+    if (!signal.aborted) report(t('Whiteboard sharing was interrupted. Use Sync board to try again.'));
   }
 
   function peerState(identity: string) {
@@ -104,7 +105,7 @@ export function openWhiteboard(room: Room, signal: AbortSignal, read: () => Stro
       if (signal.aborted || peer.request !== request) return;
       if (attempt === RETRY_DELAYS.length) {
         peer.request = undefined;
-        report('A participant has not confirmed the whiteboard. Use Sync board to retry.');
+        report(t('A participant has not confirmed the whiteboard. Use Sync board to retry.'));
         return;
       }
       const ids = read().map(s => s.id);
@@ -189,7 +190,7 @@ export function openWhiteboard(room: Room, signal: AbortSignal, read: () => Stro
     sync,
     async draw(stroke: Stroke) {
       if (signal.aborted) return;
-      if (pendingPens >= 4) { report('The whiteboard is still sending. Try that stroke again.'); return; }
+      if (pendingPens >= 4) { report(t('The whiteboard is still sending. Try that stroke again.')); return; }
       pendingPens++;
       try {
         await publish({ strokes: [stroke] });

@@ -9,6 +9,8 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
+import { language } from '@/lib/i18n';
+import type { PushLanguage } from '@/lib/push/words';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import { type GroupKeys, type GroupView, toHex } from '@/lib/groups/groups';
@@ -153,6 +155,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
       void writePushState({
         me,
         secret,
+        ...(language() !== 'en' && { language: language() as PushLanguage }),
         enabled: settings.notifications,
         previews: settings.notificationPreviews,
         sound: settings.notificationSound,

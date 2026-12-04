@@ -15,7 +15,7 @@ import { fileNameFor, type MediaKind, safeMediaType, toDisplayImage } from '@/li
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const MAX_AUTO_DOWNLOAD = 25 * 1024 * 1024;
 
 /** Decrypted object URLs, kept for the whole session so scrolling never re-downloads. */
@@ -104,7 +104,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
     return <FileNotice icon={<AlertTriangle className="size-4" />} text={t('Invalid file link.')} />;
   }
   if (!supported) {
-    return <FileNotice icon={<AlertTriangle className="size-4" />} text={`Unsupported encryption (${algorithm}).`} />;
+    return <FileNotice icon={<AlertTriangle className="size-4" />} text={tf('Unsupported encryption ({algorithm}).', { algorithm })} />;
   }
 
   if (!src) {
@@ -206,7 +206,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       <span className="min-w-0">
         <span className="block truncate font-medium">{mimeType}</span>
         <span className="flex items-center gap-1 text-xs opacity-75">
-          <Lock className="size-3" /> Encrypted{size ? ` · ${formatBytes(size)}` : ''}
+          <Lock className="size-3" /> {t('Encrypted')}{size ? ` · ${formatBytes(size)}` : ''}
         </span>
       </span>
     </a>

@@ -3,7 +3,9 @@
  * the push server registration, local notifications and the app icon badge.
  */
 import { covers } from '../dm/readCursor';
+import { language } from '../i18n';
 import { sanitizeUrl } from '../sanitize';
+import { type PushLanguage, say } from './words';
 import { alreadyRead, exactIds, type MessageAlertRef, type ReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
 import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
 import { base64UrlToBytes, closeExactNotifications, exactReads, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
@@ -391,9 +393,10 @@ export async function sendTestPush(background: boolean): Promise<void> {
     return;
   }
   const registration = await getRegistration();
-  const options = { body: 'You will get messages here while the app is open.', icon: ICON, tag: 'nostr-buzz-test' };
-  if (registration) await registration.showNotification('Notifications work 🐝', options);
-  else new Notification('Notifications work 🐝', options);
+  const words = language() === 'en' ? undefined : language() as PushLanguage;
+  const options = { body: say(words, 'You will get messages here while the app is open.'), icon: ICON, tag: 'nostr-buzz-test' };
+  if (registration) await registration.showNotification(say(words, 'Notifications work 🐝'), options);
+  else new Notification(say(words, 'Notifications work 🐝'), options);
 }
 
 /* ------------------------------ local fallbacks ------------------------------ */

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -20,9 +21,9 @@ export function useChatExport() {
 
   const run = async (save: () => Promise<boolean>) => {
     try {
-      if (await save()) toast({ title: 'Exported' });
+      if (await save()) toast({ title: t('Exported') });
     } catch (error) {
-      toast({ title: 'Could not export', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not export'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     }
   };
 
@@ -33,7 +34,7 @@ export function useChatExport() {
       ),
     exportAll: () =>
       run(async () => {
-        if (!user) throw new Error('You need to be logged in.');
+        if (!user) throw new Error(t('You need to be logged in.'));
         return saveFile(exportFileName('all-chats', 'json'), chatsToJson(conversations, user.pubkey, nameOf), 'application/json');
       }),
     chatCount: conversations.length,

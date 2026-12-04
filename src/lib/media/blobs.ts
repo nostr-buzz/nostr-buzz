@@ -1,3 +1,4 @@
+import { t, tf } from '@/lib/i18n';
 import { PUSH_SERVER } from '@/lib/push/client';
 
 /**
@@ -37,7 +38,7 @@ export function safeMediaType(type: string | null | undefined, kind: MediaKind):
 
 export class MediaTooLargeError extends Error {
   constructor() {
-    super('This file is too big to open here.');
+    super(t('This file is too big to open here.'));
   }
 }
 
@@ -85,10 +86,10 @@ export async function rasterizeSvg(svg: Blob): Promise<Blob> {
     canvas.width = Math.max(1, Math.round(size.width * scale));
     canvas.height = Math.max(1, Math.round(size.height * scale));
     const context = canvas.getContext('2d');
-    if (!context) throw new Error("This picture can't be shown.");
+    if (!context) throw new Error(t("This picture can't be shown."));
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("This picture can't be shown."))), 'image/png'),
+      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error(t("This picture can't be shown.")))), 'image/png'),
     );
   } finally {
     URL.revokeObjectURL(source);
@@ -107,7 +108,7 @@ export async function downloadBlob(url: string, kind: BlobKind, signal?: AbortSi
   const blob = await downloadRaw(url, kind, signal, onProgress);
   if (kind !== 'image' && kind !== 'emoji') return blob;
   const image = await toDisplayImage(blob, blob.type, url);
-  if (kind === 'emoji' && (!RASTER.test(image.type) || !image.size)) throw new Error("This emoji isn't a supported image.");
+  if (kind === 'emoji' && (!RASTER.test(image.type) || !image.size)) throw new Error(t("This emoji isn't a supported image."));
   return image;
 }
 
@@ -117,7 +118,7 @@ async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, on
     if (kind === 'emoji' && error instanceof TypeError && !signal?.aborted) throw new EmojiNetworkError(error.message);
     throw error;
   });
-  if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+  if (!response.ok) throw new Error(tf('The server answered {status}.', { status: response.status }));
   const total = Number(response.headers.get('content-length')) || undefined;
   if (total && total > MAX_MEDIA_BYTES[mediaKind]) throw new MediaTooLargeError();
   // Pictures keep their declared type for now: toDisplayImage decides what is safe to show.

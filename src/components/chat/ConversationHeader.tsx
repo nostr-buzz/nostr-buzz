@@ -121,7 +121,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
       ? `${conversation.participants.length + 1} ${t('members')}`
       : basic
         ? t('Enhanced security off')
-        : author.data?.metadata?.nip05 || 'End-to-end encrypted';
+        : author.data?.metadata?.nip05 || t('End-to-end encrypted');
 
   const copyNpub = async () => {
     if (!other) return;
@@ -163,8 +163,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
               <span aria-live="polite" className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
-                <span className="flex shrink-0 items-center gap-0.5" aria-label={`Messages disappear after ${timerLabel(conversation.disappearAfter)}`}>
-                  <Timer className="size-3" /> {timerLabel(conversation.disappearAfter)}
+                <span className="flex shrink-0 items-center gap-0.5" aria-label={`${t('Messages disappear after')} ${t(timerLabel(conversation.disappearAfter))}`}>
+                  <Timer className="size-3" /> {t(timerLabel(conversation.disappearAfter))}
                 </span>
               )}
             </span>
@@ -301,7 +301,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <p className="line-clamp-2">
-            <AuthorName pubkey={other} className="font-semibold" /> has no DM inbox. Messages may be delayed.
+            {t('{name} has no DM inbox. Messages may be delayed.').split('{name}')[0]}<AuthorName pubkey={other} className="font-semibold" />{t('{name} has no DM inbox. Messages may be delayed.').split('{name}')[1]}
           </p>
         </div>
       )}

@@ -36,7 +36,9 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
                   <ArrowDownLeft className="size-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                 )}
                 <span className="truncate">
-                  {outgoing ? t('Outgoing') : t('Incoming')} {video ? 'video' : 'voice'} call
+                  {outgoing
+                    ? (video ? t('Outgoing video call') : t('Outgoing voice call'))
+                    : (video ? t('Incoming video call') : t('Incoming voice call'))}
                 </span>
               </span>
             </span>
@@ -45,7 +47,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
           <button
             type="button"
             disabled={!canCall}
-            aria-label={`${video ? t('Video') : t('Voice')} call`}
+            aria-label={video ? t('Video call') : t('Voice call')}
             onClick={() => calls.startCall(peer, video)}
             className={cn(
               'flex size-11 shrink-0 items-center justify-center rounded-full text-amber-600 transition-colors hover:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-amber-400',

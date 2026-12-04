@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrSigner } from '@nostrify/nostrify';
 
 /**
@@ -60,7 +61,7 @@ export function mutedPubkeys(list: MuteList): string[] {
  */
 export function setPubkeyMuted(list: MuteList, pubkey: string, muted: boolean): { list: MuteList; changed: boolean } {
   const privateTags = list.privateTags;
-  if (!privateTags) throw new Error("Your block list couldn't be read, so it was left unchanged.");
+  if (!privateTags) throw new Error(t("Your block list couldn't be read, so it was left unchanged."));
   const isTarget = ([name, value]: string[]) => name === 'p' && value === pubkey;
 
   if (muted) {

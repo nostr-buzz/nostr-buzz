@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 /** The part of the source image to keep, in source pixels. */
 export interface CropRect {
   sx: number;
@@ -28,7 +29,7 @@ export async function cropImage(image: HTMLImageElement, rect: CropRect, width: 
   canvas.width = outWidth;
   canvas.height = outHeight;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error("This browser can't edit images.");
+  if (!context) throw new Error(t("This browser can't edit images."));
   const webp = canEncodeWebp();
   if (!webp) {
     context.fillStyle = '#ffffff';
@@ -39,6 +40,6 @@ export async function cropImage(image: HTMLImageElement, rect: CropRect, width: 
   context.drawImage(image, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, outWidth, outHeight);
   const type = webp ? 'image/webp' : 'image/jpeg';
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
-  if (!blob) throw new Error("Couldn't prepare the image.");
+  if (!blob) throw new Error(t("Couldn't prepare the image."));
   return new File([blob], `${name}.${webp ? 'webp' : 'jpg'}`, { type });
 }

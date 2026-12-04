@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { invoicePaymentHash } from './bolt11';
 import type { WalletBackend, WalletPaymentOptions, WalletPaymentResult, WalletTx } from './types';
 
@@ -174,9 +175,9 @@ async function saveNote(bound: BoundNotes | undefined, hash: string | undefined,
 }
 
 export function noteFeedback(status?: NoteStatus) {
-  if (status === 'saved') return 'Note saved in wallet history on this device.';
-  if (status === 'preserved') return 'Your earlier history note was kept.';
-  if (status === 'unavailable') return 'Your note could not be saved on this device.';
+  if (status === 'saved') return t('Note saved in wallet history on this device.');
+  if (status === 'preserved') return t('Your earlier history note was kept.');
+  if (status === 'unavailable') return t('Your note could not be saved on this device.');
 }
 
 export function alreadyPaid(error: unknown) {
@@ -220,16 +221,16 @@ export async function payInvoiceWithNote(backend: WalletBackend, invoice: string
   let sharingFeedback: string | undefined;
   if (shared && backend.kind === 'nwc') {
     sharingFeedback = metadata && result.metadataSent !== false
-      ? 'Your wallet provider decides whether to keep the shared message in its history.'
-      : 'The shared message was omitted from the wallet payment request.';
+      ? t('Your wallet provider decides whether to keep the shared message in its history.')
+      : t('The shared message was omitted from the wallet payment request.');
   } else if (shared && text) {
-    sharingFeedback = 'Could not confirm that the shared message is available to connected wallet apps.';
+    sharingFeedback = t('Could not confirm that the shared message is available to connected wallet apps.');
     if (noteStatus === 'preserved') {
-      sharingFeedback = 'Sharing was skipped because this payment already has a different history note.';
+      sharingFeedback = t('Sharing was skipped because this payment already has a different history note.');
     } else if (writer && submitted && invoiceHash && !conflict && bindings.get(backend) === bound) {
       try {
         await writer.call(backend, { paymentHash: invoiceHash, transferId: result.transferId, message: text });
-        sharingFeedback = 'Shared message saved for connected wallet apps.';
+        sharingFeedback = t('Shared message saved for connected wallet apps.');
       } catch { /* The payment has already been submitted. Only message sharing failed. */ }
     }
   }

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 
 export function useMeetingFocusFullscreen() {
@@ -35,7 +36,7 @@ export function useMeetingFocusFullscreen() {
       }
     } catch {
       requested.current = document.fullscreenElement === document.documentElement;
-      setError('Could not switch fullscreen. Try again.');
+      setError(t('Could not switch fullscreen. Try again.'));
     }
   }
   return { available, fullscreen, error, toggle };

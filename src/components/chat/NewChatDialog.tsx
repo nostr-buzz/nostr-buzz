@@ -21,7 +21,7 @@ import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conv
 import { displayName, shortNpub } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const HEX64 = /^[0-9a-f]{64}$/;
 /** Turns "npub…", "nprofile…", hex or "name@domain" into a pubkey. */
 function useResolvedIdentifier(input: string) {
@@ -381,7 +381,7 @@ function SelectedChip({ pubkey, onRemove }: { pubkey: string; onRemove: () => vo
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Remove ${name}`}
+        aria-label={tf('Remove {name}', { name })}
         className="flex size-5 items-center justify-center rounded-full hover:bg-background/60"
       >
         <X className="size-3.5" />

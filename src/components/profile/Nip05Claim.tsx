@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { checkNip05Name, claimNip05Name, lookupNip05Name, NIP05_DOMAIN, NIP05_NAME_PATTERN, nip05ServiceAvailable, releaseNip05Name } from '@/lib/nip05';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type Status = { state: 'idle' } | { state: 'checking' } | { state: 'available' } | { state: 'unavailable'; reason: string };
 
 /** "Get a free name@nostr.buzz": pick a name, see if it's free, claim it into the NIP-05 field. */
@@ -67,7 +67,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
       setOwned(result.name);
       onUse(result.nip05);
       setOpen(false);
-      toast({ title: `${result.nip05} is yours`, description: t('Save your profile to show it.') });
+      toast({ title: tf('{address} is yours', { address: result.nip05 }), description: t('Save your profile to show it.') });
     } catch (error) {
       toast({ title: t('Could not claim it'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
@@ -94,7 +94,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-400/10 px-3 py-2.5 text-sm">
         <Sparkles className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
         <span className="min-w-0 flex-1 truncate">
-          Yours: <span className="font-semibold">{ownedAddress}</span>
+          {t('Yours: {address}').split('{address}')[0]}<span className="font-semibold">{ownedAddress}</span>{t('Yours: {address}').split('{address}')[1]}
         </span>
         {value.trim().toLowerCase() !== ownedAddress && (
           <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={() => onUse(ownedAddress)}>
@@ -118,7 +118,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
         onClick={() => setOpen(true)}
         className="flex w-full items-center gap-2 rounded-xl border border-dashed border-amber-500/50 px-3 py-2.5 text-start text-sm font-medium text-amber-700 transition-colors hover:bg-amber-400/10 dark:text-amber-400"
       >
-        <Sparkles className="size-4 shrink-0" /> Get a free name@{NIP05_DOMAIN}
+        <Sparkles className="size-4 shrink-0" /> {tf('Get a free name@{domain}', { domain: NIP05_DOMAIN })}
       </button>
     );
   }
@@ -126,7 +126,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
   return (
     <div className="space-y-2 rounded-xl border bg-muted/40 p-3">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold">Your {NIP05_DOMAIN} name</span>
+        <span className="text-sm font-semibold">{tf('Your {domain} name', { domain: NIP05_DOMAIN })}</span>
         <button type="button" aria-label={t('Close')} onClick={() => setOpen(false)} className="rounded-full p-1 text-muted-foreground hover:bg-accent">
           <X className="size-4" />
         </button>
@@ -172,7 +172,7 @@ export function Nip05Claim({ value, onUse }: { value: string; onUse: (nip05: str
                 : t('Letters, numbers, dots, dashes, underscores.')}
         </p>
         <Button size="sm" className="shrink-0 rounded-full px-4 font-bold" disabled={status.state !== 'available' || busy} onClick={() => void claim()}>
-          {busy && <Loader2 className="animate-spin" />} Claim
+          {busy && <Loader2 className="animate-spin" />} {t('Claim')}
         </Button>
       </div>
     </div>

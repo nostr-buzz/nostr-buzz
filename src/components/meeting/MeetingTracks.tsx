@@ -6,7 +6,7 @@ import { mirrorSelfView } from '@/lib/calls/selfView';
 import { cn } from '@/lib/utils';
 import type { MeetingParticipant } from './useMeetingMedia';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 function useTrackElement(track: Track) {
   return useCallback((element: HTMLMediaElement | null) => {
     if (!element) return;
@@ -36,13 +36,13 @@ function TilePin({ label, pinned, onPin }: { label: string } & Pick<TileProps, '
 
 export function ParticipantTile({ person, solo, compact, pinned, onPin }: TileProps & { solo: boolean; compact: boolean }) {
   const initials = person.name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
-  const label = person.isLocal && person.name !== 'You' ? `${person.name} (you)` : person.name;
+  const label = person.isLocal && person.name !== t('You') ? tf('{name} (you)', { name: person.name }) : person.name;
   const micLabel = person.micEnabled ? (person.speaking ? t('Speaking') : t('Microphone on')) : t('Microphone off');
   const MicIcon = person.micEnabled ? (person.speaking ? AudioLines : Mic) : MicOff;
   return (
     <figure className="relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip bg-linear-to-br from-stone-800 via-stone-900 to-stone-950 text-stone-50">
       {person.camera ? (
-        <MeetingVideo track={person.camera} label={`${label} camera`}
+        <MeetingVideo track={person.camera} label={tf('{name} camera', { name: label })}
           className={cn('absolute inset-0 size-full object-cover', person.isLocal && mirrorSelfView(person.camera.mediaStreamTrack) && '-scale-x-100')} />
       ) : (
         <div aria-hidden="true" className={cn(
@@ -73,7 +73,7 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
 }
 
 export function ScreenTile({ person, pinned, onPin }: TileProps) {
-  const label = person.isLocal ? t('Your shared screen') : `${person.name}’s shared screen`;
+  const label = person.isLocal ? t('Your shared screen') : tf('{name}’s shared screen', { name: person.name });
   return (
     <figure className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-stone-950 text-stone-50">
       <div className="relative grid min-h-0 place-items-center">

@@ -52,7 +52,7 @@ export function DisappearingDialog({
                   selected && 'text-amber-700 dark:text-amber-400',
                 )}
               >
-                {option.label}
+                {t(option.label)}
                 {selected && <Check className="size-5" aria-hidden="true" />}
               </button>
             );

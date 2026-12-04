@@ -69,7 +69,7 @@ import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { BlobImage } from '@/components/media/BlobMedia';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 interface ProfileSheetProps {
   conversation: Conversation;
   open: boolean;
@@ -177,7 +177,7 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
         <SheetTitle className="truncate font-display text-xl">
           <ConversationTitle conversation={conversation} />
         </SheetTitle>
-        <SheetDescription>{members.length} members</SheetDescription>
+        <SheetDescription>{tf('{n} members', { n: members.length })}</SheetDescription>
       </SheetHeader>
       <SheetBody className="space-y-6 px-6 py-6">
         <div className="flex flex-col items-center gap-2 text-center">
@@ -243,7 +243,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
     );
   };
 
-  const remove = (pubkey: string) => run(removeGroupMember(group.id, pubkey), 'Could not remove');
+  const remove = (pubkey: string) => run(removeGroupMember(group.id, pubkey), t('Could not remove'));
 
   return (
     <>
@@ -251,7 +251,7 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
         <SheetTitle className="truncate font-display text-xl" dir="auto">
           {group.name}
         </SheetTitle>
-        <SheetDescription>{group.members.length} members</SheetDescription>
+        <SheetDescription>{tf('{n} members', { n: group.members.length })}</SheetDescription>
       </SheetHeader>
       <SheetBody className="space-y-6 px-6 py-6">
         <div className="flex flex-col items-center gap-2 text-center">
@@ -310,8 +310,8 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
                     <AuthorName pubkey={pubkey} />
                     {pubkey === me && <span className="ms-1 text-muted-foreground">{t('(you)')}</span>}
                   </span>
-                  {group.admins.includes(pubkey) && <span className="text-xs text-muted-foreground">admin</span>}
-                  {group.muted[pubkey] !== undefined && <span className="text-xs text-destructive">muted</span>}
+                  {group.admins.includes(pubkey) && <span className="text-xs text-muted-foreground">{t('admin')}</span>}
+                  {group.muted[pubkey] !== undefined && <span className="text-xs text-destructive">{t('muted')}</span>}
                 </Link>
                 {canEdit && pubkey !== me && (
                   <DropdownMenu>
@@ -322,21 +322,21 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={(event) => event.preventDefault()}>
                       {group.admins.includes(pubkey) ? (
-                        <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, false), 'Could not update admin')}>
+                        <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, false), t('Could not update admin'))}>
                           <ShieldOff /> {t('Remove admin')}
                         </DropdownMenuItem>
                       ) : (
-                        <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, true), 'Could not make admin')}>
+                        <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, true), t('Could not make admin'))}>
                           <ShieldCheck /> {t('Make admin')}
                         </DropdownMenuItem>
                       )}
                       {!group.admins.includes(pubkey) &&
                         (group.muted[pubkey] !== undefined ? (
-                          <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, false), 'Could not unmute')}>
+                          <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, false), t('Could not unmute'))}>
                             <MessageSquare /> {t('Allow messages')}
                           </DropdownMenuItem>
                         ) : (
-                          <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, true), 'Could not mute')}>
+                          <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, true), t('Could not mute'))}>
                             <MessageSquareOff /> {t('Mute (no sending)')}
                           </DropdownMenuItem>
                         ))}
@@ -511,7 +511,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
           {t('Cancel')}
         </Button>
         <Button onClick={() => void save()} disabled={saving || upload.isPending || !name.trim()}>
-          {saving && <Loader2 className="animate-spin" />} Save
+          {saving && <Loader2 className="animate-spin" />} {t('Save')}
         </Button>
       </DialogFooter>
     </>
@@ -589,7 +589,7 @@ function InviteLinkSection({ group }: { group: GroupView }) {
               disabled={resetting}
               onClick={() => setConfirmReset(true)}
             >
-              {resetting ? <Loader2 className="animate-spin" /> : <RotateCcw />} Reset link
+              {resetting ? <Loader2 className="animate-spin" /> : <RotateCcw />} {t('Reset link')}
             </Button>
           )}
         </div>

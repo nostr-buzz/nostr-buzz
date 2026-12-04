@@ -12,6 +12,9 @@ import { t } from '@/lib/i18n';
  */
 export function InstallHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const ios = isIOS();
+  const tapShare = t("Tap {share} in Safari's toolbar.").split('{share}');
+  const chooseAdd = t('Choose {add}.').split('{add}');
+  const chooseInstall = t('Choose {install} or {add}.').split(/\{\w+\}/);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
@@ -25,10 +28,10 @@ export function InstallHelpDialog({ open, onOpenChange }: { open: boolean; onOpe
             {ios ? (
               <>
                 <Step number={1} icon={<Share className="size-5" />}>
-                  Tap <b>{t('Share')}</b> in Safari's toolbar.
+                  {tapShare[0]}<b>{t('Share')}</b>{tapShare[1]}
                 </Step>
                 <Step number={2} icon={<PlusSquare className="size-5" />}>
-                  Choose <b>{t('Add to Home Screen')}</b>.
+                  {chooseAdd[0]}<b>{t('Add to Home Screen')}</b>{chooseAdd[1]}
                 </Step>
                 <Step number={3}>
                   {t('Open it from your home screen.')}
@@ -40,7 +43,7 @@ export function InstallHelpDialog({ open, onOpenChange }: { open: boolean; onOpe
                   {t('Open your browser\'s menu.')}
                 </Step>
                 <Step number={2} icon={<PlusSquare className="size-5" />}>
-                  Choose <b>{t('Install app')}</b> or <b>{t('Add to Home screen')}</b>.
+                  {chooseInstall[0]}<b>{t('Install app')}</b>{chooseInstall[1]}<b>{t('Add to Home screen')}</b>{chooseInstall[2]}
                 </Step>
               </>
             )}

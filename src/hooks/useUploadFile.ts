@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useMutation } from "@tanstack/react-query";
 import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 
@@ -12,7 +13,7 @@ export function useUploadFile() {
   return useMutation({
     mutationFn: async (file: File) => {
       if (!user) {
-        throw new Error('Must be logged in to upload files');
+        throw new Error(t('Must be logged in to upload files'));
       }
 
       const servers = getEffectiveBlossomServers(
@@ -21,7 +22,7 @@ export function useUploadFile() {
       );
 
       if (servers.length === 0) {
-        throw new Error('No Blossom servers configured');
+        throw new Error(t('No Blossom servers configured'));
       }
 
       const uploader = new BlossomUploader({

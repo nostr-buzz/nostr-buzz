@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrFilter, NostrMetadata } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -81,7 +82,7 @@ export function useProfileSearch(input: string, enabled = true) {
         stop.abort();
       }
       signal.throwIfAborted();
-      if (!answered) throw new Error('Search relays are unavailable.');
+      if (!answered) throw new Error(t('Search relays are unavailable.'));
       const results: { profile: ContactProfile; score: number }[] = [];
       for (const found of matches.values()) {
         const cacheKey = ['nostr', 'author', found.pubkey];

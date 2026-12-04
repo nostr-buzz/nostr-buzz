@@ -25,7 +25,7 @@ import { type Article, articleRoute } from '@/lib/social/articles';
 import { contentWarning } from '@/lib/social/notes';
 import './article-reader.css';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 function Reader({ article, relays }: { article: Article; relays: string[] }) {
   const { event, title, summary, image, publishedAt, minutes, topics } = article;
   const { data: author } = useAuthor(event.pubkey);
@@ -47,7 +47,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t py-4 text-sm text-muted-foreground">
           <RelativeTime seconds={publishedAt} />
-          <span className="inline-flex items-center gap-1.5"><Clock3 aria-hidden="true" className="size-4" />{minutes} min read</span>
+          <span className="inline-flex items-center gap-1.5"><Clock3 aria-hidden="true" className="size-4" />{tf('{n} min read', { n: minutes })}</span>
         </div>
       </header>
       {warning && !revealed ? (

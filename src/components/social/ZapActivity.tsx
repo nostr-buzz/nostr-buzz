@@ -8,7 +8,7 @@ import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import type { PostZap } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const preview = focus ? 5 : 2;
@@ -21,7 +21,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
         <span className="inline-flex items-center gap-1"><Zap aria-hidden="true" className="size-3.5 text-amber-700 dark:text-amber-400" />{t('Zaps')}</span>
         {Number.isSafeInteger(verifiedMsats) && verifiedMsats > 0 && (
           <span className="font-normal text-muted-foreground">
-            {(verifiedMsats / 1000).toLocaleString()} {verifiedMsats === 1000 ? 'sat' : 'sats'} verified
+            {(verifiedMsats / 1000).toLocaleString()} {t('sats')} {t('verified')}
           </span>
         )}
       </div>
@@ -34,7 +34,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
                   <AuthorName pubkey={zap.actor} />
                 </Link>
               )}
-              <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {zap.sats === 1 ? 'sat' : 'sats'}</span>
+              <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {t('sats')}</span>
               {!zap.verified && (
                 <span className="text-xs text-muted-foreground" title={t('This signed public receipt could not be confirmed with the recipient’s current wallet.')}>
                   {t('Reported zap')}
@@ -48,7 +48,9 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
       </ul>
       {zaps.length > preview && (
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-11 rounded px-1 font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          {expanded ? t('Show fewer zaps') : `Show ${zaps.length - preview} more ${zaps.length - preview === 1 ? 'zap' : 'zaps'}`}
+          {expanded ? t('Show fewer zaps') : zaps.length - preview === 1
+          ? tf('Show {n} more zap', { n: zaps.length - preview })
+          : tf('Show {n} more zaps', { n: zaps.length - preview })}
         </button>
       )}
     </section>

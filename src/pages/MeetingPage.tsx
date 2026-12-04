@@ -130,7 +130,7 @@ function Lobby({ slug }: { slug: string }) {
           [DisconnectReason.ROOM_DELETED]: t('The host ended this meeting.'),
           [DisconnectReason.PARTICIPANT_REMOVED]: t('The host removed you from this meeting.'),
         };
-        setError((reason !== undefined && messages[reason]) || 'You were disconnected. You can join again.');
+        setError((reason !== undefined && messages[reason]) || t('You were disconnected. You can join again.'));
         void info.refetch();
       });
       await room.connect(grant.url, grant.token);
@@ -162,7 +162,7 @@ function Lobby({ slug }: { slug: string }) {
     void navigate('/meeting', { replace: true });
   };
   const end = async () => {
-    if (!host || !user || !life.current) throw new Error('Only the host can end this meeting.');
+    if (!host || !user || !life.current) throw new Error(t('Only the host can end this meeting.'));
     const signal = life.current.signal;
     await endMeeting(slug, user, signal);
     if (!signal.aborted) leave();

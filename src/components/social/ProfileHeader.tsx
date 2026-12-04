@@ -28,7 +28,7 @@ import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 /** "_@domain.com" is the domain's own name: show just the domain. */
 function prettyNip05(nip05: string): string {
   return nip05.startsWith('_@') ? nip05.slice(2) : nip05;
@@ -155,7 +155,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
                 type="button"
                 onClick={() => void copyNpub()}
                 className="inline-flex max-w-full min-w-0 items-center gap-1 rounded hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                aria-label={`Copy npub (${shortNpub(pubkey)})`}
+                aria-label={tf('Copy npub ({npub})', { npub: shortNpub(pubkey) })}
               >
                 <span className="truncate">{metadata?.nip05 ? prettyNip05(metadata.nip05) : shortNpub(pubkey)}</span>
                 {verified && <BadgeCheck className="size-4 shrink-0 fill-amber-400 text-background" aria-label={t('Verified address')} />}
@@ -194,7 +194,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
 
         <nav aria-label={t('Profile connections')} className="mt-2 flex items-center gap-4 text-sm">
           <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-            {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}Following
+            {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}{t('Following')}
           </Link>
           <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('Followers')}</Link>
         </nav>
@@ -223,10 +223,10 @@ function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: stri
   const npub = nip19.npubEncode(pubkey);
   const link = `${window.location.origin}/${npub}`;
 
-  const copy = async (value: string, label: string) => {
+  const copy = async (value: string, copied: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast({ title: `${label} copied` });
+      toast({ title: copied });
     } catch {
       toast({ title: t('Could not copy'), variant: 'destructive' });
     }
@@ -254,10 +254,10 @@ function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: stri
         </DialogBody>
         <DialogFooter className="flex-col sm:flex-col">
           <div className="grid w-full grid-cols-2 gap-2">
-            <Button variant="outline" className="rounded-xl" onClick={() => void copy(npub, 'npub')}>
+            <Button variant="outline" className="rounded-xl" onClick={() => void copy(npub, t('npub copied'))}>
               <Copy /> {t('Copy npub')}
             </Button>
-            <Button variant="outline" className="rounded-xl" onClick={() => void copy(link, 'Link')}>
+            <Button variant="outline" className="rounded-xl" onClick={() => void copy(link, t('Link copied'))}>
               <Link2 /> {t('Copy link')}
             </Button>
           </div>

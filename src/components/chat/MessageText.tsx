@@ -13,7 +13,7 @@ import type { MediaKind } from '@/lib/media/blobs';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export type { QuoteRef } from '@/lib/messageParts';
 
 function prettyUrl(url: string): string {
@@ -149,7 +149,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
               key={`${image.safe}-${index}`}
               type="button"
               onClick={() => openAt(image.safe)}
-              aria-label={images.length > 1 ? `Open photo ${index + 1} of ${images.length}` : t('Open photo')}
+              aria-label={images.length > 1 ? tf('Open photo {n} of {total}', { n: index + 1, total: images.length }) : t('Open photo')}
               className={cn(
                 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5',
                 fullMedia && 'grid min-w-0 place-items-center rounded-xl',

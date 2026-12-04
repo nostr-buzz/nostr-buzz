@@ -1,3 +1,4 @@
+import { tf } from '@/lib/i18n';
 import { Clock3, EyeOff } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
@@ -50,7 +51,7 @@ export function ArticleCard({ article }: { article: Article }) {
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1 whitespace-nowrap"><Clock3 aria-hidden="true" className="size-3.5" />{article.minutes} min read</span>
+        <span className="inline-flex items-center gap-1 whitespace-nowrap"><Clock3 aria-hidden="true" className="size-3.5" />{tf('{n} min read', { n: article.minutes })}</span>
         {!warning && article.topics.slice(0, 3).map(topic => (
           <span key={topic} dir="auto" className="max-w-36 truncate rounded-full bg-muted px-2 py-1">#{topic}</span>
         ))}

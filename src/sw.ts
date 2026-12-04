@@ -33,6 +33,7 @@ import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from
 import { base64UrlToBytes, claimZapAlert, closeExactNotifications, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
+import { type PushLanguage, say } from '@/lib/push/words';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -48,16 +49,16 @@ const ZAP_MAX_AGE_SECONDS = 5 * 60;
 const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
 /** Buttons on an incoming call notification (where the system shows them). */
-const CALL_ACTIONS = [
-  { action: 'accept-call', title: 'Answer' },
-  { action: 'dismiss', title: 'Dismiss' },
+const callActions = (language: PushLanguage | undefined) => [
+  { action: 'accept-call', title: say(language, 'Answer') },
+  { action: 'dismiss', title: say(language, 'Dismiss') },
 ];
 /** On a message notification (where the system shows buttons): read it without opening the app. */
 // "Reply" opens a text field in the notification where the system has one (Android, Windows,
 // ChromeOS). Elsewhere it is an ordinary button that opens the chat.
-const MESSAGE_ACTIONS = [
-  { action: 'reply', type: 'text', title: 'Reply', placeholder: 'Message' },
-  { action: 'mark-read', title: 'Mark as read' },
+const messageActions = (language: PushLanguage | undefined) => [
+  { action: 'reply', type: 'text', title: say(language, 'Reply'), placeholder: say(language, 'Message') },
+  { action: 'mark-read', title: say(language, 'Mark as read') },
 ];
 /** A call notification alerts again this often, like a phone that keeps ringing. */
 const RING_REPEAT_MS = 6000;
@@ -209,15 +210,16 @@ async function showNothing(): Promise<void> {
 /** A practice ring: looks, sounds and stays like an incoming call, then goes away by itself. */
 async function showTestCall(): Promise<void> {
   const tag = 'nostr-buzz-test-call';
-  const sound = (await pushGet('state'))?.sound !== false;
+  const state = await pushGet('state');
+  const sound = state?.sound !== false;
   const options: RichNotificationOptions = {
-    body: '📞 Test call. This is how a call rings.',
+    body: say(state?.language, '📞 Test call. This is how a call rings.'),
     ...await pictures(undefined, 0),
     tag,
     renotify: true,
     silent: !sound,
     requireInteraction: true,
-    actions: [{ action: 'dismiss', title: 'Dismiss' }],
+    actions: [{ action: 'dismiss', title: say(state?.language, 'Dismiss') }],
     data: { url: '/settings', lines: [] } satisfies NotificationData,
     ...(sound ? { vibrate: CALL_VIBRATION } : {}),
   };
@@ -278,8 +280,9 @@ async function onPush(event: PushEvent): Promise<void> {
       client.postMessage({ type: 'test-arrived', call: payload.c === 1 } satisfies WorkerMessage);
     }
     if (payload.c === 1) return showTestCall();
-    await self.registration.showNotification('Notifications work 🐝', {
-      body: 'You will get messages here, even with the app closed.',
+    const language = (await pushGet('state'))?.language;
+    await self.registration.showNotification(say(language, 'Notifications work 🐝'), {
+      body: say(language, 'You will get messages here, even with the app closed.'),
       ...await pictures(undefined, 0),
       tag: 'nostr-buzz-test',
       data: { url: '/settings', lines: [] } satisfies NotificationData,
@@ -332,11 +335,11 @@ function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | unde
 
 /** Notification titles by kind of social activity: with the person's name, and without. */
 const SOCIAL_TITLES: Record<SocialPush['type'], [string, string]> = {
-  like: ['Liked by', 'New like'],
-  follow: ['Followed by', 'New follower'],
-  mention: ['Mentioned by', 'New mention'],
-  reply: ['Reply from', 'New reply'],
-  repost: ['Reposted by', 'New repost'],
+  like: ['Liked by {name}', 'New like'],
+  follow: ['Followed by {name}', 'New follower'],
+  mention: ['Mentioned by {name}', 'New mention'],
+  reply: ['Reply from {name}', 'New reply'],
+  repost: ['Reposted by {name}', 'New repost'],
 };
 
 async function deliverSocial(event: SocialPush, state: PushState): Promise<void> {
@@ -365,7 +368,7 @@ async function showSocial(event: SocialPush, like: boolean, actor: Awaited<Retur
   const latest = await pushGet('state');
   if (!latest || !socialAlertAllowed(latest, event)) return;
   const [named, plain] = SOCIAL_TITLES[event.type];
-  const title = latest.previews && actor ? `${named} ${actor.name}` : plain;
+  const title = latest.previews && actor ? say(latest.language, named, { name: actor.name }) : say(latest.language, plain);
   const url = event.type === 'follow' ? '/' + nip19.npubEncode(event.actor)
     : '/' + nip19.noteEncode(event.type === 'mention' || event.type === 'reply' ? event.id : event.target ?? event.id);
   await self.registration.showNotification(title, {
@@ -390,7 +393,7 @@ async function deliverZap(receipt: NostrEvent, owner: string): Promise<void> {
   const profile = state.previews && !zap.anonymous ? await publicActor(zap.actor, state) : undefined;
   const latest = await pushGet('state');
   if (!latest || !verifiedZap(receipt, owner, latest)) return;
-  const { title, body, url } = formatZapAlert(zap, latest.previews, profile?.name);
+  const { title, body, url } = formatZapAlert(zap, latest.previews, profile?.name, latest.language);
   await self.registration.showNotification(title, {
     body, ...await pictures(latest.previews ? profile?.picture : undefined, PICTURE_MS), silent: latest.sound !== true,
     tag: 'zap:' + owner + ':' + zap.paymentHash,
@@ -507,10 +510,10 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
     if (state.blocked?.includes(event.pubkey)) return undefined;
     if (nowSeconds() - event.created_at > MAX_AGE_SECONDS) return undefined;
     if (state.muted.includes(event.pubkey) || !state.known.includes(event.pubkey)) return undefined;
-    if (!state.secret) return genericAlert();
+    if (!state.secret) return genericAlert(state);
     const text = state.previews
       ? messagePreview({ kind: DM_KIND.legacy, ...decodeBasicEmoji(await nip04.decrypt(state.secret, event.pubkey, event.content), event.tags) })
-      : 'New message';
+      : say(state.language, 'New message');
     if (!text) return undefined;
     return {
       tag: event.pubkey,
@@ -537,7 +540,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
 
   if (!targets.includes(state.me)) return undefined;
   // Extension and remote-signer logins keep the key away from this device's storage.
-  if (!state.secret) return genericAlert();
+  if (!state.secret) return genericAlert(state);
 
   const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(state.secret)), event);
   if (rumor.kind === ROOM_CALL_KIND) return roomCallAlert(rumor, state, event);
@@ -558,7 +561,7 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
     if (event.offer.from === state.me || !state.known.includes(peer) || state.muted.includes(peer)) return;
     return {
       tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer),
-      line: event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call',
+      line: say(state.language, event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call'),
       url: url + '?callWrap=' + envelope.id, encryptedInvite: envelope, at: rumor.created_at, callId: event.offer.callId,
       ringUntil: rumor.created_at + ROOM_RING_SECONDS, buzz: true,
     };
@@ -577,7 +580,7 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
   });
   if (!ringing) return;
   if (from === state.me || type !== 'hangup') { ringing.close(); return; }
-  return { tag: peer, title: nameOf(state, peer), line: 'Missed call', icon: pictureOf(state, peer),
+  return { tag: peer, title: nameOf(state, peer), line: say(state.language, 'Missed call'), icon: pictureOf(state, peer),
     url, buzz: true, quietUpdate: true, at: rumor.created_at };
 }
 
@@ -593,7 +596,7 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
   return {
     tag: signal.from,
     title: nameOf(state, signal.from),
-    line: 'Missed call',
+    line: say(state.language, 'Missed call'),
     url: conversationRoute(signal.from),
     icon: pictureOf(state, signal.from),
     buzz: true,
@@ -602,8 +605,8 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
   };
 }
 
-function genericAlert(): Alert {
-  return { tag: 'nostr-buzz-message', title: 'New message', url: '/' };
+function genericAlert(state: PushState): Alert {
+  return { tag: 'nostr-buzz-message', title: say(state.language, 'New message'), url: '/' };
 }
 
 function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzzGroup: boolean): Alert | undefined {
@@ -620,8 +623,8 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   const url = conversationRoute(conversationId);
   const icon = pictureOf(state, buzzGroup ? conversationId : rumor.pubkey) ?? pictureOf(state, rumor.pubkey);
   const roomName = buzzGroup
-    ? state.names[conversationId]?.name || 'Group'
-    : rumor.tags.find(([name]) => name === 'subject')?.[1]?.trim() || 'Group chat';
+    ? state.names[conversationId]?.name || say(state.language, 'Group')
+    : rumor.tags.find(([name]) => name === 'subject')?.[1]?.trim() || say(state.language, 'Group chat');
 
   if (isBuzz(rumor)) {
     if (!known && !state.buzzFromStrangers) return undefined;
@@ -641,12 +644,12 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
   if (rumor.kind === CALL_OFFER_KIND) {
     if (isRoom || !parseCallOffer(rumor)) return undefined;
-    const kind = isVideoCall(rumor) ? 'video' : 'voice';
+    const video = isVideoCall(rumor);
     const ringing = nowSeconds() - rumor.created_at <= RING_SECONDS;
     return {
       tag: conversationId,
       title: sender,
-      line: ringing ? `📞 Incoming ${kind} call` : `Missed ${kind} call`,
+      line: say(state.language, ringing ? (video ? '📹 Incoming video call' : '📞 Incoming voice call') : video ? 'Missed video call' : 'Missed voice call'),
       url,
       icon,
       buzz: ringing,
@@ -657,11 +660,11 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
   let text: string;
   if (rumor.kind === DM_KIND.chat || rumor.kind === DM_KIND.file) {
-    text = state.previews ? readableMentions(messagePreview(rumor), (pubkey) => nameOf(state, pubkey)) : 'New message';
+    text = state.previews ? readableMentions(messagePreview(rumor), (pubkey) => nameOf(state, pubkey)) : say(state.language, 'New message');
   } else if (rumor.kind === DM_KIND.reaction && !isRoom) {
     const emoji = rumor.content.trim();
     if (emoji === '-') return undefined;
-    text = state.previews ? `Reacted ${!emoji || emoji === '+' ? '👍' : [...emoji].slice(0, 8).join('')}` : 'New reaction';
+    text = state.previews ? say(state.language, 'Reacted {emoji}', { emoji: !emoji || emoji === '+' ? '👍' : [...emoji].slice(0, 8).join('') }) : say(state.language, 'New reaction');
   } else {
     return undefined;
   }
@@ -715,7 +718,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
       (!alert.callId && !alert.quietUpdate && ref.at && ref.room && covers(latest.read?.[ref.room] ?? 0, latest.readIds?.[ref.room], ref.at, ref.envelope))) return;
   // The same account can switch to an external signer while a push is being decrypted.
   if (!latest.secret && (alert.callId || alert.quietUpdate)) {
-    return showAlert({ ...genericAlert(), sound: latest.sound }, { owner: ref.owner, envelope: ref.envelope });
+    return showAlert({ ...genericAlert(latest), sound: latest.sound }, { owner: ref.owner, envelope: ref.envelope });
   }
   if (alert.ringUntil && alert.callId && (nowSeconds() >= alert.ringUntil || latest.blocked?.includes(alert.tag) ||
       latest.muted.includes(alert.tag) || !latest.known.includes(alert.tag) ||
@@ -735,7 +738,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     renotify: !alert.quietUpdate,
     silent: alert.quietUpdate || !alert.sound,
     requireInteraction: !!alert.callId,
-    ...(alert.callId ? { actions: CALL_ACTIONS } : !alert.quietUpdate && ref.room && ref.at ? { actions: MESSAGE_ACTIONS } : {}),
+    ...(alert.callId ? { actions: callActions(latest.language) } : !alert.quietUpdate && ref.room && ref.at ? { actions: messageActions(latest.language) } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
     data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
       ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
@@ -785,7 +788,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     if (alert.ringUntil && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) return;
     if (Date.now() >= deadline) {
       if (alert.ringUntil) await showAlert({ ...alert, callId: undefined, ringUntil: undefined,
-        url: conversationRoute(alert.tag), line: 'Missed call', quietUpdate: true }, ref);
+        url: conversationRoute(alert.tag), line: say(state.language, 'Missed call'), quietUpdate: true }, ref);
       return;
     }
     // The caller's picture may have arrived since the first ring.

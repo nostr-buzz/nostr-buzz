@@ -19,7 +19,7 @@ import { useLocation } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const MAX_SCALE = 4;
 
@@ -120,7 +120,9 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
           className="fixed inset-0 z-[60] text-white outline-none duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
           <DialogPrimitive.Title className="sr-only">
-            {item.kind === 'video' ? t('Video') : t('Photo')} {index + 1} of {count}
+            {item.kind === 'video'
+              ? tf('Video {n} of {total}', { n: index + 1, total: count })
+              : tf('Photo {n} of {total}', { n: index + 1, total: count })}
           </DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">{t('Swipe or use the arrow keys to move. Double tap to zoom.')}</DialogPrimitive.Description>
 
@@ -171,7 +173,7 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
                 <button
                   key={`${entry.src}-${position}`}
                   type="button"
-                  aria-label={`Go to ${position + 1}`}
+                  aria-label={tf('Go to {n}', { n: position + 1 })}
                   aria-current={position === index}
                   onClick={() => setIndex(position)}
                   className={cn('h-1.5 rounded-full transition-all duration-200', position === index ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70')}

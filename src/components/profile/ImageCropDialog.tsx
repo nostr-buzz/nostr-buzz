@@ -120,7 +120,7 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
       const rect = { sx: -position.x / scale, sy: -position.y / scale, sw: frame.width / scale, sh: frame.height / scale };
       onCropped(await cropImage(image, rect, output.width, output.height, shape === 'circle' ? 'avatar' : 'banner'));
     } catch (error) {
-      toast({ title: "Couldn't use this image", description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t("Couldn't use this image"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(false);
     }
@@ -185,7 +185,7 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
           {t('Cancel')}
         </Button>
         <Button className="rounded-full px-6 font-bold" disabled={!natural || busy} onClick={() => void apply()}>
-          {busy && <Loader2 className="animate-spin" />} Apply
+          {busy && <Loader2 className="animate-spin" />} {t('Apply')}
         </Button>
       </DialogFooter>
     </>

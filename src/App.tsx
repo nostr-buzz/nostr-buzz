@@ -11,6 +11,8 @@ import { NostrSync } from '@/components/NostrSync';
 import { Toaster } from "@/components/ui/toaster";
 import { NoticeStackProvider } from "@/components/NoticeStack";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Direction } from "radix-ui";
+import { direction } from '@/lib/i18n';
 import { NostrLoginProvider } from '@nostrify/react/login';
 import { AppProvider } from '@/components/AppProvider';
 import { AppConfig } from '@/contexts/AppContext';
@@ -50,6 +52,7 @@ const defaultConfig: AppConfig = {
 export function App() {
   useEffect(trackDialogViewport, []);
   return (
+    <Direction.Provider dir={direction()}>
     <UnheadProvider head={head}>
       <AppProvider storageKey="nostr:app-config" defaultConfig={defaultConfig}>
         <QueryClientProvider client={queryClient}>
@@ -69,6 +72,7 @@ export function App() {
         </QueryClientProvider>
       </AppProvider>
     </UnheadProvider>
+    </Direction.Provider>
   );
 }
 

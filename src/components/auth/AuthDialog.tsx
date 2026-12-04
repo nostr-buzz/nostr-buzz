@@ -46,9 +46,9 @@ const validateBunkerUri = (uri: string) => uri.startsWith('bunker://');
 const connectStatusLabel = (status: NostrConnectStatus | null): string => {
   switch (status) {
     case 'awaiting-connect':
-      return 'Waiting for signer connection…';
+      return t('Waiting for signer connection…');
     case 'getting-public-key':
-      return 'Getting public key…';
+      return t('Getting public key…');
     default:
       return '';
   }
@@ -270,7 +270,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
   const handleLogin = () => {
     const value = loginInput.trim();
     if (!value) {
-      setLoginError('Enter your secret key or bunker URI.');
+      setLoginError(t('Enter your secret key or bunker URI.'));
       return;
     }
 
@@ -281,14 +281,14 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
         .bunker(value)
         .then(() => onClose())
         .catch(() => {
-          setLoginError('Failed to connect. Check the bunker URI.');
+          setLoginError(t('Failed to connect. Check the bunker URI.'));
           setIsLoggingIn(false);
         });
       return;
     }
 
     if (!validateNsec(value)) {
-      setLoginError('Enter a valid nsec1… key or bunker://… URI.');
+      setLoginError(t('Enter a valid nsec1… key or bunker://… URI.'));
       return;
     }
 
@@ -300,7 +300,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
         login.nsec(value);
         onClose();
       } catch {
-        setLoginError("Couldn't log in with this key.");
+        setLoginError(t("Couldn't log in with this key."));
         setIsLoggingIn(false);
       }
     }, 50);
@@ -318,10 +318,10 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
         setLoginInput(content.trim());
         setLoginError('');
       } else {
-        setLoginError('File does not contain a valid secret key.');
+        setLoginError(t('File does not contain a valid secret key.'));
       }
     };
-    reader.onerror = () => setLoginError('Failed to read file.');
+    reader.onerror = () => setLoginError(t('Failed to read file.'));
     reader.readAsText(file);
   };
 
@@ -371,7 +371,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
           toast({
             title: t('Profile not saved'),
             description:
-              'The new account is not active yet, so your profile was not published (this prevents overwriting another account). Try again from your profile settings.',
+              t('The new account is not active yet, so your profile was not published (this prevents overwriting another account). Try again from your profile settings.'),
             variant: 'destructive',
           });
           return;
@@ -397,15 +397,15 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
   const getTitle = () => {
     switch (step) {
       case 'welcome':
-        return 'Welcome';
+        return t('Welcome');
       case 'generate':
-        return 'Create a Nostr account';
+        return t('Create a Nostr account');
       case 'secure':
-        return 'Save your key';
+        return t('Save your key');
       case 'profile':
-        return 'Your profile';
+        return t('Your profile');
       case 'login':
-        return 'Log in';
+        return t('Log in');
     }
   };
 
@@ -432,7 +432,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
             </DialogBody>
             <DialogFooter className="flex-col sm:flex-col">
               <Button onClick={() => setStep('generate')} className="w-full h-12 rounded-full">
-                Create a new Nostr account
+                {t('Create a new Nostr account')}
               </Button>
               <Button
                 variant="link"
@@ -468,7 +468,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
                 <p className="text-sm text-muted-foreground">
                   {isGenerating
                     ? t('This only takes a moment.')
-                    : "We'll create a secret key for you. Keep it safe."}
+                    : t("We'll create a secret key for you. Keep it safe.")}
                 </p>
               </div>
             </DialogBody>
@@ -532,7 +532,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
             <DialogFooter>
               <Button onClick={downloadAndProceed} className="w-full h-12 rounded-full">
                 <Download className="w-4 h-4 me-2" />
-                Download &amp; continue
+                {t('Download & continue')}
               </Button>
             </DialogFooter>
           </>
@@ -654,7 +654,7 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
               <DialogBody className="flex flex-col items-center space-y-4 py-6 w-full">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 <p className="text-sm text-muted-foreground text-center min-h-[1.25rem]">
-                  {connectStatusLabel(connectStatus) || 'Waiting for your signer…'}
+                  {connectStatusLabel(connectStatus) || t('Waiting for your signer…')}
                 </p>
               </DialogBody>
               <DialogFooter className="items-center sm:justify-center">

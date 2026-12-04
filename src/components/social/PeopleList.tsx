@@ -16,7 +16,7 @@ import { useFollowers } from '@/hooks/useFollowers';
 import { displayName, shortNpub } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export function PeopleList({ owner, followers = false, preview = false }: { owner?: string; followers?: boolean; preview?: boolean }) {
   const outgoing = useFollows(followers ? undefined : owner);
   const incoming = useFollowers(followers ? owner : undefined);
@@ -45,7 +45,7 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
       <div className="mb-3 flex items-center gap-2">
         {preview && <Users aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />}
         <h2 ref={heading} tabIndex={-1} className={preview ? 'font-display text-lg font-bold' : 'sr-only'}>{label}</h2>
-        {query.data && <span className="text-sm font-medium tabular-nums text-muted-foreground">{people.length.toLocaleString()}{!preview && (followers ? ' found on your relays' : people.length === 1 ? ' account' : ' accounts')}</span>}
+        {query.data && <span className="text-sm font-medium tabular-nums text-muted-foreground">{people.length.toLocaleString()}{!preview && (followers ? t(' found on your relays') : people.length === 1 ? t(' account') : t(' accounts'))}</span>}
       </div>
       {!owner ? (
         <div className="space-y-3 rounded-xl border border-dashed p-4">
@@ -98,13 +98,13 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
       )}
       {preview && owner && (
         <Link to="/social/people" className="mt-3 flex min-h-11 items-center justify-between rounded-lg bg-muted/60 px-3 text-sm font-semibold hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
-          View all people <ArrowRight aria-hidden="true" className="size-4" />
+          {t('View all people')} <ArrowRight aria-hidden="true" className="size-4" />
         </Link>
       )}
       {!preview && lastPage > 0 && (
         <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
           <Button variant="outline" size="sm" disabled={current === 0} onClick={() => changePage(current - 1)}><ChevronLeft />{' '}{t('Previous')}</Button>
-          <span aria-live="polite" className="text-sm tabular-nums text-muted-foreground">{start + 1}–{start + visible.length} of {people.length}</span>
+          <span aria-live="polite" className="text-sm tabular-nums text-muted-foreground">{tf('{from}–{to} of {total}', { from: start + 1, to: start + visible.length, total: people.length })}</span>
           <Button variant="outline" size="sm" disabled={current === lastPage} onClick={() => changePage(current + 1)}>{t('Next')}{' '}<ChevronRight /></Button>
         </div>
       )}

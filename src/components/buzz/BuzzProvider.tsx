@@ -11,7 +11,7 @@ import { displayName } from '@/lib/format';
 import { hapticBuzz } from '@/lib/haptics';
 import { BUZZ_VIBRATION, playBuzzSound, primeAudio } from '@/lib/sounds';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const OUTGOING_VIBRATION = [90, 50, 90, 50, 160];
 
 interface Toast extends BuzzEffectOptions {
@@ -141,7 +141,7 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
             <img src="/bee.png" alt="" className="bee-wiggle size-12 shrink-0 drop-shadow" />
             <span className="min-w-0">
               <span className="block font-display text-xl font-extrabold tracking-tight">{t('BUZZ!!!')}</span>
-              <span className="block truncate text-sm font-medium">{name} buzzed you · tap to open</span>
+              <span className="block truncate text-sm font-medium">{tf('{name} buzzed you · tap to open', { name })}</span>
             </span>
           </button>
           <button

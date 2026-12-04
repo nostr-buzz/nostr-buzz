@@ -160,7 +160,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     try {
       const tags = await upload.mutateAsync(file);
       const url = tags.find(([name]) => name === 'url')?.[1];
-      if (!url) throw new Error('The server did not return a link.');
+      if (!url) throw new Error(t('The server did not return a link.'));
       setForm((current) => ({ ...current, [field]: url }));
     } catch (error) {
       setPreviews((current) => ({ ...current, [field]: undefined }));
@@ -210,7 +210,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         <DialogTitle className="flex-1 font-display text-lg font-bold">{t('Edit profile')}</DialogTitle>
         <DialogDescription className="sr-only">{t('Your photo, banner, name and links. Your profile is public.')}</DialogDescription>
         <Button className="rounded-full px-5 font-bold" disabled={!dirty || hasErrors || busy} onClick={() => void save()}>
-          {saving && <Loader2 className="animate-spin" />} Save
+          {saving && <Loader2 className="animate-spin" />} {t('Save')}
         </Button>
       </header>
 

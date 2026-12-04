@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -43,8 +44,8 @@ export function useSetFollowing() {
   const mutation = useMutation({
     scope: { id: 'nostr-contact-list' },
     mutationFn: async ({ pubkey, follow }: { pubkey: string; follow: boolean }): Promise<string[]> => {
-      if (!user) throw new Error('You need to be logged in.');
-      if (pubkey === user.pubkey) throw new Error("You can't follow yourself.");
+      if (!user) throw new Error(t('You need to be logged in.'));
+      if (pubkey === user.pubkey) throw new Error(t("You can't follow yourself."));
       const relays = uniqueRelays([
         ...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url),
         ...discovery,
@@ -59,7 +60,7 @@ export function useSetFollowing() {
         .sort((a, b) => b.created_at - a.created_at)[0];
       // What this device already knew, minus the change being made (the button shows it before it is saved).
       const known = (queryClient.getQueryData<string[]>(followsKey(user.pubkey)) ?? []).filter((item) => item !== pubkey);
-      if (!latest && known.length > 0) throw new Error("Couldn't load your follow list, so it was left unchanged. Try again.");
+      if (!latest && known.length > 0) throw new Error(t("Couldn't load your follow list, so it was left unchanged. Try again."));
 
       const tags = latest?.tags ?? [];
       const has = tags.some(([name, value]) => name === 'p' && value === pubkey);
@@ -88,7 +89,7 @@ export function useSetFollowing() {
         if (context?.previous) queryClient.setQueryData(followsKey(user.pubkey), context.previous);
         else void queryClient.invalidateQueries({ queryKey: followsKey(user.pubkey) });
       }
-      toast({ title: 'Could not update', description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      toast({ title: t('Could not update'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     },
     onSuccess: (pubkeys, { pubkey }) => {
       if (user) queryClient.setQueryData(followsKey(user.pubkey), pubkeys);

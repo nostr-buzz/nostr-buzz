@@ -38,7 +38,7 @@ function ReadingShelf() {
   return <>
     <section>
       <Link to="/social/reads" className="mb-2 flex items-center justify-between py-1 font-display text-base font-bold hover:text-amber-800 dark:hover:text-amber-300">
-        More to read <BookOpen aria-hidden="true" className="size-4 text-muted-foreground" />
+        {t('More to read')} <BookOpen aria-hidden="true" className="size-4 text-muted-foreground" />
       </Link>
       {picks.length ? <ul className="divide-y divide-border/60">{picks.map(article =>
         <li key={article.event.id}><Link to={articleRoute(article)} className="group block rounded-sm py-3">

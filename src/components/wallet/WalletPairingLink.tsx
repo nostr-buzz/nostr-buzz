@@ -28,8 +28,8 @@ export function WalletPairingLink({ link, preparing = false, children }: { link?
           <QRCodeCanvas value={link} size={256} />
         </div>}
         <p role="status" className="text-sm empty:hidden">
-          {copyState === 'copied' && 'Link copied.'}
-          {copyState === 'manual' && 'Clipboard unavailable. Select the link below and copy it manually.'}
+          {copyState === 'copied' && t('Link copied.')}
+          {copyState === 'manual' && t('Clipboard unavailable. Select the link below and copy it manually.')}
         </p>
         {link && copyState === 'manual' && (
           <Input

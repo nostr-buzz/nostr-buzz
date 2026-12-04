@@ -7,7 +7,7 @@ import { ParticipantTile, ScreenTile } from './MeetingTracks';
 import type { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import type { MeetingParticipant } from './useMeetingMedia';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 interface GalleryProps {
   people: MeetingParticipant[];
   focused: boolean;
@@ -74,10 +74,10 @@ export function MeetingGallery({ people, focused, onFocusChange, display }: Gall
         <option value="auto">{t('Automatic view')}</option>
         <option value="gallery">{t('Participant gallery')}</option>
         {screens.length > 0 && <optgroup label={t('Pin a shared screen')}>
-          {screens.map(person => <option key={person.identity} value={'screen:' + person.identity}>{person.name} · Screen</option>)}
+          {screens.map(person => <option key={person.identity} value={'screen:' + person.identity}>{tf('{name} · Screen', { name: person.name })}</option>)}
         </optgroup>}
         <optgroup label={t('Pin a participant')}>
-          {people.map(person => <option key={person.identity} value={'camera:' + person.identity}>{person.name} · Camera</option>)}
+          {people.map(person => <option key={person.identity} value={'camera:' + person.identity}>{tf('{name} · Camera', { name: person.name })}</option>)}
         </optgroup>
       </select>
       <Button type="button" variant={focused ? 'secondary' : 'ghost'} size="sm" aria-label={t('Focus stage')} aria-pressed={focused}

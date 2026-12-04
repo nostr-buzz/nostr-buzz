@@ -58,7 +58,7 @@ import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Swipe a message this far to the left to reply to it. */
 const REPLY_SWIPE = 56;
@@ -238,7 +238,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 <Item
                   key={emoji}
                   onSelect={() => react(emoji)}
-                  aria-label={`React with ${emoji}`}
+                  aria-label={tf('React with {emoji}', { emoji })}
                   className="size-9 justify-center rounded-full p-0 text-2xl leading-none"
                 >
                   {emoji}
@@ -381,7 +381,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           <Timer className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span className="min-w-0 truncate">
             {mine ? t('You') : <AuthorName pubkey={message.pubkey} className="font-medium" />}{' '}
-            {seconds > 0 ? `set messages to disappear after ${timerLabel(seconds)}` : 'turned off disappearing messages'}
+            {seconds > 0 ? `${t('set messages to disappear after')} ${t(timerLabel(seconds))}` : t('turned off disappearing messages')}
           </span>
         </span>
       </CenteredEvent>
@@ -397,7 +397,9 @@ export function MessageBubble(props: MessageBubbleProps) {
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
           {video ? <Video className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Phone className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
           <span className="min-w-0 truncate">
-            {mine ? t('Outgoing') : t('Incoming')} {video ? 'video' : 'voice'} call
+            {mine
+              ? (video ? t('Outgoing video call') : t('Outgoing voice call'))
+              : (video ? t('Incoming video call') : t('Incoming voice call'))}
           </span>
           {other && calls.supported && (
             <button
@@ -418,7 +420,11 @@ export function MessageBubble(props: MessageBubbleProps) {
     return (
       <CenteredEvent message={message}>
         <span className="max-w-full truncate rounded-full bg-background/80 px-3 py-1 text-xs text-muted-foreground" dir="auto">
-          {mine ? t('You') : <AuthorName pubkey={message.pubkey} className="font-semibold" />} joined the group
+          {mine ? t('You joined the group') : (
+            <>
+              {t('{name} joined the group').split('{name}')[0]}<AuthorName pubkey={message.pubkey} className="font-semibold" />{t('{name} joined the group').split('{name}')[1]}
+            </>
+          )}
         </span>
       </CenteredEvent>
     );
@@ -432,7 +438,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         <div className="flex max-w-full items-center gap-2 rounded-full border bg-background/90 py-1.5 pe-1.5 ps-3 text-sm">
           <Users className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="min-w-0 truncate" dir="auto">
-            {mine ? t('You sent an invite to') : t('Invite to')} <b>{invite?.name ?? 'a group'}</b>
+            {mine ? t('You sent an invite to') : t('Invite to')} <b>{invite?.name ?? t('a group')}</b>
           </span>
           {invite && (
             <Link
@@ -460,7 +466,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           <span dir="auto" className="wrap-anywhere">
             {mine ? t('You sent a BUZZ!!!') : (
               <>
-                <AuthorName pubkey={message.pubkey} /> sent you a BUZZ!!!
+                {t('{name} sent you a BUZZ!!!').split('{name}')[0]}<AuthorName pubkey={message.pubkey} />{t('{name} sent you a BUZZ!!!').split('{name}')[1]}
               </>
             )}
           </span>
@@ -487,7 +493,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {expiresAt !== undefined && <Timer className="size-3" aria-label={t('Disappearing message')} />}
       {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
       {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
-      {edited && <span>edited</span>}
+      {edited && <span>{t('edited')}</span>}
       {/* The day is on the divider above; a bubble only needs the time. */}
       <RelativeTime seconds={message.created_at} clock />
       {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}

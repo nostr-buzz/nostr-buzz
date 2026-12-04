@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrSigner } from '@nostrify/nostrify';
 import { getToken } from 'nostr-tools/nip98';
 
@@ -27,14 +28,14 @@ function deadline(signal?: AbortSignal): AbortSignal {
 
 export async function checkNip05Name(name: string, signal?: AbortSignal): Promise<Nip05Check> {
   const response = await fetch(`${PUSH_SERVER}/nip05/check?name=${encodeURIComponent(name)}`, { signal: deadline(signal) });
-  if (!response.ok) throw new Error("Couldn't check the name.");
+  if (!response.ok) throw new Error(t("Couldn't check the name."));
   return (await response.json()) as Nip05Check;
 }
 
 export async function lookupNip05Name(pubkey: string, signal?: AbortSignal): Promise<string | null> {
   const response = await fetch(`${PUSH_SERVER}/nip05/lookup?pubkey=${pubkey}`, { signal: deadline(signal) });
   // The server answers 200 with a null name when there is none, so anything else is a failure.
-  if (!response.ok) throw new Error('Could not check your name.');
+  if (!response.ok) throw new Error(t('Could not check your name.'));
   const body = (await response.json()) as { name?: unknown };
   return typeof body.name === 'string' ? body.name : null;
 }
@@ -69,7 +70,7 @@ export interface LightningAddressInfo {
 
 export async function lookupLightningAddress(pubkey: string, signal?: AbortSignal): Promise<LightningAddressInfo> {
   const response = await fetch(`${PUSH_SERVER}/lnaddr/lookup?pubkey=${pubkey}`, { signal: deadline(signal) });
-  if (!response.ok) throw new Error('Could not check your Lightning address.');
+  if (!response.ok) throw new Error(t('Could not check your Lightning address.'));
   const body = (await response.json()) as { name?: unknown; address?: unknown };
   return { name: typeof body.name === 'string' ? body.name : null, address: typeof body.address === 'string' ? body.address : null };
 }

@@ -113,7 +113,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
         try {
           const tags = await upload.mutateAsync(file);
           const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
-          if (!url) throw new Error('The upload server returned an invalid media link.');
+          if (!url) throw new Error(t('The upload server returned an invalid media link.'));
           // Keep the content URL and imeta URL identical, including for extensionless uploads.
           const metadata = [['url', url], ['m', file.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
           setAttachments(current => current.some(item => item.uploaded?.url === url)
@@ -304,7 +304,7 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
         <div className="ms-auto flex items-center gap-2">
           {text && (
             <span className="text-xs tabular-nums text-muted-foreground" title={t('Character count')}>
-              {characterCount}<span className="sr-only"> characters</span>
+              {characterCount}<span className="sr-only">{t(' characters')}</span>
             </span>
           )}
           <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>

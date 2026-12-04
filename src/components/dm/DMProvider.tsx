@@ -139,7 +139,7 @@ async function sealForDelivery(...args: Parameters<typeof sealRumor>) {
     return await Promise.race([
       sealRumor(...args),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The signer did not respond.')), 60_000);
+        timer = setTimeout(() => reject(new Error(t('The signer did not respond.'))), 60_000);
       }),
     ]);
   } finally {
@@ -791,8 +791,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return () => { currentProtocol.current = undefined; };
   }, [usesBasicSecurity]);
   const assertActiveSigner = useCallback((protocol: DMProtocol) => {
-    if (!user || !currentProtocol.current) throw new Error('This account is no longer active.');
-    if (protocol === 'nip04' && !user.signer.nip04?.encrypt) throw new Error('Your signer does not support Basic security.');
+    if (!user || !currentProtocol.current) throw new Error(t('This account is no longer active.'));
+    if (protocol === 'nip04' && !user.signer.nip04?.encrypt) throw new Error(t('Your signer does not support Basic security.'));
     if (protocol === 'nip17' && !user.signer.nip44?.encrypt) throw new Error(NIP44_UNSUPPORTED);
   }, [user]);
   const assertProtocol = useCallback((id: string, protocol: DMProtocol, kind?: number) => {
@@ -853,7 +853,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!offer || !isKnown || message.via || conversation?.isGroup || now - message.created_at > RING_SECONDS) return;
       emitCallEvent({ kind: 'offer', offer });
       if (!attending && settings.notifications) {
-        const label = offer.video ? '📹 Incoming video call' : '📞 Incoming voice call';
+        const label = offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call');
         void showLocalNotification(name, label, message.conversationId, route, !settings.notificationSound);
       }
       return;
@@ -893,7 +893,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     emitCallEvent(event);
     if (settings.notifications && (document.visibilityState !== 'visible' || !document.hasFocus())) {
       const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', peer]);
-      void showLocalNotification(displayName(peer, author?.metadata), event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call',
+      void showLocalNotification(displayName(peer, author?.metadata), event.offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call'),
         peer, conversationRoute(peer), !settings.notificationSound);
     }
   });
@@ -1345,7 +1345,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       tagsIn: string[][],
       opts?: { createdAt?: number; local?: Partial<ChatMessage>; ttl?: number },
     ): Promise<boolean> => {
-      if (!me) throw new Error('You need to be logged in.');
+      if (!me) throw new Error(t('You need to be logged in.'));
       assertProtocol(conversationId, 'nip17', kind);
       // Disappearing messages: stamp the expiration (an edit keeps the one it already has).
       const createdAt = opts?.createdAt ?? nowSeconds();
@@ -1398,13 +1398,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   /** Only the recipient, reply reference and BUZZ marker belong outside a basic DM. */
   const sendLegacy = useCallback(
     async (other: string, content: string, reference?: ['e' | 't', string], emojiTags: string[][] = []) => {
-      if (!user || !me) throw new Error('You need to be logged in.');
+      if (!user || !me) throw new Error(t('You need to be logged in.'));
       assertProtocol(other, 'nip04');
       const signer = user.signer;
-      if (!signer.nip04) throw new Error('Your signer does not support Basic security.');
+      if (!signer.nip04) throw new Error(t('Your signer does not support Basic security.'));
       const plaintext = encodeBasicEmoji(content, emojiTags);
       const ciphertext = await signer.nip04.encrypt(other, plaintext).catch(() => {
-        throw new Error('Your signer could not encrypt this message with Basic security.');
+        throw new Error(t('Your signer could not encrypt this message with Basic security.'));
       });
       const event = await signer.signEvent({
         kind: DM_KIND.legacy,
@@ -1413,7 +1413,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         created_at: nowSeconds(),
       });
       assertProtocol(other, 'nip04');
-      if (event.pubkey !== me) throw new Error('The signer switched accounts before sending.');
+      if (event.pubkey !== me) throw new Error(t('The signer switched accounts before sending.'));
       knownIds.current.add(event.id);
       legacyEvents.current.set(event.id, event);
       store.upsert(
@@ -1631,7 +1631,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const sendFile = useCallback(
     async (conversationId: string, file: File, opts?: SendOptions) => {
-      if (!user || !me) throw new Error('You need to be logged in.');
+      if (!user || !me) throw new Error(t('You need to be logged in.'));
       assertProtocol(conversationId, 'nip17');
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
@@ -1688,10 +1688,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const toggleReaction = useCallback(
     async (target: ChatMessage, emoji: string, custom?: CustomEmoji) => {
-      if (target.protocol !== 'nip17') throw new Error('Reactions require an Enhanced message.');
+      if (target.protocol !== 'nip17') throw new Error(t('Reactions require an Enhanced message.'));
       const tags = custom ? emojiTagsForText(emoji, [custom]) : [];
       const reaction = readReaction(emoji, tags);
-      if (!reaction || (custom && !reaction.custom)) throw new Error('This emoji is unavailable.');
+      if (!reaction || (custom && !reaction.custom)) throw new Error(t('This emoji is unavailable.'));
       const groups = conversationMap.get(target.conversationId)?.reactions.get(target.id);
       const mine = groups?.find(group => group.key === reaction.key)?.mine;
       const ok = mine
@@ -1704,7 +1704,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             ['k', String(target.kind)],
             ...tags,
           ]);
-      if (!ok) throw new Error('Reaction could not be delivered.');
+      if (!ok) throw new Error(t('Reaction could not be delivered.'));
     },
     [conversationMap, sendRumor],
   );
@@ -1722,7 +1722,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         ['e', target.id],
         ['k', String(target.kind)],
       ]);
-      if (!ok) throw new Error('Delete could not be delivered.');
+      if (!ok) throw new Error(t('Delete could not be delivered.'));
     },
     [me, conversationMap, store, sendRumor],
   );
@@ -1762,7 +1762,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         await sendRumor(conversationId, DM_KIND.file, message.content, tags);
         return;
       }
-      if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error("This message can't be forwarded.");
+      if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error(t("This message can't be forwarded."));
       await sendChatText(conversationId, message.content, messageEmojiTags(message.content, readCustomEmoji(message.tags)));
     },
     [sendRumor, sendChatText],
@@ -1853,7 +1853,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const publishGroupState = useCallback(
     async (keys: GroupKeys, state: GroupState) => {
-      if (!keys.identitySecret) throw new Error('Only admins can edit this group.');
+      if (!keys.identitySecret) throw new Error(t('Only admins can edit this group.'));
       const event = signGroupState(keys.identitySecret, state);
       await nostr.event(event, {
         relays: uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]),
@@ -1884,9 +1884,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     (groupId: string): { keys: GroupKeys; state: GroupState } => {
       const keys = keyring[groupId];
       const state = groupStates.get(groupId);
-      if (!isActiveGroup(keys) || !keys.identitySecret) throw new Error('Only admins can edit this group.');
-      if (!state || state === 'removed') throw new Error('Group info is still loading.');
-      if (!me || !state.admins.includes(me)) throw new Error('Only admins can edit this group.');
+      if (!isActiveGroup(keys) || !keys.identitySecret) throw new Error(t('Only admins can edit this group.'));
+      if (!state || state === 'removed') throw new Error(t('Group info is still loading.'));
+      if (!me || !state.admins.includes(me)) throw new Error(t('Only admins can edit this group.'));
       return { keys, state };
     },
     [me, keyring, groupStates],
@@ -1896,9 +1896,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const setGroupAdmin = useCallback(
     async (groupId: string, pubkey: string, admin: boolean) => {
       const { keys, state } = requireAdmin(groupId);
-      if (!state.members.includes(pubkey)) throw new Error('Not a member of this group.');
+      if (!state.members.includes(pubkey)) throw new Error(t('Not a member of this group.'));
       const admins = admin ? [...new Set([...state.admins, pubkey])] : state.admins.filter((p) => p !== pubkey);
-      if (admins.length === 0) throw new Error('A group needs at least one admin.');
+      if (admins.length === 0) throw new Error(t('A group needs at least one admin.'));
       const muted = { ...state.muted };
       if (admin) delete muted[pubkey];
       await publishGroupState(keys, { ...state, admins, muted, updatedAt: Math.max(nowSeconds(), state.updatedAt + 1) });
@@ -1922,7 +1922,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const setGroupMuted = useCallback(
     async (groupId: string, pubkey: string, mute: boolean) => {
       const { keys, state } = requireAdmin(groupId);
-      if (mute && state.admins.includes(pubkey)) throw new Error('Remove admin rights first.');
+      if (mute && state.admins.includes(pubkey)) throw new Error(t('Remove admin rights first.'));
       const now = Math.max(nowSeconds(), state.updatedAt + 1);
       const muted = { ...state.muted };
       if (mute) muted[pubkey] = now;
@@ -1934,7 +1934,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const createGroup = useCallback(
     async (input: { name: string; members: string[]; about?: string; picture?: string }) => {
-      if (!me) throw new Error('You need to be logged in.');
+      if (!me) throw new Error(t('You need to be logged in.'));
       const identity = newKeypair();
       const epoch = newKeypair();
       const now = nowSeconds();
@@ -2005,7 +2005,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const rotateGroup = useCallback(
     async (groupId: string, removed?: string) => {
       const { keys, state } = requireAdmin(groupId);
-      if (removed === me) throw new Error('Use "Leave group" to leave.');
+      if (removed === me) throw new Error(t('Use "Leave group" to leave.'));
       // Include people who joined by link but aren't in the saved member list yet.
       const known = [...new Set([...state.members, ...(groupContexts.get(groupId)?.view.members ?? [])])];
       const epoch = newKeypair();
@@ -2050,7 +2050,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   /** Join a group from an invite link and say hello so everyone sees the new member. */
   const joinGroup = useCallback(
     async (invite: GroupInvite) => {
-      if (!me) throw new Error('You need to be logged in.');
+      if (!me) throw new Error(t('You need to be logged in.'));
       const existing = keyring[invite.groupId];
       if (isActiveGroup(existing) && existing.epochs[invite.epochPubkey]) return invite.groupId;
       const keys = mergeInvite(keyring, invite)[invite.groupId];

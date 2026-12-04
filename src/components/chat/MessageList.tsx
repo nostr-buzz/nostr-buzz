@@ -15,7 +15,7 @@ import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { dayKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const PAGE_SIZE = 120;
 const GROUP_WINDOW = 5 * 60;
 
@@ -230,7 +230,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label={newCount > 0 ? `${newCount} new messages, scroll to bottom` : t('Scroll to bottom')}
+          aria-label={newCount > 0 ? tf('{n} new messages, scroll to bottom', { n: newCount }) : t('Scroll to bottom')}
           className="absolute end-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ArrowDown className="size-5" />

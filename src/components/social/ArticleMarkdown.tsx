@@ -96,7 +96,7 @@ function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): Rea
         : <ul dir="auto" className="list-disc space-y-2 ps-7">{items}</ul>;
     }
     case 'list_item': return <li className="[&>ol]:mt-2 [&>ul]:mt-2">{renderTokens(token.tokens, tags)}</li>;
-    case 'checkbox': return <input type="checkbox" checked={token.checked} disabled aria-label={token.checked ? 'Completed' : 'Incomplete'} className="me-2" />;
+    case 'checkbox': return <input type="checkbox" checked={token.checked} disabled aria-label={token.checked ? t('Completed') : t('Incomplete')} className="me-2" />;
     case 'link': {
       const label = renderTokens(token.tokens, tags, true);
       const target = token.autolink ? token.href : decodeText(token.href);

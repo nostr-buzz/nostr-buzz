@@ -122,7 +122,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
   async function uploadCover(file: File) {
     if (coverUploading.current || publishing.current) return;
     if (safeMediaType(file.type, 'image') === 'application/octet-stream') {
-      setCoverError('Choose a JPEG, PNG, GIF, WebP, AVIF, or BMP image.');
+      setCoverError(t('Choose a JPEG, PNG, GIF, WebP, AVIF, or BMP image.'));
       return;
     }
     coverUploading.current = true;
@@ -131,7 +131,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       setCoverPreview(URL.createObjectURL(file));
       const tags = await upload.mutateAsync(file);
       const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
-      if (!url) throw new Error('The upload server returned an invalid image URL.');
+      if (!url) throw new Error(t('The upload server returned an invalid image URL.'));
       if (active.current) edit('image', url);
     } catch (cause) {
       if (active.current) setCoverError(cause instanceof Error ? cause.message : t('Try uploading the cover again.'));
@@ -144,7 +144,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
   async function publish() {
     if (publishing.current || coverUploading.current || bodyUploading.current || !draft.body.trim() || invalidImage) return;
     if (!writeRelays.length) {
-      setError('Enable a write relay in Settings before publishing.');
+      setError(t('Enable a write relay in Settings before publishing.'));
       return;
     }
     publishing.current = true;
@@ -164,9 +164,9 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       const event = await mutateAsync({ kind: ARTICLE_KIND, content: draft.body, tags });
       const article = parseArticle(event);
       if (!article || event.pubkey !== pubkey || article.identifier !== draft.identifier || !verifyEvent(event)) {
-        throw new Error('The signer returned an unexpected article. Check the selected account and try again.');
+        throw new Error(t('The signer returned an unexpected article. Check the selected account and try again.'));
       }
-      if (activeRelayKey.current !== relayKey) throw new Error('Your write relays changed. Try publishing again to confirm delivery.');
+      if (activeRelayKey.current !== relayKey) throw new Error(t('Your write relays changed. Try publishing again to confirm delivery.'));
       const route = articleRoute(article, writeRelays);
       acceptSocialEvent(nostr, event);
       void queryClient.invalidateQueries({ queryKey: ['social', 'articles'] });
@@ -236,7 +236,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
             </div>
             {invalidImage && <p id="cover-error" className="text-sm text-destructive">{t('Enter an HTTPS image URL or leave this field empty.')}</p>}
             {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t('Uploading cover…')}</p>}
-            {coverError && <p role="alert" className="text-sm text-destructive">Could not upload cover. {coverError}</p>}
+            {coverError && <p role="alert" className="text-sm text-destructive">{t('Could not upload cover.')} {coverError}</p>}
             {coverPreview
               ? <img src={coverPreview} alt={t('Cover preview')} className="media-contain rounded-xl bg-muted/50" />
               : image && <BlobImage key={image} src={image} alt={t('Cover preview')} className="rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
@@ -247,7 +247,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
               emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
               previewHeader={<header className="mb-6 space-y-3">
                 {image && <BlobImage src={image} alt={t('Article cover')} className="rounded-lg bg-muted/50" imgClassName="media-contain" />}
-                <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || 'Untitled article'} tags={emojiTags} /></h2>
+                <h2 dir="auto" className="font-display text-3xl leading-tight font-bold wrap-anywhere"><CustomEmojiText text={draft.title.trim() || t('Untitled article')} tags={emojiTags} /></h2>
                 {draft.summary.trim() && <p dir="auto" className="text-lg text-muted-foreground wrap-anywhere"><CustomEmojiText text={draft.summary} tags={emojiTags} /></p>}
               </header>} />
           </Suspense>

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
@@ -23,14 +24,13 @@ export function Landing() {
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-10 text-center">
-        <Bee3D interactive label="The nostr.buzz bee" className="size-56 sm:size-64" />
+        <Bee3D interactive label={t('The nostr.buzz bee')} className="size-56 sm:size-64" />
 
         <h1 className="mt-4 font-display text-5xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
-          Your community on <span className="text-amber-600 dark:text-amber-400">Nostr</span>
+          {t('Your community on {nostr}').split('{nostr}')[0]}<span className="text-amber-600 dark:text-amber-400">Nostr</span>{t('Your community on {nostr}').split('{nostr}')[1]}
         </h1>
         <p className="mt-5 text-lg text-pretty text-muted-foreground sm:text-xl">
-          Share posts and articles, chat privately, and make voice or video calls.
-          Send bitcoin to friends and zap creators from your built-in wallet.
+          {t('Share posts and articles, chat privately, and make voice or video calls. Send bitcoin to friends and zap creators from your built-in wallet.')}
         </p>
 
         <LoginArea className="mt-9 [&_button]:h-13 [&_button]:px-10 [&_button]:text-lg" />
@@ -41,19 +41,19 @@ export function Landing() {
             className="mt-3 h-11 rounded-full px-5 text-base text-muted-foreground"
             onClick={() => (canInstall ? void promptInstall() : setInstallHelp(true))}
           >
-            <Download /> Install the app
+            <Download /> {t('Install the app')}
           </Button>
         )}
 
         <p className="mt-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-          <KeyRound className="size-3.5" aria-hidden="true" /> Join without a phone number or email
+          <KeyRound className="size-3.5" aria-hidden="true" /> {t('Join without a phone number or email')}
         </p>
       </main>
 
       <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
 
       <footer className="pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground">
-        Free and open source
+        {t('Free and open source')}
       </footer>
     </div>
   );

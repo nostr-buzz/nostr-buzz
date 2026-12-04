@@ -8,7 +8,7 @@ import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 /** A round progress indicator: a spinner until the size is known, then a filling ring with %. */
 export function ProgressRing({ progress, className }: { progress?: number; className?: string }) {
   const radius = 19;
@@ -204,7 +204,7 @@ export function RemoteFileCard({ src, framed = true }: { src: string; framed?: b
       ? t('Downloaded. Tap to save again.')
       : started
         ? media.progress !== undefined
-          ? `Downloading ${Math.round(media.progress * 100)}%`
+          ? tf('Downloading {percent}%', { percent: Math.round(media.progress * 100) })
           : t('Downloading…')
         : t('Tap to download');
 

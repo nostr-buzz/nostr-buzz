@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { ConnectionState, RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client';
 import { collaborationAuthor, type CollaborationAuthor } from './collaborationAuthor';
 import { RoomFiles, type SharedFile } from './meetingFiles';
@@ -77,7 +78,7 @@ export class MeetingCollaborationSession {
       this.append(this.room.localParticipant, text);
       return true;
     } catch {
-      if (!signal.aborted) this.report('Your message could not be sent. Try again when the room is connected.');
+      if (!signal.aborted) this.report(t('Your message could not be sent. Try again when the room is connected.'));
       return false;
     } finally {
       if (!signal.aborted) this.update({ sendingChat: false });
@@ -101,7 +102,7 @@ export class MeetingCollaborationSession {
         this.files.clear();
         this.update({ messages: [], strokes: [], error: '' });
       } else if (interrupted) {
-        this.report('A transfer or message was interrupted. Try sending it again after reconnecting.');
+        this.report(t('A transfer or message was interrupted. Try sending it again after reconnecting.'));
       }
       this.update({ connection, sendingChat: false });
       if (connection !== ConnectionState.Connected) return;
@@ -109,7 +110,7 @@ export class MeetingCollaborationSession {
       const signal = this.connection.signal;
       this.room.on(RoomEvent.DataReceived, this.receiveChat);
       try { this.files.listen(signal); }
-      catch { this.report('The room file receiver could not start.'); }
+      catch { this.report(t('The room file receiver could not start.')); }
       this.board = openWhiteboard(this.room, signal, () => this.state.strokes, batch => {
         const strokes = mergeStrokes(this.state.strokes, batch);
         if (strokes !== this.state.strokes) this.update({ strokes });

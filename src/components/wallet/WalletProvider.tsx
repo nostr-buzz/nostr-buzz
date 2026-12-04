@@ -19,7 +19,7 @@ import { grantPrefix, revokeGrant, sparkConnectionIdentity, supportsSparkConnect
 import { forgetWallet, readStoredWallet, saveWallet, unlockWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 /** One wallet per account; switching accounts starts fresh. */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
@@ -50,7 +50,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const [identities] = useState(() => new WeakMap<WalletBackend, SparkConnectionIdentity>());
 
   const openSpark = useCallback(async (mnemonic: string, instance: string): Promise<WalletBackend> => {
-    if (!user) throw new Error('You need to be logged in.');
+    if (!user) throw new Error(t('You need to be logged in.'));
     // The built-in wallet loads its engine only when it is used.
     const { SparkWallet } = await import('@/lib/wallet/spark');
     const wallet = await SparkWallet.connect(mnemonic);
@@ -83,7 +83,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   }, [user, identities]);
 
   const openNwc = useCallback((uri: string) => {
-    if (!user) throw new Error('You need to be logged in.');
+    if (!user) throw new Error(t('You need to be logged in.'));
     const connection = parseNwcUri(uri);
     const wallet = new NwcWallet(nostr, connection);
     // A custodial service can reuse its public key across multiple accounts.
@@ -115,9 +115,9 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const connect = useCallback((): Promise<WalletBackend> => {
     if (current.current) return Promise.resolve(current.current);
     if (connecting.current) return connecting.current;
-    if (!user) return Promise.reject(new Error('You need to be logged in.'));
+    if (!user) return Promise.reject(new Error(t('You need to be logged in.')));
     const stored = readStoredWallet(user.pubkey);
-    if (!stored) return Promise.reject(new Error('No wallet yet.'));
+    if (!stored) return Promise.reject(new Error(t('No wallet yet.')));
     setStatus('connecting');
     setError(undefined);
     connecting.current = (async () => {
@@ -125,7 +125,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
         const wallet = await open(stored.kind, await unlockWallet(user, stored), stored.instance);
         if (unmounted.current || readStoredWallet(user.pubkey)?.instance !== stored.instance) {
           await wallet.close();
-          throw new Error('The wallet changed while opening.');
+          throw new Error(t('The wallet changed while opening.'));
         }
         current.current = wallet;
         setBackend(wallet);
@@ -144,12 +144,12 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
 
   const connectNwc = useCallback(
     async (uri: string) => {
-      if (!user) throw new Error('You need to be logged in.');
-      if (current.current || readStoredWallet(user.pubkey)) throw new Error('Disconnect the current wallet before pairing another.');
+      if (!user) throw new Error(t('You need to be logged in.'));
+      if (current.current || readStoredWallet(user.pubkey)) throw new Error(t('Disconnect the current wallet before pairing another.'));
       const wallet = openNwc(uri);
       // Make sure it works before saving it.
       await wallet.getBalance();
-      if (unmounted.current) throw new Error('The account changed. Reopen the wallet to pair again.');
+      if (unmounted.current) throw new Error(t('The account changed. Reopen the wallet to pair again.'));
       await saveWallet(user, 'nwc', uri.trim(), undefined, () => !unmounted.current);
       await activate(wallet, 'nwc');
     },
@@ -158,10 +158,10 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
 
   const createSpark = useCallback(
     async (mnemonic: string) => {
-      if (!user) throw new Error('You need to be logged in.');
+      if (!user) throw new Error(t('You need to be logged in.'));
       const phrase = cleanPhrase(mnemonic);
       const { validateWords } = await import('nostr-tools/nip06');
-      if (!validateWords(phrase)) throw new Error("These words aren't a valid recovery phrase. Check each word and the order.");
+      if (!validateWords(phrase)) throw new Error(t("These words aren't a valid recovery phrase. Check each word and the order."));
       const instance = crypto.randomUUID();
       const wallet = await openSpark(phrase, instance);
       try {
@@ -176,9 +176,9 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   );
 
   const recoveryPhrase = useCallback(async () => {
-    if (!user) throw new Error('You need to be logged in.');
+    if (!user) throw new Error(t('You need to be logged in.'));
     const stored = readStoredWallet(user.pubkey);
-    if (stored?.kind !== 'spark') throw new Error('This wallet has no recovery phrase here.');
+    if (stored?.kind !== 'spark') throw new Error(t('This wallet has no recovery phrase here.'));
     return unlockWallet(user, stored);
   }, [user]);
 
@@ -219,7 +219,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     return backend.subscribe((event) => {
       void queryClient.invalidateQueries({ queryKey: ['wallet', 'balance'] });
       void queryClient.invalidateQueries({ queryKey: ['wallet', 'txs'] });
-      if (event.type === 'received' && event.sats > 0) toast({ title: `Received ${event.sats.toLocaleString()} sats ⚡` });
+      if (event.type === 'received' && event.sats > 0) toast({ title: tf('Received {sats} sats ⚡', { sats: event.sats.toLocaleString() }) });
     });
   }, [backend, queryClient, toast]);
 
