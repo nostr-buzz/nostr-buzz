@@ -15,7 +15,7 @@ import { t } from '@/lib/i18n';
 export function MessageSearchResults({
   hits,
   query = '',
-  title = 'Messages',
+  title = t('Messages'),
   onSelect,
 }: {
   hits: MessageHit[];

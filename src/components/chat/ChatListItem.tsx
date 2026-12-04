@@ -20,7 +20,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 /** One tick: sent. Two blue ticks: the other person has read it. */
 export function DeliveryIcon({ status, read, className }: { status?: DeliveryStatus; read?: boolean; className?: string }) {
   if (status === 'sending') return <Clock className={cn('size-3.5', className)} aria-label={t('Sending')} />;
@@ -261,7 +261,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                         'min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 font-bold',
                         muted ? 'bg-muted-foreground/30 text-foreground' : 'bg-primary text-primary-foreground',
                       )}
-                      aria-label={`${unread} unread`}
+                      aria-label={tf('{n} unread', { n: unread })}
                     >
                       {unread > 99 ? '99+' : unread}
                     </span>

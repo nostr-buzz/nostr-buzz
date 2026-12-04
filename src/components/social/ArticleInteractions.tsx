@@ -29,7 +29,7 @@ import { type Article, articleCoordinate } from '@/lib/social/articles';
 import { compactCount, contentWarning } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 interface Props { article: Article; hints?: readonly string[]; reader?: boolean }
 const control = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 
@@ -122,12 +122,16 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
     if (!user) toast({ title: t('Sign in to interact with this article') });
     return !!user;
   };
-  async function run(name: string, task: () => Promise<unknown>) {
+  const failed = {
+    repost: t('Could not repost'), like: t('Could not like'), unlike: t('Could not unlike'),
+    comment: t('Could not comment'), 'post quote': t('Could not post quote'),
+  };
+  async function run(name: keyof typeof failed, task: () => Promise<unknown>) {
     if (lock.current || !signIn()) return;
     lock.current = true;
     setPending(name);
     try { await task(); }
-    catch (error) { toast({ title: t('Could not ') + name, description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
+    catch (error) { toast({ title: failed[name], description: error instanceof Error ? error.message : undefined, variant: 'destructive' }); }
     finally { lock.current = false; setPending(''); }
   }
   const link = () => new URL(actions.url, window.location.origin).href;
@@ -145,13 +149,13 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
   return (
     <div ref={row} className="relative z-10 mt-3 min-w-0">
       <div role="group" aria-label={t('Article actions')} className="flex flex-wrap items-center justify-between gap-1 border-t pt-1">
-        <button type="button" className={control} aria-label={`Comments (${stats.comments.length})`} aria-expanded={showComments} aria-controls={commentsId}
+        <button type="button" className={control} aria-label={tf('Comments ({n})', { n: stats.comments.length })} aria-expanded={showComments} aria-controls={commentsId}
           onClick={() => { if (reader) commentInput.current?.focus(); else setShowComments(!showComments); }}>
           <MessageCircle className="size-[18px]" />{count(stats.comments.length)}
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label={`Repost or quote (${stats.reposts} reposts, ${stats.quotes} quotes)`} className={cn(control, stats.reposted && 'text-emerald-700 dark:text-emerald-400')}>
+            <button type="button" aria-label={tf('Repost or quote ({reposts} reposts, {quotes} quotes)', { reposts: stats.reposts, quotes: stats.quotes })} className={cn(control, stats.reposted && 'text-emerald-700 dark:text-emerald-400')}>
               <Repeat2 className="size-[18px]" />{count(stats.reposts + stats.quotes)}
             </button>
           </DropdownMenuTrigger>
@@ -162,12 +166,12 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
         </DropdownMenu>
         {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
         <button ref={likeRef} type="button" className={cn(control, stats.myLikes.length > 0 && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
-          aria-label={`${stats.myLikes.length ? t('Unlike') : t('Like')} article (${stats.likes})`} aria-pressed={stats.myLikes.length > 0}
+          aria-label={stats.myLikes.length ? tf('Unlike article ({n})', { n: stats.likes }) : tf('Like article ({n})', { n: stats.likes })} aria-pressed={stats.myLikes.length > 0}
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>
           <Heart className={cn('size-[18px]', stats.myLikes.length > 0 && 'fill-current')} />{count(stats.likes)}
         </button>
         <button type="button" className={cn(control, stats.zapped && 'text-amber-700 dark:text-amber-400')} disabled={!canZap}
-          title={canZap ? t('Zap article') : t('This author has no Lightning address')} aria-label={`Zap article (${stats.zaps.length} verified zaps)`}
+          title={canZap ? t('Zap article') : t('This author has no Lightning address')} aria-label={tf('Zap article ({n} verified zaps)', { n: stats.zaps.length })}
           onClick={() => signIn() && setZapEvent(article.event)}>
           <Zap className={cn('size-[18px]', stats.zapped && 'fill-current')} />{count(stats.zaps.length)}
         </button>

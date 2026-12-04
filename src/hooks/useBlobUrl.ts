@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { type RefObject, useCallback, useEffect, useState } from 'react';
 
 import { acquireBlobUrl, type BlobKind, EmojiNetworkError, peekBlobUrl, releaseBlobUrl } from '@/lib/media/blobs';
@@ -41,7 +42,7 @@ export function useBlobUrl(url: string | undefined, kind: BlobKind, enabled = tr
       },
       (error: unknown) => {
         if (active) setState({
-          key: stateKey, error: error instanceof Error ? error.message : 'Could not load it.',
+          key: stateKey, error: error instanceof Error ? error.message : t('Could not load it.'),
           networkError: error instanceof EmojiNetworkError,
         });
       },

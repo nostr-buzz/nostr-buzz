@@ -2,6 +2,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 import { shortNpub } from '@/lib/format';
 import type { ReadSession } from './dmReads';
+import { type PushLanguage, say } from './words';
 import type { ZapNotification } from '@/lib/social/zapNotification';
 
 /**
@@ -20,6 +21,8 @@ export interface PushState {
    * Without it (extension / remote signer) notifications can't show who wrote or what.
    */
   secret?: string;
+  /** The app's language when it is not English, for the words of a notification. */
+  language?: PushLanguage;
   /** The user's "Notifications" setting. */
   enabled: boolean;
   /** Show message text in notifications. */
@@ -312,14 +315,14 @@ export async function claimZapAlert(owner: string, hash: string): Promise<boolea
   }
 }
 
-export function formatZapAlert(zap: ZapNotification, previews: boolean, actorName?: string) {
+export function formatZapAlert(zap: ZapNotification, previews: boolean, actorName?: string, language?: PushLanguage) {
   const notePath = zap.targetId && /^[0-9a-f]{64}$/i.test(zap.targetId) ? '/' + nip19.noteEncode(zap.targetId) : '/social/notifications';
   const url = zap.articlePath && /^\/naddr1[023456789acdefghjklmnpqrstuvwxyz]+$/.test(zap.articlePath) ? zap.articlePath : notePath;
-  if (!previews) return { title: 'Zap received', body: '', url };
-  const sender = zap.anonymous ? 'Anonymous' : actorName?.trim().slice(0, 80) || (zap.actor ? shortNpub(zap.actor) : 'Someone');
+  if (!previews) return { title: say(language, 'Zap received'), body: '', url };
+  const sender = zap.anonymous ? say(language, 'Anonymous') : actorName?.trim().slice(0, 80) || (zap.actor ? shortNpub(zap.actor) : say(language, 'Someone'));
   const comment = !zap.anonymous && zap.comment.trim().replace(/\s+/g, ' ').slice(0, 160);
-  const amount = `${zap.sats.toLocaleString()} ${zap.sats === 1 ? 'sat' : 'sats'}`;
-  return { title: `Zapped by ${sender}`, body: comment ? `${amount} · ${comment}` : amount, url };
+  const amount = `${zap.sats.toLocaleString()} ${say(language, zap.sats === 1 ? 'sat' : 'sats')}`;
+  return { title: say(language, 'Zapped by {name}', { name: sender }), body: comment ? `${amount} · ${comment}` : amount, url };
 }
 
 /** Keep native clicks on the same origin, including paths parsed as authorities by URL. */

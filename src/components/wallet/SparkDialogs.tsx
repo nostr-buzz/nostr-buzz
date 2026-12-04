@@ -15,7 +15,7 @@ import { useWallet } from '@/hooks/useWallet';
 import type { LightningAddressService } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 async function copyText(value: string, toast: ReturnType<typeof useToast>['toast'], label: string) {
   try {
     await navigator.clipboard.writeText(value);
@@ -147,13 +147,13 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
             </DialogHeader>
             <DialogBody className="space-y-4">
               <PhraseGrid words={words} />
-              <Button variant="ghost" size="sm" className="self-start rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
+              <Button variant="ghost" size="sm" className="self-start rounded-full" onClick={() => void copyText(words.join(' '), toast, t('Phrase copied'))}>
                 <Copy /> {t('Copy')}
               </Button>
               <div className="flex items-start gap-3 rounded-xl border p-3">
                 <Checkbox id={checkboxId} checked={saved} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
                 <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
-                  I wrote down these {words.length} words and keep them safe.
+                  {tf('I wrote down these {n} words and keep them safe.', { n: words.length })}
                 </Label>
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
@@ -226,7 +226,7 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
             aria-invalid={!!error}
             className="font-mono"
           />
-          <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{count} words</p>
+          <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{tf('{n} words', { n: count })}</p>
           {error && <p className="text-sm text-destructive">{error}</p>}
         </DialogBody>
         <DialogFooter>
@@ -279,7 +279,7 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
         </DialogBody>
         {phrase.words && !phrase.error && (
           <DialogFooter>
-            <Button variant="outline" className="rounded-full" onClick={() => void copyText(words.join(' '), toast, 'Phrase copied')}>
+            <Button variant="outline" className="rounded-full" onClick={() => void copyText(words.join(' '), toast, t('Phrase copied'))}>
               <Copy /> {t('Copy')}
             </Button>
           </DialogFooter>
@@ -367,7 +367,7 @@ export function LightningAddressDialog({
       const value = await addresses.register(ownedName ?? name);
       queryClient.setQueryData(['wallet', 'address'], value);
       queryClient.setQueryData(['wallet', 'owned-name'], value.split('@')[0]);
-      toast({ title: `${value} is yours`, description: t('Ready for payments in a few minutes.') });
+      toast({ title: tf('{address} is yours', { address: value }), description: t('Ready for payments in a few minutes.') });
     } catch (reason) {
       toast({ title: t('Could not get this address'), description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
     } finally {
@@ -418,7 +418,7 @@ export function LightningAddressDialog({
             <DialogBody className="space-y-3">
               <button
                 type="button"
-                onClick={() => void copyText(current, toast, 'Address copied')}
+                onClick={() => void copyText(current, toast, t('Address copied'))}
                 className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
@@ -436,11 +436,11 @@ export function LightningAddressDialog({
             <DialogFooter className="flex-col sm:flex-col">
               {!onProfile && (
                 <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void putOnProfile(current)}>
-                  {busy === 'profile' ? <Loader2 className="motion-safe:animate-spin" /> : <UserRound />} Use on my profile
+                  {busy === 'profile' ? <Loader2 className="motion-safe:animate-spin" /> : <UserRound />} {t('Use on my profile')}
                 </Button>
               )}
               <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
-                {busy === 'remove' ? <Loader2 className="motion-safe:animate-spin" /> : <Trash2 />} Turn off
+                {busy === 'remove' ? <Loader2 className="motion-safe:animate-spin" /> : <Trash2 />} {t('Turn off')}
               </Button>
             </DialogFooter>
           </>
@@ -476,7 +476,7 @@ export function LightningAddressDialog({
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void register()}>
-                {busy === 'register' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />} Turn on
+                {busy === 'register' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />} {t('Turn on')}
               </Button>
             </DialogFooter>
           </>
@@ -522,13 +522,13 @@ export function LightningAddressDialog({
                     <X className="size-4" /> {t('Taken. Try another.')}
                   </>
                 )}
-                {free === 'error' && 'Could not check. Try again.'}
-                {free === 'invalid' && 'Use 3 to 30 letters, numbers, dots, dashes or underscores.'}
+                {free === 'error' && t('Could not check. Try again.')}
+                {free === 'invalid' && t('Use 3 to 30 letters, numbers, dots, dashes or underscores.')}
               </p>
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy} onClick={() => void register()}>
-                {busy === 'register' && <Loader2 className="motion-safe:animate-spin" />} Get {name ? `${name}@${addresses.domain}` : 'address'}
+                {busy === 'register' && <Loader2 className="motion-safe:animate-spin" />} {name ? tf('Get {address}', { address: `${name}@${addresses.domain}` }) : t('Get address')}
               </Button>
             </DialogFooter>
           </>

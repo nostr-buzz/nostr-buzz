@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useNostr } from '@nostrify/react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useRef } from 'react';
@@ -58,9 +59,9 @@ export function useArticleInteractions(article: Article, hints: readonly string[
   const stats = useMemo(() => articleStats(article, revisions, events, me, blocked, readZap), [article, revisions, events, me, blocked, readZap]);
 
   async function publish(kind: number, content: string, tags: string[][], created_at = Math.floor(Date.now() / 1000)) {
-    if (!user) throw new Error('Sign in to interact with this article.');
+    if (!user) throw new Error(t('Sign in to interact with this article.'));
     const signed = await signInteraction(user, { kind, content, tags, created_at });
-    if (!mounted.current) throw new Error('The article or signing account changed.');
+    if (!mounted.current) throw new Error(t('The article or signing account changed.'));
     await nostr.event(signed, { signal: AbortSignal.timeout(5000) });
     acceptSocialEvent(nostr, signed);
     if (kind === 16 || kind === 1) {

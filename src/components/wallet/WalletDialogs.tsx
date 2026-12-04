@@ -19,7 +19,7 @@ import { invoiceError, paymentRequest, type PaymentRequest } from '@/lib/wallet/
 import type { WalletBackend } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from '@/lib/zap';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 async function readClipboard(): Promise<string> {
   try {
     return (await navigator.clipboard.readText()).trim();
@@ -28,7 +28,7 @@ async function readClipboard(): Promise<string> {
   }
 }
 
-async function copy(value: string, toast: ReturnType<typeof useToast>['toast'], label = 'Copied') {
+async function copy(value: string, toast: ReturnType<typeof useToast>['toast'], label = t('Copied')) {
   try {
     await navigator.clipboard.writeText(value);
     toast({ title: label });
@@ -95,11 +95,11 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
             )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <p className="text-xs text-muted-foreground">
-              Works with{' '}
+              {t('Works with {alby}, Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.').split('{alby}')[0]}
               <a href="https://albyhub.com" target="_blank" rel="noopener noreferrer" className="underline">
                 {t('Alby Hub')}
               </a>
-              , Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.
+              {t('Works with {alby}, Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.').split('{alby}')[1]}
             </p>
           </div>
         </DialogBody>
@@ -112,7 +112,7 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
             </Button>
           )}
           <Button className="flex-1 rounded-full font-bold" disabled={!(scanned?.uri ?? uri).trim() || busy} onClick={() => void connect()}>
-            {busy && <Loader2 className="motion-safe:animate-spin" />} Connect
+            {busy && <Loader2 className="motion-safe:animate-spin" />} {t('Connect')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -341,7 +341,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
           <>
             <DialogBody className="space-y-3">
               <p className="truncate text-sm text-muted-foreground">
-                To <span className="font-semibold text-foreground">{step.label}</span>
+                {t('To {name}').split('{name}')[0]}<span className="font-semibold text-foreground">{step.label}</span>{t('To {name}').split('{name}')[1]}
               </p>
               <Input
                 // Opened on purpose to type an amount.
@@ -360,7 +360,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
-                {busy && <Loader2 className="motion-safe:animate-spin" />} Continue
+                {busy && <Loader2 className="motion-safe:animate-spin" />} {t('Continue')}
               </Button>
             </DialogFooter>
           </>
@@ -370,16 +370,16 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
           <>
             <DialogBody className="space-y-4 text-center">
               <p className="font-display text-4xl font-extrabold tabular-nums">
-                {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">sats</span>
+                {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">{t('sats')}</span>
               </p>
-              {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">To {step.label}</p>}
+              {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">{tf('To {name}', { name: step.label })}</p>}
               {step.name === 'confirm' && (step.lnurlNote ? step.lnurlNote.text && (
                 <div className="space-y-1">
                   <p dir="auto" className="break-words text-sm">{step.lnurlNote.text}</p>
                   <p className="text-xs text-muted-foreground">{step.lnurlNote.shared
                     ? t('Comment sent to the recipient’s wallet.')
                     : t('This recipient doesn’t accept comments. Your note will be saved on this device when you pay.')}
-                    {step.lnurlNote.shared && !step.omitWalletMetadata && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
+                    {step.lnurlNote.shared && !step.omitWalletMetadata && t(' Your wallet may also keep it for apps with access to your payment history.')}</p>
                 </div>
               ) : (
                 <div className="space-y-1 text-start">
@@ -411,12 +411,14 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 <Check className="size-7" />
               </span>
               <p className="font-display text-xl font-bold">
-                {step.pending ? t('Sending') : t('Sent')} {step.sats.toLocaleString()} sats
+                {step.pending
+                  ? tf('Sending {sats} sats', { sats: step.sats.toLocaleString() })
+                  : tf('Sent {sats} sats', { sats: step.sats.toLocaleString() })}
               </p>
               {step.pending && <p className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
               {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
-              {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">{step.feeSats === 0 ? t('No fee') : `Fee: ${step.feeSats.toLocaleString()} sats`}</p>}
+              {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">{step.feeSats === 0 ? t('No fee') : tf('Fee: {sats} sats', { sats: step.feeSats.toLocaleString() })}</p>}
             </DialogBody>
             <DialogFooter className="justify-center sm:justify-center">
               <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
@@ -439,7 +441,7 @@ function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string
     retry: false,
   });
   if (fee.isLoading) return <p className="text-sm text-muted-foreground">{t('Checking the fee…')}</p>;
-  if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : "This invoice can't be paid."}</p>;
+  if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : t("This invoice can't be paid.")}</p>;
   return <p className="text-sm text-muted-foreground">{fee.data ? `${t('Fee')}: ${fee.data.toLocaleString()} ${t('sats')}` : t('No fee')}</p>;
 }
 
@@ -534,7 +536,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
               {backend.lightningAddress && (
                 <button
                   type="button"
-                  onClick={() => void copy(backend.lightningAddress ?? '', toast, 'Address copied')}
+                  onClick={() => void copy(backend.lightningAddress ?? '', toast, t('Address copied'))}
                   className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 text-start hover:bg-accent"
                 >
                   <span className="min-w-0 flex-1">
@@ -559,7 +561,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void create()}>
-                {busy && <Loader2 className="motion-safe:animate-spin" />} Create invoice
+                {busy && <Loader2 className="motion-safe:animate-spin" />} {t('Create invoice')}
               </Button>
             </DialogFooter>
           </>
@@ -569,7 +571,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
           <>
             <DialogBody className="flex flex-col items-center gap-2 py-4 text-center">
               <p className="font-display text-xl font-bold">{t('Invoice expired')}</p>
-              <p className="text-sm text-muted-foreground tabular-nums">{invoice.sats.toLocaleString()} sats</p>
+              <p className="text-sm text-muted-foreground tabular-nums">{tf('{sats} sats', { sats: invoice.sats.toLocaleString() })}</p>
             </DialogBody>
             <DialogFooter>
               <Button
@@ -589,13 +591,13 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
           <>
             <DialogBody className="flex flex-col items-center gap-4">
               <PaymentQRCode invoice={invoice.value} />
-              <p className="font-display text-2xl font-extrabold tabular-nums">{invoice.sats.toLocaleString()} sats</p>
+              <p className="font-display text-2xl font-extrabold tabular-nums">{tf('{sats} sats', { sats: invoice.sats.toLocaleString() })}</p>
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 motion-safe:animate-spin" /> {t('Waiting for payment')}
               </p>
             </DialogBody>
             <DialogFooter>
-              <Button variant="outline" className="w-full rounded-full" onClick={() => void copy(invoice.value, toast, 'Invoice copied')}>
+              <Button variant="outline" className="w-full rounded-full" onClick={() => void copy(invoice.value, toast, t('Invoice copied'))}>
                 <Copy /> {t('Copy invoice')}
               </Button>
             </DialogFooter>

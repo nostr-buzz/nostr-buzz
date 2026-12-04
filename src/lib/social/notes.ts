@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { nip19, verifyEvent } from 'nostr-tools';
 
@@ -189,7 +190,7 @@ export function contentTags(content: string): string[][] {
 /** NIP-36: posts marked sensitive are folded until the reader opens them. */
 export function contentWarning(event: NostrEvent): string | undefined {
   const tag = event.tags.find(([name]) => name === 'content-warning');
-  return tag ? tag[1] || 'Sensitive content' : undefined;
+  return tag ? tag[1] || t('Sensitive content') : undefined;
 }
 
 const LATIN = /[A-Za-z]/;

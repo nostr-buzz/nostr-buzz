@@ -18,7 +18,7 @@ import { updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 /** Public STUN servers: enough when at least one side has an ordinary home or office network. */
 const STUN_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 /** Don't wait longer than this for network candidates before sending the offer or answer. */
@@ -111,7 +111,7 @@ function mediaError(error: unknown, video: boolean): string {
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return video ? t('Camera or microphone is blocked') : t('Microphone is blocked');
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return video ? t('No camera or microphone found') : t('No microphone found');
-  return 'Could not start the call';
+  return t('Could not start the call');
 }
 
 function formatDuration(ms: number): string {
@@ -305,7 +305,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         },
         onReconnecting: () => { if (current()) setReconnecting(true); },
         onWeakNetwork: side => { if (current()) setWeakNetwork(side); },
-        onEnded: () => end('Call ended'),
+        onEnded: () => end(t('Call ended')),
       });
       if (current()) {
         room.current = connected;
@@ -330,10 +330,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
     timers.current.ring = window.setTimeout(() => {
       if (activeId.current !== callId) return;
       void sendRoomSignal(peer, callId, 'end');
-      finish('No answer');
+      finish(t('No answer'));
     }, ROOM_RING_SECONDS * 1000);
     if (!encryptedCallsSupported()) {
-      finish('Update your browser to make an encrypted call');
+      finish(t('Update your browser to make an encrypted call'));
       return;
     }
     // The media client is a large download. Fetch it while the invitation goes out
@@ -355,13 +355,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
           finish(service === 'down' ? t('Call service unavailable') : t('Could not reach the call service'));
           return;
         }
-        if (!sent) { finish('Could not deliver the call invitation'); return; }
+        if (!sent) { finish(t('Could not deliver the call invitation')); return; }
         // The peer's room presence also confirms pickup if the answer wrap was lost.
         await connectRoom(next);
       } catch {
         if (activeId.current === callId) {
           void sendRoomSignal(peer, callId, 'end');
-          finish('Could not reach the call service');
+          finish(t('Could not reach the call service'));
         }
       }
     })();
@@ -376,14 +376,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
     timers.current.ring = window.setTimeout(() => {
       if (roomCall) void sendRoomSignal(peer, callId, 'end');
       else void sendCallSignal(peer, callId, 'hangup');
-      finish('Could not connect');
+      finish(t('Could not connect'));
     }, CONNECT_MS);
     if (roomCall) {
       void sendRoomSignal(peer, callId, 'answer');
       void connectRoom(next);
       return;
     }
-    if (!offerSdp) { finish('Invalid call invitation'); return; }
+    if (!offerSdp) { finish(t('Invalid call invitation')); return; }
     void (async () => {
       try {
         const pc = await openPeer(callId, video);
@@ -394,7 +394,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (activeId.current !== callId) return;
         // The copy to ourselves stops the ringing on our other devices.
         const sent = await sendCallSignal(peer, callId, 'answer', pc.localDescription?.sdp ?? '', { copySelf: true });
-        if (activeId.current === callId && !sent) finish('Could not connect');
+        if (activeId.current === callId && !sent) finish(t('Could not connect'));
       } catch (error) {
         if (activeId.current === callId) {
           void sendCallSignal(peer, callId, 'reject');
@@ -437,7 +437,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!session) return;
     if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'decline');
     else void sendCallSignal(session.peer, session.callId, 'reject', '', { copySelf: true });
-    finish('Declined');
+    finish(t('Declined'));
   };
 
   const hangUp = () => {
@@ -480,7 +480,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       warmCallService(offer.roomCall.broker);
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
-    timers.current.ring = window.setTimeout(() => finish('Missed call'), remaining);
+    timers.current.ring = window.setTimeout(() => finish(t('Missed call')), remaining);
   });
 
   const onSignal = useEffectEvent((signal: CallSignal) => {
@@ -500,7 +500,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timers.current.ring);
       timers.current.ring = window.setTimeout(() => {
         void sendRoomSignal(session.peer, session.callId, 'end');
-        finish('Could not connect');
+        finish(t('Could not connect'));
       }, CONNECT_MS);
       void connectRoom(session);
       return;
@@ -524,9 +524,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }
       })();
     } else if (signal.type === 'reject') {
-      if (phase !== 'active' && phase !== 'connecting') finish('Declined');
+      if (phase !== 'active' && phase !== 'connecting') finish(t('Declined'));
     } else if (signal.type === 'busy') {
-      if (phase !== 'active' && phase !== 'connecting') finish('Busy');
+      if (phase !== 'active' && phase !== 'connecting') finish(t('Busy'));
     } else if (signal.type === 'hangup') {
       finish(phase === 'incoming' ? t('Missed call') : t('Call ended'));
     }
@@ -589,7 +589,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = !muted;
     const activeRoom = room.current;
     if (session?.roomCall) {
-      if (activeRoom) void changeControl(async () => activeRoom.setMuted(next), () => setMuted(next), 'Could not change the microphone');
+      if (activeRoom) void changeControl(async () => activeRoom.setMuted(next), () => setMuted(next), t('Could not change the microphone'));
       return;
     }
     for (const track of localStream?.getAudioTracks() ?? []) track.enabled = !next;
@@ -600,7 +600,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = !cameraOff;
     const activeRoom = room.current;
     if (session?.roomCall) {
-      if (activeRoom) void changeControl(async () => activeRoom.setCamera(!next), () => setCameraOff(next), 'Could not change the camera');
+      if (activeRoom) void changeControl(async () => activeRoom.setCamera(!next), () => setCameraOff(next), t('Could not change the camera'));
       return;
     }
     for (const track of localStream?.getVideoTracks() ?? []) track.enabled = !next;
@@ -613,11 +613,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const activeRoom = room.current;
     const sender = pcRef.current?.getSenders().find(item => item.track?.kind === 'video');
     if (!activeRoom && !sender) {
-      setControlError('Start a new call from this app to share your screen.');
+      setControlError(t('Start a new call from this app to share your screen.'));
       return;
     }
     if (!sharing && !navigator.mediaDevices?.getDisplayMedia) {
-      setControlError('This browser can view a shared screen. To share your own, open the call in a browser with screen sharing.');
+      setControlError(t('This browser can view a shared screen. To share your own, open the call in a browser with screen sharing.'));
       return;
     }
     shareBusy.current = true;
@@ -675,7 +675,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = facing === 'user' ? 'environment' : 'user';
     const activeRoom = room.current;
     if (session?.roomCall) {
-      if (activeRoom && !cameraOff) await changeControl(async () => activeRoom.switchCamera(next), () => setFacing(next), 'This camera is unavailable');
+      if (activeRoom && !cameraOff) await changeControl(async () => activeRoom.switchCamera(next), () => setFacing(next), t('This camera is unavailable'));
       return;
     }
     if (!pc || !stream || shareBusy.current || legacyScreen.current) return;
@@ -863,7 +863,7 @@ function CallScreen(props: CallScreenProps) {
     phase === 'ended'
       ? (session.ended ?? t('Call ended'))
       : phase === 'incoming'
-        ? `Incoming ${kind} call`
+        ? (kind === 'video' ? t('Incoming video call') : t('Incoming voice call'))
         : phase === 'outgoing'
           ? ringing
             ? t('Ringing…')
@@ -887,7 +887,7 @@ function CallScreen(props: CallScreenProps) {
       tabIndex={-1}
       role="dialog"
       aria-modal={!collapsed}
-      aria-label={`${kind === 'video' ? t('Video') : t('Voice')} call with ${name}`}
+      aria-label={kind === 'video' ? tf('Video call with {name}', { name }) : tf('Voice call with {name}', { name })}
       className={cn(
         'fixed z-[95] overflow-hidden text-white outline-none',
         collapsed
@@ -906,7 +906,7 @@ function CallScreen(props: CallScreenProps) {
             {name}
           </span>
           <span className="tabular-nums opacity-90">{status}</span>
-          <span className="opacity-90">{props.sharing ? '· Sharing screen' : '· Tap to return'}</span>
+          <span className="opacity-90">{props.sharing ? t('· Sharing screen') : t('· Tap to return')}</span>
         </button>
       )}
       {canMinimize && !collapsed && (
@@ -914,7 +914,7 @@ function CallScreen(props: CallScreenProps) {
           type="button"
           aria-label={t('Minimize call')}
           onClick={() => props.onMinimize(true)}
-          className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
+          className="absolute top-[max(0.75rem,env(safe-area-inset-top))] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
         >
           <ChevronDown className="size-6" />
         </button>
@@ -925,7 +925,7 @@ function CallScreen(props: CallScreenProps) {
         autoPlay
         playsInline
         muted
-        aria-label={screenVideo ? `${name}'s shared screen` : `${name}'s video`}
+        aria-label={screenVideo ? tf("{name}'s shared screen", { name }) : tf("{name}'s video", { name })}
         className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : cn('absolute inset-0 size-full', fillVideo ? 'object-cover' : 'object-contain'),
           (!showRemoteVideo || collapsed) && 'hidden')}
       />
@@ -938,7 +938,7 @@ function CallScreen(props: CallScreenProps) {
           playsInline
           muted
           aria-label={t('Your camera')}
-          className={cn('absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10 aspect-[3/4] w-28 rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 sm:w-36',
+          className={cn('absolute top-[max(1rem,env(safe-area-inset-top))] end-4 z-10 aspect-[3/4] w-28 rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 sm:w-36',
             props.mirrored && '-scale-x-100')}
         />
       )}
@@ -948,9 +948,9 @@ function CallScreen(props: CallScreenProps) {
         viewportClassName={cn(
           'flex flex-col overscroll-contain px-6',
           // Over live video the name moves to the top left, clear of the self view.
-          screenVideo ? 'items-start py-3 pr-4 pl-16 text-left'
+          screenVideo ? 'items-start py-3 pe-4 ps-16 text-start'
           : showRemoteVideo
-            ? 'items-start pt-[max(1.25rem,env(safe-area-inset-top))] pr-36 pl-16 text-left sm:pr-44'
+            ? 'items-start pt-[max(1.25rem,env(safe-area-inset-top))] pe-36 ps-16 text-start sm:pe-44'
             : 'items-center pt-[max(4rem,calc(env(safe-area-inset-top)+3rem))] text-center',
         )}
       >

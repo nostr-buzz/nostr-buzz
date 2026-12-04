@@ -31,13 +31,13 @@ export function FollowButton({ pubkey, className, icon = true }: { pubkey: strin
     </Button>
   ) : (
     <Button className={cn('rounded-full', className)} disabled={pending} onClick={() => follow(pubkey)}>
-      {icon && <UserPlus />} Follow
+      {icon && <UserPlus />} {t('Follow')}
     </Button>
   );
 }
 
 /** ⚡ Zap button, shown only when the person has a Lightning address. */
-export function ZapButton({ pubkey, className, label = 'Zap' }: { pubkey: string; className?: string; label?: string }) {
+export function ZapButton({ pubkey, className, label = t('Zap') }: { pubkey: string; className?: string; label?: string }) {
   const { user } = useCurrentUser();
   const author = useAuthor(pubkey);
   const [open, setOpen] = useState(false);

@@ -1,3 +1,4 @@
+import { t, tf } from '@/lib/i18n';
 import { schnorr } from '@noble/curves/secp256k1.js';
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
@@ -111,14 +112,14 @@ export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<
     const name = address.startsWith(prefix) ? address.slice(prefix.length).toLowerCase() : '';
     if (NIP05_NAME_PATTERN.test(name)) {
       response = await fetch(`${PUSH_SERVER}/.well-known/lnurlp/${name}`, { signal });
-      if (response.status === 404) throw new Error('This Lightning address is not linked to a wallet.');
+      if (response.status === 404) throw new Error(t('This Lightning address is not linked to a wallet.'));
     }
   }
-  if (!response.ok) throw new Error("Couldn't reach their Lightning wallet.");
+  if (!response.ok) throw new Error(t("Couldn't reach their Lightning wallet."));
   const body = (await response.json()) as Partial<LnurlPay> & { tag?: string; status?: string; reason?: string };
   if (body.status === 'ERROR') throw new Error(body.reason || 'Their wallet returned an error.');
   if (body.tag !== 'payRequest' || typeof body.callback !== 'string' || !isPublicHttpsUrl(body.callback)) {
-    throw new Error("Their Lightning address doesn't accept payments.");
+    throw new Error(t("Their Lightning address doesn't accept payments."));
   }
   return {
     callback: body.callback,
@@ -143,21 +144,21 @@ export function isLocalWalletAddress(addressUrl: string | undefined) {
 export function requireLocalSparkRoute(addressUrl: string | undefined, invoice: string) {
   if (!isLocalWalletAddress(addressUrl)) return;
   if (!readHistoryInvoice(invoice)?.sparkInvoice?.startsWith('spark1')) {
-    throw new Error('This address did not return a direct Spark invoice. Request a new invoice to pay with zero fees.');
+    throw new Error(t('This address did not return a direct Spark invoice. Request a new invoice to pay with zero fees.'));
   }
 }
 
 /** Ask the wallet for an invoice that carries the signed zap request. Returns a BOLT11 invoice. */
 export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | undefined, msats: number, comment?: string, signal?: AbortSignal): Promise<string> {
   if (msats < pay.minSendable || msats > pay.maxSendable) {
-    throw new Error(`Choose between ${Math.ceil(pay.minSendable / 1000)} and ${Math.floor(pay.maxSendable / 1000)} sats.`);
+    throw new Error(tf('Choose between {min} and {max} sats.', { min: Math.ceil(pay.minSendable / 1000), max: Math.floor(pay.maxSendable / 1000) }));
   }
   const url = new URL(pay.callback);
   url.searchParams.set('amount', String(msats));
   const signedJson = zapRequest && JSON.stringify(zapRequest);
   if (signedJson !== undefined) url.searchParams.set('nostr', signedJson);
   else if (comment && pay.commentAllowed > 0) {
-    if (Array.from(comment).length > pay.commentAllowed) throw new Error(`This recipient accepts comments up to ${pay.commentAllowed} characters. Shorten your note to continue.`);
+    if (Array.from(comment).length > pay.commentAllowed) throw new Error(tf('This recipient accepts comments up to {n} characters. Shorten your note to continue.', { n: pay.commentAllowed }));
     url.searchParams.set('comment', comment);
   }
   const response = await fetch(url, { signal });
@@ -168,11 +169,11 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
   try {
     invoiceAmount = invoiceMsats(body.pr);
   } catch {
-    throw new Error("Their wallet didn't send a valid invoice.");
+    throw new Error(t("Their wallet didn't send a valid invoice."));
   }
-  if (invoiceAmount !== msats) throw new Error('The invoice amount is wrong.');
+  if (invoiceAmount !== msats) throw new Error(t('The invoice amount is wrong.'));
   if (signedJson !== undefined && !invoiceCommitsToDescription(body.pr, signedJson)) {
-    throw new Error("The recipient's invoice doesn't match your signed zap request.");
+    throw new Error(t("The recipient's invoice doesn't match your signed zap request."));
   }
   return body.pr;
 }

@@ -39,7 +39,7 @@ import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 interface PostMedia {
   images: ReadonlySet<string>;
   videos: ReadonlySet<string>;
@@ -150,13 +150,13 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
         <Link
           to={postRoute(event, hints)}
           onClick={seed}
-          aria-label={`Open post by ${displayName(event.pubkey, metadata)}`}
+          aria-label={tf('Open post by {name}', { name: displayName(event.pubkey, metadata) })}
           className="pointer-events-none absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
         />
       )}
       <div className="flex gap-3 px-4 py-3">
         <div className="flex shrink-0 flex-col items-center">
-          <Link to={`/${npub}`} aria-label={`${displayName(event.pubkey, metadata)}'s profile`} className="rounded-full">
+          <Link to={`/${npub}`} aria-label={tf("{name}'s profile", { name: displayName(event.pubkey, metadata) })} className="rounded-full">
             <UserAvatar pubkey={event.pubkey} className={focus ? 'size-12' : 'size-10'} />
           </Link>
           {threadLine && <span className="mt-1 w-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
@@ -180,7 +180,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
 
           {replyTo && (
             <p className="text-sm text-muted-foreground">
-              Replying to{' '}
+              {t('Replying to')}{' '}
               <Link to={`/${nip19.npubEncode(replyTo)}`} className="text-amber-700 hover:underline dark:text-amber-400">
                 @<AuthorName pubkey={replyTo} />
               </Link>
@@ -193,7 +193,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               onClick={() => setRevealed(true)}
               className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-start text-sm text-muted-foreground hover:bg-accent/50"
             >
-              <span className="font-semibold text-foreground">{warning}</span> · Show
+              <span className="font-semibold text-foreground">{warning}</span> {t('· Show')}
             </button>
           ) : (
             <MessageText
@@ -262,7 +262,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const repost = () => {
     if (needLogin() || isReposted) return;
     setReposted(true);
-    void actions.repost(event, stats.lastRepostAt).catch(fail('Could not repost')).finally(() => setReposted(false));
+    void actions.repost(event, stats.lastRepostAt).catch(fail(t('Could not repost'))).finally(() => setReposted(false));
   };
 
   const share = async () => {
@@ -282,7 +282,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
 
   return (
     <div className="mt-1 -ms-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ms-3">
-      <button type="button" aria-label={`Reply (${stats.replies})`} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
+      <button type="button" aria-label={tf('Reply ({n})', { n: stats.replies })} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
         <MessageCircle className="size-[18px]" />
         {stats.replies > 0 && compactCount(stats.replies)}
       </button>
@@ -291,7 +291,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={`Repost (${reposts})`}
+            aria-label={tf('Repost ({n})', { n: reposts })}
             className={cn(button, 'hover:bg-emerald-500/10 hover:text-emerald-500', isReposted && 'text-emerald-500')}
           >
             <Repeat2 className="size-[18px]" />
@@ -308,7 +308,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <button ref={likeRef} type="button" aria-label={`Like (${likes})`} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
+      <button ref={likeRef} type="button" aria-label={tf('Like ({n})', { n: likes })} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
         <Heart className={cn('size-[18px]', isLiked && 'fill-current')} />
         {likes > 0 && compactCount(likes)}
       </button>
@@ -351,10 +351,10 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const [confirmBlock, setConfirmBlock] = useState(false);
   const mine = user?.pubkey === event.pubkey;
 
-  const copy = async (value: string, label: string) => {
+  const copy = async (value: string, copied: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast({ title: `${label} copied` });
+      toast({ title: copied });
     } catch {
       toast({ title: t('Could not copy'), variant: 'destructive' });
     }
@@ -373,10 +373,10 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem onSelect={() => void copy(event.content, 'Text')}>
+          <DropdownMenuItem onSelect={() => void copy(event.content, t('Text copied'))}>
             <Copy /> {t('Copy text')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void copy(shareUrl(event), 'Link')}>
+          <DropdownMenuItem onSelect={() => void copy(shareUrl(event), t('Link copied'))}>
             <Link2 /> {t('Copy link')}
           </DropdownMenuItem>
           {user && !mine && (

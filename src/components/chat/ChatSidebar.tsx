@@ -26,7 +26,7 @@ import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
 export function ChatSidebar() {
@@ -136,8 +136,8 @@ export function ChatSidebar() {
                 : value === 'calls'
                   ? t('Calls')
                   : value === 'requests'
-                    ? `Requests · ${requestCount}`
-                    : `Archived · ${archivedCount}`}
+                    ? tf('Requests · {n}', { n: requestCount })
+                    : tf('Archived · {n}', { n: archivedCount })}
             </button>
           ))}
         </div>

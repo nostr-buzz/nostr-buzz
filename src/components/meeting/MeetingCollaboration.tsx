@@ -9,9 +9,9 @@ import { CHAT_LENGTH, MeetingCollaborationSession } from './meetingCollaboration
 import type { CollaborationAuthor } from './collaborationAuthor';
 import { MeetingWhiteboard } from './MeetingWhiteboard';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 function senderLabel(sender: CollaborationAuthor, room: Room) {
-  return sender.identity === room.localParticipant.identity ? sender.name + ' (you)' : sender.name;
+  return sender.identity === room.localParticipant.identity ? tf('{name} (you)', { name: sender.name }) : sender.name;
 }
 
 /** `onActivity` reports chat lines and files from other people, and whether the panel was on screen. */
@@ -58,8 +58,8 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
     <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-h-0 min-w-0 flex-1 gap-3">
       <TabsList aria-label={t('Meeting tools')} className="grid w-full shrink-0 grid-cols-3 gap-1 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
         {([
-          ['chat', 'Chat', MessageSquare], ['files', fileCount ? `Files (${fileCount})` : t('Files'), Folder],
-          ['board', 'Whiteboard', Pencil],
+          ['chat', t('Chat'), MessageSquare], ['files', fileCount ? tf('Files ({n})', { n: fileCount }) : t('Files'), Folder],
+          ['board', t('Whiteboard'), Pencil],
         ] as const).map(([value, label, Icon]) => (
           <TabsTrigger key={value} value={value} className="h-11 min-w-0 gap-1 px-1 data-[state=active]:font-semibold">
             <Icon aria-hidden="true" className="hidden @[20rem]:block" />{label}
@@ -102,7 +102,7 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
       <TabsContent value="files" className="flex min-h-0 min-w-0 flex-col">
         <ScrollArea className="lg:flex-1" viewportClassName="space-y-3">
           <Button type="button" variant="outline" disabled={!connected} aria-describedby={fileHint} onClick={() => input.current?.click()}>
-            <Paperclip />Share a file
+            <Paperclip />{t('Share a file')}
           </Button>
           <input type="file" ref={input} hidden onChange={e => {
             const file = e.target.files?.[0];
@@ -117,13 +117,13 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
                 <bdi className="block break-all font-medium">{file.name}</bdi>
                 <p className="text-xs break-all text-muted-foreground">
                   <bdi>{senderLabel(file.sender, room)}</bdi> · {Math.ceil(file.size / 1024)} KiB
-                  {file.status === 'sending' && ' · Sending…'}{file.status === 'receiving' && ' · Receiving…'}
+                  {file.status === 'sending' && t(' · Sending…')}{file.status === 'receiving' && t(' · Receiving…')}
                 </p>
               </div>
               {file.url && <>
                 <Button asChild size="icon" variant="outline"><a href={file.url} download={file.name}
-                  aria-label={'Download ' + file.name}><Download /></a></Button>
-                <Button size="icon" variant="ghost" aria-label={'Remove ' + file.name + ' from this device'}
+                  aria-label={tf('Download {name}', { name: file.name })}><Download /></a></Button>
+                <Button size="icon" variant="ghost" aria-label={tf('Remove {name} from this device', { name: file.name })}
                   onClick={() => session.removeFile(file.id)}><X /></Button>
               </>}
             </li>)}

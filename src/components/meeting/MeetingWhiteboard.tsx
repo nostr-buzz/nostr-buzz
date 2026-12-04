@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BOARD_HEIGHT, BOARD_WIDTH, INKS, MAX_POINTS, MAX_STROKES, newStroke, type Ink, type Stroke } from './whiteboardProtocol';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type Point = [number, number];
 type Draft = { pointer: number | 'keyboard'; ink: Ink; points: number[] };
 
@@ -26,6 +26,8 @@ function pointerPoint(event: PointerEvent<SVGSVGElement>): Point | undefined {
   const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   if (Number.isFinite(p.x) && Number.isFinite(p.y)) return boundedPoint(p.x, p.y);
 }
+
+const PEN_LABEL: Record<Ink, string> = { Ink: t('Ink pen'), Blue: t('Blue pen'), Berry: t('Berry pen'), Green: t('Green pen') };
 
 interface Props {
   strokes: Stroke[];
@@ -105,7 +107,7 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
       <div className="flex flex-wrap gap-1" role="group" aria-label={t('Pen color')}>
         {(Object.keys(INKS) as Ink[]).map(color =>
           <Button key={color} type="button" size="icon" variant={ink === color ? 'outline' : 'ghost'}
-            aria-label={color + ' pen'} title={color + ' pen'} aria-pressed={ink === color}
+            aria-label={PEN_LABEL[color]} title={PEN_LABEL[color]} aria-pressed={ink === color}
             onClick={() => setInk(color)}>
             <span className="size-4 rounded-full" style={{ backgroundColor: INKS[color] }} />
           </Button>)}
@@ -126,7 +128,7 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
         {keyboard && <circle cx={cursor[0]} cy={cursor[1]} r={8} fill="none" stroke="#475569" strokeWidth={2} />}
       </svg>
     </div>
-    <p className="text-sm text-muted-foreground">Draw to share a stroke. The board keeps the latest {MAX_STROKES} strokes.</p>
+    <p className="text-sm text-muted-foreground">{tf('Draw to share a stroke. The board keeps the latest {n} strokes.', { n: MAX_STROKES })}</p>
     <p id={hint} className="sr-only">{t('Use arrow keys to move the pen. Hold Shift for larger steps. Press Space to start or finish a stroke, or Escape to cancel.')}</p>
   </div>;
 }

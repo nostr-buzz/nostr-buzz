@@ -111,7 +111,7 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
               if (!chosen) return;
               upload.reset();
               if (image && !chosen.type.startsWith('image/')) {
-                setError('Choose an image file.');
+                setError(t('Choose an image file.'));
                 return;
               }
               setFile(chosen);

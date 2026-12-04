@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type NostrSigner, NostrEvent, NostrFilter, type NPool } from '@nostrify/nostrify';
 import { getEventHash, verifyEvent } from 'nostr-tools';
@@ -96,7 +97,7 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
         }
       }
       // NPool treats zero destinations as a successful publish.
-      if (!writeRelays.length) throw new Error('Enable a secure write relay in Settings before publishing.');
+      if (!writeRelays.length) throw new Error(t('Enable a secure write relay in Settings before publishing.'));
 
       const allRelays = new Set<string>(writeRelays);
 

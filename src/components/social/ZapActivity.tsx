@@ -8,7 +8,7 @@ import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import type { PostZap } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const preview = focus ? 5 : 2;
@@ -48,7 +48,9 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
       </ul>
       {zaps.length > preview && (
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-11 rounded px-1 font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          {expanded ? t('Show fewer zaps') : `Show ${zaps.length - preview} more ${zaps.length - preview === 1 ? 'zap' : 'zaps'}`}
+          {expanded ? t('Show fewer zaps') : zaps.length - preview === 1
+          ? tf('Show {n} more zap', { n: zaps.length - preview })
+          : tf('Show {n} more zaps', { n: zaps.length - preview })}
         </button>
       )}
     </section>

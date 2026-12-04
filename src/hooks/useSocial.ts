@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -499,7 +500,7 @@ export function useSocialActions() {
       return event;
     },
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
-      if (!user) throw new Error('You need to be logged in.');
+      if (!user) throw new Error(t('You need to be logged in.'));
       const tags = [...replyTags(parent, user.pubkey), ...contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey)), ...extraTags];
       const event = await publish({ kind: NOTE, content, tags });
       return event;
@@ -526,7 +527,7 @@ export function useSocialActions() {
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
       if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, REPOST, GENERIC_REPOST].includes(e.kind))) {
-        throw new Error('You can only delete your own posts and reposts.');
+        throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);
       for (const kind of new Set(targets.map(e => e.kind))) tags.push(['k', String(kind)]);

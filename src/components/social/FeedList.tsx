@@ -54,7 +54,7 @@ function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAu
   const [removing, setRemoving] = useState(false);
   return <div className="mx-4 flex items-center gap-2 pt-2 sm:mx-6">
     <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-xs font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-      <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" /> <AuthorName pubkey={event.pubkey} className="truncate" /> reposted
+      <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" /> {t('{name} reposted').split('{name}')[0]}<AuthorName pubkey={event.pubkey} className="truncate" />{t('{name} reposted').split('{name}')[1]}
     </Link>
     {user?.pubkey === event.pubkey
       ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label={t('Remove your repost')} title={t('Remove your repost')} onClick={() => setRemoving(true)}><Undo2 /></Button>

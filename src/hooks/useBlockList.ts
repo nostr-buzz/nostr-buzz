@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -136,9 +137,9 @@ export function useBlockActions() {
   const setBlocked = useSetBlocked();
   const run = (pubkey: string, blocked: boolean) =>
     void setBlocked.mutateAsync({ pubkey, blocked }).then(
-      () => toast({ title: blocked ? 'Blocked' : 'Unblocked' }),
+      () => toast({ title: blocked ? t('Blocked') : t('Unblocked') }),
       (error: unknown) => toast({
-        title: blocked ? 'Could not block' : 'Could not unblock',
+        title: blocked ? t('Could not block') : t('Could not unblock'),
         description: error instanceof Error ? error.message : undefined,
         variant: 'destructive',
       }),
@@ -163,10 +164,10 @@ export function useSetBlocked() {
     mutationKey: [...editKey, user?.pubkey],
     scope: { id: cacheKey(user?.pubkey ?? '') },
     mutationFn: async ({ pubkey, blocked }: BlockEdit): Promise<BlockListData> => {
-      if (!user) throw new Error('You need to be logged in.');
-      if (pubkey === user.pubkey) throw new Error("You can't block yourself.");
+      if (!user) throw new Error(t('You need to be logged in.'));
+      if (pubkey === user.pubkey) throw new Error(t("You can't block yourself."));
       const nip44 = user.signer.nip44;
-      if (!nip44) throw new Error("Your signer can't encrypt, so blocks can't be saved.");
+      if (!nip44) throw new Error(t("Your signer can't encrypt, so blocks can't be saved."));
 
       const events = await nostr.query([{ kinds: [MUTE_LIST_KIND], authors: [user.pubkey], limit: 1 }], {
         signal: AbortSignal.timeout(8000),

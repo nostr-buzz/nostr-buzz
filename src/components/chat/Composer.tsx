@@ -25,7 +25,7 @@ import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions
 import { foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
@@ -139,14 +139,14 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
 
     if (editing) {
       onCancelEdit();
-      editMessage(editing, value, emojis).catch(fail('Edit failed'));
+      editMessage(editing, value, emojis).catch(fail(t('Edit failed')));
       return;
     }
 
     saveDraft(conversation.id, '');
     const reply = replyTo ?? undefined;
     onCancelReply();
-    sendText(conversation.id, value, { replyTo: reply, subject, emojis }).catch(fail('Message failed'));
+    sendText(conversation.id, value, { replyTo: reply, subject, emojis }).catch(fail(t('Message failed')));
     field.current?.focus();
   };
 
@@ -157,10 +157,10 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
     }
     for (const file of files) {
       if (file.size > MAX_FILE_SIZE) {
-        toast({ title: t('File too large'), description: `${file.name} is over 100 MB.`, variant: 'destructive' });
+        toast({ title: t('File too large'), description: tf('{name} is over 100 MB.', { name: file.name }), variant: 'destructive' });
         continue;
       }
-      sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject }).catch(fail('Upload failed'));
+      sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject }).catch(fail(t('Upload failed')));
     }
     if (replyTo) onCancelReply();
   };
@@ -287,7 +287,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                 group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
                 activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
                 onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
-                hint={canEncrypt ? t('Message') : removed ? "You're not a member" : mutedHere ? "You can't send messages here" : t('Encryption not supported')} />
+                hint={canEncrypt ? t('Message') : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
 
             {!editing && !basic ? (
@@ -320,7 +320,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
                     className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
                     aria-label={t('Record voice message')}
                     disabled={!canEncrypt}
-                    onClick={() => voice.start().catch(fail('Could not record'))}
+                    onClick={() => voice.start().catch(fail(t('Could not record')))}
                   >
                     <Mic className="size-6" />
                   </Button>

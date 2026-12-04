@@ -27,7 +27,7 @@ import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const PRESETS = [21, 100, 500, 1000, 5000, 21000];
 
 type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
@@ -43,10 +43,10 @@ interface ZapDialogProps {
 }
 
 function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
-  if (event && event.pubkey !== pubkey) throw new Error('The payment recipient and event author differ.');
+  if (event && event.pubkey !== pubkey) throw new Error(t('The payment recipient and event author differ.'));
   if (event?.kind !== ARTICLE_KIND) return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
   const article = parseArticle(event);
-  if (!article) throw new Error('This article has an invalid address.');
+  if (!article) throw new Error(t('This article has an invalid address.'));
   // NIP-23 permits an empty identifier. Always use the first d tag, including an empty one.
   const request = makeZapRequest({ pubkey, amount, comment, relays });
   request.tags.push(['e', event.id], ['a', articleCoordinate(article)], ['k', String(ARTICLE_KIND)]);
@@ -116,7 +116,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
       if (!payment) {
         const msats = amount * 1000;
         if (!Number.isSafeInteger(msats) || msats < pay.minSendable || msats > pay.maxSendable) {
-          throw new Error(`Choose between ${Math.ceil(pay.minSendable / 1000)} and ${Math.floor(pay.maxSendable / 1000)} sats.`);
+          throw new Error(tf('Choose between {min} and {max} sats.', { min: Math.ceil(pay.minSendable / 1000), max: Math.floor(pay.maxSendable / 1000) }));
         }
         const text = comment.trim() && (delivery !== 'local' || wallet.configured) ? comment : '';
         const request = pay.allowsNostr
@@ -134,7 +134,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
         try {
           const backend = await wallet.connect();
           signal.throwIfAborted();
-          if (openingWallet.current && openingWallet.current !== backend) throw new Error('The active wallet changed. Reopen this zap.');
+          if (openingWallet.current && openingWallet.current !== backend) throw new Error(t('The active wallet changed. Reopen this zap.'));
           const result = await payInvoiceWithNote(backend, payment.invoice, payment.note, payment.omitWalletMetadata);
           if (signal.aborted) return;
           setStep({ name: 'done', sats: payment.sats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
@@ -251,12 +251,12 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
                 />
                 {pay && (delivery !== 'local' || wallet.configured) && (
                   <div className="space-y-1">
-                    <Input placeholder={noteLabel + ' (optional)'} aria-label={noteLabel} aria-describedby="zap-message-help"
+                    <Input placeholder={delivery === 'zap' ? t('Public zap message (optional)') : delivery === 'comment' ? t('Comment to recipient (optional)') : t('Private history note (optional)')} aria-label={noteLabel} aria-describedby="zap-message-help"
                       maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value })} />
                     <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? t('Your signed message can appear in the public zap receipt.')
-                      : delivery === 'comment' ? `Shared with the recipient’s wallet. Up to ${pay.commentAllowed} characters.`
+                      : delivery === 'comment' ? tf('Shared with the recipient’s wallet. Up to {n} characters.', { n: pay.commentAllowed })
                       : t('This recipient doesn’t accept comments. Your note stays in your wallet history on this device.')}
-                      {wallet.configured && delivery !== 'local' && ' Your wallet may also keep it for apps with access to your payment history.'}</p>
+                      {wallet.configured && delivery !== 'local' && t(' Your wallet may also keep it for apps with access to your payment history.')}</p>
                   </div>
                 )}
                 {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">{t('This recipient doesn’t accept comments.')}</p>}
@@ -286,7 +286,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
               </Button>}
               <PaymentQRCode invoice={step.invoice} />
               <p className="text-center text-sm text-muted-foreground">
-                Pay {step.sats.toLocaleString()} sats with a Lightning wallet.{step.retry && step.note && ' Payments made elsewhere do not save a history note here.'}
+                {tf('Pay {sats} sats with a Lightning wallet.', { sats: step.sats.toLocaleString() })}{step.retry && step.note && t(' Payments made elsewhere do not save a history note here.')}
               </p>
             </DialogBody>
             <DialogFooter className="flex-row">

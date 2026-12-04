@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 
 /** Longest voice message; recording stops and sends by itself at this point. */
@@ -69,7 +70,7 @@ export function useVoiceRecorder(onRecorded: (file: File) => void) {
 
   const start = async () => {
     if (phase !== 'idle') return;
-    if (!voiceRecordingSupported()) throw new Error("This browser can't record audio.");
+    if (!voiceRecordingSupported()) throw new Error(t("This browser can't record audio."));
     setPhase('starting');
     const attempt = ++attemptRef.current;
     let stream: MediaStream;
@@ -78,7 +79,7 @@ export function useVoiceRecorder(onRecorded: (file: File) => void) {
     } catch (error) {
       setPhase('idle');
       throw error instanceof DOMException && error.name === 'NotAllowedError'
-        ? new Error('Allow microphone access to record.')
+        ? new Error(t('Allow microphone access to record.'))
         : error;
     }
     if (attemptRef.current !== attempt) {

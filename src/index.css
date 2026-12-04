@@ -811,3 +811,18 @@ body[data-scroll-locked] > .os-scrollbar,
 [dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown {
   direction: rtl;
 }
+
+/*
+ * A name, a title or a one-line preview stays on the app's reading side, beside its avatar,
+ * whatever letters it is written in. `dir="auto"` still orders the letters of the text itself;
+ * without this an English name in a Persian app (or a Persian name in an English app) would
+ * jump to the far side of its row. Long text, such as a message or an article, is not
+ * affected and follows its own direction.
+ */
+html[dir="rtl"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-center, input, textarea) {
+  text-align: right;
+}
+
+html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-center, input, textarea) {
+  text-align: left;
+}

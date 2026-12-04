@@ -342,7 +342,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
         {hidden ? <span className="text-5xl" aria-label={t('Balance hidden')}>•••••</span>
           : balance.isPending ? <Skeleton aria-hidden="true" className="h-9 w-28 motion-reduce:animate-none" />
           : <span className="text-5xl">{balance.data?.toLocaleString() ?? '—'}</span>}
-        <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">sats</span>
+        <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">{t('sats')}</span>
       </div>
       {!hidden && (
         <div className="mt-1 min-h-5 text-sm text-muted-foreground tabular-nums dark:text-white/70">

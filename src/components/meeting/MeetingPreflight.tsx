@@ -131,14 +131,16 @@ function PrivatePreview({ device, deviceId, onReady, onFailure }: {
     function interrupted() {
       if (disposed) return;
       release();
-      failed(`Your ${device} stopped. Turn it on again to retry.`);
+      failed(device === 'camera' ? t('Your camera stopped. Turn it on again to retry.') : t('Your microphone stopped. Turn it on again to retry.'));
     }
     async function start() {
       // A discarded Strict Mode mount should never open a permission prompt.
       await Promise.resolve();
       if (disposed) return;
       if (!navigator.mediaDevices?.getUserMedia) {
-        failed(`To use your ${device}, open this meeting in a browser with secure device access.`);
+        failed(device === 'camera'
+          ? t('To use your camera, open this meeting in a browser with secure device access.')
+          : t('To use your microphone, open this meeting in a browser with secure device access.'));
         return;
       }
       try {
@@ -167,7 +169,7 @@ function PrivatePreview({ device, deviceId, onReady, onFailure }: {
   if (!stream) return (
     <p role="status" className={cn('text-sm text-muted-foreground',
       device === 'camera' && 'grid aspect-video place-items-center rounded-xl bg-muted')}>
-      Starting {device}…
+      {device === 'camera' ? t('Starting camera…') : t('Starting microphone…')}
     </p>
   );
   return device === 'camera' ? <CameraPreview stream={stream} /> : <MicrophoneLevel stream={stream} />;
@@ -191,14 +193,14 @@ function DeviceInput({ device, devices, enabled, deviceId, disabled, change, onR
         }}>
         <Icon aria-hidden="true" /> {enabled ? t('On') : t('Off')}
       </Button>
-      <select aria-label={`${label} device`} value={deviceId ?? ''} disabled={disabled}
+      <select aria-label={camera ? t('Camera device') : t('Microphone device')} value={deviceId ?? ''} disabled={disabled}
         className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         onChange={event => {
           setError('');
           change({ [camera ? 'cameraId' : 'microphoneId']: event.target.value || undefined });
         }}>
-        <option value="">{label}: system default</option>
-        {deviceId && !options.some(d => d.deviceId === deviceId) && <option value={deviceId}>Selected {device}</option>}
+        <option value="">{camera ? t('Camera: system default') : t('Microphone: system default')}</option>
+        {deviceId && !options.some(d => d.deviceId === deviceId) && <option value={deviceId}>{camera ? t('Selected camera') : t('Selected microphone')}</option>}
         {options.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${label} ${i + 1}`}</option>)}
       </select>
     </div>

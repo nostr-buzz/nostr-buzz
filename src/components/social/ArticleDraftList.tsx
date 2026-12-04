@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { type ArticleDraft, editDraftRoute, isTabOnlyDraft, readDrafts, removeDraft, watchDrafts } from '@/lib/social/articleDrafts';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export function ArticleDraftList({ pubkey }: { pubkey: string }) {
   const [drafts, setDrafts] = useState(() => readDrafts(pubkey));
   const [selected, setSelected] = useState<ArticleDraft>();
@@ -23,9 +23,9 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
   function confirmDelete() {
     if (!selected) return;
     const result = removeDraft(pubkey, selected);
-    if (result === 'changed') setNotice('This draft changed. Review the latest version before deleting it.');
-    else if (result === 'unavailable') setNotice('Could not delete this draft. Check your device storage and try again.');
-    else setNotice('Draft deleted.');
+    if (result === 'changed') setNotice(t('This draft changed. Review the latest version before deleting it.'));
+    else if (result === 'unavailable') setNotice(t('Could not delete this draft. Check your device storage and try again.'));
+    else setNotice(t('Draft deleted.'));
     setDrafts(readDrafts(pubkey));
   }
 
@@ -34,7 +34,7 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
       {notice && <p role="status" className="px-4 pt-4 text-sm sm:px-6">{notice}</p>}
       {!drafts.length && <FeedEmpty>{t('No drafts on this device yet. Start a new draft to save it here as you write.')}</FeedEmpty>}
       {drafts.map(draft => {
-        const title = draft.title.trim() || draft.body.trim().slice(0, 48) || 'Untitled draft';
+        const title = draft.title.trim() || draft.body.trim().slice(0, 48) || t('Untitled draft');
         const description = draft.summary.trim() || (draft.title.trim() && draft.body.trim().slice(0, 200));
         return (
           <article key={draft.identifier} className="flex items-start gap-4 border-b px-4 py-4 sm:px-6">
@@ -50,7 +50,7 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
             </div>
             <AlertDialog onOpenChange={open => setSelected(open ? draft : undefined)}>
               <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-destructive" aria-label={`Delete draft: ${title}`}>
+                <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-destructive" aria-label={tf('Delete draft: {title}', { title })}>
                   <Trash2 aria-hidden="true" />
                 </Button>
               </AlertDialogTrigger>
@@ -58,7 +58,7 @@ export function ArticleDraftList({ pubkey }: { pubkey: string }) {
                 <AlertDialogHeader>
                   <AlertDialogTitle>{t('Delete draft?')}</AlertDialogTitle>
                   <AlertDialogDescription className="wrap-anywhere">
-                    “<bdi>{title}</bdi>” will be removed from your drafts on this device. This cannot be undone.
+                    {t('“{title}” will be removed from your drafts on this device. This cannot be undone.').split('{title}')[0]}<bdi>{title}</bdi>{t('“{title}” will be removed from your drafts on this device. This cannot be undone.').split('{title}')[1]}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

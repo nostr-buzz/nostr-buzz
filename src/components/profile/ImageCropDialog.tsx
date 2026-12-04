@@ -185,7 +185,7 @@ function Cropper({ file, aspect, shape, output, onCancel, onCropped }: Omit<Imag
           {t('Cancel')}
         </Button>
         <Button className="rounded-full px-6 font-bold" disabled={!natural || busy} onClick={() => void apply()}>
-          {busy && <Loader2 className="animate-spin" />} Apply
+          {busy && <Loader2 className="animate-spin" />} {t('Apply')}
         </Button>
       </DialogFooter>
     </>

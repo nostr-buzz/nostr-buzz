@@ -56,7 +56,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
         <FeedEmpty>
           <p>{t('This post wasn\'t found on your relays.')}</p>
           <Button variant="outline" className="mt-4 me-2 rounded-full" disabled={note.isFetching} onClick={() => void note.refetch()}>
-            <RefreshCw className={note.isFetching ? 'motion-safe:animate-spin' : undefined} /> Try again
+            <RefreshCw className={note.isFetching ? 'motion-safe:animate-spin' : undefined} /> {t('Try again')}
           </Button>
           <Button asChild variant="outline" className="mt-4 rounded-full">
             <a href={`https://njump.me/${nip19.noteEncode(id)}`} target="_blank" rel="noopener noreferrer">

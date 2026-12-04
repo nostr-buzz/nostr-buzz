@@ -79,6 +79,20 @@ export function t(text: string): string {
   return rtl && LATIN.test(text) ? `\u2066${text}\u2069` : text;
 }
 
+/**
+ * A sentence with values in it: `tf('Open photo {n} of {total}', { n: 2, total: 5 })`.
+ * The whole sentence is the key, so each language can put the values where they belong.
+ * In a right-to-left language each value is kept in one piece (U+2068 and U+2069), so a
+ * name or a number in other letters does not reorder the words around it.
+ */
+export function tf(text: string, values: Record<string, string | number>): string {
+  return t(text).replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in values)) return whole;
+    const value = String(values[name]);
+    return rtl ? `\u2068${value}\u2069` : value;
+  });
+}
+
 /** Save the choice and start the app again in it. */
 export function setLanguage(next: Language): void {
   if (next === current) return;

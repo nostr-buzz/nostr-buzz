@@ -34,7 +34,7 @@ export function useChatExport() {
       ),
     exportAll: () =>
       run(async () => {
-        if (!user) throw new Error('You need to be logged in.');
+        if (!user) throw new Error(t('You need to be logged in.'));
         return saveFile(exportFileName('all-chats', 'json'), chatsToJson(conversations, user.pubkey, nameOf), 'application/json');
       }),
     chatCount: conversations.length,

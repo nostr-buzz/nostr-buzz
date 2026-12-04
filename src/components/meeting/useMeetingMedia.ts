@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useMemo, useSyncExternalStore } from 'react';
 import { RoomEvent, Track, type Participant, type Room } from 'livekit-client';
 import { hasHostRole } from '@/lib/meetings/api';
@@ -17,7 +18,7 @@ function participantMedia(person: Participant) {
   const screen = screenPublication?.isMuted ? undefined : screenPublication?.videoTrack;
   const identity = person.identity;
   const shortIdentity = identity.length > 24 ? `${identity.slice(0, 10)}…${identity.slice(-4)}` : identity;
-  const name = person.name?.trim() || (person.isLocal ? 'You' : shortIdentity || 'Guest');
+  const name = person.name?.trim() || (person.isLocal ? t('You') : shortIdentity || t('Guest'));
   return {
     identity, name, isHost: hasHostRole(person.metadata), isLocal: person.isLocal, speaking: person.isSpeaking,
     micEnabled: person.isMicrophoneEnabled, cameraEnabled: person.isCameraEnabled,

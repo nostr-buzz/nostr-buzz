@@ -38,7 +38,7 @@ import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export function AccountMenu({ placement = 'header' }: { placement?: 'header' | 'sidebar-footer' }) {
   const { user, metadata } = useCurrentUser();
   const { otherUsers, setLogin } = useLoggedInAccounts();
@@ -81,7 +81,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={inFooter ? `Open account menu for ${name}` : t('Open menu')}
+            aria-label={inFooter ? tf('Open account menu for {name}', { name }) : t('Open menu')}
             className={cn(
               'shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
               inFooter ? 'flex w-full min-w-0 items-center gap-3 p-2 text-start hover:bg-accent' : 'transition-transform hover:scale-105',
@@ -99,7 +99,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
         >
           {/* Who is signed in. The card opens the profile; the button beside it copies the public id. */}
           <div className="flex items-center gap-1 rounded-xl bg-muted/60 p-1">
-            <DropdownMenuItem onSelect={() => navigate(`/${npub}`)} aria-label={`View profile of ${name}`}
+            <DropdownMenuItem onSelect={() => navigate(`/${npub}`)} aria-label={tf('View profile of {name}', { name })}
               className="min-w-0 flex-1 gap-3 rounded-lg p-2">
               <UserAvatar pubkey={user.pubkey} className="size-11" />
               <span className="min-w-0 flex-1">

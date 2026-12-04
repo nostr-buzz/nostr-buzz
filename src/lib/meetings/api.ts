@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { NSecSigner, type NostrSigner } from '@nostrify/nostrify';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { getToken } from 'nostr-tools/nip98';
@@ -75,7 +76,7 @@ class MeetingServiceError extends Error {
 async function request(path: string, signal: AbortSignal, payload?: Record<string, string | boolean>, author?: MeetingAuthor) {
   const origin = new URL(broker);
   if (origin.protocol !== 'https:' && !(localDev && origin.protocol === 'http:' && loopback(origin.hostname))) {
-    throw new Error('The meeting service address is invalid.');
+    throw new Error(t('The meeting service address is invalid.'));
   }
   const url = new URL('/api/meetings' + path, origin).href;
   const headers = new Headers();
@@ -86,7 +87,7 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
       const event = await author.signer.signEvent({
         ...template, tags: [...template.tags, ['nonce', crypto.randomUUID()]],
       });
-      if (event.pubkey !== author.pubkey) throw new Error('Your account changed. Try again.');
+      if (event.pubkey !== author.pubkey) throw new Error(t('Your account changed. Try again.'));
       return event;
     }, true, payload);
     headers.set('Authorization', token);
@@ -99,26 +100,26 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
   if (!response.ok) {
     const result = z.object({ error: z.string() }).safeParse(await response.json().catch(() => null));
     const messages: Record<string, string> = {
-      invalid_slug: 'Use up to 60 letters, numbers or hyphens for the room link.',
-      invalid_title: 'Enter a room name with up to 120 characters.',
-      invalid_name: 'Enter your name using up to 80 characters.',
-      invalid_password: 'Choose a shorter room password.',
-      authorization_required: 'Sign in to authorize this request.',
-      invalid_authorization: 'Your account could not authorize this request.',
-      owner_required: 'Only the host can do this.',
-      password_required: 'Check the room password and try again.',
-      not_found: 'This meeting has ended or the link is incorrect.',
-      slug_taken: 'This room link is already in use. Choose a different name.',
-      replayed_authorization: 'Please authorize the request again.',
-      room_locked: 'The host has locked this meeting.',
-      admission_denied: 'The host declined your request to join.',
-      admission_decided: 'Another host has already handled this request.',
-      ticket_used: 'Your admission has expired. Ask to join again.',
-      ticket_expired: 'Your request expired. Ask to join again.',
-      waiting_room_full: 'The waiting room is full. Try again shortly.',
-      participant_not_found: 'This person has already left the meeting.',
-      rate_limited: 'Too many attempts. Please try again in a minute.',
-      meeting_quota: 'The room limit has been reached. End an unused meeting and try again.',
+      invalid_slug: t('Use up to 60 letters, numbers or hyphens for the room link.'),
+      invalid_title: t('Enter a room name with up to 120 characters.'),
+      invalid_name: t('Enter your name using up to 80 characters.'),
+      invalid_password: t('Choose a shorter room password.'),
+      authorization_required: t('Sign in to authorize this request.'),
+      invalid_authorization: t('Your account could not authorize this request.'),
+      owner_required: t('Only the host can do this.'),
+      password_required: t('Check the room password and try again.'),
+      not_found: t('This meeting has ended or the link is incorrect.'),
+      slug_taken: t('This room link is already in use. Choose a different name.'),
+      replayed_authorization: t('Please authorize the request again.'),
+      room_locked: t('The host has locked this meeting.'),
+      admission_denied: t('The host declined your request to join.'),
+      admission_decided: t('Another host has already handled this request.'),
+      ticket_used: t('Your admission has expired. Ask to join again.'),
+      ticket_expired: t('Your request expired. Ask to join again.'),
+      waiting_room_full: t('The waiting room is full. Try again shortly.'),
+      participant_not_found: t('This person has already left the meeting.'),
+      rate_limited: t('Too many attempts. Please try again in a minute.'),
+      meeting_quota: t('The room limit has been reached. End an unused meeting and try again.'),
     };
     const message = result.success && Object.hasOwn(messages, result.data.error) ? messages[result.data.error] : undefined;
     throw new MeetingServiceError(message ?? 'The meeting service is unavailable. Please try again.', response.status);
@@ -141,7 +142,7 @@ async function readAdmission(response: Response) {
   const grant = admission.parse(data);
   const url = new URL(grant.url);
   if (url.username || url.password || (url.protocol !== 'wss:' && !(localDev && url.protocol === 'ws:' && loopback(url.hostname)))) {
-    throw new Error('The meeting server address is invalid.');
+    throw new Error(t('The meeting server address is invalid.'));
   }
   return grant;
 }
@@ -175,6 +176,6 @@ export async function endMeeting(slug: string, host: MeetingAuthor, signal: Abor
 }
 
 export function meetingError(reason: unknown) {
-  if (reason instanceof TypeError) return 'Could not reach the meeting service. Check your connection and try again.';
-  return reason instanceof Error ? reason.message : 'Something interrupted the meeting. Please try again.';
+  if (reason instanceof TypeError) return t('Could not reach the meeting service. Check your connection and try again.');
+  return reason instanceof Error ? reason.message : t('Something interrupted the meeting. Please try again.');
 }

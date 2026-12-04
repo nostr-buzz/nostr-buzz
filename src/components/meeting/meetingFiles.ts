@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { ByteStreamHandler, ByteStreamReader, Participant, Room } from 'livekit-client';
 import { collaborationAuthor, type CollaborationAuthor } from './collaborationAuthor';
 
@@ -55,15 +56,15 @@ export class RoomFiles {
 
   private reserve(name: string, size: number | undefined, participant: Participant, status: 'sending' | 'receiving') {
     if (size === undefined || !Number.isSafeInteger(size) || size <= 0 || size > FILE_LIMIT) {
-      this.report('Choose a nonempty file up to 4 MiB. Incoming files must declare their size.');
+      this.report(t('Choose a nonempty file up to 4 MiB. Incoming files must declare their size.'));
       return;
     }
     if (this.files.filter(f => f.status !== 'ready').length >= ACTIVE_LIMIT) {
-      this.report('Two transfers are already in progress. Try sharing the file again when one finishes.');
+      this.report(t('Two transfers are already in progress. Try sharing the file again when one finishes.'));
       return;
     }
     if (this.files.length >= FILE_COUNT || this.files.reduce((sum, f) => sum + f.size, size) > STORAGE_LIMIT) {
-      this.report('File storage is full. Remove a file from this device to receive or send another.');
+      this.report(t('File storage is full. Remove a file from this device to receive or send another.'));
       return;
     }
     const entry: SharedFile = { id: crypto.randomUUID(), name: safeName(name), size, sender: collaborationAuthor(participant), status };
@@ -101,7 +102,7 @@ export class RoomFiles {
         this.complete(entry, blob);
       } catch {
         this.remove(entry.id);
-        if (!signal.aborted) this.report('The incoming file was incomplete or interrupted. Ask the sender to share it again.');
+        if (!signal.aborted) this.report(t('The incoming file was incomplete or interrupted. Ask the sender to share it again.'));
       }
     };
     this.room.registerByteStreamHandler(TOPIC, receive);
@@ -112,7 +113,7 @@ export class RoomFiles {
   }
 
   async send(file: File, signal: AbortSignal) {
-    if (!this.room.remoteParticipants.size) { this.report('Another participant must be in the room to receive a file.'); return; }
+    if (!this.room.remoteParticipants.size) { this.report(t('Another participant must be in the room to receive a file.')); return; }
     const entry = this.reserve(file.name, file.size, this.room.localParticipant, 'sending');
     if (!entry) return;
     const transfer = AbortSignal.any([signal, AbortSignal.timeout(TRANSFER_TIMEOUT)]);
@@ -136,7 +137,7 @@ export class RoomFiles {
       this.complete(entry, file.slice(0, file.size, BINARY));
     } catch {
       this.remove(entry.id);
-      if (!signal.aborted) this.report('The file could not be sent. Check the room connection and try sharing it again.');
+      if (!signal.aborted) this.report(t('The file could not be sent. Check the room connection and try sharing it again.'));
     }
   }
 }

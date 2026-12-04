@@ -7,7 +7,7 @@ import { saveBlobUrl } from '@/lib/media/blobs';
 import { loadWaveform, placeholderPeaks, type Waveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const RATES = [1, 1.5, 2, 0.75];
 const RATE_KEY = 'nostr-buzz:audio-rate';
 /** Players announce when they start, so only one plays at a time. */
@@ -229,7 +229,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
           aria-valuemin={0}
           aria-valuemax={Math.round(total)}
           aria-valuenow={Math.round(time)}
-          aria-valuetext={`${clock(time)} of ${clock(total)}`}
+          aria-valuetext={tf('{time} of {total}', { time: clock(time), total: clock(total) })}
           aria-disabled={!src}
           onPointerDown={onTrackDown}
           onPointerMove={(event) => seeking && seekTo(fractionAt(event.clientX))}
@@ -263,7 +263,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
         <button
           type="button"
           onClick={changeRate}
-          aria-label={`Playback speed ${rate}×`}
+          aria-label={tf('Playback speed {rate}×', { rate })}
           className="h-6 min-w-10 shrink-0 rounded-full bg-current/10 px-2 text-[11px] font-bold tabular-nums transition hover:bg-current/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {rate}×

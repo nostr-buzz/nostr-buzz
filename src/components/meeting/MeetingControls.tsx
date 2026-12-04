@@ -16,10 +16,10 @@ function captureError(device: Capture, error: unknown) {
   if (device === 'screen') {
     return failure === MediaDeviceFailure.PermissionDenied ? t('Screen sharing was canceled or blocked.') : t('Could not change screen sharing. Try again.');
   }
-  if (failure === MediaDeviceFailure.PermissionDenied) return `Allow ${device} access in your browser and try again.`;
-  if (failure === MediaDeviceFailure.NotFound) return `Connect a ${device} and try again.`;
-  if (failure === MediaDeviceFailure.DeviceInUse) return `Your ${device} is busy. Close the other app using it and try again.`;
-  return `Could not change the ${device}. Try again.`;
+  if (failure === MediaDeviceFailure.PermissionDenied) return device === 'camera' ? t('Allow camera access in your browser and try again.') : t('Allow microphone access in your browser and try again.');
+  if (failure === MediaDeviceFailure.NotFound) return device === 'camera' ? t('Connect a camera and try again.') : t('Connect a microphone and try again.');
+  if (failure === MediaDeviceFailure.DeviceInUse) return device === 'camera' ? t('Your camera is busy. Close the other app using it and try again.') : t('Your microphone is busy. Close the other app using it and try again.');
+  return device === 'camera' ? t('Could not change the camera. Try again.') : t('Could not change the microphone. Try again.');
 }
 
 function Control({ label, action, active, disabled, pending, onClick, children }: {
@@ -55,7 +55,7 @@ export function MeetingControls({ room, media, leave }: { room: Room; media: Med
       if (device === 'camera') await local.setCameraEnabled(!local.isCameraEnabled);
       if (device === 'screen') {
         if (!local.isScreenShareEnabled && !navigator.mediaDevices?.getDisplayMedia) {
-          setError('This browser can view shared screens. To share yours, use a browser that supports screen capture.');
+          setError(t('This browser can view shared screens. To share yours, use a browser that supports screen capture.'));
           return;
         }
         await local.setScreenShareEnabled(!local.isScreenShareEnabled, { audio: true });
@@ -83,7 +83,7 @@ export function MeetingControls({ room, media, leave }: { room: Room; media: Med
         await room.startVideo();
       }
     } catch {
-      setError(`Could not start ${audio ? 'audio' : 'video'} playback. Try again.`);
+      setError(audio ? t('Could not start audio playback. Try again.') : t('Could not start video playback. Try again.'));
     } finally {
       setStartingPlayback(false);
     }

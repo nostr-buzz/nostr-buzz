@@ -14,7 +14,7 @@ import { useSparkConnections } from '@/hooks/useSparkConnections';
 import type { PaymentMode } from '@/lib/wallet/sparkConnections';
 import { pairingLifetimeMs, type PairingStatus, type PairingUpdate, type SyncDetails } from '@/lib/wallet/sparkMobilePairing';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const paymentModes = {
   blocked: { label: t('Block payments'), status: t('Payments blocked') },
   ask: { label: t('Ask me before each payment'), status: t('Each payment needs approval') },
@@ -126,9 +126,9 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
   async function revokeConnection(id: string, appName: string) {
     try {
       await revoke(id);
-      setFeedback(`Access revoked for ${appName}.`);
+      setFeedback(tf('Access revoked for {name}.', { name: appName }));
     } catch {
-      setFeedback('Could not revoke access. Try again.');
+      setFeedback(t('Could not revoke access. Try again.'));
     }
   }
 
@@ -153,7 +153,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                       <p className="font-semibold wrap-anywhere" dir="auto">{app.name}</p>
                       <button type="button"
                         className="flex min-h-11 items-center gap-2 text-start text-sm text-muted-foreground hover:text-foreground"
-                        aria-label={`Edit payment access for ${app.name}: ${paymentModes[app.paymentMode].status}`}
+                        aria-label={tf('Edit payment access for {name}: {status}', { name: app.name, status: paymentModes[app.paymentMode].status })}
                         aria-expanded={editing?.id === app.id}
                         onClick={() => setEditing(editing?.id === app.id ? null : { id: app.id, mode: app.paymentMode })}
                       >
@@ -163,7 +163,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                     <Button
                       variant="outline"
                       className="h-11 shrink-0 rounded-full"
-                      aria-label={`Revoke access for ${app.name}`}
+                      aria-label={tf('Revoke access for {name}', { name: app.name })}
                       onClick={() => void revokeConnection(app.id, app.name)}
                     >
                       {t('Revoke')}
@@ -178,7 +178,7 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                               await updateAccess(app.id, { paymentMode: editing.mode });
                               setEditing(null);
                             } catch {
-                              setFeedback('Could not change payment access. Try again.');
+                              setFeedback(t('Could not change payment access. Try again.'));
                             }
                           }}>{t('Save access')}</Button>
                         </div>
@@ -187,9 +187,9 @@ function DeviceConnectionsContent({ creating, setCreating }: CreationState) {
                     <label className="col-span-2 flex min-h-9 items-center justify-between gap-3 text-sm">
                       {t('Share transaction history')}
                       <Switch
-                        aria-label={`Share transaction history with ${app.name}`}
+                        aria-label={tf('Share transaction history with {name}', { name: app.name })}
                         checked={app.allowHistory}
-                        onCheckedChange={allowHistory => void updateAccess(app.id, { allowHistory }).catch(() => setFeedback('Could not change history access. Try again.'))}
+                        onCheckedChange={allowHistory => void updateAccess(app.id, { allowHistory }).catch(() => setFeedback(t('Could not change history access. Try again.')))}
                       />
                     </label>
                     <Button variant="outline" className="col-span-2" onClick={() => setPairing({ id: app.id, name: app.name })}>
@@ -286,22 +286,22 @@ function PairingDetails({ id, name, link }: { id: string; name: string; link?: s
             : t('Switch to the connected app and refresh. To finish pairing, use the link you previously copied.')}
         </DialogDescription>
         <p role="status" className="rounded-xl bg-muted p-3 text-sm">
-          {status === 'preparing' && 'Syncing wallet activity for this phone…'}
-          {status === 'ready' && 'Ready. Leave this screen open and switch to your wallet app.'}
-          {status === 'ready' && !sync && ' Reload nostr.buzz to enable balance and history sync on this phone.'}
+          {status === 'preparing' && t('Syncing wallet activity for this phone…')}
+          {status === 'ready' && t('Ready. Leave this screen open and switch to your wallet app.')}
+          {status === 'ready' && !sync && t(' Reload nostr.buzz to enable balance and history sync on this phone.')}
           {status === 'ready' && sync && (
             <span className="mt-2 block">
               {sync.balance && (sync.history === 'synced' ? t('Balance and history synced') : t('Balance synced'))}
-              {!sync.balance && sync.history === 'synced' && 'History synced'}
+              {!sync.balance && sync.history === 'synced' && t('History synced')}
               {(sync.balance || sync.history === 'synced') && <> <RelativeTime seconds={sync.asOf / 1000} />. </>}
-              {sync.recentCount !== undefined && `Includes the latest ${sync.recentCount} transactions. `}
-              {!sync.balance && 'Balance unavailable. '}
-              {sync.history === 'unavailable' && 'History unavailable.'}
+              {sync.recentCount !== undefined && tf('Includes the latest {n} transactions. ', { n: sync.recentCount })}
+              {!sync.balance && t('Balance unavailable. ')}
+              {sync.history === 'unavailable' && t('History unavailable.')}
               <span className="block">{t('Pairing expires')}{' '}<RelativeTime seconds={(sync.asOf + pairingLifetimeMs) / 1000} />.</span>
             </span>
           )}
-          {status === 'ended' && 'The mobile pairing window has ended.'}
-          {status === 'unavailable' && 'Mobile pairing is unavailable. Keep this wallet visible and connect from another device.'}
+          {status === 'ended' && t('The mobile pairing window has ended.')}
+          {status === 'unavailable' && t('Mobile pairing is unavailable. Keep this wallet visible and connect from another device.')}
         </p>
         {(status === 'ended' || status === 'unavailable' || status === 'ready') && (
           <Button variant="outline" onClick={() => { setStatus('preparing'); setAttempt(value => value + 1); }}>{t('Sync again')}</Button>

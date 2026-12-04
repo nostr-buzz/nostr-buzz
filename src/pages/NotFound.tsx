@@ -11,7 +11,7 @@ const NotFound = () => {
 
   useSeoMeta({
     title: "404 · nostr.buzz",
-    description: "The page you are looking for could not be found. Return to your chats.",
+    description: t('The page you are looking for could not be found. Return to your chats.'),
   });
 
   useEffect(() => {

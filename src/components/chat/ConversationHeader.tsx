@@ -121,7 +121,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
       ? `${conversation.participants.length + 1} ${t('members')}`
       : basic
         ? t('Enhanced security off')
-        : author.data?.metadata?.nip05 || 'End-to-end encrypted';
+        : author.data?.metadata?.nip05 || t('End-to-end encrypted');
 
   const copyNpub = async () => {
     if (!other) return;
@@ -301,7 +301,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <p className="line-clamp-2">
-            <AuthorName pubkey={other} className="font-semibold" /> has no DM inbox. Messages may be delayed.
+            {t('{name} has no DM inbox. Messages may be delayed.').split('{name}')[0]}<AuthorName pubkey={other} className="font-semibold" />{t('{name} has no DM inbox. Messages may be delayed.').split('{name}')[1]}
           </p>
         </div>
       )}

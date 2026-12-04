@@ -18,7 +18,7 @@ import { useDM } from '@/hooks/useDM';
 import { useUnseenNotifications } from '@/hooks/useSocialSeen';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 interface NavItem {
   to: string;
   label: string;
@@ -41,7 +41,7 @@ function SocialNavLink({ item, active }: { item: NavItem; active: boolean }) {
     <Link
       to={item.to}
       aria-current={active ? 'page' : undefined}
-      aria-label={item.badge ? `${item.label} (${item.badge} new)` : item.label}
+      aria-label={item.badge ? tf('{label} ({n} new)', { label: item.label, n: item.badge }) : item.label}
       title={item.label}
       className={cn(
         'flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors xl:justify-start',

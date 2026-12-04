@@ -75,7 +75,7 @@ export function parseScannedCode(raw: string): ScannedCode {
     try {
       return { type: 'payment', request: paymentRequest(text) };
     } catch (reason) {
-      return { type: 'unsupported', message: reason instanceof Error ? reason.message : 'Invalid Lightning payment request.' };
+      return { type: 'unsupported', message: reason instanceof Error ? reason.message : t('Invalid Lightning payment request.') };
     }
   }
 

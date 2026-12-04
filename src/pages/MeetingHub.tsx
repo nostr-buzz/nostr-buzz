@@ -95,7 +95,7 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
     event.preventDefault();
     if (pending.current) return;
     if (!validSlug(slug)) {
-      setError('Use up to 60 letters, numbers or hyphens for the room link.');
+      setError(t('Use up to 60 letters, numbers or hyphens for the room link.'));
       return;
     }
     const controller = new AbortController();
@@ -160,7 +160,7 @@ function FindRoom() {
     event.preventDefault();
     const slug = roomFromInvite(input);
     if (slug) void navigate(meetingPath(slug));
-    else setError('Enter a nostr.buzz meeting link or room name.');
+    else setError(t('Enter a nostr.buzz meeting link or room name.'));
   };
   return (
     <form onSubmit={submit} className="space-y-4">

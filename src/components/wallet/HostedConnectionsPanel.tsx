@@ -17,7 +17,7 @@ import {
 } from '@/lib/wallet/hostedConnections';
 import { readStoredWallet } from '@/lib/wallet/storage';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type Loaded = { session: HostedSession; grants: HostedGrant[] };
 
 function message(error: unknown) {
@@ -51,7 +51,7 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
       controller.signal.throwIfAborted();
       const current = owner && readStoredWallet(owner);
       if (!current || current.kind !== 'spark' || !instance || current.instance !== instance) {
-        throw new Error('The wallet changed. Reopen your Spark wallet.');
+        throw new Error(t('The wallet changed. Reopen your Spark wallet.'));
       }
     }
     const onStorage = (event: StorageEvent) => {
@@ -74,14 +74,14 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
       setConsent(false);
       setCreating(false);
       setRevoking('');
-      setFeedback('The wallet changed. Reopen your Spark wallet.');
+      setFeedback(t('The wallet changed. Reopen your Spark wallet.'));
     };
     async function load() {
-      if (!PUSH_SERVER) throw new Error('Hosted connections are unavailable on this deployment.');
-      if (!user || !backend?.getInfo || backend.kind !== 'spark') throw new Error('Open your Spark wallet to manage hosted apps.');
+      if (!PUSH_SERVER) throw new Error(t('Hosted connections are unavailable on this deployment.'));
+      if (!user || !backend?.getInfo || backend.kind !== 'spark') throw new Error(t('Open your Spark wallet to manage hosted apps.'));
       checkCurrent();
       const { pubkey: wallet } = await backend.getInfo();
-      if (!/^(02|03)[0-9a-f]{64}$/.test(wallet)) throw new Error('Could not verify the active Spark wallet.');
+      if (!/^(02|03)[0-9a-f]{64}$/.test(wallet)) throw new Error(t('Could not verify the active Spark wallet.'));
       const session: HostedSession = { wallet, owner: user.pubkey, signer: user.signer, signal: controller.signal, checkCurrent };
       activeSession = session;
       const grants = await listHostedConnections(session);
@@ -152,10 +152,10 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
       session.checkCurrent();
       setPending(pendingHostedGrants(session));
       setLoaded({ session, grants: loaded.grants.filter(grant => grant.id !== app.id) });
-      setFeedback(`Access revoked for ${app.name}.`);
+      setFeedback(tf('Access revoked for {name}.', { name: app.name }));
     } catch (error) {
       if (!session.signal.aborted) {
-        setFeedback(message(error) + ' Retry revocation to confirm access has stopped.');
+        setFeedback(message(error) + t(' Retry revocation to confirm access has stopped.'));
         try { setPending(pendingHostedGrants(session)); } catch { /* The server list still offers revoke. */ }
       }
     } finally {
@@ -171,12 +171,11 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
         </DialogHeader>
         <WalletPairingLink link={pairing.link}>
           <DialogDescription>
-            Copy this private link into the app’s Nostr Wallet Connect settings, or scan it on another device.
-            Anyone with it has this app’s access. An encrypted copy of the pairing key is saved for your Nostr account in this browser.
+            {t('Copy this private link into the app’s Nostr Wallet Connect settings, or scan it on another device. Anyone with it has this app’s access. An encrypted copy of the pairing key is saved for your Nostr account in this browser.')}
           </DialogDescription>
           <p className="text-sm">{pairing.grant.paymentMode === 'automatic' ? t('This app can spend your entire Spark balance without approval.') : t('Payments are blocked for this app.')}
             {' '}{pairing.grant.allowHistory ? t('This app can read your history and receive payment notifications.') : t('Wallet history is private.')}
-            {pairing.grant.allowHolds && ' This app can create, look up and settle its own hold invoices.'}</p>
+            {pairing.grant.allowHolds && t(' This app can create, look up and settle its own hold invoices.')}</p>
         </WalletPairingLink>
       </>
     );
@@ -199,14 +198,14 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
                 <div className="min-w-0 flex-1">
                   <p dir="auto" className="font-semibold wrap-anywhere">{app.name}</p>
                   <p className="text-sm text-muted-foreground">{app.paymentMode === 'automatic' ? t('Automatic payments allowed') : t('Payments blocked')}
-                    {' · '}{app.allowHistory ? t('History shared') : t('History private')}{app.allowHolds ? ' · Hold invoices enabled' : ''}</p>
+                    {' · '}{app.allowHistory ? t('History shared') : t('History private')}{app.allowHolds ? t(' · Hold invoices enabled') : ''}</p>
                   {app.allowHolds && <p className="text-sm text-muted-foreground">{t('Settle open holds before revoking this app, or payers may have to wait for the Lightning timeout.')}</p>}
                   {saved && !saved.id && <p className="text-sm">{t('Pairing key saved. Retry to confirm the host is ready.')}</p>}
                 </div>
                 {saved?.escrow && !saved.revoking && <Button variant="outline" disabled={busy} onClick={() => void create(saved)}>
                   {saved.id ? t('Show pairing link') : t('Retry pairing')}
                 </Button>}
-                <Button variant="outline" disabled={busy} aria-label={`Revoke hosted access for ${app.name}`} onClick={() => void revoke(app)}>
+                <Button variant="outline" disabled={busy} aria-label={tf('Revoke hosted access for {name}', { name: app.name })} onClick={() => void revoke(app)}>
                   {revoking === app.id ? t('Revoking…') : saved?.revoking ? t('Retry revocation') : t('Revoke')}
                 </Button>
               </li>;
@@ -248,8 +247,7 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
                 <Switch checked={allowHolds} onCheckedChange={setAllowHolds} disabled={busy} aria-describedby={field + '-holds'} />
               </label>
               <p id={field + '-holds'} className="text-sm text-muted-foreground">
-                The app can create a hold invoice and settle it with the payment secret. Spark lacks early cancellation.
-                A payer’s funds can stay locked until settlement or the Lightning timeout.
+                {t('The app can create a hold invoice and settle it with the payment secret. Spark lacks early cancellation. A payer’s funds can stay locked until settlement or the Lightning timeout.')}
               </p>
             </div>
             <div className="space-y-1">
@@ -264,9 +262,7 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
             <div className="space-y-3 rounded-xl border bg-muted/40 p-4">
               <h3 className="font-semibold">{t('Server custody')}</h3>
               <p id={field + '-custody'} className="text-sm">
-                Creating a hosted connection sends nostr.buzz the encrypted account extended private key (xprv) for this Spark wallet.
-                The server can decrypt it and spend your whole balance, even when payments are blocked for the app. Your recovery phrase stays on this device.
-                Revoking the app stops its access. It cannot invalidate a copy of the wallet keys.
+                {t('Creating a hosted connection sends nostr.buzz the encrypted account extended private key (xprv) for this Spark wallet. The server can decrypt it and spend your whole balance, even when payments are blocked for the app. Your recovery phrase stays on this device. Revoking the app stops its access. It cannot invalidate a copy of the wallet keys.')}
               </p>
               <div className="flex items-start gap-2">
                 <Checkbox id={field + '-consent'} checked={consent} onCheckedChange={value => setConsent(value === true)}

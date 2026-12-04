@@ -166,9 +166,9 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
       const text = await decodeQr(bitmap, document.createElement('canvas'), true);
       if (!isCurrent()) return;
       if (text) report(text);
-      else setError('No QR code found. Try a sharper photo.');
+      else setError(t('No QR code found. Try a sharper photo.'));
     } catch {
-      if (isCurrent()) setError('Could not read that photo. Choose another image.');
+      if (isCurrent()) setError(t('Could not read that photo. Choose another image.'));
     } finally {
       bitmap?.close();
       if (pendingPhoto.current === file) pendingPhoto.current = undefined;

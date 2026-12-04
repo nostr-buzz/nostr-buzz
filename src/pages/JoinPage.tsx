@@ -24,7 +24,7 @@ import {
 } from '@/lib/groups/groups';
 import { sanitizeUrl } from '@/lib/sanitize';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 /** /join/<group npub>#k=…  Opens an invite link and lets the user join the group. */
 export default function JoinPage() {
   const { npub } = useParams<{ npub: string }>();
@@ -69,7 +69,7 @@ export default function JoinPage() {
   const existing = invite && user ? getConversation(invite.groupId).group : undefined;
   const isMember = !!existing && !existing.removed;
 
-  useSeoMeta({ title: `Join ${name} · nostr.buzz`, description: t('Group invite on nostr.buzz.') });
+  useSeoMeta({ title: tf('Join {name} · nostr.buzz', { name }), description: t('Group invite on nostr.buzz.') });
 
   const join = async () => {
     if (!invite) return;
@@ -117,7 +117,7 @@ export default function JoinPage() {
               <h1 className="font-display text-2xl font-bold break-words" dir="auto">
                 {name}
               </h1>
-              {state && <p className="mt-1 text-sm text-muted-foreground">{state.members.length} members</p>}
+              {state && <p className="mt-1 text-sm text-muted-foreground">{tf('{n} members', { n: state.members.length })}</p>}
               {state?.about && (
                 <p className="mt-3 text-sm whitespace-pre-wrap" dir="auto">
                   {state.about}
@@ -136,7 +136,7 @@ export default function JoinPage() {
                   </Button>
                 ) : (
                   <Button className="h-11 w-full rounded-xl" disabled={joining} onClick={() => void join()}>
-                    {joining && <Loader2 className="animate-spin" />} Join group
+                    {joining && <Loader2 className="animate-spin" />} {t('Join group')}
                   </Button>
                 )}
               </div>

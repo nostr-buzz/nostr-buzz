@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,7 +26,7 @@ export function useUpdateProfile() {
 
   return useCallback(
     async (patch: Record<string, string | undefined>, emojiPack?: readonly CustomEmoji[]): Promise<Record<string, unknown>> => {
-      if (!user) throw new Error('You need to be logged in.');
+      if (!user) throw new Error(t('You need to be logged in.'));
       const relays = uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]);
       const events = await nostr.query([{ kinds: [0], authors: [user.pubkey], limit: 1 }], { signal: AbortSignal.timeout(6000), relays });
       const cached = queryClient.getQueryData<{ event?: NostrEvent }>(['nostr', 'author', user.pubkey])?.event;

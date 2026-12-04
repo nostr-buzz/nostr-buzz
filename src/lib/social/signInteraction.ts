@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrSigner } from '@nostrify/nostrify';
 import { getEventHash, verifyEvent } from 'nostr-tools/pure';
 
@@ -8,7 +9,7 @@ export async function signInteraction(user: { pubkey: string; signer: NostrSigne
   const { id, sig, pubkey, kind, created_at, content, tags } = await user.signer.signEvent(template);
   const signed = { id, sig, pubkey, kind, created_at, content, tags };
   if (id !== expected || pubkey !== user.pubkey || !verifyEvent(signed)) {
-    throw new Error('Your signer returned a different event. Please review and try again.');
+    throw new Error(t('Your signer returned a different event. Please review and try again.'));
   }
   return signed;
 }

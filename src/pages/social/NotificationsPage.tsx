@@ -130,7 +130,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
             : selfZap ? t(item.articlePath ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
             : reaction ? <>{t('reacted with')} <CustomEmojiText text={reaction} tags={item.event.tags} /> {t(item.articlePath ? 'to your article' : 'to your post')}</>
             : t(item.articlePath ? action.text.replace('your post', 'your article') : action.text)}
-          {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? 'sat' : 'sats'}</span>}
+          {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? t('sat') : t('sats')}</span>}
         </p>
         {item.comment && (item.type === 'reply'
           ? <MessageText content={item.comment} emojiTags={item.event.tags} previews={false} className="relative z-10 mt-1 text-[15px]" />

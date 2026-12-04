@@ -107,7 +107,7 @@ export function QuickLoginDialog({
                 {t('Logging in…')}
               </>
             ) : (
-              'Log in'
+              t('Log in')
             )}
           </Button>
           <Button
@@ -131,6 +131,6 @@ function genericName(pubkey: string): string {
     const npub = nip19.npubEncode(pubkey);
     return `${npub.slice(0, 10)}…${npub.slice(-4)}`;
   } catch {
-    return 'Nostr user';
+    return t('Nostr user');
   }
 }

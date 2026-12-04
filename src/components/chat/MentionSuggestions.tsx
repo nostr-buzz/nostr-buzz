@@ -4,10 +4,13 @@ import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
 /** One-line preview text with `nostr:npub…` references shown as @names. */
+/** What a chat row says in place of a photo, a file or a call. Only these are translated: the rest is what someone wrote. */
+const KINDS = new Set(['📷 Photo', '🎬 Video', '🎵 Audio', '📎 File', '📹 Video call', '📞 Voice call', '📨 Group invite']);
+
 export function PreviewText({ text, tags }: { text: string; tags?: string[][] }) {
   return (
     <>
-      {splitMentions(text).map((part, index) =>
+      {splitMentions(KINDS.has(text) ? t(text) : text).map((part, index) =>
         typeof part === 'string' ? (
           <ProfileEmojiText key={index} text={part} tags={tags} />
         ) : (

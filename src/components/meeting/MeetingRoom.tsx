@@ -14,7 +14,7 @@ import { MeetingGallery } from './MeetingGallery';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const connectionLabels: Record<ConnectionState, string> = {
   [ConnectionState.Connected]: t('Connected'),
   [ConnectionState.Connecting]: t('Connecting'),
@@ -36,7 +36,7 @@ function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () 
       await onConfirm();
       setOpen(false);
     } catch {
-      setError(`Could not ${end ? 'end' : 'leave'} the meeting. Try again.`);
+      setError(end ? t('Could not end the meeting. Try again.') : t('Could not leave the meeting. Try again.'));
     } finally {
       setPending(false);
     }
@@ -137,7 +137,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
               <BeeMark className="size-9 sm:size-12" />
             </div>
             <div className="min-w-0">
-              <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight sm:text-4xl lg:text-[2.5rem]">{title || 'Meeting'}</h1>
+              <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight sm:text-4xl lg:text-[2.5rem]">{title || t('Meeting')}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span role="status" className="inline-flex items-center gap-2">
                   <span aria-hidden="true" className={cn('size-2 rounded-full bg-amber-500',
@@ -166,7 +166,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
           </section>
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
-            aria-label={unseen ? `Collaboration, ${unseen} new` : undefined}
+            aria-label={unseen ? tf('Collaboration, {n} new', { n: unseen }) : undefined}
             className="h-11 w-full justify-start lg:hidden" onClick={() => { setPanelOpen(open => !open); setUnread(0); }}>
             <MessagesSquare aria-hidden="true" /> {t('Collaboration')}
             {unseen > 0 && <span aria-hidden="true" className="rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground tabular-nums">{unseen > 99 ? '99+' : unseen}</span>}

@@ -15,7 +15,7 @@ import { prepareMobilePairing, type PairingUpdate } from '@/lib/wallet/sparkMobi
 import { announceConnection, type ApproveSparkPayment, refreshSparkConnectionInfo, serveSparkConnection } from '@/lib/wallet/sparkNwcService';
 import type { WalletBackend } from '@/lib/wallet/types';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const changed = 'nostr-buzz:nwc-apps-changed';
 function subscribe(notify: () => void) {
   const onStorage = (event: StorageEvent) => {
@@ -95,27 +95,27 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
 
   const create = async (name: string, access: SparkAccess) => {
     const signal = session.current?.signal;
-    if (!identity || !signal || signal.aborted || !walletIsCurrent(identity)) throw new Error('Open your Spark wallet to connect an app.');
+    if (!identity || !signal || signal.aborted || !walletIsCurrent(identity)) throw new Error(t('Open your Spark wallet to connect an app.'));
     const { grant, signer, uri } = await newGrant(identity, name, access);
     try {
       await announceConnection(signer, grant, signal);
     } catch {
-      throw new Error('Could not reach the wallet relay. Check your connection and try again.');
+      throw new Error(t('Could not reach the wallet relay. Check your connection and try again.'));
     }
-    if (signal.aborted || !walletIsCurrent(identity)) throw new Error('The wallet changed. Open it again.');
+    if (signal.aborted || !walletIsCurrent(identity)) throw new Error(t('The wallet changed. Open it again.'));
     localStorage.setItem(grantPrefix(identity.account, identity.instance) + grant.id, JSON.stringify(grant));
     window.dispatchEvent(new Event(changed));
     return uri;
   };
   const preparePairing = useCallback(async (id: string, signal: AbortSignal, onStatus: PairingUpdate) => {
-    if (!identity || !wallet) throw new Error('Open your Spark wallet to pair.');
+    if (!identity || !wallet) throw new Error(t('Open your Spark wallet to pair.'));
     await prepareMobilePairing(identity, wallet, id, signal, onStatus);
   }, [identity, wallet]);
   async function updateAccess(id: string, change: Partial<SparkAccess>) {
-    if (!identity) throw new Error('Open your Spark wallet to change access.');
+    if (!identity) throw new Error(t('Open your Spark wallet to change access.'));
     await navigator.locks.request('nostr-buzz:nwc:edit:' + id, () => {
       const grant = readGrant(identity, id);
-      if (!grant || !walletIsCurrent(identity)) throw new Error('This connection is no longer active.');
+      if (!grant || !walletIsCurrent(identity)) throw new Error(t('This connection is no longer active.'));
       const paymentMode = change.paymentMode ?? grant.paymentMode;
       const allowHistory = change.allowHistory ?? grant.allowHistory;
       if (grant.paymentMode === paymentMode && grant.allowHistory === allowHistory) return;
@@ -142,11 +142,11 @@ export function SparkConnectionsProvider({ wallet, identity, children }: {
         {confirmation && (
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Approve payment from {confirmation.details.app}?</AlertDialogTitle>
+              <AlertDialogTitle>{tf('Approve payment from {app}?', { app: confirmation.details.app })}</AlertDialogTitle>
             </AlertDialogHeader>
             <AlertDialogBody>
               <AlertDialogDescription>
-                Send {confirmation.details.sats.toLocaleString()} sats from your Spark wallet, with a maximum fee of {confirmation.details.feeSats.toLocaleString()} sats.
+                {tf('Send {sats} sats from your Spark wallet, with a maximum fee of {fee} sats.', { sats: confirmation.details.sats.toLocaleString(), fee: confirmation.details.feeSats.toLocaleString() })}
               </AlertDialogDescription>
               <details className="min-w-0 text-sm">
                 <summary className="cursor-pointer font-medium">{t('Lightning invoice')}</summary>

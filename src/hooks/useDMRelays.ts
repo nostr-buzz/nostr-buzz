@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -89,9 +90,9 @@ export function usePublishInboxRelays() {
 
   return useMutation({
     mutationFn: async (urls: string[]) => {
-      if (!user) throw new Error('You need to be logged in.');
+      if (!user) throw new Error(t('You need to be logged in.'));
       const relays = uniqueRelays(urls).slice(0, MAX_INBOX_RELAYS);
-      if (relays.length === 0) throw new Error('Add at least one relay.');
+      if (relays.length === 0) throw new Error(t('Add at least one relay.'));
 
       const event = await user.signer.signEvent({
         kind: 10050,

@@ -1,3 +1,4 @@
+import { t, tf } from '@/lib/i18n';
 import { type NostrEvent, NSecSigner } from '@nostrify/nostrify';
 import type { useNostr } from '@nostrify/react';
 import { verifyEvent } from 'nostr-tools';
@@ -24,7 +25,7 @@ export interface NwcConnection {
 /** Parse "nostr+walletconnect://<wallet pubkey>?relay=wss://…&secret=<hex>&lud16=…" (NIP-47). */
 export function parseNwcUri(value: string): NwcConnection {
   const text = value.trim();
-  if (!/^nostr\+walletconnect:/i.test(text)) throw new Error('Paste a connection string that starts with nostr+walletconnect://');
+  if (!/^nostr\+walletconnect:/i.test(text)) throw new Error(t('Paste a connection string that starts with nostr+walletconnect://'));
   const url = new URL(text.replace(/^nostr\+walletconnect:(\/\/)?/i, 'https://'));
   const walletPubkey = url.hostname.toLowerCase();
   const secret = (url.searchParams.get('secret') ?? '').toLowerCase();
@@ -32,7 +33,7 @@ export function parseNwcUri(value: string): NwcConnection {
     .getAll('relay')
     .map((relay) => normalizeRelayUrl(relay))
     .filter((relay): relay is string => !!relay);
-  if (!HEX64.test(walletPubkey) || !HEX64.test(secret) || relays.length === 0) throw new Error("This connection string isn't complete.");
+  if (!HEX64.test(walletPubkey) || !HEX64.test(secret) || relays.length === 0) throw new Error(t("This connection string isn't complete."));
   const lud16 = url.searchParams.get('lud16') ?? undefined;
   return { walletPubkey, relays, secret, lud16 };
 }
@@ -48,7 +49,7 @@ interface NwcError {
 
 export class NwcMetadataRejectedError extends Error {
   constructor() {
-    super('Your wallet declined the optional payment metadata. You can pay this invoice without sending the metadata to your wallet.');
+    super(t('Your wallet declined the optional payment metadata. You can pay this invoice without sending the metadata to your wallet.'));
   }
 }
 
@@ -66,13 +67,13 @@ function paymentError({ code, message }: NwcError, hasMetadata: boolean): Error 
 }
 
 const ERROR_TEXT: Record<string, string> = {
-  INSUFFICIENT_BALANCE: 'Not enough sats in the wallet.',
-  QUOTA_EXCEEDED: 'This connection reached its spending limit.',
-  RATE_LIMITED: 'Too many requests. Try again in a moment.',
-  RESTRICTED: "This connection isn't allowed to do that.",
-  UNAUTHORIZED: 'The wallet no longer accepts this connection.',
-  PAYMENT_FAILED: 'The payment failed.',
-  NOT_IMPLEMENTED: "The wallet doesn't support this.",
+  INSUFFICIENT_BALANCE: t('Not enough sats in the wallet.'),
+  QUOTA_EXCEEDED: t('This connection reached its spending limit.'),
+  RATE_LIMITED: t('Too many requests. Try again in a moment.'),
+  RESTRICTED: t("This connection isn't allowed to do that."),
+  UNAUTHORIZED: t('The wallet no longer accepts this connection.'),
+  PAYMENT_FAILED: t('The payment failed.'),
+  NOT_IMPLEMENTED: t("The wallet doesn't support this."),
 };
 
 interface NwcTransaction {
@@ -144,7 +145,7 @@ function historyTransaction(tx: NwcTransaction, index: number): WalletTx {
     feeSats: tx.fees_paid ? Math.ceil(tx.fees_paid / 1000) : undefined,
     message: zap ?? trimmedText(metadata.comment) ?? trimmedText(metadata.message) ?? trimmedText(payer.message),
     description: invoiceDescription(tx.description) ?? (!conflict ? invoiceDescription(invoice?.description) : undefined)
-      ?? (name ? `${tx.type === 'incoming' ? 'From' : 'To'} ${name}` : undefined),
+      ?? (name ? (tx.type === 'incoming' ? tf('From {name}', { name }) : tf('To {name}', { name })) : undefined),
     createdAt: tx.created_at,
     status: tx.state === 'expired' || tx.state === 'failed' ? 'failed'
       : !tx.settled_at && (tx.state === 'pending' || tx.state === 'accepted') ? 'pending' : 'completed',
@@ -165,7 +166,7 @@ export class NwcWallet implements WalletBackend {
   ) {
     this.signer = new NSecSigner(fromHex(connection.secret));
     this.lightningAddress = connection.lud16;
-    this.label = connection.lud16 ? connection.lud16.split('@')[1] ?? 'Connected wallet' : 'Connected wallet';
+    this.label = connection.lud16 ? connection.lud16.split('@')[1] ?? t('Connected wallet') : t('Connected wallet');
   }
 
   /** NIP-44 when the wallet says it supports it (its info event), the older NIP-04 otherwise. */

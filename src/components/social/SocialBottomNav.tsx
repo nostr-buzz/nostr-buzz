@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 export interface BottomNavItem {
   to: string;
   label: string;
@@ -145,7 +145,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
           if (!entry.more) {
             return (
               <Link key={entry.to} to={entry.to} aria-current={active ? 'page' : undefined} title={entry.label}
-                aria-label={entry.badge ? `${entry.label} (${entry.badge} new)` : entry.label} className={itemClass(active)} style={style}>
+                aria-label={entry.badge ? tf('{label} ({n} new)', { label: entry.label, n: entry.badge }) : entry.label} className={itemClass(active)} style={style}>
                 {body(entry, index, active)}
               </Link>
             );
@@ -153,7 +153,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
           return (
             <DropdownMenu key="more">
               <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={unseen ? `More (${unseen} new notifications)` : t('More')} className={itemClass(active)} style={style}>
+                <button type="button" aria-label={unseen ? tf('More ({n} new notifications)', { n: unseen }) : t('More')} className={itemClass(active)} style={style}>
                   {body(entry, index, active)}
                 </button>
               </DropdownMenuTrigger>
@@ -162,7 +162,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
                   <DropdownMenuItem key={item.to} asChild>
                     <Link to={item.to} aria-current={item.to === activePath ? 'page' : undefined} className="min-h-11 aria-[current=page]:font-bold">
                       <item.icon aria-hidden="true" />{item.label}
-                      {!!item.badge && <span className="ms-auto rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{item.badge}<span className="sr-only"> new</span></span>}
+                      {!!item.badge && <span className="ms-auto rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{item.badge}<span className="sr-only">{t(' new')}</span></span>}
                     </Link>
                   </DropdownMenuItem>
                 ))}

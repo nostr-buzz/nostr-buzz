@@ -38,7 +38,7 @@ function ModeLabel({ mode, hasTimer }: { mode: typeof modes[number]; hasTimer: b
     <span className="min-w-0">
       <span className="block font-medium">{mode.label}</span>
       <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-        {mode.description}{hasTimer && mode.value === 'basic' && ' The disappearing timer won’t apply to new messages.'}
+        {mode.description}{hasTimer && mode.value === 'basic' && t(' The disappearing timer won’t apply to new messages.')}
       </span>
     </span>
   </>;

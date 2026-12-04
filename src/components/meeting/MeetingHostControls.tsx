@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { meetingError, moderateMeeting, type MeetingAction, type MeetingAuthor } from '@/lib/meetings/api';
 import { useMeetingMedia } from './useMeetingMedia';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 type Props = { room: Room; slug: string; owner: MeetingAuthor; observer: MeetingAuthor; waitingRoom: boolean };
 
 export function MeetingHostControls({ room, slug, owner, observer, waitingRoom }: Props) {
@@ -50,8 +50,8 @@ export function MeetingHostControls({ room, slug, owner, observer, waitingRoom }
 
   return <Dialog open={open} onOpenChange={value => { setOpen(value); setConfirmRemove(''); setError(''); }}>
     <DialogTrigger asChild><Button type="button" variant="outline" className="h-11">
-      <ShieldCheck />Manage room
-      {waiting.length > 0 && <span aria-label={waiting.length + ' waiting'} className="rounded bg-primary px-1.5 text-primary-foreground">{waiting.length}</span>}
+      <ShieldCheck />{t('Manage room')}
+      {waiting.length > 0 && <span aria-label={tf('{n} waiting', { n: waiting.length })} className="rounded bg-primary px-1.5 text-primary-foreground">{waiting.length}</span>}
     </Button></DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>{t('Manage room')}</DialogTitle><DialogDescription>{t('Control who can enter and manage participants.')}</DialogDescription></DialogHeader>
@@ -80,8 +80,8 @@ export function MeetingHostControls({ room, slug, owner, observer, waitingRoom }
               <bdi className="min-w-16 flex-1 wrap-anywhere">{person.name}</bdi>
               {!person.isHost && <>
                 <Button size="sm" variant="outline" disabled={busy || !person.micEnabled}
-                  aria-label={'Mute ' + person.name} onClick={() => void act({ action: 'mute', identity: person.identity })}><MicOff />{person.micEnabled ? t('Mute') : t('Muted')}</Button>
-                <Button size="sm" variant="ghost" disabled={busy} aria-label={'Remove ' + person.name}
+                  aria-label={tf('Mute {name}', { name: person.name })} onClick={() => void act({ action: 'mute', identity: person.identity })}><MicOff />{person.micEnabled ? t('Mute') : t('Muted')}</Button>
+                <Button size="sm" variant="ghost" disabled={busy} aria-label={tf('Remove {name}', { name: person.name })}
                   onClick={() => setConfirmRemove(person.identity)}><UserMinus /></Button>
               </>}
             </div>
