@@ -54,7 +54,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   const pinned = isPinned(conversation.id);
   const unread = conversation.unreadCount;
   const buzz = last ? isBuzz(last) : false;
-  const draft = useDraft(conversation.id);
+  const draft = useDraft(conversation.id, user?.pubkey);
 
   const frameRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);

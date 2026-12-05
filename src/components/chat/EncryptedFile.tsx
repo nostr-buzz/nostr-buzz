@@ -8,18 +8,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { getTagValue } from '@/lib/dm/conversation';
-import { decryptFile } from '@/lib/dm/fileCrypto';
+import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
-import { fileNameFor, type MediaKind, safeMediaType, toDisplayImage } from '@/lib/media/blobs';
-import { sanitizeUrl } from '@/lib/sanitize';
+import { fileNameFor } from '@/lib/media/blobs';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 const MAX_AUTO_DOWNLOAD = 25 * 1024 * 1024;
-
-/** Decrypted object URLs, kept for the whole session so scrolling never re-downloads. */
-const objectUrls = new Map<string, string>();
 
 function parseDim(value: string | undefined): { width: number; height: number } | undefined {
   const match = value?.match(/^(\d{1,5})x(\d{1,5})$/);
@@ -50,18 +46,10 @@ function mediaBox(dim: { width: number; height: number } | undefined): { width: 
 
 /** NIP-17 kind 15 attachment: downloads the ciphertext, decrypts it on-device and renders it. */
 export function EncryptedFile({ message }: { message: ChatMessage }) {
-  const mimeType = getTagValue(message, 'file-type') ?? 'application/octet-stream';
-  const key = getTagValue(message, 'decryption-key');
-  const nonce = getTagValue(message, 'decryption-nonce');
-  const algorithm = getTagValue(message, 'encryption-algorithm');
-  const size = Number(getTagValue(message, 'size') ?? 0);
+  const { mimeType, kind, algorithm, size, remoteUrl, encrypted, supported } = attachmentInfo(message);
   const dim = parseDim(getTagValue(message, 'dim'));
-  const remoteUrl = sanitizeUrl(message.content);
-  const encrypted = !!(key && nonce);
-  const supported = !encrypted || !algorithm || algorithm === 'aes-gcm';
 
   const viewer = useMediaViewer();
-  const kind: MediaKind = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : mimeType.startsWith('audio/') ? 'audio' : 'file';
   const name = fileNameFor('', mimeType, message.id.slice(0, 8));
   const [manual, setManual] = useState(false);
   /** Real size of a picture that came without a `dim` tag, known once it has loaded. */
@@ -71,25 +59,9 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   const autoDownload = !size || size <= MAX_AUTO_DOWNLOAD;
 
   const query = useQuery({
-    queryKey: ['dm-file', message.id],
+    ...decryptedFileQuery(message),
     enabled: !message.localPreviewUrl && !!remoteUrl && encrypted && supported && (autoDownload || manual),
-    staleTime: Infinity,
-    gcTime: Infinity,
     retry: 1,
-    queryFn: async ({ signal }) => {
-      const cached = objectUrls.get(message.id);
-      if (cached) return cached;
-      if (!remoteUrl || !key || !nonce) throw new Error('Missing file details');
-      const response = await fetch(remoteUrl, { signal });
-      if (!response.ok) throw new Error(`Download failed (${response.status})`);
-      const plain = await decryptFile(await response.arrayBuffer(), key, nonce);
-      // The sender chose this type; only a real media type may stay (blob: URLs share our origin),
-      // and SVG pictures are drawn into PNGs.
-      const blob = kind === 'image' ? await toDisplayImage(new Blob([plain]), mimeType) : new Blob([plain], { type: safeMediaType(mimeType, kind) });
-      const objectUrl = URL.createObjectURL(blob);
-      objectUrls.set(message.id, objectUrl);
-      return objectUrl;
-    },
   });
 
   // Files from apps that don't encrypt are still shown from memory, never from their address.
@@ -104,7 +76,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
     return <FileNotice icon={<AlertTriangle className="size-4" />} text={t('Invalid file link.')} />;
   }
   if (!supported) {
-    return <FileNotice icon={<AlertTriangle className="size-4" />} text={tf('Unsupported encryption ({algorithm}).', { algorithm })} />;
+    return <FileNotice icon={<AlertTriangle className="size-4" />} text={algorithm ? tf('Unsupported encryption ({algorithm}).', { algorithm }) : t('Invalid file link.')} />;
   }
 
   if (!src) {

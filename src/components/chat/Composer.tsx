@@ -1,6 +1,7 @@
 import { isolateHistory } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
+import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDollarSign, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type Ref, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSugges
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MessageEditor } from '@/components/chat/MessageEditor';
+import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -20,11 +22,12 @@ import { useToast } from '@/hooks/useToast';
 import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { messagePreview } from '@/lib/dm/conversation';
-import { loadDraft, loadDraftEmoji, saveDraft, saveDraftEmoji } from '@/lib/drafts';
+import { loadDraft, loadDraftEmoji, privateReplyDraftId, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, shortNpub } from '@/lib/format';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
+import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -46,7 +49,36 @@ interface ComposerProps {
  * Message input. Remount it (via `key`) when the conversation or edited message
  * changes so the initial text is picked up without effects.
  */
-export function Composer({ ref, conversation, replyTo, editing, onCancelReply, onCancelEdit, subject }: ComposerProps) {
+export function Composer(props: ComposerProps) {
+  const { logins } = useNostrLogin();
+  const owner = logins[0]?.pubkey ?? '';
+  const recipient = props.conversation.id;
+  const uri = useSocialReplyDraft(owner, recipient);
+  const source = useMemo(() => uri ? chatReference(uri) : undefined, [uri]);
+  const socialReply = !props.editing && !props.replyTo && source?.author === recipient ? source : undefined;
+  const draftId = socialReply ? privateReplyDraftId(owner, recipient) : recipient;
+  // The editor remounts when a private reply returns to the ordinary draft. Keep
+  // the send-button guard across that transition so a double tap cannot send it.
+  const [justSent, setJustSent] = useState<'message' | 'private'>();
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const onSendStart = () => {
+    setJustSent(socialReply ? 'private' : 'message');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setJustSent(undefined), 700);
+  };
+  return <ChatComposer key={`${owner}:${draftId}:${socialReply?.uri ?? ''}`} {...props}
+    draftId={draftId} socialReply={socialReply} clearSocialReply={() => setSocialReplyDraft(owner, recipient, '')}
+    justSent={justSent} onSendStart={onSendStart} />;
+}
+
+function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCancelEdit, subject, draftId, socialReply, clearSocialReply, justSent, onSendStart }: ComposerProps & {
+  draftId: string;
+  socialReply?: ChatReference;
+  clearSocialReply: () => void;
+  justSent?: 'message' | 'private';
+  onSendStart: () => void;
+}) {
   const { sendTyping, sendText, sendFile, editMessage, canEncrypt: signerCanEncrypt, canSendBasic, usesBasicSecurity } = useDM();
   const removed = !!conversation.group?.removed;
   const mutedHere = !!conversation.group?.isMuted;
@@ -54,19 +86,19 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
   const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !removed && !mutedHere;
   const { settings } = useChatSettings();
   const { toast } = useToast();
-  const [text, setText] = useState(() => editing?.content ?? loadDraft(conversation.id));
+  const [text, setText] = useState(() => editing?.content ?? loadDraft(draftId));
   const field = useRef<EditorView | null>(null);
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
   const pack = useCustomEmoji();
-  const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(conversation.id));
+  const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(draftId));
   const definitions = useMemo(() => {
     const byCode = new Map(pack.map(emoji => [emoji.shortcode, emoji]));
     for (const emoji of [...readCustomEmoji((editing ?? replyTo)?.tags ?? []), ...pickedEmoji]) byCode.set(emoji.shortcode, emoji);
     return byCode;
   }, [pack, editing, replyTo, pickedEmoji]);
   useEffect(() => {
-    if (!editing && pickedEmoji.length) saveDraftEmoji(conversation.id, text, pickedEmoji);
-  }, [conversation.id, editing, pickedEmoji, text]);
+    if (!editing && pickedEmoji.length) saveDraftEmoji(draftId, text, pickedEmoji);
+  }, [draftId, editing, pickedEmoji, text]);
   const [requestingPayment, setRequestingPayment] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -105,14 +137,14 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
   };
 
   useEffect(() => {
-    if (replyTo || editing) field.current?.focus();
-  }, [replyTo, editing]);
+    if (replyTo || editing || socialReply || justSent === 'private') field.current?.focus();
+  }, [replyTo, editing, socialReply, justSent]);
 
   const nextTypingAt = useRef(0);
   const typingInFlight = useRef(false);
   const update = (value: string) => {
     setText(value);
-    if (!editing) saveDraft(conversation.id, value);
+    if (!editing) saveDraft(draftId, value);
     if (editing || basic || !canEncrypt || conversation.isSelf || conversation.isGroup || !settings.shareTyping || !value.trim()) return;
     if (typingInFlight.current || Date.now() < nextTypingAt.current) return;
     nextTypingAt.current = Date.now() + 3000;
@@ -123,20 +155,13 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
   const fail = (title: string) => (error: unknown) =>
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
 
-  const [justSent, setJustSent] = useState(false);
-  const justSentTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(justSentTimer.current), []);
-
   const submit = () => {
     const view = field.current;
     if (!view) return;
     const value = encodeMentions(view.state.doc.toString().trim(), mentions);
-    if (!value || !canEncrypt) return;
+    if (!value || !canEncrypt || justSent === 'private') return;
     setText('');
-    // Send turns into BUZZ once the field is empty. Hold that back so a double tap cannot buzz.
-    setJustSent(true);
-    window.clearTimeout(justSentTimer.current);
-    justSentTimer.current = window.setTimeout(() => setJustSent(false), 700);
+    onSendStart();
     const emojis = pickedEmoji;
     setPickedEmoji([]);
     setMentions([]);
@@ -148,10 +173,12 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
       return;
     }
 
-    saveDraft(conversation.id, '');
+    saveDraft(draftId, '');
     const reply = replyTo ?? undefined;
     onCancelReply();
-    sendText(conversation.id, value, { replyTo: reply, subject, emojis }).catch(fail(t('Message failed')));
+    const content = socialReply ? `${value}\n${socialReply.uri}` : value;
+    if (socialReply) clearSocialReply();
+    sendText(conversation.id, content, { replyTo: reply, subject, emojis }).catch(fail(t('Message failed')));
     field.current?.focus();
   };
 
@@ -202,6 +229,7 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
         setText('');
         onCancelEdit();
       } else if (replyTo) onCancelReply();
+      else if (socialReply) clearSocialReply();
       return;
     }
     if (event.key !== 'Enter' || event.shiftKey) return;
@@ -242,6 +270,10 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
       <div className="mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
+        {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
+          <div className="min-w-0 flex-1"><SharedPostCard reference={socialReply} /></div>
+          <Button type="button" variant="ghost" size="icon" aria-label={t('Cancel private reply')} onClick={clearSocialReply}><X /></Button>
+        </div>}
         {context && (
           <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
             {editing ? <Pencil className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Reply className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
@@ -296,7 +328,7 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
                 hint={canEncrypt ? t('Message') : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
 
-            {!editing && !conversation.isSelf && !conversation.isGroup && <DropdownMenu>
+            {!editing && !socialReply && !conversation.isSelf && !conversation.isGroup && <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={!canEncrypt}
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top">
@@ -304,7 +336,7 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
                 <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>}
-            {!editing && !basic ? (
+            {!editing && !socialReply && !basic ? (
               <>
                 {(conversation.isSelf || conversation.isGroup) && <Button variant="ghost" size="icon"
                   className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
@@ -338,13 +370,13 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
             ) : <span className="w-3 shrink-0" aria-hidden="true" />}
           </div>
 
-          {hasText || justSent || editing || conversation.isSelf || !canEncrypt ? (
+          {hasText || justSent || editing || socialReply || conversation.isSelf || !canEncrypt ? (
             <Button
               type="button"
               size="icon"
               className={cn('size-11 shrink-0 rounded-full transition-transform active:scale-95', !hasText && 'opacity-60')}
               aria-label={editing ? t('Save changes') : t('Send message')}
-              disabled={!hasText || !canEncrypt}
+              disabled={!hasText || !canEncrypt || justSent === 'private'}
               // Keep the keyboard and selection through the tap. Click handles activation,
               // including keyboard and assistive technology, once the gesture completes.
               onMouseDown={event => {

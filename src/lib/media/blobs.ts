@@ -11,7 +11,8 @@ import { PUSH_SERVER } from '@/lib/push/client';
  */
 export type MediaKind = 'image' | 'video' | 'audio' | 'file';
 /** Emoji downloads have a separate cache namespace and never use the preview server. */
-export type BlobKind = MediaKind | 'emoji';
+export type BlobKind = MediaKind | 'emoji' | 'thumbnail';
+export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 const SAFE_TYPES: Record<MediaKind, RegExp> = {
   image: /^image\/(?:jpeg|png|gif|webp|avif|bmp)$/,
@@ -106,27 +107,36 @@ export async function toDisplayImage(blob: Blob, type: string | null | undefined
 /** Downloads a file with progress. Throws on HTTP errors, blocked sites and oversized files. */
 export async function downloadBlob(url: string, kind: BlobKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
   const blob = await downloadRaw(url, kind, signal, onProgress);
-  if (kind !== 'image' && kind !== 'emoji') return blob;
+  if (kind !== 'image' && kind !== 'emoji' && kind !== 'thumbnail') return blob;
   const image = await toDisplayImage(blob, blob.type, url);
   if (kind === 'emoji' && (!RASTER.test(image.type) || !image.size)) throw new Error(t("This emoji isn't a supported image."));
   return image;
 }
 
 async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
-  const mediaKind = kind === 'emoji' ? 'image' : kind;
+  const mediaKind = kind === 'emoji' || kind === 'thumbnail' ? 'image' : kind;
   const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).catch((error: unknown) => {
     if (kind === 'emoji' && error instanceof TypeError && !signal?.aborted) throw new EmojiNetworkError(error.message);
     throw error;
   });
   if (!response.ok) throw new Error(tf('The server answered {status}.', { status: response.status }));
-  const total = Number(response.headers.get('content-length')) || undefined;
-  if (total && total > MAX_MEDIA_BYTES[mediaKind]) throw new MediaTooLargeError();
   // Pictures keep their declared type for now: toDisplayImage decides what is safe to show.
   const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   const type = mediaKind === 'image' ? declared : safeMediaType(declared, mediaKind);
+  return readBoundedBlob(response, kind === 'thumbnail' ? MAX_THUMBNAIL_BYTES : MAX_MEDIA_BYTES[mediaKind], type, onProgress);
+}
+
+/** Enforce the limit against received bytes even if the server omits or understates the size. */
+export async function readBoundedBlob(response: Response, maxBytes: number, type: string, onProgress?: Progress): Promise<Blob> {
+  const total = Number(response.headers.get('content-length')) || undefined;
+  if (total && total > maxBytes) {
+    await response.body?.cancel();
+    throw new MediaTooLargeError();
+  }
   if (!response.body) {
+    if (maxBytes === MAX_THUMBNAIL_BYTES) throw new Error(t("This picture can't be shown."));
     const bytes = await response.arrayBuffer();
-    if (bytes.byteLength > MAX_MEDIA_BYTES[mediaKind]) throw new MediaTooLargeError();
+    if (bytes.byteLength > maxBytes) throw new MediaTooLargeError();
     return new Blob([bytes], { type });
   }
 
@@ -137,7 +147,7 @@ async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, on
     const { done, value } = await reader.read();
     if (done) break;
     loaded += value.byteLength;
-    if (loaded > MAX_MEDIA_BYTES[mediaKind]) {
+    if (loaded > maxBytes) {
       await reader.cancel();
       throw new MediaTooLargeError();
     }

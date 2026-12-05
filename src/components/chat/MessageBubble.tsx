@@ -15,6 +15,7 @@ import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
+import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
@@ -44,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCalls } from '@/hooks/useCalls';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
 import { useSwipe } from '@/hooks/useSwipe';
 import { useToast } from '@/hooks/useToast';
@@ -118,6 +120,7 @@ const DROPDOWN_KIT: MenuKit = { Item: DropdownMenuItem, Separator: DropdownMenuS
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
   const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
+  const { settings } = useChatSettings();
   const starred = isStarred(message.id);
   const online = useOnline();
   const expiresAt = expirationOf(message);
@@ -591,7 +594,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                     <CustomEmojiText text={message.content} tags={message.tags} />
                   </p>
                 ) : (
-                  <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug" />
+                  <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug"
+                    renderShared={reference => <SharedPostCard reference={reference} preview={settings.linkPreviews && !conversation.isRequest} />} />
                 )}
                 {meta}
               </div>

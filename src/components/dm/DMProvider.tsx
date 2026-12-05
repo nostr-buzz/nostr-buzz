@@ -62,7 +62,7 @@ import {
 import { advanceRead, covers, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
-import { saveDraft } from '@/lib/drafts';
+import { saveDraft, setSocialReplyDraft } from '@/lib/drafts';
 import {
   createLimiter,
   createRumor,
@@ -2175,12 +2175,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const now = nowSeconds();
     void closeNotifications(conversationId);
     saveDraft(conversationId, '');
+    if (me) setSocialReplyDraft(me, conversationId, '');
     setPrefs((current) => ({
       ...advanceRead(current, conversationId, now),
       cleared: { ...current.cleared, [conversationId]: now },
       pinned: current.pinned.filter((id) => id !== conversationId),
     }));
-  }, []);
+  }, [me]);
 
   const toggleArchive = useCallback((conversationId: string) => {
     setPrefs((current) => {

@@ -9,6 +9,7 @@ import {
   BellOff,
   Copy,
   Download,
+  Images,
   Info,
   Lock,
   Ellipsis,
@@ -25,7 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -33,6 +34,7 @@ import { ZapDialog } from '@/components/social/ZapDialog';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { ChatEncryptionDialog, ChatEncryptionMenu } from '@/components/chat/ChatEncryptionMenu';
 import { DisappearingDialog } from '@/components/chat/DisappearingDialog';
+import { SharedGallery } from '@/components/chat/SharedGallery';
 import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import {
   AlertDialog,
@@ -63,6 +65,7 @@ import { useDMRelayInfo } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
 import { watchRelativeTime } from '@/lib/relativeTime';
 import { timerLabel } from '@/lib/dm/disappearing';
+import { JUMP_TO_MESSAGE_EVENT } from '@/lib/dm/conversation';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { createMeeting, meetingError, meetingPath } from '@/lib/meetings/api';
@@ -93,6 +96,9 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const [startingMeeting, setStartingMeeting] = useState(false);
   const archived = isArchived(conversation.id);
   const [timerOpen, setTimerOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const optionsButton = useRef<HTMLButtonElement>(null);
+  const openingGallery = useRef(false);
   const [encryptionOpen, setEncryptionOpen] = useState(false);
   const basic = usesBasicSecurity(conversation.id);
   const canSetTimer = !basic && canEncrypt && !conversation.group?.removed && !conversation.group?.isMuted;
@@ -223,16 +229,21 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Chat options')}>
+            <Button ref={optionsButton} variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Chat options')}>
               <MoreVertical className="size-5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={event => {
+            if (openingGallery.current) { event.preventDefault(); openingGallery.current = false; }
+          }}>
             <DropdownMenuItem onSelect={onOpenInfo}>
               <Info /> {conversation.isGroup ? t('Group info') : t('View profile')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onSearch}>
               <Search /> {t('Search')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { openingGallery.current = true; setGalleryOpen(true); }}>
+              <Images /> {t('Shared gallery')}
             </DropdownMenuItem>
             {other && !blocked && <ChatEncryptionMenu conversationId={conversation.id} openMobile={() => setEncryptionOpen(true)} />}
             {canCall && (
@@ -306,6 +317,21 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      {galleryOpen && <SharedGallery conversation={conversation} blocked={blocked} onClose={() => setGalleryOpen(false)}
+        onReturnFocus={id => {
+          const opener = optionsButton.current;
+          if (!opener) return;
+          opener.focus({ preventScroll: true });
+          if (!id) return;
+          window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE_EVENT, { detail: id }));
+          // The timeline may need to mount an older page before its message can take focus.
+          requestAnimationFrame(() => {
+            const target = document.getElementById(`msg-${id}`);
+            if (!target || document.activeElement !== opener) return;
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+          });
+        }} />}
       {other && <BlockDialog pubkey={other} open={confirmBlock} onOpenChange={setConfirmBlock} />}
       {other && !blocked && <ChatEncryptionDialog conversationId={conversation.id} open={encryptionOpen} onOpenChange={setEncryptionOpen} />}
       {other && zapOpen && <ZapDialog pubkey={other} open onOpenChange={setZapOpen} />}

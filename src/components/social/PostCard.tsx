@@ -8,9 +8,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { RelativeTime } from '@/components/RelativeTime';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
+import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { SocialReactions } from '@/components/social/SocialReactions';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
@@ -34,7 +36,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, shortNpub } from '@/lib/format';
-import { compactCount, contentWarning, isReply, postRoute, shareUrl } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
@@ -133,11 +135,12 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const focus = variant === 'focus';
 
   const hints = articleRelayHints(relayHints);
+  const path = postRoute(event, hints);
   const seed = () => client.setQueryData(noteQueryKey(event.id, uniqueRelays([...hints, ...relays])), event);
   const open = (clickEvent: MouseEvent) => {
     if (focus || !clickEvent.currentTarget.contains(clickEvent.target as Node) || isInteractive(clickEvent.target) || window.getSelection()?.toString()) return;
     seed();
-    navigate(postRoute(event, hints));
+    navigate(path);
   };
 
   return (
@@ -148,7 +151,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
       {/* The card's click is mouse only. This link is the same action for keyboards and screen readers. */}
       {!focus && (
         <Link
-          to={postRoute(event, hints)}
+          to={path}
           onClick={seed}
           aria-label={tf('Open post by {name}', { name: displayName(event.pubkey, metadata) })}
           className="pointer-events-none absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
@@ -213,7 +216,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             </p>
           )}
 
-          <PostActions event={event} stats={postStats} canZapAuthor={canZap(metadata)} />
+          <PostActions key={event.id} event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata)} />
           {postStats.zaps.length > 0 && <ZapActivity key={event.id} zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>
@@ -221,7 +224,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   );
 }
 
-function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats: PostStats; canZapAuthor: boolean }) {
+function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; path: string; stats: PostStats; canZapAuthor: boolean }) {
   const { user } = useCurrentUser();
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(user?.pubkey === event.pubkey ? event.pubkey : undefined, stats.incomingLikeIds);
   const actions = useSocialActions();
@@ -230,6 +233,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const [liked, setLiked] = useState<boolean | undefined>(undefined);
   const [reposted, setReposted] = useState(false);
   const [dialog, setDialog] = useState<'reply' | 'quote' | 'zap' | null>(null);
+  const [forward, setForward] = useState<{ reference: string; viewer: string }>();
 
   const isLiked = liked ?? !!stats.myLike;
   const likes = stats.likes + (liked === true && !stats.myLike ? 1 : 0) - (liked === false && stats.myLike ? 1 : 0);
@@ -265,10 +269,10 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
     void actions.repost(event, stats.lastRepostAt).catch(fail(t('Could not repost'))).finally(() => setReposted(false));
   };
 
-  const share = async () => {
+  const share = async (native: boolean) => {
     const url = shareUrl(event);
     try {
-      if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) await navigator.share({ url });
+      if (native) await navigator.share({ url });
       else {
         await navigator.clipboard.writeText(url);
         toast({ title: t('Link copied') });
@@ -323,9 +327,23 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
       </button>
 
-      <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => void share()}>
+      {event.kind === NOTE ? <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')}>
+            <Share className="size-[18px]" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(true)}><Share />{t('Share')}</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => void share(false)}><Copy />{t('Copy link')}</DropdownMenuItem>
+          {user && <SocialChatMenuItems event={event} path={path} viewer={user.pubkey}
+            onSend={reference => setForward({ reference, viewer: user.pubkey })} />}
+        </DropdownMenuContent>
+      </DropdownMenu> : <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')}
+        onClick={() => void share(typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches)}>
         <Share className="size-[18px]" />
-      </button>
+      </button>}
+      {forward && forward.viewer === user?.pubkey && <SendToChatDialog text={forward.reference} onClose={() => setForward(undefined)} />}
 
       {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
       {(dialog === 'reply' || dialog === 'quote') && (
