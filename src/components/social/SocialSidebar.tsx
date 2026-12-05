@@ -32,23 +32,24 @@ export function SocialSidebar({ compact = false }: { compact?: boolean }) {
   const blocked = useBlockedSet();
   const profiles = useContactProfiles(visible.map(person => person.pubkey).filter(key => !blocked.has(key)));
   const byKey = new Map(profiles.data?.map(person => [person.pubkey, person]));
-  const active = board.data?.active;
+  const walletInactive = board.data?.active === false;
+  const zapRecipient = board.data?.active ? board.data.recipient : undefined;
   const body = <>
     <section aria-label={t('Support nostr.buzz')} className="rounded-2xl border bg-card p-4 text-card-foreground">
       <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold"><Zap aria-hidden="true" className="size-5 fill-primary text-primary" />{t('Support nostr.buzz')}</h2>
       <div className={compact ? 'flex flex-wrap items-center gap-4' : 'flex flex-col items-center gap-3 text-center'}>
-        {active && <a href={walletLink} aria-label={t('Open in Lightning wallet')} className="block shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
+        {!walletInactive && <a href={walletLink} aria-label={t('Open in Lightning wallet')} className="block shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
           <QRCodeCanvas value={'LIGHTNING:' + lnurl.toUpperCase()} scale={6} margin={4}
             className={compact ? 'w-32! [image-rendering:pixelated]' : 'w-44! [image-rendering:pixelated]'} />
         </a>}
-        {board.isPending && <Skeleton aria-hidden="true" className={compact ? 'size-32' : 'size-44'} />}
         <div className={compact ? 'min-w-0 flex-1 space-y-2' : 'w-full space-y-2'}>
           <bdi className="block text-sm font-semibold" dir="ltr">{SUPPORT_ADDRESS}</bdi>
-          {user && active && board.data ? <Button size="sm" className="rounded-full" onClick={() => setZapOpen(true)}>
+          {walletInactive ? <p role="status" className="text-xs text-muted-foreground">{t('This wallet cannot accept public zaps right now.')}</p>
+          : user && zapRecipient ? <Button size="sm" className="rounded-full" onClick={() => setZapOpen(true)}>
             <Zap aria-hidden="true" />{t('Send a public zap')}
-          </Button> : active ? <Button asChild size="sm" variant="outline" className="rounded-full">
+          </Button> : <Button asChild size="sm" variant="outline" className="rounded-full">
             <a href={walletLink}><ExternalLink aria-hidden="true" />{t('Open wallet')}</a>
-          </Button> : active === false ? <p role="status" className="text-xs text-muted-foreground">{t('This wallet cannot accept public zaps right now.')}</p> : null}
+          </Button>}
         </div>
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t('Ranked by total sats. Send a public Nostr zap to have your payment count.')}</p>
@@ -83,7 +84,7 @@ export function SocialSidebar({ compact = false }: { compact?: boolean }) {
         {expanded ? <ChevronUp /> : <ChevronDown />}{expanded ? t('Show fewer supporters') : t('Show all supporters')}
       </Button>}
     </section>
-    {zapOpen && active && board.data && <ZapDialog pubkey={board.data.recipient} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={setZapOpen} />}
+    {zapOpen && zapRecipient && <ZapDialog pubkey={zapRecipient} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={setZapOpen} />}
   </>;
   if (compact) return <aside aria-label={t('Supporters')} className="space-y-4 border-b px-4 py-4">{body}</aside>;
   return <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
