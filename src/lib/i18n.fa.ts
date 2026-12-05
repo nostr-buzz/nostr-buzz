@@ -1377,6 +1377,7 @@ export const fa: Record<string, string> = {
   "The host removed you from this meeting.": "میزبان شما را از این جلسه بیرون کرد.",
   "The incoming file was incomplete or interrupted. Ask the sender to share it again.": "فایل ورودی ناقص بود یا قطع شد. از فرستنده بخواهید دوباره بفرستد.",
   "The invoice amount is wrong.": "مبلغ فاکتور نادرست است.",
+  "The wallet took too long to create an invoice. Try again.": "مهلت دریافت فاکتور از کیف پول تمام شد. دوباره تلاش کن.",
   "The meeting is disconnected.": "جلسه قطع شده است.",
   "The meeting server address is invalid.": "نشانی سرور جلسه نامعتبر است.",
   "The meeting service address is invalid.": "نشانی سرویس جلسه نامعتبر است.",

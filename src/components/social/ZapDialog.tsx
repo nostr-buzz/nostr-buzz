@@ -133,7 +133,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
           ? await signInteraction(user, zapTemplate(pubkey, event, msats, text, relays))
           : undefined;
         signal.throwIfAborted();
-        const invoice = await fetchZapInvoice(pay, request, msats, text, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+        const invoice = await fetchZapInvoice(pay, request, msats, text, signal);
         if (wallet.configured === 'spark') requireLocalSparkRoute(lnurl, invoice);
         const note: PaymentNote = request ? { comment: text, nostr: request }
           : pay.commentAllowed && text ? { comment: text } : text;

@@ -1377,6 +1377,7 @@ export const ar: Record<string, string> = {
   "The host removed you from this meeting.": "أزالك المضيف من هذا الاجتماع.",
   "The incoming file was incomplete or interrupted. Ask the sender to share it again.": "الملف الوارد ناقص أو انقطع. اطلب من المرسل مشاركته مجددًا.",
   "The invoice amount is wrong.": "مبلغ الفاتورة خاطئ.",
+  "The wallet took too long to create an invoice. Try again.": "انتهت مهلة استلام الفاتورة من المحفظة. حاول مجددًا.",
   "The meeting is disconnected.": "الاجتماع غير متصل.",
   "The meeting server address is invalid.": "عنوان خادم الاجتماعات غير صالح.",
   "The meeting service address is invalid.": "عنوان خدمة الاجتماعات غير صالح.",
