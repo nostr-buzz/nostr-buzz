@@ -1,9 +1,10 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { SectionDock } from '@/components/SectionDock';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { Button } from '@/components/ui/button';
+import { openGlobalSearch } from '@/lib/globalSearch';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -22,7 +23,10 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
           <ArrowLeft className="size-5" />
         </Button>
         <h1 className="font-display text-xl font-bold">{{ wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
-        <AppSwitcher current={section} className="ms-auto" />
+        <Button variant="ghost" size="icon" className="ms-auto size-11 rounded-full" aria-label={t('Search everything')} onClick={openGlobalSearch}>
+          <Search className="size-5" />
+        </Button>
+        <AppSwitcher current={section} />
       </div>
     </header>
     </>

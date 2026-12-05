@@ -1,9 +1,10 @@
-import { Check, ChevronDown, MessageCircle, Newspaper, Settings, Video, Wallet } from 'lucide-react';
+import { Check, ChevronDown, MessageCircle, Newspaper, Search, Settings, Video, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Logo } from '@/components/brand/Brand';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
+import { openGlobalSearch } from '@/lib/globalSearch';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -45,6 +46,11 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" collisionPadding={8} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
+        <DropdownMenuItem className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium" onSelect={openGlobalSearch}>
+          <Search className="size-5" aria-hidden="true" />
+          {t('Search everything')}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         {destinations.map(({ id, to, label, icon: Icon }) => (
           <DropdownMenuItem key={id} asChild className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium aria-[current=location]:bg-accent/60">
             <Link to={to} aria-current={current === id ? 'location' : undefined}>

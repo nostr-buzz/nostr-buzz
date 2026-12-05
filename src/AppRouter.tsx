@@ -16,6 +16,7 @@ import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import SocialHome from "./pages/social/SocialHome";
 import { SocialLayout } from "./components/social/SocialLayout";
+import { GlobalSearch } from "./components/GlobalSearch";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { Skeleton } from "./components/ui/skeleton";
 
@@ -54,6 +55,8 @@ export function AppRouter() {
             {/* Keeps open tabs and installed apps on the latest deployed version. */}
             <UpdateManager />
             <IncomingZaps />
+            {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
+            <GlobalSearch />
             <Routes>
               {/* Messenger layout: chat list + active pane (landing page when logged out) */}
               <Route element={<AppShell />}>

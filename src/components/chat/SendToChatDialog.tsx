@@ -1,0 +1,84 @@
+import type { NostrMetadata } from '@nostrify/nostrify';
+import { useQueryClient } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { useDM } from '@/hooks/useDM';
+import { useToast } from '@/hooks/useToast';
+import { displayName } from '@/lib/format';
+import { t } from '@/lib/i18n';
+import { foldText } from '@/lib/search';
+
+/** Pick a chat and send it a piece of text from another section, such as a meeting link. */
+export function SendToChatDialog({ text, onClose }: { text: string; onClose: () => void }) {
+  const { conversations, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [query, setQuery] = useState('');
+
+  const targets = useMemo(() => {
+    // Only chats the user can post in.
+    const list = conversations.filter(c => !c.isRequest && !c.group?.removed && !c.group?.isMuted &&
+      (usesBasicSecurity(c.id) ? canSendBasic : canEncrypt));
+    const needle = foldText(query.trim());
+    if (!needle) return list;
+    const nameOf = (pubkey: string) =>
+      foldText(displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
+    return list.filter(c =>
+      (c.isSelf && foldText(t('Saved messages')).includes(needle)) ||
+      (c.subject && foldText(c.subject).includes(needle)) ||
+      c.participants.some(pubkey => nameOf(pubkey).includes(needle)));
+  }, [conversations, query, queryClient, usesBasicSecurity, canSendBasic, canEncrypt]);
+
+  const send = (conversationId: string) => {
+    onClose();
+    sendText(conversationId, text).then(
+      () => toast({ title: t('Sent') }),
+      (error: unknown) =>
+        toast({ title: t('Could not send'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={open => !open && onClose()}>
+      <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
+        <DialogHeader className="border-b px-6 pt-6 pb-4">
+          <DialogTitle>{t('Send to')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('Pick a chat to send this to.')}</DialogDescription>
+          <div className="relative mt-2">
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder={t('Search')}
+              aria-label={t('Search chats')}
+              dir="auto"
+              className="h-10 rounded-full border-transparent bg-muted ps-9 shadow-none focus-visible:bg-background"
+            />
+          </div>
+        </DialogHeader>
+        <ScrollArea asChild>
+          <ul className="max-h-[60dvh] overscroll-contain p-2">
+            {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No chats found.')}</li>}
+            {targets.map(conversation => (
+              <li key={conversation.id}>
+                <button
+                  type="button"
+                  onClick={() => send(conversation.id)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <ConversationAvatar conversation={conversation} className="size-11 shrink-0" />
+                  <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-medium" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}

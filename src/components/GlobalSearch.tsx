@@ -1,0 +1,197 @@
+import type { NostrMetadata } from '@nostrify/nostrify';
+import { useQueryClient } from '@tanstack/react-query';
+import { Award, Bell, BookOpen, ChevronRight, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
+import { nip19 } from 'nostr-tools';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+
+import { CustomEmojiText } from '@/components/CustomEmoji';
+import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
+import { AuthorName, ConversationAvatar, ConversationTitle, ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { useArticles } from '@/hooks/useArticles';
+import { useDM } from '@/hooks/useDM';
+import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
+import { conversationRoute } from '@/lib/dm/conversation';
+import { displayName, shortNpub } from '@/lib/format';
+import { GLOBAL_SEARCH_EVENT } from '@/lib/globalSearch';
+import { t, tf } from '@/lib/i18n';
+import { findMessageHits, foldText } from '@/lib/search';
+import { articleRoute } from '@/lib/social/articles';
+import { contentWarning } from '@/lib/social/notes';
+
+const rowClass = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-start transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h3 className="px-3 pt-3 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
+  { to: '/', label: 'Messages', icon: MessageCircle },
+  { to: '/social', label: 'Social', icon: Newspaper },
+  { to: '/social/notifications', label: 'Notifications', icon: Bell },
+  { to: '/social/reads', label: 'Reads', icon: BookOpen },
+  { to: '/social/badges', label: 'Badges', icon: Award },
+  { to: '/meeting', label: 'Meeting', icon: Video },
+  { to: '/wallet', label: 'Wallet', icon: Wallet },
+  { to: '/settings', label: 'Settings', icon: Settings },
+];
+
+function Places({ needle, close }: { needle: string; close: () => void }) {
+  const places = PLACES.filter(place => !needle || foldText(t(place.label)).includes(needle) || place.label.toLowerCase().includes(needle));
+  if (!places.length) return null;
+  return (
+    <Group title={t('Go to')}>
+      <ul>{places.map(({ to, label, icon: Icon }) => (
+        <li key={to}><Link to={to} onClick={close} className={rowClass}>
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted"><Icon aria-hidden="true" className="size-4" /></span>
+          <span className="font-medium">{t(label)}</span>
+        </Link></li>
+      ))}</ul>
+    </Group>
+  );
+}
+
+/** Everything that matches: chats and messages on this device, people on the search relays, loaded articles. */
+function Results({ query, close }: { query: string; close: () => void }) {
+  const { conversations } = useDM();
+  const queryClient = useQueryClient();
+  const needle = foldText(query);
+  const term = useDebounced(query, 300);
+  const people = useProfileSearch(term, !/nsec1/i.test(query));
+  const { articles } = useArticles();
+
+  const chats = useMemo(() => {
+    const nameOf = (pubkey: string) =>
+      foldText(displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
+    return conversations.filter(c =>
+      (c.isSelf && foldText(t('Saved messages')).includes(needle)) ||
+      (c.subject && foldText(c.subject).includes(needle)) ||
+      c.participants.some(pubkey => nameOf(pubkey).includes(needle))).slice(0, 5);
+  }, [conversations, needle, queryClient]);
+  const messages = useMemo(() => findMessageHits(conversations, query).slice(0, 5), [conversations, query]);
+  const reads = useMemo(() => articles.filter(article => !contentWarning(article.event) &&
+    foldText([article.title, article.summary, ...article.topics].join(' ')).includes(needle)).slice(0, 4), [articles, needle]);
+  const searching = term !== query || people.isFetching;
+
+  return (
+    <>
+      {chats.length > 0 && (
+        <Group title={t('Chats')}>
+          <ul>{chats.map(conversation => (
+            <li key={conversation.id}><Link to={conversationRoute(conversation.id)} onClick={close} className={rowClass}>
+              <ConversationAvatar conversation={conversation} className="size-10 shrink-0" />
+              <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-semibold" />
+            </Link></li>
+          ))}</ul>
+        </Group>
+      )}
+      <MessageSearchResults hits={messages} query={query} onSelect={close} />
+      <Group title={t('People')}>
+        {term === query && people.data?.length ? (
+          <ul>{people.data.slice(0, 5).map(person => (
+            <li key={person.pubkey}><Link to={`/${nip19.npubEncode(person.pubkey)}`} onClick={close} className={rowClass}>
+              <ProfileAvatar {...person} className="size-10 shrink-0" />
+              <span className="min-w-0">
+                <bdi className="block truncate font-semibold"><ProfileEmojiText text={displayName(person.pubkey, person.metadata)} tags={person.emojiTags} /></bdi>
+                <bdi className="block truncate text-sm text-muted-foreground">{person.metadata?.nip05 || shortNpub(person.pubkey)}</bdi>
+              </span>
+            </Link></li>
+          ))}</ul>
+        ) : (
+          <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+            {searching ? t('Searching…') : people.isError ? t('Search relays are unavailable.') : t('No matching profiles found.')}
+          </p>
+        )}
+      </Group>
+      {reads.length > 0 && (
+        <Group title={t('Articles')}>
+          <ul>{reads.map(article => (
+            <li key={article.event.id}><Link to={articleRoute(article)} onClick={close} className={rowClass}>
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted"><BookOpen aria-hidden="true" className="size-4" /></span>
+              <span className="min-w-0">
+                <span dir="auto" className="block truncate font-semibold"><CustomEmojiText text={article.title} tags={article.event.tags} /></span>
+                <AuthorName pubkey={article.event.pubkey} className="block truncate text-sm text-muted-foreground" />
+              </span>
+            </Link></li>
+          ))}</ul>
+        </Group>
+      )}
+      <Group title={t('Posts')}>
+        <Link to={`/social/explore?${new URLSearchParams({ q: query, view: 'posts' })}`} onClick={close} className={rowClass}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted"><Search aria-hidden="true" className="size-4" /></span>
+          <span className="min-w-0 flex-1 truncate font-medium">{tf('Posts with “{q}”', { q: query })}</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+        </Link>
+      </Group>
+    </>
+  );
+}
+
+/**
+ * One search for the whole app, opened by its buttons or Ctrl/⌘ K: chats, messages, people,
+ * articles, posts, and the sections themselves. Mounted once, beside the routes.
+ */
+export function GlobalSearch() {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const query = input.trim().slice(0, 160);
+
+  useEffect(() => {
+    const show = () => { setInput(''); setOpen(true); };
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        show();
+      }
+    };
+    window.addEventListener(GLOBAL_SEARCH_EVENT, show);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener(GLOBAL_SEARCH_EVENT, show);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const close = () => setOpen(false);
+  if (!open) return null;
+
+  return (
+    <Dialog open onOpenChange={next => !next && close()}>
+      <DialogContent flush className="top-[8dvh] max-h-[84dvh] translate-y-0 gap-0 overflow-hidden sm:max-w-lg">
+        <DialogHeader className="border-b px-4 pt-4 pb-3">
+          <DialogTitle className="sr-only">{t('Search everything')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('Chats, people, posts and articles')}</DialogDescription>
+          <div className="relative me-9">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              enterKeyHint="search"
+              autoFocus
+              dir="auto"
+              maxLength={160}
+              value={input}
+              onChange={event => setInput(event.target.value)}
+              placeholder={t('Chats, people, posts and articles')}
+              aria-label={t('Search everything')}
+              autoComplete="off"
+              className="h-11 w-full rounded-full border border-transparent bg-muted ps-9 pe-4 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background"
+            />
+          </div>
+        </DialogHeader>
+        <ScrollArea asChild>
+          <div className="max-h-[68dvh] overscroll-contain p-2">
+            <Places needle={foldText(query)} close={close} />
+            {query && <Results query={query} close={close} />}
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}

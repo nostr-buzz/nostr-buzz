@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Check, Copy, Link2, LockKeyhole, Video } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Link2, LockKeyhole, Send, Video } from 'lucide-react';
 import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { MeetingRoom } from '@/components/meeting/MeetingRoom';
 import { MeetingHostControls } from '@/components/meeting/MeetingHostControls';
 import { MeetingPreflight } from '@/components/meeting/MeetingPreflight';
@@ -56,6 +57,7 @@ function Lobby({ slug }: { slug: string }) {
   const [active, setActive] = useState<Room | null>(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [sending, setSending] = useState(false);
   const linkInput = useRef<HTMLInputElement>(null);
   const session = useRef<Room | null>(null);
   const attempt = useRef<AbortController | null>(null);
@@ -222,7 +224,9 @@ function Lobby({ slug }: { slug: string }) {
                 </div> : <Button className="h-12 w-full rounded-full text-base" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? t('Joining…') : info.data.waitingRoom && !host ? t('Ask to join') : t('Join meeting')}</Button>}
                 <div className="space-y-2 border-t pt-5"><Label htmlFor="invite-link">{t('Invite link')}</Label>
                   <div className="flex gap-2"><Input id="invite-link" ref={linkInput} readOnly dir="ltr" value={link} className="h-11" onFocus={event => event.currentTarget.select()} />
-                    <Button variant="outline" type="button" className="h-11 shrink-0" onClick={() => void copy()} aria-label={t('Copy invite link')}>{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? t('Copied') : t('Copy')}</span></Button></div>
+                    <Button variant="outline" type="button" className="h-11 shrink-0" onClick={() => void copy()} aria-label={t('Copy invite link')}>{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? t('Copied') : t('Copy')}</span></Button>
+                    {user && <Button variant="outline" size="icon" type="button" className="size-11 shrink-0" onClick={() => setSending(true)} aria-label={t('Send in a chat')} title={t('Send in a chat')}><Send className="rtl:-scale-x-100" /></Button>}</div>
+                  {sending && <SendToChatDialog text={link} onClose={() => setSending(false)} />}
                 </div>
               </section>
             </form>

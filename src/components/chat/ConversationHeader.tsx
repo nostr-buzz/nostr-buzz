@@ -15,16 +15,20 @@ import {
   MoreVertical,
   Phone,
   Pin,
+  Presentation,
   PinOff,
   Search,
   ShieldCheck,
   Timer,
   Trash2,
   Video,
+  Zap,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
+
+import { ZapDialog } from '@/components/social/ZapDialog';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { ChatEncryptionDialog, ChatEncryptionMenu } from '@/components/chat/ChatEncryptionMenu';
@@ -53,6 +57,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
 import { useChatExport } from '@/hooks/useChatExport';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
@@ -60,6 +65,8 @@ import { watchRelativeTime } from '@/lib/relativeTime';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
+import { createMeeting, meetingError, meetingPath } from '@/lib/meetings/api';
+import { canZap } from '@/lib/zap';
 
 import { t } from '@/lib/i18n';
 interface ConversationHeaderProps {
@@ -80,7 +87,10 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const navigate = useNavigate();
   const { toast } = useToast();
   const { typingPeer, isMuted, toggleMute, isPinned, togglePin, deleteChat, isArchived, toggleArchive,
-    usesBasicSecurity, canEncrypt } = useDM();
+    usesBasicSecurity, canEncrypt, canSendBasic, sendText } = useDM();
+  const { user } = useCurrentUser();
+  const [zapOpen, setZapOpen] = useState(false);
+  const [startingMeeting, setStartingMeeting] = useState(false);
   const archived = isArchived(conversation.id);
   const [timerOpen, setTimerOpen] = useState(false);
   const [encryptionOpen, setEncryptionOpen] = useState(false);
@@ -98,6 +108,25 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const [confirmBlock, setConfirmBlock] = useState(false);
   const { exportChat } = useChatExport();
   const canCall = !!other && !blocked && canEncrypt && calls.supported && calls.phase === 'idle';
+  const canPost = !!user && !conversation.isSelf && !blocked && !conversation.group?.removed && !conversation.group?.isMuted &&
+    (basic ? canSendBasic : canEncrypt);
+  const canSendSats = !!other && !blocked && canZap(author.data?.metadata);
+
+  // A new room with a link nobody can guess; the link goes into this chat, then the room opens.
+  const startMeeting = async () => {
+    if (!user || startingMeeting) return;
+    setStartingMeeting(true);
+    try {
+      const slug = `chat-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+      const info = await createMeeting(slug, t('Meeting'), '', user, AbortSignal.timeout(20_000));
+      await sendText(conversation.id, window.location.origin + meetingPath(info.slug));
+      void navigate(meetingPath(info.slug));
+    } catch (reason) {
+      toast({ title: t('Could not start the meeting'), description: meetingError(reason), variant: 'destructive' });
+    } finally {
+      setStartingMeeting(false);
+    }
+  };
   const muted = isMuted(conversation.id);
   const pinned = isPinned(conversation.id);
 
@@ -216,6 +245,16 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 </DropdownMenuItem>
               </>
             )}
+            {canPost && (
+              <DropdownMenuItem disabled={startingMeeting} onSelect={() => void startMeeting()}>
+                <Presentation /> {t('Start a meeting')}
+              </DropdownMenuItem>
+            )}
+            {canSendSats && (
+              <DropdownMenuItem onSelect={() => setZapOpen(true)}>
+                <Zap /> {t('Send sats')}
+              </DropdownMenuItem>
+            )}
             {other && (
               <DropdownMenuItem onSelect={() => void copyNpub()}>
                 <Copy /> {t('Copy npub')}
@@ -269,6 +308,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
       </header>
       {other && <BlockDialog pubkey={other} open={confirmBlock} onOpenChange={setConfirmBlock} />}
       {other && !blocked && <ChatEncryptionDialog conversationId={conversation.id} open={encryptionOpen} onOpenChange={setEncryptionOpen} />}
+      {other && zapOpen && <ZapDialog pubkey={other} open onOpenChange={setZapOpen} />}
       <DisappearingDialog conversation={conversation} open={timerOpen} onOpenChange={setTimerOpen} />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
