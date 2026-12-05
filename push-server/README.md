@@ -276,6 +276,7 @@ the same file holds the key that signs zap receipts (NIP-57) once a zap is paid.
 | `GET /lnaddr/lookup?pubkey=` | | `{ name, address }` |
 | `GET /.well-known/lnurlp/<name>` | | LNURL-pay descriptor |
 | `GET /lnurlp/<name>/callback?amount=&comment=&nostr=` | | Invoice for that wallet (whole sats); `nostr` is a zap request |
+| `GET /lnurlp/<name>~public/callback?amount=&comment=&nostr=` | | Invoice for the support wallet using its public-comment metadata |
 | `GET /names/snapshot` | | `{ names, lnurlp }` for the site to publish as static files |
 
 The descriptor advertises a LUD-12 maximum of 140 Unicode code points. A normal invoice commits

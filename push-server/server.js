@@ -1438,7 +1438,7 @@ function lnDescriptor(name, base) {
   const publicComments = isSupportWallet(name, lightningEntry(name));
   return {
     tag: 'payRequest',
-    callback: `${base}/lnurlp/${name}/callback${publicComments ? '?public_comments=1' : ''}`,
+    callback: `${base}/lnurlp/${name}${publicComments ? '~public' : ''}/callback`,
     minSendable: LN_MIN_MSATS,
     maxSendable: LN_MAX_MSATS,
     metadata: lnMetadata(name, publicComments),
@@ -1728,7 +1728,7 @@ async function handleLightning(request, response, pathname, searchParams, header
     send(200, lnDescriptor(name, publicBase(request)));
     return true;
   }
-  const callback = /^\/lnurlp\/([^/]+)\/callback$/.exec(pathname);
+  const callback = /^\/lnurlp\/([^/~]+)(~public)?\/callback$/.exec(pathname);
   if (request.method === 'GET' && callback) {
     open();
     const name = cleanNip05Name(decodeURIComponent(callback[1]));
@@ -1749,8 +1749,11 @@ async function handleLightning(request, response, pathname, searchParams, header
     const zapText = searchParams.get('nostr');
     const comment = searchParams.get('comment') ?? '';
     const supportWallet = isSupportWallet(name, entry);
-    const publicComments = searchParams.get('public_comments') === '1';
-    if (publicComments && (!supportWallet || searchParams.getAll('public_comments').length !== 1)) {
+    // Keep cached descriptors bound to the metadata and comment visibility they advertised.
+    const publicPath = callback[2] === '~public';
+    const legacyFlags = searchParams.getAll('public_comments');
+    const publicComments = publicPath || legacyFlags[0] === '1';
+    if ((publicComments && !supportWallet) || legacyFlags.length > 1 || (publicPath && legacyFlags.length)) {
       send(400, { status: 'ERROR', reason: 'Refresh the Lightning address before paying.' });
       return true;
     }

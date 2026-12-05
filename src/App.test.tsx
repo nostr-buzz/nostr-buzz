@@ -1,10 +1,12 @@
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
+import QRCode from 'qrcode';
 import { expect, test, vi } from 'vitest';
 
 import App from './App';
 import { MobileSupporters, SocialSidebar } from './components/social/SocialSidebar';
+import { PaymentQRCode } from './components/wallet/PaymentQRCode';
 import { LightningAddressDialog } from './components/wallet/SparkDialogs';
 import * as blockList from './hooks/useBlockList';
 import type { Supporter } from './lib/social/supporters';
@@ -124,11 +126,13 @@ test('editing a wallet address checks availability and updates the receiving add
 
 test('the support wallet QR stays available when the ranking request fails', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+  const encode = vi.spyOn(QRCode, 'toCanvas');
   const view = render(<SocialSidebar />, { wrapper: TestApp });
   try {
     const region = within(await view.findByRole('region', { name: 'Support nostr.buzz' }));
     const qr = region.getByRole('link', { name: 'Zap with your nostr.buzz wallet' });
-    expect(qr.querySelector('canvas')).toBeInTheDocument();
+    expect(encode).toHaveBeenCalledWith(qr.querySelector('canvas'), 'nostr.buzz@nostr.buzz',
+      expect.objectContaining({ margin: 4 }), expect.any(Function));
     await view.findByText('Could not update the ranking.', {}, { timeout: 4000 });
     expect(qr).toBeVisible();
     expect(qr).toHaveAttribute('href', '/wallet?zap=nostr.buzz%40nostr.buzz');
@@ -136,7 +140,20 @@ test('the support wallet QR stays available when the ranking request fails', asy
     expect(region.queryByRole('link', { name: 'Open wallet' })).not.toBeInTheDocument();
   } finally {
     view.unmount();
+    encode.mockRestore();
     vi.unstubAllGlobals();
+  }
+});
+
+test('fixed invoice QR encodes the bare uppercase BOLT11 for mobile scanners', () => {
+  const encode = vi.spyOn(QRCode, 'toCanvas');
+  try {
+    const invoice = 'lnbc10n1example';
+    const view = render(<PaymentQRCode invoice={invoice} />);
+    expect(encode).toHaveBeenCalledWith(view.container.querySelector('canvas'), invoice.toUpperCase(),
+      expect.objectContaining({ margin: 4 }), expect.any(Function));
+  } finally {
+    encode.mockRestore();
   }
 });
 
