@@ -1,4 +1,3 @@
-import { bech32 } from '@scure/base';
 import { Trophy, UserRound, X, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useRef } from 'react';
@@ -14,11 +13,10 @@ import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
 import { useSupporters } from '@/hooks/useSupporters';
-import { SUPPORT_ADDRESS, SUPPORT_LNURL } from '@/lib/social/supporters';
+import { SUPPORT_ADDRESS } from '@/lib/social/supporters';
 import { displayName } from '@/lib/format';
 import { locale, t, tf } from '@/lib/i18n';
 
-const lnurl = bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(SUPPORT_LNURL)), false);
 const number = new Intl.NumberFormat(locale());
 
 function SupporterBoard() {
@@ -33,7 +31,7 @@ function SupporterBoard() {
       <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold"><Zap aria-hidden="true" className="size-5 fill-primary text-primary" />{t('Support nostr.buzz')}</h2>
       <div className="flex flex-col items-center gap-3 text-center">
         {!walletInactive && <Link to={'/wallet?zap=' + encodeURIComponent(SUPPORT_ADDRESS)} aria-label={t('Zap with your nostr.buzz wallet')} className="block shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
-          <QRCodeCanvas value={'LIGHTNING:' + lnurl.toUpperCase()} scale={6} margin={4}
+          <QRCodeCanvas value={SUPPORT_ADDRESS} scale={6} margin={4}
             className="w-44! [image-rendering:pixelated]" />
         </Link>}
         <div className="w-full space-y-2">

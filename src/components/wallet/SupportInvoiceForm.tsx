@@ -47,7 +47,9 @@ export function SupportInvoiceForm({ lnurl, external, initialAmount = '', onChoo
     retry: false,
   });
   const pay = descriptor.data;
-  const publicComments = !!pay && new URL(pay.callback).searchParams.get('public_comments') === '1';
+  const callbackUrl = pay && new URL(pay.callback);
+  const publicComments = callbackUrl?.pathname.endsWith('~public/callback') === true
+    || callbackUrl?.searchParams.get('public_comments') === '1';
   const canSign = !!signZap && !!pay?.allowsNostr && !!pay.nostrPubkey;
   const signed = canSign && showProfile;
   const acceptsComment = signed || (!!pay?.commentAllowed && (publicComments || !external));
