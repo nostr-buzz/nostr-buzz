@@ -15,7 +15,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProfileFeed } from '@/hooks/useSocial';
 import { displayName, shortNpub } from '@/lib/format';
 import { isReply } from '@/lib/social/notes';
-import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 type Tab = 'posts' | 'replies' | 'reposts';
@@ -78,7 +77,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
         <ProfileHeader pubkey={pubkey} variant="page" />
       )}
 
-      <div role="tablist" aria-label={t('Profile')} className="mt-4 flex border-b">
+      <div role="tablist" aria-label={t('Profile')} className="page-tabs mt-4 border-b px-4 pb-2 sm:px-6">
         {(['posts', 'replies', 'reposts'] as const).map((key) => (
           <button
             key={key}
@@ -86,11 +85,8 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className="flex flex-1 justify-center transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
           >
-            <span className={cn('border-b-4 py-3 text-[15px]', tab === key ? 'border-primary font-bold' : 'border-transparent text-muted-foreground')}>
-              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : t('Reposts')}
-            </span>
+            {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : t('Reposts')}
           </button>
         ))}
       </div>

@@ -28,11 +28,11 @@ export default function PeoplePage({ pubkey }: { pubkey?: string }) {
           <h1 dir="auto" className="truncate font-display text-xl font-bold"><ProfileEmojiText text={title} tags={author.data?.event?.tags} /></h1>
         </div>
         {owner && (
-          <nav aria-label={t('Connections')} className="flex">
+          <nav aria-label={t('Connections')} className="page-tabs px-4 pb-2 sm:px-6">
             {(['following', 'followers'] as const).map((list) => {
               const active = (list === 'followers') === followers;
               return (
-                <Link key={list} to={`?list=${list}`} aria-current={active ? 'page' : undefined} className="social-filter-link flex-1">
+                <Link key={list} to={`?list=${list}`} aria-current={active ? 'page' : undefined}>
                   {list === 'following' ? t('Following') : t('Followers')}
                 </Link>
               );

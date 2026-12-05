@@ -158,12 +158,11 @@ export function ExplorePage() {
       <div className="space-y-3 px-4 pt-4 sm:px-6"><h1 className="font-display text-xl font-bold">{t('Explore')}</h1>
         <DiscoverySearch key={query + selected} initial={query} section={params.has('view') ? selected : undefined} />
       </div>
-      <nav aria-label={t('Explore categories')} className="mt-2 flex gap-1 px-3 sm:gap-4 sm:px-5">
+      <nav aria-label={t('Explore categories')} className="page-tabs mt-2 px-4 pb-2 sm:px-6">
         {Object.entries(views).map(([key, label]) => {
           const next = new URLSearchParams(params);
           next.set('view', key);
-          return <Link key={key} to={{ pathname: '/social/explore', search: next.toString() }} aria-current={key === selected ? 'page' : undefined}
-            className="social-filter-link px-2">{label}</Link>;
+          return <Link key={key} to={{ pathname: '/social/explore', search: next.toString() }} aria-current={key === selected ? 'page' : undefined}>{label}</Link>;
         })}
       </nav>
     </SocialHeader>

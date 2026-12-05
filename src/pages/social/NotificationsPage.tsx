@@ -58,13 +58,12 @@ export default function NotificationsPage() {
       <SocialHeader>
         <h1 className="flex h-14 items-center px-4 font-display text-xl font-bold">{t('Notifications')}</h1>
         {user && (
-          <nav aria-label={t('Notification filters')} className="flex">
+          <nav aria-label={t('Notification filters')} className="page-tabs px-4 pb-2 sm:px-6">
             {(['All', 'Zaps'] as const).map(label => {
               const active = (label === 'Zaps') === zapsOnly;
               return (
                 <Link key={label} to={label === 'Zaps' ? '?filter=zaps' : '/social/notifications'}
-                  aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
-                  className="social-filter-link flex-1">
+                  aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}>
                   {t(label)}
                 </Link>
               );

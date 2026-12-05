@@ -56,11 +56,10 @@ export default function SocialHome() {
           window.scrollTo({ top: 0 });
         }
       }}>
-        <Tabs.List aria-label={t('Timeline')} className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex gap-5 border-b bg-card/95 px-4 backdrop-blur-md sm:px-6">
+        <Tabs.List aria-label={t('Timeline')} className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
           {tabs.map((tab) => (
-            <Tabs.Trigger key={tab.key} value={tab.key} className="group relative min-h-11 px-1 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=active]:text-foreground motion-safe:transition-colors">
+            <Tabs.Trigger key={tab.key} value={tab.key}>
               {tab.label}
-              <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 origin-center scale-x-0 rounded-t-full bg-primary group-data-[state=active]:scale-x-100 motion-safe:transition-transform" />
             </Tabs.Trigger>
           ))}
         </Tabs.List>

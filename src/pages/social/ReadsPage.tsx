@@ -62,13 +62,13 @@ export function ReadsPage() {
             <Link to={newDraftRoute}><PenLine aria-hidden="true" /> {drafts ? t('New draft') : t('Write article')}</Link>
           </Button>
         </div>
-        <nav aria-label={t('Article feeds')} className="flex px-4 pb-2 sm:px-6">
+        <nav aria-label={t('Article feeds')} className="page-tabs px-4 pb-2 sm:px-6">
           {[
             { label: t('Latest'), to: '/social/reads', selected: !mine && !drafts },
             { label: t('My articles'), to: '/social/reads?mine=1', selected: mine },
             { label: t('My drafts'), to: draftLibraryRoute, selected: drafts },
           ].map((item) => (
-            <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined} className="social-filter-link px-4">{item.label}</Link>
+            <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined}>{item.label}</Link>
           ))}
         </nav>
       </SocialHeader>

@@ -11,7 +11,7 @@ import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEmojiCollection } from '@/hooks/useEmojiCollection';
@@ -99,12 +99,12 @@ function Library() {
         <h1 className="font-display text-xl font-bold sm:text-2xl">{t('Emoji library')}</h1>
         {owner ? <Button size="sm" className="rounded-full" onClick={() => setCreating(true)}><Plus />{t('Create emoji pack')}</Button> : <LoginArea />}
       </div>
-      {owner && <div className="px-3 pb-2 sm:px-5"><TabsList variant="line" aria-label={t('Emoji packs')} className="h-11 w-full">
-        <TabsTrigger value="mine">{t('My packs')}</TabsTrigger>
-        <TabsTrigger value="following">{t('Following')}</TabsTrigger>
-        <TabsTrigger value="discover">{t('Discover packs')}</TabsTrigger>
-        <TabsTrigger value="saved">{t('Saved')}</TabsTrigger>
-      </TabsList></div>}
+      {owner && <PageTabsList aria-label={t('Emoji packs')} className="px-4 pb-2 sm:px-6">
+        <PageTabsTrigger value="mine">{t('My packs')}</PageTabsTrigger>
+        <PageTabsTrigger value="following">{t('Following')}</PageTabsTrigger>
+        <PageTabsTrigger value="discover">{t('Discover packs')}</PageTabsTrigger>
+        <PageTabsTrigger value="saved">{t('Saved')}</PageTabsTrigger>
+      </PageTabsList>}
     </SocialHeader>
     <TabsContent value={tab} aria-label={t('Emoji packs')}>
       <div className="border-b px-4 py-3 sm:px-6"><label className="relative block">

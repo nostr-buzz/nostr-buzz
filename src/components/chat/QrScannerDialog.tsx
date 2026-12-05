@@ -23,7 +23,6 @@ import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conv
 import { displayName, shortNpub } from '@/lib/format';
 import { hapticTick } from '@/lib/haptics';
 import { parseScannedCode } from '@/lib/qr';
-import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
 type Tab = 'scan' | 'code';
@@ -93,7 +92,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
         <DialogDescription>
           {tab === 'scan' ? t('Scan a profile, post, invite, wallet code or web link.') : t('Others scan this to chat with you.')}
         </DialogDescription>
-        <div role="tablist" aria-label={t('QR code')} className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+        <div role="tablist" aria-label={t('QR code')} className="page-tabs mt-3">
           {(['scan', 'code'] as const).map((value) => (
             <button
               key={value}
@@ -105,10 +104,6 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
                 setFound(undefined);
                 setWebsite(undefined);
               }}
-              className={cn(
-                'rounded-full py-1.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                tab === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
             >
               {value === 'scan' ? t('Scan') : t('My code')}
             </button>

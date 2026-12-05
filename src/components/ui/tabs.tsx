@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { Tabs as RadixTabs } from "radix-ui"
 import { type VariantProps } from "class-variance-authority"
 import { Tabs as TabsPrimitive } from "@animate-ui/react/primitives/radix-ui/tabs"
 
@@ -74,4 +75,11 @@ function TabsContent({
   )
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent }
+// Page navigation uses the same underline as links that switch views via the router.
+function PageTabsList({ className, ...props }: React.ComponentProps<typeof RadixTabs.List>) {
+  return <RadixTabs.List className={cn("page-tabs", className)} {...props} />
+}
+
+const PageTabsTrigger = RadixTabs.Trigger
+
+export { Tabs, TabsList, TabsTrigger, TabsContent, PageTabsList, PageTabsTrigger }

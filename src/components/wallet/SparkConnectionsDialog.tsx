@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { HostedConnectionsPanel } from '@/components/wallet/HostedConnectionsPanel';
 import { WalletPairingLink } from '@/components/wallet/WalletPairingLink';
 import { useSparkConnections } from '@/hooks/useSparkConnections';
@@ -81,10 +81,10 @@ function ConnectionsContent(props: CreationState) {
       }}
     >
       <Tabs defaultValue="device" className="min-h-0 gap-4">
-        <TabsList aria-label={t('Connection host')} className="me-8 w-auto shrink-0">
-          <TabsTrigger value="device" ref={deviceTab} disabled={creating}>{t('This device')}</TabsTrigger>
-          <TabsTrigger value="hosted" disabled={creating}>{t('Hosted by nostr.buzz')}</TabsTrigger>
-        </TabsList>
+        <PageTabsList aria-label={t('Connection host')} className="me-8">
+          <PageTabsTrigger value="device" ref={deviceTab} disabled={creating}>{t('This device')}</PageTabsTrigger>
+          <PageTabsTrigger value="hosted" disabled={creating}>{t('Hosted by nostr.buzz')}</PageTabsTrigger>
+        </PageTabsList>
         <TabsContent value="device" className="flex min-h-0 min-w-0 flex-auto flex-col data-[state=inactive]:hidden gap-4">
           <DeviceConnectionsContent {...props} />
         </TabsContent>

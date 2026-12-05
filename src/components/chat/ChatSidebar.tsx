@@ -25,7 +25,6 @@ import { useDM } from '@/hooks/useDM';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
-import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
@@ -119,7 +118,7 @@ export function ChatSidebar() {
       </div>
 
       {tabs.length > 1 && (
-        <div role="tablist" aria-label={t('Chat folders')} className="flex gap-1 px-3 pb-2">
+        <div role="tablist" aria-label={t('Chat folders')} className="page-tabs px-3 pb-2">
           {tabs.map((value) => (
             <button
               key={value}
@@ -127,10 +126,6 @@ export function ChatSidebar() {
               role="tab"
               aria-selected={activeTab === value}
               onClick={() => setTab(value)}
-              className={cn(
-                'rounded-full px-4 py-2 text-sm font-semibold transition-colors md:px-3.5 md:py-1.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                activeTab === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-accent',
-              )}
             >
               {value === 'chats'
                 ? t('Chats')
