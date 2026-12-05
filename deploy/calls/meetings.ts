@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
@@ -26,6 +26,8 @@ interface Meeting {
   ending: number;
   waitingRoom: number;
   entryLocked: number;
+  startsAt: number | null;
+  reminderMinutes: number | null;
 }
 
 interface Admission {
@@ -66,8 +68,27 @@ function optionalPassword(value: unknown) {
   return value;
 }
 
-function publicMeeting({ slug, title, owner, hash, waitingRoom, entryLocked }: Meeting) {
-  return { slug, title, owner, locked: hash !== null, waitingRoom: !!waitingRoom, entryLocked: !!entryLocked };
+function publicMeeting({ slug, title, owner, hash, waitingRoom, entryLocked, startsAt, reminderMinutes }: Meeting) {
+  return { slug, title, owner, locked: hash !== null, waitingRoom: !!waitingRoom, entryLocked: !!entryLocked,
+    ...(startsAt === null ? {} : { schedule: { startsAt, reminderMinutes } }) };
+}
+
+function scheduleOf(value: unknown) {
+  if (value === undefined) return;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new MeetingError(400, 'invalid_schedule');
+  const fields = value as Record<string, unknown>;
+  knownFields(fields, ['startsAt', 'reminderMinutes', 'requestId']);
+  const { startsAt, reminderMinutes } = fields;
+  if (typeof fields.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(fields.requestId)) {
+    throw new MeetingError(400, 'invalid_schedule');
+  }
+  // UTC seconds, within the four-digit year range used by calendar clients.
+  if (typeof startsAt !== 'number' || !Number.isSafeInteger(startsAt) ||
+      startsAt <= 0 || startsAt > 253402300799) throw new MeetingError(400, 'invalid_schedule');
+  if (reminderMinutes !== null && (typeof reminderMinutes !== 'number' || ![5, 15, 30, 60, 1440].includes(reminderMinutes))) {
+    throw new MeetingError(400, 'invalid_reminder');
+  }
+  return { startsAt, reminderMinutes };
 }
 
 function opaqueId(value: unknown, field: 'ticket' | 'identity') {
@@ -178,10 +199,18 @@ export function createMeetingsHandler(config: Config) {
     for (const flag of ['waitingRoom', 'entryLocked']) {
       if (!columns.some(c => c.name === flag)) db.exec(`ALTER TABLE meetings ADD COLUMN ${flag} INTEGER NOT NULL DEFAULT 0`);
     }
+    for (const field of ['startsAt', 'reminderMinutes']) {
+      if (!columns.some(c => c.name === field)) db.exec(`ALTER TABLE meetings ADD COLUMN ${field} INTEGER`);
+    }
+    if (!columns.some(c => c.name === 'scheduleKey')) db.exec('ALTER TABLE meetings ADD COLUMN scheduleKey TEXT');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS meeting_schedule_key ON meetings(scheduleKey) WHERE scheduleKey IS NOT NULL');
   });
   const lookup = db.prepare('SELECT * FROM meetings WHERE slug = ?');
   const get = (slug: string) => lookup.get(slug) as unknown as Meeting | undefined;
-  const insert = db.prepare('INSERT INTO meetings (slug,title,owner,room,salt,hash,waitingRoom) VALUES (?,?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO meetings (slug,title,owner,room,salt,hash,waitingRoom,startsAt,reminderMinutes,scheduleKey) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const byScheduleKey = db.prepare('SELECT * FROM meetings WHERE scheduleKey = ?');
+  const schedules = db.prepare(`SELECT * FROM meetings WHERE owner = ? AND ending = 0 AND startsAt IS NOT NULL
+    ORDER BY startsAt < ?, CASE WHEN startsAt < ? THEN -startsAt ELSE startsAt END, slug`);
   const countAll = db.prepare('SELECT count(*) AS n FROM meetings');
   const countOwner = db.prepare('SELECT count(*) AS n FROM meetings WHERE owner = ?');
   const markEnding = db.prepare('UPDATE meetings SET ending = 1 WHERE room = ?');
@@ -463,9 +492,10 @@ export function createMeetingsHandler(config: Config) {
     // A group of waiting guests may share a NAT and poll every five seconds.
     if (match?.[2] === 'admission') consume('poll:' + ip, 600);
     else consume('ip:' + ip, 180);
-    if (!match) throw new MeetingError(404, 'not_found');
+    const listSchedules = path === '/api/meetings/host/scheduled';
+    if (!match && !listSchedules) throw new MeetingError(404, 'not_found');
     let slug: string | undefined;
-    if (match[1]) {
+    if (match?.[1]) {
       let decoded: string;
       try {
         decoded = decodeURIComponent(match[1]);
@@ -474,7 +504,7 @@ export function createMeetingsHandler(config: Config) {
       }
       slug = slugOf(decoded);
     }
-    const action = match[2] ?? (slug ? 'lookup' : 'create');
+    const action = listSchedules ? 'listSchedules' : match?.[2] ?? (slug ? 'lookup' : 'create');
     const method = action === 'lookup' ? 'GET' : 'POST';
     res.setHeader('Allow', method + ', OPTIONS');
     if (req.method === 'OPTIONS') {
@@ -500,22 +530,46 @@ export function createMeetingsHandler(config: Config) {
     const { body, raw } = await readBody(req);
     const signer = header === undefined ? undefined : authenticate(header, config.brokerOrigin + path, raw, config.reserveEvent);
 
+    if (action === 'listSchedules') {
+      knownFields(body, []);
+      const at = now();
+      const rows = schedules.all(signer!, at, at) as unknown as Meeting[];
+      return reply(res, 200, rows.map(publicMeeting));
+    }
     if (action === 'create') {
-      knownFields(body, ['slug', 'title', 'password', 'waitingRoom']);
+      const schedule = scheduleOf(body.schedule);
+      knownFields(body, [schedule ? 'schedule' : 'slug', 'title', 'password', 'waitingRoom']);
       if (body.waitingRoom !== undefined && typeof body.waitingRoom !== 'boolean') throw new MeetingError(400, 'invalid_waiting_room');
-      const key = slugOf(body.slug);
+      const key = schedule ? 's-' + randomBytes(16).toString('hex') : slugOf(body.slug);
+      // A retired scheduled invitation must never point to a new custom room.
+      if (!schedule && /^s-[0-9a-f]{32}$/.test(key)) throw new MeetingError(400, 'reserved_slug');
       const title = label(body.title, 'title', 120);
       const password = optionalPassword(body.password);
+      // A freshly signed retry of the same form recovers the original random invitation.
+      // Include the owner and exact body, and keep password-derived material keyed.
+      const scheduleKey = schedule ? createHmac('sha256', config.apiSecret)
+        .update('meeting-schedule-v1:').update(signer!).update(raw).digest('hex') : null;
+      const previousSchedule = () => scheduleKey ? byScheduleKey.get(scheduleKey) as unknown as Meeting | undefined : undefined;
+      const recover = (existing: Meeting) => {
+        if (existing.ending) throw new MeetingError(404, 'not_found');
+        return reply(res, 200, publicMeeting(existing));
+      };
+      const previous = previousSchedule();
+      if (previous) return recover(previous);
+      if (schedule && schedule.startsAt <= now()) throw new MeetingError(400, 'invalid_schedule');
       if (get(key)) throw new MeetingError(409, 'slug_taken');
       const salt = password === undefined ? null : randomBytes(16);
       const hash = password !== undefined && salt ? await passwordHash(password, salt) : null;
       // Recheck after async hashing. The remaining quota checks and write run synchronously.
+      const concurrent = previousSchedule();
+      if (concurrent) return recover(concurrent);
       if (get(key)) throw new MeetingError(409, 'slug_taken');
       if (Number(countOwner.get(signer!)?.n) >= 32 || Number(countAll.get()?.n) >= 4096) {
         throw new MeetingError(429, 'meeting_quota');
       }
       const room = 'meeting-' + randomBytes(24).toString('hex');
-      insert.run(key, title, signer!, room, salt, hash, Number(body.waitingRoom === true));
+      insert.run(key, title, signer!, room, salt, hash, Number(body.waitingRoom === true),
+        schedule?.startsAt ?? null, schedule?.reminderMinutes ?? null, scheduleKey);
       return reply(res, 201, publicMeeting(get(key)!));
     }
 

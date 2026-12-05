@@ -5,7 +5,7 @@ import { verifyEvent } from 'nostr-tools';
 import { boundedNwcMetadata, zapMessage } from './zapMessage';
 
 import { normalizeRelayUrl } from '@/lib/sanitize';
-import { invoicePaymentHash, readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { invoicePaymentHash, readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 import type { WalletBackend, WalletPaymentOptions, WalletPaymentResult, WalletTx } from '@/lib/wallet/types';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
@@ -53,6 +53,8 @@ export class NwcMetadataRejectedError extends Error {
   }
 }
 
+export class NwcPaymentRejectedError extends Error {}
+
 function paymentError({ code, message }: NwcError, hasMetadata: boolean): Error | undefined {
   if (code === 'ALREADY_PAID' || /already[ _-](?:paid|settled)/i.test(message)) return new Error('This invoice was already paid.');
   if (/OUTCOME_UNKNOWN|DUPLICATE_PAYMENT/.test(code) || /outcome (?:is )?unknown|unknown (?:payment )?outcome|payment (?:is )?(?:already )?in progress/i.test(message)) {
@@ -63,6 +65,9 @@ function paymentError({ code, message }: NwcError, hasMetadata: boolean): Error 
     if (['UNSUPPORTED_METADATA', 'BAD_REQUEST', 'NOT_IMPLEMENTED', 'INVALID_PARAMS'].includes(code)) return new NwcMetadataRejectedError();
     // An error while saving optional metadata can occur after a debit.
     return new Error('Payment outcome unknown. Check your wallet history.');
+  }
+  if (['INSUFFICIENT_BALANCE', 'QUOTA_EXCEEDED', 'RATE_LIMITED', 'RESTRICTED', 'UNAUTHORIZED', 'PAYMENT_FAILED', 'NOT_IMPLEMENTED'].includes(code)) {
+    return new NwcPaymentRejectedError(ERROR_TEXT[code] ?? message);
   }
 }
 
@@ -237,7 +242,7 @@ export class NwcWallet implements WalletBackend {
         }
         throw new Error(ERROR_TEXT[code] ?? message ?? 'The wallet returned an error.');
       }
-      if (body.result === undefined) throw new Error('The wallet sent an empty answer.');
+      if (body.result == null) throw new Error('The wallet sent an empty answer.');
       return body.result;
     } catch (error) {
       if (controller.signal.aborted) throw new Error('The wallet did not answer in time. Is it online?', { cause: error });
@@ -265,8 +270,10 @@ export class NwcWallet implements WalletBackend {
       else if (comment.comment && fits(comment)) params.metadata = comment;
     }
     const result = await this.request<{ preimage: string; fees_paid?: number }>('pay_invoice', params, 90_000);
+    const paymentHash = invoicePaymentHash(invoice);
     return {
-      paymentHash: invoicePaymentHash(invoice),
+      paymentHash,
+      preimage: paymentHash ? verifiedPreimage(result.preimage, paymentHash) : undefined,
       feeSats: result.fees_paid !== undefined ? Math.ceil(result.fees_paid / 1000) : undefined,
       ...(shared && { metadataSent: !!params.metadata }),
     };
@@ -281,6 +288,28 @@ export class NwcWallet implements WalletBackend {
     const result = await this.request<{ transactions: NwcTransaction[] }>('list_transactions', { limit });
     return result.transactions.flatMap((tx, index) =>
       tx && (tx.type === 'incoming' || tx.type === 'outgoing') ? [historyTransaction(tx, index)] : []);
+  }
+
+  async lookupPaymentState(invoice: string, direction: WalletTx['direction']): Promise<WalletTx['status'] | undefined> {
+    const terms = readHistoryInvoice(invoice);
+    if (!terms) return;
+    const matches = (tx: NwcTransaction) => tx?.type === direction && tx.amount === terms.msats
+      && (tx.payment_hash ? hash32(tx.payment_hash) === terms.paymentHash : !!tx.invoice)
+      && (!tx.invoice || invoicePaymentHash(tx.invoice) === terms.paymentHash);
+    let tx: NwcTransaction | undefined;
+    try {
+      const row = await this.request<NwcTransaction>('lookup_invoice', { payment_hash: terms.paymentHash });
+      if (matches(row)) tx = row;
+    } catch { /* Some grants only include list_transactions. */ }
+    if (!tx) {
+      const result = await this.request<{ transactions: NwcTransaction[] }>('list_transactions', {
+        from: terms.createdAt, limit: 100, unpaid: true, type: direction,
+      });
+      tx = result.transactions.find(matches);
+    }
+    if (!tx) return;
+    if (tx.state === 'expired' || tx.state === 'failed') return 'failed';
+    return tx.state === 'settled' || (typeof tx.settled_at === 'number' && tx.settled_at > 0) ? 'completed' : 'pending';
   }
 
   async close(): Promise<void> {

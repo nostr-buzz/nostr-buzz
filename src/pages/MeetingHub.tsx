@@ -1,9 +1,10 @@
-import { ArrowRight, Eye, EyeOff, Link2, MessageSquare, MonitorUp, PenLine, ShieldCheck, Video } from 'lucide-react';
+import { ArrowRight, CalendarClock, Eye, EyeOff, Link2, MessageSquare, MonitorUp, PenLine, ShieldCheck, Video } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSeoMeta } from '@unhead/react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
+import { CalendarReminder, HostSchedules } from '@/components/meeting/MeetingSchedule';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,8 +13,9 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { createMeeting, meetingError, meetingPath, roomFromInvite, roomSlug, validSlug } from '@/lib/meetings/api';
+import { formatStart, localStartChoices, type ReminderMinutes } from '@/lib/meetings/calendar';
 
-import { t } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 const FEATURES = [
   { icon: MonitorUp, label: t('Screen sharing') },
   { icon: MessageSquare, label: t('Chat') },
@@ -26,7 +28,7 @@ export default function MeetingHub() {
   const { user } = useCurrentUser();
   useSeoMeta({ title: t('Meeting · nostr.buzz') });
   return (
-    <div className="min-h-dvh bg-muted/30 text-foreground">
+    <div className="min-h-dvh bg-muted/30 text-foreground max-sm:[&>header_h1]:sr-only">
       <SectionHeader section="meeting" />
       <main className="safe-sides">
         {/* The side padding is on this inner element: .safe-sides sets its own (for the notch) and would replace it. */}
@@ -72,6 +74,7 @@ export default function MeetingHub() {
             </section>
           </TabsContent>
         </Tabs>
+        {user && <HostSchedules key={user.pubkey} user={user} />}
         </div>
       </main>
     </div>
@@ -84,6 +87,13 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
   const [customSlug, setCustomSlug] = useState<string>();
   const [password, setPassword] = useState('');
   const [waitingRoom, setWaitingRoom] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [wallTime, setWallTime] = useState('');
+  const [laterStart, setLaterStart] = useState(false);
+  const [reminderMinutes, setReminder] = useState<ReminderMinutes>(15);
+  const starts = localStartChoices(wallTime);
+  const startsAt = (laterStart && starts[1]) || starts[0];
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,7 +103,11 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (pending.current) return;
-    if (!validSlug(slug)) {
+    if (scheduled && (!startsAt || startsAt <= Date.now() / 1000)) {
+      setError(t('Choose a valid future start time.'));
+      return;
+    }
+    if (!scheduled && !validSlug(slug)) {
       setError(t('Use up to 60 letters, numbers or hyphens for the room link.'));
       return;
     }
@@ -102,7 +116,8 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
     setBusy(true);
     setError('');
     try {
-      const info = await createMeeting(slug, title.trim(), password, user, controller.signal, waitingRoom);
+      const room = scheduled ? { startsAt, reminderMinutes, requestId } : slug;
+      const info = await createMeeting(room, title.trim(), password, user, controller.signal, waitingRoom);
       if (!controller.signal.aborted) void navigate(meetingPath(info.slug));
     } catch (reason) {
       if (!controller.signal.aborted) setError(meetingError(reason));
@@ -116,14 +131,36 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
       <div className="space-y-2"><Label htmlFor="meeting-title">{t('Room name')}</Label>
         <Input id="meeting-title" required maxLength={80} value={title} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={t('Design review')} dir="auto" className="h-11" />
       </div>
-      <div className="space-y-2"><Label htmlFor="meeting-slug">{t('Room link')}</Label>
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor="meeting-later"><CalendarClock aria-hidden="true" className="size-5" />{t('Schedule for later')}</Label>
+        <Switch id="meeting-later" checked={scheduled} onCheckedChange={setScheduled} disabled={busy} />
+      </div>
+      {scheduled ? <div className="grid min-w-0 gap-4 rounded-xl border p-4">
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="meeting-start">{t('Start time')}</Label>
+          <Input required id="meeting-start" type="datetime-local" className="h-11 min-w-0" disabled={busy}
+            aria-describedby="meeting-timezone" value={wallTime}
+            onChange={e => { setWallTime(e.target.value); setLaterStart(false); }} />
+          <p id="meeting-timezone" className="text-sm text-muted-foreground">
+            {tf('Your time zone is {zone}.', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
+          </p>
+        </div>
+        {starts.length > 1 && <div className="space-y-2">
+          <Label htmlFor="meeting-offset">{t('Choose which occurrence')}</Label>
+          <select id="meeting-offset" value={startsAt} disabled={busy} className="h-11 w-full rounded-md border bg-background px-3"
+            onChange={e => setLaterStart(Number(e.target.value) === starts[1])}>
+            {starts.map(start => <option key={start} value={start}>{formatStart(start, locale())}</option>)}
+          </select>
+        </div>}
+        <CalendarReminder value={reminderMinutes} onChange={setReminder} disabled={busy} />
+      </div> : <div className="space-y-2"><Label htmlFor="meeting-slug">{t('Room link')}</Label>
         <div className="flex h-11 min-w-0 items-center rounded-md border border-input bg-transparent ps-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
           <Link2 aria-hidden="true" className="me-2 size-4 shrink-0 text-muted-foreground" />
           <span dir="ltr" className="shrink-0 text-sm text-muted-foreground">{location.host}/meeting/</span>
           <input id="meeting-slug" className="h-full min-w-0 flex-1 bg-transparent pe-3 text-base font-medium outline-none" value={slug} disabled={busy} dir="auto"
             maxLength={120} autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={e => setCustomSlug(e.target.value)} />
         </div>
-      </div>
+      </div>}
       {/* Who can get in: both are optional, so they sit together and apart from the basics. */}
       <div className="divide-y rounded-xl border">
         <div className="space-y-2 p-4"><Label htmlFor="meeting-password">{t('Password')}{' '}<span className="font-normal text-muted-foreground">{t('(optional)')}</span></Label>
@@ -146,7 +183,9 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button disabled={busy || !title.trim() || !slug} className="h-12 w-full rounded-full text-base"><Video />{busy ? t('Creating room…') : t('Create meeting')}</Button>
+      <Button disabled={busy || !title.trim() || (scheduled ? !wallTime : !slug)} className="h-12 w-full rounded-full text-base">
+        {scheduled ? <CalendarClock /> : <Video />}{busy ? t('Creating room…') : scheduled ? t('Schedule meeting') : t('Create meeting')}
+      </Button>
     </form>
   );
 }

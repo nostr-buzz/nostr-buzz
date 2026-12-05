@@ -1,4 +1,4 @@
-import { ArrowDown, Lock } from 'lucide-react';
+import { ArrowDown, Lock, MessagesSquare } from 'lucide-react';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -7,6 +7,7 @@ import { Bee3D } from '@/components/brand/Bee3D';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { MessageBubble } from '@/components/chat/MessageBubble';
+import { MessageThread, ReplyCount } from '@/components/chat/MessageThread';
 import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -49,15 +50,30 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
   const atBottomRef = useRef(true);
   const lastIdRef = useRef<string | undefined>(undefined);
   const heightBeforeLoadRef = useRef<number | null>(null);
-  const pendingJumpRef = useRef<string | null>(null);
+  const pendingJumpRef = useRef<{ id: string; focus: boolean } | null>(null);
 
   const messages = conversation.messages;
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [atBottom, setAtBottom] = useState(true);
   const [seenCount, setSeenCount] = useState(messages.length);
+  const [thread, setThread] = useState<{ id: string; opener: HTMLButtonElement } | null>(null);
 
   const visible = useMemo(() => messages.slice(-limit), [messages, limit]);
   const byId = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
+  const repliesByParent = useMemo(() => {
+    // The conversation supplies surviving messages oldest first, including unrendered pages.
+    const replies = new Map<string, ChatMessage[]>();
+    for (const message of messages) {
+      const parentId = getReplyTarget(message);
+      if (!parentId || !byId.has(parentId)) continue;
+      const threadReplies = replies.get(parentId);
+      if (threadReplies) threadReplies.push(message);
+      else replies.set(parentId, [message]);
+    }
+    return replies;
+  }, [messages, byId]);
+  const threadParent = thread && byId.get(thread.id);
+  if (thread && !threadParent) setThread(null);
   const hasMore = messages.length > visible.length;
   const lastMessage = messages.at(-1);
   const newCount = atBottom ? 0 : Math.max(0, messages.length - seenCount);
@@ -86,7 +102,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
     const jump = pendingJumpRef.current;
     if (jump) {
       pendingJumpRef.current = null;
-      highlight(jump);
+      highlight(jump.id, jump.focus);
     }
   }, [lastMessage, me, limit]);
 
@@ -133,15 +149,18 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
     element?.scrollTo({ top: element.scrollHeight, behavior: scrollBehavior() });
   };
 
-  const jumpTo = (id: string) => {
+  const jumpTo = (id: string, focus = false) => {
     if (document.getElementById(`msg-${id}`)) {
-      highlight(id);
-      return;
+      highlight(id, focus);
+      return true;
     }
     const index = messages.findIndex((message) => message.id === id);
-    if (index === -1) return;
-    pendingJumpRef.current = id;
+    if (index === -1) return false;
+    // Growing the timeline for a jump must not pin it back to the newest message.
+    atBottomRef.current = false;
+    pendingJumpRef.current = { id, focus };
     setLimit(messages.length - index + 10);
+    return true;
   };
 
   // Let other parts of the chat (e.g. the pinned bar) scroll to a message.
@@ -171,6 +190,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
           onScroll={onScroll}
           className="overscroll-contain pb-3"
           role="log"
+          tabIndex={-1}
           aria-live="polite"
           aria-relevant="additions"
           aria-label={t('Messages')}
@@ -201,6 +221,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
                 const next = visible[index + 1];
                 const newDay = !previous || dayKey(previous.created_at) !== dayKey(message.created_at);
                 const replyId = getReplyTarget(message);
+                const replyCount = repliesByParent.get(message.id)?.length ?? 0;
                 return (
                   <Fragment key={message.id}>
                     {newDay && <DaySeparator seconds={message.created_at} />}
@@ -218,6 +239,20 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
                       onEdit={onEdit}
                       onJump={jumpTo}
                     />
+                    {replyCount > 0 && (
+                      <div className={cn('flex px-2 md:px-4', message.pubkey === me ? 'justify-end' : conversation.isGroup && 'ps-12 md:ps-14')}>
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-expanded={thread?.id === message.id}
+                          onClick={(event) => setThread({ id: message.id, opener: event.currentTarget })}
+                          className="my-0.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-background/90 px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring md:min-h-8"
+                        >
+                          <MessagesSquare aria-hidden="true" className="size-4" />
+                          <ReplyCount count={replyCount} />
+                        </button>
+                      </div>
+                    )}
                   </Fragment>
                 );
               })
@@ -225,6 +260,19 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
           </div>
         </div>
       </ScrollArea>
+
+      {thread && threadParent && (
+        <MessageThread
+          parent={threadParent}
+          replies={repliesByParent.get(thread.id) ?? []}
+          viewer={me}
+          onClose={() => setThread(null)}
+          onReturnFocus={(replyId) => {
+            if (!scrollRef.current || (replyId && jumpTo(replyId, true))) return;
+            (thread.opener.isConnected ? thread.opener : scrollRef.current).focus({ preventScroll: true });
+          }}
+        />
+      )}
 
       {!atBottom && messages.length > 0 && (
         <button
@@ -250,9 +298,13 @@ function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 
-function highlight(id: string) {
+function highlight(id: string, focus = false) {
   const element = document.getElementById(`msg-${id}`);
   if (!element) return;
+  if (focus) {
+    element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+  }
   element.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
   element.classList.remove('highlight-flash');
   void element.offsetWidth;

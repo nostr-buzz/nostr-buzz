@@ -3,11 +3,18 @@ import { NSecSigner, type NostrSigner } from '@nostrify/nostrify';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { getToken } from 'nostr-tools/nip98';
 import { z } from 'zod';
+import { reminderOptions, type MeetingSchedule } from './calendar';
 
-const roomInfo = z.object({
-  slug: z.string(), title: z.string(), locked: z.boolean(), owner: z.string().regex(/^[a-f0-9]{64}$/),
-  entryLocked: z.boolean().default(false), waitingRoom: z.boolean().default(false),
+const schedule = z.object({
+  startsAt: z.number().int().positive().max(253402300799),
+  reminderMinutes: z.literal(reminderOptions).nullable(),
 });
+const roomInfo = z.object({
+  slug: z.string().refine(validSlug), title: z.string(), locked: z.boolean(), owner: z.string().regex(/^[a-f0-9]{64}$/),
+  entryLocked: z.boolean().default(false), waitingRoom: z.boolean().default(false),
+  schedule: schedule.optional(),
+});
+const scheduledRoom = roomInfo.extend({ schedule });
 const admission = z.object({ url: z.string().url(), token: z.string().min(1), identity: z.string().min(1) });
 const pending = z.object({ waiting: z.literal(true), ticket: z.string().min(1) });
 const moderation = z.object({
@@ -73,7 +80,7 @@ class MeetingServiceError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-async function request(path: string, signal: AbortSignal, payload?: Record<string, string | boolean>, author?: MeetingAuthor) {
+async function request(path: string, signal: AbortSignal, payload?: Record<string, unknown>, author?: MeetingAuthor) {
   const origin = new URL(broker);
   if (origin.protocol !== 'https:' && !(localDev && origin.protocol === 'http:' && loopback(origin.hostname))) {
     throw new Error(t('The meeting service address is invalid.'));
@@ -101,6 +108,9 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
     const result = z.object({ error: z.string() }).safeParse(await response.json().catch(() => null));
     const messages: Record<string, string> = {
       invalid_slug: t('Use up to 60 letters, numbers or hyphens for the room link.'),
+      reserved_slug: t('Choose a different room link.'),
+      invalid_schedule: t('Choose a valid future start time.'),
+      invalid_reminder: t('Choose a calendar reminder from the list.'),
       invalid_title: t('Enter a room name with up to 120 characters.'),
       invalid_name: t('Enter your name using up to 80 characters.'),
       invalid_password: t('Choose a shorter room password.'),
@@ -127,9 +137,16 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
   return response;
 }
 
-export async function createMeeting(slug: string, title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false) {
-  const response = await request('', signal, { slug, title, ...(password ? { password } : {}), ...(waitingRoom ? { waitingRoom } : {}) }, author);
-  return roomInfo.parse(await response.json());
+export async function createMeeting(room: string | (MeetingSchedule & { requestId: string }), title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false) {
+  const instant = typeof room === 'string';
+  const response = await request('', signal, { ...(instant ? { slug: room } : { schedule: room }), title,
+    ...(password ? { password } : {}), ...(waitingRoom ? { waitingRoom } : {}) }, author);
+  return (instant ? roomInfo : scheduledRoom).parse(await response.json());
+}
+
+export async function listScheduledMeetings(author: MeetingAuthor, signal: AbortSignal) {
+  const response = await request('/host/scheduled', signal, {}, author);
+  return scheduledRoom.array().parse(await response.json());
 }
 
 export async function getMeeting(slug: string, signal: AbortSignal) {

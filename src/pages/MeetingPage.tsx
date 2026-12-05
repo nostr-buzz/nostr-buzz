@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Check, Copy, Link2, LockKeyhole, Send, Video } from 'lucide-react';
+import { ArrowLeft, Link2, LockKeyhole, Video } from 'lucide-react';
 import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
+import { MeetingCalendar } from '@/components/meeting/MeetingSchedule';
+import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
 import { MeetingRoom } from '@/components/meeting/MeetingRoom';
 import { MeetingHostControls } from '@/components/meeting/MeetingHostControls';
 import { MeetingPreflight } from '@/components/meeting/MeetingPreflight';
@@ -56,9 +57,6 @@ function Lobby({ slug }: { slug: string }) {
   const [sessionAuthor] = useState(temporaryMeetingIdentity);
   const [active, setActive] = useState<Room | null>(null);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [sending, setSending] = useState(false);
-  const linkInput = useRef<HTMLInputElement>(null);
   const session = useRef<Room | null>(null);
   const attempt = useRef<AbortController | null>(null);
   const life = useRef<AbortController | null>(null);
@@ -169,10 +167,6 @@ function Lobby({ slug }: { slug: string }) {
     await endMeeting(slug, user, signal);
     if (!signal.aborted) leave();
   };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(link); setCopied(true); }
-    catch { linkInput.current?.focus(); linkInput.current?.select(); }
-  };
 
   if (active && info.data) {
     const isHost = host && hasHostRole(active.localParticipant.metadata);
@@ -203,6 +197,10 @@ function Lobby({ slug }: { slug: string }) {
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4 shrink-0" /> : <Link2 className="size-4 shrink-0" />}{info.data.entryLocked ? t('The host has locked this meeting') : info.data.waitingRoom ? t('The host admits people from the waiting room') : info.data.locked ? t('Password-protected meeting') : t('Anyone with the link can join')}</p>
               </div>
             </header>
+            {info.data.schedule && <section aria-label={t('Scheduled meeting')} className="mt-6 space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
+              <MeetingCalendar title={info.data.title} slug={info.data.slug} schedule={info.data.schedule} />
+              <MeetingInvitation link={link} canSend={!!user} shareToSocial={!!user} />
+            </section>}
             {/* A lobby: check how you look and sound on one side, say who you are and join on the other. */}
             <form onSubmit={enter} className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
               <section aria-label={t('Camera and microphone')} className="rounded-2xl border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
@@ -222,12 +220,7 @@ function Lobby({ slug }: { slug: string }) {
                   <p role="status" className="text-sm font-medium">{retrying ? t('Reconnecting to the waiting room…') : t('Waiting for the host to admit you…')}</p>
                   <Button type="button" variant="outline" className="rounded-full" onClick={() => attempt.current?.abort()}>{t('Cancel request')}</Button>
                 </div> : <Button className="h-12 w-full rounded-full text-base" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? t('Joining…') : info.data.waitingRoom && !host ? t('Ask to join') : t('Join meeting')}</Button>}
-                <div className="space-y-2 border-t pt-5"><Label htmlFor="invite-link">{t('Invite link')}</Label>
-                  <div className="flex gap-2"><Input id="invite-link" ref={linkInput} readOnly dir="ltr" value={link} className="h-11" onFocus={event => event.currentTarget.select()} />
-                    <Button variant="outline" type="button" className="h-11 shrink-0" onClick={() => void copy()} aria-label={t('Copy invite link')}>{copied ? <Check /> : <Copy />}<span aria-live="polite">{copied ? t('Copied') : t('Copy')}</span></Button>
-                    {user && <Button variant="outline" size="icon" type="button" className="size-11 shrink-0" onClick={() => setSending(true)} aria-label={t('Send in a chat')} title={t('Send in a chat')}><Send className="rtl:-scale-x-100" /></Button>}</div>
-                  {sending && <SendToChatDialog text={link} onClose={() => setSending(false)} />}
-                </div>
+                {!info.data.schedule && <MeetingInvitation link={link} canSend={!!user} />}
               </section>
             </form>
           </>

@@ -32,6 +32,7 @@ interface Attachment {
 }
 
 interface PostComposerProps {
+  initialText?: string;
   replyTo?: NostrEvent;
   quote?: NostrEvent;
   onDone?: () => void;
@@ -41,13 +42,13 @@ interface PostComposerProps {
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
+export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
   const { user } = useCurrentUser();
   const actions = useSocialActions();
   const emoji = useComposerEmoji();
   const upload = useUploadFile();
   const { toast } = useToast();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
   const characterCount = useMemo(() => {
     if (!graphemes) return Array.from(text).length;
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
@@ -321,11 +322,13 @@ export function PostComposer({ replyTo, quote, onDone, autoFocus, inDialog, clas
 export function ComposeDialog({
   open,
   onOpenChange,
+  initialText,
   replyTo,
   quote,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialText?: string;
   replyTo?: NostrEvent;
   quote?: NostrEvent;
 }) {
@@ -336,7 +339,7 @@ export function ComposeDialog({
           <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
           <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
         </DialogHeader>
-        <PostComposer inDialog replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
+        <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
       </DialogContent>
     </Dialog>
   );

@@ -2,14 +2,17 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { bech32, hex } from '@scure/base';
+import { NPool, NSecSigner } from '@nostrify/nostrify';
 import { MockRelay } from '@nostrify/nostrify/test';
 import { QueryClient } from '@tanstack/react-query';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { chatInvoice, chatInvoiceState } from './dm/paymentRequest';
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
 import { isSupportLnurl, relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
 import { paymentRequest } from './wallet/paymentRequest';
+import { NwcWallet } from './wallet/nwc';
 import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
@@ -70,9 +73,8 @@ function request(tags = [...targetTags, amountTag]) {
   return finalizeEvent({ kind: 9734, created_at: timestamp, content: comment, tags }, payerKey);
 }
 
-// Sign a 42-sat BOLT11 with an explicit payee key so the decoder also checks its signature.
-function invoice(tag: 'd' | 'h', text: string, paymentPreimage = preimage) {
-  const hrp = 'lnbc420n';
+// Sign a BOLT11 with an explicit payee key so the decoder also checks its signature.
+function invoice(tag: 'd' | 'h', text: string, paymentPreimage = preimage, hrp = 'lnbc420n') {
   const words = [1, 2, 3, 4, 5, 6, 7];
   const field = (name: string, bytes: Uint8Array) => {
     const data = bech32.toWords(bytes);
@@ -93,6 +95,61 @@ function receipt(raw: string, bolt11: string, tags: string[][] = []) {
   return finalizeEvent({ kind: 9735, created_at: timestamp, content: '',
     tags: [...targetTags, ['description', raw], ['bolt11', bolt11], ...tags] }, providerKey);
 }
+
+it.each([
+  ['lnbc420n', 42], ['lnbc10000p', 1], ['lnbc9u', 900],
+  ['lnbc', undefined], ['lnbc421n', undefined], ['lnbc1p', undefined],
+  ['lnbc90071992547410n', undefined], ['lntb420n', undefined],
+] as const)('reads the exact signed chat amount for %s', (prefix, sats) => {
+  const content = 'lightning:' + invoice('d', 'Lunch', preimage, prefix);
+  if (sats === undefined) expect(chatInvoice(content)).toBeUndefined();
+  else expect(chatInvoice(content)).toMatchObject({ sats, note: 'Lunch', paymentHash: hex.encode(sha256(preimage)) });
+});
+
+it('rejects a changed amount even when the replacement BOLT11 checksum is valid', () => {
+  const original = invoice('d', 'Lunch');
+  const changed = bech32.encode('lnbc430n', bech32.decode(original, false).words, false);
+  expect(chatInvoice('lightning:' + original)?.sats).toBe(42);
+  expect(chatInvoice('lightning:' + changed)).toBeUndefined();
+});
+
+it('looks up the exact signed invoice through NWC and falls back to matching wallet history', async () => {
+  const terms = chatInvoice('lightning:' + invoice('d', 'Lunch'));
+  if (!terms) throw new Error('Fixture invoice did not decode');
+  const record = { type: 'outgoing', amount: 42_000, payment_hash: terms.paymentHash, invoice: terms.invoice, state: 'settled' };
+  const wrong = [
+    { ...record, type: 'incoming' }, { ...record, amount: 42_001 },
+    { ...record, payment_hash: target }, { ...record, invoice: invoice('d', 'Another invoice', new Uint8Array(32)) },
+  ];
+  const relay = new MockRelay();
+  const url = 'wss://wallet.invalid';
+  const pool = new NPool({ open: () => relay, reqRouter: filters => new Map([[url, filters]]), eventRouter: () => [url] });
+  const signer = new NSecSigner(providerKey);
+  await relay.event(await signer.signEvent({ kind: 13194, created_at: timestamp, content: 'lookup_invoice list_transactions',
+    tags: [['encryption', 'nip44_v2']] }));
+  const wallet = new NwcWallet(pool, { walletPubkey: issuer, secret: hex.encode(payerKey), relays: [url] });
+  const respond = vi.fn<(method: string, params: Record<string, unknown>) => unknown>();
+  vi.spyOn(pool, 'event').mockImplementation(async event => {
+    const { method, params } = JSON.parse(await signer.nip44.decrypt(event.pubkey, event.content));
+    const content = await signer.nip44.encrypt(event.pubkey, JSON.stringify({ result_type: method, result: respond(method, params) }));
+    await relay.event(await signer.signEvent({ kind: 23195, created_at: timestamp, content, tags: [['e', event.id], ['p', event.pubkey]] }));
+  });
+  const lookup = () => chatInvoiceState(wallet, terms, 'outgoing', new AbortController().signal);
+  try {
+    respond.mockReturnValueOnce(record);
+    expect(await lookup()).toBe('completed');
+    expect(respond.mock.calls).toEqual([['lookup_invoice', { payment_hash: terms.paymentHash }]]);
+    respond.mockClear();
+    respond.mockReturnValueOnce(wrong[0]).mockReturnValueOnce({ transactions: [...wrong, { ...record, state: 'accepted' }] });
+    expect(await lookup()).toBe('pending');
+    expect(respond.mock.calls).toEqual([
+      ['lookup_invoice', { payment_hash: terms.paymentHash }],
+      ['list_transactions', expect.objectContaining({ from: terms.createdAt, unpaid: true, type: 'outgoing' })],
+    ]);
+    respond.mockReturnValueOnce(wrong[1]).mockReturnValueOnce({ transactions: wrong });
+    expect(await lookup()).toBeUndefined();
+  } finally { await pool.close(); }
+});
 
 it.each([
   { delay: 18_000, completes: true },

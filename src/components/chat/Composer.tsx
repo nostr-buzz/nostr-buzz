@@ -2,12 +2,14 @@ import { isolateHistory } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import { Check, CircleDollarSign, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type Ref, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
+import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
@@ -65,6 +67,7 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
   useEffect(() => {
     if (!editing && pickedEmoji.length) saveDraftEmoji(conversation.id, text, pickedEmoji);
   }, [conversation.id, editing, pickedEmoji, text]);
+  const [requestingPayment, setRequestingPayment] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -237,6 +240,7 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
   return (
     <div className="border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="mx-auto max-w-4xl">
+        {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {context && (
           <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
@@ -292,18 +296,21 @@ export function Composer({ ref, conversation, replyTo, editing, onCancelReply, o
                 hint={canEncrypt ? t('Message') : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
 
+            {!editing && !conversation.isSelf && !conversation.isGroup && <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={!canEncrypt}
+                aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top">
+                {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
+                <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>}
             {!editing && !basic ? (
               <>
-                <Button
-                  variant="ghost"
-                  size="icon"
+                {(conversation.isSelf || conversation.isGroup) && <Button variant="ghost" size="icon"
                   className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
-                  aria-label={t('Attach photo or file')}
-                  disabled={!canEncrypt}
-                  onClick={() => fileRef.current?.click()}
-                >
+                  aria-label={t('Attach photo or file')} disabled={!canEncrypt} onClick={() => fileRef.current?.click()}>
                   <Paperclip className="size-6" />
-                </Button>
+                </Button>}
                 <input
                   ref={fileRef}
                   type="file"
