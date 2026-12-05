@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, Check, Copy, Eye, KeyRound, Loader2, Pencil, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
+import { AtSign, Check, Copy, Eye, Loader2, Pencil, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -7,12 +7,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { useUpdateProfile } from '@/hooks/useUpdateProfile';
 import { useWallet } from '@/hooks/useWallet';
-import type { LightningAddressService } from '@/lib/wallet/types';
+import type { LightningAddressService, WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -49,7 +50,7 @@ function PhraseGrid({ words }: { words: string[] }) {
           <li key={index} className="flex min-w-0 items-baseline gap-1.5 rounded-lg border bg-muted/40 px-2 py-2">
             <span className="w-5 shrink-0 text-end text-xs text-muted-foreground tabular-nums">{index + 1}</span>
             <span className="truncate font-mono text-sm font-semibold" dir="ltr">
-              {word}
+              {shown ? word : '••••'}
             </span>
           </li>
         ))}
@@ -69,18 +70,24 @@ function PhraseGrid({ words }: { words: string[] }) {
 }
 
 /** Create the built-in wallet: what it is, then the recovery phrase to write down. */
-export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CreateSparkDialog({ open, onOpenChange, onReviewReceiving }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReviewReceiving: (wallet: WalletBackend) => void;
+}) {
   const { createSpark } = useWallet();
   const { toast } = useToast();
   const checkboxId = useId();
   const [words, setWords] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
+  const [offlineReceiving, setOfflineReceiving] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
   const reset = () => {
     setWords([]);
     setSaved(false);
+    setOfflineReceiving(true);
     setError(undefined);
   };
 
@@ -91,17 +98,27 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
   };
 
   const newPhrase = async () => {
-    // The word list loads only when a wallet is created.
-    const { generateSeedWords } = await import('nostr-tools/nip06');
-    setWords(generateSeedWords().split(' '));
-  };
-
-  const finish = async () => {
+    if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await createSpark(words.join(' '));
-      toast({ title: t('Your wallet is ready ⚡') });
+      const { generateSeedWords } = await import('nostr-tools/nip06');
+      setWords(generateSeedWords().split(' '));
+    } catch {
+      setError(t('Could not prepare the recovery phrase. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const finish = async () => {
+    if (!saved || busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const wallet = await createSpark(words.join(' '));
+      if (offlineReceiving) onReviewReceiving(wallet);
+      else toast({ title: t('Your wallet is ready ⚡') });
       onOpenChange(false);
       reset();
     } catch (reason) {
@@ -122,9 +139,6 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
             </DialogHeader>
             <DialogBody>
               <ul className="space-y-4">
-                <Point icon={KeyRound} title={t('Only you hold the keys')}>
-                  {t('Your sats are yours. Not even nostr.buzz can move them.')}
-                </Point>
                 <Point icon={Zap} title={t('Instant and cheap')}>
                   {t('Lightning and Spark, straight from your phone.')}
                 </Point>
@@ -132,10 +146,11 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
                   {t('Write them down. They are the only way back in.')}
                 </Point>
               </ul>
+              {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
-              <Button className="h-11 w-full rounded-full font-bold" onClick={() => void newPhrase()}>
-                {t('Create wallet')}
+              <Button className="h-11 w-full rounded-full font-bold" disabled={busy} onClick={() => void newPhrase()}>
+                {t('Continue to recovery phrase')}
               </Button>
             </DialogFooter>
           </>
@@ -151,17 +166,29 @@ export function CreateSparkDialog({ open, onOpenChange }: { open: boolean; onOpe
                 <Copy /> {t('Copy')}
               </Button>
               <div className="flex items-start gap-3 rounded-xl border p-3">
-                <Checkbox id={checkboxId} checked={saved} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
+                <Checkbox id={checkboxId} checked={saved} disabled={busy} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
                 <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
                   {tf('I wrote down these {n} words and keep them safe.', { n: words.length })}
                 </Label>
+              </div>
+              <div className="space-y-2 rounded-xl border p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor={checkboxId + '-offline'}>{t('Offline receiving')}</Label>
+                  <Switch id={checkboxId + '-offline'} checked={offlineReceiving} onCheckedChange={setOfflineReceiving}
+                    disabled={busy} aria-describedby={checkboxId + '-details'} />
+                </div>
+                <p id={checkboxId + '-details'} className="text-sm text-muted-foreground">
+                  {offlineReceiving
+                    ? t('Receive Spark payments while your device is offline. After creation, you’ll be asked to authorize nostr.buzz to hold a key that can spend your full wallet balance.')
+                    : t('Open your wallet to claim payments. You can enable offline receiving later in wallet settings.')}
+                </p>
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
                 {busy && <Loader2 className="motion-safe:animate-spin" />}
-                {busy ? t('Setting up…') : t('Continue')}
+                {busy ? t('Setting up…') : offlineReceiving ? t('Create wallet and review key access') : t('Create wallet')}
               </Button>
             </DialogFooter>
           </>

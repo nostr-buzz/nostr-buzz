@@ -70,6 +70,7 @@ async function open(message) {
   const wallet = await createHostedWallet(message.credential);
   if (await wallet.identityPubkey() !== message.wallet) throw new Error('Live identity mismatch.');
   walletIdentity = message.wallet;
+  send({ type: 'walletReady' });
   return wallet;
 }
 
@@ -175,5 +176,6 @@ process.on('message', message => {
     sessions.set(id, session);
     void serve(session).catch(() => { if (!session.controller.signal.aborted) fail(); });
   }
-  send({ type: 'applied', ready: Array.from(sessions).filter(([, session]) => session.ready).map(([id]) => id) });
+  send({ type: 'applied', walletReady: walletIdentity !== undefined,
+    ready: Array.from(sessions).filter(([, session]) => session.ready).map(([id]) => id) });
 });

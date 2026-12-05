@@ -9,6 +9,8 @@ export interface WalletContextValue {
   /** Which wallet is saved for this account (known without unlocking it). */
   configured: WalletKind | null;
   backend: WalletBackend | null;
+  /** Storage instance that was opened for the active Spark backend. */
+  sparkInstance?: string;
   /** One-time handoff from the chat scanner, in memory for this account only. */
   incomingScan?: WalletScan;
   setIncomingScan: (scan: WalletScan | undefined) => void;
@@ -19,7 +21,7 @@ export interface WalletContextValue {
   /** Save and connect a Nostr Wallet Connect string (it is tested first). */
   connectNwc(uri: string): Promise<void>;
   /** Open the built-in wallet for a recovery phrase (a new one, or one being restored), then save it. */
-  createSpark(mnemonic: string): Promise<void>;
+  createSpark(mnemonic: string): Promise<WalletBackend>;
   /** The built-in wallet's recovery phrase, for a backup. */
   recoveryPhrase(): Promise<string>;
   /** Forget the wallet on this device. */

@@ -48,9 +48,11 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
 
   function notify(state) {
     for (const waiter of state.waiters) {
-      if (closed || (!state.sync && !state.ids.has(waiter.id))) {
+      const walletLevel = waiter.id === null;
+      const active = walletLevel ? state.receiving || state.ids.size > 0 : state.ids.has(waiter.id);
+      if (closed || (!state.sync && !active)) {
         waiter.finish(new Error('Hosted connection is inactive.'));
-      } else if (!state.sync && state.ready.has(waiter.id)) {
+      } else if (!state.sync && (walletLevel ? online(state.wallet) : state.ready.has(waiter.id))) {
         waiter.finish();
       }
     }
@@ -72,6 +74,7 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
     state.worker = worker;
     function fence() {
       if (state.worker !== worker || worker.stopping) return;
+      state.walletReady = false;
       state.ready.clear();
       worker.ack?.reject(failed());
       worker.stopping = true;
@@ -83,7 +86,7 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
       if (state.worker !== worker || worker.stopping) return;
       if (message?.type === 'heartbeat') {
         watchdog.refresh();
-        if (state.ready.size && Date.now() - started >= 60_000) state.failures = 0;
+        if ((state.ready.size || (state.receiving && state.walletReady)) && Date.now() - started >= 60_000) state.failures = 0;
         return;
       }
       if (message?.revision !== state.revision) return;
@@ -98,8 +101,11 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
         }).finally(() => { worker.historyCalls--; });
         return;
       } else if (message.type === 'applied') {
+        state.walletReady = message.walletReady === true;
         state.ready = new Set(message.ready.filter(id => state.ids.has(id)));
         worker.ack?.resolve();
+      } else if (message.type === 'walletReady') {
+        state.walletReady = true;
       } else if (state.ids.has(message.id)) {
         if (message.type === 'ready') {
           state.ready.add(message.id);
@@ -114,10 +120,11 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
     child.once('close', () => {
       clearTimeout(watchdog);
       state.worker = undefined;
+      state.walletReady = false;
       state.ready.clear();
       worker.ack?.reject(failed());
       stopped.resolve();
-      if (state.ids.size) retry(state);
+      if (state.receiving || state.ids.size) retry(state);
     });
     return worker;
   }
@@ -132,18 +139,21 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
 
   async function apply(state) {
     let snapshot;
+    state.walletReady = false;
     try {
       snapshot = loadWallet(state.wallet);
+      state.receiving = snapshot?.receiving === true;
       state.ids = new Set(snapshot?.grants.map(g => g.id));
     } catch {
       // A failed storage/decryption read must never leave stale grants serving.
+      state.receiving = false;
       state.ids.clear();
       await stop(state.worker);
       retry(state);
       throw failed();
     }
     state.ready.clear();
-    if (!state.ids.size) {
+    if (!state.receiving && !state.ids.size) {
       clearTimeout(state.retry);
       state.retry = undefined;
       await stop(state.worker);
@@ -191,7 +201,7 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
       } finally {
         state.sync = undefined;
         notify(state);
-        if (!state.worker && !state.ids.size && !state.retry) states.delete(wallet);
+        if (!state.worker && !state.receiving && !state.ids.size && !state.retry) states.delete(wallet);
       }
     });
     return state.sync;
@@ -209,7 +219,7 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
         if (error) reject(error);
         else resolve();
       } };
-      const timer = setTimeout(() => waiter.finish(new Error('Hosted relay readiness timed out.')), timeoutMs);
+      const timer = setTimeout(() => waiter.finish(new Error('Hosted wallet readiness timed out.')), timeoutMs);
       state.waiters.add(waiter);
       notify(state);
     });
@@ -228,5 +238,23 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
     if (lease.isOpen) lease.close();
   }
 
-  return { reconcile, ready, close };
+  function online(wallet) {
+    const state = states.get(wallet);
+    return Boolean(!closed && state?.walletReady && !state.sync && state.worker && !state.worker.stopping);
+  }
+
+  function reconcileReceiving(wallet, enabled) {
+    const state = states.get(wallet);
+    if (!state && !enabled) return;
+    // A change of receiving consent alone leaves a running app's permissions,
+    // relay subscription and in-flight history calls intact.
+    if (state && !state.sync && (state.ids.size || (enabled && state.receiving))) {
+      state.receiving = enabled;
+      notify(state);
+      return;
+    }
+    return reconcile(wallet);
+  }
+
+  return { reconcile, reconcileReceiving, ready, receivingReady: (wallet, timeoutMs) => ready(wallet, null, timeoutMs), online, close };
 }
