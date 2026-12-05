@@ -2,6 +2,8 @@ import { ExternalLink } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
+import { lazy, Suspense } from 'react';
+
 import { BeeMark } from '@/components/brand/Brand';
 import { SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
@@ -13,6 +15,8 @@ import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
 import { t } from '@/lib/i18n';
+const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
+
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
   const [params] = useSearchParams();
@@ -53,6 +57,9 @@ export function NIP19Page() {
       );
 
     case 'naddr':
+      if (decoded.data.kind === 30030) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><EmojiPackPermalink {...decoded.data} /></Suspense></SocialLayout>;
+      }
       if (decoded.data.kind === 30023) {
         return <SocialLayout><ArticlePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }

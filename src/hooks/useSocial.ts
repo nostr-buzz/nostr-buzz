@@ -2,6 +2,7 @@ import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { matchFilters } from 'nostr-tools/filter';
 import { verifyEvent } from 'nostr-tools/pure';
 import { useMemo, useState } from 'react';
 
@@ -17,18 +18,20 @@ import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
+import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
-  articleNotificationPath,
-  articleRepost,
+  engagementTarget,
+  genericRepost,
   COMMENT,
   contentTags,
   contentWarning,
   GENERIC_REPOST,
   isProbablySpam,
   isReply,
+  latestFeedPacks,
   NOTE,
   REACTION,
   replyInfo,
@@ -67,6 +70,7 @@ export function useZapRelays(): string[] {
 function newestFirst(events: NostrEvent[]): NostrEvent[] {
   const seen = new Set<string>();
   return events
+    .filter(event => event.kind !== EMOJI_PACK_KIND || verifiedSocialEvent(event))
     .filter((event) => (seen.has(event.id) ? false : (seen.add(event.id), true)))
     .sort((a, b) => b.created_at - a.created_at);
 }
@@ -87,7 +91,7 @@ export function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
       (events ?? []).filter((event) => {
         if (blocked.has(event.pubkey)) return false;
         if (event.kind === GENERIC_REPOST) {
-          const target = articleRepost(event);
+          const target = genericRepost(event);
           return !!target && !blocked.has(target.pubkey) && (!target.embedded || !isProbablySpam(target.embedded.event, trusted));
         }
         const shown = event.kind === REPOST ? repostedEvent(event) : event;
@@ -121,16 +125,30 @@ function pageParam(events: NostrEvent[]): number | undefined {
   return events.length === 0 ? undefined : Math.min(...events.map((event) => event.created_at)) - 1;
 }
 
+/** Collapse pack revisions across live data and all pages before applying the per-page author quota. */
+export function mergeFeedPages(pages: NostrEvent[][], global = false): NostrEvent[] {
+  const current = new Set(latestFeedPacks(pages.flat()).map(pack => pack.event));
+  return newestFirst(pages.flatMap(page => {
+    const rows = page.filter(event => event.kind !== EMOJI_PACK_KIND || current.has(event));
+    return global ? tidyGlobal(rows) : rows;
+  }));
+}
+
+function feedWindow(events: NostrEvent[], size: number): NostrEvent[] {
+  const boundary = events[size - 1]?.created_at;
+  return boundary === undefined ? events : events.filter(event => event.created_at >= boundary);
+}
+
 export type FeedMode = 'following' | 'global';
 
-/** Leave the note filter intact. Generic reposts have their own indexed kind filter. */
+/** Generic reposts have their own indexed kind filter. Profiles can request just reposts. */
 export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit'> & { '#t'?: string[] }, authors?: string[], repostsOnly = false): NostrFilter[] {
   const scopes: NostrFilter[] = [];
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, REPOST] },
-    { ...scope, kinds: [GENERIC_REPOST], '#k': [String(ARTICLE_KIND)] },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, REPOST, EMOJI_PACK_KIND] },
+    { ...scope, kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS },
   ]);
 }
 
@@ -154,10 +172,10 @@ export function useFeed(mode: FeedMode) {
       const filters = feedFilters({ limit: authors ? PAGE_SIZE : PAGE_SIZE * 3, until }, authors);
       if (!filters.length) return { events: [], next: undefined };
       const events = await queryRelays(nostr, authors ? relays : GLOBAL_RELAYS, filters, signal);
-      const posts = newestFirst(events);
+      const posts = newestFirst(events.filter(event => matchFilters(filters, event)));
       // Page below the window actually consumed, including posts hidden by Global's filters.
-      const window = mode === 'global' ? posts : posts.slice(0, PAGE_SIZE);
-      return { events: mode === 'global' ? tidyGlobal(window) : window, next: pageParam(window) };
+      const window = mode === 'global' ? posts : feedWindow(posts, PAGE_SIZE);
+      return { events: window, next: pageParam(window) };
     },
     getNextPageParam: (last) => last.next,
     staleTime: 60 * 1000,
@@ -170,7 +188,7 @@ export function useFeed(mode: FeedMode) {
   const merged = useMemo(() => {
     const pages = query.data?.pages ?? [];
     const head = newestFirst([...live.events, ...(pages[0]?.events ?? [])]);
-    return newestFirst([...(mode === 'global' ? tidyGlobal(head) : head), ...pages.slice(1).flatMap(page => page.events)]);
+    return mergeFeedPages([head, ...pages.slice(1).map(page => page.events)], mode === 'global');
   }, [live.events, query.data, mode]);
   const events = useVisible(useUndeleted(merged, liveRelays));
   return { ...query, events, followsCount: follows.data?.length ?? 0 };
@@ -185,15 +203,16 @@ export function useProfileFeed(pubkey: string, repostsOnly = false) {
     queryKey: ['social', 'profile-feed', pubkey, repostsOnly, relays],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
-      const events = await queryRelays(nostr, relays, feedFilters({ limit: 30, until }, [pubkey], repostsOnly), signal);
-      return newestFirst(events).slice(0, 30);
+      const filters = feedFilters({ limit: 30, until }, [pubkey], repostsOnly);
+      const events = await queryRelays(nostr, relays, filters, signal);
+      return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), 30);
     },
     getNextPageParam: (last) => pageParam(last),
     staleTime: 60 * 1000,
   });
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 60);
   const live = useLiveSocialEvents(relays, feedFilters({ since, limit: 40 }, [pubkey], repostsOnly), 200);
-  const merged = useMemo(() => newestFirst([...live.events, ...(query.data?.pages.flat() ?? [])]), [live.events, query.data]);
+  const merged = useMemo(() => mergeFeedPages([live.events, ...(query.data?.pages ?? [])]), [live.events, query.data]);
   const events = useVisible(useUndeleted(merged, relays));
   return { ...query, events };
 }
@@ -362,8 +381,8 @@ export interface SocialNotification {
   actor: string;
   /** The user's post it is about. */
   targetId?: string;
-  /** Stable NIP-19 destination for an engagement on an addressable article. */
-  articlePath?: string;
+  /** Stable destination for an engagement on an article or emoji pack. */
+  addressTarget?: NotificationTarget;
   sats?: number;
   comment?: string;
   anonymous?: boolean;
@@ -414,6 +433,48 @@ function useNewFollowers(owner: string | undefined, relays: string[]) {
   });
 }
 
+/** Some clients send only a revision ID. Bind it to the recipient and kind before building an naddr. */
+function useNotificationRevisions(events: NostrEvent[], owner: string | undefined, relays: string[], blocked: ReadonlySet<string>) {
+  const references = useMemo(() => {
+    const targets = new Map<string, { id: string; kind: number; hints: string[] }>();
+    for (const event of events) {
+      if (!owner || event.pubkey === owner || blocked.has(event.pubkey)) continue;
+      if (event.kind === GENERIC_REPOST) {
+        const target = genericRepost(event);
+        if (target?.pubkey === owner && target.id && !target.address && !target.embedded) {
+          targets.set(event.id, { id: target.id, kind: target.kind, hints: target.relays });
+        }
+      } else if (event.kind === REACTION && event.content.trim() !== '-' && !event.tags.some(([k]) => k === 'a')) {
+        const kinds = event.tags.filter(([k]) => k === 'k');
+        const ref = event.tags.filter(([k]) => k === 'e').at(-1);
+        if (kinds.length !== 1 || !SOCIAL_REPOST_KINDS.includes(kinds[0][1]) ||
+          event.tags.filter(([k]) => k === 'p').at(-1)?.[1] !== owner ||
+          !ref || !/^[0-9a-f]{64}$/.test(ref[1]) || (ref[3] && ref[3] !== owner) || !verifiedSocialEvent(event)) continue;
+        targets.set(event.id, { id: ref[1], kind: Number(kinds[0][1]), hints: articleRelayHints(ref[2] ? [ref[2]] : []) });
+      }
+    }
+    return targets;
+  }, [events, owner, blocked]);
+  const targets = [...references.values()];
+  const filters = owner ? [ARTICLE_KIND, EMOJI_PACK_KIND].flatMap(kind => {
+    const ids = [...new Set(targets.filter(target => target.kind === kind).map(target => target.id))].sort();
+    return ids.length ? [{ kinds: [kind], authors: [owner], ids, limit: ids.length }] : [];
+  }) : [];
+  const sources = uniqueRelays([...relays, ...articleRelayHints(targets.flatMap(target => target.hints))]);
+  const lookup = useLiveSocialEvents(sources, filters, Math.max(1, targets.length));
+  return useMemo(() => {
+    const resolved = new Map<string, NotificationTarget>();
+    const originals = new Map(lookup.events.map(event => [event.id, event]));
+    for (const [id, reference] of references) {
+      const event = originals.get(reference.id);
+      if (!event || event.kind !== reference.kind || event.pubkey !== owner) continue;
+      const address = revisionAddress(event);
+      if (address) resolved.set(id, notificationTarget(address, reference.hints));
+    }
+    return resolved;
+  }, [references, lookup.events, owner]);
+}
+
 /** Replies, mentions, reposts, likes, follows and zaps for the user. */
 export function useSocialNotifications() {
   const { user } = useCurrentUser();
@@ -430,11 +491,12 @@ export function useSocialNotifications() {
   const owner = user?.pubkey;
   const live = useLiveSocialEvents(relays, owner ? [
     { kinds: [NOTE, REPOST, REACTION], '#p': [owner], limit: 150 },
-    { kinds: [GENERIC_REPOST], '#k': [String(ARTICLE_KIND)], '#p': [owner], limit: 150 },
+    { kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS, '#p': [owner], limit: 150 },
     { kinds: [COMMENT], '#p': [owner], limit: 150 },
-    { kinds: [COMMENT], '#P': [owner], '#K': [String(ARTICLE_KIND)], limit: 150 },
+    { kinds: [COMMENT], '#P': [owner], '#K': SOCIAL_REPOST_KINDS, limit: 150 },
   ] : [], 500);
   const activity = useUndeleted(live.events, relays);
+  const revisions = useNotificationRevisions(activity, owner, relays, blocked);
   const followers = useNewFollowers(owner, relays);
   const { settings } = useChatSettings();
   const followsOnly = settings.mentionsFromFollowsOnly;
@@ -442,23 +504,24 @@ export function useSocialNotifications() {
     const items: SocialNotification[] = [];
     for (const event of activity) {
       if (!owner || event.pubkey === owner) continue;
-      const articlePath = articleNotificationPath(event, owner);
+      const addressTarget = engagementTarget(event, owner) ?? revisions.get(event.id);
       if (event.kind === COMMENT) {
-        if (articlePath) items.push({ event, type: 'reply', actor: event.pubkey, articlePath, comment: contentWarning(event) ? undefined : event.content });
+        if (addressTarget) items.push({ event, type: 'reply', actor: event.pubkey, addressTarget, comment: contentWarning(event) ? undefined : event.content });
       } else if (event.kind === GENERIC_REPOST) {
-        if (articlePath) items.push({ event, type: 'repost', actor: event.pubkey, articlePath, targetId: repostedId(event) });
+        if (addressTarget) items.push({ event, type: 'repost', actor: event.pubkey, addressTarget, targetId: repostedId(event) });
       } else if (event.kind === REPOST) items.push({ event, type: 'repost', actor: event.pubkey, targetId: repostedId(event) });
       else if (event.kind === REACTION) {
-        const kind = event.tags.find(([key]) => key === 'k')?.[1];
-        if (!articlePath && (!kind || kind === String(ARTICLE_KIND)) && event.tags.some(([key, value]) => key === 'a' && value?.startsWith(`${ARTICLE_KIND}:`))) continue;
-        if (event.content.trim() !== '-') items.push({ event, type: 'like', actor: event.pubkey, targetId: targetId(event), articlePath });
+        if (!addressTarget && event.tags.some(([key, value]) =>
+          (key === 'k' && SOCIAL_REPOST_KINDS.includes(value)) ||
+          (key === 'a' && SOCIAL_REPOST_KINDS.some(kind => value?.startsWith(kind + ':'))))) continue;
+        if (event.content.trim() !== '-') items.push({ event, type: 'like', actor: event.pubkey, targetId: targetId(event), addressTarget });
       } else items.push({ event, type: isReply(event) ? 'reply' : 'mention', actor: event.pubkey, targetId: replyInfo(event).parentId });
     }
     return items;
-  }, [activity, owner]);
+  }, [activity, owner, revisions]);
   const items = useMemo(
     () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
-      .filter((item) => !blocked.has(item.actor) && !([NOTE, COMMENT].includes(item.event.kind) && isProbablySpam(item.event, trusted)))
+      .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey)) && !([NOTE, COMMENT].includes(item.event.kind) && isProbablySpam(item.event, trusted)))
       // The same choice as for push alerts: mentions and replies only from people the user follows.
       .filter((item) => !followsOnly || (item.type !== 'mention' && item.type !== 'reply') || trusted.has(item.actor))
       .sort((a, b) => b.event.created_at - a.event.created_at),

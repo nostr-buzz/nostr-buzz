@@ -20,20 +20,53 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useArticleInteractions } from '@/hooks/useArticleInteractions';
+import { useAddressableInteractions } from '@/hooks/useArticleInteractions';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
-import { type Article, articleCoordinate } from '@/lib/social/articles';
+import type { EmojiPack } from '@/lib/emojiPacks';
+import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
+import { type AddressableTarget, type Article, addressableCoordinate } from '@/lib/social/articles';
 import { compactCount, contentWarning } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-interface Props { article: Article; hints?: readonly string[]; reader?: boolean }
+interface ControlProps { target: AddressableTarget; hints: readonly string[]; reader?: boolean }
+
 const control = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 
-function ArticleComment({ event }: { event: NostrEvent }) {
+const articleLabels = {
+  actions: t('Article actions'),
+  comments: t('Article comments'),
+  repost: t('Repost article'),
+  like: (n: number) => tf('Like article ({n})', { n }),
+  unlike: (n: number) => tf('Unlike article ({n})', { n }),
+  zap: t('Zap article'),
+  verifiedZaps: (n: number) => tf('Zap article ({n} verified zaps)', { n }),
+  share: t('Share article'),
+  copy: t('Copy article link'),
+  copied: t('Article link copied'),
+  shareFailed: t('Could not share the article'),
+  signIn: t('Sign in to interact with this article'),
+};
+
+const packLabels = {
+  actions: t('Emoji pack actions'),
+  comments: t('Emoji pack comments'),
+  repost: t('Repost emoji pack'),
+  like: (n: number) => tf('Like emoji pack ({n})', { n }),
+  unlike: (n: number) => tf('Unlike emoji pack ({n})', { n }),
+  zap: t('Zap emoji pack'),
+  verifiedZaps: (n: number) => tf('Zap emoji pack ({n} verified zaps)', { n }),
+  share: t('Share emoji pack'),
+  copy: t('Copy emoji pack link'),
+  copied: t('Emoji pack link copied'),
+  shareFailed: t('Could not share the emoji pack'),
+  signIn: t('Sign in to interact with this emoji pack'),
+};
+
+function InteractionComment({ event }: { event: NostrEvent }) {
   const warning = contentWarning(event);
   const [revealed, setRevealed] = useState(false);
   return (
@@ -53,7 +86,7 @@ function ArticleComment({ event }: { event: NostrEvent }) {
   );
 }
 
-function ArticleComposeForm({ value, onChange, field, quote = false, busy, onSubmit }: {
+function InteractionComposeForm({ value, onChange, field, quote = false, busy, onSubmit }: {
   value: string; onChange: (value: string) => void; field?: RefObject<HTMLTextAreaElement | null>;
   quote?: boolean; busy: boolean; onSubmit: (text: string, tags: string[][]) => void;
 }) {
@@ -83,12 +116,27 @@ function ArticleComposeForm({ value, onChange, field, quote = false, busy, onSub
   </form>;
 }
 
-export function ArticleInteractions(props: Props) {
-  const { user } = useCurrentUser();
-  return <ArticleControls key={JSON.stringify([articleCoordinate(props.article), user?.pubkey])} {...props} />;
+export function ArticleInteractions({ article, hints = article.relays ?? [], reader }: {
+  article: Article; hints?: readonly string[]; reader?: boolean;
+}) {
+  return <AddressableInteractions target={article} hints={hints} reader={reader} />;
 }
 
-function ArticleControls({ article, hints = article.relays ?? [], reader = false }: Props) {
+export function EmojiPackInteractions({ pack, hints = [] }: { pack: EmojiPack; hints?: readonly string[] }) {
+  const identifier = pack.event.tags.find(([name]) => name === 'd')?.[1];
+  if (pack.event.kind !== EMOJI_PACK_KIND || identifier === undefined) return null;
+  const target = { event: pack.event, identifier, title: pack.title };
+  if (addressableCoordinate(target) !== pack.address) return null;
+  return <AddressableInteractions target={target} hints={hints} />;
+}
+
+function AddressableInteractions(props: ControlProps) {
+  const { user } = useCurrentUser();
+  return <InteractionControls key={JSON.stringify([addressableCoordinate(props.target), user?.pubkey])} {...props} />;
+}
+
+function InteractionControls({ target, hints, reader = false }: ControlProps) {
+  const labels = target.event.kind === EMOJI_PACK_KIND ? packLabels : articleLabels;
   const row = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
   useEffect(() => {
@@ -107,7 +155,7 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
   const [removing, setRemoving] = useState<NostrEvent[]>();
   const [pending, setPending] = useState('');
   const active = reader || near || quoting || !!zapEvent || !!pending;
-  const actions = useArticleInteractions(article, hints, active);
+  const actions = useAddressableInteractions(target, hints, active);
   const { user, stats } = actions;
   const lock = useRef(false);
   const commentsId = useId();
@@ -115,11 +163,11 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
   const canZap = !!actions.profileUrl;
   const loaded = active && !actions.loading;
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(
-    loaded && user?.pubkey === article.event.pubkey ? article.event.pubkey : undefined, stats.incomingLikeIds,
+    loaded && user?.pubkey === target.event.pubkey ? target.event.pubkey : undefined, stats.incomingLikeIds,
   );
   const count = (n: number) => loaded && n > 0 ? compactCount(n) : null;
   const signIn = () => {
-    if (!user) toast({ title: t('Sign in to interact with this article') });
+    if (!user) toast({ title: labels.signIn });
     return !!user;
   };
   const failed = {
@@ -139,16 +187,16 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
     try {
       if (copy) {
         await navigator.clipboard.writeText(link());
-        toast({ title: t('Article link copied') });
-      } else await navigator.share({ title: article.title, url: link() });
+        toast({ title: labels.copied });
+      } else await navigator.share({ title: target.title, url: link() });
     } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) toast({ title: copy ? t('Could not copy the link') : t('Could not share the article'), variant: 'destructive' });
+      if (!(error instanceof Error && error.name === 'AbortError')) toast({ title: copy ? t('Could not copy the link') : labels.shareFailed, variant: 'destructive' });
     }
   }
 
   return (
     <div ref={row} className="relative z-10 mt-3 min-w-0">
-      <div role="group" aria-label={t('Article actions')} className="flex flex-wrap items-center justify-between gap-1 border-t pt-1">
+      <div role="group" aria-label={labels.actions} className="flex flex-wrap items-center justify-between gap-1 border-t pt-1">
         <button type="button" className={control} aria-label={tf('Comments ({n})', { n: stats.comments.length })} aria-expanded={showComments} aria-controls={commentsId}
           onClick={() => { if (reader) commentInput.current?.focus(); else setShowComments(!showComments); }}>
           <MessageCircle className="size-[18px]" />{count(stats.comments.length)}
@@ -160,49 +208,49 @@ function ArticleControls({ article, hints = article.relays ?? [], reader = false
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem disabled={!!pending || !loaded} onSelect={() => stats.reposted ? setRemoving(stats.myReposts) : void run('repost', actions.repost)}><Repeat2 /> {stats.reposted ? t('Undo repost') : t('Repost article')}</DropdownMenuItem>
-            <DropdownMenuItem disabled={!!pending} onSelect={() => signIn() && setQuoting(true)}><Quote />{' '}{t('Quote in a post')}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!!pending || !loaded} onSelect={() => stats.reposted ? setRemoving(stats.myReposts) : void run('repost', actions.repost)}><Repeat2 /> {stats.reposted ? t('Undo repost') : labels.repost}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!!pending || !actions.url} onSelect={() => signIn() && setQuoting(true)}><Quote />{' '}{t('Quote in a post')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
         <button ref={likeRef} type="button" className={cn(control, stats.myLikes.length > 0 && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
-          aria-label={stats.myLikes.length ? tf('Unlike article ({n})', { n: stats.likes }) : tf('Like article ({n})', { n: stats.likes })} aria-pressed={stats.myLikes.length > 0}
+          aria-label={stats.myLikes.length ? labels.unlike(stats.likes) : labels.like(stats.likes)} aria-pressed={stats.myLikes.length > 0}
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>
           <Heart className={cn('size-[18px]', stats.myLikes.length > 0 && 'fill-current')} />{count(stats.likes)}
         </button>
         <button type="button" className={cn(control, stats.zapped && 'text-amber-700 dark:text-amber-400')} disabled={!canZap}
-          title={canZap ? t('Zap article') : t('This author has no Lightning address')} aria-label={tf('Zap article ({n} verified zaps)', { n: stats.zaps.length })}
-          onClick={() => signIn() && setZapEvent(article.event)}>
+          title={canZap ? labels.zap : t('This author has no Lightning address')} aria-label={labels.verifiedZaps(stats.zaps.length)}
+          onClick={() => signIn() && setZapEvent(target.event)}>
           <Zap className={cn('size-[18px]', stats.zapped && 'fill-current')} />{count(stats.zaps.length)}
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" className={control} aria-label={t('Share article')}><Share className="size-[18px]" /></button>
+            <button type="button" className={control} disabled={!actions.url} title={!actions.url ? t('This emoji pack identifier cannot be encoded as a link.') : undefined} aria-label={labels.share}><Share className="size-[18px]" /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(false)}><Share />{' '}{t('Share article')}</DropdownMenuItem>}
-            <DropdownMenuItem onSelect={() => void share(true)}><Copy />{' '}{t('Copy article link')}</DropdownMenuItem>
+            {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(false)}><Share />{' '}{labels.share}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => void share(true)}><Copy />{' '}{labels.copy}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={article.event.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
+      <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={target.event.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
       {stats.zaps.length > 0 && <ZapActivity zaps={stats.zaps} focus={reader} />}
       {showComments && (
-        <section id={commentsId} aria-label={t('Article comments')} className="mt-4 space-y-4">
+        <section id={commentsId} aria-label={labels.comments} className="mt-4 space-y-4">
           <h2 className="font-display text-xl font-bold">{t('Comments')}</h2>
-          {user ? <ArticleComposeForm value={text} onChange={setText} field={commentInput} busy={!!pending}
+          {user ? <InteractionComposeForm value={text} onChange={setText} field={commentInput} busy={!!pending}
             onSubmit={(body, tags) => void run('comment', async () => { await actions.comment(body, tags); setText(''); })} /> : <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-muted-foreground">{t('Sign in to comment.')}</span><LoginArea /></div>}
           {stats.comments.length ? (
-            <ul>{stats.comments.slice(0, limit).map(event => <ArticleComment key={event.id} event={event} />)}</ul>
+            <ul>{stats.comments.slice(0, limit).map(event => <InteractionComment key={event.id} event={event} />)}</ul>
           ) : <p role="status" className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{loaded ? t('No comments yet.') : t('Loading comments…')}</p>}
           {stats.comments.length > limit && <Button variant="outline" size="sm" onClick={() => setLimit(limit + 10)}>{t('Show more comments')}</Button>}
         </section>
       )}
       <Dialog open={quoting} onOpenChange={open => { if (!lock.current) setQuoting(open); }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>{t('Quote in a post')}</DialogTitle><DialogDescription dir="auto" className="line-clamp-2 wrap-anywhere"><CustomEmojiText text={article.title} tags={article.event.tags} /></DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{t('Quote in a post')}</DialogTitle><DialogDescription dir="auto" className="line-clamp-2 wrap-anywhere"><CustomEmojiText text={target.title} tags={target.event.tags} /></DialogDescription></DialogHeader>
           <DialogBody>
-            <ArticleComposeForm quote value={quote} onChange={setQuote} busy={!!pending}
+            <InteractionComposeForm quote value={quote} onChange={setQuote} busy={!!pending}
               onSubmit={(body, tags) => void run('post quote', async () => { await actions.quote(body, tags); setQuote(''); setQuoting(false); })} />
           </DialogBody>
         </DialogContent>

@@ -13,7 +13,7 @@ const destinations = [
   { id: 'social', to: '/social', label: t('Social'), icon: Newspaper },
   { id: 'meeting', to: '/meeting', label: t('Meeting'), icon: Video },
   { id: 'wallet', to: '/wallet', label: t('Wallet'), icon: Wallet },
-  { id: 'emojis', to: '/emojis', label: t('Emoji packs'), icon: Sticker },
+  { id: 'emojis', to: '/social/emojis', label: t('Emoji packs'), icon: Sticker },
   { id: 'settings', to: '/settings', label: t('Settings'), icon: Settings },
 ] as const;
 type App = typeof destinations[number]['id'];
@@ -22,7 +22,7 @@ type App = typeof destinations[number]['id'];
  * `collapsible`: in a sidebar that shrinks to icons below the xl breakpoint, show only the bee
  * there and the full logo when the sidebar is wide.
  */
-export function AppSwitcher({ current, className, collapsible = false, wordmarkClassName }: { current?: App; className?: string; collapsible?: boolean; wordmarkClassName?: string }) {
+export function AppSwitcher({ current, className, collapsible = false }: { current?: App; className?: string; collapsible?: boolean }) {
   const counts = useSectionCounts();
   const waiting: Partial<Record<App, number>> = { messenger: counts.messenger, social: counts.social };
   // Something is waiting in a section other than this one.
@@ -40,7 +40,7 @@ export function AppSwitcher({ current, className, collapsible = false, wordmarkC
           )}
         >
           <span className="relative flex items-center">
-            <Logo markClassName="size-7" wordmarkClassName={cn(collapsible && 'hidden xl:inline', wordmarkClassName)} />
+            <Logo markClassName="size-7" wordmarkClassName={collapsible ? 'hidden xl:inline' : undefined} />
             {elsewhere && <span aria-hidden="true" className="absolute -top-0.5 start-5 size-2.5 rounded-full bg-primary ring-2 ring-background" />}
           </span>
           <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform', collapsible && 'hidden xl:block')} />

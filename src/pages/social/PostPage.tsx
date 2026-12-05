@@ -11,16 +11,26 @@ import { Button } from '@/components/ui/button';
 import { usePostStats, useNote, useReplies } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
+import { EMOJI_PACK_KIND, notificationTarget, revisionAddress } from '@/lib/social/notificationTarget';
 import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes';
 
 import { t } from '@/lib/i18n';
 /** A post with the post it answers above it and its replies below (like X). */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
   const note = useNote(id, relays);
+  const blocked = useBlockedSet();
   // Older notification links identify one signed revision by ID. Open its current coordinate.
   if (note.data?.kind === ARTICLE_KIND) {
     const article = parseArticle(note.data);
     return article ? <Navigate replace to={articleRoute(article, relays)} /> : <FeedEmpty>{t('Article unavailable.')}</FeedEmpty>;
+  }
+  if (note.data?.kind === EMOJI_PACK_KIND) {
+    const pack = note.data;
+    if (blocked.has(pack.pubkey)) return <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>;
+    const address = pack.id === id && revisionAddress(pack);
+    return address
+      ? <Navigate replace to={notificationTarget(address, relays).path} />
+      : <FeedEmpty>{t('Original unavailable')}</FeedEmpty>;
   }
   return <NoteThread id={id} relays={relays} note={note} />;
 }

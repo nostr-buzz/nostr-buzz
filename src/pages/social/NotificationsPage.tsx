@@ -23,6 +23,7 @@ import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { badgeRoute } from '@/lib/social/badges';
+import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { postRoute } from '@/lib/social/notes';
 
 import { locale, t, tf } from '@/lib/i18n';
@@ -154,27 +155,29 @@ function ElsewhereRow({ icon: Icon, iconClassName, to, time, avatar, children }:
 }
 
 const ACTION = {
-  reply: { icon: MessageCircle, className: 'text-muted-foreground', text: 'commented on the article' },
-  like: { icon: Heart, className: 'fill-pink-500 text-pink-500', text: 'liked your post' },
-  repost: { icon: Repeat2, className: 'text-emerald-500', text: 'reposted your post' },
+  reply: { icon: MessageCircle, className: 'text-muted-foreground', text: 'commented on the article', article: 'commented on the article', pack: 'commented on the emoji pack' },
+  like: { icon: Heart, className: 'fill-pink-500 text-pink-500', text: 'liked your post', article: 'liked your article', pack: 'liked your emoji pack' },
+  repost: { icon: Repeat2, className: 'text-emerald-500', text: 'reposted your post', article: 'reposted your article', pack: 'reposted your emoji pack' },
   follow: { icon: UserPlus, className: 'text-sky-500', text: 'followed you' },
-  zap: { icon: Zap, className: 'fill-amber-400 text-amber-500', text: 'zapped you' },
+  zap: { icon: Zap, className: 'fill-amber-400 text-amber-500', text: 'zapped you', article: 'zapped you', pack: 'zapped your emoji pack' },
 } as const;
 
 function NotificationRow({ item, owner }: { item: SocialNotification; owner: string }) {
   const navigate = useNavigate();
-  const target = useNote(item.articlePath || item.type === 'reply' || item.type === 'mention' || item.type === 'follow' ? undefined : item.targetId);
+  const target = useNote(item.addressTarget || item.type === 'reply' || item.type === 'mention' || item.type === 'follow' ? undefined : item.targetId);
   const hiddenPreview = useIsBlocked(target.data?.pubkey);
   const likeRowRef = useVisibleReactionReads<HTMLDivElement>(owner, item.type === 'like' ? [item.event.id] : undefined);
 
-  if ((item.type === 'reply' && !item.articlePath) || item.type === 'mention') return <PostCard event={item.event} />;
+  if ((item.type === 'reply' && !item.addressTarget) || item.type === 'mention') return <PostCard event={item.event} />;
 
   const action = ACTION[item.type];
+  const pack = item.addressTarget?.kind === EMOJI_PACK_KIND;
+  const actionText = item.addressTarget && 'pack' in action ? (pack ? action.pack : action.article) : action.text;
   const reaction = item.type === 'like' && item.event.content.trim() !== '+' && item.event.content.trim();
   const selfZap = item.type === 'zap' && item.actor === owner;
   const reported = item.type === 'zap' && item.verified === false;
   const open = () => {
-    if (item.articlePath) navigate(item.articlePath);
+    if (item.addressTarget) navigate(item.addressTarget.path);
     else if (target.data) navigate(postRoute(target.data));
     else if (item.targetId) navigate(`/${nip19.neventEncode({ id: item.targetId })}`);
     else if (item.anonymous) navigate('/wallet');
@@ -203,9 +206,9 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
         <p className="mt-1.5 text-[15px]">
           {item.anonymous ? <strong>{t('Anonymous')}</strong> : selfZap ? <strong>{t('You')}</strong> : <AuthorName pubkey={item.actor} className="font-bold" />}{' '}
           {reported ? <span className="text-muted-foreground" title={t('This signed public receipt could not be confirmed with the recipient’s current wallet.')}>{t('· Reported zap')}</span>
-            : selfZap ? t(item.articlePath ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
-            : reaction ? <>{t('reacted with')} <CustomEmojiText text={reaction} tags={item.event.tags} /> {t(item.articlePath ? 'to your article' : 'to your post')}</>
-            : t(item.articlePath ? action.text.replace('your post', 'your article') : action.text)}
+            : selfZap ? t(pack ? 'zapped your own emoji pack' : item.addressTarget ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
+            : reaction ? <>{t('reacted with')} <CustomEmojiText text={reaction} tags={item.event.tags} /> {t(pack ? 'to your emoji pack' : item.addressTarget ? 'to your article' : 'to your post')}</>
+            : t(actionText)}
           {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? t('sat') : t('sats')}</span>}
         </p>
         {item.comment && (item.type === 'reply'

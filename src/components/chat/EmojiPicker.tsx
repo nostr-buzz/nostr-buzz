@@ -254,7 +254,7 @@ function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
   const [limit, setLimit] = useState(CUSTOM_PAGE_SIZE);
   return <>
     <Button asChild variant="ghost" size="sm" className="mx-2 shrink-0 self-start">
-      <Link to="/emojis"><Sticker aria-hidden="true" />{t('Manage emoji packs')}</Link>
+      <Link to="/social/emojis"><Sticker aria-hidden="true" />{t('Manage emoji packs')}</Link>
     </Button>
     <ScrollArea className="flex-1" style={{ paddingInlineEnd: railSpace }}>
       <div className="grid grid-cols-6 gap-0.5 p-2">

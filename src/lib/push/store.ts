@@ -317,7 +317,8 @@ export async function claimZapAlert(owner: string, hash: string): Promise<boolea
 
 export function formatZapAlert(zap: ZapNotification, previews: boolean, actorName?: string, language?: PushLanguage) {
   const notePath = zap.targetId && /^[0-9a-f]{64}$/i.test(zap.targetId) ? '/' + nip19.noteEncode(zap.targetId) : '/social/notifications';
-  const url = zap.articlePath && /^\/naddr1[023456789acdefghjklmnpqrstuvwxyz]+$/.test(zap.articlePath) ? zap.articlePath : notePath;
+  const addressPath = zap.addressTarget?.path;
+  const url = addressPath && /^\/naddr1[023456789acdefghjklmnpqrstuvwxyz]+$/.test(addressPath) ? addressPath : notePath;
   if (!previews) return { title: say(language, 'Zap received'), body: '', url };
   const sender = zap.anonymous ? say(language, 'Anonymous') : actorName?.trim().slice(0, 80) || (zap.actor ? shortNpub(zap.actor) : say(language, 'Someone'));
   const comment = !zap.anonymous && zap.comment.trim().replace(/\s+/g, ' ').slice(0, 160);

@@ -46,10 +46,16 @@ export function articleRelayHints(hints: readonly string[]): string[] {
   return [...relays];
 }
 
-export function articleRoute(article: Article, relays: readonly string[] = article.relays ?? []): string {
+export type AddressableTarget = Pick<Article, 'event' | 'identifier' | 'title'>;
+
+export function addressableRoute({ event, identifier }: AddressableTarget, relays: readonly string[]): string {
   return `/${nip19.naddrEncode({
-    kind: ARTICLE_KIND, pubkey: article.event.pubkey, identifier: article.identifier, relays: articleRelayHints(relays),
+    kind: event.kind, pubkey: event.pubkey, identifier, relays: articleRelayHints(relays),
   })}`;
+}
+
+export function articleRoute(article: Article, relays: readonly string[] = article.relays ?? []): string {
+  return addressableRoute(article, relays);
 }
 
 export function parseArticleAddress(value: string | undefined) {
@@ -94,9 +100,11 @@ export function parseArticle(event: NostrEvent): Article | undefined {
   };
 }
 
-export function articleCoordinate(article: Article): string {
-  return `${ARTICLE_KIND}:${article.event.pubkey}:${article.identifier}`;
+export function addressableCoordinate({ event, identifier }: Pick<AddressableTarget, 'event' | 'identifier'>): string {
+  return `${event.kind}:${event.pubkey}:${identifier}`;
 }
+
+export const articleCoordinate = addressableCoordinate;
 
 export function latestArticles(events: readonly NostrEvent[], author?: string, identifier?: string): Article[] {
   const latest = new Map<string, Article>();

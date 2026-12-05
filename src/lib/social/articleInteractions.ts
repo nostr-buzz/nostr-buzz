@@ -1,66 +1,86 @@
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 
-import { type Article, ARTICLE_KIND, articleCoordinate } from '@/lib/social/articles';
-import { articleRepost } from '@/lib/social/notes';
+import { type AddressableTarget, addressableCoordinate } from '@/lib/social/articles';
+import { genericRepost } from '@/lib/social/notes';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 
-const articleKind = String(ARTICLE_KIND);
 const hex = /^[0-9a-f]{64}$/;
 const last = (event: NostrEvent, name: string) => event.tags.filter(tag => tag[0] === name).at(-1)?.[1];
 
 // Reject ambiguous singleton tags, even when one of their values would match the filter.
 function single(event: NostrEvent, name: string) {
   const tags = event.tags.filter(tag => tag[0] === name);
-  return tags.length > 1 ? null : tags[0]?.[1];
+  if (!tags.length) return undefined;
+  return tags.length === 1 ? tags[0][1] ?? null : null;
 }
 
-export function articleActivityFilters(article: Article): NostrFilter[] {
-  const address = articleCoordinate(article);
+export function revisionActivityFilters(ids: string[]): NostrFilter[] {
+  return [
+    { kinds: [7, 16, 9735], '#e': ids, limit: 500 },
+    { kinds: [1111], '#E': ids, limit: 300 },
+    { kinds: [1], '#q': ids, limit: 200 },
+  ];
+}
+
+export function addressableActivityFilters(target: AddressableTarget): NostrFilter[] {
+  const { event, identifier } = target;
+  const address = addressableCoordinate(target);
   return [
     { kinds: [7, 16, 9735], '#a': [address], limit: 500 },
-    { kinds: [7, 16, 9735], '#e': [article.event.id], limit: 500 },
     { kinds: [1111], '#A': [address], limit: 300 },
     { kinds: [1], '#q': [address], limit: 200 },
-    // Relays can retain different revisions. Only the author's own d-tagged events
-    // can establish which older event IDs belong to this coordinate.
-    { kinds: [ARTICLE_KIND], authors: [article.event.pubkey], '#d': [article.identifier], limit: 8 },
+    ...revisionActivityFilters([event.id]),
+    // Different relays may still have different signed revisions of the same coordinate.
+    { kinds: [event.kind], authors: [event.pubkey], '#d': [identifier], limit: 8 },
   ];
 }
 
-export function articleTargetTags(article: Article, hint: string) {
-  const { pubkey, id } = article.event;
-  return [['e', id, hint, pubkey], ['a', articleCoordinate(article), hint], ['p', pubkey, hint], ['k', articleKind]];
+export function targetTags(target: AddressableTarget, hint: string) {
+  const { kind, pubkey, id } = target.event;
+  return [['e', id, hint, pubkey], ['a', addressableCoordinate(target), hint], ['p', pubkey, hint], ['k', String(kind)]];
 }
 
-export function articleCommentTags(article: Article, hint: string) {
+export function commentTags(target: AddressableTarget, hint: string) {
   return [
-    ['A', articleCoordinate(article), hint], ['K', articleKind], ['P', article.event.pubkey, hint],
-    ...articleTargetTags(article, hint),
+    ['A', addressableCoordinate(target), hint], ['K', String(target.event.kind)], ['P', target.event.pubkey, hint],
+    ...targetTags(target, hint),
   ];
 }
 
-function matchesTarget(event: NostrEvent, article: Article, address: string, revisions: ReadonlySet<string>) {
+function matchesReaction(event: NostrEvent, target: AddressableTarget, address: string, revisions: ReadonlySet<string>) {
   const coordinate = single(event, 'a');
   const id = last(event, 'e');
   const kind = single(event, 'k');
   const recipient = last(event, 'p');
   return !!id && hex.test(id) && (coordinate === undefined ? revisions.has(id) : coordinate === address)
-    && (kind === undefined || kind === articleKind) && (recipient === undefined || recipient === article.event.pubkey);
+    && (kind === undefined || kind === String(target.event.kind)) && (recipient === undefined || recipient === target.event.pubkey);
 }
 
-function isArticleComment(event: NostrEvent, article: Article, address: string) {
-  if (!event.content.trim() || single(event, 'A') !== address || single(event, 'K') !== articleKind ||
-      single(event, 'P') !== article.event.pubkey || event.tags.some(tag => tag[0] === 'E' || tag[0] === 'I')) return false;
+function isTargetComment(event: NostrEvent, target: AddressableTarget, address: string, revisions: ReadonlySet<string>) {
+  const kind = String(target.event.kind);
+  const root = single(event, 'A');
+  const rootId = single(event, 'E');
+  if (!event.content.trim() || single(event, 'K') !== kind || single(event, 'P') !== target.event.pubkey ||
+      (root === undefined ? !revisions.has(rootId ?? '') : root !== address || rootId !== undefined) ||
+      event.tags.some(([name]) => name === 'I' || name === 'i')) return false;
   const parentKind = single(event, 'k');
   const parentAuthors = event.tags.filter(([name]) => name === 'p').map(([, key]) => key);
   const parentId = single(event, 'e');
-  if (event.tags.some(([name]) => name === 'i')) return false;
-  if (parentKind === '1111') return parentAuthors.some(key => hex.test(key)) && !!parentId && hex.test(parentId) && single(event, 'a') === undefined;
-  return parentKind === articleKind && parentAuthors.includes(article.event.pubkey) && single(event, 'a') === address
-    && (parentId === undefined || (!!parentId && hex.test(parentId)));
+  const parent = single(event, 'a');
+  if (parentKind === '1111') return parentAuthors.some(key => hex.test(key)) && !!parentId && hex.test(parentId) && parent === undefined;
+  return parentKind === kind && parentAuthors.includes(target.event.pubkey)
+    && (parent === undefined ? revisions.has(parentId ?? '') : parent === address && (parentId === undefined || !!parentId && hex.test(parentId)));
 }
 
-export function articleReceiptVerifier(owner: string, issuers: readonly string[], blocked: ReadonlySet<string>) {
+function isTargetRepost(event: NostrEvent, target: AddressableTarget, revisions: ReadonlySet<string>) {
+  const repost = genericRepost(event);
+  if (!repost || repost.kind !== target.event.kind || repost.pubkey !== target.event.pubkey) return false;
+  if (repost.address) return repost.address.identifier === target.identifier;
+  if (repost.embedded) return repost.embedded.event.tags.find(([name]) => name === 'd')?.[1] === target.identifier;
+  return !!repost.id && revisions.has(repost.id);
+}
+
+export function receiptVerifier(owner: string, issuers: readonly string[], blocked: ReadonlySet<string>) {
   const verified = new WeakMap<NostrEvent, ReturnType<typeof parseSocialZapReceipt>>();
   return (event: NostrEvent) => {
     if (!issuers.includes(event.pubkey)) return;
@@ -69,9 +89,9 @@ export function articleReceiptVerifier(owner: string, issuers: readonly string[]
   };
 }
 
-export function articleStats(article: Article, revisions: ReadonlySet<string>, events: readonly NostrEvent[], viewer: string | undefined,
-  blocked: ReadonlySet<string>, readZap: ReturnType<typeof articleReceiptVerifier>) {
-  const address = articleCoordinate(article);
+export function addressableStats(target: AddressableTarget, revisions: ReadonlySet<string>, events: readonly NostrEvent[], viewer: string | undefined,
+  blocked: ReadonlySet<string>, readZap: ReturnType<typeof receiptVerifier>) {
+  const address = addressableCoordinate(target);
   const likes = new Set<string>();
   const reposts = new Set<string>();
   const myLikes: NostrEvent[] = [];
@@ -84,29 +104,29 @@ export function articleStats(article: Article, revisions: ReadonlySet<string>, e
   for (const event of events) {
     if (blocked.has(event.pubkey)) continue;
     if (event.kind === 1111) {
-      if (isArticleComment(event, article, address)) comments.push(event);
+      if (isTargetComment(event, target, address, revisions)) comments.push(event);
     } else if (event.kind === 1) {
-      if (event.tags.some(([name, value]) => name === 'q' && value === address)) quotes++;
+      if (event.tags.some(([name, value]) => name === 'q' && (value === address || revisions.has(value)))) quotes++;
     } else if (event.kind === 9735) {
       // NIP-57 permits coordinate-only zaps. The parser checks both signatures,
       // request/receipt target agreement, provider authorization and invoice commitment.
       const coordinate = single(event, 'a');
       if (coordinate === undefined ? !revisions.has(single(event, 'e') ?? '') : coordinate !== address) continue;
+      const kind = single(event, 'k');
+      if (kind !== undefined && kind !== String(target.event.kind)) continue;
       const zap = readZap(event);
       if (!zap?.verified || payments.has(zap.paymentHash)) continue;
       payments.set(zap.paymentHash, zap);
     } else if (event.kind === 16) {
-      const repost = articleRepost(event);
-      if (repost?.pubkey !== article.event.pubkey) continue;
-      if (repost.address ? repost.address.identifier === article.identifier : repost.id && revisions.has(repost.id)) {
+      if (isTargetRepost(event, target, revisions)) {
         reposts.add(event.pubkey);
         if (event.pubkey === viewer) myReposts.push(event);
       }
-    } else if (event.kind === 7 && matchesTarget(event, article, address, revisions)) {
+    } else if (event.kind === 7 && matchesReaction(event, target, address, revisions)) {
       if (['', '+'].includes(event.content.trim())) {
         likes.add(event.pubkey);
         if (event.pubkey === viewer) myLikes.push(event);
-        else if (viewer === article.event.pubkey) incomingLikeIds.push(event.id);
+        else if (viewer === target.event.pubkey) incomingLikeIds.push(event.id);
       } else if (event.content.trim() !== '-') reactions.push(event);
     }
   }
@@ -116,3 +136,7 @@ export function articleStats(article: Article, revisions: ReadonlySet<string>, e
     zaps, zapped: !!viewer && zaps.some(zap => zap.actor === viewer),
   };
 }
+
+// Preserve the article helpers for existing consumers.
+export { addressableActivityFilters as articleActivityFilters, commentTags as articleCommentTags, receiptVerifier as articleReceiptVerifier,
+  addressableStats as articleStats, targetTags as articleTargetTags };
