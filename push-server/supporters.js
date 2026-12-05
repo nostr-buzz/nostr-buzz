@@ -17,11 +17,11 @@ function tag(event, name) {
 export function supporterPayment(receipt, issuer) {
   try {
     if (receipt?.kind !== 9735 || receipt.pubkey !== issuer || tag(receipt, 'p') !== SUPPORTER_OWNER ||
-        receipt.tags.some(t => t[0] === 'anon') || !verifyEvent(receipt)) return;
+        !Number.isSafeInteger(receipt.created_at) || receipt.created_at < 0 || !verifyEvent(receipt)) return;
     const raw = tag(receipt, 'description');
     if (!raw || Buffer.byteLength(raw) > 8192) return;
     const request = JSON.parse(raw);
-    if (request.kind !== 9734 || tag(request, 'p') !== SUPPORTER_OWNER || request.tags.some(t => t[0] === 'anon') ||
+    if (request.kind !== 9734 || tag(request, 'p') !== SUPPORTER_OWNER ||
         !verifyEvent(request) || (receipt.tags.some(t => t[0] === 'P') && tag(receipt, 'P') !== request.pubkey)) return;
     const invoice = tag(receipt, 'bolt11');
     if (!invoice || invoice.length > 16384 || !/^lnbc[0-9]/i.test(invoice)) return;
@@ -32,7 +32,9 @@ export function supporterPayment(receipt, issuer) {
     if (!/^[0-9a-f]{64}$/.test(hash) || !Number.isSafeInteger(msats) || msats <= 0 || msats % 1000 ||
         field('description_hash') !== createHash('sha256').update(raw).digest('hex') ||
         (request.tags.some(t => t[0] === 'amount') && tag(request, 'amount') !== String(msats))) return;
-    return { hash, pubkey: request.pubkey, sats: msats / 1000 };
+    const anonymous = [...request.tags, ...receipt.tags].filter(t => t[0] === 'anon');
+    return { hash, pubkey: anonymous.length ? null : request.pubkey, sats: msats / 1000,
+      message: anonymous.some(t => t.length > 1) ? '' : request.content, createdAt: receipt.created_at };
   } catch { return; }
 }
 
@@ -50,30 +52,63 @@ export function openSupporterBoard(db, issuer) {
     INSERT INTO supporter_balances(recipient,pubkey,sats) VALUES(NEW.recipient,NEW.pubkey,NEW.sats)
     ON CONFLICT(recipient,pubkey) DO UPDATE SET sats=sats+excluded.sats;
   END;`);
-  const credit = db.prepare('INSERT OR IGNORE INTO supporter_credits(recipient,hash,pubkey,sats) VALUES(?,?,?,?)');
-  const top = db.prepare('SELECT pubkey,sats FROM supporter_balances WHERE recipient=? ORDER BY sats DESC,pubkey LIMIT 100');
+  const columns = db.prepare('PRAGMA table_info(supporter_credits)').all();
+  if (!columns.some(column => column.name === 'message')) db.exec('ALTER TABLE supporter_credits ADD COLUMN message TEXT');
+  if (!columns.some(column => column.name === 'message_at')) db.exec('ALTER TABLE supporter_credits ADD COLUMN message_at INTEGER');
+  db.exec(`CREATE INDEX IF NOT EXISTS supporter_messages ON supporter_credits(recipient,pubkey,message_at DESC,hash DESC)
+    WHERE message IS NOT NULL`);
+  // A verified historical receipt may supply the public message for a pre-migration credit.
+  // Updating the existing row never fires the balance-increment trigger.
+  const credit = db.prepare(`INSERT INTO supporter_credits(recipient,hash,pubkey,sats,message,message_at) VALUES(?,?,?,?,?,?)
+    ON CONFLICT(recipient,hash) DO UPDATE SET message=excluded.message, message_at=excluded.message_at
+    WHERE supporter_credits.pubkey=excluded.pubkey AND supporter_credits.sats=excluded.sats
+      AND excluded.pubkey NOT GLOB 'anon:*'
+      AND supporter_credits.message IS NULL AND excluded.message IS NOT NULL`);
+  const named = db.prepare(`SELECT pubkey,sats FROM supporter_balances WHERE recipient=? AND pubkey NOT GLOB 'anon:*'
+    ORDER BY sats DESC,pubkey LIMIT 100`);
+  const ranked = db.prepare(`SELECT b.pubkey,b.sats,
+    (SELECT c.message FROM supporter_credits c WHERE c.recipient=b.recipient AND c.pubkey=b.pubkey AND c.message IS NOT NULL
+     ORDER BY c.message_at DESC,c.hash DESC LIMIT 1) AS message
+    FROM supporter_balances b WHERE b.recipient=? ORDER BY b.sats DESC,b.pubkey LIMIT 100`);
+  function top({ namedOnly = false } = {}) {
+    if (namedOnly) return named.all(SUPPORTER_OWNER);
+    return ranked.all(SUPPORTER_OWNER).map(({ pubkey, sats, message }) => ({
+      ...(pubkey.startsWith('anon:') ? { pubkey: null, id: pubkey.slice(5) } : { pubkey }),
+      sats, ...(message && { message }),
+    }));
+  }
   const listeners = new Set();
   let queued = false;
+  function recordPayment({ hash, pubkey, sats, message, createdAt }) {
+    if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash) || !Number.isSafeInteger(sats) || sats <= 0 ||
+        !Number.isSafeInteger(createdAt) || createdAt < 0) return;
+    // A plain Lightning invoice identifies one payment. It cannot identify a repeat donor.
+    const actor = pubkey ?? 'anon:' + createHash('sha256').update('nostr.buzz/supporter/v1/' + hash).digest('hex');
+    const note = typeof message === 'string' ? message.trim() || null : null;
+    if (!credit.run(SUPPORTER_OWNER, hash, actor, sats, note, note ? createdAt : null).changes) return;
+    // Read after the enclosing settlement transaction commits; coalesce relay history imports.
+    if (!queued && listeners.size) {
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        const rows = top();
+        for (const listener of listeners) listener(rows);
+      });
+    }
+  }
   return {
     record(receipt) {
       const payment = supporterPayment(receipt, issuer);
-      if (!payment || !credit.run(SUPPORTER_OWNER, payment.hash, payment.pubkey, payment.sats).changes) return;
-      // A settlement may still be inside its SQLite transaction. Read the board
-      // after commit (or rollback) and coalesce receipts imported in one batch.
-      if (!queued && listeners.size) {
-        queued = true;
-        queueMicrotask(() => {
-          queued = false;
-          const rows = top.all(SUPPORTER_OWNER);
-          for (const listener of listeners) listener(rows);
-        });
-      }
+      if (payment) recordPayment(payment);
+    },
+    recordAnonymous({ hash, sats, message, createdAt }) {
+      recordPayment({ hash, pubkey: null, sats, message, createdAt });
     },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    top: () => top.all(SUPPORTER_OWNER),
+    top,
   };
 }
 

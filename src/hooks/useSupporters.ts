@@ -5,21 +5,25 @@ import { z } from 'zod';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 
-const pubkey = z.string().regex(/^[0-9a-f]{64}$/);
+const hexId = z.string().regex(/^[0-9a-f]{64}$/);
+const fields = { sats: z.number().int().positive(), message: z.string().trim().max(16_384).optional() };
 const leaderboard = z.object({
   address: z.literal(SUPPORT_ADDRESS), recipient: z.literal(SUPPORT_RECIPIENT), active: z.boolean(),
-  supporters: z.array(z.object({ pubkey, sats: z.number().int().positive() })).max(100),
+  supporters: z.array(z.union([
+    z.object({ pubkey: hexId, ...fields }),
+    z.object({ pubkey: z.null(), id: hexId, ...fields }),
+  ])).max(100),
 });
 const boardUrl = (import.meta.env.DEV && import.meta.env.VITE_LOCAL_SUPPORTERS_URL)
   || `${PUSH_SERVER || 'https://push.nostr.buzz'}/social/supporters`;
-const boardKey = ['social', 'supporters', SUPPORT_ADDRESS] as const;
+const boardKey = ['social', 'supporters', SUPPORT_ADDRESS, 2] as const;
 
 export function useSupporters() {
   const { nostr } = useNostr();
   const client = useQueryClient();
   useEffect(() => {
     if (typeof EventSource === 'undefined') return;
-    const stream = new EventSource(boardUrl + '/live');
+    const stream = new EventSource(boardUrl + '/live?v=2');
     stream.onmessage = ({ data }) => {
       try {
         const snapshot = leaderboard.parse(JSON.parse(data));
@@ -34,13 +38,15 @@ export function useSupporters() {
     queryKey: boardKey,
     queryFn: async ({ signal }) => {
       try {
-        const res = await fetch(boardUrl, {
+        const res = await fetch(boardUrl + '?v=2', {
           signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), credentials: 'omit', cache: 'no-store',
         });
         if (!res.ok) throw new Error('Supporter board unavailable');
         return { ...leaderboard.parse(await res.json()), fromRelays: false };
-      } catch {
+      } catch (error) {
         signal.throwIfAborted();
+        // Ordinary Lightning payments have no public zap receipt on relays.
+        if (client.getQueryData<{ fromRelays: boolean }>(boardKey)?.fromRelays === false) throw error;
         return relayLeaderboard(nostr, client, signal);
       }
     },

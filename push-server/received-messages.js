@@ -126,13 +126,14 @@ export function openReceivedMessages(filename, zapKey) {
         else inFlight.delete(spark);
       };
     },
-    add(owner, spark, created, message, zapText) {
+    add(owner, spark, created, message, zapText, ordinarySupport) {
       const now = Date.now();
       const payment = reference(owner, spark, 'hash', created.paymentHash);
       const aad = context({ owner, spark, payment });
       const fallback = created.sparkInvoice ? reference(owner, spark, 'invoice', created.sparkInvoice) : null;
       const job = { id: created.id, hash: created.paymentHash, fallback: created.sparkInvoice,
-        ...(zapText && { zapText, invoice: created.invoice }) };
+        ...(zapText && { zapText, invoice: created.invoice }),
+        ...(ordinarySupport && { ordinarySupport }) };
       insert.run(payment, owner, spark, fallback, message ? seal(message, 'note/' + aad) : null,
         seal(job, 'job/' + aad), now, now + 3000);
     },
@@ -157,6 +158,10 @@ export function openReceivedMessages(filename, zapKey) {
               const delivery = makeDelivery(row.owner, job, result.preimage, now);
               if (row.owner === SUPPORTER_OWNER) supporters.record(delivery.receipt);
               enqueue.run(row.payment, seal(delivery, 'delivery/' + row.payment), now + DAY, now);
+            } else if (!row.paid && !job.zapText && row.owner === SUPPORTER_OWNER && job.ordinarySupport) {
+              // Only new support invoices carry this payload. Wallet history notes are never a public source.
+              supporters.recordAnonymous({ hash: job.hash, sats: job.ordinarySupport.sats,
+                message: job.ordinarySupport.message, createdAt: Math.floor(now / 1000) });
             }
             const issuedHash = row.note && !row.issued_hash ? seal(job.hash, 'issued-hash/' + context(row)) : null;
             paid.run(transfer, issuedHash, row.payment);

@@ -68,6 +68,8 @@ destinations, the server also watches relay.dreamith.to for receipts.
   and payment status. The server receives LNURL comments and signed zap requests in plaintext,
   encrypts the stored wallet messages, and can decrypt them for the authenticated history lookup.
   A public zap receipt includes the signed zap request and its comment.
+  For the designated support address, the public leaderboard also shows settled ordinary
+  Lightning contributions as Anonymous. Its LNURL descriptor explains when a comment is public.
 - For outgoing payments, the service receives the message the sender chose to share, its payment
   hash and an optional Spark transfer ID. Wallet readers such as Alby Go can display the message
   through a hosted connection with history access. Device-private notes stay on the device.
@@ -279,7 +281,10 @@ the same file holds the key that signs zap receipts (NIP-57) once a zap is paid.
 The descriptor advertises a LUD-12 maximum of 140 Unicode code points. A normal invoice commits
 to the exact descriptor metadata bytes. A zap invoice commits to the exact decoded, signed zap
 request bytes. Its receipt publishes that same request, including its public zap comment. A separate
-LNURL comment stays private to the history lookup. The service receives callback query parameters
+LNURL comment on a signed zap stays private to the history lookup. On the designated support address,
+the versioned ordinary-payment callback advertises public comments. First-party clients explicitly
+send `share_comment=1` after displaying this choice. Older callbacks and other addresses keep their
+comments in wallet history. The service receives callback query parameters
 over HTTPS. Callback URLs carry payer text. Configure every TLS terminator, reverse proxy and CDN
 to omit the query string from stored access and error logs.
 

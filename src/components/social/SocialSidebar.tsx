@@ -1,5 +1,5 @@
 import { bech32 } from '@scure/base';
-import { ChevronDown, ChevronUp, Trophy, Zap } from 'lucide-react';
+import { ChevronDown, ChevronUp, Trophy, UserRound, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
 import { useSupporters } from '@/hooks/useSupporters';
@@ -26,7 +27,7 @@ export function SocialSidebar({ compact = false }: { compact?: boolean }) {
   const limit = compact && !expanded ? 3 : 100;
   const visible = entries.slice(0, limit);
   const blocked = useBlockedSet();
-  const profiles = useContactProfiles(visible.map(person => person.pubkey).filter(key => !blocked.has(key)));
+  const profiles = useContactProfiles(visible.flatMap(({ pubkey }) => pubkey && !blocked.has(pubkey) ? [pubkey] : []));
   const byKey = new Map(profiles.data?.map(person => [person.pubkey, person]));
   const walletInactive = board.data?.active === false;
   const body = <>
@@ -39,34 +40,43 @@ export function SocialSidebar({ compact = false }: { compact?: boolean }) {
         </Link>}
         <div className={compact ? 'min-w-0 flex-1 space-y-2' : 'w-full space-y-2'}>
           <bdi className="block text-sm font-semibold" dir="ltr">{SUPPORT_ADDRESS}</bdi>
-          {walletInactive && <p role="status" className="text-xs text-muted-foreground">{t('This wallet cannot accept public zaps right now.')}</p>}
+          {walletInactive ? <p role="status" className="text-xs text-muted-foreground">{t('This wallet cannot accept payments right now.')}</p> : <>
+            <p className="text-xs text-muted-foreground">{t('Amounts and comments are public.')}</p>
+            <SupportInvoiceDialog />
+          </>}
         </div>
       </div>
-      <p className="mt-3 text-center text-xs whitespace-nowrap text-muted-foreground">{t('Total public zap sats')}</p>
     </section>
     <section aria-label={t('Top 100 supporters')}>
       <h2 className="mb-2 flex items-center gap-2 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
-      {board.isError && !board.data && <div role="status" className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+      {board.isError && <div role="status" className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
         {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
       </div>}
       {board.isPending ? <div aria-busy="true" aria-label={t('Loading')} className="space-y-2">
         {[1, 2, 3].map(row => <Skeleton key={row} className="h-10 rounded-lg" />)}
       </div> : board.data && !entries.length ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-        {t('The first public zap earns the first spot.')}
+        {t('No supporters yet.')}
       </p> : <ol className="divide-y divide-border/60">
-        {visible.map(({ pubkey, sats }, i) => {
-          const person = byKey.get(pubkey);
-          if (blocked.has(pubkey)) return <li key={pubkey} className="flex min-h-12 items-center gap-2 text-xs text-muted-foreground">
+        {visible.map((entry, i) => {
+          const { pubkey, sats, message } = entry;
+          if (pubkey && blocked.has(pubkey)) return <li key={pubkey} className="flex min-h-12 items-center gap-2 text-xs text-muted-foreground">
             <span className="w-6 text-center tabular-nums">{number.format(i + 1)}</span>
             <span className="flex-1">{t('Blocked')}</span><span className="pe-1 tabular-nums">{tf('{n} sats', { n: number.format(sats) })}</span>
           </li>;
-          return <li key={pubkey}>
-            <Link to={'/' + nip19.npubEncode(pubkey)} className="flex min-h-12 items-center gap-2 rounded-md py-1 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+          const person = pubkey ? byKey.get(pubkey) : undefined;
+          return <li key={entry.pubkey === null ? 'anon:' + entry.id : entry.pubkey} className="py-1">
+            <div className="flex min-h-10 items-center gap-2">
               <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted-foreground tabular-nums">{number.format(i + 1)}</span>
-              <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-8 shrink-0" />
-              <bdi className="min-w-0 flex-1 truncate text-sm font-semibold"><ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /></bdi>
+              {pubkey === null ? <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted"><UserRound aria-hidden="true" className="size-4" /></span>
+                {t('Anonymous')}
+              </div> : <Link to={'/' + nip19.npubEncode(pubkey)} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+                <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-8 shrink-0" />
+                <bdi className="truncate text-sm font-semibold"><ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /></bdi>
+              </Link>}
               <span className="shrink-0 pe-1 text-xs font-medium tabular-nums">{tf('{n} sats', { n: number.format(sats) })}</span>
-            </Link>
+            </div>
+            {message && <p className="ms-8 pb-1 text-start text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere" dir="auto">{message}</p>}
           </li>;
         })}
       </ol>}
