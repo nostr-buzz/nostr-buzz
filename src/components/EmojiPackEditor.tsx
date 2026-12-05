@@ -61,9 +61,9 @@ export function EmojiPackEditor({ pack, busy, onClose, onSave }: Props) {
         <label className="block space-y-1 text-sm font-medium">{t('Pack name')}
           <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={100} disabled={locked} dir="auto" />
         </label>
-        {entries.length > 0 && <ul className="flex flex-wrap gap-2">{entries.map(emoji =>
+        {entries.length > 0 && <ul className="grid grid-cols-1 gap-2">{entries.map(emoji =>
           <li key={emoji.shortcode} className="flex max-w-full items-center gap-2 rounded-xl bg-muted ps-2">
-            <span className="text-xl"><EmojiImage emoji={emoji} quiet /></span><bdi className="truncate text-sm">{emoji.shortcode}</bdi>
+            <span className="text-xl"><EmojiImage emoji={emoji} quiet /></span><bdi className="min-w-0 flex-1 truncate text-sm">{emoji.shortcode}</bdi>
             <Button variant="ghost" size="icon" disabled={locked} aria-label={t('Remove') + ' ' + emoji.shortcode}
               onClick={() => setEntries(entries.filter(item => item !== emoji))}><X /></Button>
           </li>)}</ul>}

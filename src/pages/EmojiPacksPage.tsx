@@ -23,15 +23,17 @@ import { collectEmojiPacks, type EmojiPack, sameLibraryItem } from '@/lib/emojiP
 import { t, tf } from '@/lib/i18n';
 
 function PackCard({ pack, saved, onOpen }: { pack: EmojiPack; saved: boolean; onOpen(): void }) {
-  return <button type="button" onClick={onOpen} className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4 text-start shadow-sm hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring">
-    <span className="flex w-full items-center gap-2 overflow-hidden rounded-xl bg-muted/60 px-3 py-3 text-3xl" aria-hidden="true">
+  return <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-4 text-start shadow-sm hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring">
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="flex min-w-0 items-center gap-2">
+        <bdi className="truncate font-semibold">{pack.title || t('Emoji pack')}</bdi>
+        {saved && <Check className="size-4 shrink-0 text-primary" aria-label={t('Saved')} />}
+      </span>
+      <span className="text-xs text-muted-foreground">{tf('{count} emoji', { count: pack.emojis.length })}</span>
+    </span>
+    <span className="flex max-w-1/2 items-center gap-1 overflow-hidden rounded-xl bg-muted/60 p-2 text-xl [--custom-emoji-size:1em] sm:gap-2 sm:text-2xl" aria-hidden="true">
       {pack.emojis.slice(0, 4).map(emoji => <EmojiImage key={emoji.shortcode} emoji={emoji} quiet />)}
     </span>
-    <span className="flex w-full min-w-0 items-center gap-2">
-      <bdi className="min-w-0 flex-1 truncate font-semibold">{pack.title || t('Emoji pack')}</bdi>
-      {saved && <Check className="size-4 text-primary" aria-label={t('Saved')} />}
-    </span>
-    <span className="text-xs text-muted-foreground">{tf('{count} emoji', { count: pack.emojis.length })}</span>
   </button>;
 }
 
@@ -119,15 +121,15 @@ function Library({ owner }: { owner?: string }) {
             placeholder={t('Filter packs and emoji')} aria-label={t('Filter packs and emoji')} />
         </label>
         {shownSingles.length > 0 && <section><h3 className="mb-2 font-semibold">{t('Individual emoji')}</h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{shownSingles.map(emoji => emojiControl(emoji, emoji.address))}</div></section>}
-        {!!visible.length && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{visible.map(pack =>
+          <div className="grid grid-cols-1 gap-2">{shownSingles.map(emoji => emojiControl(emoji, emoji.address))}</div></section>}
+        {!!visible.length && <div className="grid grid-cols-1 gap-3">{visible.map(pack =>
           <PackCard key={pack.address} pack={pack} saved={addresses.includes(pack.address)}
             onOpen={() => { setOpened(pack.address); setDetailLimit(60); }} />)}</div>}
         {missing.map(addr => <div key={addr} className="flex items-center gap-2 rounded-xl border p-3">
           <bdi className="min-w-0 flex-1 truncate">{parseEmojiPackAddress(addr)?.identifier || t('Emoji pack')}</bdi>
           <Button variant="ghost" disabled={busy} onClick={() => void change(['a', addr], false)}><X />{t('Remove pack')}</Button></div>)}
         {!visible.length && !shownSingles.length && !missing.length && (loading ?
-          <div aria-label={t('Loading')} role="status" className="grid grid-cols-2 gap-3 sm:grid-cols-3">{[0,1,2,3].map(i => <Skeleton key={i} className="h-32 rounded-2xl" />)}</div> :
+          <div aria-label={t('Loading')} role="status" className="grid grid-cols-1 gap-3">{[0,1,2,3].map(i => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div> :
           <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
             {term ? t('No matching emoji packs.') : tab === 'saved' ? t('Add a pack or an emoji from Discover to use it in your picker.') :
               tab === 'mine' ? t('Your published packs will appear here.') : t('No emoji packs found on your relays.')}
@@ -141,7 +143,7 @@ function Library({ owner }: { owner?: string }) {
         <DialogHeader><DialogTitle className="pe-8"><bdi>{selected.title || t('Emoji pack')}</bdi></DialogTitle>
           <DialogDescription>{tf('{count} emoji', { count: selected.emojis.length })} · <bdi title={selected.event.pubkey}>{authorName || selected.event.pubkey.slice(0, 12) + '…'}</bdi></DialogDescription>
         </DialogHeader>
-        <DialogBody><div className="grid grid-cols-2 gap-2">{selected.emojis.slice(0, detailLimit).map(emoji => emojiControl(emoji, selected.address))}</div>
+        <DialogBody><div className="grid grid-cols-1 gap-2">{selected.emojis.slice(0, detailLimit).map(emoji => emojiControl(emoji, selected.address))}</div>
           {selected.emojis.length > detailLimit && <Button variant="ghost" className="mt-2 w-full" onClick={() => setDetailLimit(n => n + 60)}>{t('Show more emoji')}</Button>}
         </DialogBody>
         <DialogFooter>
