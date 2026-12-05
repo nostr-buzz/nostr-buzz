@@ -29,6 +29,7 @@ const PeoplePage = lazy(() => import("./pages/social/PeoplePage"));
 const ExplorePage = lazy(() => import("./pages/social/ExplorePage").then(module => ({ default: module.ExplorePage })));
 const ReadsPage = lazy(() => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })));
 const WriteArticlePage = lazy(() => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })));
+const BadgesPage = lazy(() => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })));
 const MeetingHub = lazy(() => import("./pages/MeetingHub"));
 const MeetingPage = lazy(() => import("./pages/MeetingPage"));
 
@@ -69,6 +70,7 @@ export function AppRouter() {
                 <Route path="/social/reads" element={<Suspense fallback={<PageLoading />}><ReadsPage /></Suspense>} />
                 <Route path="/social/reads/write" element={<Suspense fallback={<PageLoading />}><WriteArticlePage /></Suspense>} />
                 <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
+                <Route path="/social/badges" element={<Suspense fallback={<PageLoading />}><BadgesPage /></Suspense>} />
                 <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
                 <Route path="/social/notifications" element={<NotificationsPage />} />
               </Route>

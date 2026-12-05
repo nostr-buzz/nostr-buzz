@@ -826,3 +826,47 @@ html[dir="rtl"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
 html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-center, input, textarea) {
   text-align: left;
 }
+
+/*
+ * A badge on its own page stands in slowly turning rays of light, like a medal on show.
+ * The rays are a wheel of soft wedges that fades out toward its edge; it turns once a minute
+ * and stands still for people who asked for less motion.
+ */
+.badge-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  padding: 2.5rem 0;
+}
+
+.badge-rays {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: -1;
+  width: min(34rem, 140vw);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in oklab, var(--primary) 34%, transparent) 0deg 9deg,
+    transparent 9deg 22.5deg
+  );
+  -webkit-mask-image: radial-gradient(closest-side, #000 18%, rgb(0 0 0 / 0.55) 42%, transparent 78%);
+  mask-image: radial-gradient(closest-side, #000 18%, rgb(0 0 0 / 0.55) 42%, transparent 78%);
+  animation: badge-rays-turn 60s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes badge-rays-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-rays {
+    animation: none;
+  }
+}

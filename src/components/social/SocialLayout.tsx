@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, User, Users, Wallet } from 'lucide-react';
+import { Award, Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, User, Users, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
@@ -13,9 +13,11 @@ import { SocialBottomNav } from '@/components/social/SocialBottomNav';
 import { SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useUnseenNotifications } from '@/hooks/useSocialSeen';
+import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -25,6 +27,15 @@ interface NavItem {
   icon: typeof Home;
   badge?: number;
   inMore?: boolean;
+}
+
+function addressKind(identifier: string): number | undefined {
+  try {
+    const decoded = nip19.decode(identifier);
+    return decoded.type === 'naddr' ? decoded.data.kind : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function Badge({ count }: { count?: number }) {
@@ -62,13 +73,16 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const { user } = useCurrentUser();
   const { totalUnread } = useDM();
   const unseen = useUnseenNotifications();
+  const newBadges = usePersonBadges(user?.pubkey).pending.length;
   const [composeOpen, setComposeOpen] = useState(false);
   const { pathname } = useLocation();
   const readsIndex = !!useMatch('/social/reads');
   const writing = !!useMatch('/social/reads/write');
   const identifier = useMatch('/:nip19')?.params.nip19;
-  const readingArticle = !!identifier?.startsWith('naddr1');
-  const activePath = readsIndex || writing || readingArticle ? '/social/reads' : pathname.replace(/\/$/, '') || '/';
+  // An naddr is an article unless it names a badge.
+  const viewingBadge = !!identifier?.startsWith('naddr1') && addressKind(identifier) === BADGE_DEFINITION;
+  const readingArticle = !!identifier?.startsWith('naddr1') && !viewingBadge;
+  const activePath = viewingBadge ? '/social/badges' : readsIndex || writing || readingArticle ? '/social/reads' : pathname.replace(/\/$/, '') || '/';
 
   useEffect(() => {
     if (writing) document.getElementById('article-title')?.focus({ preventScroll: true });
@@ -80,6 +94,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     { to: '/social/explore', label: t('Explore'), icon: Compass },
     { to: '/social/people', label: t('People'), icon: Users, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
+    ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),
     { to: '/', label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
     { to: '/wallet', label: t('Wallet'), icon: Wallet, inMore: true },
     ...(user ? [

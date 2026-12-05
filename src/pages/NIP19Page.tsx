@@ -7,6 +7,7 @@ import { SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { PostPage } from './social/PostPage';
 import { ArticlePage } from './social/ArticlePage';
+import { BadgePage } from './social/BadgePage';
 import PeoplePage from './social/PeoplePage';
 import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
@@ -54,6 +55,9 @@ export function NIP19Page() {
     case 'naddr':
       if (decoded.data.kind === 30023) {
         return <SocialLayout><ArticlePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
+      }
+      if (decoded.data.kind === 30009) {
+        return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }
       return <ExternalContent identifier={identifier} />;
 

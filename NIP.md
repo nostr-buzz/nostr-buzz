@@ -264,3 +264,16 @@ The key is in the URL fragment, so it is never sent to a server. Whoever opens i
 key and posts a kind `14` message with `["t", "buzz-group-join"]` into the group. Clients count people who
 joined through the current epoch as members; admins also add them to the encrypted member list.
 Admins can reset links by rotating the epoch key (current members get the new key by invite).
+
+## Badges
+
+No new event kinds. Badges follow [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md).
+
+| What | How |
+| --- | --- |
+| Make or edit a badge | Kind `30009` with `d`, `name`, optional `description`, `image` (1024x1024) and `thumb` (256x256), and a NIP-31 `alt`. Editing republishes with the same `d`. |
+| Award | Kind `8` with one `a` tag for the badge and a `p` tag per person. Only an award signed by the badge's own issuer is accepted. |
+| Show on a profile | Kind `10008`: ordered `a` + `e` pairs (badge, award). The older kind `30008` with `d` = `profile_badges` is read, and kept in step when the person already has one. Other tags in either list (badge sets) are kept. |
+| Delete a badge | Kind `5` with the badge's `a` and `e` tags. |
+
+A badge is read only from its issuer (`authors` filter), and a profile shows a badge only when the award names that person and was signed by the issuer.
