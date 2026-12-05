@@ -22,6 +22,8 @@ import { type CustomEmoji, parseEmojiPackAddress, readCustomEmoji } from '@/lib/
 import { collectEmojiPacks, type EmojiPack, sameLibraryItem } from '@/lib/emojiPacks';
 import { t, tf } from '@/lib/i18n';
 
+const libraryContainer = 'mx-auto w-full max-w-3xl px-4 sm:px-6';
+
 function PackCard({ pack, saved, onOpen }: { pack: EmojiPack; saved: boolean; onOpen(): void }) {
   return <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-4 text-start shadow-sm hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring">
     <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -41,7 +43,7 @@ export default function EmojiPacksPage() {
   const { user } = useCurrentUser();
   useSeoMeta({ title: t('Emoji packs') + ' · nostr.buzz' });
   return <div className="min-h-dvh bg-background text-foreground">
-    <SectionHeader section="emojis" />
+    <SectionHeader section="emojis" contentClassName={libraryContainer} />
     <main className="safe-sides"><Library key={user?.pubkey ?? 'guest'} owner={user?.pubkey} /></main>
   </div>;
 }
@@ -104,7 +106,7 @@ function Library({ owner }: { owner?: string }) {
     </button>;
   }
 
-  return <div className="mx-auto max-w-3xl px-4 pt-6 pb-[calc(var(--safe-bottom)+6rem)] sm:px-6 md:pb-12">
+  return <div className={`${libraryContainer} pt-6 pb-[calc(var(--safe-bottom)+6rem)] md:pb-12`}>
     <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-3 font-display text-2xl font-bold"><Sticker aria-hidden="true" />{t('Emoji library')}</h2>
       {owner ? <Button onClick={() => setEditor('new')}><Plus />{t('Create emoji pack')}</Button> : <LoginArea />}
@@ -116,8 +118,9 @@ function Library({ owner }: { owner?: string }) {
         {owner && <TabsTrigger value="mine">{t('My packs')}</TabsTrigger>}
       </TabsList>
       <TabsContent value={tab} className="space-y-4">
-        <label className="relative block"><Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
-          <Input className="ps-9" value={search} onChange={e => setSearch(e.target.value)}
+        <label className="relative block">
+          <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="block ps-9" value={search} onChange={e => setSearch(e.target.value)}
             placeholder={t('Filter packs and emoji')} aria-label={t('Filter packs and emoji')} />
         </label>
         {shownSingles.length > 0 && <section><h3 className="mb-2 font-semibold">{t('Individual emoji')}</h3>
