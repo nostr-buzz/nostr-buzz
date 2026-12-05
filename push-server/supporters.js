@@ -4,8 +4,8 @@ import { decode } from 'light-bolt11-decoder';
 import { SimplePool } from 'nostr-tools/pool';
 import { verifyEvent } from 'nostr-tools/pure';
 
-// Public NIP-05 recipient of milad@nostr.buzz. A later reassignment must not inherit the board.
-export const SUPPORTER_OWNER = '5f432a9f39b58ff132fc0a4c8af10d42efd917d8076f68bb7f2f91ed7d4f6a41';
+// Public NIP-05 recipient of nostr.buzz@nostr.buzz. A later reassignment must not inherit the board.
+export const SUPPORTER_OWNER = 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df';
 
 function tag(event, name) {
   const matches = event.tags.filter(t => t[0] === name);
@@ -36,23 +36,27 @@ export function supporterPayment(receipt, issuer) {
 }
 
 export function openSupporterBoard(db, issuer) {
-  db.exec(`CREATE TABLE IF NOT EXISTS supporter_payments (
-    hash TEXT PRIMARY KEY, pubkey TEXT NOT NULL, sats INTEGER NOT NULL CHECK(sats > 0)
+  // The legacy tables only contain credits for the previous support wallet. Leave them intact.
+  db.exec(`CREATE TABLE IF NOT EXISTS supporter_credits (
+    recipient TEXT NOT NULL, hash TEXT NOT NULL, pubkey TEXT NOT NULL, sats INTEGER NOT NULL CHECK(sats > 0),
+    PRIMARY KEY(recipient,hash)
   ) WITHOUT ROWID;
-  CREATE TABLE IF NOT EXISTS supporter_totals (pubkey TEXT PRIMARY KEY, sats INTEGER NOT NULL) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS supporter_rank ON supporter_totals(sats DESC, pubkey);
-  CREATE TRIGGER IF NOT EXISTS supporter_paid AFTER INSERT ON supporter_payments BEGIN
-    INSERT INTO supporter_totals(pubkey,sats) VALUES(NEW.pubkey,NEW.sats)
-    ON CONFLICT(pubkey) DO UPDATE SET sats=sats+excluded.sats;
+  CREATE TABLE IF NOT EXISTS supporter_balances (
+    recipient TEXT NOT NULL, pubkey TEXT NOT NULL, sats INTEGER NOT NULL, PRIMARY KEY(recipient,pubkey)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS supporter_balance_rank ON supporter_balances(recipient,sats DESC,pubkey);
+  CREATE TRIGGER IF NOT EXISTS supporter_credit_added AFTER INSERT ON supporter_credits BEGIN
+    INSERT INTO supporter_balances(recipient,pubkey,sats) VALUES(NEW.recipient,NEW.pubkey,NEW.sats)
+    ON CONFLICT(recipient,pubkey) DO UPDATE SET sats=sats+excluded.sats;
   END;`);
-  const credit = db.prepare('INSERT OR IGNORE INTO supporter_payments(hash,pubkey,sats) VALUES(?,?,?)');
-  const top = db.prepare('SELECT pubkey,sats FROM supporter_totals ORDER BY sats DESC,pubkey LIMIT 100');
+  const credit = db.prepare('INSERT OR IGNORE INTO supporter_credits(recipient,hash,pubkey,sats) VALUES(?,?,?,?)');
+  const top = db.prepare('SELECT pubkey,sats FROM supporter_balances WHERE recipient=? ORDER BY sats DESC,pubkey LIMIT 100');
   return {
     record(receipt) {
       const payment = supporterPayment(receipt, issuer);
-      if (payment) credit.run(payment.hash, payment.pubkey, payment.sats);
+      if (payment) credit.run(SUPPORTER_OWNER, payment.hash, payment.pubkey, payment.sats);
     },
-    top: () => top.all(),
+    top: () => top.all(SUPPORTER_OWNER),
   };
 }
 

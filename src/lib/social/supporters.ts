@@ -4,9 +4,9 @@ import { verifyNip05 } from '@/lib/nip05';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { fetchLnurlPay } from '@/lib/zap';
 
-export const SUPPORT_ADDRESS = 'milad@nostr.buzz';
-export const SUPPORT_LNURL = 'https://nostr.buzz/.well-known/lnurlp/milad';
-export const SUPPORT_RECIPIENT = '5f432a9f39b58ff132fc0a4c8af10d42efd917d8076f68bb7f2f91ed7d4f6a41';
+export const SUPPORT_ADDRESS = 'nostr.buzz@nostr.buzz';
+export const SUPPORT_LNURL = 'https://nostr.buzz/.well-known/lnurlp/nostr.buzz';
+export const SUPPORT_RECIPIENT = 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df';
 const receiptRelays = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.ditto.pub/'];
 
 type Payment = { pubkey: string; sats: number };

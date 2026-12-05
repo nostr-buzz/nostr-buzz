@@ -188,7 +188,7 @@ it('ranks the sum of each public payer’s verified invoices once across relays 
   const client = new QueryClient();
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url === SUPPORT_LNURL
     ? Response.json({ tag: 'payRequest', callback, allowsNostr: true, nostrPubkey: issuer })
-    : Response.json({ names: { milad: SUPPORT_RECIPIENT } })));
+    : Response.json({ names: { 'nostr.buzz': SUPPORT_RECIPIENT } })));
 
   async function pay(key: Uint8Array, index: number, anon = false) {
     const tags = [['p', SUPPORT_RECIPIENT], amountTag];

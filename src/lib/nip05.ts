@@ -80,6 +80,10 @@ export function linkLightningAddress(signer: NostrSigner, spark: string): Promis
   return signedPost('/lnaddr/register', { spark }, signer);
 }
 
+export function renameLightningAddress(signer: NostrSigner, previous: string, name: string, spark: string): Promise<{ address: string }> {
+  return signedPost('/lnaddr/rename', { previous, name, spark }, signer);
+}
+
 export function unlinkLightningAddress(signer: NostrSigner): Promise<{ ok: boolean }> {
   return signedPost('/lnaddr/remove', {}, signer);
 }

@@ -169,8 +169,9 @@ function WalletSetup({ scan, clearScan }: { scan?: WalletIntent; clearScan: () =
 
 /** The address that pays this wallet: registered with the built-in wallet, or given by the NWC string. */
 function useWalletAddress(backend: WalletBackend | null) {
+  const { user } = useCurrentUser();
   return useQuery({
-    queryKey: backend ? ['wallet', 'address'] : ['wallet', 'address', 'opening'],
+    queryKey: ['wallet', 'address', user?.pubkey, backend?.kind ?? 'opening'],
     queryFn: backend ? async () => (backend.addresses ? ((await backend.addresses.get()) ?? null) : (backend.lightningAddress ?? null)) : skipToken,
     staleTime: 60_000,
     retry: false,
@@ -273,8 +274,8 @@ function WalletHome({ scanned, supportZap, clearScan }: { scanned?: PaymentReque
       {backend && supportZap && <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={open => { if (!open) clearScan(); }} />}
       {backend && <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />}
       <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
-      {backend?.addresses && (
-        <LightningAddressDialog addresses={backend.addresses} open={dialog === 'address'} onOpenChange={(open) => setDialog(open ? 'address' : null)} />
+      {backend?.addresses && dialog === 'address' && (
+        <LightningAddressDialog addresses={backend.addresses} open onOpenChange={(open) => setDialog(open ? 'address' : null)} />
       )}
       {backend?.kind === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
     </div>

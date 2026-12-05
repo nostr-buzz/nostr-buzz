@@ -7,13 +7,14 @@ import {
   lookupLightningAddress,
   lookupNip05Name,
   NIP05_DOMAIN,
+  renameLightningAddress,
   unlinkLightningAddress,
 } from '@/lib/nip05';
 import type { LightningAddressService } from '@/lib/wallet/types';
 
 /**
- * The built-in wallet's Lightning address is the user's own name@nostr.buzz: the same name as
- * their NIP-05 identity. Our push server makes invoices straight for their Spark wallet.
+ * A built-in wallet starts with its owner's NIP-05 name. Its receiving address can then
+ * be renamed independently. Invoices always go directly to the linked Spark wallet.
  */
 export function nostrBuzzAddresses(signer: NostrSigner, pubkey: string, sparkIdentity: () => Promise<string>): LightningAddressService {
   return {
@@ -28,6 +29,10 @@ export function nostrBuzzAddresses(signer: NostrSigner, pubkey: string, sparkIde
       // Claiming the name first is what makes it ours; then it pays this wallet.
       if ((await lookupNip05Name(pubkey)) !== username) await claimNip05Name(signer, username);
       const { address } = await linkLightningAddress(signer, await sparkIdentity());
+      return address;
+    },
+    rename: async (previous, username) => {
+      const { address } = await renameLightningAddress(signer, previous, username, await sparkIdentity());
       return address;
     },
     remove: async () => {

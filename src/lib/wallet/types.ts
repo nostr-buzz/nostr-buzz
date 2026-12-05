@@ -28,6 +28,7 @@ export interface LightningAddressService {
   get(): Promise<string | undefined>;
   available(username: string): Promise<boolean>;
   register(username: string): Promise<string>;
+  rename(previous: string, username: string): Promise<string>;
   remove(): Promise<void>;
 }
 
