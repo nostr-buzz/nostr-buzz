@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
 import { isSupportLnurl, relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
 import { paymentRequest } from './wallet/paymentRequest';
-import { fetchLnurlPay, requireLocalSparkRoute } from './zap';
+import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
 
@@ -93,6 +93,36 @@ function receipt(raw: string, bolt11: string, tags: string[][] = []) {
   return finalizeEvent({ kind: 9735, created_at: timestamp, content: '',
     tags: [...targetTags, ['description', raw], ['bolt11', bolt11], ...tags] }, providerKey);
 }
+
+it.each([
+  { delay: 18_000, completes: true },
+  { delay: 75_000, completes: false },
+])('handles a local invoice taking $delay ms without retrying it', async ({ delay, completes }) => {
+  vi.useFakeTimers();
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  try {
+    const signed = request();
+    const pr = invoice('h', JSON.stringify(signed));
+    const fetch = vi.fn((_url: URL, { signal }: { signal: AbortSignal }) => new Promise<Response>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      setTimeout(() => resolve(Response.json({ pr })), delay);
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const pay = { callback, allowsNostr: true, minSendable: 1000, maxSendable: 100_000, commentAllowed: 0 };
+    const pending = fetchZapInvoice(pay, signed, 42_000, undefined, new AbortController().signal);
+    const result = completes ? expect(pending).resolves.toBe(pr) : expect(pending).rejects.toThrow(/too long to create an invoice/);
+    await vi.advanceTimersByTimeAsync(delay);
+    await result;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    timer.mockRestore();
+    vi.useRealTimers();
+  }
+});
 
 it('keeps the alert contract and identifies a committed social request across issuer rotation', () => {
   const signed = request();

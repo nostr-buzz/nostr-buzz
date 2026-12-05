@@ -232,8 +232,8 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     setBusy(true);
     setError(undefined);
     try {
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
-      const pay = await fetchLnurlPay(lnurl, signal);
+      const { signal } = controller;
+      const pay = await fetchLnurlPay(lnurl, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
       const text = comment.trim();
       const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, text, signal);
       if (controller.signal.aborted) return;

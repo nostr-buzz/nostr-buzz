@@ -161,8 +161,19 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
     if (Array.from(comment).length > pay.commentAllowed) throw new Error(tf('This recipient accepts comments up to {n} characters. Shorten your note to continue.', { n: pay.commentAllowed }));
     url.searchParams.set('comment', comment);
   }
-  const response = await fetch(url, { signal });
-  const body = (await response.json()) as { pr?: string; status?: string; reason?: string };
+  // A cold Spark invoice worker can use its full 60-second server deadline.
+  const localIssuer = url.origin === (PUSH_SERVER || 'https://push.nostr.buzz');
+  const deadline = AbortSignal.timeout(localIssuer ? 70_000 : 15_000);
+  const invoiceSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  let body: { pr?: string; status?: string; reason?: string };
+  try {
+    const response = await fetch(url, { signal: invoiceSignal });
+    body = await response.json();
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (deadline.aborted) throw new Error(t('The wallet took too long to create an invoice. Try again.'), { cause: error });
+    throw error;
+  }
   if (body.status === 'ERROR' || typeof body.pr !== 'string') throw new Error(body.reason || "Their wallet didn't send an invoice.");
   // The invoice must be for exactly the amount asked, or a wallet could overcharge.
   let invoiceAmount: number;
