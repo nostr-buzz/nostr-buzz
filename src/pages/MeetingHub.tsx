@@ -14,6 +14,7 @@ import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/u
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { createMeeting, meetingError, meetingPath, roomFromInvite, roomSlug, validSlug } from '@/lib/meetings/api';
 import { formatStart, localStartChoices, type ReminderMinutes } from '@/lib/meetings/calendar';
+import { createLocalPlan, planPath, readPlanInvite } from '@/lib/meetings/localSchedule';
 
 import { locale, t, tf } from '@/lib/i18n';
 const FEATURES = [
@@ -74,7 +75,7 @@ export default function MeetingHub() {
             </section>
           </TabsContent>
         </Tabs>
-        {user && <HostSchedules key={user.pubkey} user={user} />}
+        {user && <HostSchedules key={user.pubkey} owner={user.pubkey} />}
         </div>
       </main>
     </div>
@@ -88,7 +89,7 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
   const [password, setPassword] = useState('');
   const [waitingRoom, setWaitingRoom] = useState(false);
   const [scheduled, setScheduled] = useState(false);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requirePassword, setRequirePassword] = useState(false);
   const [wallTime, setWallTime] = useState('');
   const [laterStart, setLaterStart] = useState(false);
   const [reminderMinutes, setReminder] = useState<ReminderMinutes>(15);
@@ -103,11 +104,22 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (pending.current) return;
-    if (scheduled && (!startsAt || startsAt <= Date.now() / 1000)) {
-      setError(t('Choose a valid future start time.'));
+    if (scheduled) {
+      if (!startsAt || startsAt <= Date.now() / 1000) {
+        setError(t('Choose a valid future start time.'));
+        return;
+      }
+      try {
+        const plan = createLocalPlan({
+          owner: user.pubkey, title: title.trim(), schedule: { startsAt, reminderMinutes }, waitingRoom, locked: requirePassword,
+        });
+        void navigate(planPath(plan));
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : t('This device could not save the meeting.'));
+      }
       return;
     }
-    if (!scheduled && !validSlug(slug)) {
+    if (!validSlug(slug)) {
       setError(t('Use up to 60 letters, numbers or hyphens for the room link.'));
       return;
     }
@@ -116,8 +128,7 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
     setBusy(true);
     setError('');
     try {
-      const room = scheduled ? { startsAt, reminderMinutes, requestId } : slug;
-      const info = await createMeeting(room, title.trim(), password, user, controller.signal, waitingRoom);
+      const info = await createMeeting(slug, title.trim(), password, user, controller.signal, waitingRoom);
       if (!controller.signal.aborted) void navigate(meetingPath(info.slug));
     } catch (reason) {
       if (!controller.signal.aborted) setError(meetingError(reason));
@@ -163,7 +174,13 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
       </div>}
       {/* Who can get in: both are optional, so they sit together and apart from the basics. */}
       <div className="divide-y rounded-xl border">
-        <div className="space-y-2 p-4"><Label htmlFor="meeting-password">{t('Password')}{' '}<span className="font-normal text-muted-foreground">{t('(optional)')}</span></Label>
+        {scheduled ? <div className="flex items-center justify-between gap-4 p-4">
+          <div>
+            <Label htmlFor="meeting-require-password">{t('Require password')}</Label>
+            <p id="meeting-password-hint" className="mt-1 text-sm text-muted-foreground">{t('Choose the password when you start the meeting.')}</p>
+          </div>
+          <Switch id="meeting-require-password" aria-describedby="meeting-password-hint" checked={requirePassword} onCheckedChange={setRequirePassword} />
+        </div> : <div className="space-y-2 p-4"><Label htmlFor="meeting-password">{t('Password')}{' '}<span className="font-normal text-muted-foreground">{t('(optional)')}</span></Label>
           <div className="relative">
             <Input id="meeting-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} disabled={busy} maxLength={128}
               onChange={e => setPassword(e.target.value)} className="h-11 pe-11" />
@@ -172,7 +189,7 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
               {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
             </button>
           </div>
-        </div>
+        </div>}
         <div className="flex items-center justify-between gap-4 p-4">
           <div className="flex min-w-0 items-start gap-3">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -190,14 +207,35 @@ function CreateRoom({ user }: { user: NonNullable<ReturnType<typeof useCurrentUs
   );
 }
 
+function pathFromInvite(input: string): string | undefined {
+  let source = input.trim();
+  let hash = '';
+  if (source.includes('#')) {
+    try {
+      const url = new URL(source.startsWith('nostr.buzz/') ? 'https://' + source : source, location.origin);
+      hash = url.hash;
+      url.hash = '';
+      source = url.href;
+    } catch {
+      return;
+    }
+  }
+  const slug = roomFromInvite(source);
+  if (!slug) return;
+  if (hash && /^p-[0-9a-f]{32}$/.test(slug)) {
+    return readPlanInvite(slug, hash) ? meetingPath(slug) + hash : undefined;
+  }
+  return meetingPath(slug);
+}
+
 function FindRoom() {
   const navigate = useNavigate();
   const [input, setInput] = useState('');
   const [error, setError] = useState('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const slug = roomFromInvite(input);
-    if (slug) void navigate(meetingPath(slug));
+    const path = pathFromInvite(input);
+    if (path) void navigate(path);
     else setError(t('Enter a nostr.buzz meeting link or room name.'));
   };
   return (

@@ -16,6 +16,8 @@ A participant can subscribe in one room and publish microphone, camera, and scre
 
 Use `/api/meetings` on the public broker origin. Encode each slug path segment with `encodeURIComponent(slug)`. POSTs take UTF-8 `application/json`, up to 4,096 bytes. Browser clients can use a credentialless cross-origin request with `Content-Type` and `Authorization`. All broker responses use `Cache-Control: no-store`.
 
+The web app saves new meeting schedules in the host's browser. The invite link carries the title, time, reminder, host public key and admission settings in its URL fragment. Opening the invitation and downloading it to a calendar work without the meeting service. Starting the meeting creates a regular room through the broker. A guest who selects Join can then check the room and enter through the lobby. Hosts choose any required password at startup.
+
 | Request | Body and authorization | Success |
 | --- | --- | --- |
 | `POST /api/meetings` | `{slug,title,password?,waitingRoom?}`, signed | `201` with public room information |

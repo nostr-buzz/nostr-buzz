@@ -5,10 +5,13 @@ import QRCode from 'qrcode';
 import { expect, test, vi } from 'vitest';
 
 import App from './App';
+import { HostSchedules } from './components/meeting/MeetingSchedule';
 import { MobileSupporters, SocialSidebar } from './components/social/SocialSidebar';
 import { PaymentQRCode } from './components/wallet/PaymentQRCode';
 import { LightningAddressDialog } from './components/wallet/SparkDialogs';
 import * as blockList from './hooks/useBlockList';
+import { fetchLinkPreview } from './lib/linkPreview';
+import { createLocalPlan, planPath, readPlanInvite, removeLocalPlan } from './lib/meetings/localSchedule';
 import type { Supporter } from './lib/social/supporters';
 import { TestApp } from './test/TestApp';
 
@@ -23,6 +26,36 @@ vi.mock('@/lib/relayPool', async (original) => {
 
 test('App', () => {
   render(<App />);
+});
+
+test('scheduled meetings and shared invitation previews work with the meeting service offline', async () => {
+  const fetch = vi.fn().mockRejectedValue(new TypeError('offline'));
+  vi.stubGlobal('fetch', fetch);
+  const owner = 'a'.repeat(64);
+  const view = render(<HostSchedules owner={owner} />, { wrapper: TestApp });
+  let slug: string | undefined;
+  try {
+    const input = {
+      title: 'جلسهٔ فردا', owner, waitingRoom: true, locked: false,
+      schedule: { startsAt: Math.floor(Date.now() / 1000) + 3600, reminderMinutes: 15 as const },
+    };
+    const plan = await act(() => createLocalPlan(input));
+    slug = plan.slug;
+    const invite = new URL(planPath(plan), location.origin);
+    expect(view.getByRole('link', { name: /جلسهٔ فردا/ })).toHaveAttribute('href', planPath(plan));
+    view.rerender(<HostSchedules owner={'b'.repeat(64)} />);
+    expect(view.queryByRole('link')).toBeNull();
+    view.rerender(<HostSchedules owner={owner} />);
+    expect(view.getByRole('link')).toBeVisible();
+    expect(readPlanInvite(slug, invite.hash)).toEqual(plan);
+    expect(readPlanInvite(slug, invite.hash.slice(0, -2))).toBeUndefined();
+    expect(await fetchLinkPreview(invite.href)).toMatchObject({ url: invite.href, title: 'Scheduled meeting' });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    if (slug) removeLocalPlan(owner, slug);
+    vi.unstubAllGlobals();
+  }
 });
 
 test('a live supporter receipt updates the visible total and rank while the initial read is pending', async () => {
