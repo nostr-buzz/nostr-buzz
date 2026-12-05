@@ -171,17 +171,9 @@ export function CreateSparkDialog({ open, onOpenChange, onReviewReceiving }: {
                   {tf('I wrote down these {n} words and keep them safe.', { n: words.length })}
                 </Label>
               </div>
-              <div className="space-y-2 rounded-xl border p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor={checkboxId + '-offline'}>{t('Offline receiving')}</Label>
-                  <Switch id={checkboxId + '-offline'} checked={offlineReceiving} onCheckedChange={setOfflineReceiving}
-                    disabled={busy} aria-describedby={checkboxId + '-details'} />
-                </div>
-                <p id={checkboxId + '-details'} className="text-sm text-muted-foreground">
-                  {offlineReceiving
-                    ? t('Receive Spark payments while your device is offline. After creation, you’ll be asked to authorize nostr.buzz to hold a key that can spend your full wallet balance.')
-                    : t('Open your wallet to claim payments. You can enable offline receiving later in wallet settings.')}
-                </p>
+              <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
+                <Label htmlFor={checkboxId + '-offline'}>{t('Offline receiving')}</Label>
+                <Switch id={checkboxId + '-offline'} checked={offlineReceiving} onCheckedChange={setOfflineReceiving} disabled={busy} />
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
             </DialogBody>
