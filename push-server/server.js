@@ -24,6 +24,7 @@ import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
+import { SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
 import { publishZap } from './zap-delivery.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
 
@@ -1277,6 +1278,18 @@ function lightningKeys() {
 const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
+const supporterWalletActive = () => NIP05_DOMAIN === 'nostr.buzz' && nip05Names.get('milad')?.pubkey === SUPPORTER_OWNER && Boolean(nip05Names.get('milad')?.spark);
+let importingSupporters = false;
+async function importSupporters() {
+  if (!supporterWalletActive() || importingSupporters) return;
+  importingSupporters = true;
+  try { await syncSupporterHistory(ZAP_RELAYS, zapPubkey, received.supporters.record); }
+  catch { log('Could not sync public supporter receipts.'); }
+  finally { importingSupporters = false; }
+}
+setTimeout(importSupporters, 1000).unref();
+setInterval(importSupporters, 24 * 60 * 60_000).unref();
+
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
 const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log, dmReads.hasRead);
 // Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
@@ -1549,6 +1562,12 @@ async function handleLightning(request, response, pathname, searchParams, header
       if (Object.keys(body).length !== 1) throw new HttpError(400, 'Expected message references.');
       send(200, { messages: received.lookup(owner, spark, messageRefs(body.refs), true) });
     }
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/social/supporters') {
+    open();
+    headers['Cache-Control'] = 'public, max-age=10';
+    send(200, { address: 'milad@nostr.buzz', recipient: SUPPORTER_OWNER, active: supporterWalletActive(), supporters: received.supporters.top() });
     return true;
   }
   if (request.method === 'GET' && pathname === '/names/snapshot') {

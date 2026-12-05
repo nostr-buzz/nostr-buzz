@@ -26,12 +26,11 @@ mkdir "$stage/service" "$stage/data"
 for f in Dockerfile package.json package-lock.json server.js spark-invoices.js received-messages.js docker-compose.yml .env; do
   cp -- "$deployment/$f" "$stage/service/$f"
 done
-if grep -Fq zap-delivery.js "$stage/service/Dockerfile"; then
-  cp -- "$deployment/zap-delivery.js" "$stage/service/zap-delivery.js"
-fi
-if grep -Fq dm-reads.js "$stage/service/Dockerfile"; then
-  cp -- "$deployment/dm-reads.js" "$stage/service/dm-reads.js"
-fi
+for module in zap-delivery.js dm-reads.js declarative-push.js web-push-delivery.js social-push.js supporters.js; do
+  if grep -Fq "$module" "$stage/service/Dockerfile"; then
+    cp -- "$deployment/$module" "$stage/service/$module"
+  fi
+done
 # The service writes each independent JSON store by atomic rename. Read only
 # the committed files, never a temporary file being written or a stale backup.
 docker exec "$id" tar -C /data -cf - nip05.json lightning.json vapid.json subscriptions.json |

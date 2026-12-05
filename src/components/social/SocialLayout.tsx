@@ -1,6 +1,6 @@
 import { Award, Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, Sticker, User, Users, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
@@ -69,8 +69,17 @@ function SocialNavLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
+const sidebarWidth = '(min-width: 64rem)';
+const hasRightColumn = () => window.matchMedia(sidebarWidth).matches;
+function watchRightColumn(notify: () => void) {
+  const media = window.matchMedia(sidebarWidth);
+  media.addEventListener('change', notify);
+  return () => media.removeEventListener('change', notify);
+}
+
 export function SocialLayout({ children }: { children?: ReactNode }) {
   const { user } = useCurrentUser();
+  const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   const { totalUnread } = useDM();
   const unseen = useUnseenNotifications();
   const newBadges = usePersonBadges(user?.pubkey).pending.length;
@@ -91,13 +100,13 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     { to: '/social', label: t('Home'), icon: Home },
     { to: '/social/reads', label: t('Reads'), icon: BookOpen },
     { to: '/social/explore', label: t('Explore'), icon: Compass },
-    { to: '/social/emojis', label: t('Emoji packs'), icon: Sticker, inMore: true },
     { to: '/social/people', label: t('People'), icon: Users, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
     ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),
     { to: '/', label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
     { to: '/meeting', label: t('Meeting'), icon: Video, inMore: true },
     { to: '/wallet', label: t('Wallet'), icon: Wallet, inMore: true },
+    { to: '/social/emojis', label: t('Emoji packs'), icon: Sticker, inMore: true },
     ...(user ? [
       { to: `/${nip19.npubEncode(user.pubkey)}`, label: t('Profile'), icon: User, inMore: true },
     ] : []),
@@ -174,9 +183,10 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
         </ScrollArea>
 
         <main className="min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
+          {!wide && <SocialSidebar compact />}
           {children ?? <Outlet />}
         </main>
-        <SocialSidebar />
+        {wide && <SocialSidebar />}
       </div>
 
       <SocialBottomNav items={items.filter((item) => !item.inMore)} moreItems={moreItems} activePath={activePath} unseen={unseen} accessory={composeAction(true)} />

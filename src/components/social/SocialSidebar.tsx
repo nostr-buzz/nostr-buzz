@@ -1,71 +1,92 @@
-import { BookOpen } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { bech32 } from '@scure/base';
+import { ChevronDown, ChevronUp, ExternalLink, Trophy, Zap } from 'lucide-react';
+import { nip19 } from 'nostr-tools';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
-import { CustomEmojiText } from '@/components/CustomEmoji';
-import { AuthorName } from '@/components/chat/UserAvatar';
-import { DiscoverySearch, TopicLinks } from '@/components/social/Discovery';
-import { PeopleList } from '@/components/social/PeopleList';
+import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
+import { ZapDialog } from '@/components/social/ZapDialog';
+import { Button } from '@/components/ui/button';
+import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useArticles } from '@/hooks/useArticles';
+import { useBlockedSet } from '@/hooks/useBlockList';
+import { useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useFeed } from '@/hooks/useSocial';
-import { articleRoute } from '@/lib/social/articles';
-import { contentWarning, NOTE, recentTopics } from '@/lib/social/notes';
+import { SUPPORT_ADDRESS, SUPPORT_LNURL, useSupporters } from '@/hooks/useSupporters';
+import { displayName } from '@/lib/format';
+import { locale, t, tf } from '@/lib/i18n';
 
-import { t } from '@/lib/i18n';
-const wideScreen = '(min-width: 64rem)';
-function subscribeWidth(notify: () => void) {
-  const media = window.matchMedia(wideScreen);
-  media.addEventListener('change', notify);
-  return () => media.removeEventListener('change', notify);
-}
+const lnurl = bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(SUPPORT_LNURL)), false);
+const walletLink = 'lightning:' + lnurl;
+const number = new Intl.NumberFormat(locale());
 
-function ActiveTopics() {
-  const feed = useFeed('global');
-  const notes = feed.events.filter(event => event.kind === NOTE && event.content.trim() && !contentWarning(event));
-  const topics = recentTopics(notes).slice(0, 10);
-  if (!topics.length) return null;
-  return <section><h2 className="mb-3 font-display text-base font-bold">{t('Active topics')}</h2><TopicLinks topics={topics} /></section>;
-}
-
-function ReadingShelf() {
-  const { articles, isLoading } = useArticles();
-  const { pathname } = useLocation();
-  const picks = articles.filter(article => !contentWarning(article.event) && articleRoute(article) !== pathname).slice(0, 4);
-  const topics = [...new Set(picks.flatMap(article => article.topics))].slice(0, 10);
-  return <>
-    <section>
-      <Link to="/social/reads" className="mb-2 flex items-center justify-between py-1 font-display text-base font-bold hover:text-amber-800 dark:hover:text-amber-300">
-        {t('More to read')} <BookOpen aria-hidden="true" className="size-4 text-muted-foreground" />
-      </Link>
-      {picks.length ? <ul className="divide-y divide-border/60">{picks.map(article =>
-        <li key={article.event.id}><Link to={articleRoute(article)} className="group block rounded-sm py-3">
-          <AuthorName pubkey={article.event.pubkey} className="block truncate text-xs text-muted-foreground" />
-          <span dir="auto" className="mt-1 line-clamp-2 text-start font-semibold leading-snug group-hover:text-amber-800 dark:group-hover:text-amber-300 [overflow-wrap:anywhere]"><CustomEmojiText text={article.title} tags={article.event.tags} /></span>
-        </Link></li>)}</ul> : isLoading ? <Skeleton className="h-20" /> : <p className="text-sm text-muted-foreground">{t('No more articles from your relays.')}</p>}
-    </section>
-    {topics.length > 0 && <section><h2 className="mb-3 font-display text-base font-bold">{t('In these articles')}</h2>
-      <ul className="flex flex-wrap gap-2">{topics.map(topic => <li key={topic} className="max-w-full truncate rounded-full bg-muted px-3 py-1.5 text-sm"><bdi>#{topic}</bdi></li>)}</ul>
-    </section>}
-  </>;
-}
-
-export function SocialSidebar() {
-  const wide = useSyncExternalStore(subscribeWidth, () => window.matchMedia(wideScreen).matches, () => false);
-  const { pathname, search } = useLocation();
+export function SocialSidebar({ compact = false }: { compact?: boolean }) {
   const { user } = useCurrentUser();
-  const networkExplore = pathname === '/social/explore' && !['media', 'topics'].includes(new URLSearchParams(search).get('view') ?? '');
-  if (!wide || (networkExplore && !user)) return null;
-  const reading = pathname.startsWith('/social/reads') || pathname.startsWith('/naddr1');
-  return (
-    <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-64 shrink-0 self-start xl:w-80">
-      <aside aria-label={t('Discover on Nostr')} className="space-y-7 overscroll-y-contain px-4 py-5 xl:px-6">
-        {pathname !== '/social/explore' && <DiscoverySearch />}
-        {reading ? <ReadingShelf /> : !networkExplore && <ActiveTopics />}
-        {user && pathname !== '/social/people' && <div className="-mx-4 border-t"><PeopleList key={user.pubkey} owner={user.pubkey} preview /></div>}
-      </aside>
-    </ScrollArea>
-  );
+  const board = useSupporters();
+  const [zapOpen, setZapOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const entries = board.data?.supporters ?? [];
+  const limit = compact && !expanded ? 3 : 100;
+  const visible = entries.slice(0, limit);
+  const blocked = useBlockedSet();
+  const profiles = useContactProfiles(visible.map(person => person.pubkey).filter(key => !blocked.has(key)));
+  const byKey = new Map(profiles.data?.map(person => [person.pubkey, person]));
+  const active = board.data?.active;
+  const body = <>
+    <section aria-label={t('Support nostr.buzz')} className="rounded-2xl border bg-card p-4 text-card-foreground">
+      <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold"><Zap aria-hidden="true" className="size-5 fill-primary text-primary" />{t('Support nostr.buzz')}</h2>
+      <div className={compact ? 'flex flex-wrap items-center gap-4' : 'flex flex-col items-center gap-3 text-center'}>
+        {active && <a href={walletLink} aria-label={t('Open in Lightning wallet')} className="block shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
+          <QRCodeCanvas value={'LIGHTNING:' + lnurl.toUpperCase()} scale={6} margin={4}
+            className={compact ? 'w-32! [image-rendering:pixelated]' : 'w-44! [image-rendering:pixelated]'} />
+        </a>}
+        {board.isPending && <Skeleton aria-hidden="true" className={compact ? 'size-32' : 'size-44'} />}
+        <div className={compact ? 'min-w-0 flex-1 space-y-2' : 'w-full space-y-2'}>
+          <bdi className="block text-sm font-semibold" dir="ltr">{SUPPORT_ADDRESS}</bdi>
+          {user && active && board.data ? <Button size="sm" className="rounded-full" onClick={() => setZapOpen(true)}>
+            <Zap aria-hidden="true" />{t('Send a public zap')}
+          </Button> : active ? <Button asChild size="sm" variant="outline" className="rounded-full">
+            <a href={walletLink}><ExternalLink aria-hidden="true" />{t('Open wallet')}</a>
+          </Button> : active === false ? <p role="status" className="text-xs text-muted-foreground">{t('This wallet cannot accept public zaps right now.')}</p> : null}
+        </div>
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t('Ranked by total sats. Send a public Nostr zap to have your payment count.')}</p>
+    </section>
+    <section aria-label={t('Top 100 supporters')}>
+      <h2 className="mb-2 flex items-center gap-2 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
+      {board.isError && <div role="status" className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
+      </div>}
+      {board.isPending ? <div aria-busy="true" aria-label={t('Loading')} className="space-y-2">
+        {[1, 2, 3].map(row => <Skeleton key={row} className="h-10 rounded-lg" />)}
+      </div> : board.data && !entries.length ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+        {t('The first public zap earns the first spot.')}
+      </p> : <ol className="divide-y divide-border/60">
+        {visible.map(({ pubkey, sats }, i) => {
+          const person = byKey.get(pubkey);
+          if (blocked.has(pubkey)) return <li key={pubkey} className="flex min-h-12 items-center gap-2 text-xs text-muted-foreground">
+            <span className="w-6 text-center tabular-nums">{number.format(i + 1)}</span>
+            <span className="flex-1">{t('Blocked')}</span><span className="pe-1 tabular-nums">{tf('{n} sats', { n: number.format(sats) })}</span>
+          </li>;
+          return <li key={pubkey}>
+            <Link to={'/' + nip19.npubEncode(pubkey)} className="flex min-h-12 items-center gap-2 rounded-md py-1 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+              <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted-foreground tabular-nums">{number.format(i + 1)}</span>
+              <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-8 shrink-0" />
+              <bdi className="min-w-0 flex-1 truncate text-sm font-semibold"><ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /></bdi>
+              <span className="shrink-0 pe-1 text-xs font-medium tabular-nums">{tf('{n} sats', { n: number.format(sats) })}</span>
+            </Link>
+          </li>;
+        })}
+      </ol>}
+      {compact && entries.length > 3 && <Button variant="ghost" className="w-full" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? <ChevronUp /> : <ChevronDown />}{expanded ? t('Show fewer supporters') : t('Show all supporters')}
+      </Button>}
+    </section>
+    {zapOpen && active && board.data && <ZapDialog pubkey={board.data.recipient} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={setZapOpen} />}
+  </>;
+  if (compact) return <aside aria-label={t('Supporters')} className="space-y-4 border-b px-4 py-4">{body}</aside>;
+  return <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
+    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5">{body}</aside>
+  </ScrollArea>;
 }
