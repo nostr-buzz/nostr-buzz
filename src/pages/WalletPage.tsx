@@ -25,7 +25,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDialog';
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
-import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet/WalletDialogs';
+import { ConnectNwcDialog, ReceiveDialog, SendDialog, TransactionDetails } from '@/components/wallet/WalletDialogs';
 import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
@@ -421,35 +421,39 @@ function History({ backend }: { backend: WalletBackend }) {
         const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id];
         const title = tx.description && tx.description !== message ? tx.description : (incoming ? t('Received') : t('Sent'));
         return (
-          <li key={tx.direction + ':' + tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3">
-            <span
-              className={cn(
-                'flex size-10 shrink-0 items-center justify-center rounded-full',
-                incoming ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground',
-              )}
-            >
-              {incoming ? <ArrowDownLeft className="size-5" /> : <ArrowUpRight className="size-5" />}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span dir="auto" className="block font-medium wrap-anywhere">
-                {title}
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                <RelativeTime seconds={tx.createdAt} />
-                {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? t('Pending') : t('Failed')}`}
-              </span>
-            </span>
-            <span
-              className={cn(
-                'shrink-0 font-semibold tabular-nums',
-                incoming && 'text-emerald-600 dark:text-emerald-400',
-                tx.status === 'failed' && 'line-through opacity-60',
-              )}
-            >
-              {incoming ? '+' : '−'}
-              {tx.amountSats.toLocaleString()}
-            </span>
-            {message && <p dir="auto" className="col-span-2 col-start-2 mt-1 min-w-0 text-start text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{message}</p>}
+          <li key={tx.direction + ':' + tx.id}>
+            <TransactionDetails tx={tx} walletKind={backend.kind} message={message}>
+              <button type="button" className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 text-start hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                <span
+                  className={cn(
+                    'flex size-10 shrink-0 items-center justify-center rounded-full',
+                    incoming ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground',
+                  )}
+                >
+                  {incoming ? <ArrowDownLeft className="size-5" /> : <ArrowUpRight className="size-5" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span dir="auto" className="block font-medium wrap-anywhere">
+                    {title}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    <RelativeTime seconds={tx.createdAt} interactive={false} />
+                    {tx.status !== 'completed' && ` · ${tx.status === 'pending' ? t('Pending') : t('Failed')}`}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    'shrink-0 font-semibold tabular-nums',
+                    incoming && 'text-emerald-600 dark:text-emerald-400',
+                    tx.status === 'failed' && 'line-through opacity-60',
+                  )}
+                >
+                  {incoming ? '+' : '−'}
+                  {tx.amountSats.toLocaleString()}
+                </span>
+                {message && <span dir="auto" className="col-span-2 col-start-2 mt-1 min-w-0 text-start text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{message}</span>}
+              </button>
+            </TransactionDetails>
           </li>
         );
       })}

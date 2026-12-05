@@ -9,7 +9,8 @@ const supportService = 'https://push.nostr.buzz';
 const supportPath = '/.well-known/lnurlp/nostr.buzz';
 export const SUPPORT_LNURL = supportService + supportPath;
 export function isSupportLnurl(url: string) {
-  return url === SUPPORT_LNURL || url === 'https://nostr.buzz' + supportPath;
+  const normalized = url.toLowerCase().replace(/\/$/, '');
+  return normalized === SUPPORT_LNURL || normalized === 'https://nostr.buzz' + supportPath;
 }
 export const SUPPORT_RECIPIENT = 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df';
 const receiptRelays = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.ditto.pub/'];

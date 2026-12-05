@@ -40,6 +40,7 @@ type Step = { name: 'amount' } | { name: 'working' }
 interface ZapDialogProps {
   pubkey: string;
   publicLightningAddress?: string;
+  onChoosePrivatePayment?: (sats: number) => void;
   initialSats?: number;
   event?: NostrEvent;
   open: boolean;
@@ -69,7 +70,7 @@ export function ZapDialog(props: ZapDialogProps) {
   return props.open ? <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.publicLightningAddress, props.event?.id])} {...props} user={user} /> : null;
 }
 
-function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
+function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, onChoosePrivatePayment, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
   const { nostr } = useNostr();
   const { config } = useAppContext();
   const discovery = useDiscoveryRelays();
@@ -235,6 +236,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
           <>
             <DialogBody>
               <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
+                {publicLightningAddress && <p className="text-sm text-muted-foreground">{t('This public zap adds your name and sats to the supporters list.')}</p>}
                 <div className="grid grid-cols-3 gap-2">
                   {PRESETS.map((preset) => (
                     <button
@@ -280,11 +282,14 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
                 )}
               </fieldset>
             </DialogBody>
-            <DialogFooter>
+            <DialogFooter className={onChoosePrivatePayment ? 'flex-col sm:flex-col' : undefined}>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
                 {step.name === 'working' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
                 {user ? `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}` : t('Log in to zap')}
               </Button>
+              {onChoosePrivatePayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePrivatePayment(amount)}>
+                {t('Pay without appearing on the list')}
+              </Button>}
             </DialogFooter>
           </>
         )}

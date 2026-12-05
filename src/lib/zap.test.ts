@@ -271,9 +271,10 @@ it.each([
 
 it('recognizes the live support QR and the original payment address in Send', () => {
   const qr = bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(SUPPORT_LNURL)), false);
-  for (const value of ['LIGHTNING:' + qr.toUpperCase(), SUPPORT_ADDRESS]) {
+  for (const value of ['LIGHTNING:' + qr.toUpperCase(), SUPPORT_ADDRESS, SUPPORT_ADDRESS.toUpperCase(), SUPPORT_LNURL + '/']) {
     const { step } = paymentRequest(value);
     expect(step.name === 'amount' && isSupportLnurl(step.lnurl)).toBe(true);
   }
   expect(isSupportLnurl(live)).toBe(false);
+  expect(isSupportLnurl(SUPPORT_LNURL + '.example')).toBe(false);
 });

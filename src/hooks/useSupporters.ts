@@ -12,7 +12,7 @@ const leaderboard = z.object({
 const boardUrl = (import.meta.env.DEV && import.meta.env.VITE_LOCAL_SUPPORTERS_URL)
   || `${PUSH_SERVER || 'https://push.nostr.buzz'}/social/supporters`;
 
-export function useSupporters(enabled = true) {
+export function useSupporters() {
   const { nostr } = useNostr();
   const client = useQueryClient();
   return useQuery({
@@ -20,7 +20,7 @@ export function useSupporters(enabled = true) {
     queryFn: async ({ signal }) => {
       try {
         const res = await fetch(boardUrl, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]), credentials: 'omit',
+          signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), credentials: 'omit',
         });
         if (!res.ok) throw new Error('Supporter board unavailable');
         return { ...leaderboard.parse(await res.json()), fromRelays: false };
@@ -29,7 +29,7 @@ export function useSupporters(enabled = true) {
         return relayLeaderboard(nostr, client, signal);
       }
     },
-    enabled, staleTime: 10_000, refetchInterval: query => query.state.data?.fromRelays ? 60_000 : 15_000,
+    staleTime: 10_000, refetchInterval: query => query.state.data?.fromRelays ? 60_000 : 15_000,
     retry: 1, refetchOnWindowFocus: true,
   });
 }

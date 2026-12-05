@@ -142,7 +142,7 @@ function historyTransaction(tx: NwcTransaction, index: number): WalletTx {
     id: `${tx.type}:${paymentHash ?? `${tx.created_at}-${index}`}`,
     paymentHash, descriptionHash, direction: tx.type,
     amountSats: Math.floor(tx.amount / 1000),
-    feeSats: tx.fees_paid ? Math.ceil(tx.fees_paid / 1000) : undefined,
+    feeSats: typeof tx.fees_paid === 'number' ? tx.fees_paid / 1000 : undefined,
     message: zap ?? trimmedText(metadata.comment) ?? trimmedText(metadata.message) ?? trimmedText(payer.message),
     description: invoiceDescription(tx.description) ?? (!conflict ? invoiceDescription(invoice?.description) : undefined)
       ?? (name ? (tx.type === 'incoming' ? tf('From {name}', { name }) : tf('To {name}', { name })) : undefined),
