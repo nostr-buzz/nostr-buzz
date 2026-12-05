@@ -54,7 +54,7 @@ export default function WalletPage() {
   return (
     <div className="wallet-page min-h-dvh bg-muted/30">
       <SectionHeader section="wallet" />
-      <main className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+3rem)]">
+      <main className="mx-auto max-w-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-[calc(env(safe-area-inset-bottom)+3rem)]">
         {!user ? (
           <WalletIntro join />
         ) : configured ? (

@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
+import { SectionDock } from '@/components/SectionDock';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -13,6 +14,8 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
     else navigate('/', { replace: true });
   };
   return (
+    <>
+    <SectionDock current={section === 'settings' ? undefined : section} />
     <header className="safe-sides sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md">
       <div className={cn('mx-auto flex h-14 items-center gap-2 px-2 sm:px-4', section === 'settings' ? 'max-w-2xl' : 'max-w-xl')}>
         <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label={t('Back')} onClick={back}>
@@ -22,5 +25,6 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
         <AppSwitcher current={section} className="ms-auto" />
       </div>
     </header>
+    </>
   );
 }
