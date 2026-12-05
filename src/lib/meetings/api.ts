@@ -3,7 +3,7 @@ import { NSecSigner, type NostrSigner } from '@nostrify/nostrify';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { getToken } from 'nostr-tools/nip98';
 import { z } from 'zod';
-import { reminderOptions, type MeetingSchedule } from './calendar';
+import { reminderOptions } from './calendar';
 
 const schedule = z.object({
   startsAt: z.number().int().positive().max(253402300799),
@@ -14,7 +14,15 @@ const roomInfo = z.object({
   entryLocked: z.boolean().default(false), waitingRoom: z.boolean().default(false),
   schedule: schedule.optional(),
 });
-const scheduledRoom = roomInfo.extend({ schedule });
+export type MeetingInfo = z.infer<typeof roomInfo>;
+
+/** The normal room API resolves a slug. Planned links also identify the host and entry policy. */
+export function verifyPlannedRoom(room: MeetingInfo, plan: Pick<MeetingInfo, 'slug' | 'owner' | 'locked' | 'waitingRoom'>) {
+  if (room.slug !== plan.slug || room.owner !== plan.owner || room.locked !== plan.locked || room.waitingRoom !== plan.waitingRoom) {
+    throw new Error(t('The room does not match this invitation.'));
+  }
+  return room;
+}
 const admission = z.object({ url: z.string().url(), token: z.string().min(1), identity: z.string().min(1) });
 const pending = z.object({ waiting: z.literal(true), ticket: z.string().min(1) });
 const moderation = z.object({
@@ -76,11 +84,11 @@ export function temporaryMeetingIdentity(): MeetingAuthor {
   return { pubkey: getPublicKey(secret), signer: new NSecSigner(secret) };
 }
 
-class MeetingServiceError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+export class MeetingServiceError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
 }
 
-async function request(path: string, signal: AbortSignal, payload?: Record<string, unknown>, author?: MeetingAuthor) {
+async function request(path: string, signal: AbortSignal, payload?: Record<string, string | boolean>, author?: MeetingAuthor) {
   const origin = new URL(broker);
   if (origin.protocol !== 'https:' && !(localDev && origin.protocol === 'http:' && loopback(origin.hostname))) {
     throw new Error(t('The meeting service address is invalid.'));
@@ -132,21 +140,16 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
       meeting_quota: t('The room limit has been reached. End an unused meeting and try again.'),
     };
     const message = result.success && Object.hasOwn(messages, result.data.error) ? messages[result.data.error] : undefined;
-    throw new MeetingServiceError(message ?? 'The meeting service is unavailable. Please try again.', response.status);
+    throw new MeetingServiceError(message ?? t('The meeting service is unavailable. Please try again.'), response.status,
+      result.success ? result.data.error : undefined);
   }
   return response;
 }
 
-export async function createMeeting(room: string | (MeetingSchedule & { requestId: string }), title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false) {
-  const instant = typeof room === 'string';
-  const response = await request('', signal, { ...(instant ? { slug: room } : { schedule: room }), title,
+export async function createMeeting(slug: string, title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false) {
+  const response = await request('', signal, { slug, title,
     ...(password ? { password } : {}), ...(waitingRoom ? { waitingRoom } : {}) }, author);
-  return (instant ? roomInfo : scheduledRoom).parse(await response.json());
-}
-
-export async function listScheduledMeetings(author: MeetingAuthor, signal: AbortSignal) {
-  const response = await request('/host/scheduled', signal, {}, author);
-  return scheduledRoom.array().parse(await response.json());
+  return roomInfo.parse(await response.json());
 }
 
 export async function getMeeting(slug: string, signal: AbortSignal) {
@@ -189,7 +192,8 @@ export async function moderateMeeting(slug: string, action: MeetingAction, autho
 }
 
 export async function endMeeting(slug: string, host: MeetingAuthor, signal: AbortSignal) {
-  await request('/' + encodeURIComponent(slug) + '/end', signal, {}, host);
+  const response = await request('/' + encodeURIComponent(slug) + '/end', signal, {}, host);
+  if (response.status !== 204) throw new Error(t('Could not end the meeting. Try again.'));
 }
 
 export function meetingError(reason: unknown) {

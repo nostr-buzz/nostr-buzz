@@ -30,8 +30,10 @@ export async function fetchLinkPreview(url: string, signal?: AbortSignal): Promi
   // The scheduled room's unlisted invite can be recognized without sending it to a preview service.
   try {
     const target = new URL(url);
-    if ((target.origin === location.origin || target.origin === 'https://nostr.buzz') &&
-        /^\/meeting\/s-[a-f0-9]{32}\/?$/i.test(decodeURIComponent(target.pathname))) {
+    const path = decodeURIComponent(target.pathname);
+    const meetingInvite = /^\/meeting\/[ps]-[a-f0-9]{32}\/?$/i.test(path) ||
+      (path.startsWith('/meeting/') && target.hash.startsWith('#plan='));
+    if (meetingInvite && (target.origin === location.origin || target.origin === 'https://nostr.buzz')) {
       return { url: target.href, title: t('Scheduled meeting'), site: 'nostr.buzz' };
     }
   } catch { return null; }

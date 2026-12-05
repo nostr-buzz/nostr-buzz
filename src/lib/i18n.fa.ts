@@ -1,5 +1,17 @@
 /** Persian. Keys are the English text as written in the code; a missing key shows the English. */
 export const fa: Record<string, string> = {
+  "Meeting ended. This device could not remove the saved plan.": "جلسه پایان یافت. حذف آن از فهرست این دستگاه ممکن نشد.",
+  "Check the meeting name and start time.": "نام جلسه و زمان شروع را بررسی کنید.",
+  "Choose a room password": "انتخاب رمز اتاق",
+  "Choose the password when you start the meeting.": "رمز را هنگام شروع جلسه انتخاب می‌کنید.",
+  "Could not read meetings saved on this device.": "خواندن جلسه‌های ذخیره‌شده روی این دستگاه ممکن نشد.",
+  "Removing this plan from your list leaves any active meeting running.": "با حذف جلسه از این فهرست، اگر جلسه در حال برگزاری باشد ادامه پیدا می‌کند.",
+  "Require password": "ورود با رمز",
+  "Start meeting": "شروع جلسه",
+  "The host hasn’t started this meeting yet.": "میزبان هنوز جلسه را شروع نکرده است.",
+  "The room does not match this invitation.": "مشخصات اتاق با دعوت‌نامه هم‌خوانی ندارد.",
+  "This device could not save the meeting.": "ذخیرهٔ جلسه روی این دستگاه ممکن نشد.",
+  "The meeting service is unavailable. Please try again.": "سرویس تماس در دسترس نیست. دوباره تلاش کنید.",
   "Chat attachments": "پیوست‌های گفتگو",
   "Request payment": "درخواست پرداخت",
   "Payment request": "درخواست پرداخت",

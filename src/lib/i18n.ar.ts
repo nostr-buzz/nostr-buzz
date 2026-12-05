@@ -1,5 +1,17 @@
 /** Arabic. Keys are the English text as written in the code; a missing key shows the English. */
 export const ar: Record<string, string> = {
+  "Meeting ended. This device could not remove the saved plan.": "انتهى الاجتماع. تعذّرت إزالته من قائمة هذا الجهاز.",
+  "Check the meeting name and start time.": "تحقّق من اسم الاجتماع ووقت البدء.",
+  "Choose a room password": "اختيار كلمة مرور للغرفة",
+  "Choose the password when you start the meeting.": "ستختار كلمة المرور عند بدء الاجتماع.",
+  "Could not read meetings saved on this device.": "تعذّرت قراءة الاجتماعات المحفوظة على هذا الجهاز.",
+  "Removing this plan from your list leaves any active meeting running.": "عند إزالة الاجتماع من قائمتك، يستمر إذا كان جارياً.",
+  "Require password": "طلب كلمة مرور",
+  "Start meeting": "بدء الاجتماع",
+  "The host hasn’t started this meeting yet.": "لم يبدأ المضيف الاجتماع بعد.",
+  "The room does not match this invitation.": "بيانات الغرفة لا تطابق هذه الدعوة.",
+  "This device could not save the meeting.": "تعذّر حفظ الاجتماع على هذا الجهاز.",
+  "The meeting service is unavailable. Please try again.": "خدمة الاجتماعات غير متاحة. حاول مجدداً.",
   "Chat attachments": "مرفقات المحادثة",
   "Request payment": "اطلب دفعة",
   "Payment request": "طلب دفع",

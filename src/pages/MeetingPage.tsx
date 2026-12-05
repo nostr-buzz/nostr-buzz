@@ -3,13 +3,14 @@ import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Link2, LockKeyhole, Video } from 'lucide-react';
 import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { MeetingCalendar } from '@/components/meeting/MeetingSchedule';
 import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
 import { MeetingRoom } from '@/components/meeting/MeetingRoom';
 import { MeetingHostControls } from '@/components/meeting/MeetingHostControls';
 import { MeetingPreflight } from '@/components/meeting/MeetingPreflight';
+import { PlannedMeeting, type ActivatedPlan } from '@/components/meeting/PlannedMeeting';
 import { publishMeetingDevices, type MeetingDeviceChoice } from '@/components/meeting/meetingPreflightMedia';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
-  retryAdmission, temporaryMeetingIdentity, validSlug } from '@/lib/meetings/api';
+  retryAdmission, temporaryMeetingIdentity, validSlug, verifyPlannedRoom } from '@/lib/meetings/api';
+import { removeLocalPlan } from '@/lib/meetings/localSchedule';
 
 import { t } from '@/lib/i18n';
 function pause(ms: number, signal: AbortSignal) {
@@ -34,18 +36,29 @@ function pause(ms: number, signal: AbortSignal) {
 
 export default function MeetingPage() {
   const { slug = '' } = useParams();
+  const { hash } = useLocation();
   const { user } = useCurrentUser();
-  return <Lobby key={slug + ':' + (user?.pubkey ?? 'guest')} slug={slug} />;
+  const key = slug + ':' + (user?.pubkey ?? 'guest');
+  if (/^p-[0-9a-f]{32}$/.test(slug) || hash.startsWith('#plan=')) {
+    return <PlannedMeeting key={key + hash} slug={slug} hash={hash} user={user}
+      renderLobby={planned => <Lobby slug={slug} planned={planned} />} />;
+  }
+  return <Lobby key={key} slug={slug} />;
 }
 
-function Lobby({ slug }: { slug: string }) {
+function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
   const { user, metadata } = useCurrentUser();
   const { phase } = useCalls();
   const navigate = useNavigate();
+  const lookup = async (signal: AbortSignal) => {
+    const found = await getMeeting(slug, signal);
+    return planned ? verifyPlannedRoom(found, planned.plan) : found;
+  };
   const info = useQuery({
-    queryKey: ['meeting', slug],
-    queryFn: ({ signal }) => getMeeting(slug, signal),
-    enabled: validSlug(slug), staleTime: 0, gcTime: 0, retry: false,
+    queryKey: planned ? ['planned-meeting', slug, planned.plan.owner, planned.plan.locked, planned.plan.waitingRoom] : ['meeting', slug],
+    queryFn: ({ signal }) => lookup(signal),
+    initialData: planned?.room,
+    enabled: !planned && validSlug(slug), staleTime: 0, gcTime: 0, retry: false,
   });
   const [enteredName, setEnteredName] = useState<string>();
   const name = enteredName ?? (user ? displayName(user.pubkey, metadata).slice(0, 60) : '');
@@ -62,8 +75,10 @@ function Lobby({ slug }: { slug: string }) {
   const life = useRef<AbortController | null>(null);
   const host = !!user && user.pubkey === info.data?.owner;
   const canJoin = phase === 'idle' || phase === 'ended';
-  const link = location.origin + meetingPath(slug);
-  useSeoMeta({ title: (info.data?.title ?? t('Meeting')) + ' · nostr.buzz' });
+  const link = planned?.link ?? location.origin + meetingPath(slug);
+  const title = planned?.plan.title ?? info.data?.title ?? t('Meeting');
+  const schedule = planned?.plan.schedule ?? info.data?.schedule;
+  useSeoMeta({ title: title + ' · nostr.buzz' });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -94,6 +109,8 @@ function Lobby({ slug }: { slug: string }) {
     let pendingTicket: string | undefined;
     const guest = host ? sessionAuthor : temporaryMeetingIdentity();
     try {
+      // A slug can be released and reused while the participant is in preflight.
+      if (planned) await lookup(controller.signal);
       let grant = await joinMeeting(slug, name.trim(), host ? '' : password, controller.signal,
         host ? user : guest, host ? sessionAuthor.pubkey : undefined);
       let failures = 0;
@@ -113,6 +130,7 @@ function Lobby({ slug }: { slug: string }) {
         }
       }
       pendingTicket = undefined;
+      if (planned) await lookup(controller.signal);
       controller.signal.throwIfAborted();
       setWaiting(false);
       room = new Room({
@@ -165,12 +183,16 @@ function Lobby({ slug }: { slug: string }) {
     if (!host || !user || !life.current) throw new Error(t('Only the host can end this meeting.'));
     const signal = life.current.signal;
     await endMeeting(slug, user, signal);
+    if (planned) {
+      try { removeLocalPlan(user.pubkey, slug); }
+      catch { toast({ title: t('Meeting ended. This device could not remove the saved plan.') }); }
+    }
     if (!signal.aborted) leave();
   };
 
   if (active && info.data) {
     const isHost = host && hasHostRole(active.localParticipant.metadata);
-    return <MeetingRoom room={active} title={info.data.title} link={link} isHost={isHost} onLeave={leave} onEnd={end}
+    return <MeetingRoom room={active} title={title} link={link} isHost={isHost} onLeave={leave} onEnd={end}
       hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />;
   }
   return (
@@ -193,12 +215,12 @@ function Lobby({ slug }: { slug: string }) {
             <header className="mt-4 flex items-center gap-4 sm:mt-8">
               <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Video aria-hidden="true" className="size-7" /></span>
               <div className="min-w-0">
-                <h1 dir="auto" className="font-display text-2xl leading-tight font-bold wrap-anywhere sm:text-3xl">{info.data.title}</h1>
+                <h1 dir="auto" className="font-display text-2xl leading-tight font-bold wrap-anywhere sm:text-3xl">{title}</h1>
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">{info.data.locked || info.data.entryLocked ? <LockKeyhole className="size-4 shrink-0" /> : <Link2 className="size-4 shrink-0" />}{info.data.entryLocked ? t('The host has locked this meeting') : info.data.waitingRoom ? t('The host admits people from the waiting room') : info.data.locked ? t('Password-protected meeting') : t('Anyone with the link can join')}</p>
               </div>
             </header>
-            {info.data.schedule && <section aria-label={t('Scheduled meeting')} className="mt-6 space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
-              <MeetingCalendar title={info.data.title} slug={info.data.slug} schedule={info.data.schedule} />
+            {schedule && <section aria-label={t('Scheduled meeting')} className="mt-6 space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
+              <MeetingCalendar title={title} slug={info.data.slug} schedule={schedule} link={link} />
               <MeetingInvitation link={link} canSend={!!user} shareToSocial={!!user} />
             </section>}
             {/* A lobby: check how you look and sound on one side, say who you are and join on the other. */}
@@ -220,7 +242,7 @@ function Lobby({ slug }: { slug: string }) {
                   <p role="status" className="text-sm font-medium">{retrying ? t('Reconnecting to the waiting room…') : t('Waiting for the host to admit you…')}</p>
                   <Button type="button" variant="outline" className="rounded-full" onClick={() => attempt.current?.abort()}>{t('Cancel request')}</Button>
                 </div> : <Button className="h-12 w-full rounded-full text-base" disabled={connecting || !canJoin || !name.trim()}><Video />{connecting ? t('Joining…') : info.data.waitingRoom && !host ? t('Ask to join') : t('Join meeting')}</Button>}
-                {!info.data.schedule && <MeetingInvitation link={link} canSend={!!user} />}
+                {!schedule && <MeetingInvitation link={link} canSend={!!user} />}
               </section>
             </form>
           </>
