@@ -2,9 +2,11 @@ import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { LoginArea } from '@/components/auth/LoginArea';
+import { ZapDialog } from '@/components/social/ZapDialog';
 import { SectionHeader } from '@/components/SectionHeader';
 import {
   AlertDialog,
@@ -27,6 +29,7 @@ import { ConnectNwcDialog, ReceiveDialog, SendDialog } from '@/components/wallet
 import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 import { useWallet } from '@/hooks/useWallet';
 import { useWalletZapMessages } from '@/hooks/useWalletZapMessages';
 import type { WalletScan } from '@/lib/qr';
@@ -38,16 +41,28 @@ import type { WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
+type WalletIntent = WalletScan | { type: 'support-zap' };
+
 /** The Wallet app: connect a Lightning wallet, see the balance, send, receive and see history. */
 export default function WalletPage() {
   const { user } = useCurrentUser();
   const { configured, incomingScan, setIncomingScan } = useWallet();
-  const [scan, setScan] = useState(incomingScan);
+  const [params, setParams] = useSearchParams();
+  const supportLink = params.get('zap') === SUPPORT_ADDRESS;
+  const [scan, setScan] = useState<WalletIntent | undefined>(() => incomingScan ?? (supportLink ? { type: 'support-zap' } : undefined));
   useEffect(() => {
     // The open page owns the request, including during wallet setup. Back, reload
     // and account switches must never reopen a payment or retain a pairing secret.
     if (incomingScan) setIncomingScan(undefined);
   }, [incomingScan, setIncomingScan]);
+  useEffect(() => {
+    // Carry the public destination through sign-in, then consume it once for this account.
+    if (user && supportLink) setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete('zap');
+      return next;
+    }, { replace: true });
+  }, [user, supportLink, setParams]);
   const clearScan = () => setScan(undefined);
   useSeoMeta({ title: t('Wallet · nostr.buzz') });
 
@@ -58,7 +73,7 @@ export default function WalletPage() {
         {!user ? (
           <WalletIntro join />
         ) : configured ? (
-          <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} clearScan={clearScan} />
+          <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} supportZap={scan?.type === 'support-zap'} clearScan={clearScan} />
         ) : (
           <WalletSetup scan={scan} clearScan={clearScan} />
         )}
@@ -109,15 +124,15 @@ function SetupCard({
   );
 }
 
-function WalletSetup({ scan, clearScan }: { scan?: WalletScan; clearScan: () => void }) {
+function WalletSetup({ scan, clearScan }: { scan?: WalletIntent; clearScan: () => void }) {
   const [dialog, setDialog] = useState<'create' | 'restore' | 'connect' | null>(null);
   const toggle = (name: 'create' | 'restore' | 'connect') => (open: boolean) => setDialog(open ? name : null);
   return (
     <div className="space-y-4">
       <WalletIntro />
-      {scan?.type === 'payment' && (
+      {(scan?.type === 'payment' || scan?.type === 'support-zap') && (
         <div className="flex items-center gap-3 rounded-2xl border bg-card p-4">
-          <p role="status" className="flex-1 text-sm">{t('Set up a wallet to continue with your scanned payment.')}</p>
+          <p role="status" className="flex-1 text-sm">{scan.type === 'support-zap' ? t('Set up your wallet to send a zap.') : t('Set up a wallet to continue with your scanned payment.')}</p>
           <Button variant="ghost" size="sm" onClick={clearScan}>{t('Cancel')}</Button>
         </div>
       )}
@@ -188,7 +203,7 @@ function Row({
   );
 }
 
-function WalletHome({ scanned, clearScan }: { scanned?: PaymentRequest; clearScan: () => void }) {
+function WalletHome({ scanned, supportZap, clearScan }: { scanned?: PaymentRequest; supportZap: boolean; clearScan: () => void }) {
   const wallet = useWallet();
   const { connect, backend, status, error, configured } = wallet;
   const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | null>(null);
@@ -255,6 +270,7 @@ function WalletHome({ scanned, clearScan }: { scanned?: PaymentRequest; clearSca
           }}
         />
       )}
+      {backend && supportZap && <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={open => { if (!open) clearScan(); }} />}
       {backend && <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />}
       <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
       {backend?.addresses && (

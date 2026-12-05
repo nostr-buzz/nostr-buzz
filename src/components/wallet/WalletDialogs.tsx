@@ -5,7 +5,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { SUPPORT_ADDRESS, SUPPORT_LNURL, useSupporters } from '@/hooks/useSupporters';
+import { useSupporters } from '@/hooks/useSupporters';
+import { SUPPORT_ADDRESS, SUPPORT_LNURL } from '@/lib/social/supporters';
 import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';

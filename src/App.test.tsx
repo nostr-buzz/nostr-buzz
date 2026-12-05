@@ -23,11 +23,12 @@ test('the support wallet QR stays available when the ranking request fails', asy
   const view = render(<SocialSidebar compact />, { wrapper: TestApp });
   try {
     const region = within(await view.findByRole('region', { name: 'Support nostr.buzz' }));
-    const qr = region.getByRole('link', { name: 'Open in Lightning wallet' });
+    const qr = region.getByRole('link', { name: 'Zap with your nostr.buzz wallet' });
     expect(qr.querySelector('canvas')).toBeInTheDocument();
     await view.findByText('Could not update the ranking.', {}, { timeout: 4000 });
     expect(qr).toBeVisible();
-    expect(region.getByRole('link', { name: 'Open wallet' })).toHaveAttribute('href', qr.getAttribute('href'));
+    expect(qr).toHaveAttribute('href', '/wallet?zap=milad%40nostr.buzz');
+    expect(region.queryByRole('link', { name: 'Open wallet' })).not.toBeInTheDocument();
   } finally {
     view.unmount();
     vi.unstubAllGlobals();
