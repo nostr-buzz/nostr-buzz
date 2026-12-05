@@ -4,7 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { expect, test, vi } from 'vitest';
 
 import App from './App';
-import { SocialSidebar } from './components/social/SocialSidebar';
+import { MobileSupporters, SocialSidebar } from './components/social/SocialSidebar';
 import { LightningAddressDialog } from './components/wallet/SparkDialogs';
 import * as blockList from './hooks/useBlockList';
 import type { Supporter } from './lib/social/supporters';
@@ -45,8 +45,13 @@ test('a live supporter receipt updates the visible total and rank while the init
   const anon = { pubkey: null, id: 'a'.repeat(64), sats: 100, message: '<em>Thank you</em>' };
   const blocked = vi.spyOn(blockList, 'useBlockedSet').mockReturnValue(new Set([other.pubkey]));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><SocialSidebar compact /></QueryClientProvider>, { wrapper: TestApp });
+  const view = render(<QueryClientProvider client={client}><MobileSupporters /></QueryClientProvider>, { wrapper: TestApp });
   try {
+    const trigger = await view.findByRole('button', { name: 'Supporters' });
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    await view.findByRole('dialog', { name: 'Supporters' });
     await waitFor(() => expect(emit).toBeTypeOf('function'));
     expect(streamUrl).toMatch(/\/social\/supporters\/live\?v=2$/);
     expect(fetch.mock.calls[0][0]).toMatch(/\/social\/supporters\?v=2$/);
@@ -80,6 +85,9 @@ test('a live supporter receipt updates the visible total and rank while the init
     expect(await view.findByText('Could not update the ranking.')).toBeVisible();
     expect(row('100 sats')).toHaveTextContent(anon.message);
     expect(fetch.mock.calls.every(([url]) => url.endsWith('/social/supporters?v=2'))).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+    expect(location.hash).not.toBe('#supporters');
   } finally {
     view.unmount();
     client.clear();
@@ -116,7 +124,7 @@ test('editing a wallet address checks availability and updates the receiving add
 
 test('the support wallet QR stays available when the ranking request fails', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
-  const view = render(<SocialSidebar compact />, { wrapper: TestApp });
+  const view = render(<SocialSidebar />, { wrapper: TestApp });
   try {
     const region = within(await view.findByRole('region', { name: 'Support nostr.buzz' }));
     const qr = region.getByRole('link', { name: 'Zap with your nostr.buzz wallet' });
