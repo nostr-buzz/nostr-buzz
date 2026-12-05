@@ -23,6 +23,7 @@ import { Skeleton } from "./components/ui/skeleton";
 import { t } from '@/lib/i18n';
 // Pages most visits never open are downloaded when first opened, so the first screen
 // (chats, the feed) does not wait for them.
+const EmojiPacksPage = lazy(() => import("./pages/EmojiPacksPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const WalletPage = lazy(() => import("./pages/WalletPage"));
 const JoinPage = lazy(() => import("./pages/JoinPage"));
@@ -64,6 +65,7 @@ export function AppRouter() {
                 <Route path="/chat/:id" element={<ChatPage />} />
               </Route>
               {/* Settings are shared by Messenger and Social, so they have their own page. */}
+              <Route path="/emojis" element={<Suspense fallback={<PageLoading />}><EmojiPacksPage /></Suspense>} />
               <Route path="/settings" element={<Suspense fallback={<PageLoading />}><SettingsPage /></Suspense>} />
               {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
               <Route path="/wallet" element={<Suspense fallback={<PageLoading />}><WalletPage /></Suspense>} />

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, MessageCircle, Newspaper, Search, Settings, Video, Wallet } from 'lucide-react';
+import { Check, ChevronDown, MessageCircle, Newspaper, Search, Settings, Sticker, Video, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Logo } from '@/components/brand/Brand';
@@ -13,6 +13,7 @@ const destinations = [
   { id: 'social', to: '/social', label: t('Social'), icon: Newspaper },
   { id: 'meeting', to: '/meeting', label: t('Meeting'), icon: Video },
   { id: 'wallet', to: '/wallet', label: t('Wallet'), icon: Wallet },
+  { id: 'emojis', to: '/emojis', label: t('Emoji packs'), icon: Sticker },
   { id: 'settings', to: '/settings', label: t('Settings'), icon: Settings },
 ] as const;
 type App = typeof destinations[number]['id'];

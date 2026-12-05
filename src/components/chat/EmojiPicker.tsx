@@ -1,4 +1,5 @@
 import { Clock, Flower2, Hash, Heart, type LucideIcon, Pizza, Search, Smile, Sticker, ThumbsUp, Trophy } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Tabs } from 'radix-ui';
 import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -252,6 +253,9 @@ function CustomEmojiGrid({ onSelect }: Pick<EmojiPickerProps, 'onSelect'>) {
   const emojis = useCustomEmoji();
   const [limit, setLimit] = useState(CUSTOM_PAGE_SIZE);
   return <>
+    <Button asChild variant="ghost" size="sm" className="mx-2 shrink-0 self-start">
+      <Link to="/emojis"><Sticker aria-hidden="true" />{t('Manage emoji packs')}</Link>
+    </Button>
     <ScrollArea className="flex-1" style={{ paddingInlineEnd: railSpace }}>
       <div className="grid grid-cols-6 gap-0.5 p-2">
         {emojis.slice(0, limit).map(emoji => {

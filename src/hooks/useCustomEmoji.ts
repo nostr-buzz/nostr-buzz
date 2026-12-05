@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useLiveSocialEvents } from '@/hooks/useLiveSocialEvents';
 import { buildCustomEmojiPalette, type CustomEmoji, parseEmojiPackAddress } from '@/lib/customEmoji';
+import { newerEmojiEvent } from '@/lib/emojiPacks';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { queryRelays } from '@/lib/social/queryRelays';
 
@@ -17,17 +18,11 @@ const starterTags = [['emoji', 'PepeWhy', 'https://cdn.betterttv.net/emote/5a9de
 const starterCoordinates = [starterAddress];
 const emptyEvents: NostrEvent[] = [];
 
-function newer(candidate: NostrEvent, current?: NostrEvent) {
-  return !current || candidate.created_at > current.created_at ||
-    (candidate.created_at === current.created_at && candidate.id < current.id);
-}
-
 function packAddresses(list?: NostrEvent) {
   const addresses = new Set<string>();
   for (const [name, address] of list?.tags ?? []) {
     if (name === 'a' && parseEmojiPackAddress(address)) addresses.add(address);
   }
-  addresses.add(starterAddress);
   return [...addresses];
 }
 
@@ -47,7 +42,7 @@ function useEmojiPacks(relays: string[], addresses: string[]): NostrEvent[] {
         const d = event.tags.find(([tag]) => tag === 'd')?.[1];
         if (d === undefined) return;
         const address = `30030:${event.pubkey}:${d}`;
-        if (coordinates.has(address) && newer(event, latest.get(address)) && verifyEvent(event)) latest.set(address, event);
+        if (coordinates.has(address) && newerEmojiEvent(event, latest.get(address)) && verifyEvent(event)) latest.set(address, event);
       };
       // A slow or disconnected relay must not roll a previously seen coordinate back.
       for (const event of client.getQueryData<NostrEvent[]>(queryKey) ?? []) select(event);
@@ -66,31 +61,38 @@ function useEmojiPacks(relays: string[], addresses: string[]): NostrEvent[] {
 }
 
 /** Only public list tags initiate pack discovery. Received messages never feed this cache. */
-export function useCustomEmoji(): readonly CustomEmoji[] {
+export function useEmojiLibrary() {
   const { logins } = useNostrLogin();
   const pubkey = logins[0]?.pubkey;
   const { config } = useAppContext();
-  const relays = useMemo(() => uniqueRelays(config.relayMetadata.relays.filter(relay => relay.read).map(relay => relay.url)),
+  const relays = useMemo(() => uniqueRelays(config.relayMetadata.relays.filter(relay => relay.read || relay.write).map(relay => relay.url)),
     [config.relayMetadata]);
-  const { events } = useLiveSocialEvents(relays, pubkey ? [{ kinds: [10030], authors: [pubkey], limit: 1 }] : [], 12);
+  const { events, isLoading } = useLiveSocialEvents(relays, pubkey ? [{ kinds: [10030], authors: [pubkey], limit: 1 }] : [], 12);
   const list = useMemo(() => {
     let latest: NostrEvent | undefined;
     for (const event of events) {
-      if (event.kind === 10030 && event.pubkey === pubkey && newer(event, latest) && verifyEvent(event)) latest = event;
+      if (event.kind === 10030 && event.pubkey === pubkey && newerEmojiEvent(event, latest) && verifyEvent(event)) latest = event;
     }
     return latest;
   }, [events, pubkey]);
   const addresses = useMemo(() => packAddresses(list), [list]);
-  const personalPacks = useEmojiPacks(relays, addresses.filter(address => address !== starterAddress));
-  const starterPack = useEmojiPacks(uniqueRelays([...relays, 'wss://relay.ditto.pub/']), starterCoordinates);
+  const packRelays = useMemo(() => uniqueRelays([...relays, 'wss://relay.ditto.pub/']), [relays]);
+  const personalPacks = useEmojiPacks(packRelays, addresses.filter(address => address !== starterAddress));
+  const starterPack = useEmojiPacks(packRelays, starterCoordinates);
+  const packs = useMemo(() => [...personalPacks, ...starterPack], [personalPacks, starterPack]);
+  return { list, addresses, packs, relays: packRelays, isLoading };
+}
+
+export function useCustomEmoji(): readonly CustomEmoji[] {
+  const { list, addresses, packs } = useEmojiLibrary();
   return useMemo(() => {
-    const byAddress = new Map([...personalPacks, ...starterPack].map(event => [
+    const byAddress = new Map(packs.map(event => [
       `30030:${event.pubkey}:${event.tags.find(([tag]) => tag === 'd')?.[1]}`, event,
     ]));
-    const groups = addresses.map(address => {
+    const groups = [...new Set([...addresses, starterAddress])].map(address => {
       const pack = byAddress.get(address);
       return { address, tags: pack?.tags ?? (address === starterAddress ? starterTags : []) };
     });
     return buildCustomEmojiPalette([{ tags: list?.tags ?? [] }, ...groups]);
-  }, [addresses, list, personalPacks, starterPack]);
+  }, [addresses, list, packs]);
 }
