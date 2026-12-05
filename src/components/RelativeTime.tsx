@@ -28,24 +28,26 @@ function listTime(date: Date): string {
  * `clock` shows the time of day (as in a chat bubble) in place of "5 minutes ago".
  * `compact` is for lists: "8:45 PM", "Mon", "Nov 3".
  */
-type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; compact?: boolean; className?: string };
+type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; compact?: boolean; interactive?: boolean; className?: string };
 
 export function RelativeTime({ seconds, ...props }: Props) {
   const date = new Date(seconds * 1000);
   return Number.isFinite(date.getTime()) ? <TimeButton date={date} {...props} /> : null;
 }
 
-function TimeButton({ date, dateOnly = false, clock: showClock = false, compact = false, className }: Omit<Props, 'seconds'> & { date: Date }) {
+function TimeButton({ date, dateOnly = false, clock: showClock = false, compact = false, interactive = true, className }: Omit<Props, 'seconds'> & { date: Date }) {
   const timestamp = date.getTime();
   const clock = useMemo(() => watchRelativeTime(timestamp, dateOnly), [timestamp, dateOnly]);
   const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
   const exact = (dateOnly ? exactDay : exactTime).format(date);
+  const time = <time dateTime={date.toISOString()} title={exact} className={cn((showClock || compact) && 'tabular-nums', !interactive && className)}>{showClock ? clockTime.format(date) : compact ? listTime(date) : label}</time>;
+  if (!interactive) return time;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" title={exact} onClick={event => event.stopPropagation()}
           className={cn('cursor-pointer rounded-sm border-0 text-start outline-none focus-visible:bg-primary focus-visible:text-primary-foreground forced-colors:focus-visible:outline-auto', className)}>
-          <time dateTime={date.toISOString()} className={showClock || compact ? 'tabular-nums' : undefined}>{showClock ? clockTime.format(date) : compact ? listTime(date) : label}</time>
+          {time}
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label={dateOnly ? t('Exact date') : t('Exact date and time')} side="top" collisionPadding={12}

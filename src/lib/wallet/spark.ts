@@ -276,7 +276,8 @@ export class SparkWallet implements WalletBackend {
         if (failure) throw failure.error;
         const transfer = response.satsTransactionSuccess.find(entry => entry.invoice === direct.invoice)?.transferResponse;
         if (!transfer?.id) throw new Error('Spark payment outcome unknown. Check wallet activity.');
-        return { feeSats: 0, feeMsats: 0, transferId: transfer.id, paymentHash: decoded.paymentHash };
+        return { feeSats: 0, feeMsats: 0, transferId: transfer.id, paymentHash: decoded.paymentHash,
+          pending: transfer.status !== 'TRANSFER_STATUS_COMPLETED' };
       }
       const maxFeeSats = approvedFee ?? Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
       if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
@@ -297,7 +298,8 @@ export class SparkWallet implements WalletBackend {
     }
 
     // Paid straight to another Spark wallet: instant and free.
-    if (!('encodedInvoice' in result)) return { feeSats: 0, transferId: result.id, paymentHash: decoded.paymentHash };
+    if (!('encodedInvoice' in result)) return { feeSats: 0, transferId: result.id, paymentHash: decoded.paymentHash,
+      pending: result.status !== 'TRANSFER_STATUS_COMPLETED' };
 
     // A Lightning payment: give it a few seconds to settle.
     let request = result;
@@ -347,6 +349,7 @@ export class SparkWallet implements WalletBackend {
           id: transfer.id,
           direction: incoming ? 'incoming' : 'outgoing',
           amountSats: incoming ? transfer.valueReceivedByWallet : transfer.valueSentByWallet,
+          feeSats: transfer.type === 'TRANSFER' ? 0 : undefined,
           ...historyDetails(transfer),
           createdAt: Math.floor((transfer.createdTime?.getTime() ?? Date.now()) / 1000),
           status:

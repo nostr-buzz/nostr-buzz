@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useSupporters } from '@/hooks/useSupporters';
-import { isSupportLnurl, SUPPORT_ADDRESS } from '@/lib/social/supporters';
+import { isSupportLnurl, SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -20,10 +19,10 @@ import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
 import type { WalletScan } from '@/lib/qr';
 import { invoiceError, paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
-import type { WalletBackend } from '@/lib/wallet/types';
+import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from '@/lib/zap';
 
-import { t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 async function readClipboard(): Promise<string> {
   try {
     return (await navigator.clipboard.readText()).trim();
@@ -39,6 +38,47 @@ async function copy(value: string, toast: ReturnType<typeof useToast>['toast'], 
   } catch {
     toast({ title: t('Could not copy'), variant: 'destructive' });
   }
+}
+
+const transactionDate = new Intl.DateTimeFormat(locale(), { dateStyle: 'full', timeStyle: 'long' });
+
+export function TransactionDetails({ tx, walletKind, message, children }: {
+  tx: WalletTx; walletKind: WalletBackend['kind']; message?: string; children: ReactElement;
+}) {
+  const { toast } = useToast();
+  const date = new Date(tx.createdAt * 1000);
+  const status = { pending: t('Pending'), completed: t('Completed'), failed: t('Failed') }[tx.status];
+  const references = [
+    ...(walletKind === 'spark' && tx.id ? [{ label: t('Transaction ID'), value: tx.id }] : []),
+    ...(tx.paymentHash ? [{ label: t('Payment hash'), value: tx.paymentHash }] : []),
+  ];
+  return <Dialog>
+    <DialogTrigger asChild>{children}</DialogTrigger>
+    <DialogContent className="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>{t('Transaction details')}</DialogTitle>
+        <DialogDescription>{tx.direction === 'incoming' ? t('Incoming') : t('Outgoing')}</DialogDescription>
+      </DialogHeader>
+      <DialogBody className="space-y-4">
+        <p className="font-display text-3xl font-bold tabular-nums">{tf('{n} sats', { n: tx.amountSats.toLocaleString(locale()) })}</p>
+        <dl className="space-y-3 text-sm">
+          <div><dt className="text-muted-foreground">{t('Status')}</dt><dd>{status}</dd></div>
+          {Number.isFinite(date.getTime()) && <div><dt className="text-muted-foreground">{t('Exact date and time')}</dt><dd><time dateTime={date.toISOString()}>{transactionDate.format(date)}</time></dd></div>}
+          {tx.feeSats !== undefined && <div><dt className="text-muted-foreground">{t('Fee')}</dt><dd>{tf('{n} sats', { n: tx.feeSats.toLocaleString(locale()) })}</dd></div>}
+          {tx.description && tx.description !== message && <div><dt className="text-muted-foreground">{t('Description')}</dt><dd dir="auto" className="wrap-anywhere">{tx.description}</dd></div>}
+          {message && <div><dt className="text-muted-foreground">{t('Note')}</dt><dd dir="auto" className="whitespace-pre-wrap wrap-anywhere">{message}</dd></div>}
+          {references.map(({ label, value }) => <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="flex items-center gap-2">
+              <code dir="ltr" className="min-w-0 flex-1 select-all break-all text-start text-xs">{value}</code>
+              <Button variant="ghost" size="icon" aria-label={`${t('Copy')} · ${label}`} onClick={() => void copy(value, toast)}><Copy /></Button>
+            </dd>
+          </div>)}
+        </dl>
+      </DialogBody>
+      <DialogFooter><DialogClose asChild><Button variant="outline">{t('Close')}</Button></DialogClose></DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
 /** Paste a Nostr Wallet Connect string from Alby Hub, Primal, Coinos and others. */
@@ -125,7 +165,6 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
 }
 
 type SendStep =
-  | { name: 'supporter-zap'; recipient: string }
   | { name: 'input' }
   | Extract<PaymentRequest['step'], { name: 'amount' }>
   | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean }; omitWalletMetadata?: boolean })
@@ -200,7 +239,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   const [step, setStep] = useState<SendStep>(() => !error && scanned ? scanned.step : { name: 'input' });
   const { user } = useCurrentUser();
   const supporterPayment = step.name === 'amount' && isSupportLnurl(step.lnurl) && !!user;
-  const board = useSupporters(supporterPayment);
+  const [privatePayment, setPrivatePayment] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
@@ -284,8 +323,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     }
   };
 
-  if (step.name === 'supporter-zap') {
-    return <ZapDialog pubkey={step.recipient} publicLightningAddress={SUPPORT_ADDRESS} initialSats={Number(amount) || undefined} open={open} onOpenChange={close} />;
+  if (supporterPayment && !privatePayment) {
+    return <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS}
+      initialSats={Number(amount) || undefined} open={open} onOpenChange={close}
+      onChoosePrivatePayment={sats => { setAmount(sats > 0 ? String(sats) : ''); setPrivatePayment(true); }} />;
   }
 
   return (
@@ -355,8 +396,8 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
               <p className="truncate text-sm text-muted-foreground">
                 {t('To {name}').split('{name}')[0]}<span className="font-semibold text-foreground">{step.label}</span>{t('To {name}').split('{name}')[1]}
               </p>
-              {supporterPayment && board.data?.active && <Button type="button" variant="outline" size="sm" disabled={busy}
-                onClick={() => { if (board.data) setStep({ name: 'supporter-zap', recipient: board.data.recipient }); }}>
+              {supporterPayment && <Button type="button" variant="outline" size="sm" disabled={busy}
+                onClick={() => setPrivatePayment(false)}>
                 {t('Send a public zap')}
               </Button>}
               <Input
