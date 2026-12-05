@@ -8,7 +8,8 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
-import { relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
+import { isSupportLnurl, relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
+import { paymentRequest } from './wallet/paymentRequest';
 import { fetchLnurlPay, requireLocalSparkRoute } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
@@ -186,9 +187,16 @@ it('ranks the sum of each public payer’s verified invoices once across relays 
   const relay = new MockRelay();
   const second = generateSecretKey();
   const client = new QueryClient();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === SUPPORT_LNURL
-    ? Response.json({ tag: 'payRequest', callback, allowsNostr: true, nostrPubkey: issuer })
-    : Response.json({ names: { 'nostr.buzz': SUPPORT_RECIPIENT } })));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === 'https://push.nostr.buzz/.well-known/lnurlp/nostr.buzz') {
+      return Response.json({ tag: 'payRequest', callback, allowsNostr: true, nostrPubkey: issuer });
+    }
+    if (url === 'https://push.nostr.buzz/lnaddr/lookup?pubkey=' + SUPPORT_RECIPIENT) {
+      return Response.json({ name: 'nostr.buzz', address: SUPPORT_ADDRESS });
+    }
+    if (url.includes('/.well-known/nostr.json?')) return Response.json({ names: {} });
+    return new Response(null, { status: 404 });
+  }));
 
   async function pay(key: Uint8Array, index: number, anon = false) {
     const tags = [['p', SUPPORT_RECIPIENT], amountTag];
@@ -212,4 +220,30 @@ it('ranks the sum of each public payer’s verified invoices once across relays 
   } finally {
     client.clear();
   }
+});
+
+it.each([
+  [Response.json({ name: 'renamed', address: 'renamed@nostr.buzz' }), false],
+  [Response.json({ name: 'nostr.buzz', address: null }), false],
+  [Response.json({}), undefined],
+  [new Response(null, { status: 503 }), undefined],
+])('uses the wallet registration to distinguish an inactive destination from an unknown status', async (registration, active) => {
+  const relay = new MockRelay();
+  const client = new QueryClient();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === SUPPORT_LNURL
+    ? Response.json({ tag: 'payRequest', callback, allowsNostr: true, nostrPubkey: issuer })
+    : registration.clone()));
+  try {
+    const board = await relayLeaderboard({ relay: () => relay }, client, new AbortController().signal);
+    expect(board.active).toBe(active);
+  } finally { client.clear(); }
+});
+
+it('recognizes the live support QR and the original payment address in Send', () => {
+  const qr = bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(SUPPORT_LNURL)), false);
+  for (const value of ['LIGHTNING:' + qr.toUpperCase(), SUPPORT_ADDRESS]) {
+    const { step } = paymentRequest(value);
+    expect(step.name === 'amount' && isSupportLnurl(step.lnurl)).toBe(true);
+  }
+  expect(isSupportLnurl(live)).toBe(false);
 });

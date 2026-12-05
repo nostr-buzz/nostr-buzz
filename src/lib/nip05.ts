@@ -68,11 +68,14 @@ export interface LightningAddressInfo {
   address: string | null;
 }
 
-export async function lookupLightningAddress(pubkey: string, signal?: AbortSignal): Promise<LightningAddressInfo> {
-  const response = await fetch(`${PUSH_SERVER}/lnaddr/lookup?pubkey=${pubkey}`, { signal: deadline(signal) });
+export async function lookupLightningAddress(pubkey: string, signal?: AbortSignal, service = PUSH_SERVER): Promise<LightningAddressInfo> {
+  const response = await fetch(`${service}/lnaddr/lookup?pubkey=${pubkey}`, { signal: deadline(signal) });
   if (!response.ok) throw new Error(t('Could not check your Lightning address.'));
   const body = (await response.json()) as { name?: unknown; address?: unknown };
-  return { name: typeof body.name === 'string' ? body.name : null, address: typeof body.address === 'string' ? body.address : null };
+  if ((body.name !== null && typeof body.name !== 'string') || (body.address !== null && typeof body.address !== 'string')) {
+    throw new Error(t('Could not check your Lightning address.'));
+  }
+  return { name: body.name, address: body.address };
 }
 
 /** Make the key's name@NIP05_DOMAIN pay this Spark wallet (its identity public key). */

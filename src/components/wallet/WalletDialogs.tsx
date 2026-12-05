@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSupporters } from '@/hooks/useSupporters';
-import { SUPPORT_ADDRESS, SUPPORT_LNURL } from '@/lib/social/supporters';
+import { isSupportLnurl, SUPPORT_ADDRESS } from '@/lib/social/supporters';
 import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -199,7 +199,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<SendStep>(() => !error && scanned ? scanned.step : { name: 'input' });
   const { user } = useCurrentUser();
-  const supporterPayment = step.name === 'amount' && step.lnurl === SUPPORT_LNURL && !!user;
+  const supporterPayment = step.name === 'amount' && isSupportLnurl(step.lnurl) && !!user;
   const board = useSupporters(supporterPayment);
   const opener = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);

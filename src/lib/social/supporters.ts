@@ -1,11 +1,16 @@
 import type { NostrFilter, NPool, NRelay } from '@nostrify/nostrify';
 import type { QueryClient } from '@tanstack/react-query';
-import { verifyNip05 } from '@/lib/nip05';
+import { lookupLightningAddress } from '@/lib/nip05';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { fetchLnurlPay } from '@/lib/zap';
 
 export const SUPPORT_ADDRESS = 'nostr.buzz@nostr.buzz';
-export const SUPPORT_LNURL = 'https://nostr.buzz/.well-known/lnurlp/nostr.buzz';
+const supportService = 'https://push.nostr.buzz';
+const supportPath = '/.well-known/lnurlp/nostr.buzz';
+export const SUPPORT_LNURL = supportService + supportPath;
+export function isSupportLnurl(url: string) {
+  return url === SUPPORT_LNURL || url === 'https://nostr.buzz' + supportPath;
+}
 export const SUPPORT_RECIPIENT = 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df';
 const receiptRelays = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.ditto.pub/'];
 
@@ -43,8 +48,10 @@ export async function relayLeaderboard(nostr: Pick<NPool, 'relay'>, client: Quer
   const [descriptor, active] = await Promise.all([
     client.fetchQuery({ queryKey: ['lnurl-pay', SUPPORT_LNURL], staleTime: 60_000, retry: false,
       queryFn: ({ signal }) => fetchLnurlPay(SUPPORT_LNURL, AbortSignal.any([signal, AbortSignal.timeout(8000)])) }),
-    client.fetchQuery({ queryKey: ['supporter-ownership', SUPPORT_ADDRESS, SUPPORT_RECIPIENT], staleTime: 60_000, retry: false,
-      queryFn: ({ signal }) => verifyNip05(SUPPORT_ADDRESS, SUPPORT_RECIPIENT, AbortSignal.any([signal, AbortSignal.timeout(8000)])) }).catch(() => undefined),
+    // The public NIP-05 snapshot may lag and the owner's wallet address can differ from their profile name.
+    client.fetchQuery({ queryKey: ['supporter-wallet', SUPPORT_ADDRESS, SUPPORT_RECIPIENT], staleTime: 60_000, retry: false,
+      queryFn: async ({ signal }) => (await lookupLightningAddress(SUPPORT_RECIPIENT, signal, supportService)).address === SUPPORT_ADDRESS,
+    }).catch(() => undefined),
   ]);
   const issuer = descriptor.nostrPubkey;
   if (!issuer) throw new Error('Unverified receipt issuer');
