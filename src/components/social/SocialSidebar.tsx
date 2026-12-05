@@ -1,13 +1,14 @@
 import { bech32 } from '@scure/base';
-import { ChevronDown, ChevronUp, Trophy, UserRound, Zap } from 'lucide-react';
+import { Trophy, UserRound, X, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
@@ -20,25 +21,22 @@ import { locale, t, tf } from '@/lib/i18n';
 const lnurl = bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(SUPPORT_LNURL)), false);
 const number = new Intl.NumberFormat(locale());
 
-export function SocialSidebar({ compact = false }: { compact?: boolean }) {
+function SupporterBoard() {
   const board = useSupporters();
-  const [expanded, setExpanded] = useState(false);
   const entries = board.data?.supporters ?? [];
-  const limit = compact && !expanded ? 3 : 100;
-  const visible = entries.slice(0, limit);
   const blocked = useBlockedSet();
-  const profiles = useContactProfiles(visible.flatMap(({ pubkey }) => pubkey && !blocked.has(pubkey) ? [pubkey] : []));
+  const profiles = useContactProfiles(entries.flatMap(({ pubkey }) => pubkey && !blocked.has(pubkey) ? [pubkey] : []));
   const byKey = new Map(profiles.data?.map(person => [person.pubkey, person]));
   const walletInactive = board.data?.active === false;
-  const body = <>
+  return <>
     <section aria-label={t('Support nostr.buzz')} className="rounded-2xl border bg-card p-4 text-card-foreground">
       <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold"><Zap aria-hidden="true" className="size-5 fill-primary text-primary" />{t('Support nostr.buzz')}</h2>
-      <div className={compact ? 'flex flex-wrap items-center gap-4' : 'flex flex-col items-center gap-3 text-center'}>
+      <div className="flex flex-col items-center gap-3 text-center">
         {!walletInactive && <Link to={'/wallet?zap=' + encodeURIComponent(SUPPORT_ADDRESS)} aria-label={t('Zap with your nostr.buzz wallet')} className="block shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
           <QRCodeCanvas value={'LIGHTNING:' + lnurl.toUpperCase()} scale={6} margin={4}
-            className={compact ? 'w-32! [image-rendering:pixelated]' : 'w-44! [image-rendering:pixelated]'} />
+            className="w-44! [image-rendering:pixelated]" />
         </Link>}
-        <div className={compact ? 'min-w-0 flex-1 space-y-2' : 'w-full space-y-2'}>
+        <div className="w-full space-y-2">
           <bdi className="block text-sm font-semibold" dir="ltr">{SUPPORT_ADDRESS}</bdi>
           {walletInactive ? <p role="status" className="text-xs text-muted-foreground">{t('This wallet cannot accept payments right now.')}</p> : <>
             <p className="text-xs text-muted-foreground">{t('Amounts and comments are public.')}</p>
@@ -57,7 +55,7 @@ export function SocialSidebar({ compact = false }: { compact?: boolean }) {
       </div> : board.data && !entries.length ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
         {t('No supporters yet.')}
       </p> : <ol className="divide-y divide-border/60">
-        {visible.map((entry, i) => {
+        {entries.map((entry, i) => {
           const { pubkey, sats, message } = entry;
           if (pubkey && blocked.has(pubkey)) return <li key={pubkey} className="flex min-h-12 items-center gap-2 text-xs text-muted-foreground">
             <span className="w-6 text-center tabular-nums">{number.format(i + 1)}</span>
@@ -80,13 +78,59 @@ export function SocialSidebar({ compact = false }: { compact?: boolean }) {
           </li>;
         })}
       </ol>}
-      {compact && entries.length > 3 && <Button variant="ghost" className="w-full" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? <ChevronUp /> : <ChevronDown />}{expanded ? t('Show fewer supporters') : t('Show all supporters')}
-      </Button>}
     </section>
   </>;
-  if (compact) return <aside aria-label={t('Supporters')} className="space-y-4 border-b px-4 py-4">{body}</aside>;
+}
+
+export function SocialSidebar() {
   return <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
-    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5">{body}</aside>
+    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5"><SupporterBoard /></aside>
   </ScrollArea>;
+}
+
+export function MobileSupporters() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const returnPoint = useRef<{ url: string; x: number; y: number } | null>(null);
+  const open = location.hash === '#supporters';
+  const route = { pathname: location.pathname, search: location.search };
+
+  function toggle(next: boolean) {
+    if (next === open) return;
+    if (next) {
+      returnPoint.current = { url: window.location.href, x: window.scrollX, y: window.scrollY };
+      void navigate({ ...route, hash: '#supporters' }, { state: { ...location.state, openedSupporters: true }, preventScrollReset: true });
+    } else if (location.state?.openedSupporters) {
+      void navigate(-1);
+    } else {
+      void navigate({ ...route, hash: '' }, { replace: true, state: location.state, preventScrollReset: true });
+    }
+  }
+
+  return <Sheet open={open} onOpenChange={toggle}>
+    <SheetTrigger asChild>
+      <Button ref={trigger} variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="me-2 size-11 shrink-0 rounded-full">
+        <Trophy aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />
+      </Button>
+    </SheetTrigger>
+    <SheetContent side="top" showCloseButton={false} aria-describedby={undefined}
+      onCloseAutoFocus={event => {
+        event.preventDefault();
+        if (!trigger.current?.isConnected) return;
+        trigger.current.focus({ preventScroll: true });
+        // Some mobile browsers return to the top when Back removes the sheet's fragment.
+        const point = returnPoint.current;
+        if (point?.url === window.location.href && (window.scrollX !== point.x || window.scrollY !== point.y)) {
+          window.scrollTo({ left: point.x, top: point.y, behavior: 'instant' });
+        }
+      }}
+      className="safe-sides top-[var(--visible-top,0px)] h-[var(--visible-height,100dvh)] w-full gap-0 border-0 pt-[env(safe-area-inset-top)] motion-reduce:animate-none!">
+      <div className="flex shrink-0 items-center justify-between border-b px-4 py-1">
+        <SheetTitle className="font-display text-xl">{t('Supporters')}</SheetTitle>
+        <SheetClose asChild><Button variant="ghost" size="icon" className="size-11" aria-label={t('Close')}><X aria-hidden="true" /></Button></SheetClose>
+      </div>
+      <SheetBody className="mx-auto w-full max-w-2xl space-y-5 p-4"><SupporterBoard /></SheetBody>
+    </SheetContent>
+  </Sheet>;
 }

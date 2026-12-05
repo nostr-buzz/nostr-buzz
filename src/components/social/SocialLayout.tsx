@@ -1,6 +1,6 @@
 import { Award, Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, Sticker, User, Users, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { Children, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
@@ -10,7 +10,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBottomNav } from '@/components/social/SocialBottomNav';
-import { SocialSidebar } from '@/components/social/SocialSidebar';
+import { MobileSupporters, SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -183,7 +183,6 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
         </ScrollArea>
 
         <main className="min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
-          {!wide && <SocialSidebar compact />}
           {children ?? <Outlet />}
         </main>
         {wide && <SocialSidebar />}
@@ -196,7 +195,12 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
 }
 
 export function SocialHeader({ children, className }: { children: ReactNode; className?: string }) {
+  const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
+  const [toolbar, ...below] = Children.toArray(children);
   return (
-    <header className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>{children}</header>
+    <header className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
+      <div className="flex items-center"><div className="min-w-0 flex-1">{toolbar}</div>{!wide && <MobileSupporters />}</div>
+      {below}
+    </header>
   );
 }
