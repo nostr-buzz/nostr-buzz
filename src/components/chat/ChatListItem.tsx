@@ -148,6 +148,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       }
       place(offset, false);
     },
+    onCancel: close,
     onEnd: (dx, velocity) => {
       const state = gesture.current;
       const offset = state.base + dx;

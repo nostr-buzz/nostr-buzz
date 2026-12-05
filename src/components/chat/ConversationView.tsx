@@ -1,5 +1,5 @@
 import { ImageUp, Pin, X } from 'lucide-react';
-import { type DragEvent, lazy, Suspense, useEffect, useState } from 'react';
+import { type DragEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
@@ -35,6 +35,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const composer = useRef<{ focus(): void }>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -107,6 +108,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
         onReply={(message) => {
           setEditing(null);
           setReplyTo(message);
+          // Focus during the release itself, including another swipe on the same reply.
+          composer.current?.focus();
         }}
         onEdit={(message) => {
           setReplyTo(null);
@@ -121,6 +124,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           {other && conversation.isRequest && <RequestNotice pubkey={other} />}
           <Suspense fallback={<div role="status" aria-label={t('Loading message editor')} className="h-16 shrink-0 border-t bg-background" />}>
             <Composer
+              ref={composer}
               key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
               conversation={displayed}
               replyTo={replyTo}

@@ -3,7 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent, type KeyboardEvent, type Ref, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -30,6 +30,7 @@ const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 interface ComposerProps {
+  ref?: Ref<{ focus(): void }>;
   conversation: Conversation;
   replyTo: ChatMessage | null;
   editing: ChatMessage | null;
@@ -43,7 +44,7 @@ interface ComposerProps {
  * Message input. Remount it (via `key`) when the conversation or edited message
  * changes so the initial text is picked up without effects.
  */
-export function Composer({ conversation, replyTo, editing, onCancelReply, onCancelEdit, subject }: ComposerProps) {
+export function Composer({ ref, conversation, replyTo, editing, onCancelReply, onCancelEdit, subject }: ComposerProps) {
   const { sendTyping, sendText, sendFile, editMessage, canEncrypt: signerCanEncrypt, canSendBasic, usesBasicSecurity } = useDM();
   const removed = !!conversation.group?.removed;
   const mutedHere = !!conversation.group?.isMuted;
@@ -53,6 +54,7 @@ export function Composer({ conversation, replyTo, editing, onCancelReply, onCanc
   const { toast } = useToast();
   const [text, setText] = useState(() => editing?.content ?? loadDraft(conversation.id));
   const field = useRef<EditorView | null>(null);
+  useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
   const pack = useCustomEmoji();
   const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(conversation.id));
   const definitions = useMemo(() => {

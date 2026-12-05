@@ -60,7 +60,7 @@ import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
-/** Swipe a message this far to the left to reply to it. */
+/** Horizontal travel beyond the gesture dead zone needed to quote a message. */
 const REPLY_SWIPE = 56;
 
 function CenteredEvent({ message, children, delivery }: {
@@ -148,47 +148,45 @@ export function MessageBubble(props: MessageBubbleProps) {
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
 
-  // Swipe left to reply (touch). The row follows the finger, then springs back.
-  const rowRef = useRef<HTMLDivElement>(null);
   const replyHintRef = useRef<HTMLSpanElement>(null);
   const swipeArmed = useRef(false);
-  const slideRow = (distance: number, animate: boolean) => {
-    const row = rowRef.current;
-    const hint = replyHintRef.current;
-    if (!row || !hint) return;
-    const progress = Math.min(1, distance / REPLY_SWIPE);
-    row.style.transition = animate ? 'transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none';
-    row.style.transform = distance > 0 ? `translate3d(${-distance}px, 0, 0)` : '';
-    hint.style.transition = animate ? 'opacity 200ms ease-out, transform 200ms ease-out' : 'none';
-    hint.style.opacity = String(progress);
-    // The hint rides inside the row, so move it back by the same distance to keep it at the screen edge.
-    hint.style.transform = `translate3d(${distance}px, 0, 0) scale(${0.5 + progress * 0.5})`;
+  const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
+    && !isGroupInvite(message) && !isBuzz(message);
+  const resetSwipe = () => {
+    const bubble = contextTrigger.current;
+    if (bubble) {
+      bubble.removeAttribute('data-swiping');
+      bubble.style.removeProperty('translate');
+    }
+    if (replyHintRef.current) replyHintRef.current.style.opacity = '0';
+    swipeArmed.current = false;
   };
-  useSwipe(
-    rowRef,
-    {
-      onStart: () => {
-        swipeArmed.current = false;
-      },
-      onMove: (dx) => {
-        const pull = Math.max(0, -dx);
-        // Follow the finger up to the trigger point, then resist.
-        const distance = pull <= REPLY_SWIPE ? pull : Math.min(96, REPLY_SWIPE + (pull - REPLY_SWIPE) * 0.25);
-        const armed = pull >= REPLY_SWIPE;
-        if (armed !== swipeArmed.current) {
-          swipeArmed.current = armed;
-          hapticTick();
-        }
-        slideRow(distance, false);
-      },
-      onEnd: () => {
-        slideRow(0, true);
-        if (swipeArmed.current) onReply(message);
-        swipeArmed.current = false;
-      },
+  useSwipe(contextTrigger, {
+    allowMouse: true,
+    onStart: () => contextTrigger.current?.dataset.state !== 'open',
+    onMove: dx => {
+      const bubble = contextTrigger.current;
+      const hint = replyHintRef.current;
+      if (!bubble || !hint) return;
+      const pull = Math.abs(dx);
+      const progress = Math.min(1, pull / REPLY_SWIPE);
+      const distance = Math.min(pull, REPLY_SWIPE) + Math.min(32, Math.max(0, pull - REPLY_SWIPE) * 0.25);
+      const armed = pull >= REPLY_SWIPE;
+      if (armed && !swipeArmed.current) hapticTick();
+      swipeArmed.current = armed;
+      bubble.setAttribute('data-swiping', '');
+      bubble.style.translate = `${Math.sign(dx) * distance}px 0`;
+      hint.style.left = dx < 0 ? 'calc(100% + 4px)' : '';
+      hint.style.right = dx > 0 ? 'calc(100% + 4px)' : '';
+      hint.style.opacity = String(progress);
+      hint.style.scale = String(0.7 + progress * 0.3);
     },
-    canReply && !isCallOffer(message),
-  );
+    onCancel: resetSwipe,
+    onEnd: dx => {
+      resetSwipe();
+      if (Math.abs(dx) >= REPLY_SWIPE) onReply(message);
+    },
+  }, canReply && regularBubble);
 
   const react = (emoji: string, custom?: CustomEmoji) => {
     toggleReaction(message, emoji, custom).catch((error: unknown) =>
@@ -477,6 +475,7 @@ export function MessageBubble(props: MessageBubbleProps) {
 
   /* ------------------------------ regular bubble ----------------------------- */
   const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content, message.tags);
+  const floatingEmoji = emojiOnly && !replyTarget;
   const isPhoto = message.kind === DM_KIND.file && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
   const mediaLayout = message.kind === DM_KIND.file || emojiOnly ? { hasMedia: false, onlyMedia: false } : mediaLayoutOf(message.content);
   const showAuthor = conversation.isGroup && !mine && first;
@@ -486,7 +485,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     <span
       className={cn(
         'flex items-center gap-1 self-end text-[11px] leading-none whitespace-nowrap select-none',
-        emojiOnly ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
+        floatingEmoji ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
         (message.kind === DM_KIND.file || mediaLayout.onlyMedia) && 'px-1.5 pb-0.5',
       )}
     >
@@ -503,21 +502,13 @@ export function MessageBubble(props: MessageBubbleProps) {
 
   return (
     <div
-      ref={rowRef}
       id={`msg-${message.id}`}
       className={cn(
-        'group relative flex touch-pan-y items-end gap-2 rounded-lg px-2 motion-reduce:!transition-none md:px-4',
+        'group relative flex items-end gap-2 overflow-x-clip rounded-lg px-2 md:px-4',
         mine ? 'justify-end' : 'justify-start',
         first ? 'mt-2' : 'mt-0.5',
       )}
     >
-      <span
-        ref={replyHintRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 shadow-sm"
-      >
-        <Reply className="size-4" />
-      </span>
       {showAvatar &&
         (last ? (
           <Link to={`/${nip19.npubEncode(message.pubkey)}`} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
@@ -543,7 +534,9 @@ export function MessageBubble(props: MessageBubbleProps) {
               }}
               className={cn(
                 'message-in relative max-w-full select-none md:select-text',
-                !emojiOnly && [
+                canReply && 'touch-pan-y touch-pinch-zoom transition-[translate] duration-200 ease-out data-[swiping]:select-none! data-[swiping]:transition-none motion-reduce:transition-none',
+                replyTarget && 'min-w-[min(11rem,54vw)]',
+                !floatingEmoji && [
                   'rounded-2xl px-3 py-1.5 shadow-sm',
                   mine ? 'bg-bubble-out text-bubble-out-foreground' : 'bg-bubble-in text-bubble-in-foreground',
                   last && (mine ? 'rounded-ee-md' : 'rounded-es-md'),
@@ -553,6 +546,10 @@ export function MessageBubble(props: MessageBubbleProps) {
                 message.kind !== DM_KIND.file && mediaLayout.onlyMedia && 'p-1'
               )}
             >
+              {canReply && <span ref={replyHintRef} aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-background/90 text-foreground opacity-0 shadow-sm">
+                <Reply className="size-4" />
+              </span>}
               {showAuthor && (
                 <AuthorName
                   pubkey={message.pubkey}
@@ -564,13 +561,14 @@ export function MessageBubble(props: MessageBubbleProps) {
                 <button
                   type="button"
                   onClick={() => onJump(replyTarget.id)}
-                  className={cn(
-                    'mb-1 block w-full min-w-0 rounded-md border-s-[3px] border-amber-500 px-2 py-1 text-start text-sm',
-                    mine ? 'bg-amber-900/10 dark:bg-black/20' : 'bg-amber-500/10',
-                  )}
+                  className="relative mb-2 grid w-full min-w-0 gap-0.5 rounded-lg bg-black/5 py-2 pe-3 ps-3 text-start hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-amber-600 dark:bg-white/7 dark:before:bg-amber-400 dark:hover:bg-white/12"
                 >
-                  <AuthorName pubkey={replyTarget.pubkey} className="block truncate text-xs font-semibold text-amber-700 dark:text-amber-400" />
-                  <span className="block truncate opacity-80" dir="auto">
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 font-semibold text-amber-900 dark:text-amber-200">
+                    <Reply aria-hidden="true" className="size-3.5 shrink-0 rtl:-scale-x-100" />
+                    <span className="sr-only">{t('Reply to')} </span>
+                    <AuthorName pubkey={replyTarget.pubkey} className="min-w-0 truncate" />
+                  </span>
+                  <span className="line-clamp-2 min-w-0 text-start text-sm leading-6 wrap-anywhere [--custom-emoji-size:1.4rem] [--native-emoji-size:1.3rem]" dir="auto">
                     <PreviewText text={messagePreview(replyTarget)} tags={replyTarget.tags} />
                   </span>
                 </button>
@@ -580,7 +578,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 {message.kind === DM_KIND.file ? (
                   <EncryptedFile message={message} />
                 ) : emojiOnly ? (
-                  <p className="standalone-emoji self-end max-w-full leading-tight wrap-anywhere" aria-label={message.content}>
+                  <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
                     <CustomEmojiText text={message.content} tags={message.tags} />
                   </p>
                 ) : (
