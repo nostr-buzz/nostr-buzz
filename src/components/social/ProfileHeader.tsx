@@ -1,9 +1,11 @@
-import { BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, QrCode, Share2, ShieldCheck, Zap } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
+import { GiveBadgeDialog } from '@/components/badges/AwardBadgeDialog';
+import { ProfileBadges } from '@/components/badges/ProfileBadges';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { MessageText } from '@/components/chat/MessageText';
@@ -17,6 +19,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
+import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
@@ -70,7 +73,8 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
   const isMe = user?.pubkey === pubkey;
   const blocked = useIsBlocked(user && !isMe ? pubkey : undefined);
   const { unblock } = useBlockActions();
-  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | null>(null);
+  const calls = useCalls();
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | 'badge' | null>(null);
 
   const metadata = author.data?.metadata;
   const name = displayName(pubkey, metadata);
@@ -192,6 +196,8 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           </div>
         )}
 
+        {!blocked && <ProfileBadges pubkey={pubkey} mine={isMe} />}
+
         <nav aria-label={t('Profile connections')} className="mt-2 flex items-center gap-4 text-sm">
           <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
             {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}{t('Following')}
@@ -199,18 +205,30 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('Followers')}</Link>
         </nav>
 
-        <div className="mt-4 flex gap-2">
+        {/* Someone else's page has six or seven actions: two even rows on a phone, one row from sm up. */}
+        <div
+          className={cn(
+            'mt-4 grid gap-2',
+            page && user && !isMe && !blocked
+              ? cn(zappable ? 'grid-cols-4' : 'grid-cols-3', 'sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none')
+              : 'auto-cols-fr grid-flow-col',
+          )}
+        >
           {page && user && !isMe && !blocked && chatId && (
             <Tile icon={MessageCircle} label={t('Message')} onClick={() => navigate(conversationRoute(chatId))} />
           )}
+          {page && user && !isMe && !blocked && <Tile icon={Phone} label={t('Call')} onClick={() => calls.startCall(pubkey, false)} />}
+          {page && user && !isMe && !blocked && <Tile icon={Video} label={t('Video')} onClick={() => calls.startCall(pubkey, true)} />}
           {page && user && isMe && <Tile icon={Bookmark} label={t('Saved')} onClick={() => navigate(conversationRoute(user.pubkey))} />}
           {user && !isMe && !blocked && chatId && <BuzzButton conversationId={chatId} variant="tile" className="min-w-0 flex-1" />}
           {zappable && <Tile icon={Zap} label={t('Zap')} iconClassName="fill-amber-400 text-amber-500" onClick={() => setDialog('zap')} />}
+          {page && user && !isMe && !blocked && <Tile icon={Award} label={t('Badge')} onClick={() => setDialog('badge')} />}
           <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />
         </div>
       </div>
 
       {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} emojiTags={author.data?.event?.tags} onClose={() => setDialog(null)} />}
+      {dialog === 'badge' && <GiveBadgeDialog pubkey={pubkey} onClose={() => setDialog(null)} onCreate={() => navigate('/social/badges?view=created')} />}
       {dialog === 'zap' && <ZapDialog pubkey={pubkey} open onOpenChange={(open) => !open && setDialog(null)} />}
       {isMe && <EditProfileDialog open={dialog === 'edit'} onOpenChange={(open) => !open && setDialog(null)} />}
     </div>

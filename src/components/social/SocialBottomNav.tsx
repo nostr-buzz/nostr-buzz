@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-import { t, tf } from '@/lib/i18n';
+import { isRtl, t, tf } from '@/lib/i18n';
 export interface BottomNavItem {
   to: string;
   label: string;
@@ -44,12 +44,14 @@ function Badge({ count }: { count?: number }) {
  * and returns when they scroll up, reach the top, touch it or move focus into it.
  * `accessory` is a round action that sits beside the bar (the compose button).
  */
-export function SocialBottomNav({ items, moreItems, activePath, unseen, accessory }: {
+export function SocialBottomNav({ items, moreItems, activePath, unseen, accessory, label }: {
   items: BottomNavItem[];
   moreItems: BottomNavItem[];
   activePath: string;
   unseen: number;
   accessory?: ReactNode;
+  /** What the bar is, for screen readers. Social by default. */
+  label?: string;
 }) {
   const moreActive = moreItems.some((item) => item.to === activePath);
   const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: t('More'), icon: Ellipsis, badge: unseen, more: true }] : [])];
@@ -96,7 +98,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
   const highlightStyle: CSSProperties = {
     width: activeIndex < 0 ? 0 : widthOf(activeIndex),
     height: size,
-    transform: `translateX(${Math.max(0, activeIndex) * size}px)`,
+    transform: `translateX(${(isRtl() ? -1 : 1) * Math.max(0, activeIndex) * size}px)`,
     opacity: activeIndex < 0 ? 0 : 1,
   };
 
@@ -134,7 +136,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
       onFocusCapture={() => setMinimized(false)}
     >
       <nav
-        aria-label={t('Social')}
+        aria-label={label ?? t('Social')}
         data-minimized={minimized || undefined}
         className="pointer-events-auto relative flex items-center rounded-full border bg-background/90 p-1 shadow-lg backdrop-blur-md"
       >

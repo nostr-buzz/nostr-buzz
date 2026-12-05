@@ -1,8 +1,10 @@
-import { Check, ChevronDown, MessageCircle, Newspaper, Settings, Video, Wallet } from 'lucide-react';
+import { Check, ChevronDown, MessageCircle, Newspaper, Search, Settings, Video, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Logo } from '@/components/brand/Brand';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useSectionCounts } from '@/hooks/useSectionCounts';
+import { openGlobalSearch } from '@/lib/globalSearch';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -20,6 +22,10 @@ type App = typeof destinations[number]['id'];
  * there and the full logo when the sidebar is wide.
  */
 export function AppSwitcher({ current, className, collapsible = false }: { current?: App; className?: string; collapsible?: boolean }) {
+  const counts = useSectionCounts();
+  const waiting: Partial<Record<App, number>> = { messenger: counts.messenger, social: counts.social };
+  // Something is waiting in a section other than this one.
+  const elsewhere = destinations.some(({ id }) => id !== current && (waiting[id] ?? 0) > 0);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -32,17 +38,31 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
             className,
           )}
         >
-          <Logo markClassName="size-7" wordmarkClassName={collapsible ? 'hidden xl:inline' : undefined} />
+          <span className="relative flex items-center">
+            <Logo markClassName="size-7" wordmarkClassName={collapsible ? 'hidden xl:inline' : undefined} />
+            {elsewhere && <span aria-hidden="true" className="absolute -top-0.5 start-5 size-2.5 rounded-full bg-primary ring-2 ring-background" />}
+          </span>
           <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform', collapsible && 'hidden xl:block')} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" collisionPadding={8} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
+        <DropdownMenuItem className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium" onSelect={openGlobalSearch}>
+          <Search className="size-5" aria-hidden="true" />
+          {t('Search everything')}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         {destinations.map(({ id, to, label, icon: Icon }) => (
           <DropdownMenuItem key={id} asChild className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium aria-[current=location]:bg-accent/60">
             <Link to={to} aria-current={current === id ? 'location' : undefined}>
               <Icon className="size-5" aria-hidden="true" />
               {label}
-              {current === id && <Check className="ms-auto size-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />}
+              {current === id
+                ? <Check className="ms-auto size-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+                : !!waiting[id] && (
+                  <span className="ms-auto rounded-full bg-primary px-2 text-xs leading-5 font-bold text-primary-foreground">
+                    {waiting[id] > 99 ? '99+' : waiting[id]}<span className="sr-only">{t(' new')}</span>
+                  </span>
+                )}
             </Link>
           </DropdownMenuItem>
         ))}

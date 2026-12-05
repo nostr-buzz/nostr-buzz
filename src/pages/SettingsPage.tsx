@@ -67,7 +67,7 @@ export default function SettingsPage() {
   useSeoMeta({ title: t('Settings · nostr.buzz') });
 
   return (
-    <div className="min-h-dvh bg-muted/30">
+    <div className="min-h-dvh bg-muted/30 max-md:pb-20">
       <SectionHeader section="settings" />
 
       {!user ? (

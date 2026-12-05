@@ -15,6 +15,7 @@ import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
+import { SectionDock } from '@/components/SectionDock';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -194,10 +195,24 @@ export function ChatSidebar() {
         type="button"
         onClick={() => setNewChatOpen(true)}
         aria-label={t('Start a new chat')}
-        className="absolute end-5 bottom-[calc(var(--safe-bottom)+1.25rem)] flex size-14 items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
+        className="absolute end-5 bottom-[calc(var(--safe-bottom)+1.25rem)] hidden size-14 md:flex items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
       >
         <MessageSquarePlus className="size-6" />
       </button>
+
+      <SectionDock
+        current="messenger"
+        accessory={(
+          <button
+            type="button"
+            onClick={() => setNewChatOpen(true)}
+            aria-label={t('Start a new chat')}
+            className="flex items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
+          >
+            <MessageSquarePlus className="size-6" />
+          </button>
+        )}
+      />
 
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />

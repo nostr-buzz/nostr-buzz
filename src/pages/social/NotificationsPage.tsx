@@ -1,26 +1,31 @@
 import { useSeoMeta } from '@unhead/react';
-import { Heart, MessageCircle, Repeat2, UserPlus, UserRound, Zap } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Award, Heart, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, Zap, type LucideIcon } from 'lucide-react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { nip19 } from 'nostr-tools';
 
 import { RelativeTime } from '@/components/RelativeTime';
-import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import { MessageText } from '@/components/chat/MessageText';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
+import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDM } from '@/hooks/useDM';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
+import { isCallOffer } from '@/lib/calls/protocol';
+import { conversationRoute } from '@/lib/dm/conversation';
+import { badgeRoute } from '@/lib/social/badges';
 import { postRoute } from '@/lib/social/notes';
 
-import { t } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 export default function NotificationsPage() {
   const { user } = useCurrentUser();
   const { items, isLoading } = useSocialNotifications();
@@ -29,7 +34,16 @@ export default function NotificationsPage() {
   const [visibleCount, setVisibleCount] = useState(25);
   const [params] = useSearchParams();
   const zapsOnly = params.get('filter') === 'zaps';
-  const activity = zapsOnly ? items.filter(item => item.type === 'zap') : items;
+  const elsewhere = useElsewhere(user?.pubkey);
+  // One list, newest first: social activity, and what waits in Messages and Badges.
+  const activity = useMemo(() => {
+    const social: Entry[] = (zapsOnly ? items.filter(item => item.type === 'zap') : items).map(item => ({
+      key: item.paymentHash ?? item.event.id,
+      time: item.event.created_at,
+      node: user ? <NotificationRow item={item} owner={user.pubkey} /> : null,
+    }));
+    return zapsOnly ? social : [...social, ...elsewhere].sort((a, b) => b.time - a.time);
+  }, [items, zapsOnly, elsewhere, user]);
 
   useSeoMeta({ title: t('Notifications · nostr.buzz') });
 
@@ -62,10 +76,10 @@ export default function NotificationsPage() {
       ) : isLoading && activity.length === 0 ? (
         Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />)
       ) : activity.length === 0 ? (
-        <FeedEmpty>{zapsOnly ? t('No incoming zaps yet.') : t('Nothing yet. Likes, replies, follows and zaps show up here.')}</FeedEmpty>
+        <FeedEmpty>{zapsOnly ? t('No incoming zaps yet.') : t('Nothing yet. Messages, likes, replies, follows, zaps and badges show up here.')}</FeedEmpty>
       ) : (
         <>
-          {activity.slice(0, visibleCount).map(item => <NotificationRow key={item.paymentHash ?? item.event.id} item={item} owner={user.pubkey} />)}
+          {activity.slice(0, visibleCount).map(entry => <Fragment key={entry.key}>{entry.node}</Fragment>)}
           {visibleCount < activity.length && (
             <div className="flex justify-center py-4">
               <Button variant="outline" className="rounded-full" onClick={() => setVisibleCount(count => count + 25)}>{t('Show more')}</Button>
@@ -74,6 +88,68 @@ export default function NotificationsPage() {
         </>
       )}
     </>
+  );
+}
+
+interface Entry { key: string; time: number; node: ReactNode }
+
+/** What waits outside Social: chats with unread messages or a missed call, and badges not yet looked at. */
+function useElsewhere(owner: string | undefined): Entry[] {
+  const { conversations, isMuted, isArchived } = useDM();
+  const { pending } = usePersonBadges(owner);
+  return useMemo(() => {
+    if (!owner) return [];
+    const chats = conversations
+      .filter(c => c.unreadCount > 0 && !c.isRequest && !isMuted(c.id) && !isArchived(c.id))
+      .map((conversation): Entry => {
+        const last = conversation.lastMessage;
+        const missed = !!last && last.pubkey !== owner && isCallOffer(last);
+        return {
+          key: `chat:${conversation.id}`,
+          time: last?.created_at ?? conversation.lastActivity,
+          node: (
+            <ElsewhereRow icon={missed ? PhoneMissed : MessageCircle} iconClassName={missed ? 'text-red-500' : 'text-amber-500'}
+              to={conversationRoute(conversation.id)} time={last?.created_at ?? conversation.lastActivity}
+              avatar={<ConversationAvatar conversation={conversation} className="size-8" />}>
+              <ConversationTitle conversation={conversation} className="font-bold" />{' '}
+              {missed ? t('Missed call') : conversation.unreadCount === 1 ? t('1 new message') : tf('{n} new messages', { n: conversation.unreadCount.toLocaleString(locale()) })}
+            </ElsewhereRow>
+          ),
+        };
+      });
+    const badges = pending.map((item): Entry => ({
+      key: `badge:${item.award.event.id}`,
+      time: item.award.event.created_at,
+      node: (
+        <ElsewhereRow icon={Award} iconClassName="text-amber-500" to={badgeRoute(item.badge)} time={item.award.event.created_at}
+          avatar={<UserAvatar pubkey={item.badge.pubkey} className="size-8" />}>
+          <AuthorName pubkey={item.badge.pubkey} className="font-bold" /> {t('gave you a badge')}
+          <span dir="auto" className="mt-1 block truncate text-sm text-muted-foreground">{item.badge.name}</span>
+        </ElsewhereRow>
+      ),
+    }));
+    return [...chats, ...badges];
+  }, [owner, conversations, isMuted, isArchived, pending]);
+}
+
+function ElsewhereRow({ icon: Icon, iconClassName, to, time, avatar, children }: {
+  icon: LucideIcon; iconClassName: string; to: string; time: number; avatar: ReactNode; children: ReactNode;
+}) {
+  return (
+    <div className="relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30">
+      <Icon className={`mt-1 size-7 shrink-0 ${iconClassName}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          {avatar}
+          <RelativeTime seconds={time} className="text-sm text-muted-foreground" />
+        </div>
+        <p className="mt-1.5 text-[15px]">
+          <Link to={to} className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring">
+            {children}
+          </Link>
+        </p>
+      </div>
+    </div>
   );
 }
 
