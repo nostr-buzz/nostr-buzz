@@ -27,7 +27,7 @@ import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import { cn } from '@/lib/utils';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
-import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 
 import { t, tf } from '@/lib/i18n';
 const PRESETS = [21, 100, 500, 1000, 5000, 21000];
@@ -39,6 +39,8 @@ type Step = { name: 'amount' } | { name: 'working' }
 
 interface ZapDialogProps {
   pubkey: string;
+  publicLightningAddress?: string;
+  initialSats?: number;
   event?: NostrEvent;
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -64,10 +66,10 @@ function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: numb
 /** A new recipient or account starts with an empty draft. */
 export function ZapDialog(props: ZapDialogProps) {
   const { user } = useCurrentUser();
-  return props.open ? <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.event?.id])} {...props} user={user} /> : null;
+  return props.open ? <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.publicLightningAddress, props.event?.id])} {...props} user={user} /> : null;
 }
 
-function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
+function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
   const { nostr } = useNostr();
   const { config } = useAppContext();
   const discovery = useDiscoveryRelays();
@@ -75,16 +77,16 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
   const { toast } = useToast();
   const wallet = useWallet();
   const queryClient = useQueryClient();
-  const [sats, setSats] = useState(1000);
-  const [custom, setCustom] = useState('');
+  const [sats, setSats] = useState(initialSats ?? 1000);
+  const [custom, setCustom] = useState(initialSats && !PRESETS.includes(initialSats) ? String(initialSats) : '');
   const [draft, setDraft] = useState({ audience: '', text: '' });
   const [step, setStep] = useState<Step>({ name: 'amount' });
-  const name = displayName(pubkey, author.data?.metadata);
+  const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
   const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]).slice(0, 5),
     [config.relayMetadata.relays, discovery]);
 
-  const lnurl = useMemo(() => signedProfileUrl(author.data?.event, pubkey), [author.data?.event, pubkey]);
+  const lnurl = useMemo(() => publicLightningAddress ? lnurlOf({ lud16: publicLightningAddress }) : signedProfileUrl(author.data?.event, pubkey), [publicLightningAddress, author.data?.event, pubkey]);
   const descriptor = useQuery({
     queryKey: ['lnurl-pay', lnurl],
     queryFn: ({ signal }) => fetchLnurlPay(lnurl!, AbortSignal.any([signal, AbortSignal.timeout(10_000)])),
@@ -92,7 +94,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
     staleTime: 60_000,
     retry: false,
   });
-  const pay = descriptor.data;
+  const pay = publicLightningAddress && !descriptor.data?.allowsNostr ? undefined : descriptor.data;
   const delivery = pay?.allowsNostr ? 'zap' : pay?.commentAllowed ? 'comment' : 'local';
   const audience = JSON.stringify([lnurl, pay?.callback, delivery]);
   const comment = draft.audience === audience ? draft.text : '';
@@ -269,6 +271,7 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
                   </div>
                 )}
                 {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">{t('This recipient doesn’t accept comments.')}</p>}
+                {publicLightningAddress && descriptor.data && !pay && <p role="alert">{t('This wallet cannot accept public zaps right now.')}</p>}
                 {descriptor.isError && (
                   <div role="alert" className="space-y-1 text-sm">
                     <p>{descriptor.error.message}</p>

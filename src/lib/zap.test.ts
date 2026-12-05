@@ -2,10 +2,14 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { bech32, hex } from '@scure/base';
+import { MockRelay } from '@nostrify/nostrify/test';
+import { QueryClient } from '@tanstack/react-query';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
+import { isSupportLnurl, relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
+import { paymentRequest } from './wallet/paymentRequest';
 import { fetchLnurlPay, requireLocalSparkRoute } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
@@ -67,14 +71,14 @@ function request(tags = [...targetTags, amountTag]) {
 }
 
 // Sign a 42-sat BOLT11 with an explicit payee key so the decoder also checks its signature.
-function invoice(tag: 'd' | 'h', text: string) {
+function invoice(tag: 'd' | 'h', text: string, paymentPreimage = preimage) {
   const hrp = 'lnbc420n';
   const words = [1, 2, 3, 4, 5, 6, 7];
   const field = (name: string, bytes: Uint8Array) => {
     const data = bech32.toWords(bytes);
     words.push('qpzry9x8gf2tvdw0s3jn54khce6mua7l'.indexOf(name), data.length >> 5, data.length & 31, ...data);
   };
-  field('p', sha256(preimage));
+  field('p', sha256(paymentPreimage));
   field('s', new Uint8Array(32).fill(1));
   field('n', secp256k1.getPublicKey(providerKey));
   field(tag, tag === 'h' ? sha256(utf8ToBytes(text)) : utf8ToBytes(text));
@@ -177,4 +181,69 @@ it('redacts and blocks an anonymous social request before exposing its activity'
     verified: false, requestId: signed.id, anonymous: true, actor: '', comment: '',
   });
   expect(parseSocialZapReceipt(event, owner, [], new Set([payer]))).toBeUndefined();
+});
+
+it('ranks the sum of each public payer’s verified invoices once across relays and refreshes', async () => {
+  const relay = new MockRelay();
+  const second = generateSecretKey();
+  const client = new QueryClient();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === 'https://push.nostr.buzz/.well-known/lnurlp/nostr.buzz') {
+      return Response.json({ tag: 'payRequest', callback, allowsNostr: true, nostrPubkey: issuer });
+    }
+    if (url === 'https://push.nostr.buzz/lnaddr/lookup?pubkey=' + SUPPORT_RECIPIENT) {
+      return Response.json({ name: 'nostr.buzz', address: SUPPORT_ADDRESS });
+    }
+    if (url.includes('/.well-known/nostr.json?')) return Response.json({ names: {} });
+    return new Response(null, { status: 404 });
+  }));
+
+  async function pay(key: Uint8Array, index: number, anon = false) {
+    const tags = [['p', SUPPORT_RECIPIENT], amountTag];
+    const raw = JSON.stringify(finalizeEvent({ kind: 9734, created_at: timestamp, content: '',
+      tags: anon ? [...tags, ['anon']] : tags }, key));
+    const bolt11 = invoice('h', raw, new Uint8Array(32).fill(index));
+    await relay.event(finalizeEvent({ kind: 9735, created_at: Math.floor(Date.now() / 1000), content: '',
+      tags: [tags[0], ['description', raw], ['bolt11', bolt11]] }, providerKey));
+  }
+  const load = () => relayLeaderboard({ relay: () => relay }, client, new AbortController().signal);
+  try {
+    await pay(second, 1);
+    await pay(payerKey, 2);
+    await pay(payerKey, 3);
+    await pay(second, 4, true);
+    expect(await load()).toMatchObject({ address: SUPPORT_ADDRESS, active: true,
+      supporters: [{ pubkey: payer, sats: 84 }, { pubkey: getPublicKey(second), sats: 42 }] });
+    await pay(second, 5);
+    await pay(second, 6);
+    expect((await load()).supporters).toEqual([{ pubkey: getPublicKey(second), sats: 126 }, { pubkey: payer, sats: 84 }]);
+  } finally {
+    client.clear();
+  }
+});
+
+it.each([
+  [Response.json({ name: 'renamed', address: 'renamed@nostr.buzz' }), false],
+  [Response.json({ name: 'nostr.buzz', address: null }), false],
+  [Response.json({}), undefined],
+  [new Response(null, { status: 503 }), undefined],
+])('uses the wallet registration to distinguish an inactive destination from an unknown status', async (registration, active) => {
+  const relay = new MockRelay();
+  const client = new QueryClient();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === SUPPORT_LNURL
+    ? Response.json({ tag: 'payRequest', callback, allowsNostr: true, nostrPubkey: issuer })
+    : registration.clone()));
+  try {
+    const board = await relayLeaderboard({ relay: () => relay }, client, new AbortController().signal);
+    expect(board.active).toBe(active);
+  } finally { client.clear(); }
+});
+
+it('recognizes the live support QR and the original payment address in Send', () => {
+  const qr = bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(SUPPORT_LNURL)), false);
+  for (const value of ['LIGHTNING:' + qr.toUpperCase(), SUPPORT_ADDRESS]) {
+    const { step } = paymentRequest(value);
+    expect(step.name === 'amount' && isSupportLnurl(step.lnurl)).toBe(true);
+  }
+  expect(isSupportLnurl(live)).toBe(false);
 });

@@ -24,6 +24,7 @@ import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
+import { SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
 import { publishZap } from './zap-delivery.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
 
@@ -1169,6 +1170,14 @@ const NIP05_RESERVED = new Set([
 const nip05Names = new Map(Object.entries(readJson(NIP05_FILE)?.names ?? {}));
 /** pubkey -> name */
 const nip05ByPubkey = new Map([...nip05Names].map(([name, entry]) => [entry.pubkey, name]));
+const lightningAliases = new Map([...nip05Names.values()]
+  .filter(entry => entry.spark && entry.lightningName).map(entry => [entry.lightningName, entry.pubkey]));
+
+function lightningEntry(name) {
+  const identity = nip05ByPubkey.get(lightningAliases.get(name)) ?? name;
+  const entry = nip05Names.get(identity);
+  return entry?.spark && (entry.lightningName ?? identity) === name ? entry : undefined;
+}
 
 let nip05Timer;
 function saveNip05() {
@@ -1193,6 +1202,7 @@ function nip05Status(name) {
   if (!name) return { available: false, reason: 'Use 2 to 30 letters, numbers, dots, dashes or underscores.' };
   if (NIP05_RESERVED.has(name)) return { available: false, reason: 'This name is reserved.' };
   if (nip05Names.has(name)) return { available: false, reason: 'This name is taken.', pubkey: nip05Names.get(name).pubkey };
+  if (lightningAliases.has(name)) return { available: false, reason: 'This name is taken.' };
   return { available: true };
 }
 
@@ -1277,6 +1287,18 @@ function lightningKeys() {
 const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
+const supporterWalletActive = () => NIP05_DOMAIN === 'nostr.buzz' && lightningEntry('nostr.buzz')?.pubkey === SUPPORTER_OWNER;
+let importingSupporters = false;
+async function importSupporters() {
+  if (!supporterWalletActive() || importingSupporters) return;
+  importingSupporters = true;
+  try { await syncSupporterHistory(ZAP_RELAYS, zapPubkey, received.supporters.record); }
+  catch { log('Could not sync public supporter receipts.'); }
+  finally { importingSupporters = false; }
+}
+setTimeout(importSupporters, 1000).unref();
+setInterval(importSupporters, 24 * 60 * 60_000).unref();
+
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
 const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log, dmReads.hasRead);
 // Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
@@ -1392,7 +1414,10 @@ function namesSnapshot(base) {
   const lnurlp = {};
   for (const [name, entry] of [...nip05Names].sort(([a], [b]) => a.localeCompare(b))) {
     names[name] = entry.pubkey;
-    if (entry.spark) lnurlp[name] = lnDescriptor(name, base);
+    if (entry.spark) {
+      const walletName = entry.lightningName ?? name;
+      lnurlp[walletName] = lnDescriptor(walletName, base);
+    }
   }
   return { names, lnurlp };
 }
@@ -1551,6 +1576,12 @@ async function handleLightning(request, response, pathname, searchParams, header
     }
     return true;
   }
+  if (request.method === 'GET' && pathname === '/social/supporters') {
+    open();
+    headers['Cache-Control'] = 'public, max-age=10';
+    send(200, { address: 'nostr.buzz@nostr.buzz', recipient: SUPPORTER_OWNER, active: supporterWalletActive(), supporters: received.supporters.top() });
+    return true;
+  }
   if (request.method === 'GET' && pathname === '/names/snapshot') {
     open();
     send(200, namesSnapshot(publicBase(request)));
@@ -1559,17 +1590,20 @@ async function handleLightning(request, response, pathname, searchParams, header
   if (request.method === 'GET' && pathname === '/lnaddr/lookup') {
     const pubkey = String(searchParams.get('pubkey') ?? '');
     const name = HEX64.test(pubkey) ? nip05ByPubkey.get(pubkey) : undefined;
-    const linked = name ? nip05Names.get(name)?.spark : undefined;
-    send(200, { domain: NIP05_DOMAIN, name: name ?? null, address: linked ? `${name}@${NIP05_DOMAIN}` : null });
+    const entry = nip05Names.get(name);
+    const walletName = entry?.lightningName ?? name;
+    send(200, { domain: NIP05_DOMAIN, name: walletName ?? null, address: entry?.spark ? `${walletName}@${NIP05_DOMAIN}` : null });
     return true;
   }
-  if (request.method === 'POST' && (pathname === '/lnaddr/register' || pathname === '/lnaddr/remove')) {
+  if (request.method === 'POST' && ['/lnaddr/register', '/lnaddr/remove', '/lnaddr/rename'].includes(pathname)) {
     const raw = await readRaw(request);
     const pubkey = verifyHttpAuth(request, pathname, 'POST', raw);
     const name = nip05ByPubkey.get(pubkey);
     const entry = name ? nip05Names.get(name) : undefined;
     if (pathname === '/lnaddr/remove') {
       if (entry?.spark) {
+        lightningAliases.delete(entry.lightningName);
+        delete entry.lightningName;
         delete entry.spark;
         saveNip05();
       }
@@ -1585,19 +1619,42 @@ async function handleLightning(request, response, pathname, searchParams, header
     }
     const spark = String(body?.spark ?? '').toLowerCase();
     if (!SPARK_ID.test(spark)) throw new HttpError(400, 'This is not a Spark wallet key.');
+    if (pathname === '/lnaddr/rename') {
+      if (spark !== entry.spark) throw new HttpError(409, 'This wallet is not linked to the address.');
+      const next = cleanNip05Name(body.name);
+      if (!next) throw new HttpError(400, 'Invalid address name.');
+      const current = entry.lightningName ?? name;
+      if (next !== current) {
+        if (body.previous !== current) throw new HttpError(409, 'Your address has changed. Reopen your wallet and try again.');
+        if (next !== name) {
+          const status = nip05Status(next);
+          if (!status.available) throw new HttpError(409, status.reason);
+        }
+        const updated = { ...entry, lightningName: next };
+        // Persist before acknowledging or switching live callbacks. Old-format entries use the identity name.
+        writeJsonAtomic(NIP05_FILE, { names: { ...Object.fromEntries(nip05Names), [name]: updated } }, 0o600);
+        nip05Names.set(name, updated);
+        lightningAliases.delete(entry.lightningName);
+        lightningAliases.set(next, pubkey);
+        requestSiteRefresh();
+      }
+      send(200, { address: `${next}@${NIP05_DOMAIN}` });
+      return true;
+    }
     if (entry.spark !== spark) {
       entry.spark = spark;
       saveNip05();
       log('Lightning address', name);
     }
-    send(200, { name, address: `${name}@${NIP05_DOMAIN}` });
+    const walletName = entry.lightningName ?? name;
+    send(200, { name: walletName, address: `${walletName}@${NIP05_DOMAIN}` });
     return true;
   }
   const described = /^\/\.well-known\/lnurlp\/([^/]+)$/.exec(pathname);
   if (request.method === 'GET' && described) {
     open();
     const name = cleanNip05Name(decodeURIComponent(described[1]));
-    if (!name || !nip05Names.get(name)?.spark) {
+    if (!name || !lightningEntry(name)) {
       send(404, { status: 'ERROR', reason: 'No such Lightning address.' });
       return true;
     }
@@ -1608,8 +1665,8 @@ async function handleLightning(request, response, pathname, searchParams, header
   if (request.method === 'GET' && callback) {
     open();
     const name = cleanNip05Name(decodeURIComponent(callback[1]));
-    const entry = name ? nip05Names.get(name) : undefined;
-    if (!name || !entry?.spark) {
+    const entry = lightningEntry(name);
+    if (!entry) {
       send(404, { status: 'ERROR', reason: 'No such Lightning address.' });
       return true;
     }
@@ -1706,6 +1763,7 @@ async function handleNip05(request, response, pathname, searchParams, headers, s
     const current = nip05ByPubkey.get(pubkey);
     if (pathname === '/nip05/release') {
       if (current) {
+        lightningAliases.delete(nip05Names.get(current)?.lightningName);
         nip05Names.delete(current);
         nip05ByPubkey.delete(pubkey);
         saveNip05();
@@ -1728,7 +1786,7 @@ async function handleNip05(request, response, pathname, searchParams, headers, s
     if (!status.available) throw new HttpError(409, status.reason);
     const previous = current ? nip05Names.get(current) : undefined;
     if (current) nip05Names.delete(current);
-    nip05Names.set(name, { pubkey, createdAt: Math.floor(Date.now() / 1000), ...(previous?.spark ? { spark: previous.spark } : {}) });
+    nip05Names.set(name, { ...previous, pubkey, createdAt: Math.floor(Date.now() / 1000) });
     nip05ByPubkey.set(pubkey, name);
     saveNip05();
     log('NIP-05 name', name, current ? `(was ${current})` : '(new)');

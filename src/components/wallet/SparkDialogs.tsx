@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, Check, Copy, Eye, KeyRound, Loader2, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
+import { AtSign, Check, Copy, Eye, KeyRound, Loader2, Pencil, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -289,7 +289,7 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
   );
 }
 
-const USERNAME = /^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/;
+const USERNAME = /^[a-z0-9][a-z0-9._-]{0,28}[a-z0-9]$/;
 
 /** A starting suggestion from the profile name: "Milad R." → "miladr". */
 function suggestUsername(name: unknown): string {
@@ -311,17 +311,21 @@ export function LightningAddressDialog({
   onOpenChange: (open: boolean) => void;
   addresses: LightningAddressService;
 }) {
-  const { metadata } = useCurrentUser();
+  const { user, metadata } = useCurrentUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const updateProfile = useUpdateProfile();
-  const address = useQuery({ queryKey: ['wallet', 'address'], queryFn: () => addresses.get().then((value) => value ?? null), enabled: open, retry: false });
+  const addressKey = ['wallet', 'address', user?.pubkey, 'spark'];
+  const ownedKey = ['wallet', 'owned-name', user?.pubkey];
+  const address = useQuery({ queryKey: addressKey, queryFn: () => addresses.get().then((value) => value ?? null), enabled: open, retry: false });
   // The name@nostr.buzz this account already holds becomes its Lightning address.
-  const owned = useQuery({ queryKey: ['wallet', 'owned-name'], queryFn: () => addresses.ownedName().then((value) => value ?? null), enabled: open, retry: false });
+  const owned = useQuery({ queryKey: ownedKey, queryFn: () => addresses.ownedName().then((value) => value ?? null), enabled: open, retry: false });
   const ownedName = owned.data ?? undefined;
   const [name, setName] = useState(() => suggestUsername(metadata?.name));
   const [free, setFree] = useState<'idle' | 'checking' | 'yes' | 'no' | 'invalid' | 'error'>('idle');
-  const [busy, setBusy] = useState<'register' | 'profile' | 'remove' | null>(null);
+  const [editing, setEditing] = useState<string>();
+  const [editError, setEditError] = useState('');
+  const [busy, setBusy] = useState<'register' | 'rename' | 'profile' | 'remove' | null>(null);
   const current = address.data ?? undefined;
   // A failed lookup is not "no address": offering the claim form then would be wrong.
   const lookupFailed = address.isError || (owned.isError && !ownedName);
@@ -329,7 +333,7 @@ export function LightningAddressDialog({
 
   // Check the name a moment after typing stops.
   useEffect(() => {
-    if (!open || current || ownedName || lookupFailed || !name) return;
+    if (!open || (!editing && (current || ownedName)) || lookupFailed || !name || editing === `${name}@${addresses.domain}`) return;
     let stopped = false;
     const timer = setTimeout(() => {
       if (!USERNAME.test(name) || /[._-]{2}/.test(name)) {
@@ -346,13 +350,13 @@ export function LightningAddressDialog({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [name, open, current, ownedName, lookupFailed, addresses]);
+  }, [name, open, current, ownedName, lookupFailed, addresses, editing]);
 
   const putOnProfile = async (value: string) => {
     setBusy('profile');
     try {
-      // The same name is also a verified identity: use it when the profile has none.
-      await updateProfile({ lud16: value, ...(metadata?.nip05 ? {} : { nip05: value }) });
+      // Only the separately registered identity can fill the verified name on a profile.
+      await updateProfile({ lud16: value, ...(!metadata?.nip05 && ownedName ? { nip05: `${ownedName}@${addresses.domain}` } : {}) });
       toast({ title: t('Zaps now come to this wallet') });
     } catch (reason) {
       toast({ title: t('Could not update your profile'), description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
@@ -365,11 +369,37 @@ export function LightningAddressDialog({
     setBusy('register');
     try {
       const value = await addresses.register(ownedName ?? name);
-      queryClient.setQueryData(['wallet', 'address'], value);
-      queryClient.setQueryData(['wallet', 'owned-name'], value.split('@')[0]);
+      queryClient.setQueryData(addressKey, value);
+      queryClient.setQueryData(ownedKey, ownedName ?? name);
       toast({ title: tf('{address} is yours', { address: value }), description: t('Ready for payments in a few minutes.') });
     } catch (reason) {
       toast({ title: t('Could not get this address'), description: reason instanceof Error ? reason.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const rename = async () => {
+    if (!editing || free !== 'yes' || busy) return;
+    setBusy('rename');
+    setEditError('');
+    try {
+      const value = await addresses.rename(editing.split('@')[0], name);
+      await queryClient.cancelQueries({ queryKey: addressKey, exact: true });
+      queryClient.setQueryData(addressKey, value);
+      setEditing(undefined);
+      if (onProfile) {
+        try {
+          await updateProfile({ lud16: value });
+        } catch {
+          toast({ title: t('Address saved. Use it on your profile to update your zap address.'), variant: 'destructive' });
+          return;
+        }
+      }
+      toast({ title: t('Lightning address updated') });
+    } catch (reason) {
+      setEditError(reason instanceof Error ? t(reason.message) : t('Could not update your address.'));
+      void address.refetch();
     } finally {
       setBusy(null);
     }
@@ -384,7 +414,7 @@ export function LightningAddressDialog({
       setBusy(null);
       return;
     }
-    queryClient.setQueryData(['wallet', 'address'], null);
+    queryClient.setQueryData(addressKey, null);
     setFree('idle');
     try {
       // The address no longer works, so take it off the profile too.
@@ -405,15 +435,15 @@ export function LightningAddressDialog({
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('Lightning address')}</DialogTitle>
-          <DialogDescription>{t('Your name for receiving sats and zaps.')}</DialogDescription>
+          <DialogTitle>{editing ? t('Edit Lightning address') : t('Lightning address')}</DialogTitle>
+          <DialogDescription>{editing ? t('Share the new address for future payments. Your previous address will stop receiving payments.') : t('Your name for receiving sats and zaps.')}</DialogDescription>
         </DialogHeader>
 
         {address.isLoading || owned.isLoading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
-        ) : current ? (
+        ) : current && !editing ? (
           <>
             <DialogBody className="space-y-3">
               <button
@@ -434,6 +464,14 @@ export function LightningAddressDialog({
               )}
             </DialogBody>
             <DialogFooter className="flex-col sm:flex-col">
+              <Button variant="outline" className="h-11 w-full rounded-full" disabled={!!busy} onClick={() => {
+                setName(current.split('@')[0]);
+                setEditing(current);
+                setFree('idle');
+                setEditError('');
+              }}>
+                <Pencil /> {t('Edit address')}
+              </Button>
               {!onProfile && (
                 <Button className="h-11 w-full rounded-full font-bold" disabled={!!busy} onClick={() => void putOnProfile(current)}>
                   {busy === 'profile' ? <Loader2 className="motion-safe:animate-spin" /> : <UserRound />} {t('Use on my profile')}
@@ -463,7 +501,7 @@ export function LightningAddressDialog({
               </Button>
             </DialogFooter>
           </>
-        ) : ownedName ? (
+        ) : ownedName && !editing ? (
           <>
             <DialogBody className="space-y-3">
               <p className="flex items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 font-semibold" dir="ltr">
@@ -487,8 +525,10 @@ export function LightningAddressDialog({
                 <AtSign className="ms-3 size-4 shrink-0 text-muted-foreground" />
                 <Input
                   value={name}
+                  disabled={!!busy}
                   onChange={(event) => {
                     setFree('idle');
+                    setEditError('');
                     setName(event.target.value.toLowerCase().replace(/\s/g, '').slice(0, 30));
                   }}
                   aria-label={t('Name')}
@@ -523,12 +563,14 @@ export function LightningAddressDialog({
                   </>
                 )}
                 {free === 'error' && t('Could not check. Try again.')}
-                {free === 'invalid' && t('Use 3 to 30 letters, numbers, dots, dashes or underscores.')}
+                {free === 'invalid' && t('Use 2 to 30 letters, numbers, dots, dashes or underscores.')}
               </p>
+              {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
             </DialogBody>
             <DialogFooter>
-              <Button className="h-11 w-full rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy} onClick={() => void register()}>
-                {busy === 'register' && <Loader2 className="motion-safe:animate-spin" />} {name ? tf('Get {address}', { address: `${name}@${addresses.domain}` }) : t('Get address')}
+              {editing && <Button variant="outline" className="h-11 rounded-full" disabled={!!busy} onClick={() => setEditing(undefined)}>{t('Cancel')}</Button>}
+              <Button className="h-11 flex-1 rounded-full font-bold" disabled={free !== 'yes' || !USERNAME.test(name) || !!busy || (!!editing && current !== editing)} onClick={() => void (editing ? rename() : register())}>
+                {busy && <Loader2 className="motion-safe:animate-spin" />} {editing ? t('Save address') : name ? tf('Get {address}', { address: `${name}@${addresses.domain}` }) : t('Get address')}
               </Button>
             </DialogFooter>
           </>

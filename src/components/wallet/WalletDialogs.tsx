@@ -3,6 +3,10 @@ import { ArrowLeft, Check, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucid
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { ZapDialog } from '@/components/social/ZapDialog';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useSupporters } from '@/hooks/useSupporters';
+import { isSupportLnurl, SUPPORT_ADDRESS } from '@/lib/social/supporters';
 import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -121,6 +125,7 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
 }
 
 type SendStep =
+  | { name: 'supporter-zap'; recipient: string }
   | { name: 'input' }
   | Extract<PaymentRequest['step'], { name: 'amount' }>
   | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean }; omitWalletMetadata?: boolean })
@@ -193,6 +198,9 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   const [error, setError] = useState(() => scanned?.step.name === 'confirm' ? invoiceError(scanned.step.invoice) : undefined);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<SendStep>(() => !error && scanned ? scanned.step : { name: 'input' });
+  const { user } = useCurrentUser();
+  const supporterPayment = step.name === 'amount' && isSupportLnurl(step.lnurl) && !!user;
+  const board = useSupporters(supporterPayment);
   const opener = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
@@ -276,6 +284,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     }
   };
 
+  if (step.name === 'supporter-zap') {
+    return <ZapDialog pubkey={step.recipient} publicLightningAddress={SUPPORT_ADDRESS} initialSats={Number(amount) || undefined} open={open} onOpenChange={close} />;
+  }
+
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
@@ -343,6 +355,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
               <p className="truncate text-sm text-muted-foreground">
                 {t('To {name}').split('{name}')[0]}<span className="font-semibold text-foreground">{step.label}</span>{t('To {name}').split('{name}')[1]}
               </p>
+              {supporterPayment && board.data?.active && <Button type="button" variant="outline" size="sm" disabled={busy}
+                onClick={() => { if (board.data) setStep({ name: 'supporter-zap', recipient: board.data.recipient }); }}>
+                {t('Send a public zap')}
+              </Button>}
               <Input
                 // Opened on purpose to type an amount.
                 autoFocus

@@ -46,13 +46,13 @@ export function useZapIssuers() {
     ...refresh,
   });
 
-  // The wallet dialog writes this unscoped cache on registration/removal. Recheck ownership at the server.
+  // Recheck the issuer when this account changes its receiving address.
   useEffect(() => {
     if (!owner || !nip05ServiceAvailable()) return;
     return client.getQueryCache().subscribe(change => {
       if (change.type !== 'updated' || change.action.type !== 'success' || !change.action.manual) return;
       const key = change.query.queryKey;
-      if (key.length === 2 && key[0] === 'wallet' && key[1] === 'address') {
+      if (key[0] === 'wallet' && key[1] === 'address' && key[2] === owner && key[3] === 'spark') {
         void client.invalidateQueries({ queryKey: ['zap-registration', owner], exact: true });
       }
     });

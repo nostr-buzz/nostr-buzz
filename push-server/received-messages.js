@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { getPublicKey } from 'nostr-tools/pure';
+import { openSupporterBoard, SUPPORTER_OWNER } from './supporters.js';
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
@@ -46,6 +48,7 @@ export function openReceivedMessages(filename, zapKey) {
   if (!db.prepare('PRAGMA table_info(receipts)').all().some(column => column.name === 'issued_hash')) {
     db.exec('ALTER TABLE receipts ADD COLUMN issued_hash BLOB');
   }
+  const supporters = openSupporterBoard(db, getPublicKey(zapKey));
   const key = hkdfSync('sha256', zapKey, '', 'nostr.buzz/received-message-storage/v1', 32);
 
   function seal(value, context) {
@@ -108,6 +111,7 @@ export function openReceivedMessages(filename, zapKey) {
   const inFlight = new Map();
   let issuing = 0;
   return {
+    supporters,
     // Called synchronously before invoice creation. Concurrent callbacks count toward both caps.
     reserve(spark) {
       const active = inFlight.get(spark) ?? 0;
@@ -151,6 +155,7 @@ export function openReceivedMessages(filename, zapKey) {
           try {
             if (job.zapText && !row.paid) {
               const delivery = makeDelivery(row.owner, job, result.preimage, now);
+              if (row.owner === SUPPORTER_OWNER) supporters.record(delivery.receipt);
               enqueue.run(row.payment, seal(delivery, 'delivery/' + row.payment), now + DAY, now);
             }
             const issuedHash = row.note && !row.issued_hash ? seal(job.hash, 'issued-hash/' + context(row)) : null;
