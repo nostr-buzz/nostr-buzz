@@ -1,5 +1,17 @@
 /** Arabic. Keys are the English text as written in the code; a missing key shows the English. */
 export const ar: Record<string, string> = {
+  "Amounts and comments are public.": "المبلغ والتعليق علنيان.",
+  "Create a fixed-amount invoice to scan or copy into your Lightning wallet.": "أنشئ فاتورة بمبلغ محدد لمسحها أو نسخها إلى محفظة لايتنينغ.",
+  "Get a Lightning invoice": "الحصول على فاتورة لايتنينغ",
+  "No supporters yet.": "لا يوجد داعمون بعد.",
+  "Pay without showing my Nostr profile": "الدفع دون عرض ملفي على نوستر",
+  "Public comment (optional)": "تعليق علني (اختياري)",
+  "Requesting the invoice shares this comment. It may appear publicly on the supporters list after payment.": "يُرسل التعليق إلى المستلم عند طلب الفاتورة، وقد يظهر علنًا في قائمة الداعمين بعد الدفع.",
+  "Show my Nostr profile": "إظهار ملفي على نوستر",
+  "This wallet cannot accept payments right now.": "يتعذّر على هذه المحفظة تلقّي المدفوعات حاليًا.",
+  "Your comment may appear publicly on the supporters list after payment.": "قد يظهر تعليقك علنًا في قائمة الداعمين بعد الدفع.",
+  "Your payment amount may appear as Anonymous on the supporters list.": "قد يظهر مبلغ دفعتك باسم «مجهول» في قائمة الداعمين.",
+  "Your profile, amount and zap message may appear on the supporters list.": "قد يظهر ملفك ومبلغ الدفع ورسالة الزاب في قائمة الداعمين.",
   "A built-in Spark wallet with optional offline receiving.": "محفظة Spark مدمجة مع خيار الاستلام دون اتصال.",
   "A wallet is already saved for this account. Reload the wallet page to manage it.": "توجد محفظة محفوظة لهذا الحساب. أعد تحميل صفحة المحفظة لإدارتها.",
   "Authorize and enable offline receiving": "أفوّض الخادم وأفعّل الاستلام دون اتصال",

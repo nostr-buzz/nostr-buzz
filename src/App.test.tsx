@@ -1,9 +1,13 @@
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { nip19 } from 'nostr-tools';
 import { expect, test, vi } from 'vitest';
 
 import App from './App';
 import { SocialSidebar } from './components/social/SocialSidebar';
 import { LightningAddressDialog } from './components/wallet/SparkDialogs';
+import * as blockList from './hooks/useBlockList';
+import type { Supporter } from './lib/social/supporters';
 import { TestApp } from './test/TestApp';
 
 // Menu interaction tests need the real provider but no connections to public relays.
@@ -20,32 +24,66 @@ test('App', () => {
 });
 
 test('a live supporter receipt updates the visible total and rank while the initial read is pending', async () => {
-  let emit: (rows: { pubkey: string; sats: number }[]) => void;
+  let emit: (rows: Supporter[]) => void;
+  let streamUrl: string | undefined;
   const closed = vi.fn();
   const snapshot = { address: 'nostr.buzz@nostr.buzz', recipient: 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df', active: true };
   class Stream {
     onmessage?: (message: { data: string }) => void;
     close = closed;
-    constructor() { emit = supporters => this.onmessage?.({ data: JSON.stringify({ ...snapshot, supporters }) }); }
+    constructor(url: string) {
+      streamUrl = url;
+      emit = supporters => this.onmessage?.({ data: JSON.stringify({ ...snapshot, supporters }) });
+    }
   }
   vi.stubGlobal('EventSource', Stream);
   const slow = Promise.withResolvers<Response>();
-  vi.stubGlobal('fetch', vi.fn(() => slow.promise));
-  const view = render(<SocialSidebar compact />, { wrapper: TestApp });
-  const first = { pubkey: '1'.repeat(64), sats: 200 }, other = { pubkey: '2'.repeat(64), sats: 210 };
+  const fetch = vi.fn((_url: string) => slow.promise);
+  vi.stubGlobal('fetch', fetch);
+  const first = { pubkey: '1'.repeat(64), sats: 200, message: 'Thanks for the app' };
+  const other = { pubkey: '2'.repeat(64), sats: 210, message: 'Blocked comment' };
+  const anon = { pubkey: null, id: 'a'.repeat(64), sats: 100, message: '<em>Thank you</em>' };
+  const blocked = vi.spyOn(blockList, 'useBlockedSet').mockReturnValue(new Set([other.pubkey]));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><SocialSidebar compact /></QueryClientProvider>, { wrapper: TestApp });
   try {
     await waitFor(() => expect(emit).toBeTypeOf('function'));
-    act(() => emit([other, first]));
+    expect(streamUrl).toMatch(/\/social\/supporters\/live\?v=2$/);
+    expect(fetch.mock.calls[0][0]).toMatch(/\/social\/supporters\?v=2$/);
+    act(() => emit([other, first, anon]));
     const row = (sats: string) => view.getByText(sats).closest('li');
     await view.findByText('200 sats');
     expect(row('200 sats')).toHaveTextContent(/^2/);
-    act(() => emit([{ ...first, sats: 221 }, other]));
+    expect(row('200 sats')?.querySelector('a')).toHaveAttribute('href', '/' + nip19.npubEncode(first.pubkey));
+    expect(row('200 sats')).toHaveTextContent(first.message);
+    expect(row('210 sats')).toHaveTextContent('Blocked');
+    expect(view.queryByText(other.message)).toBeNull();
+    expect(row('100 sats')).toHaveTextContent('Anonymous');
+    expect(row('100 sats')).toHaveTextContent(anon.message);
+    expect(row('100 sats')?.querySelector('a, em, img')).toBeNull();
+    const lookups = client.getQueryCache().findAll({ queryKey: ['nostr', 'contact-profiles'] }).map(q => q.queryKey[2]);
+    expect(lookups).toContainEqual([first.pubkey]);
+    expect(lookups.flat()).not.toContain(anon.id);
+    expect(lookups.flat()).not.toContain(other.pubkey);
+    act(() => emit([{ ...first, sats: 221, message: 'Latest comment' }, other, anon]));
     await view.findByText('221 sats');
     expect(row('221 sats')).toHaveTextContent(/^1/);
+    expect(row('221 sats')).toHaveTextContent('Latest comment');
     await act(async () => slow.resolve(Response.json({ ...snapshot, supporters: [] })));
     expect(row('221 sats')).toHaveTextContent(/^1/);
+    act(() => emit([{ ...anon, id: 'invalid' }]));
+    expect(row('221 sats')).toHaveTextContent('Latest comment');
+    // Relay history cannot reconstruct ordinary Lightning credits after an HTTP outage.
+    fetch.mockImplementation(async () => new Response(null, { status: 503 }));
+    fetch.mockClear();
+    await act(async () => { await client.refetchQueries({ queryKey: ['social', 'supporters'] }); });
+    expect(await view.findByText('Could not update the ranking.')).toBeVisible();
+    expect(row('100 sats')).toHaveTextContent(anon.message);
+    expect(fetch.mock.calls.every(([url]) => url.endsWith('/social/supporters?v=2'))).toBe(true);
   } finally {
     view.unmount();
+    client.clear();
+    blocked.mockRestore();
     vi.unstubAllGlobals();
   }
   expect(closed).toHaveBeenCalled();
@@ -86,6 +124,7 @@ test('the support wallet QR stays available when the ranking request fails', asy
     await view.findByText('Could not update the ranking.', {}, { timeout: 4000 });
     expect(qr).toBeVisible();
     expect(qr).toHaveAttribute('href', '/wallet?zap=nostr.buzz%40nostr.buzz');
+    expect(region.getByRole('button', { name: 'Get a Lightning invoice' })).toBeVisible();
     expect(region.queryByRole('link', { name: 'Open wallet' })).not.toBeInTheDocument();
   } finally {
     view.unmount();

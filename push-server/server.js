@@ -17,6 +17,7 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 
+import { decode as decodeBolt11 } from 'light-bolt11-decoder';
 import { generateSeedWords } from 'nostr-tools/nip06';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import webpush from 'web-push';
@@ -1287,19 +1288,43 @@ function lightningKeys() {
 const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
-const supporterWalletActive = () => NIP05_DOMAIN === 'nostr.buzz' && lightningEntry('nostr.buzz')?.pubkey === SUPPORTER_OWNER;
+const isSupportWallet = (name, entry) =>
+  name === 'nostr.buzz' && NIP05_DOMAIN === 'nostr.buzz' && entry?.pubkey === SUPPORTER_OWNER;
+const supporterWalletActive = () => isSupportWallet('nostr.buzz', lightningEntry('nostr.buzz'));
 const boardSnapshot = supporters => ({ address: 'nostr.buzz@nostr.buzz', recipient: SUPPORTER_OWNER, active: supporterWalletActive(), supporters });
 const boardViewers = new Set();
+const legacyBoardViewers = new Set();
+const pendingBoardUpdates = new WeakMap();
 function sendBoardChunk(viewer, chunk) {
-  if (viewer.destroyed || !viewer.write(chunk)) viewer.destroy();
+  if (viewer.destroyed) return;
+  if (!viewer.writableNeedDrain) {
+    viewer.write(chunk);
+    return;
+  }
+  // A board with long comments can exceed the socket's write buffer. Keep only
+  // the newest pending snapshot for this viewer until the previous one drains.
+  if (chunk.startsWith(':')) return;
+  if (!pendingBoardUpdates.has(viewer)) {
+    viewer.once('drain', () => {
+      const latest = pendingBoardUpdates.get(viewer);
+      pendingBoardUpdates.delete(viewer);
+      if (latest) sendBoardChunk(viewer, latest);
+    });
+  }
+  pendingBoardUpdates.set(viewer, chunk);
+}
+function broadcastBoard(viewers, rows) {
+  const update = 'data: ' + JSON.stringify(boardSnapshot(rows)) + '\n\n';
+  for (const viewer of viewers) sendBoardChunk(viewer, update);
 }
 received.supporters.subscribe(rows => {
-  if (!boardViewers.size) return;
-  const update = 'data: ' + JSON.stringify(boardSnapshot(rows)) + '\n\n';
-  for (const viewer of boardViewers) sendBoardChunk(viewer, update);
+  if (boardViewers.size) broadcastBoard(boardViewers, rows);
+  if (legacyBoardViewers.size) broadcastBoard(legacyBoardViewers, received.supporters.top({ namedOnly: true }));
 });
 setInterval(() => {
-  for (const viewer of boardViewers) sendBoardChunk(viewer, ': heartbeat\n\n');
+  for (const viewers of [boardViewers, legacyBoardViewers]) {
+    for (const viewer of viewers) sendBoardChunk(viewer, ': heartbeat\n\n');
+  }
 }, 25_000).unref();
 let importingSupporters = false;
 async function importSupporters() {
@@ -1394,9 +1419,10 @@ function callSpark(method, params) {
   });
 }
 
-function lnMetadata(name) {
+function lnMetadata(name, publicComments) {
+  const description = `Pay ${name} on ${NIP05_DOMAIN}`;
   return JSON.stringify([
-    ['text/plain', `Pay ${name} on ${NIP05_DOMAIN}`],
+    ['text/plain', publicComments ? description + '. Comments submitted with ordinary payments are public on the supporter leaderboard.' : description],
     ['text/identifier', `${name}@${NIP05_DOMAIN}`],
   ]);
 }
@@ -1409,16 +1435,29 @@ function publicBase(request) {
 }
 
 function lnDescriptor(name, base) {
+  const publicComments = isSupportWallet(name, lightningEntry(name));
   return {
     tag: 'payRequest',
-    callback: `${base}/lnurlp/${name}/callback`,
+    callback: `${base}/lnurlp/${name}/callback${publicComments ? '?public_comments=1' : ''}`,
     minSendable: LN_MIN_MSATS,
     maxSendable: LN_MAX_MSATS,
-    metadata: lnMetadata(name),
+    metadata: lnMetadata(name, publicComments),
     commentAllowed: COMMENT_LIMIT,
     allowsNostr: true,
     nostrPubkey: zapPubkey,
   };
+}
+
+function mayShareSupportComment(request, searchParams) {
+  const choice = searchParams.getAll('share_comment');
+  if (choice.length) return choice.length === 1 && choice[0] === '1';
+  // Cached first-party clients describe comments as private. Native wallets rely on the LNURL disclosure.
+  const source = request.headers.origin ?? request.headers.referer;
+  if (!source) return true;
+  try {
+    const host = new URL(source).hostname.toLowerCase().replace(/\.$/, '');
+    return Boolean(host) && host !== 'nostr.buzz' && !host.endsWith('.nostr.buzz');
+  } catch { return false; }
 }
 
 /** Everything the site publishes: NIP-05 names and Lightning address descriptors. */
@@ -1591,19 +1630,23 @@ async function handleLightning(request, response, pathname, searchParams, header
   }
   if (request.method === 'GET' && pathname === '/social/supporters/live') {
     open();
-    if (boardViewers.size >= 1024) {
+    if (boardViewers.size + legacyBoardViewers.size >= 1024) {
       send(503, { error: 'Live supporter updates are busy.' });
       return true;
     }
     response.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
-    boardViewers.add(response);
-    response.once('close', () => boardViewers.delete(response));
-    sendBoardChunk(response, 'retry: 10000\ndata: ' + JSON.stringify(boardSnapshot(received.supporters.top())) + '\n\n');
+    const v2 = searchParams.get('v') === '2';
+    const viewers = v2 ? boardViewers : legacyBoardViewers;
+    viewers.add(response);
+    response.once('close', () => viewers.delete(response));
+    const rows = v2 ? received.supporters.top() : received.supporters.top({ namedOnly: true });
+    sendBoardChunk(response, 'retry: 10000\ndata: ' + JSON.stringify(boardSnapshot(rows)) + '\n\n');
     return true;
   }
   if (request.method === 'GET' && pathname === '/social/supporters') {
     open();
-    send(200, boardSnapshot(received.supporters.top()));
+    const rows = searchParams.get('v') === '2' ? received.supporters.top() : received.supporters.top({ namedOnly: true });
+    send(200, boardSnapshot(rows));
     return true;
   }
   if (request.method === 'GET' && pathname === '/names/snapshot') {
@@ -1695,7 +1738,7 @@ async function handleLightning(request, response, pathname, searchParams, header
       return true;
     }
     const msats = Number(searchParams.get('amount'));
-    if (!Number.isSafeInteger(msats) || msats < LN_MIN_MSATS || msats > LN_MAX_MSATS) {
+    if (searchParams.getAll('amount').length !== 1 || !Number.isSafeInteger(msats) || msats < LN_MIN_MSATS || msats > LN_MAX_MSATS) {
       send(400, { status: 'ERROR', reason: 'Amount out of range.' });
       return true;
     }
@@ -1705,7 +1748,14 @@ async function handleLightning(request, response, pathname, searchParams, header
     }
     const zapText = searchParams.get('nostr');
     const comment = searchParams.get('comment') ?? '';
-    const tracked = Boolean(comment || zapText !== null);
+    const supportWallet = isSupportWallet(name, entry);
+    const publicComments = searchParams.get('public_comments') === '1';
+    if (publicComments && (!supportWallet || searchParams.getAll('public_comments').length !== 1)) {
+      send(400, { status: 'ERROR', reason: 'Refresh the Lightning address before paying.' });
+      return true;
+    }
+    const ordinarySupport = supportWallet && zapText === null;
+    const tracked = Boolean(ordinarySupport || comment || zapText !== null);
     if (tracked && !acceptCallback()) {
       send(429, { status: 'ERROR', reason: 'Too many invoice requests. Try again later.' });
       return true;
@@ -1731,15 +1781,26 @@ async function handleLightning(request, response, pathname, searchParams, header
       send(429, { status: 'ERROR', reason: 'Invoice service busy. Try again later.' });
       return true;
     }
-    const descriptionHash = crypto.createHash('sha256').update(zapText ?? lnMetadata(name)).digest('hex');
+    const descriptionHash = crypto.createHash('sha256').update(zapText ?? lnMetadata(name, publicComments)).digest('hex');
+    const sats = msats / 1000;
     try {
       const created = await callSpark(tracked ? 'trackedInvoice' : 'invoice', {
-        amountSats: msats / 1000,
+        amountSats: sats,
         descriptionHash,
         receiverIdentityPubkey: spark,
         expirySeconds: 600,
       });
-      if (message || zap) received.add(owner, spark, created, message, zapText);
+      // Spark verifies the embedded direct-payment amount. Check the Lightning amount before returning the invoice too.
+      if (ordinarySupport && Number(decodeBolt11(created.invoice).sections.find(field => field.name === 'amount')?.value) !== msats) {
+        throw new Error('Unexpected support invoice amount.');
+      }
+      if (tracked) {
+        const support = ordinarySupport ? {
+          sats,
+          message: publicComments && mayShareSupportComment(request, searchParams) ? comment : '',
+        } : undefined;
+        received.add(owner, spark, created, message, zapText, support);
+      }
       send(200, { pr: created.invoice, routes: [] });
     } catch {
       log('Lightning address invoice creation failed.');

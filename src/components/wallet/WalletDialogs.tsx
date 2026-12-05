@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
+import { SupportInvoiceForm } from '@/components/wallet/SupportInvoiceForm';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
@@ -167,7 +168,7 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
 type SendStep =
   | { name: 'input' }
   | Extract<PaymentRequest['step'], { name: 'amount' }>
-  | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean }; omitWalletMetadata?: boolean })
+  | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean; public?: boolean }; omitWalletMetadata?: boolean })
   | { name: 'paying'; sats: number }
   | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; feedback?: string; sharingFeedback?: string };
 
@@ -238,8 +239,8 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<SendStep>(() => !error && scanned ? scanned.step : { name: 'input' });
   const { user } = useCurrentUser();
-  const supporterPayment = step.name === 'amount' && isSupportLnurl(step.lnurl) && !!user;
-  const [privatePayment, setPrivatePayment] = useState(false);
+  const supporterPayment = step.name === 'amount' && isSupportLnurl(step.lnurl);
+  const [plainPayment, setPlainPayment] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
@@ -274,7 +275,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
       const { signal } = controller;
       const pay = await fetchLnurlPay(lnurl, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
       const text = comment.trim();
-      const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, text, signal);
+      const invoice = await fetchZapInvoice(pay, undefined, sats * 1000, pay.commentAllowed ? text : undefined, signal);
       if (controller.signal.aborted) return;
       if (backend.kind === 'spark') requireLocalSparkRoute(lnurl, invoice);
       const problem = invoiceError(invoice);
@@ -323,10 +324,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     }
   };
 
-  if (supporterPayment && !privatePayment) {
+  if (supporterPayment && user && !plainPayment) {
     return <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS}
       initialSats={Number(amount) || undefined} open={open} onOpenChange={close}
-      onChoosePrivatePayment={sats => { setAmount(sats > 0 ? String(sats) : ''); setPrivatePayment(true); }} />;
+      onChoosePlainPayment={sats => { setAmount(sats > 0 ? String(sats) : ''); setPlainPayment(true); }} />;
   }
 
   return (
@@ -390,16 +391,24 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
           </>
         )}
 
-        {step.name === 'amount' && (
+        {step.name === 'amount' && supporterPayment && (
+          <SupportInvoiceForm key={step.lnurl} lnurl={step.lnurl} initialAmount={amount}
+            onChooseZap={user && (value => { setAmount(value); setPlainPayment(false); })}
+            onInvoice={({ invoice, sats, comment: shared }) => {
+              if (backend.kind === 'spark') requireLocalSparkRoute(step.lnurl, invoice);
+              setComment('');
+              setError(undefined);
+              setStep({ name: 'confirm', invoice, sats, label: SUPPORT_ADDRESS,
+                lnurlNote: shared && { ...shared, shared: true } });
+            }} />
+        )}
+
+        {step.name === 'amount' && !supporterPayment && (
           <>
             <DialogBody className="space-y-3">
               <p className="truncate text-sm text-muted-foreground">
                 {t('To {name}').split('{name}')[0]}<span className="font-semibold text-foreground">{step.label}</span>{t('To {name}').split('{name}')[1]}
               </p>
-              {supporterPayment && <Button type="button" variant="outline" size="sm" disabled={busy}
-                onClick={() => setPrivatePayment(false)}>
-                {t('Send a public zap')}
-              </Button>}
               <Input
                 // Opened on purpose to type an amount.
                 autoFocus
@@ -433,7 +442,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
               {step.name === 'confirm' && (step.lnurlNote ? step.lnurlNote.text && (
                 <div className="space-y-1">
                   <p dir="auto" className="break-words text-sm">{step.lnurlNote.text}</p>
-                  <p className="text-xs text-muted-foreground">{step.lnurlNote.shared
+                  <p className="text-xs text-muted-foreground">{step.lnurlNote.public ? t('Your comment may appear publicly on the supporters list after payment.') : step.lnurlNote.shared
                     ? t('Comment sent to the recipient’s wallet.')
                     : t('This recipient doesn’t accept comments. Your note will be saved on this device when you pay.')}
                     {step.lnurlNote.shared && !step.omitWalletMetadata && t(' Your wallet may also keep it for apps with access to your payment history.')}</p>

@@ -24,10 +24,10 @@ test('closed-wallet settlement updates public supporter totals once and reorders
   t.mock.method(Date, 'now', () => now);
   const reports = [];
   const unsubscribe = store.supporters.subscribe(rows => reports.push(rows.map(({ pubkey, sats }) => [pubkey, sats])));
-  function add(actor, sats, anonymous = false) {
+  function add(actor, sats, message = '', anonTag) {
     const tags = [['p', owner], ['amount', String(sats * 1000)]];
-    if (anonymous) tags.push(['anon']);
-    const request = finalizeEvent({ kind: 9734, tags, created_at: Math.floor(now / 1000), content: '' }, actor);
+    if (anonTag) tags.push(anonTag);
+    const request = finalizeEvent({ kind: 9734, tags, created_at: Math.floor(now / 1000), content: message }, actor);
     const raw = JSON.stringify(request);
     const hash = createHash('sha256').update(request.id).digest();
     const words = Array(7).fill(0);
@@ -48,24 +48,87 @@ test('closed-wallet settlement updates public supporter totals once and reorders
     });
   }
   try {
-    add(bob, 210);
+    add(bob, 210, 'Thank you!');
     await settle();
-    add(alice, 200);
+    add(alice, 200, 'First donation');
     await settle();
+    const firstAliceReceipt = lastReceipt;
     assert.deepEqual(reports.at(-1), [[getPublicKey(bob), 210], [getPublicKey(alice), 200]]);
     store.supporters.record(lastReceipt);
-    add(alice, 21);
+    add(alice, 21, 'Latest public message');
     await settle();
     const expected = [[getPublicKey(alice), 221], [getPublicKey(bob), 210]];
     assert.deepEqual(reports.at(-1), expected);
-    add(bob, 999, true);
+    assert.equal(store.supporters.top()[0].message, 'Latest public message');
+    // Reimport from different relays, including an older receipt, after migrating a legacy row.
+    const writer = new DatabaseSync(path);
+    try { writer.prepare('UPDATE supporter_credits SET message=NULL,message_at=NULL WHERE pubkey=?').run(getPublicKey(alice)); }
+    finally { writer.close(); }
+    store.supporters.record(lastReceipt);
+    store.supporters.record(firstAliceReceipt);
+    store.supporters.record(lastReceipt);
+    assert.equal(store.supporters.top()[0].message, 'Latest public message');
+    add(alice, 2, '   ');
     await settle();
-    assert.equal(reports.length, 3);
+    assert.equal(store.supporters.top()[0].message, 'Latest public message');
+    add(bob, 999, 'Public from anonymous', ['anon']);
+    await settle();
+    add(alice, 2, 'Private zap', ['anon', 'opaque encrypted sender data']);
+    await settle();
+    const rows = store.supporters.top();
+    assert.deepEqual(rows.map(({ pubkey, sats }) => [pubkey, sats]), [
+      [null, 999], [getPublicKey(alice), 223], [getPublicKey(bob), 210], [null, 2]]);
+    assert.match(rows[0].id, /^[a-f0-9]{64}$/);
+    assert.notEqual(rows[0].id, rows[3].id);
+    assert.deepEqual(rows.map(row => row.message), ['Public from anonymous', 'Latest public message', 'Thank you!', undefined]);
     const reopened = openReceivedMessages(path, issuer);
-    assert.deepEqual(reopened.supporters.top().map(({ pubkey, sats }) => [pubkey, sats]), expected);
+    assert.deepEqual(reopened.supporters.top(), rows);
+    assert.deepEqual(reopened.supporters.top({ namedOnly: true }).map(row => ({...row})), [
+      { pubkey: getPublicKey(alice), sats: 223 }, { pubkey: getPublicKey(bob), sats: 210 }]);
   } finally {
     unsubscribe();
     rmSync(join(path, '..'), { recursive: true, force: true });
+  }
+});
+
+test('ordinary Lightning credits a settled invoice once and publishes only its designated support comment', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'buzz-ln-support-'));
+  const file = join(dir, 'received.sqlite');
+  const issuer = generateSecretKey();
+  const store = openReceivedMessages(file, issuer);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const updates = [];
+  store.supporters.subscribe(rows => updates.push(rows));
+  function add(id, owner, sats, note, publicComment) {
+    const paymentHash = createHash('sha256').update(id).digest('hex');
+    const support = sats === undefined ? undefined : { sats, message: publicComment };
+    store.add(owner, 'spark', { id, paymentHash }, note, undefined, support);
+    return paymentHash;
+  }
+  try {
+    const hash = add('public', SUPPORTER_OWNER, 73, 'public support', 'public support');
+    add('recipient-only', SUPPORTER_OWNER, 15, 'only for the recipient', '');
+    add('no-message', SUPPORTER_OWNER, 19, '', '');
+    add('other-address', '12'.repeat(32), 1000, 'another wallet', 'another wallet');
+    add('historical', SUPPORTER_OWNER, undefined, 'old private history', undefined);
+    now += 4000;
+    await store.poll(async () => ({ unpaid: true }), assert.fail);
+    assert.deepEqual(store.supporters.top(), []);
+    now += 11_000;
+    await store.poll(async job => ({ settled: true, transferId: job.id }), assert.fail);
+    const rows = store.supporters.top();
+    assert.deepEqual(rows.map(({ pubkey, sats, message }) => [pubkey, sats, message]), [
+      [null, 73, 'public support'], [null, 19, undefined], [null, 15, undefined]]);
+    assert.deepEqual(updates.at(-1), rows);
+    assert.ok(rows.every(row => /^[a-f0-9]{64}$/.test(row.id) && row.id !== hash));
+    assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+    const restarted = openReceivedMessages(file, issuer);
+    restarted.supporters.recordAnonymous({ hash, sats: 73, message: 'rewrite', createdAt: Math.floor(now / 1000) });
+    assert.deepEqual(restarted.supporters.top(), rows);
+    assert.deepEqual(restarted.supporters.top({ namedOnly: true }), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

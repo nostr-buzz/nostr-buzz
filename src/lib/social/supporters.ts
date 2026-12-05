@@ -1,4 +1,6 @@
-import type { NostrFilter, NPool, NRelay } from '@nostrify/nostrify';
+import { sha256 } from '@noble/hashes/sha2.js';
+import type { NostrEvent, NostrFilter, NPool, NRelay } from '@nostrify/nostrify';
+import { hex } from '@scure/base';
 import type { QueryClient } from '@tanstack/react-query';
 import { lookupLightningAddress } from '@/lib/nip05';
 import { parseZapNotification } from '@/lib/social/zapNotification';
@@ -15,8 +17,18 @@ export function isSupportLnurl(url: string) {
 export const SUPPORT_RECIPIENT = 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df';
 const receiptRelays = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.ditto.pub/'];
 
-type Payment = { pubkey: string; sats: number };
+export type Supporter = ({ pubkey: string } | { pubkey: null; id: string }) & { sats: number; message?: string };
+type Payment = { row: Supporter; createdAt: number };
 type ReceiptHistory = { payments: Map<string, Payment>; cursors: Map<string, number> };
+
+/** Call only after verifying the receipt and its invoice commitment to this signed request. */
+function anonymousMessage(receipt: NostrEvent): string {
+  const description = receipt.tags.find(([name]) => name === 'description')!;
+  const request = JSON.parse(description[1]) as NostrEvent;
+  const markers = request.tags.filter(([name]) => name === 'anon');
+  if (!markers.length || [...markers, ...receipt.tags].some(tag => tag[0] === 'anon' && tag.length !== 1)) return '';
+  return request.content.trim();
+}
 
 async function readReceipts(relay: NRelay, issuer: string, since: number, now: number, payments: Map<string, Payment>, signal: AbortSignal) {
   const limit = 128;
@@ -33,8 +45,12 @@ async function readReceipts(relay: NRelay, issuer: string, since: number, now: n
       count++;
       oldest = Math.min(oldest, receipt.created_at);
       const zap = parseZapNotification(receipt, SUPPORT_RECIPIENT, [issuer]);
-      if (zap && !zap.anonymous && Number.isSafeInteger(zap.sats) && !payments.has(zap.paymentHash)) {
-        payments.set(zap.paymentHash, { pubkey: zap.actor, sats: zap.sats });
+      if (zap && Number.isSafeInteger(zap.sats) && !payments.has(zap.paymentHash)) {
+        const actor = zap.anonymous
+          ? { pubkey: null, id: hex.encode(sha256(new TextEncoder().encode('nostr.buzz/supporter/v1/' + zap.paymentHash))) }
+          : { pubkey: zap.actor };
+        const message = zap.anonymous ? anonymousMessage(receipt) : zap.comment;
+        payments.set(zap.paymentHash, { row: { ...actor, sats: zap.sats, ...(message && { message }) }, createdAt: receipt.created_at });
       }
     }
     if (!complete) throw new Error('Incomplete relay history');
@@ -56,7 +72,7 @@ export async function relayLeaderboard(nostr: Pick<NPool, 'relay'>, client: Quer
   ]);
   const issuer = descriptor.nostrPubkey;
   if (!issuer) throw new Error('Unverified receipt issuer');
-  const key = ['supporter-receipts', SUPPORT_RECIPIENT, issuer];
+  const key = ['supporter-receipts', 2, SUPPORT_RECIPIENT, issuer];
   const previous = client.getQueryData<ReceiptHistory>(key);
   const payments = new Map(previous?.payments);
   const cursors = new Map(previous?.cursors);
@@ -71,9 +87,22 @@ export async function relayLeaderboard(nostr: Pick<NPool, 'relay'>, client: Quer
   signal.throwIfAborted();
   if (!results.some(result => result.status === 'fulfilled') && !payments.size) throw new Error('No receipt history available');
   client.setQueryData<ReceiptHistory>(key, { payments, cursors });
-  const totals = new Map<string, number>();
-  for (const { pubkey, sats } of payments.values()) totals.set(pubkey, (totals.get(pubkey) ?? 0) + sats);
-  const supporters = [...totals].map(([pubkey, sats]) => ({ pubkey, sats }))
-    .sort((a, b) => b.sats - a.sats || a.pubkey.localeCompare(b.pubkey)).slice(0, 100);
+  const totals = new Map<string, { row: Supporter; messageAt: number; messageHash: string }>();
+  for (const [hash, { row, createdAt }] of payments) {
+    const actor = row.pubkey === null ? 'anon:' + row.id : row.pubkey;
+    const total = totals.get(actor);
+    if (!total) {
+      totals.set(actor, { row: { ...row }, messageAt: row.message ? createdAt : -1, messageHash: hash });
+      continue;
+    }
+    total.row.sats += row.sats;
+    if (row.message && (createdAt > total.messageAt || (createdAt === total.messageAt && hash > total.messageHash))) {
+      total.row.message = row.message;
+      total.messageAt = createdAt;
+      total.messageHash = hash;
+    }
+  }
+  const supporters = [...totals].sort(([a, left], [b, right]) => right.row.sats - left.row.sats || (a < b ? -1 : 1))
+    .slice(0, 100).map(([, total]) => total.row);
   return { address: SUPPORT_ADDRESS, recipient: SUPPORT_RECIPIENT, active, supporters, fromRelays: true };
 }

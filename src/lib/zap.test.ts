@@ -228,25 +228,38 @@ it('ranks the sum of each public payer’s verified invoices once across relays 
     return new Response(null, { status: 404 });
   }));
 
-  async function pay(key: Uint8Array, index: number, anon = false) {
+  async function pay(key: Uint8Array, index: number, message = '', anon?: string[], receiptAnon?: string[]) {
     const tags = [['p', SUPPORT_RECIPIENT], amountTag];
-    const raw = JSON.stringify(finalizeEvent({ kind: 9734, created_at: timestamp, content: '',
-      tags: anon ? [...tags, ['anon']] : tags }, key));
-    const bolt11 = invoice('h', raw, new Uint8Array(32).fill(index));
-    await relay.event(finalizeEvent({ kind: 9735, created_at: Math.floor(Date.now() / 1000), content: '',
-      tags: [tags[0], ['description', raw], ['bolt11', bolt11]] }, providerKey));
+    const raw = JSON.stringify(finalizeEvent({ kind: 9734, created_at: timestamp, content: message,
+      tags: anon ? [...tags, anon] : tags }, key));
+    const secret = new Uint8Array(32).fill(index);
+    const bolt11 = invoice('h', raw, secret);
+    const outer = [tags[0], ['description', raw], ['bolt11', bolt11]];
+    if (receiptAnon) outer.push(receiptAnon);
+    await relay.event(finalizeEvent({ kind: 9735, created_at: Math.floor(Date.now() / 1000) - 60 + index, content: '',
+      tags: outer }, providerKey));
+    return hex.encode(sha256(utf8ToBytes('nostr.buzz/supporter/v1/' + hex.encode(sha256(secret)))));
   }
   const load = () => relayLeaderboard({ relay: () => relay }, client, new AbortController().signal);
   try {
-    await pay(second, 1);
-    await pay(payerKey, 2);
-    await pay(payerKey, 3);
-    await pay(second, 4, true);
-    expect(await load()).toMatchObject({ address: SUPPORT_ADDRESS, active: true,
-      supporters: [{ pubkey: payer, sats: 84 }, { pubkey: getPublicKey(second), sats: 42 }] });
-    await pay(second, 5);
+    await pay(second, 1, 'First comment');
+    await pay(payerKey, 2, 'Hello');
+    await pay(payerKey, 3, '  ');
+    const publicAnon = await pay(second, 4, 'Public thanks', ['anon']);
+    const board = await load();
+    expect(board).toMatchObject({ address: SUPPORT_ADDRESS, active: true });
+    expect(board.supporters).toHaveLength(3);
+    expect(board.supporters[0]).toEqual({ pubkey: payer, sats: 84, message: 'Hello' });
+    expect(board.supporters).toContainEqual({ pubkey: null, id: publicAnon, sats: 42, message: 'Public thanks' });
+    await pay(second, 5, ' Latest comment ');
     await pay(second, 6);
-    expect((await load()).supporters).toEqual([{ pubkey: getPublicKey(second), sats: 126 }, { pubkey: payer, sats: 84 }]);
+    const encrypted = await pay(second, 7, 'Hidden', ['anon', 'opaque']);
+    const receiptEncrypted = await pay(second, 8, 'Also hidden', ['anon'], ['anon', 'opaque']);
+    const rows = (await load()).supporters;
+    expect(rows).toHaveLength(5);
+    expect(rows.slice(0, 2)).toEqual([{ pubkey: getPublicKey(second), sats: 126, message: 'Latest comment' },
+      { pubkey: payer, sats: 84, message: 'Hello' }]);
+    for (const id of [encrypted, receiptEncrypted]) expect(rows).toContainEqual({ pubkey: null, id, sats: 42 });
   } finally {
     client.clear();
   }

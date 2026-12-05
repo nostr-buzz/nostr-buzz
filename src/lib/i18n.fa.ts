@@ -1,5 +1,17 @@
 /** Persian. Keys are the English text as written in the code; a missing key shows the English. */
 export const fa: Record<string, string> = {
+  "Amounts and comments are public.": "مبلغ و پیام عمومی‌اند.",
+  "Create a fixed-amount invoice to scan or copy into your Lightning wallet.": "یک فاکتور با مبلغ مشخص بسازید و آن را در کیف پول لایتنینگ خود اسکن یا کپی کنید.",
+  "Get a Lightning invoice": "دریافت فاکتور لایتنینگ",
+  "No supporters yet.": "هنوز کسی حمایت نکرده است.",
+  "Pay without showing my Nostr profile": "پرداخت بدون نمایش پروفایل ناستر من",
+  "Public comment (optional)": "پیام عمومی (اختیاری)",
+  "Requesting the invoice shares this comment. It may appear publicly on the supporters list after payment.": "هنگام ساخت فاکتور، پیام برای گیرنده فرستاده می‌شود و پس از پرداخت ممکن است در فهرست عمومی حامیان نمایش داده شود.",
+  "Show my Nostr profile": "پروفایل ناستر من نمایش داده شود",
+  "This wallet cannot accept payments right now.": "این کیف پول فعلاً نمی‌تواند پرداخت دریافت کند.",
+  "Your comment may appear publicly on the supporters list after payment.": "پس از پرداخت، پیام شما ممکن است در فهرست عمومی حامیان نمایش داده شود.",
+  "Your payment amount may appear as Anonymous on the supporters list.": "مبلغ پرداخت شما ممکن است با نام «ناشناس» در فهرست حامیان نمایش داده شود.",
+  "Your profile, amount and zap message may appear on the supporters list.": "پروفایل، مبلغ و پیام زپ شما ممکن است در فهرست حامیان نمایش داده شوند.",
   "A built-in Spark wallet with optional offline receiving.": "کیف پول داخلی Spark با امکان دریافت آفلاین.",
   "A wallet is already saved for this account. Reload the wallet page to manage it.": "برای این حساب یک کیف پول ذخیره شده است. برای مدیریت آن، صفحهٔ کیف پول را دوباره باز کنید.",
   "Authorize and enable offline receiving": "اجازه می‌دهم؛ دریافت آفلاین فعال شود",
