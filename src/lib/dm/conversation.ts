@@ -96,6 +96,8 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (isBuzz(message)) return '🐝 BUZZ!!!';
   if (isGroupInvite(message)) return '📨 Group invite';
   if (isGroupJoin(message)) return GROUP_JOIN_CONTENT;
+  if (/^lightning:lnbc[0-9]/i.test(message.content)) return 'Payment request';
+  if (/^Payment (received|proof)\nbuzz-payment-v1:/.test(message.content)) return 'Payment update';
   if (message.kind === DM_KIND.file) {
     const type = getTagValue(message, 'file-type') ?? '';
     if (type.startsWith('image/')) return '📷 Photo';

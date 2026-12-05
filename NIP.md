@@ -265,6 +265,18 @@ key and posts a kind `14` message with `["t", "buzz-group-join"]` into the group
 joined through the current epoch as members; admins also add them to the encrypted member list.
 Admins can reset links by rotating the epoch key (current members get the new key by invite).
 
+## Private payment requests
+
+In a one-to-one chat, the request is a regular encrypted text message. The first line contains
+`lightning:<BOLT11>`, followed optionally by a blank line and a note. The amount and expiration
+come from the signed mainnet invoice. The request uses the chat's existing NIP-17 or NIP-04 transport.
+
+The requester can acknowledge settlement with `Payment received` followed by a newline and
+`buzz-payment-v1:<request event id>:<payment hash>`. A payer can send `Payment proof` followed
+by a newline and `buzz-payment-v1:<request event id>:<payment hash>:<preimage>`.
+Both forms stay inside the encrypted chat. Clients match the original request and payment hash,
+verify the author's identity for an acknowledgement, and verify the preimage for a proof.
+
 ## Badges
 
 No new event kinds. Badges follow [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md).

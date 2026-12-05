@@ -1,7 +1,7 @@
 import { useOnline } from '@/lib/install';
 import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ComponentType, type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -14,6 +14,8 @@ import { EncryptedFile } from '@/components/chat/EncryptedFile';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
+import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
+import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -130,11 +132,14 @@ export function MessageBubble(props: MessageBubbleProps) {
 
   const basic = usesBasicSecurity(conversation.id);
   const canUseEnhancedActions = !basic && message.protocol === 'nip17';
+  const privateText = !conversation.isGroup && !conversation.isSelf && (message.kind === DM_KIND.chat || message.kind === DM_KIND.legacy);
+  const invoice = useMemo(() => privateText ? chatInvoice(message.content) : undefined, [privateText, message.content]);
+  const receipt = privateText && chatReceipt(message.content);
   const isLocal = message.id.startsWith('local-');
   // A local message is an upload that has not been sent yet: its file is still in memory.
   const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
-  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !isBuzz(message) && message.status !== 'sending';
+  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !receipt && !isBuzz(message) && message.status !== 'sending';
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
@@ -143,7 +148,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canPin = canModerate && canUseEnhancedActions && !isLocal && !message.status;
   const canReply = !isLocal && message.status !== 'failed';
   // Text and files can be forwarded (not calls, buzzes or group invites).
-  const canForward = !isLocal && !message.status && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
+  const canForward = !isLocal && !message.status && !invoice && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
   const [forwarding, setForwarding] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
@@ -575,7 +580,11 @@ export function MessageBubble(props: MessageBubbleProps) {
               )}
 
               <div className="flex min-w-0 flex-col gap-1">
-                {message.kind === DM_KIND.file ? (
+                {invoice ? (
+                  <ChatPaymentCard key={invoice.paymentHash} message={message} terms={invoice} viewer={props.viewer} conversation={conversation} />
+                ) : receipt ? (
+                  <span className="py-1 text-sm">{t('Payment update')}</span>
+                ) : message.kind === DM_KIND.file ? (
                   <EncryptedFile message={message} />
                 ) : emojiOnly ? (
                   <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
