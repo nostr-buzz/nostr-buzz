@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 
 import App from './App';
@@ -17,6 +17,38 @@ vi.mock('@/lib/relayPool', async (original) => {
 
 test('App', () => {
   render(<App />);
+});
+
+test('a live supporter receipt updates the visible total and rank while the initial read is pending', async () => {
+  let emit: (rows: { pubkey: string; sats: number }[]) => void;
+  const closed = vi.fn();
+  const snapshot = { address: 'nostr.buzz@nostr.buzz', recipient: 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df', active: true };
+  class Stream {
+    onmessage?: (message: { data: string }) => void;
+    close = closed;
+    constructor() { emit = supporters => this.onmessage?.({ data: JSON.stringify({ ...snapshot, supporters }) }); }
+  }
+  vi.stubGlobal('EventSource', Stream);
+  const slow = Promise.withResolvers<Response>();
+  vi.stubGlobal('fetch', vi.fn(() => slow.promise));
+  const view = render(<SocialSidebar compact />, { wrapper: TestApp });
+  const first = { pubkey: '1'.repeat(64), sats: 200 }, other = { pubkey: '2'.repeat(64), sats: 210 };
+  try {
+    await waitFor(() => expect(emit).toBeTypeOf('function'));
+    act(() => emit([other, first]));
+    const row = (sats: string) => view.getByText(sats).closest('li');
+    await view.findByText('200 sats');
+    expect(row('200 sats')).toHaveTextContent(/^2/);
+    act(() => emit([{ ...first, sats: 221 }, other]));
+    await view.findByText('221 sats');
+    expect(row('221 sats')).toHaveTextContent(/^1/);
+    await act(async () => slow.resolve(Response.json({ ...snapshot, supporters: [] })));
+    expect(row('221 sats')).toHaveTextContent(/^1/);
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+  }
+  expect(closed).toHaveBeenCalled();
 });
 
 test('editing a wallet address checks availability and updates the receiving address', async () => {

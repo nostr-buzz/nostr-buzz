@@ -1288,6 +1288,19 @@ const zapKey = Uint8Array.from(Buffer.from(lightningKeys().zapKey, 'hex'));
 const zapPubkey = getPublicKey(zapKey);
 const received = openReceivedMessages(path.join(DATA_DIR, 'received.sqlite'), zapKey);
 const supporterWalletActive = () => NIP05_DOMAIN === 'nostr.buzz' && lightningEntry('nostr.buzz')?.pubkey === SUPPORTER_OWNER;
+const boardSnapshot = supporters => ({ address: 'nostr.buzz@nostr.buzz', recipient: SUPPORTER_OWNER, active: supporterWalletActive(), supporters });
+const boardViewers = new Set();
+function sendBoardChunk(viewer, chunk) {
+  if (viewer.destroyed || !viewer.write(chunk)) viewer.destroy();
+}
+received.supporters.subscribe(rows => {
+  if (!boardViewers.size) return;
+  const update = 'data: ' + JSON.stringify(boardSnapshot(rows)) + '\n\n';
+  for (const viewer of boardViewers) sendBoardChunk(viewer, update);
+});
+setInterval(() => {
+  for (const viewer of boardViewers) sendBoardChunk(viewer, ': heartbeat\n\n');
+}, 25_000).unref();
 let importingSupporters = false;
 async function importSupporters() {
   if (!supporterWalletActive() || importingSupporters) return;
@@ -1576,10 +1589,21 @@ async function handleLightning(request, response, pathname, searchParams, header
     }
     return true;
   }
+  if (request.method === 'GET' && pathname === '/social/supporters/live') {
+    open();
+    if (boardViewers.size >= 1024) {
+      send(503, { error: 'Live supporter updates are busy.' });
+      return true;
+    }
+    response.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
+    boardViewers.add(response);
+    response.once('close', () => boardViewers.delete(response));
+    sendBoardChunk(response, 'retry: 10000\ndata: ' + JSON.stringify(boardSnapshot(received.supporters.top())) + '\n\n');
+    return true;
+  }
   if (request.method === 'GET' && pathname === '/social/supporters') {
     open();
-    headers['Cache-Control'] = 'public, max-age=10';
-    send(200, { address: 'nostr.buzz@nostr.buzz', recipient: SUPPORTER_OWNER, active: supporterWalletActive(), supporters: received.supporters.top() });
+    send(200, boardSnapshot(received.supporters.top()));
     return true;
   }
   if (request.method === 'GET' && pathname === '/names/snapshot') {

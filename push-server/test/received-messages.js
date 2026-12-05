@@ -1,15 +1,73 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { bech32 } from '@scure/base';
 import { InvoiceStatus } from '@buildonspark/spark-sdk/proto/spark';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { readSparkSettlement } from '../spark-invoices.js';
 import { openDmReads } from '../dm-reads.js';
 import { openReceivedMessages } from '../received-messages.js';
 import { openSocialPush } from '../social-push.js';
+import { SUPPORTER_OWNER } from '../supporters.js';
+
+test('closed-wallet settlement updates public supporter totals once and reorders an open board', async t => {
+  const path = join(mkdtempSync(join(tmpdir(), 'buzz-board-')), 'received.sqlite');
+  const issuer = generateSecretKey();
+  const store = openReceivedMessages(path, issuer);
+  const alice = generateSecretKey(), bob = generateSecretKey();
+  const owner = SUPPORTER_OWNER;
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const reports = [];
+  const unsubscribe = store.supporters.subscribe(rows => reports.push(rows.map(({ pubkey, sats }) => [pubkey, sats])));
+  function add(actor, sats, anonymous = false) {
+    const tags = [['p', owner], ['amount', String(sats * 1000)]];
+    if (anonymous) tags.push(['anon']);
+    const request = finalizeEvent({ kind: 9734, tags, created_at: Math.floor(now / 1000), content: '' }, actor);
+    const raw = JSON.stringify(request);
+    const hash = createHash('sha256').update(request.id).digest();
+    const words = Array(7).fill(0);
+    for (const [tag, bytes] of [[1, hash], [23, createHash('sha256').update(raw).digest()]]) {
+      const field = bech32.toWords(bytes);
+      words.push(tag, field.length >> 5, field.length % 32, ...field);
+    }
+    const invoice = bech32.encode('lnbc' + (sats * 10) + 'n', [...words, ...Array(104).fill(0)], false);
+    store.add(owner, 'spark', { id: request.id, paymentHash: hash.toString('hex'), sparkInvoice: request.id, invoice }, '', raw);
+  }
+  let lastReceipt;
+  async function settle() {
+    now += 3500;
+    await store.poll(async job => ({ settled: true, transferId: job.id }), (_, job) => {
+      lastReceipt = finalizeEvent({ kind: 9735, tags: [['p', owner], ['bolt11', job.invoice], ['description', job.zapText]],
+        content: '', created_at: Math.floor(now / 1000) }, issuer);
+      return { receipt: lastReceipt, relays: [] };
+    });
+  }
+  try {
+    add(bob, 210);
+    await settle();
+    add(alice, 200);
+    await settle();
+    assert.deepEqual(reports.at(-1), [[getPublicKey(bob), 210], [getPublicKey(alice), 200]]);
+    store.supporters.record(lastReceipt);
+    add(alice, 21);
+    await settle();
+    const expected = [[getPublicKey(alice), 221], [getPublicKey(bob), 210]];
+    assert.deepEqual(reports.at(-1), expected);
+    add(bob, 999, true);
+    await settle();
+    assert.equal(reports.length, 3);
+    const reopened = openReceivedMessages(path, issuer);
+    assert.deepEqual(reopened.supporters.top().map(({ pubkey, sats }) => [pubkey, sats]), expected);
+  } finally {
+    unsubscribe();
+    rmSync(join(path, '..'), { recursive: true, force: true });
+  }
+});
 
 test('a zap paid directly settles only against its own finalized Spark invoice', async () => {
   const job = { id: 'receive-id', hash: 'ab'.repeat(32), spark: 'recipient', fallback: 'per-payment-invoice' };

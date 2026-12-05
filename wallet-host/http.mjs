@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { verifyEvent } from 'nostr-tools';
 
+const signedWindowSeconds = 60;
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -25,7 +27,7 @@ export async function readSignedPost(request, publicUrl) {
     const matches = event.tags.filter(t => t[0] === name);
     return matches.length === 1 ? matches[0][1] : undefined;
   }
-  if (event.kind !== 27235 || !Number.isSafeInteger(event.created_at) || Math.abs(Date.now() / 1000 - event.created_at) > 60 ||
+  if (event.kind !== 27235 || !Number.isSafeInteger(event.created_at) || Math.abs(Date.now() / 1000 - event.created_at) > signedWindowSeconds ||
       tag('method') !== 'POST' || tag('u') !== publicUrl || !/^[0-9a-f]{64}$/.test(tag('payload') ?? '')) throw unauthorized();
   const chunks = [];
   let length = 0;
@@ -39,5 +41,5 @@ export async function readSignedPost(request, publicUrl) {
   let body;
   try { body = JSON.parse(raw.toString('utf8')); } catch { throw new HttpError(400, 'Invalid JSON.'); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Invalid request.');
-  return { owner: event.pubkey, body };
+  return { owner: event.pubkey, body, authorization: { id: event.id, expiresAt: event.created_at + signedWindowSeconds } };
 }

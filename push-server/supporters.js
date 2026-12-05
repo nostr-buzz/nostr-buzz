@@ -52,10 +52,26 @@ export function openSupporterBoard(db, issuer) {
   END;`);
   const credit = db.prepare('INSERT OR IGNORE INTO supporter_credits(recipient,hash,pubkey,sats) VALUES(?,?,?,?)');
   const top = db.prepare('SELECT pubkey,sats FROM supporter_balances WHERE recipient=? ORDER BY sats DESC,pubkey LIMIT 100');
+  const listeners = new Set();
+  let queued = false;
   return {
     record(receipt) {
       const payment = supporterPayment(receipt, issuer);
-      if (payment) credit.run(SUPPORTER_OWNER, payment.hash, payment.pubkey, payment.sats);
+      if (!payment || !credit.run(SUPPORTER_OWNER, payment.hash, payment.pubkey, payment.sats).changes) return;
+      // A settlement may still be inside its SQLite transaction. Read the board
+      // after commit (or rollback) and coalesce receipts imported in one batch.
+      if (!queued && listeners.size) {
+        queued = true;
+        queueMicrotask(() => {
+          queued = false;
+          const rows = top.all(SUPPORTER_OWNER);
+          for (const listener of listeners) listener(rows);
+        });
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
     top: () => top.all(SUPPORTER_OWNER),
   };

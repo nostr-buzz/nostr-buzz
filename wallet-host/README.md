@@ -1,6 +1,6 @@
 # Hosted connections for the existing Spark wallet
 
-This service keeps an enrolled nostr.buzz Spark wallet connected to Nostr Wallet Connect while the browser is offline. Spark supplies Lightning connectivity. Each enrolled wallet runs in its own SDK worker. The service connects outbound to Spark's operators and SSP, Bitcoin chain data, and the NWC relay at `wss://relay.getalby.com/v1`.
+This service keeps an enrolled nostr.buzz Spark wallet online while the browser is offline. Dedicated receiving and hosted Nostr Wallet Connect apps share one SDK worker per wallet. The worker connects outbound to Spark's operators and SSP. Hosted apps also use the NWC relay at `wss://relay.getalby.com/v1` and can request Bitcoin chain data.
 
 | Deployment setting | Value |
 | --- | --- |
@@ -11,6 +11,7 @@ This service keeps an enrolled nostr.buzz Spark wallet connected to Nostr Wallet
 | HTTP entrypoint | `node wallet-host/server.mjs`, port 8788 on Docker network `proxy` |
 | Public route | `https://push.nostr.buzz/wallet-host/`, browser origin `https://nostr.buzz` |
 | Persistent state | Host `./data` → `/data`, including accounts, grants, revocations and request receipts |
+| Wallet capacity | `MAX_WALLETS` defaults to 32 distinct hosted Spark wallets. Dedicated receiving and all hosted apps for the same wallet share one slot. At capacity, enrolling a new wallet returns HTTP 503. Existing wallets continue to operate. |
 | Master key | Host `./secrets/wallet.key` → `/run/secrets/wallet.key`, read-only, exactly 32 raw bytes |
 | Shared history | `HOST_HISTORY_URL` defaults to `https://push.nostr.buzz/lnaddr/messages/host`. The outgoing write endpoint appends `/outgoing`. |
 
@@ -19,6 +20,20 @@ The browser derives the mainnet Spark account at `m/8797555'/1'` and encrypts it
 The optional hold-invoice grant supports creation and settlement. Spark 0.16.0 exposes no receiver-authorized early cancellation. An accepted payment can lock the payer's liquidity until Lightning timeout if the app withholds the preimage or loses its grant. Settle accepted holds before revoking access. Invoice expiry limits when a payer can initiate a payment. An HTLC already accepted can outlive that expiry. Back up the per-wallet worker databases along with the accounts database and request receipts. They bind hold payment hashes and Spark receive-request IDs to their issuing grants. [Spark's funded hold test](https://unpkg.com/@buildonspark/spark-sdk@0.16.0/src/tests/integration/ssp/hodl.test.ts) · [NWC hold-invoice extension](https://github.com/nostr-wallet-connect/nwc/blob/main/03.md)
 
 Spark sets the final-hop CLTV delta. A request specifying `min_cltv_expiry_delta` fails before invoice issuance. The host reports `accepted` after matching the waiting receiver HTLC to the original invoice's Spark transfer. Settlement succeeds after the SSP confirms transfer completion.
+
+## Offline receiving
+
+The wallet owner signs each JSON POST with NIP-98 for the exact public URL and body. All three endpoints return `{ enabled, online, viaApps }` on success. Each committed enable or disable consumes its signed event ID through expiry, including across host restarts. Reusing it returns HTTP 409. After a lost reply, check status before signing a fresh change.
+
+| POST endpoint | Body | Effect |
+| --- | --- | --- |
+| `/wallet-host/receiving/status` | `{ wallet }` | Reads the owner's enrollment and current worker readiness. |
+| `/wallet-host/receiving/enable` | `{ wallet, transport, ciphertext, consent: 'host-spending-v1' }` | Verifies the same encrypted account key as app enrollment, persists consent, and waits for the SDK to open and confirm the live wallet identity. |
+| `/wallet-host/receiving/disable` | `{ wallet }` | Removes dedicated receiving. If the wallet has no hosted apps, the host deletes its stored credential and waits for the worker to stop. |
+
+`enabled` records explicit receiving consent. `viaApps` indicates that at least one hosted app also provides a reason to run the wallet. `online` reports that the current worker has opened the Spark SDK and verified the wallet identity, independently of NWC relay readiness. An enrolled wallet can report `online: false` during startup or recovery. The host restores enrolled wallets on restart and retries failed workers. A readiness timeout returns HTTP 503 and leaves enrollment saved for retry.
+
+With the shared runtime built via `node scripts/build-spark-host.mjs`, run `node --test wallet-host/test/receiving.mjs` from the repository root. The tests exercise signed requests and real worker processes with local Spark and relay stand-ins.
 
 ## NWC permissions
 

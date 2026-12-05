@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, Eye, EyeOff, KeyRound, Link2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { OfflineReceivingDialog } from '@/components/wallet/OfflineReceivingDialog';
 import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDialog';
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
 import { ConnectNwcDialog, ReceiveDialog, SendDialog, TransactionDetails } from '@/components/wallet/WalletDialogs';
@@ -50,6 +51,7 @@ export default function WalletPage() {
   const [params, setParams] = useSearchParams();
   const supportLink = params.get('zap') === SUPPORT_ADDRESS;
   const [scan, setScan] = useState<WalletIntent | undefined>(() => incomingScan ?? (supportLink ? { type: 'support-zap' } : undefined));
+  const [reviewWallet, setReviewWallet] = useState<WalletBackend>();
   useEffect(() => {
     // The open page owns the request, including during wallet setup. Back, reload
     // and account switches must never reopen a payment or retain a pairing secret.
@@ -73,9 +75,10 @@ export default function WalletPage() {
         {!user ? (
           <WalletIntro join />
         ) : configured ? (
-          <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} supportZap={scan?.type === 'support-zap'} clearScan={clearScan} />
+          <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} supportZap={scan?.type === 'support-zap'} clearScan={clearScan}
+            reviewWallet={reviewWallet} finishReview={() => setReviewWallet(undefined)} />
         ) : (
-          <WalletSetup scan={scan} clearScan={clearScan} />
+          <WalletSetup scan={scan} clearScan={clearScan} onReviewReceiving={setReviewWallet} />
         )}
       </main>
     </div>
@@ -124,7 +127,7 @@ function SetupCard({
   );
 }
 
-function WalletSetup({ scan, clearScan }: { scan?: WalletIntent; clearScan: () => void }) {
+function WalletSetup({ scan, clearScan, onReviewReceiving }: { scan?: WalletIntent; clearScan: () => void; onReviewReceiving: (wallet: WalletBackend) => void }) {
   const [dialog, setDialog] = useState<'create' | 'restore' | 'connect' | null>(null);
   const toggle = (name: 'create' | 'restore' | 'connect') => (open: boolean) => setDialog(open ? name : null);
   return (
@@ -138,7 +141,7 @@ function WalletSetup({ scan, clearScan }: { scan?: WalletIntent; clearScan: () =
       )}
 
       <div className="grid auto-rows-fr gap-4">
-        <SetupCard icon={Zap} title={t('Create a wallet')} text={t('Built in, on Spark. Only you hold the keys.')} onClick={() => setDialog('create')} />
+        <SetupCard icon={Zap} title={t('Create a wallet')} text={t('A built-in Spark wallet with optional offline receiving.')} onClick={() => setDialog('create')} />
         <SetupCard
           icon={KeyRound}
           title={t('Restore with a recovery phrase')}
@@ -161,7 +164,7 @@ function WalletSetup({ scan, clearScan }: { scan?: WalletIntent; clearScan: () =
           if (!open && scan?.type === 'connect') clearScan();
         }}
       />
-      <CreateSparkDialog open={dialog === 'create'} onOpenChange={toggle('create')} />
+      {dialog === 'create' && <CreateSparkDialog open onOpenChange={toggle('create')} onReviewReceiving={onReviewReceiving} />}
       <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />
     </div>
   );
@@ -204,10 +207,14 @@ function Row({
   );
 }
 
-function WalletHome({ scanned, supportZap, clearScan }: { scanned?: PaymentRequest; supportZap: boolean; clearScan: () => void }) {
+function WalletHome({ scanned, supportZap, clearScan, reviewWallet, finishReview }: {
+  scanned?: PaymentRequest; supportZap: boolean; clearScan: () => void; reviewWallet?: WalletBackend; finishReview: () => void;
+}) {
   const wallet = useWallet();
   const { connect, backend, status, error, configured } = wallet;
-  const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | null>(null);
+  const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | 'offline' | null>(null);
+  const newlyCreated = !!backend && backend === reviewWallet;
+  const showOfflineReceiving = newlyCreated || dialog === 'offline';
 
   // Open the saved wallet when the page is shown.
   useEffect(() => {
@@ -262,7 +269,7 @@ function WalletHome({ scanned, supportZap, clearScan }: { scanned?: PaymentReque
 
       {backend && (
         <SendDialog
-          open={dialog === 'send' || !!scanned}
+          open={!showOfflineReceiving && (dialog === 'send' || !!scanned)}
           scanned={scanned}
           backend={backend}
           onOpenChange={open => {
@@ -271,19 +278,22 @@ function WalletHome({ scanned, supportZap, clearScan }: { scanned?: PaymentReque
           }}
         />
       )}
-      {backend && supportZap && <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={open => { if (!open) clearScan(); }} />}
+      {backend && !showOfflineReceiving && supportZap && <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS} open onOpenChange={open => { if (!open) clearScan(); }} />}
       {backend && <ReceiveDialog open={dialog === 'receive'} onOpenChange={(open) => setDialog(open ? 'receive' : null)} backend={backend} />}
       <DisconnectDialog open={dialog === 'disconnect'} onOpenChange={(open) => setDialog(open ? 'disconnect' : null)} />
       {backend?.addresses && dialog === 'address' && (
         <LightningAddressDialog addresses={backend.addresses} open onOpenChange={(open) => setDialog(open ? 'address' : null)} />
       )}
       {backend?.kind === 'spark' && <RecoveryPhraseDialog open={dialog === 'phrase'} onOpenChange={(open) => setDialog(open ? 'phrase' : null)} />}
+      {backend?.kind === 'spark' && showOfflineReceiving && (
+        <OfflineReceivingDialog backend={backend} newlyCreated={newlyCreated} onClose={() => { finishReview(); setDialog(null); }} />
+      )}
     </div>
   );
 }
 
 /** Settings for the built-in wallet. */
-function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen: (dialog: 'address' | 'phrase') => void }) {
+function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen: (dialog: 'address' | 'phrase' | 'offline') => void }) {
   const address = useWalletAddress(backend);
   const connections = <Row disabled={!backend} icon={Link2} title={t('Connected apps')} value="Manage app access" />;
   return (
@@ -297,6 +307,7 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen:
           onClick={() => onOpen('address')}
         />
       )}
+      <Row disabled={!backend} icon={CloudDownload} title={t('Offline receiving')} value={t('Manage receiving while your device is offline')} onClick={() => onOpen('offline')} />
       {backend ? <SparkConnectionsDialog>{connections}</SparkConnectionsDialog> : connections}
       <Row disabled={!backend} icon={KeyRound} title={t('Recovery phrase')} value="Back up your wallet" onClick={() => onOpen('phrase')} />
     </div>

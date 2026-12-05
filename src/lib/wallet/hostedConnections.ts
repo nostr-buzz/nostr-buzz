@@ -8,6 +8,8 @@ import { getToken } from 'nostr-tools/nip98';
 import { z } from 'zod';
 
 import { PUSH_SERVER } from '@/lib/push/client';
+import { readStoredWallet } from '@/lib/wallet/storage';
+import type { WalletBackend } from '@/lib/wallet/types';
 
 const nostrKey = z.string().regex(/^[0-9a-f]{64}$/);
 const readyGrant = z.object({
@@ -153,6 +155,45 @@ function encryptCapsule(capsule: HostedWalletCapsule, transportPubkey: string) {
   } finally {
     ephemeral.fill(0);
   }
+}
+
+const receivingStatus = z.object({ enabled: z.boolean(), online: z.boolean(), viaApps: z.boolean() });
+export type HostedReceivingStatus = z.infer<typeof receivingStatus>;
+
+export async function createReceivingSession(user: { pubkey: string; signer: NostrSigner }, backend: WalletBackend, signal: AbortSignal): Promise<HostedSession> {
+  const owner = user.pubkey;
+  const stored = readStoredWallet(owner);
+  if (stored?.kind !== 'spark' || backend.kind !== 'spark' || !backend.getInfo) {
+    throw new Error(t('Open your Spark wallet to manage offline receiving.'));
+  }
+  const checkCurrent = () => {
+    signal.throwIfAborted();
+    if (readStoredWallet(owner)?.instance !== stored.instance) throw new Error(t('The wallet changed. Reopen your Spark wallet.'));
+  };
+  checkCurrent();
+  const { pubkey: wallet } = await backend.getInfo();
+  checkCurrent();
+  if (!/^(02|03)[0-9a-f]{64}$/.test(wallet)) throw new Error(t('Could not verify the active Spark wallet.'));
+  return { wallet, owner, signer: user.signer, signal, checkCurrent };
+}
+
+export async function getHostedReceiving(session: HostedSession): Promise<HostedReceivingStatus> {
+  return receivingStatus.parse(await hostRequest(session, '/receiving/status', { wallet: session.wallet }));
+}
+
+export async function enableHostedReceiving(session: HostedSession, consent: boolean, recoveryPhrase: () => Promise<string>): Promise<HostedReceivingStatus> {
+  if (!consent) throw new Error(t('Confirm server custody to enable offline receiving.'));
+  const config = z.object({ transportPubkey: nostrKey }).parse(await hostRequest(session, '/config'));
+  session.checkCurrent();
+  const capsule = await deriveHostedCapsule(await recoveryPhrase(), session.wallet);
+  session.checkCurrent();
+  return receivingStatus.parse(await hostRequest(session, '/receiving/enable', {
+    wallet: session.wallet, ...encryptCapsule(capsule, config.transportPubkey), consent: 'host-spending-v1',
+  }));
+}
+
+export async function disableHostedReceiving(session: HostedSession): Promise<HostedReceivingStatus> {
+  return receivingStatus.parse(await hostRequest(session, '/receiving/disable', { wallet: session.wallet }));
 }
 
 export async function createHostedConnection(

@@ -9,7 +9,8 @@ import { createSupervisor } from './supervisor.mjs';
 import { openVault } from './vault.mjs';
 
 const base = '/wallet-host/';
-const paths = new Set(['config', 'health', 'create', 'list', 'revoke'].map(name => base + name));
+const posts = ['create', 'list', 'revoke', 'receiving/status', 'receiving/enable', 'receiving/disable'];
+const paths = new Set(['config', 'health', ...posts].map(name => base + name));
 const relay = 'wss://relay.getalby.com/v1';
 
 function origin(value) {
@@ -50,6 +51,11 @@ export function startHost(env) {
     }
   }
 
+  function receivingStatus(owner, wallet) {
+    const { enabled, viaApps } = accounts.receivingStatus(owner, wallet);
+    return { enabled, online: (enabled || viaApps) && supervisor.online(wallet), viaApps };
+  }
+
   async function handle(req, res) {
     if (!paths.has(req.url)) throw new HttpError(404, 'Unknown endpoint.');
     if (req.headers.origin !== undefined) {
@@ -66,10 +72,16 @@ export function startHost(env) {
     const path = req.url.slice(base.length);
     if (req.method === 'GET' && path === 'health') return { ok: !stopping };
     if (req.method === 'GET' && path === 'config') return { transportPubkey: vault.transportPubkey, historyReaderPubkey: vault.historyReaderPubkey };
-    if (req.method !== 'POST' || !['create', 'list', 'revoke'].includes(path)) throw new HttpError(405, 'Unsupported method.');
+    if (req.method !== 'POST' || !posts.includes(path)) throw new HttpError(405, 'Unsupported method.');
     if (stopping) throw new HttpError(503, 'The wallet host is restarting. Retry shortly.');
-    const { owner, body } = await readSignedPost(req, publicOrigin + req.url);
+    const { owner, body, authorization } = await readSignedPost(req, publicOrigin + req.url);
     const wallet = body.wallet;
+    if (path === 'receiving/status') return receivingStatus(owner, wallet);
+    if (path === 'receiving/disable') {
+      // Also fence an in-flight last-purpose removal on an authenticated retry.
+      if (accounts.disableReceiving(owner, wallet, authorization)) await supervisor.reconcileReceiving(wallet, false);
+      return receivingStatus(owner, wallet);
+    }
     if (path === 'list') return { connections: accounts.list(owner, wallet) };
     if (path === 'revoke') {
       // A repeated, authenticated revocation also waits for the worker to acknowledge it.
@@ -80,6 +92,15 @@ export function startHost(env) {
     pending++;
     creations.set(owner, (creations.get(owner) ?? 0) + 1);
     try {
+      if (path === 'receiving/enable') {
+        accounts.enableReceiving(owner, body, authorization, () => admitWallet(req, owner));
+        await supervisor.reconcileReceiving(wallet, true);
+        await supervisor.receivingReady(wallet, 28_000).catch(() => {});
+        const status = receivingStatus(owner, wallet);
+        if (!status.enabled) throw new HttpError(409, 'Offline receiving was disabled.');
+        if (!status.online) throw new HttpError(503, 'Offline receiving is saved. Retry to finish connecting to Spark.');
+        return status;
+      }
       const id = accounts.create(owner, body, () => admitWallet(req, owner));
       await supervisor.reconcile(wallet);
       try {

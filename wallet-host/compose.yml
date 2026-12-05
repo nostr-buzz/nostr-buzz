@@ -14,6 +14,7 @@ services:
     expose: ["8788"]
     environment:
       DATA_DIR: /data
+      MAX_WALLETS: "${MAX_WALLETS:-32}"
       MASTER_KEY_FILE: /run/secrets/wallet.key
       PUBLIC_ORIGIN: https://push.nostr.buzz
       HOST_HISTORY_URL: ${HOST_HISTORY_URL:-https://push.nostr.buzz/lnaddr/messages/host}

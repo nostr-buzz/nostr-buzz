@@ -3,7 +3,7 @@ import type { NUser } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { hex } from '@scure/base';
 import { getPublicKey } from 'nostr-tools';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SparkConnectionsProvider } from '@/components/wallet/SparkConnectionsProvider';
 import { WalletContext, type WalletContextValue, type WalletKind } from '@/contexts/WalletContext';
@@ -41,6 +41,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const { toast } = useToast();
   const [configured, setConfigured] = useState<WalletKind | null>(() => (user ? (readStoredWallet(user.pubkey)?.kind ?? null) : null));
   const [backend, setBackend] = useState<WalletBackend | null>(null);
+  const [sparkInstance, setSparkInstance] = useState<string>();
   const [status, setStatus] = useState<WalletContextValue['status']>('idle');
   const [error, setError] = useState<string>();
   const [incomingScan, setIncomingScan] = useState<WalletContextValue['incomingScan']>();
@@ -108,10 +109,11 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
 
   /** Make `wallet` the active one, closing the one before it. */
   const activate = useCallback(
-    async (wallet: WalletBackend, kind: WalletKind) => {
+    async (wallet: WalletBackend, kind: WalletKind, instance?: string) => {
       if (current.current && current.current !== wallet) await current.current.close();
       current.current = wallet;
       setBackend(wallet);
+      setSparkInstance(instance);
       setConfigured(kind);
       setStatus('ready');
       setError(undefined);
@@ -137,6 +139,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
         }
         current.current = wallet;
         setBackend(wallet);
+        setSparkInstance(stored.kind === 'spark' ? stored.instance : undefined);
         setStatus('ready');
         return wallet;
       } catch (reason) {
@@ -167,6 +170,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   const createSpark = useCallback(
     async (mnemonic: string) => {
       if (!user) throw new Error(t('You need to be logged in.'));
+      if (current.current || readStoredWallet(user.pubkey)) throw new Error(t('A wallet is already saved for this account. Reload the wallet page to manage it.'));
       const phrase = cleanPhrase(mnemonic);
       const { validateWords } = await import('nostr-tools/nip06');
       if (!validateWords(phrase)) throw new Error(t("These words aren't a valid recovery phrase. Check each word and the order."));
@@ -174,11 +178,13 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       const wallet = await openSpark(phrase, instance);
       try {
         await saveWallet(user, 'spark', phrase, instance, () => !unmounted.current);
+        if (unmounted.current || readStoredWallet(user.pubkey)?.instance !== instance) throw new Error(t('The wallet changed while opening.'));
       } catch (reason) {
         await wallet.close();
         throw reason;
       }
-      await activate(wallet, 'spark');
+      await activate(wallet, 'spark', instance);
+      return wallet;
     },
     [user, openSpark, activate],
   );
@@ -205,6 +211,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
     current.current = null;
     if (wasSpark) await deleteLegacyWalletData(user.pubkey);
     setBackend(null);
+    setSparkInstance(undefined);
     setConfigured(null);
     setStatus('idle');
     setError(undefined);
@@ -233,7 +240,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
 
   // Close the wallet when the account changes or the app unmounts, and forget its cached
   // balance, history and address so the next account never sees them.
-  useEffect(() => {
+  useLayoutEffect(() => {
     unmounted.current = false;
     return () => {
       unmounted.current = true;
@@ -249,6 +256,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       incomingScan,
       setIncomingScan,
       backend,
+      sparkInstance,
       status,
       error,
       connect,
@@ -257,7 +265,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       recoveryPhrase,
       disconnect,
     }),
-    [configured, incomingScan, backend, status, error, connect, connectNwc, createSpark, recoveryPhrase, disconnect],
+    [configured, incomingScan, backend, sparkInstance, status, error, connect, connectNwc, createSpark, recoveryPhrase, disconnect],
   );
 
   return (
