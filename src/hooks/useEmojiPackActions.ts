@@ -59,8 +59,8 @@ export function useEmojiPackActions(relays: string[], knownList?: NostrEvent) {
         tags = change.add ? [...tags, change.item] : tags.filter(tag => !matches(tag));
       } else {
         tags = [
-          ...tags.filter(([key]) => !['d', 'title', 'emoji'].includes(key)),
-          ['d', change.identifier], ['title', change.title],
+          ...tags.filter(([key]) => !['d', 'title', 'name', 'emoji'].includes(key)),
+          ['d', change.identifier], ['title', change.title], ['name', change.title],
           ...change.emojis.map(({ shortcode, url, address }) => address ? ['emoji', shortcode, url, address] : ['emoji', shortcode, url]),
         ];
         // A relay may have accepted the previous publish even if its acknowledgment was lost.

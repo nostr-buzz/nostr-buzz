@@ -1,4 +1,4 @@
-import { Award, Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, User, Users, Video, Wallet } from 'lucide-react';
+import { Award, Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, Sticker, User, Users, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
@@ -79,10 +79,9 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const readsIndex = !!useMatch('/social/reads');
   const writing = !!useMatch('/social/reads/write');
   const identifier = useMatch('/:nip19')?.params.nip19;
-  // An naddr is an article unless it names a badge.
-  const viewingBadge = !!identifier?.startsWith('naddr1') && addressKind(identifier) === BADGE_DEFINITION;
-  const readingArticle = !!identifier?.startsWith('naddr1') && !viewingBadge;
-  const activePath = viewingBadge ? '/social/badges' : readsIndex || writing || readingArticle ? '/social/reads' : pathname.replace(/\/$/, '') || '/';
+  const kind = identifier?.startsWith('naddr1') ? addressKind(identifier) : undefined;
+  const readingArticle = kind === 30023;
+  const activePath = kind === 30030 ? '/social/emojis' : kind === BADGE_DEFINITION ? '/social/badges' : readsIndex || writing || readingArticle ? '/social/reads' : pathname.replace(/\/$/, '') || '/';
 
   useEffect(() => {
     if (writing) document.getElementById('article-title')?.focus({ preventScroll: true });
@@ -92,6 +91,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     { to: '/social', label: t('Home'), icon: Home },
     { to: '/social/reads', label: t('Reads'), icon: BookOpen },
     { to: '/social/explore', label: t('Explore'), icon: Compass },
+    { to: '/social/emojis', label: t('Emoji packs'), icon: Sticker, inMore: true },
     { to: '/social/people', label: t('People'), icon: Users, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
     ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),

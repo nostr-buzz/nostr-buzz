@@ -120,7 +120,7 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
     <div className="@container min-w-0 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label htmlFor="article-body">{t('Article text')}</Label>
-        <ToggleGroup.Root type="single" role="radiogroup" value={view} aria-label={t('Editor view')} className="flex rounded-lg border bg-muted/60 p-1"
+        <ToggleGroup.Root type="single" role="radiogroup" value={view} aria-label={t('Editor view')} className="page-tabs"
           onValueChange={next => {
             const selected = views.find(item => item.id === next);
             if (!selected) return;
@@ -128,11 +128,8 @@ export function ArticleEditor({ value, onChange, disabled = false, previewHeader
             setView(selected.id);
           }}>
           {views.map(({ id, label, icon: Icon }) => (
-            <ToggleGroup.Item key={id} value={id} asChild>
-              <Button type="button" variant="ghost" size="sm"
-                className="gap-1.5 px-2 text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm motion-reduce:transition-none">
-                <Icon aria-hidden="true" />{label}
-              </Button>
+            <ToggleGroup.Item key={id} value={id}>
+              <Icon aria-hidden="true" className="size-4 shrink-0" />{label}
             </ToggleGroup.Item>
           ))}
         </ToggleGroup.Root>

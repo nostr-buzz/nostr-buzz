@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { createMeeting, meetingError, meetingPath, roomFromInvite, roomSlug, validSlug } from '@/lib/meetings/api';
 
@@ -50,11 +50,10 @@ export default function MeetingHub() {
 
         {/* Two tabs, as before: one thing to do at a time. */}
         <Tabs defaultValue={user ? 'create' : 'join'}>
-          {/* The list is sized by its tabs (44px, a full touch target) plus even padding, so a tab never stands taller than the bar around it. */}
-          <TabsList className="grid w-full grid-cols-2 gap-1 rounded-full p-1.5 group-data-[orientation=horizontal]/tabs:h-auto">
-            <TabsTrigger value="create" className="h-11 rounded-full text-base data-[state=active]:shadow-sm"><Video aria-hidden="true" className="size-4" />{t('New meeting')}</TabsTrigger>
-            <TabsTrigger value="join" className="h-11 rounded-full text-base data-[state=active]:shadow-sm"><Link2 aria-hidden="true" className="size-4" />{t('Join a meeting')}</TabsTrigger>
-          </TabsList>
+          <PageTabsList aria-label={t('Video meetings')}>
+            <PageTabsTrigger value="create"><Video aria-hidden="true" className="size-4" />{t('New meeting')}</PageTabsTrigger>
+            <PageTabsTrigger value="join"><Link2 aria-hidden="true" className="size-4" />{t('Join a meeting')}</PageTabsTrigger>
+          </PageTabsList>
           <TabsContent value="create" className="pt-4">
             <section aria-label={t('New meeting')} className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
               <p className="mb-5 text-sm text-muted-foreground">{t('Name it, then share the link.')}</p>

@@ -8,16 +8,19 @@ import { Link } from 'react-router-dom';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
+import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { Button } from '@/components/ui/button';
 import { useVisibleArticles } from '@/hooks/useArticles';
+import { useBlockedSet } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { usePostStats, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
-import { articleRepost, articleRepostFilters, NOTE, REPOST, repostedEvent, repostedId, resolveArticleReposts } from '@/lib/social/notes';
+import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, NOTE, REPOST, repostedEvent, repostedId, resolveGenericReposts } from '@/lib/social/notes';
+import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { t } from '@/lib/i18n';
 const CHUNK = 40;
@@ -63,26 +66,33 @@ function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAu
   </div>;
 }
 
-function useRepostedArticles(events: NostrEvent[], near: boolean) {
+function useAddressableReposts(events: NostrEvent[], near: boolean, blocked: ReadonlySet<string>) {
   const { nostr } = useNostr();
   const social = useSocialRelays();
   const targets = useMemo(() => new Map(events.flatMap(event => {
-    const target = articleRepost(event);
-    return target ? [[event.id, target] as const] : [];
-  })), [events]);
+    const target = genericRepost(event);
+    return target && !blocked.has(event.pubkey) && !blocked.has(target.pubkey) ? [[event.id, target] as const] : [];
+  })), [events, blocked]);
   // The reader may open before its relay has the original. Retain the author's signed
   // copy from the repost in the same local event stream used by the reader.
   useEffect(() => {
     for (const { embedded } of targets.values()) if (embedded) acceptSocialEvent(nostr, embedded.event);
   }, [nostr, targets]);
   const relays = uniqueRelays([...social, ...articleRelayHints([...targets.values()].flatMap(target => target.relays))]);
-  const lookup = useLiveSocialEvents(relays, near ? articleRepostFilters(targets.values()) : [], CHUNK * 3);
-  const resolved = useMemo(() => resolveArticleReposts(targets, lookup.events), [targets, lookup.events]);
-  const revisions = useMemo(() => [...new Map([...resolved.values()].map(article => [article.event.id, article])).values()], [resolved]);
-  const undeleted = useVisibleArticles(revisions, relays);
-  const visible = useVisible(useMemo(() => undeleted.map(article => article.event), [undeleted]));
+  const lookup = useLiveSocialEvents(relays, near ? genericRepostFilters(targets.values()) : [], CHUNK * 3);
+  const resolved = useMemo(() => resolveGenericReposts(targets, [...events.filter(e => e.kind === EMOJI_PACK_KIND), ...lookup.events], blocked),
+    [targets, events, lookup.events, blocked]);
+  const revisions = useMemo(() => [...new Map([...resolved.articles.values()].map(article => [article.event.id, article])).values()], [resolved]);
+  const articles = useVisibleArticles(revisions, relays);
+  const packEvents = useMemo(() => [...new Map([...resolved.packs.values()].map(pack => [pack.event.id, pack.event])).values()], [resolved]);
+  const packs = useUndeleted(packEvents, relays, near);
+  const visible = useVisible(useMemo(() => [...articles.map(article => article.event), ...packs], [articles, packs]));
   const ids = new Set(visible.map(event => event.id));
-  return { articles: new Map([...resolved].filter(([, article]) => ids.has(article.event.id))), pending: !near || lookup.isLoading };
+  return {
+    articles: new Map([...resolved.articles].filter(([, article]) => ids.has(article.event.id))),
+    packs: new Map([...resolved.packs].filter(([, pack]) => ids.has(pack.event.id))),
+    pending: !near || lookup.isLoading,
+  };
 }
 
 /** Stats are fetched per block of 40 posts, so loading more doesn't refetch the ones above. */
@@ -100,6 +110,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
     return () => observer.disconnect();
   }, []);
   const { user } = useCurrentUser();
+  const blocked = useBlockedSet();
   const notes = useRepostedNotes(events, visited);
   const ids = events.flatMap(event => {
     if (event.kind === NOTE) return [event.id];
@@ -107,16 +118,22 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
     return id ? [id] : [];
   });
   const stats = usePostStats(ids, visible);
-  const reposts = useRepostedArticles(events, visited);
+  const reposts = useAddressableReposts(events, visited, blocked);
   return (
     <div ref={element}>
       {events.map(event => {
         if (event.kind === NOTE) return <PostCard key={event.id} event={event} stats={stats} />;
+        if (event.kind === EMOJI_PACK_KIND) {
+          const pack = !blocked.has(event.pubkey) && feedPack(event);
+          return pack ? <EmojiPackFeedCard key={pack.address} pack={pack} /> : null;
+        }
+        if (event.kind !== REPOST && event.kind !== GENERIC_REPOST) return null;
         const article = reposts.articles.get(event.id);
+        const pack = reposts.packs.get(event.id);
         const id = repostedId(event);
         const reference = id ? event.tags.find(([name, value]) => name === 'e' && value === id) : undefined;
         const note = reference && notes.notes.get(reference[1]);
-        const original = event.kind === REPOST ? note : article?.event;
+        const original = event.kind === REPOST ? note : article?.event ?? pack?.event;
         if (!original) {
           if ((event.kind === REPOST ? notes : reposts).pending) return <PostSkeleton key={event.id} />;
           if (event.pubkey !== user?.pubkey) return null;
@@ -125,6 +142,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
           <RepostHeader event={event} originalAuthor={original?.pubkey} />
           {event.kind === REPOST && note ? <PostCard event={note} stats={stats} relayHints={reference?.[2] ? [reference[2]] : undefined} />
             : article ? <ArticleCard article={article} />
+            : pack ? <EmojiPackFeedCard pack={pack} />
             : <p className="border-b px-4 py-3 text-sm text-muted-foreground">{t('Original unavailable')}</p>}
         </div>;
       })}
@@ -168,12 +186,12 @@ export function FeedList({ events, loading, hasMore, loadingMore, onMore, empty 
       </div>
     );
   }
-  if (events.length === 0) return <>{empty}</>;
+  if (events.length === 0 && !hasMore) return <>{empty}</>;
 
   const chunks: NostrEvent[][] = [];
   // Anchor full blocks at the older end so a new post doesn't remount every card and its dialogs.
   const firstSize = ((events.length - 1) % CHUNK) + 1;
-  chunks.push(events.slice(0, firstSize));
+  if (events.length) chunks.push(events.slice(0, firstSize));
   for (let i = firstSize; i < events.length; i += CHUNK) chunks.push(events.slice(i, i + CHUNK));
 
   return (

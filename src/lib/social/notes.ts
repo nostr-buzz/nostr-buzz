@@ -2,8 +2,10 @@ import { t } from '@/lib/i18n';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { nip19, verifyEvent } from 'nostr-tools';
 
+import { collectEmojiPacks, newerEmojiEvent, type EmojiPack } from '@/lib/emojiPacks';
 import { mentionedPubkeys } from '@/lib/mentions';
-import { ARTICLE_KIND, type Article, articleCoordinate, articlePathForCoordinate, articleRelayHints, latestArticles, parseArticle, parseArticleAddress } from '@/lib/social/articles';
+import { ARTICLE_KIND, type Article, articleCoordinate, articleRelayHints, latestArticles, parseArticle } from '@/lib/social/articles';
+import { EMOJI_PACK_KIND, notificationTarget, revisionAddress, socialAddress, verifiedSocialEvent, type SocialAddress } from '@/lib/social/notificationTarget';
 
 /** Public posts: NIP-01 kind 1 notes, NIP-18 reposts, NIP-25 reactions, NIP-57 zap receipts. */
 export const NOTE = 1;
@@ -15,119 +17,185 @@ export const ZAP_RECEIPT = 9735;
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
-interface ArticlePointer { pubkey: string; identifier: string; relays: string[] }
-
-function readAddress(tag: string[] | undefined): ArticlePointer | undefined {
-  const address = parseArticleAddress(tag?.[1]);
-  if (address) return { ...address, relays: articleRelayHints(tag?.[2] ? [tag[2]] : []) };
-}
-
-interface ArticleRepost {
+interface RepostPointer {
   pubkey: string;
-  address?: ArticlePointer;
+  address?: SocialAddress;
   id?: string;
-  embedded?: Article;
   relays: string[];
 }
 
-function readArticleRepost(event: NostrEvent): ArticleRepost | undefined {
-  if (event.kind !== GENERIC_REPOST || event.tags.some(([k, v]) => k === 'k' && v !== String(ARTICLE_KIND))) return;
+type GenericRepost = RepostPointer & (
+  | { kind: typeof ARTICLE_KIND; embedded?: Article }
+  | { kind: typeof EMOJI_PACK_KIND; embedded?: EmojiPack }
+);
+
+const noBlocks: ReadonlySet<string> = new Set();
+const packByEvent = new WeakMap<NostrEvent, { address: string; pack?: EmojiPack } | undefined>();
+
+function packRevision(event: NostrEvent) {
+  if (event.kind !== EMOJI_PACK_KIND || !verifiedSocialEvent(event)) return;
+  if (!packByEvent.has(event)) {
+    const identifiers = event.tags.filter(([key]) => key === 'd');
+    const identifier = identifiers.length === 1 ? identifiers[0][1] : undefined;
+    const address = identifier === undefined ? undefined : `${EMOJI_PACK_KIND}:${event.pubkey}:${identifier}`;
+    packByEvent.set(event, address && socialAddress(address)
+      ? { address, pack: collectEmojiPacks([event], noBlocks)[0] } : undefined);
+  }
+  return packByEvent.get(event);
+}
+
+export function feedPack(event: NostrEvent): EmojiPack | undefined {
+  return packRevision(event)?.pack;
+}
+
+/** Choose the signed winner before discarding empty packs, so clearing a pack hides its old contents. */
+export function latestFeedPacks(events: NostrEvent[], blocked: ReadonlySet<string> = noBlocks) {
+  const latest = new Map<string, NostrEvent>();
+  for (const event of events) {
+    if (event.kind !== EMOJI_PACK_KIND || blocked.has(event.pubkey)) continue;
+    const revision = packRevision(event);
+    if (revision && newerEmojiEvent(event, latest.get(revision.address))) latest.set(revision.address, event);
+  }
+  return [...latest.values()].flatMap(event => feedPack(event) ?? []);
+}
+
+function readGenericRepost(event: NostrEvent): GenericRepost | undefined {
+  if (!verifiedSocialEvent(event)) return;
   const addresses = event.tags.filter(([k]) => k === 'a');
   const ids = event.tags.filter(([k]) => k === 'e');
-  const address = readAddress(addresses[0]);
+  const address = socialAddress(addresses[0]?.[1]);
   const id = ids[0]?.[1];
   if (addresses.length > 1 || (addresses.length && !address) || ids.length > 1 || (ids.length && !HEX64.test(id))) return;
-  let embedded: Article | undefined;
+
+  let original: NostrEvent | undefined;
   if (event.content.trim()) {
     try {
-      const original: NostrEvent = JSON.parse(event.content);
-      if (original.kind !== ARTICLE_KIND || !verifyEvent(original)) return;
-      embedded = parseArticle(original);
-      if (!embedded || (id && id !== original.id) || (address && (address.pubkey !== original.pubkey || address.identifier !== embedded.identifier))) return;
+      const inner: NostrEvent = JSON.parse(event.content);
+      if (!verifiedSocialEvent(inner) || (id && id !== inner.id)) return;
+      original = inner;
     } catch { return; }
   }
-  const pubkey = address?.pubkey ?? embedded?.event.pubkey ?? event.tags.find(([k]) => k === 'p')?.[1];
+  const pubkey = address?.pubkey ?? original?.pubkey ?? event.tags.find(([k]) => k === 'p')?.[1] ?? ids[0]?.[3];
   if (!pubkey || !HEX64.test(pubkey) || event.tags.some(([k, v]) => k === 'p' && v !== pubkey)) return;
-  if (ids[0]?.[3] && ids[0][3] !== pubkey) return;
-  if (!address && !embedded && !(id && event.tags.some(([k, v]) => k === 'k' && v === String(ARTICLE_KIND)))) return;
-  const relays = articleRelayHints([...(address?.relays ?? []), ...(ids[0]?.[2] ? [ids[0][2]] : [])]);
-  return { pubkey, address, id: id ?? embedded?.event.id, embedded, relays };
+  if ((ids[0]?.[3] && ids[0][3] !== pubkey) || (addresses[0]?.[3] && addresses[0][3] !== pubkey)) return;
+  if (original && (original.pubkey !== pubkey || (address && original.tags.find(([k]) => k === 'd')?.[1] !== address.identifier))) return;
+  if (!address && !original && !id) return;
+  const kind = address?.kind ?? original?.kind ?? Number(event.tags.find(([k]) => k === 'k')?.[1]);
+  if ((original && original.kind !== kind) || event.tags.some(([k, v]) => k === 'k' && v !== String(kind))) return;
+  const relays = articleRelayHints([addresses[0]?.[2], ids[0]?.[2]].filter(Boolean));
+  const pointer = { pubkey, address, id: id ?? original?.id, relays };
+  if (kind === ARTICLE_KIND) {
+    const embedded = original && parseArticle(original);
+    if (!original || embedded) return { ...pointer, kind, embedded };
+  } else if (kind === EMOJI_PACK_KIND) {
+    const embedded = original && feedPack(original);
+    if (!original || embedded) return { ...pointer, kind, embedded };
+  }
 }
 
-// A signed envelope is immutable. Its embedded signature can otherwise be checked on every feed render.
-const articleReposts = new WeakMap<NostrEvent, ArticleRepost | undefined>();
-export function articleRepost(event: NostrEvent): ArticleRepost | undefined {
+// A signed envelope is immutable. Verify and parse its embedded event once per object.
+const reposts = new WeakMap<NostrEvent, GenericRepost | undefined>();
+export function genericRepost(event: NostrEvent) {
   if (event.kind !== GENERIC_REPOST) return;
-  if (!articleReposts.has(event)) articleReposts.set(event, readArticleRepost(event));
-  return articleReposts.get(event);
+  if (!reposts.has(event)) reposts.set(event, readGenericRepost(event));
+  return reposts.get(event);
 }
 
-/** One REQ per feed chunk. Keep the author paired with its identifiers or immutable revision IDs. */
-export function articleRepostFilters(targets: Iterable<ArticleRepost>): NostrFilter[] {
-  const addresses = new Map<string, Set<string>>();
-  const versions = new Map<string, Set<string>>();
+export function articleRepost(event: NostrEvent) {
+  const target = genericRepost(event);
+  if (target?.kind === ARTICLE_KIND) return target;
+}
+
+/** Batch by both kind and author to keep opaque d tags and immutable revision IDs scoped. */
+export function genericRepostFilters(targets: Iterable<GenericRepost>): NostrFilter[] {
+  const groups = new Map<string, { kind: number; author: string; field: '#d' | 'ids'; values: Set<string> }>();
   for (const target of targets) {
-    const map = target.address ? addresses : versions;
     const value = target.address?.identifier ?? target.id;
     if (value === undefined || (!target.address && target.embedded)) continue;
-    const values = map.get(target.pubkey) ?? new Set<string>();
-    values.add(value);
-    map.set(target.pubkey, values);
+    const field = target.address ? '#d' : 'ids';
+    const key = [target.kind, target.pubkey, field].join(':');
+    const group = groups.get(key) ?? { kind: target.kind, author: target.pubkey, field, values: new Set<string>() };
+    group.values.add(value);
+    groups.set(key, group);
   }
-  return [
-    ...[...addresses.keys()].sort().map(author => {
-      const identifiers = [...addresses.get(author)!].sort();
-      return { kinds: [ARTICLE_KIND], authors: [author], '#d': identifiers, limit: identifiers.length };
-    }),
-    ...[...versions.keys()].sort().map(author => {
-      const ids = [...versions.get(author)!].sort();
-      return { kinds: [ARTICLE_KIND], authors: [author], ids, limit: ids.length };
-    }),
-  ];
+  return [...groups.keys()].sort().map(key => {
+    const { kind, author, field, values } = groups.get(key)!;
+    const filter: NostrFilter = { kinds: [kind], authors: [author], limit: values.size };
+    filter[field] = [...values].sort();
+    return filter;
+  });
 }
 
-export function resolveArticleReposts(targets: Map<string, ArticleRepost>, fetched: NostrEvent[]) {
+export function resolveGenericReposts(targets: Map<string, GenericRepost>, fetched: NostrEvent[], blocked: ReadonlySet<string>) {
   const originals = new Map<string, NostrEvent>();
   for (const { embedded } of targets.values()) if (embedded) originals.set(embedded.event.id, embedded.event);
-  for (const event of fetched) if (event.kind === ARTICLE_KIND && verifyEvent(event)) originals.set(event.id, event);
-  const byAddress = new Map(latestArticles([...originals.values()]).map(article => [articleCoordinate(article), article]));
-  const resolved = new Map<string, Article>();
-  for (const [repostId, target] of targets) {
-    const version = target.id && originals.get(target.id);
-    const article = target.address
-      ? byAddress.get(`${ARTICLE_KIND}:${target.pubkey}:${target.address.identifier}`)
-      : target.embedded ?? (version ? parseArticle(version) : undefined);
-    if (article && article.event.pubkey === target.pubkey) resolved.set(repostId, { ...article, relays: target.relays });
+  for (const event of fetched) {
+    if ((event.kind === ARTICLE_KIND || event.kind === EMOJI_PACK_KIND) && verifiedSocialEvent(event)) originals.set(event.id, event);
   }
-  return resolved;
+  const events = [...originals.values()];
+  const latestArticlesByAddress = new Map(latestArticles(events).map(article => [articleCoordinate(article), article]));
+  const latestPacks = new Map(latestFeedPacks(events, blocked).map(pack => [pack.address, pack]));
+  const articles = new Map<string, Article>();
+  const packs = new Map<string, EmojiPack>();
+  for (const [repostId, target] of targets) {
+    if (blocked.has(target.pubkey)) continue;
+    const version = target.id ? originals.get(target.id) : undefined;
+    // A coordinate can have newer revisions, but a known e tag must belong to that coordinate.
+    if (version && (version.pubkey !== target.pubkey || version.kind !== target.kind ||
+      (target.address && version.tags.find(([name]) => name === 'd')?.[1] !== target.address.identifier))) continue;
+    const address = target.address && `${target.kind}:${target.pubkey}:${target.address.identifier}`;
+    if (target.kind === ARTICLE_KIND) {
+      const article = address ? latestArticlesByAddress.get(address) : target.embedded ?? (version && parseArticle(version));
+      if (article) articles.set(repostId, { ...article, relays: target.relays });
+    } else {
+      const pack = address ? latestPacks.get(address) : target.embedded ?? (version && feedPack(version));
+      if (pack) packs.set(repostId, pack);
+    }
+  }
+  return { articles, packs };
 }
 
-/** Resolve engagement links only when the article author and recipient tags agree. */
-export function articleNotificationPath(event: NostrEvent, owner: string): string | undefined {
+/** Link engagements to their addressable root only when the recipient and target tags agree. */
+export function engagementTarget(event: NostrEvent, owner: string) {
   const tags = (key: string) => event.tags.filter(([k]) => k === key);
-  let pointer: ArticlePointer | undefined;
   if (event.kind === GENERIC_REPOST) {
-    const repost = articleRepost(event);
+    const repost = genericRepost(event);
     if (!repost || repost.pubkey !== owner) return;
-    const identifier = repost.address?.identifier ?? repost.embedded?.identifier;
-    if (identifier !== undefined) pointer = { pubkey: owner, identifier, relays: repost.relays };
+    const address = repost.address ?? (repost.embedded && revisionAddress(repost.embedded.event));
+    if (address) return notificationTarget(address, repost.relays);
   } else if (event.kind === COMMENT) {
     const roots = tags('A');
     const parents = tags('a');
     if (roots.length > 1 || parents.length > 1 || tags('I').length || tags('E').length || !event.content.trim()) return;
-    pointer = readAddress(roots[0] ?? parents[0]);
-    if (!pointer || tags('K').some(([, kind]) => kind !== String(ARTICLE_KIND))
-      || tags('P').some(([, key]) => key !== pointer?.pubkey)) return;
-    if (parents.length && (parents[0][1] !== (roots[0] ?? parents[0])[1] || tags('k').some(([, kind]) => kind !== String(ARTICLE_KIND)))) return;
+    const root = roots[0] ?? parents[0];
+    const address = socialAddress(root?.[1]);
+    if (!address || tags('K').some(([, kind]) => kind !== String(address.kind))
+      || tags('P').some(([, key]) => key !== address.pubkey)) return;
+    if (parents.length && (parents[0][1] !== root[1] || tags('k').some(([, kind]) => kind !== String(address.kind)))) return;
     const parentAuthor = tags('p')[0]?.[1];
-    if (parents.length && parentAuthor && parentAuthor !== pointer.pubkey) return;
-    if (pointer.pubkey !== owner && !(parentAuthor === owner && tags('k').some(([, kind]) => kind === String(COMMENT)))) return;
+    if (parents.length && parentAuthor && parentAuthor !== address.pubkey) return;
+    if (address.pubkey !== owner && !(parentAuthor === owner && tags('k').some(([, kind]) => kind === String(COMMENT)))) return;
+    if (address.kind === EMOJI_PACK_KIND) {
+      const parent = tags('e');
+      if (!verifiedSocialEvent(event) || roots.length !== 1 || tags('K').length !== 1 || tags('P').length !== 1 ||
+        tags('k').length !== 1 || tags('i').length || parent.length > 1 || (parent.length && !HEX64.test(parent[0][1]))) return;
+      if (!parentAuthor || !HEX64.test(parentAuthor)) return;
+      if (!parents.length && (tags('k')[0][1] !== String(COMMENT) || !parent.length)) return;
+      if (parent[0]?.[3] && parent[0][3] !== parentAuthor) return;
+    }
+    return notificationTarget(address, root[2] ? [root[2]] : []);
   } else if (event.kind === REACTION || event.kind === ZAP_RECEIPT) {
     const addresses = tags('a');
-    if (addresses.length !== 1 || tags('k').some(([, kind]) => kind !== String(ARTICLE_KIND)) || tags('p').at(-1)?.[1] !== owner) return;
-    return articlePathForCoordinate(addresses[0][1], owner, addresses[0][2] ? [addresses[0][2]] : []);
+    const address = socialAddress(addresses[0]?.[1]);
+    if (addresses.length !== 1 || !address || address.pubkey !== owner || tags('k').some(([, kind]) => kind !== String(address.kind)) ||
+      tags('p').at(-1)?.[1] !== owner) return;
+    if (address.kind === EMOJI_PACK_KIND) {
+      const reference = tags('e').at(-1);
+      if (!verifiedSocialEvent(event) || (addresses[0][3] && addresses[0][3] !== owner) ||
+        (reference && (!HEX64.test(reference[1]) || (reference[3] && reference[3] !== owner)))) return;
+    }
+    return notificationTarget(address, addresses[0][2] ? [addresses[0][2]] : []);
   }
-  if (pointer) return articlePathForCoordinate(`${ARTICLE_KIND}:${pointer.pubkey}:${pointer.identifier}`, pointer.pubkey, pointer.relays);
 }
 
 /** Where a reply sits in its thread (NIP-10, with the older positional form as a fallback). */

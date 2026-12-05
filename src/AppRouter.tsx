@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
 
 import { BuzzProvider } from "./components/buzz/BuzzProvider";
@@ -65,7 +65,7 @@ export function AppRouter() {
                 <Route path="/chat/:id" element={<ChatPage />} />
               </Route>
               {/* Settings are shared by Messenger and Social, so they have their own page. */}
-              <Route path="/emojis" element={<Suspense fallback={<PageLoading />}><EmojiPacksPage /></Suspense>} />
+              <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
               <Route path="/settings" element={<Suspense fallback={<PageLoading />}><SettingsPage /></Suspense>} />
               {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
               <Route path="/wallet" element={<Suspense fallback={<PageLoading />}><WalletPage /></Suspense>} />
@@ -74,6 +74,7 @@ export function AppRouter() {
                 <Route path="/social" element={<SocialHome />} />
                 <Route path="/social/reads" element={<Suspense fallback={<PageLoading />}><ReadsPage /></Suspense>} />
                 <Route path="/social/reads/write" element={<Suspense fallback={<PageLoading />}><WriteArticlePage /></Suspense>} />
+                <Route path="/social/emojis" element={<Suspense fallback={<PageLoading />}><EmojiPacksPage /></Suspense>} />
                 <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
                 <Route path="/social/badges" element={<Suspense fallback={<PageLoading />}><BadgesPage /></Suspense>} />
                 <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />

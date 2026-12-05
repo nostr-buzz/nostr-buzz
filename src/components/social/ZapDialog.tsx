@@ -18,8 +18,10 @@ import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
+import { parseEmojiPackAddress } from '@/lib/customEmoji';
 import { displayName } from '@/lib/format';
-import { ARTICLE_KIND, articleCoordinate, parseArticle } from '@/lib/social/articles';
+import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
+import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import { cn } from '@/lib/utils';
@@ -44,12 +46,18 @@ interface ZapDialogProps {
 
 function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
   if (event && event.pubkey !== pubkey) throw new Error(t('The payment recipient and event author differ.'));
-  if (event?.kind !== ARTICLE_KIND) return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
-  const article = parseArticle(event);
-  if (!article) throw new Error(t('This article has an invalid address.'));
-  // NIP-23 permits an empty identifier. Always use the first d tag, including an empty one.
+  if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND)) {
+    return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
+  }
+  // The first d tag defines the coordinate, including when its value is empty.
+  const identifier = event.tags.find(([name]) => name === 'd')?.[1];
+  const coordinate = identifier === undefined ? undefined : addressableCoordinate({ event, identifier });
+  if (event.kind === ARTICLE_KIND && !parseArticle(event)) throw new Error(t('This article has an invalid address.'));
+  if (coordinate === undefined || (event.kind === EMOJI_PACK_KIND && !parseEmojiPackAddress(coordinate))) {
+    throw new Error(t('This emoji pack has an invalid address.'));
+  }
   const request = makeZapRequest({ pubkey, amount, comment, relays });
-  request.tags.push(['e', event.id], ['a', articleCoordinate(article)], ['k', String(ARTICLE_KIND)]);
+  request.tags.push(['e', event.id], ['a', coordinate], ['k', String(event.kind)]);
   return request;
 }
 
@@ -217,7 +225,8 @@ function OpenZapDialog({ pubkey, event, open, onOpenChange, user }: ZapDialogPro
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
-            ? t('No fee') : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
+            ? t('No fee') : event?.kind === EMOJI_PACK_KIND ? t('Send sats for this emoji pack.')
+            : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (

@@ -4,7 +4,7 @@ import { hex } from '@scure/base';
 import { verifyEvent } from 'nostr-tools/pure';
 
 import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
-import { articlePathForCoordinate } from '@/lib/social/articles';
+import { EMOJI_PACK_KIND, notificationTarget, socialAddress, type NotificationTarget } from '@/lib/social/notificationTarget';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -15,7 +15,7 @@ export interface ZapNotification {
   sats: number;
   comment: string;
   targetId?: string;
-  articlePath?: string;
+  addressTarget?: NotificationTarget;
 }
 
 /** Bound the work before hashing relay input. Verify a fresh event without a cached signature verdict. */
@@ -95,11 +95,13 @@ function parseReceipt(receipt: NostrEvent, owner: string, issuers: readonly stri
     }
 
     const anonymous = request.tags.some(([name]) => name === 'anon') || receipt.tags.some(([name]) => name === 'anon');
-    const targetId = value(request, 'e');
     const address = request.tags.find(([name]) => name === 'a');
-    const articlePath = articlePathForCoordinate(address?.[1], owner, address?.[2] ? [address[2]] : []);
+    const coordinate = socialAddress(address?.[1]);
+    const addressTarget = coordinate?.pubkey === owner ? notificationTarget(coordinate, address?.[2] ? [address[2]] : []) : undefined;
+    // Keep the payment, but a conflicting pack coordinate must not fall through to a note link.
+    const targetId = !addressTarget && address?.[1]?.startsWith(EMOJI_PACK_KIND + ':') ? undefined : value(request, 'e');
     const zap: ZapNotification = { paymentHash, actor: anonymous ? '' : request.pubkey, anonymous, sats: msats / 1000,
-      comment: anonymous ? '' : request.content.trim(), ...(targetId && { targetId }), ...(articlePath && { articlePath }) };
+      comment: anonymous ? '' : request.content.trim(), ...(targetId && { targetId }), ...(addressTarget && { addressTarget }) };
     return { zap, verified, requestId: request.id };
   } catch {
     return undefined;

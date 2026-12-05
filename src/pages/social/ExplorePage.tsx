@@ -13,11 +13,12 @@ import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfi
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork';
 import { useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
-import { feedFilters, useFeed, useSocialRelays, useVisible } from '@/hooks/useSocial';
+import { feedFilters, mergeFeedPages, useFeed, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
-import { articleRepost, contentWarning, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
+import { genericRepost, contentWarning, feedPack, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
+import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { t, tf } from '@/lib/i18n';
 const views = { posts: t('Posts'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
@@ -64,7 +65,8 @@ function useNetworkNotes(directAuthors: string[], widerAuthors: string[], tag?: 
     }
   }
   const live = useLiveSocialEvents(relays, filters, 320);
-  const visible = useVisible(useUndeleted(live.events, relays));
+  const current = useMemo(() => mergeFeedPages([live.events]), [live.events]);
+  const visible = useVisible(useUndeleted(current, relays));
   return { visible, isLoading: live.isLoading };
 }
 
@@ -82,7 +84,8 @@ function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
       if ((!direct.has(e.pubkey) && !wider.has(e.pubkey)) || isReply(e)) continue;
       if (!tag && needle) {
         const content = e.kind === REPOST ? repostedEvent(e)?.content
-          : e.kind === GENERIC_REPOST ? articleRepost(e)?.embedded?.title : e.content;
+          : e.kind === GENERIC_REPOST ? genericRepost(e)?.embedded?.title
+          : e.kind === EMOJI_PACK_KIND ? feedPack(e)?.title : e.content;
         if (!content?.toLowerCase().includes(needle)) continue;
       }
       const count = counts.get(e.pubkey) ?? 0;
@@ -155,12 +158,11 @@ export function ExplorePage() {
       <div className="space-y-3 px-4 pt-4 sm:px-6"><h1 className="font-display text-xl font-bold">{t('Explore')}</h1>
         <DiscoverySearch key={query + selected} initial={query} section={params.has('view') ? selected : undefined} />
       </div>
-      <nav aria-label={t('Explore categories')} className="mt-2 flex gap-1 px-3 sm:gap-4 sm:px-5">
+      <nav aria-label={t('Explore categories')} className="page-tabs mt-2 px-4 pb-2 sm:px-6">
         {Object.entries(views).map(([key, label]) => {
           const next = new URLSearchParams(params);
           next.set('view', key);
-          return <Link key={key} to={{ pathname: '/social/explore', search: next.toString() }} aria-current={key === selected ? 'page' : undefined}
-            className="social-filter-link px-2">{label}</Link>;
+          return <Link key={key} to={{ pathname: '/social/explore', search: next.toString() }} aria-current={key === selected ? 'page' : undefined}>{label}</Link>;
         })}
       </nav>
     </SocialHeader>

@@ -155,12 +155,12 @@ export function BadgesPage() {
           <h1 className="font-display text-2xl font-bold tracking-tight">{t('Badges')}</h1>
           {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New badge')}</Button>}
         </div>
-        <nav aria-label={t('Badge lists')} className="flex px-4 pb-2 sm:px-6">
+        <nav aria-label={t('Badge lists')} className="page-tabs px-4 pb-2 sm:px-6">
           {[
             { label: t('Mine'), to: '/social/badges', selected: !created },
             { label: t('Made by me'), to: '/social/badges?view=created', selected: created },
           ].map(item => (
-            <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined} className="social-filter-link px-4">{item.label}</Link>
+            <Link key={item.to} to={item.to} aria-current={item.selected ? 'page' : undefined}>{item.label}</Link>
           ))}
         </nav>
       </SocialHeader>

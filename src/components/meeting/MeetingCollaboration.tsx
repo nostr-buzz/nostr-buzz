@@ -3,7 +3,7 @@ import { ConnectionState, type Room } from 'livekit-client';
 import { Download, Folder, MessageSquare, Paperclip, Pencil, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { CHAT_LENGTH, MeetingCollaborationSession } from './meetingCollaborationSession';
 import type { CollaborationAuthor } from './collaborationAuthor';
@@ -56,16 +56,16 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
 
   return <section ref={panel} aria-label={t('Meeting collaboration')} className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
     <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-h-0 min-w-0 flex-1 gap-3">
-      <TabsList aria-label={t('Meeting tools')} className="grid w-full shrink-0 grid-cols-3 gap-1 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
+      <PageTabsList aria-label={t('Meeting tools')}>
         {([
           ['chat', t('Chat'), MessageSquare], ['files', fileCount ? tf('Files ({n})', { n: fileCount }) : t('Files'), Folder],
           ['board', t('Whiteboard'), Pencil],
         ] as const).map(([value, label, Icon]) => (
-          <TabsTrigger key={value} value={value} className="h-11 min-w-0 gap-1 px-1 data-[state=active]:font-semibold">
-            <Icon aria-hidden="true" className="hidden @[20rem]:block" />{label}
-          </TabsTrigger>
+          <PageTabsTrigger key={value} value={value}>
+            <Icon aria-hidden="true" className="hidden size-4 shrink-0 @[20rem]:block" />{label}
+          </PageTabsTrigger>
         ))}
-      </TabsList>
+      </PageTabsList>
       {!connected && <p role="status" className="text-sm text-muted-foreground">
         {state.connection === ConnectionState.Disconnected ? t('Room disconnected.') : t('Waiting for the room connection…')}
       </p>}
