@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { decode } from 'light-bolt11-decoder';
 import { SimplePool } from 'nostr-tools/pool';
 import { verifyEvent } from 'nostr-tools/pure';
+import WebSocket from 'ws';
 
 // Public NIP-05 recipient of nostr.buzz@nostr.buzz. A later reassignment must not inherit the board.
 export const SUPPORTER_OWNER = 'ac4ceef450def19ff690bf640ca6f29df1be47490876513094c79dfbc38985df';
@@ -63,7 +64,8 @@ export function openSupporterBoard(db, issuer) {
 // Import public receipts from before the board launched. Read each publication relay independently.
 // Settlement continues writing through the same payment-hash constraint during the import.
 export async function syncSupporterHistory(relays, issuer, record) {
-  const pool = new SimplePool({ maxWaitForConnection: 5000 });
+  // ws can close a failed handshake without synchronously dispatching another error to the pool.
+  const pool = new SimplePool({ maxWaitForConnection: 5000, websocketImplementation: WebSocket });
   const limit = 128;
   try {
     for (const relay of relays) {
