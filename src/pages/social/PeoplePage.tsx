@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { PeopleList } from '@/components/social/PeopleList';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { StoryRail } from '@/components/social/StoryRail';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { displayName } from '@/lib/format';
@@ -22,6 +23,7 @@ export default function PeoplePage({ pubkey }: { pubkey?: string }) {
 
   return (
     <>
+      {!pubkey && <StoryRail />}
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-4 sm:px-6">
           {pubkey && <Link to={`/${nip19.npubEncode(pubkey)}`} aria-label={t('Back to profile')} className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft className="size-5" /></Link>}

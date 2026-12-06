@@ -56,20 +56,8 @@ export function StoryRail() {
 
   const sharing = stories.canSendReceipts && stories.receiptsEnabled;
   const PrivacyIcon = sharing ? Eye : EyeOff;
-  return <section aria-label={t('Stories')} data-testid="story-rail" className="border-b px-4 pt-3 pb-2 sm:px-6">
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="font-display text-lg font-bold">{t('Stories')}</h2>
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="rounded-full text-muted-foreground">
-            <PrivacyIcon aria-hidden="true" />{sharing ? t('View receipts on') : t('View receipts off')}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" aria-label={t('Story privacy')} className="w-80 max-w-[calc(100vw-2rem)] p-0">
-          <StoryReceiptSetting />
-        </PopoverContent>
-      </Popover>
-    </div>
+  return <section aria-label={t('Stories')} data-testid="story-rail"
+    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-4 pt-[calc(var(--safe-top)+0.5rem)] pb-2 sm:px-6">
     <ul className="social-stories-strip">
       <li>
         <button type="button" className="social-story-tile social-story-add" onClick={stories.compose}>
@@ -92,7 +80,17 @@ export function StoryRail() {
         <Skeleton className="size-12 rounded-full" /><Skeleton className="h-3 w-12" />
       </li>}
     </ul>
-    {stories.error && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="min-h-11 rounded-full text-muted-foreground">
+          <PrivacyIcon aria-hidden="true" />{sharing ? t('View receipts on') : t('View receipts off')}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={t('Story privacy')} className="w-80 max-w-[calc(100vw-2rem)] p-0">
+        <StoryReceiptSetting />
+      </PopoverContent>
+    </Popover>
+    {stories.error && <div role="status" className="col-span-full flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       {t('Could not load stories.')}<Button type="button" size="sm" variant="ghost" onClick={stories.retry}>{t('Try again')}</Button>
     </div>}
   </section>;
