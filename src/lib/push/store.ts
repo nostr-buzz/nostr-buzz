@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 import { shortNpub } from '@/lib/format';
+import { advanceRead, covers } from '../dm/readCursor';
 import type { ReadSession } from './dmReads';
 import { type PushLanguage, say } from './words';
 import type { ZapNotification } from '@/lib/social/zapNotification';
@@ -193,6 +194,33 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
   });
 }
 
+/** Apply a notification action to its active owner, cursor and badge in the same transaction. */
+export async function markNotificationRead(
+  owner: string, room: string, at: number, boundary: string[], messages: { at: number; envelope: string }[],
+): Promise<number | undefined> {
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const stateRequest = store.get('state');
+    const badgeRequest = store.get('badge');
+    let badge: number | undefined;
+    badgeRequest.onsuccess = () => {
+      const state: PushState | undefined = stateRequest.result;
+      if (state?.me !== owner) return;
+      const current = { ...state, read: state.read ?? {} };
+      const next = advanceRead(current, room, at, boundary);
+      const unread = messages.filter(m => !covers(current.read[room] ?? 0, current.readIds?.[room], m.at, m.envelope));
+      badge = Math.max(0, (badgeRequest.result ?? 0) - new Set(unread.map(m => m.envelope)).size);
+      if (next !== current) store.put(next, 'state');
+      store.put(badge, 'badge');
+    };
+    tx.oncomplete = () => resolve(badge);
+    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('Could not mark notification read'));
+  });
+}
+
 export interface ExactRead {
   id: string;
   retryUntil: number;
@@ -207,7 +235,9 @@ export function isReceiptId(id: unknown): id is string {
 }
 
 /** Update one owner's seen set and outbox together, serialized across pages and workers. */
-export async function exactReads(owner: string, edit?: (rows: ExactRead[]) => ExactRead[]): Promise<ExactRead[]> {
+export async function exactReads(
+  owner: string, edit?: (rows: ExactRead[]) => ExactRead[], kind: 'reactions' | 'messages' = 'reactions',
+): Promise<ExactRead[]> {
   if (!isReceiptId(owner)) return [];
   const db = await openDb();
   if (!db) {
@@ -217,15 +247,19 @@ export async function exactReads(owner: string, edit?: (rows: ExactRead[]) => Ex
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, edit ? 'readwrite' : 'readonly');
     const store = tx.objectStore(STORE);
-    const key = ['exact-reads-v1', owner];
+    const key = [kind === 'messages' ? 'message-reads-v1' : 'exact-reads-v1', owner];
     const request = store.get(key);
     let result: ExactRead[] = [];
     request.onsuccess = () => {
       const stored: ExactRead[] = request.result ?? [];
       const now = Date.now();
       // The delivery window expires, but a badge must not become unread again on day four.
-      const expired = stored.some(row => row.pending && row.retryUntil <= now);
-      const rows = expired ? stored.map(row => row.pending && row.retryUntil <= now ? { ...row, pending: false } : row) : stored;
+      let rows = stored;
+      if (kind === 'messages') {
+        if (stored.some(row => row.retryUntil <= now)) rows = stored.filter(row => row.retryUntil > now);
+      } else if (stored.some(row => row.pending && row.retryUntil <= now)) {
+        rows = stored.map(row => row.pending && row.retryUntil <= now ? { ...row, pending: false } : row);
+      }
       try {
         result = edit ? edit(rows) : rows;
         if (edit && result !== stored) store.put(result, key);
@@ -239,12 +273,25 @@ export async function exactReads(owner: string, edit?: (rows: ExactRead[]) => Ex
   });
 }
 
+/** Older grouped banners stored only their last envelope, so their other lines cannot be dismissed by ID. */
+export function completeMessageRefs(data?: { lines?: string[]; messageRefs?: { at: number; envelope: string }[] }) {
+  const refs = data?.messageRefs;
+  if (!Array.isArray(refs) || !refs.length || refs.length !== data?.lines?.length ||
+      !refs.every(ref => ref && isReceiptId(ref.envelope) && Number.isSafeInteger(ref.at) && ref.at > 0)) return [];
+  return refs;
+}
+
 /** Only close notifications whose whole displayed content belongs to an exact read. */
 export async function closeExactNotifications(registration: ServiceWorkerRegistration, owner: string, ids: ReadonlySet<string>) {
   if (!ids.size) return;
   for (const notification of await registration.getNotifications()) {
     const data = notification.data;
-    if (data?.owner !== owner || data.callId || data.lines?.length > 1) continue;
+    if (data?.owner !== owner || data.callId) continue;
+    if (data.lines?.length > 1) {
+      const refs = completeMessageRefs(data);
+      if (refs.length && refs.every(ref => ids.has(ref.envelope))) notification.close();
+      continue;
+    }
     if (ids.has(data.envelope) || (Array.isArray(data.receiptIds) && data.receiptIds.some((id: string) => ids.has(id)))) {
       notification.close();
     }

@@ -59,7 +59,7 @@ import {
   messagePreview,
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
-import { advanceRead, covers, type ReadCursors } from '@/lib/dm/readCursor';
+import { advanceRead, covers, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
 import { saveDraft, setSocialReplyDraft } from '@/lib/drafts';
@@ -2158,21 +2158,41 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }
   }, [me, conversations, prefs.localRead, prefs.read, prefs.readIds, prefs.receipts, settings.readReceipts, sendReadReceipt]);
 
+  const reportMessagesRead = useDmReadSync(user, conversations, snapshot, prefs, (updates, baseline) => {
+    for (const [id, until] of Object.entries(updates.read)) void closeNotifications(id, until, me, updates.readIds?.[id]);
+    setPrefs(current => Object.entries(updates.read).reduce(
+      (next, [id, until]) => advanceRead(next, id, until, updates.readIds?.[id]), { ...current, firstSeen: Math.min(current.firstSeen, baseline ?? current.firstSeen), localRead: current.localRead ?? current.read },
+    ));
+  });
+
   const markRead = useCallback((conversationId: string) => {
     const messages = conversationMap.get(conversationId)?.messages;
-    if (!messages) return;
+    if (!messages || !me) return;
     const last = messages.findLast(message => message.pubkey !== me);
     if (!last) return;
-    const until = Math.min(nowSeconds(), last.created_at);
+    const now = nowSeconds();
+    const until = Math.min(now, last.created_at);
     const ids = messages.filter(m => m.pubkey !== me && m.created_at === until)
       .map(m => m.envelopeId ?? m.id);
+    const before = prefs.read[conversationId] ?? 0;
+    const boundary = prefs.readIds?.[conversationId];
+    const unread: string[] = [];
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message.created_at < before) break;
+      const envelope = readEnvelope(message, me, now);
+      if (envelope && message.created_at <= until && !covers(before, boundary, message.created_at, envelope)) {
+        unread.push(envelope);
+      }
+    }
+    reportMessagesRead(conversationId, until, ids, unread.reverse());
     void closeNotifications(conversationId, until, me, ids);
     setPrefs(current => {
       const next = advanceRead(current, conversationId, until, ids);
       const local = current.localRead ?? current.read;
       return (local[conversationId] ?? 0) >= until ? next : { ...next, localRead: { ...local, [conversationId]: until } };
     });
-  }, [conversationMap, me]);
+  }, [conversationMap, me, prefs.read, prefs.readIds, reportMessagesRead]);
 
   const deleteChat = useCallback((conversationId: string) => {
     const now = nowSeconds();
@@ -2265,12 +2285,6 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const pushRelays = useMemo(() => readRelaysKey.split('|').filter(Boolean), [readRelaysKey]);
   const blockedList = useMemo(() => [...blocked], [blocked]);
-  useDmReadSync(user, conversations, snapshot, prefs, (updates, baseline) => {
-    for (const [id, until] of Object.entries(updates.read)) void closeNotifications(id, until, me, updates.readIds?.[id]);
-    setPrefs(current => Object.entries(updates.read).reduce(
-      (next, [id, until]) => advanceRead(next, id, until, updates.readIds?.[id]), { ...current, firstSeen: Math.min(current.firstSeen, baseline ?? current.firstSeen), localRead: current.localRead ?? current.read },
-    ));
-  });
   usePushSync({
     me,
     conversations,

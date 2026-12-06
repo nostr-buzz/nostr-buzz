@@ -28,9 +28,9 @@ import { fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
-import { exactIds, flushExactReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
+import { exactIds, flushExactReads, queueMessageReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
-import { base64UrlToBytes, claimZapAlert, closeExactNotifications, EXACT_READ_SYNC, updateCallWake, formatZapAlert, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, EXACT_READ_TTL, updateCallWake, formatZapAlert, markNotificationRead, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { type PushLanguage, say } from '@/lib/push/words';
@@ -71,7 +71,7 @@ const CALL_PICTURE_MS = 120;
 const PICTURE_MS = 600;
 /** The app's own icons are stored on the device; this only covers the very first notification. */
 const APP_ICON_MS = 300;
-/** Asking the server whether another device already read a message must not hold the message back. */
+/** Reactions can be withdrawn if their exact read check finishes after this budget. */
 const READ_CHECK_MS = 1200;
 /** Work that may finish after its notification is on screen. */
 const BACKGROUND_MS = 10_000;
@@ -91,10 +91,18 @@ interface NotificationData {
   receiptIds?: string[];
   url: string;
   lines: string[];
+  /** Known envelopes for the displayed lines, in order. Older banners knew only the last one. */
+  messageRefs?: { at: number; envelope: string }[];
   roomCall?: boolean;
   encryptedInvite?: NostrEvent;
   /** Set on "incoming call" notifications, so a later hang-up can find them. */
   callId?: string;
+}
+
+interface MessageLine {
+  at: number;
+  envelope: string;
+  line: string;
 }
 
 /** What to show for one push. `undefined` means "nothing". */
@@ -704,18 +712,76 @@ function gate(): Gate {
   return { opened, open };
 }
 
+function displayedMessages(data: NotificationData | undefined): MessageLine[] {
+  if (!data?.lines?.length || data.callId || data.receiptIds) return [];
+  if (data.messageRefs) return completeMessageRefs(data).map((ref, index) => ({ ...ref, line: data.lines[index] }));
+  if (!data.at || !Number.isSafeInteger(data.at) || data.at < 0 || !data.envelope || !HEX64.test(data.envelope)) return [];
+  return [{ at: data.at, envelope: data.envelope, line: data.lines[data.lines.length - 1] }];
+}
+
+/** Undefined suppresses the arrival. Only verified unread lines may be shown again beside it. */
+async function unreadMessageHistory(alert: Alert, ref: MessageAlertRef): Promise<MessageLine[] | undefined> {
+  const { room, at, owner, envelope } = ref;
+  const [existing] = room && at && alert.line && !alert.buzz
+    ? await self.registration.getNotifications({ tag: alert.tag }) : [];
+  const prior = existing?.data as NotificationData | undefined;
+  const previous = prior?.owner === owner ? displayedMessages(prior).slice(-4) : [];
+  if (!room || !at || !previous.length) {
+    return await suppressReadNotification(self.registration, ref) ? undefined : [];
+  }
+
+  const session = await storedReadSession(owner);
+  let read = false;
+  let unread: MessageLine[] = [];
+  if (session && session.expires > Date.now()) {
+    try {
+      const key = roomReference(session, room);
+      const result = await syncReadMarks(session, [[key, 0]], [], { check: envelope, checks: previous.map(m => m.envelope) });
+      const covered = (time: number, id: string) => covers(result.marks[key], result.ties[key], time, id);
+      read = result.read || covered(at, envelope);
+      if (Array.isArray(result.seen)) {
+        const seen = new Set(result.seen);
+        unread = previous.filter(m => !seen.has(m.envelope) && !covered(m.at, m.envelope));
+      }
+    } catch { /* Deliver the new message without repeating unverified older text. */ }
+  }
+  // A local acknowledgment can commit while the account check is in flight.
+  const ledgers = await Promise.all([
+    exactReads(owner).catch(() => []),
+    exactReads(owner, undefined, 'messages').catch(() => []),
+  ]);
+  const local = new Set(ledgers.flat().map(row => row.id));
+  if (read || local.has(envelope)) {
+    await closeExactNotifications(self.registration, owner, new Set([envelope])).catch(() => undefined);
+    return;
+  }
+  return unread.filter(m => !local.has(m.envelope));
+}
+
 async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Promise<void> {
   // Stack the latest lines of a chat into one notification, like native messengers.
   // A reaction has its own tag so reading it cannot dismiss other chat lines.
   const tag = alert.receiptIds ? `reaction:${ref.owner}:${ref.envelope}` : alert.tag;
-  const existing = await self.registration.getNotifications({ tag });
   const checkRead = !alert.callId && !alert.quietUpdate;
-  // Start the picture now so it downloads while the read check is on its way.
   const loadingPictures = pictures(alert.icon, alert.callId ? CALL_PICTURE_MS : PICTURE_MS);
-  if (checkRead && await readWithinBudget(ref, shown.opened)) return;
+  let previous: MessageLine[] = [];
+  if (checkRead && alert.receiptIds && await readWithinBudget(ref, shown.opened)) return;
+  if (checkRead && !alert.receiptIds) {
+    // Another device can read the DM while its picture loads. Closing an alert later
+    // cannot undo its sound, so finish the bounded account check before showing it.
+    await loadingPictures;
+    const unread = await unreadMessageHistory(alert, ref);
+    if (!unread) return;
+    previous = unread;
+  }
   const latest = await pushGet('state');
-  if (!latest?.enabled || latest.me !== ref.owner ||
-      (!alert.callId && !alert.quietUpdate && ref.at && ref.room && covers(latest.read?.[ref.room] ?? 0, latest.readIds?.[ref.room], ref.at, ref.envelope))) return;
+  if (!latest?.enabled || latest.me !== ref.owner) return;
+  if (checkRead && ref.at && ref.room) {
+    const until = latest.read?.[ref.room] ?? 0;
+    const ids = latest.readIds?.[ref.room];
+    if (covers(until, ids, ref.at, ref.envelope)) return;
+    previous = previous.filter(m => !covers(until, ids, m.at, m.envelope));
+  }
   // The same account can switch to an external signer while a push is being decrypted.
   if (!latest.secret && (alert.callId || alert.quietUpdate)) {
     return showAlert({ ...genericAlert(latest), sound: latest.sound }, { owner: ref.owner, envelope: ref.envelope });
@@ -723,13 +789,9 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
   if (alert.ringUntil && alert.callId && (nowSeconds() >= alert.ringUntil || latest.blocked?.includes(alert.tag) ||
       latest.muted.includes(alert.tag) || !latest.known.includes(alert.tag) ||
       !await updateCallWake(ref.owner, alert.tag, alert.callId, 'notify'))) return;
-  const prior = existing[0]?.data as NotificationData | undefined;
-  const previous = !alert.receiptIds && prior?.owner === ref.owner ? prior.lines ?? [] : [];
-  const lines: string[] = [];
-  if (alert.line) {
-    if (!alert.buzz) lines.push(...previous.slice(-4));
-    lines.push(alert.line.slice(0, 240));
-  }
+  const lines = alert.line ? [...previous.map(m => m.line), alert.line.slice(0, 240)] : [];
+  const messageRefs = checkRead && ref.room && ref.at && alert.line
+    ? [...previous.map(({ at, envelope }) => ({ at, envelope })), { at: ref.at, envelope: ref.envelope }] : [];
 
   const options: RichNotificationOptions = {
     ...(lines.length > 0 && { body: lines.join('\n') }),
@@ -741,6 +803,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     ...(alert.callId ? { actions: callActions(latest.language) } : !alert.quietUpdate && ref.room && ref.at ? { actions: messageActions(latest.language) } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
     data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
+      ...(ref.room && { messageRefs }),
       ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
       ...(alert.ringUntil && alert.encryptedInvite && { encryptedInvite: alert.encryptedInvite }) } satisfies NotificationData,
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : BUZZ_VIBRATION } : {}),
@@ -905,24 +968,38 @@ async function sendReply(data: NotificationData, room: string, text: string, url
   for (const client of windows) client.postMessage({ type: 'reply-waiting' } satisfies WorkerMessage);
 }
 
-/**
- * "Mark as read" on a notification. The chat is marked read up to that message on this
- * device and on the read server, from where the open app and the other devices pick it up.
- * Nothing about the message itself is sent: only an opaque room reference and a time.
- */
+/** Mark the displayed envelopes and advance the room cursor with its exact boundary. */
 async function markRead(data: NotificationData | undefined, room: string): Promise<void> {
-  const { owner, at, envelope } = data ?? {};
-  if (!owner || !at || !HEX64.test(owner)) return;
-  const state = await pushGet('state');
-  if (state?.me === owner && (state.read?.[room] ?? 0) < at) {
-    await pushSet('state', { ...state, read: { ...state.read, [room]: at } });
-  }
-  const badge = Math.max(0, ((await pushGet('badge')) ?? 0) - Math.max(1, data?.lines.length ?? 1));
-  await pushSet('badge', badge);
+  const owner = data?.owner;
+  const messages = displayedMessages(data);
+  if (!owner || !HEX64.test(owner) || !messages.length || (await pushGet('state'))?.me !== owner) return;
+  const ids = [...new Set(messages.map(message => message.envelope))];
+  // A late envelope can be older than the lines already on screen.
+  const at = Math.min(nowSeconds(), Math.max(...messages.map(message => message.at)));
+  const boundary = messages.filter(message => message.at === at).map(message => message.envelope);
+  // If storage is full, the live session can still acknowledge this action.
+  await queueMessageReads(owner, ids).catch(() => undefined);
+
+  const badge = await markNotificationRead(owner, room, at, boundary, messages);
+  if (badge === undefined) return;
   await setBadge(badge);
   const session = await storedReadSession(owner);
-  if (!session || session.expires <= Date.now()) return;
-  await syncReadMarks(session, [[roomReference(session, room), at]], envelope && HEX64.test(envelope) ? [envelope] : []);
+  if ((await pushGet('state'))?.me !== owner) return;
+  if (session && session.expires > Date.now()) {
+    try {
+      const latestRetry = Date.now() + EXACT_READ_TTL;
+      const result = await syncReadMarks(session, [[roomReference(session, room), at, boundary]], ids);
+      if (result?.marks && typeof result.read === 'boolean') {
+        await exactReads(owner, rows => rows.map(row => row.pending && row.retryUntil <= latestRetry && ids.includes(row.id)
+          ? { ...row, pending: false } : row), 'messages');
+        return;
+      }
+    } catch { /* The exact acknowledgments are queued for another attempt. */ }
+  }
+  if ('sync' in self.registration) {
+    const sync = self.registration.sync as { register(tag: string): Promise<void> };
+    await sync.register(EXACT_READ_SYNC + owner);
+  }
 }
 
 /** The browser replaced our push subscription: register the new one with the server. */

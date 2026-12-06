@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { type PushState, socialAlertAllowed, splitReplies, withReply } from './store';
+import { closeExactNotifications, type PushState, socialAlertAllowed, splitReplies, withReply } from './store';
 
 const me = 'a'.repeat(64);
 const friend = 'b'.repeat(64);
@@ -12,6 +12,23 @@ const state = (extra: Partial<PushState> = {}): PushState => ({
   socialRelays: ['wss://relay.example/'], ...extra,
 });
 const push = (type: 'like' | 'follow' | 'mention' | 'reply' | 'repost', actor: string) => ({ type, actor, owner: me });
+
+it('dismisses a grouped banner only when every displayed message for its owner was read', async () => {
+  const first = 'd'.repeat(64), second = 'e'.repeat(64);
+  const data = { owner: me, lines: ['first', 'second'], envelope: second,
+    messageRefs: [{ at: NOW, envelope: first }, { at: NOW, envelope: second }] };
+  const closed: string[] = [];
+  const registration = { getNotifications: async () => [
+    { data, close: () => closed.push('read group') },
+    { data: { ...data, owner: stranger }, close: () => closed.push('other account') },
+    { data: { ...data, messageRefs: undefined }, close: () => closed.push('legacy group') },
+    { data: { ...data, callId: 'ring' }, close: () => closed.push('call') },
+  ] } as unknown as ServiceWorkerRegistration;
+  await closeExactNotifications(registration, me, new Set([second]));
+  expect(closed).toEqual([]);
+  await closeExactNotifications(registration, me, new Set([first, second]));
+  expect(closed).toEqual(['read group']);
+});
 
 it('alerts for anyone who is not blocked while the follows-only choice is off', () => {
   for (const type of ['like', 'follow', 'mention', 'reply', 'repost'] as const) {
