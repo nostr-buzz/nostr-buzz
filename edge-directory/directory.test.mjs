@@ -35,11 +35,22 @@ test("Lightning descriptor keeps the existing callback and unknown names stay 40
   assert.equal(missing.status, 404);
 });
 
+test("Lightning wallets can percent-encode valid address characters", async () => {
+  const result = await handleRequest(new Request(base + "/.well-known/lnurlp/nostr%2Ebuzz"), (target) => {
+    assert.equal(target, "https://push.nostr.buzz/.well-known/lnurlp/nostr.buzz");
+    return json({ tag: "payRequest" });
+  });
+  assert.deepEqual(await result.json(), { tag: "payRequest" });
+});
+
 test("other domains, browser pages, callbacks and unsupported methods are not proxied", async () => {
   const cases = [
     ["https://elsewhere.test/.well-known/nostr.json", "GET", 404],
     [base + "/.well-known/nostr.json.bak", "GET", 404],
     [base + "/.well-known/lnurlp/a/b", "GET", 404],
+    [base + "/.well-known/lnurlp/a%2Fb", "GET", 404],
+    [base + "/.well-known/lnurlp/nostr%252Ebuzz", "GET", 404],
+    [base + "/.well-known/lnurlp/nostr%", "GET", 404],
     [base + "/lnurlp/alice/callback", "GET", 404],
     [base + "/.well-known/nostr.json?name=a&name=b", "GET", 400],
     [base + "/.well-known/nostr.json", "POST", 405],

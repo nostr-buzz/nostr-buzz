@@ -1,7 +1,19 @@
 const HOST = "nostr.buzz";
 const UPSTREAM = "https://push.nostr.buzz";
 const NIP05 = "/.well-known/nostr.json";
-const LIGHTNING = /^\/\.well-known\/lnurlp\/[a-z0-9][a-z0-9._-]{0,29}$/i;
+const LNURLP = "/.well-known/lnurlp/";
+const LIGHTNING_NAME = /^[a-z0-9][a-z0-9._-]{0,29}$/i;
+
+function directoryPath(pathname) {
+  if (pathname === NIP05) return NIP05;
+  if (!pathname.startsWith(LNURLP)) return null;
+  try {
+    const name = decodeURIComponent(pathname.slice(LNURLP.length));
+    return LIGHTNING_NAME.test(name) ? LNURLP + name : null;
+  } catch {
+    return null;
+  }
+}
 
 function responseHeaders() {
   return new Headers({
@@ -22,8 +34,8 @@ function failure(status, reason, method, extra = {}) {
 
 export async function handleRequest(request, fetchOrigin = fetch) {
   const incoming = new URL(request.url);
-  const nip05 = incoming.pathname === NIP05;
-  if (incoming.protocol !== "https:" || incoming.hostname !== HOST || (!nip05 && !LIGHTNING.test(incoming.pathname))) {
+  const path = directoryPath(incoming.pathname);
+  if (incoming.protocol !== "https:" || incoming.hostname !== HOST || !path) {
     return failure(404, "Not found.", request.method);
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: responseHeaders() });
@@ -31,8 +43,8 @@ export async function handleRequest(request, fetchOrigin = fetch) {
     return failure(405, "Method not allowed.", request.method, { allow: "GET, HEAD, OPTIONS" });
   }
 
-  const target = new URL(incoming.pathname, UPSTREAM);
-  if (nip05 && incoming.searchParams.has("name")) {
+  const target = new URL(path, UPSTREAM);
+  if (path === NIP05 && incoming.searchParams.has("name")) {
     const names = incoming.searchParams.getAll("name");
     if (names.length !== 1 || names[0].length > 128) return failure(400, "Use one valid name parameter.", request.method);
     target.searchParams.set("name", names[0]);
