@@ -101,7 +101,9 @@ interface PostCardProps {
 export function PostCard(props: PostCardProps) {
   const blocked = useIsBlocked(props.event.pubkey);
   if (blocked) return null;
-  return props.stats ? <PostContent {...props} stats={props.stats} /> : <StandalonePost {...props} />;
+  return props.stats
+    ? <PostContent key={props.event.id} {...props} stats={props.stats} />
+    : <StandalonePost key={props.event.id} {...props} />;
 }
 
 function StandalonePost(props: PostCardProps) {
@@ -215,8 +217,8 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             </p>
           )}
 
-          <PostActions key={event.id} event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata)} />
-          {postStats.zaps.length > 0 && <ZapActivity key={event.id} zaps={postStats.zaps} focus={focus} />}
+          <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata)} />
+          {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>
     </article>
