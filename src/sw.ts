@@ -86,6 +86,7 @@ interface RichNotificationOptions extends NotificationOptions {
 
 interface NotificationData {
   owner?: string;
+  socialType?: SocialPush['type'];
   at?: number;
   envelope?: string;
   receiptIds?: string[];
@@ -352,6 +353,7 @@ const SOCIAL_TITLES: Record<SocialPush['type'], [string, string]> = {
 
 async function deliverSocial(event: SocialPush, state: PushState): Promise<void> {
   const like = event.type === 'like';
+  const tracksReads = like || event.type === 'follow';
   // A like or a repost points at the owner's note; a mention or a reply is itself the note to open.
   const needsTarget = like || event.type === 'repost';
   if (!SOCIAL_TITLES[event.type] || typeof event.actor !== 'string' || !HEX64.test(event.actor) ||
@@ -360,19 +362,18 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
       (needsTarget && (typeof event.target !== 'string' || !HEX64.test(event.target)))) return;
   if (!socialAlertAllowed(state, event)) return;
   const actor = state.previews ? await publicActor(event.actor, state) : undefined;
-  // The server puts the signed kind-7 source ID in notice.id. Its per-endpoint
-  // delivery hash is private to the server, and target identifies the liked post.
+  // The signed reaction or contact-list ID is shared by the feed and push delivery.
   const ref = { owner: event.owner, envelope: event.id };
   const shown = gate();
   try {
-    if (like && await readWithinBudget(ref, shown.opened)) return;
-    await showSocial(event, like, actor, ref);
+    if (tracksReads && await readWithinBudget(ref, shown.opened)) return;
+    await showSocial(event, tracksReads, actor, ref);
   } finally {
     shown.open(false);
   }
 }
 
-async function showSocial(event: SocialPush, like: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
+async function showSocial(event: SocialPush, tracksReads: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
   const latest = await pushGet('state');
   if (!latest || !socialAlertAllowed(latest, event)) return;
   const [named, plain] = SOCIAL_TITLES[event.type];
@@ -381,10 +382,16 @@ async function showSocial(event: SocialPush, like: boolean, actor: Awaited<Retur
     : '/' + nip19.noteEncode(event.type === 'mention' || event.type === 'reply' ? event.id : event.target ?? event.id);
   await self.registration.showNotification(title, {
     ...await pictures(latest.previews ? actor?.picture : undefined, PICTURE_MS), silent: !latest.sound,
-    tag: `social:${event.owner}:${event.id}`, data: { url, lines: [], owner: event.owner,
-      ...(like && { receiptIds: [event.id] }) } satisfies NotificationData,
+    tag: `social:${event.owner}:${event.id}`, data: { url, lines: [], owner: event.owner, socialType: event.type,
+      ...(tracksReads && { receiptIds: [event.id] }) } satisfies NotificationData,
   });
-  if (like) await suppressReadNotification(self.registration, ref, true);
+  if (tracksReads && await suppressReadNotification(self.registration, ref, true)) return;
+  if (event.type === 'follow') {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) if (client.visibilityState === 'visible' && client.focused) {
+      client.postMessage({ type: 'follow-alert', owner: event.owner, id: event.id } satisfies WorkerMessage);
+    }
+  }
 }
 
 async function deliverZap(receipt: NostrEvent, owner: string): Promise<void> {

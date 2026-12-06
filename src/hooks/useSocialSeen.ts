@@ -2,7 +2,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useReconcileSocialReactionReads } from '@/hooks/useReconcileSocialReactionReads';
-import { useSocialNotifications } from '@/hooks/useSocial';
+import { useBlockedSet } from '@/hooks/useBlockList';
+import { type SocialNotification, useNewFollowers, useSocialNotifications, useSocialRelays } from '@/hooks/useSocial';
 import { useReactionReadIds } from '@/lib/push/reactionReads';
 
 const listeners = new Set<() => void>();
@@ -31,16 +32,30 @@ function useLastSeen(key: string): number {
   return useSyncExternalStore(subscribe, () => read(key), () => 0);
 }
 
+function useIsUnseen(owner: string | undefined) {
+  const readIds = useReactionReadIds(owner);
+  const legacySeen = useLastSeen(legacySeenKey(owner));
+  const nonReactionSeen = useLastSeen(nonReactionSeenKey(owner));
+  return ({ type, event }: SocialNotification) => {
+    const through = type === 'like' ? legacySeen : Math.max(legacySeen, nonReactionSeen);
+    return event.created_at > through && ((type !== 'like' && type !== 'follow') || !readIds.has(event.id));
+  };
+}
+
+export function useUnseenFollowIds(owner: string): string[] {
+  const relays = useSocialRelays();
+  const { data } = useNewFollowers(owner, relays);
+  const blocked = useBlockedSet();
+  const isUnseen = useIsUnseen(owner);
+  return (data ?? []).filter(item => !blocked.has(item.actor) && isUnseen(item)).map(item => item.event.id);
+}
+
 export function useUnseenNotifications(): number {
   const { user } = useCurrentUser();
   const owner = user?.pubkey;
   const { items } = useSocialNotifications();
-  const readIds = useReactionReadIds(owner);
-  const legacySeen = useLastSeen(legacySeenKey(owner));
-  const nonReactionSeen = useLastSeen(nonReactionSeenKey(owner));
-  const unseen = items.filter(({ type, event }) => type === 'like'
-    ? event.created_at > legacySeen && !readIds.has(event.id)
-    : event.created_at > Math.max(legacySeen, nonReactionSeen));
+  const isUnseen = useIsUnseen(owner);
+  const unseen = items.filter(isUnseen);
   useReconcileSocialReactionReads(owner, unseen);
   return unseen.length;
 }

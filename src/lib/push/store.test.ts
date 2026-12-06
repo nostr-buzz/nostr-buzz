@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+import { nip19 } from 'nostr-tools';
 
-import { closeExactNotifications, type PushState, socialAlertAllowed, splitReplies, withReply } from './store';
+import { closeExactNotifications, followNotificationId, type PushState, socialAlertAllowed, splitReplies, withReply } from './store';
 
 const me = 'a'.repeat(64);
 const friend = 'b'.repeat(64);
@@ -28,6 +29,25 @@ it('dismisses a grouped banner only when every displayed message for its owner w
   expect(closed).toEqual([]);
   await closeExactNotifications(registration, me, new Set([first, second]));
   expect(closed).toEqual(['read group']);
+});
+
+it('recognizes old and current follow banners only for their recipient and exact event', async () => {
+  const first = 'd'.repeat(64), second = 'e'.repeat(64);
+  const profile = '/' + nip19.npubEncode(friend);
+  const legacy = { data: { owner: me, url: profile }, tag: `social:${me}:${first}` };
+  const modern = { data: { owner: me, socialType: 'follow' }, tag: `social:${me}:${second}` };
+  const notices = [legacy, modern,
+    { ...legacy, data: { owner: stranger, url: profile } },
+    { ...legacy, tag: `social:${stranger}:${first}` },
+    { ...legacy, data: { owner: me, url: '/' + nip19.noteEncode(first) } },
+    { ...legacy, data: { ...legacy.data, socialType: 'like' } },
+    { ...legacy, tag: friend },
+  ];
+  expect(notices.map(n => followNotificationId(n, me))).toEqual([first, second, undefined, undefined, undefined, undefined, undefined]);
+  const closed: number[] = [];
+  const registration = { getNotifications: async () => notices.map((n, i) => ({ ...n, close: () => closed.push(i) })) } as unknown as ServiceWorkerRegistration;
+  await closeExactNotifications(registration, me, new Set([first]));
+  expect(closed).toEqual([0]);
 });
 
 it('alerts for anyone who is not blocked while the follows-only choice is off', () => {

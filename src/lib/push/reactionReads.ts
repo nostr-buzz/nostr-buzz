@@ -122,7 +122,7 @@ async function saveReads(owner: string, ids: readonly string[], confirmed: boole
 }
 
 /** Resolve after the local read and the pending server acknowledgment commit together. */
-export async function recordVisibleReactions(owner: string, ids: readonly string[]): Promise<void> {
+export async function recordVisibleEvents(owner: string, ids: readonly string[]): Promise<void> {
   return saveReads(owner, ids, false);
 }
 

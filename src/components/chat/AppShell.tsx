@@ -61,7 +61,7 @@ export function AppShell() {
           animate && 'pane-pop',
         )}
       >
-        <ChatSidebar />
+        <ChatSidebar key={user.pubkey} owner={user.pubkey} visible={isHome || !isMobile} />
       </aside>
       <main className={cn('h-full min-w-0 flex-1 flex-col', isHome ? 'hidden md:flex' : 'flex', animate && 'pane-push')}>
         <Outlet />

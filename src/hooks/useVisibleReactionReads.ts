@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { recordVisibleReactions } from '@/lib/push/reactionReads';
+import { recordVisibleEvents } from '@/lib/push/reactionReads';
 
 interface Watch {
   owner: string;
@@ -40,7 +40,7 @@ function checkVisible() {
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (hit && element.contains(hit)) {
       watch.saving = true;
-      void recordVisibleReactions(watch.owner, watch.ids).then(() => stopWatching(element, watch)).catch(() => {
+      void recordVisibleEvents(watch.owner, watch.ids).then(() => stopWatching(element, watch)).catch(() => {
         watch.saving = false;
         watch.retryAt = Date.now() + watch.retryDelay;
         watch.retryDelay = Math.min(30_000, watch.retryDelay * 2);

@@ -21,16 +21,16 @@ function canRefresh() {
   return document.visibilityState === 'visible' && navigator.onLine;
 }
 
-function recentLikeIds(unseen: SocialNotification[]) {
+function recentReadIds(unseen: SocialNotification[]) {
   const now = Math.floor(Date.now() / 1000);
   const cutoff = now - EXACT_READ_TTL / 1000;
-  return unseen.filter(({ type, event }) => type === 'like' && event.created_at > cutoff && event.created_at <= now)
+  return unseen.filter(({ type, event }) => (type === 'like' || type === 'follow') && event.created_at > cutoff && event.created_at <= now)
     .map(({ event }) => event.id);
 }
 
 export function useReconcileSocialReactionReads(owner: string | undefined, unseen: SocialNotification[]) {
   const available = useSyncExternalStore(subscribeAvailability, canRefresh, () => false);
-  const activeOwner = available && owner && recentLikeIds(unseen).length ? owner : null;
+  const activeOwner = available && owner && recentReadIds(unseen).length ? owner : null;
   useQuery({
     // Feed updates share the account's refresh window. Hiding the page releases its active query.
     queryKey: ['social', 'reconcile-reaction-reads', activeOwner],
@@ -38,7 +38,7 @@ export function useReconcileSocialReactionReads(owner: string | undefined, unsee
     queryFn: async ({ signal }) => {
       if (activeOwner && canRefresh()) {
         try {
-          await reconcileReactionReads(activeOwner, recentLikeIds(unseen), signal);
+          await reconcileReactionReads(activeOwner, recentReadIds(unseen), signal);
         } catch {
           // The local badge stays authoritative until the next scheduled check succeeds.
           signal.throwIfAborted();
@@ -46,7 +46,7 @@ export function useReconcileSocialReactionReads(owner: string | undefined, unsee
       }
       return null;
     },
-    refetchInterval: () => activeOwner && recentLikeIds(unseen).length ? REFRESH_MS : false,
+    refetchInterval: () => activeOwner && recentReadIds(unseen).length ? REFRESH_MS : false,
     refetchIntervalInBackground: false,
     staleTime: REFRESH_MS,
     gcTime: REFRESH_MS,
