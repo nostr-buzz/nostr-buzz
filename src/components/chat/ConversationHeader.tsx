@@ -231,9 +231,14 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               <MoreVertical className="size-5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={event => {
-            if (openingGallery.current) { event.preventDefault(); openingGallery.current = false; }
-          }}>
+          <DropdownMenuContent
+            align="end"
+            collisionPadding={8}
+            className="w-64 max-w-(--radix-dropdown-menu-content-available-width) whitespace-nowrap"
+            onCloseAutoFocus={event => {
+              if (openingGallery.current) { event.preventDefault(); openingGallery.current = false; }
+            }}
+          >
             <DropdownMenuItem onSelect={onOpenInfo}>
               <Info /> {conversation.isGroup ? t('Group info') : t('View profile')}
             </DropdownMenuItem>
