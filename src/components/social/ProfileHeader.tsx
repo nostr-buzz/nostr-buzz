@@ -13,6 +13,8 @@ import { ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { StoryAvatar } from '@/components/social/StoryAvatar';
+import { ProfileStoryHighlights } from '@/components/social/StoryHighlights';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -82,6 +84,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
   const banner = sanitizeUrl(metadata?.banner);
   const picture = sanitizeUrl(metadata?.picture);
   const viewer = useMediaViewer();
+  const openPhoto = picture ? () => viewer.open([{ kind: 'image', src: picture }]) : undefined;
   const website = sanitizeUrl(metadata?.website);
   const chatId = user ? conversationIdFromParticipants([pubkey], user.pubkey) : undefined;
   const followsYou = !!user && !isMe && !!theirFollows.data?.includes(user.pubkey);
@@ -136,18 +139,14 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
       </div>
 
       <div className="px-4 sm:px-5">
-        <button
-          type="button"
-          aria-label={t('Open profile photo')}
-          disabled={!picture}
-          onClick={() => picture && viewer.open([{ kind: 'image', src: picture }])}
-          className={cn(
-            'relative block w-fit rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default',
-            page ? '-mt-[11%]' : '-mt-10',
-          )}
-        >
-          <UserAvatar pubkey={pubkey} className={cn('ring-4 ring-background', page ? 'size-20 text-3xl sm:size-32 sm:text-5xl' : 'size-20 text-3xl')} />
-        </button>
+        <div className={cn('relative flex w-fit', page ? '-mt-[11%]' : '-mt-10')}>
+          {page && !blocked ? <StoryAvatar pubkey={pubkey} metadata={metadata} emojiTags={author.data?.event?.tags}
+            profilePhoto={{ open: openPhoto }} className="size-20 text-3xl ring-4 ring-background sm:size-32 sm:text-5xl" />
+            : <button type="button" aria-label={t('Open profile photo')} disabled={!picture} onClick={openPhoto}
+                className="rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default">
+                <UserAvatar pubkey={pubkey} className={cn('size-20 text-3xl ring-4 ring-background', page && 'sm:size-32 sm:text-5xl')} />
+              </button>}
+        </div>
 
         <div className="mt-2 flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -225,6 +224,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           {page && user && !isMe && !blocked && <Tile icon={Award} label={t('Badge')} onClick={() => setDialog('badge')} />}
           <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />
         </div>
+        {page && !blocked && <ProfileStoryHighlights key={pubkey} pubkey={pubkey} mine={isMe} />}
       </div>
 
       {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} emojiTags={author.data?.event?.tags} onClose={() => setDialog(null)} />}

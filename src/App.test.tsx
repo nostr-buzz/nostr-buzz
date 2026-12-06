@@ -6,10 +6,12 @@ import { expect, test, vi } from 'vitest';
 
 import App from './App';
 import { HostSchedules } from './components/meeting/MeetingSchedule';
+import { PostCard } from './components/social/PostCard';
 import { MobileSupporters, SocialSidebar } from './components/social/SocialSidebar';
 import { PaymentQRCode } from './components/wallet/PaymentQRCode';
 import { LightningAddressDialog } from './components/wallet/SparkDialogs';
 import * as blockList from './hooks/useBlockList';
+import type { PostZap } from './hooks/useSocial';
 import { fetchLinkPreview } from './lib/linkPreview';
 import { createLocalPlan, planPath, readPlanInvite, removeLocalPlan } from './lib/meetings/localSchedule';
 import type { Supporter } from './lib/social/supporters';
@@ -26,6 +28,32 @@ vi.mock('@/lib/relayPool', async (original) => {
 
 test('App', () => {
   render(<App />);
+});
+
+test('a post keeps one action row as zaps arrive and its counters update', async () => {
+  const post = { id: '1'.repeat(64), pubkey: '2'.repeat(64), kind: 1, created_at: 1, content: 'Morning walk', tags: [], sig: '3'.repeat(128) };
+  const zap: PostZap = { paymentHash: '4'.repeat(64), requestId: '5'.repeat(64), targetId: post.id,
+    actor: '', anonymous: true, sats: 25, comment: '', verified: true };
+  const card = (likes: number, zaps: PostZap[]) => <PostCard event={post} stats={{
+    needsExternalIssuer: () => false,
+    forPost: () => ({ likes, zaps, replies: 0, reposts: 1, reactions: [], myReposts: [], incomingLikeIds: [] }),
+  }} />;
+  const view = render(card(0, []), { wrapper: TestApp });
+  try {
+    const article = within(await view.findByRole('article'));
+    const reply = article.getByRole('button', { name: 'Reply (0)' });
+    for (const likes of [1, 2, 3]) view.rerender(card(likes, [zap]));
+    expect(article.getAllByRole('button', { name: /^Reply \(/ })).toHaveLength(1);
+    expect(article.getByRole('button', { name: 'Repost (1)' })).toBeVisible();
+    expect(article.getByRole('button', { name: 'Like (3)' })).toBeVisible();
+    expect(article.getByRole('button', { name: 'Share' })).toBeVisible();
+    expect(article.getByRole('button', { name: 'Send a zap' })).toBeVisible();
+    expect(article.getByRole('region', { name: 'Zap activity' })).toHaveTextContent('25 sats');
+    view.rerender(card(4, []));
+    expect(article.queryByRole('region', { name: 'Zap activity' })).toBeNull();
+    expect(article.getByRole('button', { name: 'Reply (0)' })).toBe(reply);
+    expect(article.getByRole('button', { name: 'Like (4)' })).toBeVisible();
+  } finally { view.unmount(); }
 });
 
 test('scheduled meetings and shared invitation previews work with the meeting service offline', async () => {

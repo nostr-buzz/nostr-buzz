@@ -407,6 +407,8 @@ class RelayConnection {
 function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
   if (!event || typeof event !== 'object' || !HEX64.test(event.id) || !Array.isArray(event.tags)) return false;
   if (event.kind !== 1059 && event.kind !== 4) return false;
+  // Story slides and view receipts share inbox relays with chats and never request a DM alert.
+  if (event.kind === 1059 && event.tags.some(tag => Array.isArray(tag) && tag[0] === 'k' && (tag[1] === '19' || tag[1] === '15750'))) return false;
   const receivedAt = Date.now();
   const now = Math.floor(receivedAt / 1000);
   if (event.kind === 4 && event.created_at < now - MESSAGE_WINDOW_SECONDS) return false;

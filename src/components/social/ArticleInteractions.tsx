@@ -8,11 +8,13 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { MessageText } from '@/components/chat/MessageText';
+import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
@@ -27,12 +29,12 @@ import { useToast } from '@/hooks/useToast';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import type { EmojiPack } from '@/lib/emojiPacks';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
-import { type AddressableTarget, type Article, addressableCoordinate } from '@/lib/social/articles';
+import { type AddressableTarget, type Article, addressableCoordinate, articleRoute } from '@/lib/social/articles';
 import { compactCount, contentWarning } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-interface ControlProps { target: AddressableTarget; hints: readonly string[]; reader?: boolean }
+interface ControlProps { target: AddressableTarget; hints: readonly string[]; reader?: boolean; articlePath?: string }
 
 const control = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 
@@ -119,7 +121,7 @@ function InteractionComposeForm({ value, onChange, field, quote = false, busy, o
 export function ArticleInteractions({ article, hints = article.relays ?? [], reader }: {
   article: Article; hints?: readonly string[]; reader?: boolean;
 }) {
-  return <AddressableInteractions target={article} hints={hints} reader={reader} />;
+  return <AddressableInteractions target={article} hints={hints} reader={reader} articlePath={articleRoute(article, hints)} />;
 }
 
 export function EmojiPackInteractions({ pack, hints = [] }: { pack: EmojiPack; hints?: readonly string[] }) {
@@ -135,7 +137,7 @@ function AddressableInteractions(props: ControlProps) {
   return <InteractionControls key={JSON.stringify([addressableCoordinate(props.target), user?.pubkey])} {...props} />;
 }
 
-function InteractionControls({ target, hints, reader = false }: ControlProps) {
+function InteractionControls({ target, hints, reader = false, articlePath }: ControlProps) {
   const labels = target.event.kind === EMOJI_PACK_KIND ? packLabels : articleLabels;
   const row = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
@@ -153,6 +155,7 @@ function InteractionControls({ target, hints, reader = false }: ControlProps) {
   const [quote, setQuote] = useState('');
   const [zapEvent, setZapEvent] = useState<NostrEvent>();
   const [removing, setRemoving] = useState<NostrEvent[]>();
+  const [forward, setForward] = useState<string>();
   const [pending, setPending] = useState('');
   const active = reader || near || quoting || !!zapEvent || !!pending;
   const actions = useAddressableInteractions(target, hints, active);
@@ -230,9 +233,11 @@ function InteractionControls({ target, hints, reader = false }: ControlProps) {
           <DropdownMenuContent align="end">
             {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(false)}><Share />{' '}{labels.share}</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => void share(true)}><Copy />{' '}{labels.copy}</DropdownMenuItem>
+            {user && articlePath && <SocialChatMenuItems event={target.event} path={articlePath} viewer={user.pubkey} onSend={setForward} />}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {user && forward && <SendToChatDialog text={forward} onClose={() => setForward(undefined)} />}
       <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={target.event.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
       {stats.zaps.length > 0 && <ZapActivity zaps={stats.zaps} focus={reader} />}
       {showComments && (

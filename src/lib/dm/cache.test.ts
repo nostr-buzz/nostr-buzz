@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
+import { nip19 } from 'nostr-tools';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
+import { loadDraft, privateReplyDraftId, saveDraft, setSocialReplyDraft } from '@/lib/drafts';
 import type { LightningHistoryRecord, WalletBackend, WalletPaymentResult, WalletTx } from '@/lib/wallet/types';
 import { OUTBOX_PREFIX, restoreCached } from './cache';
+import { sharedGallery } from './gallery';
 import { chatInvoice, chatInvoiceState, hasChatReceipt } from './paymentRequest';
 import { DM_KIND, type ChatMessage, type Conversation } from './types';
 
@@ -26,6 +29,53 @@ it('brings a text that never went out back as not delivered, so it is retried', 
   expect(messages[0].status).toBe('failed');
   expect(messages[0].envelopeId).toBeUndefined();
   expect(sent).toEqual([]);
+});
+
+it('indexes the public post once across native and web links, keeping its original DM as the jump target', () => {
+  const note = nip19.neventEncode({ id: 'c'.repeat(64), author: peer, kind: 1 });
+  const article = nip19.naddrEncode({ kind: 30023, pubkey: me, identifier: 'مقاله' });
+  const old = message('1'.repeat(64), { protocol: 'nip04', kind: DM_KIND.legacy,
+    content: 'Reply\nnostr:' + note + ' https://nostr.buzz/' + note + ' https://example.org/index' });
+  const next = message('2'.repeat(64), { content: 'nostr:' + article + ' `nostr:' + note + '`' });
+  const expired = message('3'.repeat(64), { content: 'nostr:' + note, tags: [['expiration', String(NOW - 1)]] });
+  const rows = sharedGallery([old, next, expired], NOW);
+  expect(rows.posts.map(item => [item.kind, item.messageId])).toEqual([['article', next.id], ['post', old.id]]);
+  expect(rows.links.map(item => item.messageId)).toEqual([old.id]);
+});
+
+it('keeps ciphertext URLs and decryption material out of the gallery rows', () => {
+  const key = 'ac'.repeat(32);
+  const file = message('4'.repeat(64), { kind: DM_KIND.file, content: 'https://files.example.org/opaque-ciphertext',
+    tags: [['file-type', 'image/png'], ['decryption-key', key], ['decryption-nonce', '01'.repeat(12)]] });
+  const gallery = sharedGallery([file], NOW);
+  expect(gallery.media).toHaveLength(1);
+  expect(gallery.media[0]).toMatchObject({ kind: 'image', messageId: file.id });
+  expect(gallery.links).toHaveLength(0);
+  expect(JSON.stringify(gallery)).not.toContain(key);
+  expect(JSON.stringify(gallery)).not.toContain(file.content);
+});
+
+it('clearing or replacing a private reply preserves the ordinary draft and other accounts’ replies', () => {
+  const other = 'd'.repeat(64);
+  const source = 'nostr:' + nip19.neventEncode({ id: 'c'.repeat(64), author: peer, kind: 1 });
+  const mine = privateReplyDraftId(me, peer);
+  const theirs = privateReplyDraftId(other, peer);
+  saveDraft(peer, 'ordinary draft');
+  setSocialReplyDraft(me, peer, source);
+  setSocialReplyDraft(other, peer, source);
+  saveDraft(mine, 'my private comment');
+  saveDraft(theirs, 'a different private comment');
+  setSocialReplyDraft(me, peer, source);
+  expect(loadDraft(mine)).toBe('my private comment');
+  setSocialReplyDraft(me, peer, 'nostr:' + nip19.naddrEncode({ pubkey: peer, kind: 30023, identifier: 'article' }));
+  expect(loadDraft(mine)).toBe('');
+  saveDraft(mine, 'new comment');
+  setSocialReplyDraft(me, peer, '');
+  expect(loadDraft(mine)).toBe('');
+  expect(loadDraft(theirs)).toBe('a different private comment');
+  expect(loadDraft(peer)).toBe('ordinary draft');
+  setSocialReplyDraft(other, peer, '');
+  saveDraft(peer, '');
 });
 
 it('shows a delivered text once and reports its outbox leftover for removal', () => {

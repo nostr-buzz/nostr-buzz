@@ -28,7 +28,7 @@ const AUDIO_URL = /\.(?:mp3|m4a|ogg|oga|opus|wav|flac|aac)(?:[?#]\S*)?$/i;
 const FILE_URL = /\.(?:pdf|zip|rar|7z|gz|tar|docx?|xlsx?|pptx?|odt|ods|txt|csv|epub)(?:[?#]\S*)?$/i;
 const TRAILING_PUNCTUATION = /[.,!?;:)\]}'"]+$/;
 
-function mediaOf(url: string, imageUrls?: ReadonlySet<string>, videoUrls?: ReadonlySet<string>): MediaKind | undefined {
+export function mediaOf(url: string, imageUrls?: ReadonlySet<string>, videoUrls?: ReadonlySet<string>): MediaKind | undefined {
   if (IMAGE_URL.test(url) || imageUrls?.has(url)) return 'image';
   if (VIDEO_URL.test(url) || videoUrls?.has(url)) return 'video';
   if (AUDIO_URL.test(url)) return 'audio';

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PreviewText } from '@/components/chat/MentionSuggestions';
-import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
+import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -54,7 +55,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   const pinned = isPinned(conversation.id);
   const unread = conversation.unreadCount;
   const buzz = last ? isBuzz(last) : false;
-  const draft = useDraft(conversation.id);
+  const draft = useDraft(conversation.id, user?.pubkey);
 
   const frameRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -207,7 +208,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                 active ? 'bg-amber-100/70 dark:bg-amber-300/10' : 'hover:bg-accent/70 active:bg-accent',
               )}
             >
-              <ConversationAvatar conversation={conversation} className="size-13" />
+              <ConversationStoryAvatar conversation={conversation} className="size-13" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}

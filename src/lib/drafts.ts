@@ -1,11 +1,13 @@
 /**
- * Unsent message drafts, one per conversation, kept in localStorage.
+ * Unsent message drafts, kept per conversation. Private social replies are scoped to the authoring account and tab.
  * The composer writes them; the chat list shows them ("Draft: …").
  */
 import { useSyncExternalStore } from 'react';
 
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 
+export const privateReplyDraftId = (owner: string, peer: string) => `private-reply:${owner}:${peer}`;
+const storageForDraft = (id: string) => id.startsWith('private-reply:') ? sessionStorage : localStorage;
 const draftKey = (id: string) => `nostr-buzz:draft:${id}`;
 
 /** Drafts read so far, so the chat list doesn't hit localStorage on every render. */
@@ -17,7 +19,7 @@ export function loadDraft(id: string): string {
   if (cached !== undefined) return cached;
   let value = '';
   try {
-    value = localStorage.getItem(draftKey(id)) ?? '';
+    value = storageForDraft(id).getItem(draftKey(id)) ?? '';
   } catch {
     // Storage blocked: no drafts.
   }
@@ -30,7 +32,7 @@ const emojiKey = (id: string) => `nostr-buzz:draft-emoji:${id}`;
 /** Remember exactly which images the writer picked, even before packs reload. */
 export function loadDraftEmoji(id: string): CustomEmoji[] {
   try {
-    const tags: unknown = JSON.parse(localStorage.getItem(emojiKey(id)) ?? '[]');
+    const tags: unknown = JSON.parse(storageForDraft(id).getItem(emojiKey(id)) ?? '[]');
     return Array.isArray(tags) ? readCustomEmoji(tags) : [];
   } catch { return []; }
 }
@@ -38,8 +40,8 @@ export function loadDraftEmoji(id: string): CustomEmoji[] {
 export function saveDraftEmoji(id: string, text: string, picked: readonly CustomEmoji[]) {
   const tags = emojiTagsForText(text, picked);
   try {
-    if (tags.length) localStorage.setItem(emojiKey(id), JSON.stringify(tags));
-    else localStorage.removeItem(emojiKey(id));
+    if (tags.length) storageForDraft(id).setItem(emojiKey(id), JSON.stringify(tags));
+    else storageForDraft(id).removeItem(emojiKey(id));
   } catch { /* Drafts also work in memory. */ }
 }
 
@@ -48,10 +50,10 @@ export function saveDraft(id: string, value: string): void {
   if (loadDraft(id) === next) return;
   cache.set(id, next);
   try {
-    if (next) localStorage.setItem(draftKey(id), next);
+    if (next) storageForDraft(id).setItem(draftKey(id), next);
     else {
-      localStorage.removeItem(draftKey(id));
-      localStorage.removeItem(emojiKey(id));
+      storageForDraft(id).removeItem(draftKey(id));
+      storageForDraft(id).removeItem(emojiKey(id));
     }
   } catch {
     // Drafts are a convenience.
@@ -67,10 +69,38 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** The saved draft for a conversation (empty when there is none). Updates as it changes. */
-export function useDraft(id: string): string {
+export function useDraft(id: string, owner?: string): string {
   return useSyncExternalStore(
     subscribe,
-    () => loadDraft(id),
+    () => loadDraft(owner && readSocialReplySource(owner, id) ? privateReplyDraftId(owner, id) : id),
     () => '',
   );
+}
+
+// Keep the public source beside the unsent reply across navigation and reloads in this tab.
+// The sender and recipient are both part of the key, including on a shared browser.
+const socialDrafts = new Map<string, string>();
+const socialKey = (owner: string, recipient: string) => `nostr-buzz:reply-source:${owner}:${recipient}`;
+
+function readSocialReplySource(owner: string, recipient: string): string {
+  const key = socialKey(owner, recipient);
+  const cached = socialDrafts.get(key);
+  if (cached !== undefined) return cached;
+  try { return sessionStorage.getItem(key) ?? ''; } catch { return ''; }
+}
+
+export function setSocialReplyDraft(owner: string, recipient: string, uri: string) {
+  const key = socialKey(owner, recipient);
+  if (uri === readSocialReplySource(owner, recipient)) return;
+  socialDrafts.set(key, uri);
+  try {
+    if (uri) sessionStorage.setItem(key, uri);
+    else sessionStorage.removeItem(key);
+  } catch { /* The in-memory draft remains available in this tab. */ }
+  saveDraft(privateReplyDraftId(owner, recipient), '');
+  for (const listener of listeners) listener();
+}
+
+export function useSocialReplyDraft(owner: string, recipient: string): string {
+  return useSyncExternalStore(subscribe, () => readSocialReplySource(owner, recipient), () => '');
 }

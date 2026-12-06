@@ -18,7 +18,7 @@ export function SupportInvoiceDialog() {
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
-      <Button variant="outline" size="sm"><QrCode />{t('Get a Lightning invoice')}</Button>
+      <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 has-[>svg]:px-1.5"><QrCode />{t('Get a Lightning invoice')}</Button>
     </DialogTrigger>
     {open && <SupportInvoiceSession />}
   </Dialog>;

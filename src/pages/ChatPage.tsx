@@ -28,5 +28,5 @@ export default function ChatPage() {
     );
   }
 
-  return <ConversationView key={conversationId} conversationId={conversationId} />;
+  return <ConversationView key={`${user.pubkey}:${conversationId}`} conversationId={conversationId} />;
 }

@@ -38,9 +38,11 @@ export function createRumor(template: {
 }
 
 /** Seal (kind 13) a rumor for one recipient, signed by the user's own signer. */
-export async function sealRumor(signer: NostrSigner, rumor: Rumor, recipient: string): Promise<NostrEvent> {
+export async function sealRumor(signer: NostrSigner, rumor: Rumor, recipient: string, signal?: AbortSignal): Promise<NostrEvent> {
+  signal?.throwIfAborted();
   if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
   const content = await signer.nip44.encrypt(recipient, JSON.stringify(rumor));
+  signal?.throwIfAborted();
   const seal = await signer.signEvent({
     kind: 13,
     content,
@@ -55,23 +57,30 @@ export async function sealRumor(signer: NostrSigner, rumor: Rumor, recipient: st
  * Gift wrap a seal for one recipient using a fresh, single-use key.
  * `kind` is 1059 (stored) or 21059 (ephemeral, for real-time signals).
  */
-export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059 = 1059, expiration?: number, createdAt?: number): NostrEvent {
+export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059 = 1059, expiration?: number, createdAt?: number, innerKind?: 19 | 15750): NostrEvent {
   const ephemeralKey = generateSecretKey();
   const conversationKey = nip44.v2.utils.getConversationKey(ephemeralKey, recipient);
   const content = nip44.v2.encrypt(JSON.stringify(seal), conversationKey);
+  const tags = [['p', recipient]];
+  if (innerKind !== undefined) tags.push(['k', String(innerKind)]);
+  if (expiration) tags.push(['expiration', String(expiration)]);
   const wrap = finalizeEvent(
     {
       kind,
       content,
       // Live call subscriptions filter on the actual envelope time.
       created_at: createdAt ?? (kind === 21059 ? nowSeconds() : randomPastTimestamp()),
-      // A disappearing message: relays (NIP-40) delete the wrap when it expires.
-      tags: expiration ? [['p', recipient], ['expiration', String(expiration)]] : [['p', recipient]],
+      tags,
     },
     ephemeralKey,
   );
   ephemeralKey.fill(0);
   return wrap;
+}
+
+/** Story slides and view receipts have their own inbox, even when they share DM relays. */
+export function isStoryGiftWrap(event: Pick<NostrEvent, 'kind' | 'tags'>): boolean {
+  return event.kind === 1059 && event.tags.some(([name, value]) => name === 'k' && (value === '19' || value === '15750'));
 }
 
 const sealSchema = z.object({
@@ -99,14 +108,17 @@ const rumorSchema = z.object({
  * (otherwise anyone could impersonate anyone). The rumor id is always recomputed
  * so a malicious sender cannot collide with another message's id.
  */
-export async function unwrapGiftWrap(signer: NostrSigner, wrap: NostrEvent): Promise<Rumor> {
+export async function unwrapGiftWrap(signer: NostrSigner, wrap: NostrEvent, signal?: AbortSignal): Promise<Rumor> {
+  signal?.throwIfAborted();
   if (!signer.nip44) throw new Error(NIP44_UNSUPPORTED);
 
   const sealJson = await signer.nip44.decrypt(wrap.pubkey, wrap.content);
+  signal?.throwIfAborted();
   const seal = sealSchema.parse(JSON.parse(sealJson));
   if (!verifyEvent(seal)) throw new Error('Invalid seal signature');
 
   const rumorJson = await signer.nip44.decrypt(seal.pubkey, seal.content);
+  signal?.throwIfAborted();
   const parsed = rumorSchema.parse(JSON.parse(rumorJson));
   if (parsed.pubkey !== seal.pubkey) throw new Error('Rumor author does not match seal signer');
 

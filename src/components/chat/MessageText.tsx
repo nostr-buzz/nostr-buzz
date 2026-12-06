@@ -11,6 +11,7 @@ import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
+import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -34,6 +35,7 @@ interface MessageTextProps {
   posters?: ReadonlyMap<string, string>;
   /** Draw quoted posts (nostr:note / nevent) under the text; without it they show as links. */
   renderQuote?: (quote: QuoteRef) => ReactNode;
+  renderShared?: (reference: ChatReference) => ReactNode;
   /** Color #hashtags. */
   hashtags?: boolean;
   /** Inside a chat bubble: media is smaller, and audio and files sit in the bubble without their own frame. */
@@ -46,14 +48,26 @@ interface MessageTextProps {
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, renderQuote, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
   const viewer = useMediaViewer();
   const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
-  const parts = useMemo(() => (tagged ? tokenizeEmojiMessage : tokenize)(content, imageUrls, videoUrls), [content, imageUrls, videoUrls, tagged]);
+  const keepCode = tagged || !!renderShared;
+  const parts = useMemo(() => (keepCode ? tokenizeEmojiMessage : tokenize)(content, imageUrls, videoUrls), [content, imageUrls, videoUrls, keepCode]);
+  const inChat = !!renderShared;
+  const shared = useMemo(() => {
+    const refs = new Map<Part, ChatReference>();
+    if (inChat) for (const part of parts) {
+      if (part.type !== 'quote' && part.type !== 'article' && part.type !== 'url') continue;
+      const reference = chatReference(part.value);
+      if (reference) refs.set(part, reference);
+    }
+    return refs;
+  }, [inChat, parts]);
+  const cards = new Map([...shared].slice(0, 2));
   const quotes = renderQuote ? parts.filter((part): part is Extract<Part, { type: 'quote' }> => part.type === 'quote').slice(0, 2) : [];
 
   const withMedia = (kind: MediaKind, limit: number) =>
-    previews ? parts.filter((part): part is UrlPart & { safe: string } => part.type === 'url' && part.media === kind && !!part.safe).slice(0, limit) : [];
+    previews ? parts.filter((part): part is UrlPart & { safe: string } => part.type === 'url' && part.media === kind && !!part.safe && !shared.has(part)).slice(0, limit) : [];
   const images = withMedia('image', 4);
   const videos = withMedia('video', fullMedia ? 4 : 2);
   const audios = withMedia('audio', 2);
@@ -65,13 +79,16 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const openAt = (src: string) => viewer.open(gallery, Math.max(0, gallery.findIndex((item) => item.src === src)));
 
   const onlyMedia =
-    shown.size > 0 &&
-    parts.every((part) => shown.has(part) || (part.type === 'text' && !part.value.trim()) || (part.type === 'quote' && !!renderQuote));
+    (shown.size > 0 || cards.size > 0) &&
+    parts.every((part) => shown.has(part) || (part.type !== 'code' && cards.has(part)) || (part.type === 'text' && !part.value.trim()) || (part.type === 'quote' && !!renderQuote));
   // One card for the first web link (not media), like other messengers.
-  const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe)?.safe : undefined;
+  const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part))?.safe : undefined;
 
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
+    if (cards.has(part)) return null;
+    const reference = shared.get(part);
+    if (reference) return <Link key={index} to={reference.path} className="font-semibold">{reference.type === 'article' ? t('Read article') : t('Open post')}</Link>;
     if (part.type === 'text') return <CustomEmojiText key={index} text={part.value} tags={emojiTags} />;
     if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">{t('Read article')}</Link>;
     if (part.type === 'hashtag') {
@@ -190,6 +207,9 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         </div>
       )}
       {linkCard && <LinkPreviewCard url={linkCard} fullMedia={fullMedia} />}
+      {[...cards.values()].map((reference, i) => (
+        <div key={i} className={cn((i > 0 || !onlyMedia) && 'mt-2')}>{renderShared?.(reference)}</div>
+      ))}
       {quotes.map((part, index) => (
         <div key={index} className="mt-2">
           {renderQuote?.(part.quote)}

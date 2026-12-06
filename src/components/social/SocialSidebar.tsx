@@ -30,9 +30,9 @@ function SupporterBoard() {
     <section aria-label={t('Support nostr.buzz')} className="rounded-2xl border bg-card p-4 text-card-foreground">
       <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold"><Zap aria-hidden="true" className="size-5 fill-primary text-primary" />{t('Support nostr.buzz')}</h2>
       <div className="flex flex-col items-center gap-3 text-center">
-        {!walletInactive && <Link to={'/wallet?zap=' + encodeURIComponent(SUPPORT_ADDRESS)} aria-label={t('Zap with your nostr.buzz wallet')} className="block shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
+        {!walletInactive && <Link to={'/wallet?zap=' + encodeURIComponent(SUPPORT_ADDRESS)} aria-label={t('Zap with your nostr.buzz wallet')} className="block aspect-square w-44 max-w-full shrink-0 overflow-hidden rounded-lg bg-white focus-visible:outline-2 focus-visible:outline-ring">
           <QRCodeCanvas value={SUPPORT_ADDRESS} scale={6} margin={4}
-            className="w-44! [image-rendering:pixelated]" />
+            className="w-full! [image-rendering:pixelated]" />
         </Link>}
         <div className="w-full space-y-2">
           <bdi className="block text-sm font-semibold" dir="ltr">{SUPPORT_ADDRESS}</bdi>
@@ -65,7 +65,7 @@ function SupporterBoard() {
               <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted-foreground tabular-nums">{number.format(i + 1)}</span>
               {pubkey === null ? <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted"><UserRound aria-hidden="true" className="size-4" /></span>
-                {t('Anonymous')}
+                <span className="truncate">{t('Anonymous')}</span>
               </div> : <Link to={'/' + nip19.npubEncode(pubkey)} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
                 <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-8 shrink-0" />
                 <bdi className="truncate text-sm font-semibold"><ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /></bdi>
@@ -81,7 +81,9 @@ function SupporterBoard() {
 }
 
 export function SocialSidebar() {
-  return <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
+  // The rail fits in the aside's padding. Changing its content width here can
+  // resize the QR and repeatedly switch the ranking between fitting and overflowing.
+  return <ScrollArea asChild className="overlay-rail sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
     <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5"><SupporterBoard /></aside>
   </ScrollArea>;
 }

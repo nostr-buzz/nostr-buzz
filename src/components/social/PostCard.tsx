@@ -8,10 +8,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { RelativeTime } from '@/components/RelativeTime';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
+import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { SocialReactions } from '@/components/social/SocialReactions';
+import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -34,7 +37,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, shortNpub } from '@/lib/format';
-import { compactCount, contentWarning, isReply, postRoute, shareUrl } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
@@ -98,7 +101,9 @@ interface PostCardProps {
 export function PostCard(props: PostCardProps) {
   const blocked = useIsBlocked(props.event.pubkey);
   if (blocked) return null;
-  return props.stats ? <PostContent {...props} stats={props.stats} /> : <StandalonePost {...props} />;
+  return props.stats
+    ? <PostContent key={props.event.id} {...props} stats={props.stats} />
+    : <StandalonePost key={props.event.id} {...props} />;
 }
 
 function StandalonePost(props: PostCardProps) {
@@ -133,11 +138,12 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const focus = variant === 'focus';
 
   const hints = articleRelayHints(relayHints);
+  const path = postRoute(event, hints);
   const seed = () => client.setQueryData(noteQueryKey(event.id, uniqueRelays([...hints, ...relays])), event);
   const open = (clickEvent: MouseEvent) => {
     if (focus || !clickEvent.currentTarget.contains(clickEvent.target as Node) || isInteractive(clickEvent.target) || window.getSelection()?.toString()) return;
     seed();
-    navigate(postRoute(event, hints));
+    navigate(path);
   };
 
   return (
@@ -148,7 +154,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
       {/* The card's click is mouse only. This link is the same action for keyboards and screen readers. */}
       {!focus && (
         <Link
-          to={postRoute(event, hints)}
+          to={path}
           onClick={seed}
           aria-label={tf('Open post by {name}', { name: displayName(event.pubkey, metadata) })}
           className="pointer-events-none absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
@@ -156,9 +162,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
       )}
       <div className="flex gap-3 px-4 py-3">
         <div className="flex shrink-0 flex-col items-center">
-          <Link to={`/${npub}`} aria-label={tf("{name}'s profile", { name: displayName(event.pubkey, metadata) })} className="rounded-full">
-            <UserAvatar pubkey={event.pubkey} className={focus ? 'size-12' : 'size-10'} />
-          </Link>
+          <StoryAvatar pubkey={event.pubkey} metadata={metadata} emojiTags={author.data?.event?.tags} className={focus ? 'size-12' : 'size-10'} />
           {threadLine && <span className="mt-1 w-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
@@ -213,15 +217,15 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             </p>
           )}
 
-          <PostActions event={event} stats={postStats} canZapAuthor={canZap(metadata)} />
-          {postStats.zaps.length > 0 && <ZapActivity key={event.id} zaps={postStats.zaps} focus={focus} />}
+          <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata)} />
+          {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>
     </article>
   );
 }
 
-function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats: PostStats; canZapAuthor: boolean }) {
+function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; path: string; stats: PostStats; canZapAuthor: boolean }) {
   const { user } = useCurrentUser();
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(user?.pubkey === event.pubkey ? event.pubkey : undefined, stats.incomingLikeIds);
   const actions = useSocialActions();
@@ -230,6 +234,7 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
   const [liked, setLiked] = useState<boolean | undefined>(undefined);
   const [reposted, setReposted] = useState(false);
   const [dialog, setDialog] = useState<'reply' | 'quote' | 'zap' | null>(null);
+  const [forward, setForward] = useState<{ reference: string; viewer: string }>();
 
   const isLiked = liked ?? !!stats.myLike;
   const likes = stats.likes + (liked === true && !stats.myLike ? 1 : 0) - (liked === false && stats.myLike ? 1 : 0);
@@ -265,10 +270,10 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
     void actions.repost(event, stats.lastRepostAt).catch(fail(t('Could not repost'))).finally(() => setReposted(false));
   };
 
-  const share = async () => {
+  const share = async (native: boolean) => {
     const url = shareUrl(event);
     try {
-      if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) await navigator.share({ url });
+      if (native) await navigator.share({ url });
       else {
         await navigator.clipboard.writeText(url);
         toast({ title: t('Link copied') });
@@ -323,9 +328,23 @@ function PostActions({ event, stats, canZapAuthor }: { event: NostrEvent; stats:
         <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
       </button>
 
-      <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => void share()}>
+      {event.kind === NOTE ? <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')}>
+            <Share className="size-[18px]" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(true)}><Share />{t('Share')}</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => void share(false)}><Copy />{t('Copy link')}</DropdownMenuItem>
+          {user && <SocialChatMenuItems event={event} path={path} viewer={user.pubkey}
+            onSend={reference => setForward({ reference, viewer: user.pubkey })} />}
+        </DropdownMenuContent>
+      </DropdownMenu> : <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')}
+        onClick={() => void share(typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches)}>
         <Share className="size-[18px]" />
-      </button>
+      </button>}
+      {forward && forward.viewer === user?.pubkey && <SendToChatDialog text={forward.reference} onClose={() => setForward(undefined)} />}
 
       {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
       {(dialog === 'reply' || dialog === 'quote') && (

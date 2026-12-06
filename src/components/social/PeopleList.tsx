@@ -4,9 +4,10 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
-import { ProfileEmojiText, ProfileAvatar } from '@/components/chat/UserAvatar';
+import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlockedSet } from '@/hooks/useBlockList';
@@ -79,9 +80,9 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
             const name = displayName(pubkey, metadata);
             const handle = metadata?.nip05 || (metadata?.name && metadata.name !== name ? `@${metadata.name}` : shortNpub(pubkey));
             return (
-              <li key={pubkey} className="flex items-center gap-2">
-                <Link to={`/${nip19.npubEncode(pubkey)}`} className="group flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3 hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
-                  <ProfileAvatar pubkey={pubkey} metadata={metadata} emojiTags={emojiTags} className={preview ? 'size-9' : 'size-11'} />
+              <li key={pubkey} className="flex items-center gap-2 ps-2">
+                <StoryAvatar pubkey={pubkey} metadata={metadata} emojiTags={emojiTags} className={preview ? 'size-9' : 'size-11'} />
+                <Link to={`/${nip19.npubEncode(pubkey)}`} className="group flex min-h-16 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-3 hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold"><bdi><ProfileEmojiText text={name} tags={emojiTags} /></bdi></span>
                     {handle !== name && <span className="block truncate text-sm text-muted-foreground"><bdi>{metadata?.nip05 || <ProfileEmojiText text={handle} tags={emojiTags} />}</bdi></span>}

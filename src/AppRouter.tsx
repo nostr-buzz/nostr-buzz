@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
 
 import { BuzzProvider } from "./components/buzz/BuzzProvider";
@@ -16,6 +16,7 @@ import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import SocialHome from "./pages/social/SocialHome";
 import { SocialLayout } from "./components/social/SocialLayout";
+import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { Skeleton } from "./components/ui/skeleton";
@@ -59,33 +60,31 @@ export function AppRouter() {
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
             <Routes>
-              {/* Messenger layout: chat list + active pane (landing page when logged out) */}
-              <Route element={<AppShell />}>
-                <Route path="/" element={<Index />} />
-                <Route path="/chat/:id" element={<ChatPage />} />
-              </Route>
-              {/* Settings are shared by Messenger and Social, so they have their own page. */}
               <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
-              <Route path="/settings" element={<Suspense fallback={<PageLoading />}><SettingsPage /></Suspense>} />
               {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
               <Route path="/wallet" element={<Suspense fallback={<PageLoading />}><WalletPage /></Suspense>} />
-              {/* Social timelines, discovery and long-form publishing share the same navigation. */}
-              <Route element={<SocialLayout />}>
-                <Route path="/social" element={<SocialHome />} />
-                <Route path="/social/reads" element={<Suspense fallback={<PageLoading />}><ReadsPage /></Suspense>} />
-                <Route path="/social/reads/write" element={<Suspense fallback={<PageLoading />}><WriteArticlePage /></Suspense>} />
-                <Route path="/social/emojis" element={<Suspense fallback={<PageLoading />}><EmojiPacksPage /></Suspense>} />
-                <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
-                <Route path="/social/badges" element={<Suspense fallback={<PageLoading />}><BadgesPage /></Suspense>} />
-                <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
-                <Route path="/social/notifications" element={<NotificationsPage />} />
+              <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
+                <Route element={<AppShell />}>
+                  <Route path="/" element={<Index />} />
+                  <Route path="/chat/:id" element={<ChatPage />} />
+                </Route>
+                <Route path="/settings" element={<Suspense fallback={<PageLoading />}><SettingsPage /></Suspense>} />
+                <Route element={<SocialLayout />}>
+                  <Route path="/social" element={<SocialHome />} />
+                  <Route path="/social/reads" element={<Suspense fallback={<PageLoading />}><ReadsPage /></Suspense>} />
+                  <Route path="/social/reads/write" element={<Suspense fallback={<PageLoading />}><WriteArticlePage /></Suspense>} />
+                  <Route path="/social/emojis" element={<Suspense fallback={<PageLoading />}><EmojiPacksPage /></Suspense>} />
+                  <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
+                  <Route path="/social/badges" element={<Suspense fallback={<PageLoading />}><BadgesPage /></Suspense>} />
+                  <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
+                  <Route path="/social/notifications" element={<NotificationsPage />} />
+                </Route>
+                <Route path="/:nip19" element={<NIP19Page />} />
               </Route>
               <Route path="/meeting" element={<Suspense fallback={<PageLoading />}><MeetingHub /></Suspense>} />
               <Route path="/meeting/:slug" element={<Suspense fallback={<PageLoading />}><MeetingPage /></Suspense>} />
               {/* Group invite links: /join/<group npub>#k=… */}
               <Route path="/join/:npub" element={<Suspense fallback={<PageLoading />}><JoinPage /></Suspense>} />
-              {/* NIP-19 route for npub1, note1, naddr1, nevent1, nprofile1 */}
-              <Route path="/:nip19" element={<NIP19Page />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
