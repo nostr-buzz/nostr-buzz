@@ -1,0 +1,10 @@
+name = "nostr-buzz-directory"
+main = "directory.mjs"
+compatibility_date = "2026-12-06"
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "nostr.buzz/.well-known/nostr.json*", zone_name = "nostr.buzz" },
+  { pattern = "nostr.buzz/.well-known/lnurlp/*", zone_name = "nostr.buzz" },
+]
