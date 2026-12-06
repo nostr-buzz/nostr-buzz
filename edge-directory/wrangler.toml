@@ -8,3 +8,10 @@ routes = [
   { pattern = "nostr.buzz/.well-known/nostr.json*", zone_name = "nostr.buzz" },
   { pattern = "nostr.buzz/.well-known/lnurlp/*", zone_name = "nostr.buzz" },
 ]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = false

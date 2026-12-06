@@ -8,15 +8,19 @@ Lightning invoice callbacks. No account credentials are needed by the Worker.
 ## Test and roll out
 
 1. Run `node --test edge-directory/directory.test.mjs` from the repository root.
-2. In Cloudflare, confirm that the correct nostr.buzz zone is active, the apex
-   is already proxied, the existing records and TLS still serve GitHub Pages,
-   and neither route conflicts with another Worker or an overriding cache rule.
-   If not, stop and treat a DNS onboarding or change as a separate operation;
-   do not move nameservers or change TLS as a side effect of this rollout.
-3. An authorized operator can use their approved Wrangler installation and
-   its signed-in Cloudflare profile, then run
-   `wrangler deploy --config edge-directory/wrangler.toml`. The configuration
-   does not deploy automatically or create a workers.dev public endpoint.
+2. Use Wrangler 4.171.0 with the signed-in account that owns the zone. Record
+   the running version, routes, workers.dev settings and apex DNS record.
+   For the initial cutover, verify the Worker has no production routes, then run
+   `wrangler deploy --dry-run --config edge-directory/wrangler.staging.toml`
+   and `wrangler deploy --config edge-directory/wrangler.staging.toml`.
+   Verify the new version is at 100%, workers.dev and preview URLs are disabled,
+   and the production route table is still empty for this service.
+3. Before proxying the apex, verify the zone is active, its edge certificate
+   covers the hostname, and the GitHub Pages origin presents a valid certificate
+   for it. Check TLS mode, Worker routes, cache and redirect rules, and the
+   existing www redirect. Proxy only the apex record and recheck apex and www
+   over HTTPS. Then bind the two patterns listed in `wrangler.toml` to this
+   Worker. The staging config is for the initial route-free deployment.
 4. Verify real, existing public aliases without making a payment: compare the
    expected public-key mapping and the complete Lightning descriptor with the
    existing backend. The public URLs must return JSON directly (no 3xx), and
@@ -32,7 +36,10 @@ Lightning invoice callbacks. No account credentials are needed by the Worker.
 
 ## Rollback
 
-Remove both Worker route bindings to return these paths to GitHub Pages.
+Remove the two rollout route bindings to return these paths to GitHub Pages.
+If proxying breaks apex HTTPS or the www redirect, restore the recorded apex
+proxy flag and TTL. Keep the origin, other records and DNS delegation intact.
+The prior Worker version can also be restored through Workers Deployments.
 Before or alongside a rollback, re-enable the old synchronization if it was
 removed and refresh the static snapshot. Do not change the apex origin, root
 site routes, or invoice callback routing.
