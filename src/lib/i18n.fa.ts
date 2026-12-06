@@ -46,7 +46,6 @@ export const fa: Record<string, string> = {
   "Open highlight {n}": "باز کردن هایلایت {n}",
   "Open one of your public stories to add it here.": "یکی از استوری‌های عمومی خود را باز کنید و «افزودن به هایلایت‌ها» را بزنید.",
   "Original": "اصلی",
-  "Overall story progress": "پیشرفت کل استوری‌ها",
   "Private": "خصوصی",
   "Public": "عمومی",
   "Record video": "ضبط ویدیو",

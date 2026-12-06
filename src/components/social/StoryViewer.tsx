@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, EyeOff, ImageOff, LockKeyhole, Pause, Play, 
 import { Dialog } from 'radix-ui';
 import {
   type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject,
-  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore,
 } from 'react';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -139,20 +139,14 @@ export function StoryViewer({ stories, initialId, onClose, onSeen, renderActions
 
   const content = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const positionId = useId();
   const progress = useRef<HTMLProgressElement>(null);
-  const sequenceProgress = useRef<HTMLProgressElement>(null);
-  // Use slide units: 3.5 means halfway through the fourth slide, at any sequence length.
   function updateProgress(fraction?: number) {
     const meter = progress.current;
     if (!meter) return;
     if (fraction === undefined) meter.removeAttribute('value');
     else meter.value = fraction;
-    if (sequenceProgress.current) sequenceProgress.current.value = sequenceIndex + (fraction ?? 0);
   }
-  useLayoutEffect(() => {
-    // A live reorder also moves the overall meter while a paused slide keeps its elapsed time.
-    if (sequenceProgress.current) sequenceProgress.current.value = sequenceIndex + (progress.current?.value ?? 0);
-  }, [sequenceIndex, sequence.length, slide?.id]);
   const video = useRef<HTMLVideoElement>(null);
   const visible = useSyncExternalStore(watchVisibility, isVisible, () => false);
   const [paused, setPaused] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
@@ -225,11 +219,9 @@ export function StoryViewer({ stories, initialId, onClose, onSeen, renderActions
           <header className="story-header">
             <div className="story-segments">
               {sequence.slice(firstSegment, firstSegment + 11).map((item, offset) => item.id === slide.id
-                ? <progress key={item.id} ref={progress} max={1} value={0} aria-label={t('Slide progress')} />
+                ? <progress key={item.id} ref={progress} max={1} value={0} aria-label={t('Slide progress')} aria-describedby={positionId} />
                 : <span key={item.id} data-complete={firstSegment + offset < sequenceIndex} />)}
             </div>
-            <progress className="story-sequence-progress" ref={sequenceProgress} max={sequence.length}
-              value={sequenceIndex} aria-label={t('Overall story progress')} />
             <div className="story-toolbar">
               <UserAvatar pubkey={slide.pubkey} className="size-10 shrink-0 ring-1 ring-white/30" />
               <div className="min-w-0 flex-1">
@@ -259,7 +251,7 @@ export function StoryViewer({ stories, initialId, onClose, onSeen, renderActions
             <div className="story-navigation">
               <Control label={t('Previous')} disabled={index === 0} onClick={() => move(-1)}><Previous /></Control>
               <div className="text-center">
-                <div role="status" aria-atomic="true">{position}</div>
+                <div id={positionId} role="status" aria-atomic="true">{position}</div>
                 <div className="text-white/80">{highlight ? t('Highlight') : <RemainingLifetime expiresAt={slide.expiresAt} />}</div>
               </div>
               <Control label={finalSlide ? t('Finish') : t('Next')} onClick={() => move(1)}><Next /></Control>

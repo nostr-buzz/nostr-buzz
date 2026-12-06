@@ -57,16 +57,18 @@ test('profile highlights play after expiry and never record a live-story view', 
   expect(onSeen).not.toHaveBeenCalled();
 });
 
-test('moving between authors resets the progress bars to the new author’s sequence', () => {
+test('one progress bar describes the active slide and its position when moving between authors', () => {
   const stories = [slide('Morning', 90), slide('Afternoon', 90), { ...slide('Hello', 90), pubkey: 'b'.repeat(64) }];
   render(<StoryViewer stories={stories} initialId="Afternoon" onClose={vi.fn()} onSeen={vi.fn()} />);
-  const progress = screen.getByRole('progressbar', { name: 'Overall story progress' });
-  expect(progress).toHaveAttribute('max', '2');
-  expect(screen.getByText('Story 2 of 2')).toBeVisible();
+  const progress = () => screen.getByRole('progressbar');
+  expect(progress()).toHaveAccessibleName('Slide progress');
+  expect(progress()).toHaveAccessibleDescription('Story 2 of 2');
+  act(() => vi.advanceTimersByTime(500));
+  expect((progress() as HTMLProgressElement).value).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.getByText('Hello')).toBeVisible();
-  expect(screen.getByText('Story 1 of 1')).toBeVisible();
-  expect(progress).toHaveAttribute('max', '1');
+  expect(progress()).toHaveAccessibleDescription('Story 1 of 1');
+  expect((progress() as HTMLProgressElement).value).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
-  expect(screen.getByText('Story 2 of 2')).toBeVisible();
+  expect(progress()).toHaveAccessibleDescription('Story 2 of 2');
 });

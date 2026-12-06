@@ -46,7 +46,6 @@ export const ar: Record<string, string> = {
   "Open highlight {n}": "فتح القصة المميزة {n}",
   "Open one of your public stories to add it here.": "افتح إحدى قصصك العامة وأضفها إلى قصصك المميزة.",
   "Original": "أصلي",
-  "Overall story progress": "تقدّم القصص ككل",
   "Private": "خاص",
   "Public": "عام",
   "Record video": "تسجيل فيديو",
