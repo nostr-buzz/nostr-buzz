@@ -11,6 +11,7 @@ import type { LightningHistoryRecord, WalletBackend, WalletPaymentResult, Wallet
 import { OUTBOX_PREFIX, restoreCached } from './cache';
 import { sharedGallery } from './gallery';
 import { chatInvoice, chatInvoiceState, hasChatReceipt } from './paymentRequest';
+import { readEnvelope } from './readCursor';
 import { DM_KIND, type ChatMessage, type Conversation } from './types';
 
 const me = 'a'.repeat(64);
@@ -21,6 +22,20 @@ const message = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => (
   id, pubkey: me, kind: DM_KIND.chat, created_at: NOW - 60, content: 'hello', tags: [['p', peer]],
   protocol: 'nip17', conversationId: peer, ...extra,
 } as ChatMessage);
+
+it('acknowledges only the delivery ID of a recent incoming message across installations', () => {
+  const rumor = 'c'.repeat(64);
+  const wrap = 'd'.repeat(64);
+  const incoming = message(rumor, { pubkey: peer, envelopeId: wrap });
+  expect(readEnvelope(incoming, me, NOW)).toBe(wrap);
+  expect(readEnvelope({ ...incoming, envelopeId: undefined }, me, NOW)).toBeUndefined();
+  expect(readEnvelope({ ...incoming, protocol: 'nip04', kind: DM_KIND.legacy, envelopeId: undefined }, me, NOW)).toBe(rumor);
+  for (const kind of [DM_KIND.call, DM_KIND.reaction, DM_KIND.read]) {
+    expect(readEnvelope({ ...incoming, kind }, me, NOW)).toBeUndefined();
+  }
+  expect(readEnvelope(incoming, peer, NOW)).toBeUndefined();
+  expect(readEnvelope(incoming, me, NOW + 4 * 86400)).toBeUndefined();
+});
 
 it('brings a text that never went out back as not delivered, so it is retried', () => {
   const unsent = message('1'.repeat(64));

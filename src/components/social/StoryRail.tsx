@@ -71,7 +71,7 @@ export function StoryRail() {
         return <li key={pubkey} className="social-story-tile">
           <StoryAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} railAuthors={railAuthors} className="size-12" />
           <Link to={'/' + nip19.npubEncode(pubkey)} aria-label={tf("{name}'s profile", { name })}
-            className="block w-full truncate rounded hover:underline focus-visible:outline-2 focus-visible:outline-ring" dir="auto">
+            className="block w-full truncate rounded text-center hover:underline focus-visible:outline-2 focus-visible:outline-ring" dir="auto">
             {pubkey === account ? t('Your profile') : <ProfileEmojiText text={name} tags={person?.emojiTags} />}
           </Link>
         </li>;

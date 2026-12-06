@@ -141,7 +141,7 @@ export async function reconcileReactionReads(owner: string, ids: readonly string
   for (let i = 0; i < candidates.length; i += 128) {
     signal?.throwIfAborted();
     const batch = candidates.slice(i, i + 128);
-    const { seen } = await syncReadMarks(session, [], [], undefined, signal, undefined, batch);
+    const { seen } = await syncReadMarks(session, [], [], { signal, checks: batch });
     signal?.throwIfAborted();
     if (!Array.isArray(seen)) return;
     await cacheConfirmedReactionReads(owner, seen.filter(id => batch.includes(id)));

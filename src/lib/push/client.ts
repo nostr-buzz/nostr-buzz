@@ -6,9 +6,9 @@ import { covers } from '../dm/readCursor';
 import { language } from '../i18n';
 import { sanitizeUrl } from '../sanitize';
 import { type PushLanguage, say } from './words';
-import { alreadyRead, exactIds, type MessageAlertRef, type ReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
+import { alreadyRead, exactIds, flushVisibleMessageReads, type MessageAlertRef, queueMessageReads, type ReadSession, roomReference, storedReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
 import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
-import { base64UrlToBytes, closeExactNotifications, exactReads, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
+import { base64UrlToBytes, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
 const DEFAULT_PUSH_SERVER = 'https://push.nostr.buzz';
@@ -316,6 +316,40 @@ export function acknowledgeForegroundMessage(owner: string, id: string, createdA
   void api('/handled', { token: getToken(), owner, id }, 1500).catch(() => undefined);
 }
 
+/** An actual read belongs to the account, including when this browser has push turned off. */
+export async function acknowledgeChatRead(
+  owner: string, room: string, at: number, boundary: string[], ids: string[], ready?: ReadSession,
+): Promise<void> {
+  if (!PUSH_SERVER || !ids.length) return;
+  const session = ready?.owner === owner && ready.server === PUSH_SERVER && ready.expires > Date.now() ? ready : undefined;
+  const newest = ids.slice(-128);
+  // Start the authenticated request in the read handler itself. An IndexedDB round trip
+  // before fetch is enough for a closing tab to lose the opportunity to use keepalive.
+  let sent: Promise<boolean> | undefined;
+  if (session && navigator.onLine) {
+    const rooms: [string, number, string[]][] = boundary.length <= 128 && boundary.every(isReceiptId)
+      ? [[roomReference(session, room), at, boundary]] : [];
+    sent = syncReadMarks(session, rooms, newest, { keepalive: true })
+      .then(result => Boolean(result.marks && typeof result.read === 'boolean'), () => false);
+  }
+  const [confirmed] = await Promise.all([sent, queueMessageReads(owner, ids)]);
+  if (confirmed) {
+    const acknowledged = new Set(newest);
+    await exactReads(owner, rows => rows.map(row => row.pending && acknowledged.has(row.id) ? { ...row, pending: false } : row), 'messages');
+    if (newest.length === ids.length) return;
+  }
+  if (!sent || confirmed) {
+    const stored = session ?? await storedReadSession(owner);
+    if (navigator.onLine && stored?.server === PUSH_SERVER && stored.expires > Date.now() &&
+        await flushVisibleMessageReads(stored).then(more => !more, () => false)) return;
+  }
+  const registration = await navigator.serviceWorker?.getRegistration('/');
+  if (registration && 'sync' in registration) {
+    const sync = registration.sync as { register(tag: string): Promise<void> };
+    await sync.register(EXACT_READ_SYNC + owner);
+  }
+}
+
 export function fitsInlinePush(event: { id: string; kind: number }): boolean {
   // Match MAX_INLINE_EVENT on the push server: larger notifications carry a relay pointer.
   return new TextEncoder().encode(JSON.stringify({ t: 'e', e: event })).byteLength <= 3400;
@@ -454,21 +488,24 @@ export async function reconcileReadNotifications(session: ReadSession, offset: n
   if (!registration) return offset;
   const notices = await registration.getNotifications();
   const candidates = notices.filter(({ data, tag }) => data?.owner === session.owner && !data.callId &&
-    !(data.lines?.length > 1) && (Array.isArray(data.receiptIds) || tag === 'nostr-buzz-message'));
+    (Array.isArray(data.receiptIds) || tag === 'nostr-buzz-message' || completeMessageRefs(data).length));
   const ids = [...new Set<string>(candidates.flatMap(({ data }) => {
-    return [data.envelope, ...(Array.isArray(data.receiptIds) ? data.receiptIds.slice(0, 5) : [])].filter(isReceiptId);
+    return [data.envelope, ...completeMessageRefs(data).map(ref => ref.envelope),
+      ...(Array.isArray(data.receiptIds) ? data.receiptIds.slice(0, 5) : [])].filter(isReceiptId);
   }))];
   if (!ids.length) return 0;
-  const local = new Set((await exactReads(session.owner)).map(row => row.id));
+  const ledgers = await Promise.all([exactReads(session.owner), exactReads(session.owner, undefined, 'messages')]);
+  const local = new Set(ledgers.flat().map(row => row.id));
   const seen = new Set(ids.filter(id => local.has(id)));
   await closeExactNotifications(registration, session.owner, seen);
   const batch = Array.from({ length: Math.min(ids.length, 128) }, (_, index) => ids[(offset + index) % ids.length]);
   const checks = batch.filter(id => !seen.has(id));
   if (checks.length) {
-    const result = await syncReadMarks(session, [], [], undefined, signal, undefined, checks);
+    const result = await syncReadMarks(session, [], [], { signal, checks });
     const remote = Array.isArray(result.seen) ? result.seen.filter(id => checks.includes(id)) : [];
     signal.throwIfAborted();
-    await closeExactNotifications(registration, session.owner, new Set(remote));
+    for (const id of remote) seen.add(id);
+    await closeExactNotifications(registration, session.owner, seen);
     const reactions = new Set(candidates.flatMap(n => n.data.receiptIds ?? []));
     await cacheConfirmedReactionReads(session.owner, remote.filter(id => reactions.has(id)));
   }
@@ -484,7 +521,14 @@ export async function closeNotifications(tag?: string, until?: number, owner?: s
     for (const notification of notifications) {
       const data = notification.data;
       if (owner && data?.owner && data.owner !== owner) continue;
-      if (until !== undefined && (data?.callId || !covers(until, ids, data?.at ?? Infinity, data?.envelope))) continue;
+      if (until !== undefined) {
+        if (data?.callId || !covers(until, ids, data?.at ?? Infinity, data?.envelope)) continue;
+        if (data.lines?.length > 1) {
+          const refs = completeMessageRefs(data);
+          // Legacy groups only have a timestamp for their last arrival.
+          if (refs.length ? refs.some(ref => !covers(until, ids, ref.at, ref.envelope)) : data.at >= until) continue;
+        }
+      }
       notification.close();
     }
   } catch {

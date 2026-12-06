@@ -1,17 +1,15 @@
 import type { NUser } from '@nostrify/react/login';
 import { getToken } from 'nostr-tools/nip98';
-import { useEffect, useEffectEvent, useRef } from 'react';
-import { covers, type ReadCursors } from '@/lib/dm/readCursor';
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { covers, MESSAGE_READ_WINDOW, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
-import { DM_KIND } from '@/lib/dm/types';
-import { PUSH_SERVER, reconcileReadNotifications } from '@/lib/push/client';
+import { acknowledgeChatRead, PUSH_SERVER, reconcileReadNotifications } from '@/lib/push/client';
 import { flushExactReads, type ReadSession, ReadSessionExpired, roomReference, storedReadSession, syncReadMarks } from '@/lib/push/dmReads';
 import { subscribeReactionReads } from '@/lib/push/reactionReads';
 import { pushSet } from '@/lib/push/store';
 
 const BATCH = 128;
 const REFRESH = 15_000;
-const THREE_DAYS = 3 * 86400;
 
 async function openSession(user: NUser, signal: AbortSignal, renew: boolean): Promise<ReadSession> {
   const stored = await storedReadSession(user.pubkey);
@@ -42,6 +40,7 @@ export function useDmReadSync(
   const latest = useEffectEvent(() => ({ conversations, messages, read, readIds, firstSeen }));
   const merge = useEffectEvent(onRemote);
   const wake = useRef<(() => void) | undefined>(undefined);
+  const readySession = useRef<ReadSession | undefined>(undefined);
   const previousOwner = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -70,14 +69,16 @@ export function useDmReadSync(
     let noticeOffset = 0;
 
     async function sync() {
-      const { conversations, messages, read, readIds, firstSeen } = latest();
       // Install the worker's read credential even when this device has no local chat history.
       if (!session || session.expires < Date.now() + 60_000) {
         session = await openSession(account, signal, renew);
+        signal.throwIfAborted();
+        readySession.current = session;
         renew = false;
       }
       if (await flushExactReads(session, signal)) again = true;
       signal.throwIfAborted();
+      const { conversations, messages, read, readIds, firstSeen } = latest();
       const now = Math.floor(Date.now() / 1000);
       const refresh = Date.now() >= refreshAt;
       const roomIds = new Set([...Object.keys(read), ...conversations.map(c => c.id)]);
@@ -93,17 +94,19 @@ export function useDmReadSync(
       }
       const events = new Map<string, number>();
       for (const message of messages) {
-        if (message.pubkey === account.pubkey || message.kind === DM_KIND.call || message.kind === DM_KIND.read || message.kind === DM_KIND.reaction ||
-            message.created_at < now - THREE_DAYS || !covers(read[message.conversationId] ?? 0, readIds?.[message.conversationId], message.created_at, message.envelopeId ?? message.id)) continue;
-        const id = message.envelopeId ?? (message.protocol === 'nip04' ? message.id : undefined);
-        if (id && !envelopes.has(id)) events.set(id, message.created_at);
+        const id = readEnvelope(message, account.pubkey, now);
+        if (id && !envelopes.has(id) && covers(read[message.conversationId] ?? 0, readIds?.[message.conversationId], message.created_at, id)) {
+          events.set(id, message.created_at);
+        }
       }
       const eventIds = [...events.keys()];
       for (let i = 0; i < Math.max(rooms.length, eventIds.length, refresh ? 1 : 0); i += BATCH) {
         signal.throwIfAborted();
         const chunk = rooms.slice(i, i + BATCH);
         const wrapped = eventIds.slice(i, i + BATCH);
-        const { marks, ties, baseline } = await syncReadMarks(session, chunk.map(r => !r.dirty ? [r.key, 0] : r.ids ? [r.key, r.at, r.ids] : [r.key, r.at]), wrapped, undefined, signal, refresh && i === 0 ? Math.min(now, firstSeen) : undefined);
+        const { marks, ties, baseline } = await syncReadMarks(session, chunk.map(r => !r.dirty ? [r.key, 0] : r.ids ? [r.key, r.at, r.ids] : [r.key, r.at]), wrapped, {
+          signal, firstSeen: refresh && i === 0 ? Math.min(now, firstSeen) : undefined,
+        });
         signal.throwIfAborted();
         const updates: Record<string, number> = {};
         const boundaries: Record<string, string[]> = {};
@@ -123,7 +126,7 @@ export function useDmReadSync(
       if (refresh) {
         noticeOffset = await reconcileReadNotifications(session, noticeOffset, signal).catch(() => noticeOffset);
         refreshAt = Date.now() + REFRESH;
-        for (const [id, at] of envelopes) if (at < now - THREE_DAYS) envelopes.delete(id);
+        for (const [id, at] of envelopes) if (at < now - MESSAGE_READ_WINDOW) envelopes.delete(id);
       }
     }
 
@@ -136,6 +139,7 @@ export function useDmReadSync(
         void sync().then(() => { retryDelay = 2000; retryAt = 0; }).catch((error: unknown) => {
           if (error instanceof ReadSessionExpired) {
             session = undefined;
+            readySession.current = undefined;
             renew = true;
             keys.clear();
             confirmed.clear();
@@ -167,6 +171,7 @@ export function useDmReadSync(
     window.addEventListener('focus', refresh);
     return () => {
       controller.abort();
+      readySession.current = undefined;
       unsubscribe();
       wake.current = undefined;
       clearInterval(interval);
@@ -178,4 +183,11 @@ export function useDmReadSync(
   }, [user]);
 
   useEffect(() => { wake.current?.(); }, [read, readIds, firstSeen, conversations, messages]);
+
+  return useCallback((room: string, at: number, boundary: string[], ids: string[]) => {
+    if (user && ids.length) {
+      void acknowledgeChatRead(user.pubkey, room, at, boundary, ids, readySession.current)
+        .catch(() => { /* The persisted cursor also retries during reconciliation. */ });
+    }
+  }, [user]);
 }
