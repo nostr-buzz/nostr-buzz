@@ -7,6 +7,7 @@ import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { StoryRail } from '@/components/social/StoryRail';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type FeedMode, useFeed } from '@/hooks/useSocial';
@@ -35,6 +36,8 @@ export default function SocialHome() {
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>
+
+      <StoryRail />
 
       <section
         id="home-post-composer"

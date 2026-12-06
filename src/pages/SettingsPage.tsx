@@ -11,6 +11,7 @@ import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -531,6 +532,7 @@ function SafetySection() {
 
   return (
     <Section title={t('Privacy & safety')}>
+      <div className="border-b"><StoryReceiptSetting /></div>
       <SettingSwitch
         label={t('Link previews')}
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}

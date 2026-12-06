@@ -14,6 +14,7 @@ import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { SocialReactions } from '@/components/social/SocialReactions';
+import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -159,9 +160,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
       )}
       <div className="flex gap-3 px-4 py-3">
         <div className="flex shrink-0 flex-col items-center">
-          <Link to={`/${npub}`} aria-label={tf("{name}'s profile", { name: displayName(event.pubkey, metadata) })} className="rounded-full">
-            <UserAvatar pubkey={event.pubkey} className={focus ? 'size-12' : 'size-10'} />
-          </Link>
+          <StoryAvatar pubkey={event.pubkey} metadata={metadata} emojiTags={author.data?.event?.tags} className={focus ? 'size-12' : 'size-10'} />
           {threadLine && <span className="mt-1 w-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">

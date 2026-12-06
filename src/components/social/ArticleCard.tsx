@@ -5,10 +5,11 @@ import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
-import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
+import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ArticleInteractions } from '@/components/social/ArticleInteractions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { useAuthor } from '@/hooks/useAuthor';
 import { displayName } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -25,8 +26,10 @@ export function ArticleCard({ article }: { article: Article }) {
   return (
     <article className="group relative isolate border-b px-4 py-4 hover:bg-muted/40 focus-within:bg-muted/40 motion-safe:transition-colors motion-safe:duration-150 sm:px-6">
       <div className="mb-2 flex min-w-0 items-center gap-2 text-sm">
-        <Link to={`/${nip19.npubEncode(pubkey)}`} className="relative z-10 inline-flex min-w-0 items-center gap-2 rounded-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          <ProfileAvatar pubkey={pubkey} metadata={data?.metadata} emojiTags={data?.event?.tags} className="size-6 shrink-0 text-xs" />
+        <span className="relative z-10 inline-flex shrink-0">
+          <StoryAvatar pubkey={pubkey} metadata={data?.metadata} emojiTags={data?.event?.tags} className="size-6 text-xs" />
+        </span>
+        <Link to={`/${nip19.npubEncode(pubkey)}`} className="relative z-10 min-w-0 truncate rounded-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring">
           <span dir="auto" className="truncate"><ProfileEmojiText text={displayName(pubkey, data?.metadata)} tags={data?.event?.tags ?? []} /></span>
         </Link>
         <RelativeTime seconds={article.publishedAt} className="relative z-10 shrink-0 text-muted-foreground" />

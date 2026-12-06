@@ -5,6 +5,10 @@ private messenger, with a small, backwards-compatible convention for the *BUZZ* 
 legacy rumor kinds for calls (`1447`, `24837`), encrypted room call rumors (`23314`) and read receipts (`9491`), which only ever appear inside
 gift wraps.
 
+## Stories
+
+Public stories use kind `19` slides and kind `34237` sequences from the open Stories proposal. Each slide expires within 24 hours. nostr.buzz delivers close-friends slides and optional view receipts in encrypted gift wraps. A profile highlight uses kind `30079` to preserve the author's signed public slide after expiry. [Stories protocol and user guide](docs/stories-nip.md) · [Signed examples](docs/stories-examples.json) · [Upstream proposal #2386](https://github.com/nostr-protocol/nips/pull/2386)
+
 ## Messaging
 
 | What | How |

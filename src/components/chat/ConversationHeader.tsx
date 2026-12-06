@@ -35,7 +35,8 @@ import { BlockDialog } from '@/components/chat/BlockControls';
 import { ChatEncryptionDialog, ChatEncryptionMenu } from '@/components/chat/ChatEncryptionMenu';
 import { DisappearingDialog } from '@/components/chat/DisappearingDialog';
 import { SharedGallery } from '@/components/chat/SharedGallery';
-import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
+import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -186,13 +187,10 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           <ArrowLeft className="size-5" />
         </Button>
 
-        <button
-          type="button"
-          onClick={onOpenInfo}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-start transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <ConversationAvatar conversation={conversation} className="size-10" />
-          <span className="min-w-0">
+        <div className="relative flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 transition-colors hover:bg-accent/60">
+          <ConversationStoryAvatar conversation={conversation} className="size-10" />
+          <button type="button" onClick={onOpenInfo}
+            className="min-w-0 flex-1 text-start after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
@@ -203,8 +201,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 </span>
               )}
             </span>
-          </span>
-        </button>
+          </button>
+        </div>
 
         {canCall && (
           <>

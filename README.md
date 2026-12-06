@@ -27,6 +27,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - ↩️ **Legacy support**: reads NIP-04 DMs and replies with NIP-04 to people who haven't upgraded
 
 Protocol details (including the buzz convention) are documented in [NIP.md](NIP.md).
+For public slides, encrypted close-friends stories and profile highlights, see the [Stories guide](docs/stories-nip.md).
 
 ## Development
 
