@@ -27,12 +27,11 @@ Lightning invoice callbacks. No account credentials are needed by the Worker.
    `x-nostr-directory: worker-v1` shows that the Worker answered. The descriptor
    must still point to the expected push host and existing callback path. Check
    a missing name and confirm normal site pages and `/version.json` still work.
-5. **Only then** remove the five-minute schedule and names-triggered
-   publication in a follow-up PR. This first PR does not change either trigger.
-   Consider retaining a static snapshot on ordinary code deploys as rollback
-   coverage. Remove the redundant push notification to GitHub once the new
-   path has been verified and rollback is documented. Do not remove unrelated
-   health workflows.
+5. Once both public lookups pass, Pages can use its normal push-to-main and
+   manual triggers. On each build, it still packages the current directory
+   from the push server, falling back to the last published snapshot if needed.
+   If both are unavailable, the previous Pages deployment stays in place.
+   The separate push-health workflow continues to check the backend.
 
 ## Rollback
 
@@ -40,6 +39,14 @@ Remove the two rollout route bindings to return these paths to GitHub Pages.
 If proxying breaks apex HTTPS or the www redirect, restore the recorded apex
 proxy flag and TTL. Keep the origin, other records and DNS delegation intact.
 The prior Worker version can also be restored through Workers Deployments.
-Before or alongside a rollback, re-enable the old synchronization if it was
-removed and refresh the static snapshot. Do not change the apex origin, root
-site routes, or invoice callback routing.
+For a planned rollback, run the Pages workflow manually. Compare its published
+`/.well-known/names.json` with `https://push.nostr.buzz/names/snapshot` and
+verify a known address directly at the Pages origin before detaching the
+routes. In an outage, detach the affected route pair first and refresh the
+snapshot as soon as the origin is available.
+
+For a sustained return to Pages, restore the five-minute check and names
+trigger from the [pre-cutover workflow](https://github.com/nostr-buzz/nostr-buzz-web/blob/5e5e3df97a8f9c1fedf3d2a6c14777ad9d520808/.github/workflows/deploy-pages.yml)
+in a reviewed change. Trigger a manual deployment and confirm that a scheduled
+run succeeds. The five-minute check works independently of GitHub credentials
+on the push server.
