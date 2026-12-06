@@ -1184,7 +1184,6 @@ function lightningEntry(name) {
 
 let nip05Timer;
 function saveNip05() {
-  requestSiteRefresh();
   nip05Timer ??= setTimeout(() => {
     nip05Timer = undefined;
     try {
@@ -1270,8 +1269,8 @@ function verifyHttpAuth(request, pathname, method, raw, exactUrl) {
  * the sats never pass through this server; its own Spark wallet only asks for the invoices and
  * holds nothing. Zaps (NIP-57) get a receipt signed by this server's zap key once paid.
  *
- * The site (a static host) publishes /.well-known/lnurlp/<name> from /names/snapshot; the
- * callback below is this server.
+ * The directory Worker fetches descriptors here. Each descriptor points to this server
+ * for invoice creation.
  */
 const LIGHTNING_FILE = path.join(DATA_DIR, 'lightning.json');
 const SPARK_ID = /^0[23][0-9a-f]{64}$/;
@@ -1530,47 +1529,6 @@ for (const retry of [false, true]) {
   );
 }
 
-/**
- * The site copies the name list as static files; a GitHub repository_dispatch (optional token)
- * asks it to do that now instead of at its next scheduled check.
- */
-let siteRefreshTimer;
-/** Retry delays after a failed request (the network to GitHub is sometimes briefly unreachable). */
-const SITE_REFRESH_RETRIES = [20_000, 60_000, 120_000, 300_000, 600_000];
-
-async function sendSiteRefresh(token, attempt) {
-  try {
-    const repo = process.env.GITHUB_REPO ?? 'nostr-buzz/nostr-buzz-web';
-    const response = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'nostr-buzz-push' },
-      body: JSON.stringify({ event_type: 'names' }),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (response.ok) return;
-    // A bad or expired token won't get better by retrying.
-    if (response.status === 401 || response.status === 403 || response.status === 404) {
-      log('Site refresh refused; check GITHUB_DISPATCH_TOKEN', response.status);
-      return;
-    }
-    throw new Error(`GitHub answered ${response.status}`);
-  } catch (error) {
-    const delay = SITE_REFRESH_RETRIES[attempt];
-    log('Site refresh request failed', delay ? `(retrying in ${delay / 1000}s)` : '(giving up; the schedule will catch it)', error instanceof Error ? error.message : error);
-    if (delay) {
-      clearTimeout(siteRefreshTimer);
-      siteRefreshTimer = setTimeout(() => void sendSiteRefresh(token, attempt + 1), delay);
-    }
-  }
-}
-
-function requestSiteRefresh() {
-  const token = process.env.GITHUB_DISPATCH_TOKEN;
-  if (!token) return;
-  clearTimeout(siteRefreshTimer);
-  siteRefreshTimer = setTimeout(() => void sendSiteRefresh(token, 0), 15_000);
-}
-
 // Shared across IPs and wallets. Bound unauthenticated signature checks and calls to Spark even behind a proxy.
 let callbackCredits = 32;
 let refillAt = Date.now();
@@ -1705,7 +1663,6 @@ async function handleLightning(request, response, pathname, searchParams, header
         nip05Names.set(name, updated);
         lightningAliases.delete(entry.lightningName);
         lightningAliases.set(next, pubkey);
-        requestSiteRefresh();
       }
       send(200, { address: `${next}@${NIP05_DOMAIN}` });
       return true;
@@ -1821,7 +1778,7 @@ async function handleLightning(request, response, pathname, searchParams, header
 async function handleNip05(request, response, pathname, searchParams, headers, send) {
   if (request.method === 'GET' && pathname === '/.well-known/nostr.json') {
     // NIP-05: anyone may read it, from any site. With ?name= only that name is returned;
-    // without it, the whole list, which the site publishes as its own static nostr.json.
+    // without it, return the whole public list.
     response.writeHead(200, {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*',

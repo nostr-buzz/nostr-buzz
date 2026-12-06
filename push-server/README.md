@@ -104,9 +104,7 @@ serverless platforms that sleep will miss messages.
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy so rate limits use `X-Forwarded-For` |
 | `NIP05_DOMAIN` | `nostr.buzz` | Domain of the free NIP-05 names (`name@NIP05_DOMAIN`) |
 | `PUBLIC_URL` | `https://` + request host | This server's public address, used in Lightning address callbacks |
-| `GITHUB_DISPATCH_TOKEN` | | Optional fine-grained token (this repo, Contents: read and write) so the site republishes names at once |
 | `WALLET_HOST_HISTORY_PUBKEY` | disabled | Admin-pinned 64-character lowercase hex Nostr **public** key for the two wallet-host message routes |
-| `GITHUB_REPO` | `nostr-buzz/nostr-buzz-web` | Repository that receives the `names` dispatch |
 | `MAX_SUBSCRIPTIONS` | `50000` | Upper bound on registered devices |
 | `TURN_URLS` / `TURN_SECRET` | none | Optional TURN relay for calls (coturn `use-auth-secret`), e.g. `turn:turn.example.com:3478` |
 
@@ -239,26 +237,9 @@ Claiming and releasing are signed with the user's key (NIP-98), so nobody else c
 | `POST /nip05/register` | `{ name }` + NIP-98 `Authorization` | Claim a name (replaces the key's old one) |
 | `POST /nip05/release` | `{}` + NIP-98 `Authorization` | Give the name back |
 
-NIP-05 does not allow redirects, so `https://NIP05_DOMAIN/.well-known/nostr.json` must be answered by this
-server itself. When the site is on GitHub Pages, put the domain behind the same proxy as this server (or a
-CDN rule) and send only `/.well-known/nostr.json` here; everything else keeps going to the site.
-
-With Cloudflare (free plan): add the domain to Cloudflare, switch its nameservers at the registrar, keep
-the GitHub Pages records proxied (orange cloud), then create a Worker with the route
-`nostr.buzz/.well-known/nostr.json*`:
-
-```js
-export default {
-  async fetch(request) {
-    const url = new URL(request.url);
-    const upstream = await fetch(`https://push.nostr.buzz/.well-known/nostr.json${url.search}`);
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=60' },
-    });
-  },
-};
-```
+The directory Worker serves the NIP-05 and Lightning Address lookups directly on
+`nostr.buzz`. It queries these public endpoints on `push.nostr.buzz` for each
+lookup. See the [Worker configuration and rollback procedure](../edge-directory/README.md).
 
 The app shows the "Get a free name" panel only once this address answers.
 
@@ -370,9 +351,9 @@ the same signed event. After the deadline the service logs the failure and retai
 encrypted receipt with its outstanding destinations in the backup. Operators can count these
 with `SELECT count(*) FROM zap_outbox WHERE due IS NULL` in the receipt database.
 
-The site publishes the snapshot as `/.well-known/nostr.json`, `/.well-known/lnurlp/<name>` and
-`/.well-known/names.json` on every deploy, on a `names` repository dispatch (sent by this server when
-`GITHUB_DISPATCH_TOKEN` is set) and on a 5-minute schedule.
+Pages packages `/names/snapshot` on push-to-main and manual deployments for
+static rollback. Registered names and Lightning address changes are available
+through the Worker as soon as the backend applies them.
 
 ### Protect the HTTPS callback on nginx-proxy
 

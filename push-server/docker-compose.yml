@@ -24,8 +24,6 @@ services:
       TURN_SECRET: ${TURN_SECRET:-}
       # Optional: the app's address. Turns on Declarative Web Push for call invitations to Safari (see README).
       DECLARATIVE_PUSH_URL: ${DECLARATIVE_PUSH_URL:-}
-      # Optional: lets this server ask the site to republish names at once (see README).
-      GITHUB_DISPATCH_TOKEN: ${GITHUB_DISPATCH_TOKEN:-}
       WALLET_HOST_HISTORY_PUBKEY: ${WALLET_HOST_HISTORY_PUBKEY:-}
     volumes:
       - push-data:/data

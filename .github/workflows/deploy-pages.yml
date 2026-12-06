@@ -4,15 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Free names (name@nostr.buzz) are NIP-05 identities and Lightning addresses, which must be
-  # answered by the site itself (/.well-known/nostr.json, /.well-known/lnurlp/<name>), so the
-  # site publishes the push server's list as static files. The push server asks for a refresh
-  # when names change (repository_dispatch); every 5 minutes a check catches anything missed.
-  # Both redeploy only when the lists differ.
-  schedule:
-    - cron: '*/5 * * * *'
-  repository_dispatch:
-    types: [names]
 
 permissions:
   contents: read
@@ -29,33 +20,7 @@ env:
   PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    outputs:
-      deploy: ${{ steps.check.outputs.deploy }}
-      version: ${{ steps.check.outputs.version }}
-      built_at: ${{ steps.check.outputs.built_at }}
-    steps:
-      - id: check
-        run: |
-          # Pushes and manual runs always deploy; scheduled and name-change runs only when needed.
-          if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$GITHUB_EVENT_NAME" != "repository_dispatch" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          live=$(curl -fsS --max-time 15 "$SITE_URL/version.json?t=$(date +%s)") || live='{}'
-          # The site is behind main (a deploy was skipped or replaced): deploy it now.
-          if [ "$(jq -r '.commit // ""' <<<"$live")" != "${GITHUB_SHA::7}" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          fresh=$(curl -fsS --max-time 15 "$PUSH_SERVER_URL/names/snapshot" | jq -cS 'select((.names | type == "object") and (.lnurlp | type == "object"))') || fresh=''
-          current=$(curl -fsS --max-time 15 "$SITE_URL/.well-known/names.json?t=$(date +%s)" | jq -cS '.') || current=''
-          if [ -z "$fresh" ] || [ "$fresh" = "$current" ]; then echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          echo "Names changed: redeploying with the live version, so open tabs don't reload."
-          {
-            echo "deploy=true"
-            echo "version=$(jq -r .version <<<"$live")"
-            echo "built_at=$(jq -r .builtAt <<<"$live")"
-          } >> "$GITHUB_OUTPUT"
-
   build:
-    needs: check
-    if: needs.check.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -68,8 +33,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The push server's names and Lightning addresses, or the ones already live when it
-      # can't be reached.
+      # Refresh the static directory used when the Worker routes are detached.
       - name: Free names (NIP-05 and Lightning addresses)
         run: |
           mkdir -p public/.well-known/lnurlp
@@ -87,20 +51,18 @@ jobs:
             fi
           done
           rm -f names.json
+          if [ ! -s public/.well-known/names.json ]; then
+            echo "::error::Neither directory snapshot was available. Keeping the previous Pages deployment."
+            exit 1
+          fi
 
-      # Type check, lint, unit tests and production build (also writes dist/404.html
-      # so deep links like /chat/npub1… work on GitHub Pages). A names-only refresh
-      # rebuilds the same commit, so it skips the checks.
       - name: Test & build
-        run: ${{ needs.check.outputs.version && 'npm run build' || 'npm test' }}
+        run: npm test
         env:
           # Optional: URL of the push server (push-server/README.md). Without it,
           # notifications only work while the app is open.
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
           VITE_CALL_BROKER_URL: ${{ vars.CALL_BROKER_URL }}
-          # Set only for a names-only refresh: keep the version that is live.
-          APP_VERSION: ${{ needs.check.outputs.version }}
-          APP_BUILT_AT: ${{ needs.check.outputs.built_at }}
 
       - uses: actions/configure-pages@v5
 
