@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useDM } from '@/hooks/useDM';
+import { useRequestNotifications } from '@/hooks/useRequestNotifications';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
@@ -29,8 +30,8 @@ import { findMessageHits, foldText } from '@/lib/search';
 import { t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
-export function ChatSidebar() {
-  const { conversations, status, requestCount, archivedCount, isArchived, activeConversationId } = useDM();
+export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
+  const { conversations, status, archivedCount, isArchived, activeConversationId } = useDM();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('chats');
@@ -44,14 +45,19 @@ export function ChatSidebar() {
     if (params.has('new') || params.has('scan')) navigate('/', { replace: true });
   }, [navigate]);
   const callHistory = useCallHistory(conversations);
-  // Calls and Requests only get a tab once there is something in them.
+  // Requests must also be reachable when the only alert is a new follower.
   const tabs: Tab[] = [
     'chats',
     ...(callHistory.length > 0 ? (['calls'] as const) : []),
-    ...(requestCount > 0 ? (['requests'] as const) : []),
+    'requests',
     ...(archivedCount > 0 ? (['archived'] as const) : []),
   ];
   const activeTab: Tab = tabs.includes(tab) ? tab : 'chats';
+  const requestPreviews = useMemo(() => conversations.flatMap(c =>
+    c.isRequest && !isArchived(c.id) && c.unreadCount > 0 && c.lastMessage ? [c.lastMessage] : [],
+  ), [conversations, isArchived]);
+  const requestCount = useRequestNotifications(owner, sidebarVisible && activeTab === 'requests' && !query.trim(), requestPreviews);
+  const requestsLabel = requestCount ? tf('Requests · {n}', { n: requestCount }) : t('Requests');
 
   const tabList = useMemo(
     () =>
@@ -132,7 +138,7 @@ export function ChatSidebar() {
                 : value === 'calls'
                   ? t('Calls')
                   : value === 'requests'
-                    ? tf('Requests · {n}', { n: requestCount })
+                    ? requestsLabel
                     : tf('Archived · {n}', { n: archivedCount })}
             </button>
           ))}
@@ -153,6 +159,9 @@ export function ChatSidebar() {
 
       <ScrollArea asChild className="overlay-rail flex-1">
         <nav aria-label={t('Conversations')} className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
+          {activeTab === 'requests' && !deferredQuery && (
+            <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
+          )}
           {activeTab === 'calls' ? (
             <CallsList entries={callHistory} />
           ) : loading ? (
@@ -180,6 +189,8 @@ export function ChatSidebar() {
             </>
           ) : query ? (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
+          ) : activeTab === 'requests' ? (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
           ) : (
             <EmptyChats onNewChat={() => setNewChatOpen(true)} />
           )}

@@ -281,6 +281,17 @@ export function completeMessageRefs(data?: { lines?: string[]; messageRefs?: { a
   return refs;
 }
 
+/** Older follow banners had no type, but were the only social banners linking to an npub. */
+export function followNotificationId(notice: Pick<Notification, 'tag' | 'data'>, owner: string): string | undefined {
+  const { data, tag } = notice;
+  const prefix = `social:${owner}:`;
+  if (data?.owner !== owner || !tag?.startsWith(prefix)) return;
+  const id = tag.slice(prefix.length);
+  if (!isReceiptId(id)) return;
+  if (data.socialType === 'follow') return id;
+  if (data.socialType === undefined && typeof data.url === 'string' && data.url.startsWith('/') && nip19.NostrTypeGuard.isNPub(data.url.slice(1))) return id;
+}
+
 /** Only close notifications whose whole displayed content belongs to an exact read. */
 export async function closeExactNotifications(registration: ServiceWorkerRegistration, owner: string, ids: ReadonlySet<string>) {
   if (!ids.size) return;
@@ -292,7 +303,8 @@ export async function closeExactNotifications(registration: ServiceWorkerRegistr
       if (refs.length && refs.every(ref => ids.has(ref.envelope))) notification.close();
       continue;
     }
-    if (ids.has(data.envelope) || (Array.isArray(data.receiptIds) && data.receiptIds.some((id: string) => ids.has(id)))) {
+    const followId = followNotificationId(notification, owner);
+    if ((followId && ids.has(followId)) || ids.has(data.envelope) || (Array.isArray(data.receiptIds) && data.receiptIds.some((id: string) => ids.has(id)))) {
       notification.close();
     }
   }
@@ -386,6 +398,7 @@ export function safeNotificationPath(value: unknown): string | undefined {
 
 /** Messages the service worker posts to open windows. */
 export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent }
+  | { type: 'follow-alert'; owner: string; id: string }
   | { type: 'call-answer'; owner: string; callId: string }
   | { type: 'call-wake'; owner: string; envelope: NostrEvent }
   /** A test notification reached this device (`call` when it was the call-style test). */

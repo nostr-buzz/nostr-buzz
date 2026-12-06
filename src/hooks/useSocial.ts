@@ -403,7 +403,7 @@ function useZapActivity(owner: string | undefined, issuers: readonly string[] | 
 const FOLLOWER_BASELINE = 200;
 
 /** People who started following since this device began keeping track. */
-function useNewFollowers(owner: string | undefined, relays: string[]) {
+export function useNewFollowers(owner: string | undefined, relays: string[]) {
   const { nostr } = useNostr();
   return useQuery<SocialNotification[]>({
     queryKey: ['social', 'new-followers', owner ?? '', relays],
