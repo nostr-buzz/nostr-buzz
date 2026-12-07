@@ -29,6 +29,7 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
 import { useLoginActions } from '@/hooks/useLoginActions';
+import { useSetupNeeded } from '@/hooks/useSetupStatus';
 import { Switch } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -53,6 +54,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const [authOpen, setAuthOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [starredOpen, setStarredOpen] = useState(false);
+  const setupNeeded = useSetupNeeded();
 
   if (!user) return null;
   const npub = nip19.npubEncode(user.pubkey);
@@ -123,7 +125,9 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
               <Star /> {t('Starred messages')}
             </DropdownMenuItem>
             <DropdownMenuItem className={row} onSelect={() => navigate('/settings')}>
-              <Settings /> {t('Settings')}
+              <Settings /> <span className="flex-1">{t('Settings')}</span>
+              {/* The inbox or push is off: Settings turns them on. */}
+              {setupNeeded && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={t('Needs setup')} />}
             </DropdownMenuItem>
             {/* Stays open, so the change is seen before the menu goes away. */}
             <DropdownMenuItem className={row} role="menuitemcheckbox" aria-checked={dark}

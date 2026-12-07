@@ -11,6 +11,7 @@ import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { SetupCard } from '@/components/settings/SetupCard';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import {
   AlertDialog,
@@ -82,6 +83,7 @@ export default function SettingsPage() {
         <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+4rem)]">
           <Group title={t('General')} description={t('For Messenger and Social')}>
             <ProfileCard />
+            <SetupCard />
             <AppearanceSection />
             <SafetySection />
           </Group>
@@ -118,9 +120,9 @@ function Group({ title, description, children }: { title: string; description?: 
 
 /* ------------------------------- building blocks ------------------------------ */
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section id={id} className="scroll-mt-20 space-y-2">
       <div className="px-1">
         <h3 className="font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
@@ -436,7 +438,7 @@ function NotificationsSection() {
             : t('Connecting…');
 
   return (
-    <Section title={t('Notifications')}>
+    <Section id="notifications" title={t('Notifications')}>
       <SettingSwitch
         label={t('Notifications')}
         description={status}
@@ -683,8 +685,8 @@ function InboxRelaysSection() {
   const relays = draft ?? current;
   const dirty = draft !== null && draft.join('|') !== current.join('|');
 
-  const save = () => {
-    publish.mutate(relays, {
+  const save = (urls = relays) => {
+    publish.mutate(urls, {
       onSuccess: () => {
         setDraft(null);
         toast({ title: t('Inbox relays published') });
@@ -695,6 +697,7 @@ function InboxRelaysSection() {
 
   return (
     <Section
+      id="inbox"
       title={t('Private message inbox')}
       description={t('Where you receive messages. Use 1 to 3 relays.')}
     >
@@ -704,17 +707,26 @@ function InboxRelaysSection() {
         </div>
       ) : (
         <>
-          {current.length === 0 && draft === null && (
-            <p className="border-b bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
-              {t('No inbox published yet.')}
-            </p>
+          {info.isError && draft === null ? (
+            <div role="status" className="flex items-center justify-between gap-3 border-b px-4 py-3 text-sm text-muted-foreground">
+              {t('Couldn\'t load your inbox.')}
+              <Button variant="ghost" size="sm" className="shrink-0 rounded-full" onClick={() => void info.refetch()}>{t('Try again')}</Button>
+            </div>
+          ) : current.length === 0 && draft === null && (
+            // One tap, with the recommended relays: no list to fill in first.
+            <div className="flex items-center justify-between gap-3 border-b bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
+              {t('No inbox yet. People can\'t message you.')}
+              <Button size="sm" className="shrink-0 rounded-full px-4" onClick={() => save(DEFAULT_INBOX_RELAYS)} disabled={publish.isPending}>
+                {publish.isPending && <Loader2 className="motion-safe:animate-spin" />} {t('Turn on')}
+              </Button>
+            </div>
           )}
           <RelayEditor relays={relays} onChange={setDraft} max={MAX_INBOX_RELAYS} />
           <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">
             <Button variant="ghost" onClick={() => setDraft(DEFAULT_INBOX_RELAYS)}>
               {t('Use recommended')}
             </Button>
-            <Button onClick={save} disabled={publish.isPending || relays.length === 0 || (!dirty && current.length > 0)}>
+            <Button onClick={() => save()} disabled={publish.isPending || relays.length === 0 || (!dirty && current.length > 0)}>
               {publish.isPending && <Loader2 className="animate-spin" />} {current.length === 0 && !dirty ? t('Publish') : t('Save')}
             </Button>
           </div>
