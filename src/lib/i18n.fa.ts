@@ -2217,4 +2217,9 @@ export const fa: Record<string, string> = {
   "{n} people posting": "{n} نفر می‌نویسند",
   "More topics": "موضوع‌های دیگر",
   "No posts with your topics yet.": "هنوز پستی با موضوع‌های شما نیست.",
+  "Translate on the web": "ترجمه در وب",
+  "Translate": "ترجمه",
+  "Translated from {language}": "ترجمه از {language}",
+  "Hide": "پنهان کردن",
+  "Translating…": "در حال ترجمه…",
 };

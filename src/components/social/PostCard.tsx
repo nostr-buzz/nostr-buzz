@@ -42,6 +42,7 @@ import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { PollView } from '@/components/social/Poll';
+import { PostTranslation } from '@/components/social/PostTranslation';
 import { cn } from '@/lib/utils';
 import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -226,6 +227,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
             />
           )}
+          {(!warning || revealed) && <PostTranslation text={event.content} />}
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
 
           {focus && (

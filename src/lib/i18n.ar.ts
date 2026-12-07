@@ -2217,4 +2217,9 @@ export const ar: Record<string, string> = {
   "{n} people posting": "{n} أشخاص ينشرون",
   "More topics": "مواضيع أخرى",
   "No posts with your topics yet.": "لا منشورات بمواضيعك بعد.",
+  "Translate on the web": "ترجمة على الويب",
+  "Translate": "ترجمة",
+  "Translated from {language}": "مترجم من {language}",
+  "Hide": "إخفاء",
+  "Translating…": "جارٍ الترجمة…",
 };
