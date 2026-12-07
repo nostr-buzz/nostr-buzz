@@ -48,6 +48,7 @@ import { communityRoute, parseCommunityAddress, postCommunity } from '@/lib/soci
 import { cn } from '@/lib/utils';
 import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { hasZapSplits } from '@/lib/social/zapSplits';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
 
 import { t, tf } from '@/lib/i18n';
@@ -264,7 +265,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             </p>
           )}
 
-          <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata)} />
+          <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event)} />
           {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>

@@ -1,0 +1,297 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+import { useNostr } from '@nostrify/react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Check, Clock, Loader2, Split, Wallet, Zap } from 'lucide-react';
+import { makeZapRequest } from 'nostr-tools/nip57';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useAppContext } from '@/hooks/useAppContext';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { useWallet } from '@/hooks/useWallet';
+import { signedProfileUrl } from '@/hooks/useZapIssuers';
+import { uniqueRelays } from '@/lib/dm/relays';
+import { locale, t, tf } from '@/lib/i18n';
+import { queryRelays } from '@/lib/social/queryRelays';
+import { signInteraction } from '@/lib/social/signInteraction';
+import { type ZapShare, parseZapSplits, splitSats, withShares } from '@/lib/social/zapSplits';
+import { cn } from '@/lib/utils';
+import { alreadyPaid, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
+import { type LnurlPay, ZAP_PRESETS, fetchLnurlPay, fetchZapInvoice, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+
+interface Recipient extends ZapShare {
+  lnurl?: string;
+  pay?: LnurlPay;
+  /** Why this person can't be paid; their part then goes to the others. */
+  problem?: string;
+}
+
+type PartStatus = 'waiting' | 'paying' | 'done' | 'pending' | 'failed';
+interface Part extends Recipient { sats: number }
+interface Outcome { status: PartStatus; error?: string }
+
+const number = (value: number) => value.toLocaleString(locale());
+const percent = (share: number) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
+
+/** Each person's Lightning wallet, looked up before anything is paid. */
+function useRecipients(event: NostrEvent, splits: ZapShare[]) {
+  const { nostr } = useNostr();
+  const discovery = useDiscoveryRelays();
+  return useQuery({
+    queryKey: ['zap-split', event.id, splits.map(split => [split.pubkey, split.weight]), discovery],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async ({ signal }): Promise<Recipient[]> => {
+      const relays = uniqueRelays([...splits.flatMap(split => split.relay ? [split.relay] : []), ...discovery]).slice(0, 8);
+      const profiles = await queryRelays(nostr, relays, [{ kinds: [0], authors: splits.map(split => split.pubkey), limit: splits.length * 2 }], signal, { max: 6000 });
+      return Promise.all(splits.map(async (split): Promise<Recipient> => {
+        const latest = profiles.filter(profile => profile.kind === 0 && profile.pubkey === split.pubkey)
+          .sort((a, b) => b.created_at - a.created_at)[0];
+        const lnurl = signedProfileUrl(latest, split.pubkey);
+        if (!lnurl) return { ...split, problem: t('No Lightning address') };
+        try {
+          return { ...split, lnurl, pay: await fetchLnurlPay(lnurl, AbortSignal.any([signal, AbortSignal.timeout(10_000)])) };
+        } catch {
+          return { ...split, lnurl, problem: t('Wallet not reachable') };
+        }
+      }));
+    },
+  });
+}
+
+/** A zap request to one person in the split, about the post (NIP-57: `p` is who gets paid). */
+function splitZapRequest(recipient: string, event: NostrEvent, msats: number, comment: string, relays: string[]) {
+  const request = makeZapRequest({ pubkey: recipient, amount: msats, comment, relays });
+  request.tags.push(['e', event.id], ['k', String(event.kind)]);
+  if (event.kind >= 30000 && event.kind < 40000) {
+    const identifier = event.tags.find(([name]) => name === 'd')?.[1];
+    if (identifier !== undefined) request.tags.push(['a', `${event.kind}:${event.pubkey}:${identifier}`]);
+  }
+  return request;
+}
+
+/**
+ * Zap a post whose author shares its zaps (NIP-57 zap splits): one amount, paid to each person in
+ * their part, one after another from the connected wallet. Nothing is paid until every wallet answered.
+ */
+export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onOpenChange: (open: boolean) => void }) {
+  const { user } = useCurrentUser();
+  const { config } = useAppContext();
+  const discovery = useDiscoveryRelays();
+  const wallet = useWallet();
+  const queryClient = useQueryClient();
+  const splits = useMemo(() => parseZapSplits(event), [event]);
+  const recipients = useRecipients(event, splits);
+  const [sats, setSats] = useState(1000);
+  const [custom, setCustom] = useState('');
+  const [comment, setComment] = useState('');
+  const [phase, setPhase] = useState<'amount' | 'paying' | 'done'>('amount');
+  const [outcomes, setOutcomes] = useState<Map<string, Outcome>>(new Map());
+  const [paid, setPaid] = useState<Part[]>([]);
+  const active = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => active.current?.abort(), []);
+
+  const amount = custom ? Math.floor(Number(custom)) : sats;
+  const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url), ...discovery]).slice(0, 5),
+    [config.relayMetadata.relays, discovery]);
+  // Only people whose wallet answered share the amount.
+  const ready = useMemo(() => withShares((recipients.data ?? []).filter(item => item.pay)), [recipients.data]);
+  const parts: Part[] = useMemo(() => splitSats(amount, ready), [amount, ready]);
+  const tooSmall = parts.find(part => part.pay && part.sats * 1000 < part.pay.minSendable);
+  const tooLarge = parts.find(part => part.pay && part.sats * 1000 > part.pay.maxSendable);
+  const canPay = !!wallet.configured || !!window.webln;
+
+  const payPart = async (part: Part, signal: AbortSignal): Promise<Outcome> => {
+    if (!user || !part.pay) return { status: 'failed', error: t('No Lightning address') };
+    try {
+      const msats = part.sats * 1000;
+      const text = comment.trim();
+      const request = part.pay.allowsNostr ? await signInteraction(user, splitZapRequest(part.pubkey, event, msats, text, relays)) : undefined;
+      signal.throwIfAborted();
+      const plainComment = !request && part.pay.commentAllowed && text ? text.slice(0, part.pay.commentAllowed) : undefined;
+      const invoice = await fetchZapInvoice(part.pay, request, msats, plainComment, signal);
+      signal.throwIfAborted();
+      if (wallet.configured) {
+        if (wallet.configured === 'spark') requireLocalSparkRoute(part.lnurl, invoice);
+        const backend = await wallet.connect();
+        signal.throwIfAborted();
+        const note: PaymentNote = request ? { comment: text, nostr: request } : text;
+        const result = await payInvoiceWithNote(backend, invoice, note, true);
+        return { status: result.pending ? 'pending' : 'done' };
+      }
+      if (await payWithWebLN(invoice, signal)) return { status: 'done' };
+      return { status: 'failed', error: t('No wallet to pay with.') };
+    } catch (error) {
+      if (alreadyPaid(error)) return { status: 'done' };
+      if (uncertainPayment(error)) return { status: 'pending' };
+      return { status: 'failed', error: error instanceof Error ? error.message : t('Your wallet could not pay.') };
+    }
+  };
+
+  /** Pays the given parts one by one. A retry passes only the ones that failed. */
+  const run = async (todo: Part[]) => {
+    if (active.current || !todo.length) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setPhase('paying');
+    setPaid(current => [...current.filter(part => !todo.some(next => next.pubkey === part.pubkey)), ...todo]);
+    setOutcomes(current => {
+      const next = new Map(current);
+      for (const part of todo) next.set(part.pubkey, { status: 'waiting' });
+      return next;
+    });
+    try {
+      for (const part of todo) {
+        if (controller.signal.aborted) return;
+        setOutcomes(current => new Map(current).set(part.pubkey, { status: 'paying' }));
+        const outcome = await payPart(part, controller.signal);
+        if (controller.signal.aborted) return;
+        setOutcomes(current => new Map(current).set(part.pubkey, outcome));
+      }
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+      setPhase('done');
+    } finally {
+      active.current = null;
+    }
+  };
+
+  const close = (open: boolean) => {
+    if (!open && active.current) return;
+    onOpenChange(open);
+  };
+
+  const sent = paid.filter(part => outcomes.get(part.pubkey)?.status === 'done' || outcomes.get(part.pubkey)?.status === 'pending');
+  const failed = paid.filter(part => outcomes.get(part.pubkey)?.status === 'failed');
+  const sentSats = sent.reduce((sum, part) => sum + part.sats, 0);
+  const rows: (Recipient & { sats?: number })[] = phase === 'amount'
+    ? (recipients.data ?? []).map(item => ({ ...item, sats: parts.find(part => part.pubkey === item.pubkey)?.sats }))
+    : paid;
+
+  return (
+    <Dialog open onOpenChange={close}>
+      <DialogContent className="sm:max-w-sm" showCloseButton={phase !== 'paying'}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Zap aria-hidden="true" className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+            {phase !== 'done' ? t('Split zap')
+              : failed.length ? tf('Sent to {done} of {total}', { done: number(sent.length), total: number(paid.length) })
+              : t('Zapped')}
+          </DialogTitle>
+          <DialogDescription>
+            {phase === 'done'
+              ? tf('{sats} sats sent.', { sats: number(sentSats) })
+              : tf('This post shares its zaps with {n} people.', { n: number(splits.length) })}
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogBody className="space-y-4">
+          {phase === 'amount' && (
+            <div className="min-w-0 space-y-3">
+              <div role="group" aria-label={t('Amount')} className="grid grid-cols-3 gap-2">
+                {ZAP_PRESETS.map(preset => (
+                  <button key={preset} type="button" aria-pressed={!custom && sats === preset}
+                    onClick={() => { setSats(preset); setCustom(''); }}
+                    className={cn('rounded-xl border px-2 py-2.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                      !custom && sats === preset ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'hover:bg-accent')}>
+                    ⚡ {number(preset)}
+                  </button>
+                ))}
+              </div>
+              <Input inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
+                onChange={change => setCustom(change.target.value.replace(/\D/g, '').slice(0, 9))} />
+              <Input placeholder={t('Public zap message (optional)')} aria-label={t('Public zap message')} maxLength={140} dir="auto"
+                value={comment} onChange={change => setComment(change.target.value)} />
+            </div>
+          )}
+
+          <section aria-labelledby="split-people">
+            <h3 id="split-people" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <Split aria-hidden="true" className="size-3.5" />{t('Split between')}
+            </h3>
+            {recipients.isPending ? (
+              <ul aria-busy="true" aria-label={t('Loading')} className="space-y-2">
+                {splits.map(split => (
+                  <li key={split.pubkey} className="flex items-center gap-3 py-1">
+                    <Skeleton className="size-8 rounded-full" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-4 w-12" />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul className="divide-y rounded-xl border">
+                {rows.map(item => {
+                  const outcome = outcomes.get(item.pubkey);
+                  const note = item.problem ?? outcome?.error ?? (outcome?.status === 'pending' ? t('Sending') : undefined);
+                  return (
+                    <li key={item.pubkey} className={cn('flex min-h-12 items-center gap-3 px-3 py-2', item.problem && 'opacity-60')}>
+                      <UserAvatar pubkey={item.pubkey} className="size-8 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <AuthorName pubkey={item.pubkey} className="block truncate text-sm font-medium" />
+                        {note && <p className="truncate text-xs text-muted-foreground" title={note}>{note}</p>}
+                      </div>
+                      {item.sats !== undefined && !item.problem && (
+                        <span className="shrink-0 text-end text-sm tabular-nums">
+                          <span className="font-semibold">⚡ {number(item.sats)}</span>
+                          {phase === 'amount' && ready.length > 1 && (
+                            <span className="block text-xs text-muted-foreground">{percent(ready.find(share => share.pubkey === item.pubkey)?.share ?? 0)}</span>
+                          )}
+                        </span>
+                      )}
+                      {outcome && <StatusIcon status={outcome.status} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {recipients.isError && <p role="alert" className="mt-2 text-sm text-destructive">{t('Could not look up their wallets.')}</p>}
+          </section>
+
+          {phase === 'amount' && recipients.isSuccess && (
+            !ready.length ? <p role="alert" className="text-sm text-muted-foreground">{t('No one in this split can receive zaps right now.')}</p>
+            : tooSmall?.pay ? <p role="alert" className="text-sm text-muted-foreground">{tf('Each person needs at least {n} sats. Try a larger amount.', { n: number(Math.ceil(tooSmall.pay.minSendable / 1000)) })}</p>
+            : tooLarge ? <p role="alert" className="text-sm text-muted-foreground">{t('Too much for one of their wallets. Try a smaller amount.')}</p>
+            : !canPay ? <p className="text-sm text-muted-foreground">{t('Connect a wallet to split zaps.')}</p>
+            : null
+          )}
+        </DialogBody>
+
+        <DialogFooter>
+          {phase === 'amount' && !canPay && (
+            <Button asChild className="h-11 w-full rounded-xl"><Link to="/wallet"><Wallet aria-hidden="true" /> {t('Set up wallet')}</Link></Button>
+          )}
+          {(phase === 'paying' || (phase === 'amount' && canPay)) && (
+            <Button className="h-11 w-full rounded-xl" disabled={!user || phase === 'paying' || !parts.length || !!tooSmall || !!tooLarge} onClick={() => void run(parts)}>
+              {phase === 'paying' || recipients.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
+              {!user ? t('Log in to zap') : phase === 'paying' ? t('Sending…') : tf('Zap {sats} sats', { sats: number(amount > 0 ? amount : 0) })}
+            </Button>
+          )}
+          {phase === 'done' && (
+            <div className="flex w-full gap-2">
+              {failed.length > 0 && <Button className="h-11 flex-1 rounded-xl" onClick={() => void run(failed)}>{t('Try again')}</Button>}
+              <Button variant="outline" className="h-11 flex-1 rounded-xl" onClick={() => close(false)}>{t('Done')}</Button>
+            </div>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function StatusIcon({ status }: { status: PartStatus }) {
+  if (status === 'paying') return <Loader2 aria-label={t('Sending…')} className="size-5 shrink-0 text-muted-foreground motion-safe:animate-spin" />;
+  if (status === 'done') {
+    return (
+      <span role="img" aria-label={t('Zapped')} className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-400 text-stone-950">
+        <Check aria-hidden="true" className="size-4" strokeWidth={3} />
+      </span>
+    );
+  }
+  if (status === 'pending') return <Clock aria-label={t('Sending')} className="size-5 shrink-0 text-muted-foreground" />;
+  if (status === 'failed') return <AlertCircle aria-label={t('Failed')} className="size-5 shrink-0 text-destructive" />;
+  return <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-dashed border-muted-foreground/40" />;
+}

@@ -295,3 +295,17 @@ No new event kinds. Badges follow [NIP-58](https://github.com/nostr-protocol/nip
 | Delete a badge | Kind `5` with the badge's `a` and `e` tags. |
 
 A badge is read only from its issuer (`authors` filter), and a profile shows a badge only when the award names that person and was signed by the issuer.
+
+The profile shows the first badges of that list, in order, and a showcase with all of them.
+
+## Zap splits
+
+No new event kinds. A new post (kind `1` or poll kind `1068`) can share its zaps following
+[NIP-57 Appendix G](https://github.com/nostr-protocol/nips/blob/master/57.md#appendix-g-zap-tag-on-other-events):
+one `["zap", <pubkey>, <relay>, <weight>]` tag per person, with a weight from 1 to 10 and at most
+8 people. The relay is one that holds profiles.
+
+Zapping such a post looks up every person's Lightning address first, then pays each one their
+part of the amount (whole sats, the remainder to the largest fractions) in turn. Each part is its
+own kind `9734` zap request with `p` = that person and the post's `e` and `k` tags. A person
+without a reachable wallet is left out and their part goes to the others.

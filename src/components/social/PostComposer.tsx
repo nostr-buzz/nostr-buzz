@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, X } from 'lucide-react';
+import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, Split, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -22,6 +22,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
@@ -30,7 +31,9 @@ import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
 import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
 import { PollEditor } from '@/components/social/Poll';
+import { ZapSplitChip, ZapSplitEditor } from '@/components/social/ZapSplitEditor';
 import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
+import { type SplitDraft, zapSplitTags } from '@/lib/social/zapSplits';
 import type { Community } from '@/lib/social/communities';
 import { readCustomEmoji } from '@/lib/customEmoji';
 import {
@@ -115,6 +118,11 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   const [scheduling, setScheduling] = useState(false);
   /** A poll being added to a new post. Polls go out at once, without photos. */
   const [poll, setPoll] = useState<PollDraft | null>(null);
+  /** People who share this post's zaps (NIP-57 zap splits); unset sends them all to the author. */
+  const [splits, setSplits] = useState<SplitDraft | null>(null);
+  const [splitting, setSplitting] = useState(false);
+  // Where the people in a split can be found: a relay that holds profiles.
+  const splitRelay = useDiscoveryRelays()[0] ?? '';
   const [draftsOpen, setDraftsOpen] = useState(false);
   const savedCount = usePostDrafts(allowDrafts ? owner : undefined).length + useScheduledPosts(allowDrafts ? owner : undefined).length;
   const [busy, setBusy] = useState(false);
@@ -253,11 +261,12 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     setBusy(true);
     const content = [text.trim(), ...uploads.map(item => item.url)].filter(Boolean).join('\n');
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
-    const tags = [...imeta, ...emoji.tags(text)];
+    const split = splits && allowDrafts ? zapSplitTags(splits, splitRelay) : [];
+    const tags = [...imeta, ...emoji.tags(text), ...split];
     try {
       if (poll && allowDrafts) {
         const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
-        await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), emoji.tags(text));
+        await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
       } else if (scheduleAt !== undefined && allowDrafts) {
         if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
         const draft = snapshot();
@@ -277,6 +286,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
       setDraftId(undefined);
       setScheduleAt(undefined);
       setPoll(null);
+      setSplits(null);
       onDone?.();
     } catch (error) {
       toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -421,6 +431,12 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
               </div>
             )}
 
+            {splits && allowDrafts && (
+              <div className="mt-2">
+                <ZapSplitChip splits={splits} onEdit={() => setSplitting(true)} onClear={() => setSplits(null)} />
+              </div>
+            )}
+
             {quote && (
               <div className="mt-2 rounded-xl border px-3 py-2 text-sm">
                 <AuthorName pubkey={quote.pubkey} className="font-bold" />
@@ -501,6 +517,20 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
             <CalendarClock />
           </Button>
         )}
+        {allowDrafts && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, splits && 'bg-amber-500/15')}
+            aria-label={t('Split zaps')}
+            title={t('Split zaps')}
+            aria-pressed={splits !== null}
+            disabled={busy}
+            onClick={() => setSplitting(true)}
+          >
+            <Split />
+          </Button>
+        )}
         {allowDrafts && savedCount > 0 && (
           <Button
             variant="ghost"
@@ -542,6 +572,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
         </div>
       </Footer>
       {scheduling && <ScheduleDialog value={scheduleAt} onChange={setScheduleAt} onOpenChange={setScheduling} />}
+      {splitting && <ZapSplitEditor value={splits} onChange={setSplits} onOpenChange={setSplitting} />}
       {draftsOpen && <DraftsDialog owner={user.pubkey} onOpen={openDraft} onOpenChange={setDraftsOpen} />}
     </div>
   );
