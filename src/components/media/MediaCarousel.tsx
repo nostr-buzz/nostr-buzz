@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useNearViewport } from '@/hooks/useBlobUrl';
 import { frameRatio, knownMediaSize, type MediaSize, rememberMediaSize } from '@/lib/media/dimensions';
 import { cn } from '@/lib/utils';
@@ -15,6 +16,31 @@ export interface CarouselSlide {
   src: string;
   size?: MediaSize;
   poster?: string;
+  /** What the photo shows (imeta `alt`). */
+  alt?: string;
+}
+
+/** "ALT" in the corner of a described photo: tap it to read the description. */
+export function AltBadge({ alt, className }: { alt: string; className?: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('Photo description')}
+          className={cn(
+            'absolute bottom-2 start-2 z-10 inline-flex h-6 items-center rounded-md bg-black/65 px-1.5 text-xs font-bold tracking-wide text-white ring-1 ring-white/25 backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none motion-reduce:transition-none pointer-coarse:h-8 pointer-coarse:px-2',
+            className,
+          )}
+        >
+          ALT
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-72 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl text-sm leading-relaxed">
+        <p dir="auto" className="break-words whitespace-pre-wrap">{alt}</p>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /** Room at the bottom of a playing video for its own controls, where a swipe scrubs instead. */
@@ -123,20 +149,24 @@ export function MediaCarousel({ slides, onOpen, className }: {
                   style={{ aspectRatio: ratioOf(slide) }}
                 >
                   {slide.kind === 'image' ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpen(index)}
-                      aria-label={tf('Open photo {n} of {total}', { n: index + 1, total })}
-                      className="absolute inset-0 block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-                    >
-                      <BlobImage
-                        src={slide.src}
-                        lazy={lazy}
-                        className="size-full"
-                        imgClassName="size-full object-contain"
-                        onLoad={(image) => learn(slide, image)}
-                      />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onOpen(index)}
+                        aria-label={slide.alt ? `${tf('Open photo {n} of {total}', { n: index + 1, total })}: ${slide.alt}` : tf('Open photo {n} of {total}', { n: index + 1, total })}
+                        className="absolute inset-0 block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                      >
+                        <BlobImage
+                          src={slide.src}
+                          alt={slide.alt}
+                          lazy={lazy}
+                          className="size-full"
+                          imgClassName="size-full object-contain"
+                          onLoad={(image) => learn(slide, image)}
+                        />
+                      </button>
+                      {slide.alt && <AltBadge alt={slide.alt} />}
+                    </>
                   ) : (
                     <BlobVideo src={slide.src} poster={slide.poster} size={slide.size} fill lazy={lazy} onExpand={() => onOpen(index)} />
                   )}

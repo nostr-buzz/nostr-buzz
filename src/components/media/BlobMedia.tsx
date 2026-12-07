@@ -134,6 +134,7 @@ export function BlobImage({
  */
 export function FramedImage({
   src,
+  alt,
   ratio,
   fit = 'contain',
   lazy,
@@ -143,6 +144,7 @@ export function FramedImage({
   style,
 }: {
   src: string;
+  alt?: string;
   ratio: number;
   fit?: 'contain' | 'cover';
   lazy?: boolean;
@@ -155,6 +157,7 @@ export function FramedImage({
     <div className={cn('relative w-full', className)} style={{ aspectRatio: ratio, ...style }}>
       <BlobImage
         src={src}
+        alt={alt}
         lazy={lazy}
         className="absolute inset-0"
         imgClassName={cn('size-full', fit === 'cover' ? 'object-cover' : 'object-contain', imgClassName)}

@@ -7,7 +7,7 @@ import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { BlobAudio, BlobImage, BlobVideo, FramedImage, RemoteFileCard } from '@/components/media/BlobMedia';
-import { type CarouselSlide, MediaCarousel } from '@/components/media/MediaCarousel';
+import { AltBadge, type CarouselSlide, MediaCarousel } from '@/components/media/MediaCarousel';
 import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
@@ -38,6 +38,8 @@ interface MessageTextProps {
   posters?: ReadonlyMap<string, string>;
   /** Pixel sizes of linked photos and videos (imeta `dim`), so their boxes are right before they load. */
   mediaSizes?: ReadonlyMap<string, MediaSize>;
+  /** What linked photos show (imeta `alt`), for screen readers and an ALT badge. */
+  mediaAlts?: ReadonlyMap<string, string>;
   /** Draw quoted posts (nostr:note / nevent) under the text; without it they show as links. */
   renderQuote?: (quote: QuoteRef) => ReactNode;
   renderShared?: (reference: ChatReference) => ReactNode;
@@ -53,7 +55,7 @@ interface MessageTextProps {
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
   const viewer = useMediaViewer();
   const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
   const keepCode = tagged || !!renderShared;
@@ -80,6 +82,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const shown = new Set<(typeof parts)[number]>([...images, ...videos, ...audios, ...files]);
 
   const sizeOf = (part: UrlPart & { safe: string }) => mediaSizes?.get(part.value) ?? mediaSizes?.get(part.safe);
+  const altOf = (part: UrlPart & { safe: string }) => mediaAlts?.get(part.value) ?? mediaAlts?.get(part.safe);
   // A post with several photos or videos shows them one at a time, in the order they were written.
   const visual = new Set<(typeof parts)[number]>([...images, ...videos]);
   const slides: CarouselSlide[] | undefined = fullMedia && visual.size > 1
@@ -88,6 +91,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
       src: part.safe,
       size: sizeOf(part),
       poster: part.media === 'video' ? posters?.get(part.safe) : undefined,
+      alt: part.media === 'video' ? undefined : altOf(part),
     }))
     : undefined;
 
@@ -189,6 +193,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
               key={`${image.safe}-${index}`}
               src={image.safe}
               size={sizeOf(image)}
+              alt={altOf(image)}
               count={images.length}
               index={index}
               fullMedia={fullMedia}
@@ -268,9 +273,11 @@ function tidyText<T extends Part | { type: 'code'; value: string }>(parts: reado
  * and posts around it stay put. A lone photo in a post is shown whole and as large as fits;
  * several share a grid. In a chat bubble photos fill their tile.
  */
-function ImageTile({ src, size: given, count, index, fullMedia, onOpen }: {
+function ImageTile({ src, size: given, alt, count, index, fullMedia, onOpen }: {
   src: string;
   size?: MediaSize;
+  /** What the photo shows, from the post. */
+  alt?: string;
   count: number;
   index: number;
   fullMedia: boolean;
@@ -278,22 +285,25 @@ function ImageTile({ src, size: given, count, index, fullMedia, onOpen }: {
 }) {
   const { size, learn } = useMediaSize(src, given);
   const single = count === 1;
-  const label = single ? t('Open photo') : tf('Open photo {n} of {total}', { n: index + 1, total: count });
+  const open = single ? t('Open photo') : tf('Open photo {n} of {total}', { n: index + 1, total: count });
+  const label = alt ? `${open}: ${alt}` : open;
   const tile = 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-white/5';
 
   if (fullMedia) {
     // Posts: the post's full width at the photo's own shape, whole. Only extreme strips get bars.
     const ratio = frameRatio(size, 1, single ? 0.3 : 0.75, single ? 5 : 1.5);
-    return (
+    const photo = (
       <button
         type="button"
         onClick={onOpen}
         aria-label={label}
         className={cn(tile, 'min-w-0 rounded-xl', single ? 'w-full' : 'grid place-items-center')}
       >
-        <FramedImage src={src} ratio={ratio} onSize={learn} className={single ? undefined : 'max-h-(--media-max-height)'} />
+        <FramedImage src={src} alt={alt} ratio={ratio} onSize={learn} className={single ? undefined : 'max-h-(--media-max-height)'} />
       </button>
     );
+    // The badge sits beside the photo's button, not in it: buttons don't nest.
+    return alt ? <div className="relative grid min-w-0">{photo}<AltBadge alt={alt} /></div> : photo;
   }
 
   if (!single) {
@@ -306,6 +316,7 @@ function ImageTile({ src, size: given, count, index, fullMedia, onOpen }: {
       >
         <BlobImage
           src={src}
+          alt={alt}
           className="size-full"
           imgClassName="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
         />
@@ -317,6 +328,7 @@ function ImageTile({ src, size: given, count, index, fullMedia, onOpen }: {
     <button type="button" onClick={onOpen} aria-label={label} className={tile}>
       <FramedImage
         src={src}
+        alt={alt}
         ratio={frameRatio(size, 4 / 3, 0.9, 1.9)}
         fit="cover"
         onSize={learn}

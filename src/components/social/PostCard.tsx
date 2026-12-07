@@ -56,6 +56,8 @@ interface PostMedia {
   posters: ReadonlyMap<string, string>;
   /** Pixel sizes (imeta `dim`), so photos and videos get their box before they load. */
   sizes: ReadonlyMap<string, MediaSize>;
+  /** What photos show (imeta `alt`). */
+  alts: ReadonlyMap<string, string>;
 }
 
 /** Media links of a post, from its NIP-92 imeta tags (Blossom URLs often have no file extension). */
@@ -64,6 +66,7 @@ function imetaMedia(event: NostrEvent): PostMedia {
   const videos = new Set<string>();
   const posters = new Map<string, string>();
   const sizes = new Map<string, MediaSize>();
+  const alts = new Map<string, string>();
   for (const tag of event.tags) {
     if (tag[0] !== 'imeta') continue;
     const fields = new Map(tag.slice(1).map((field) => [field.slice(0, field.indexOf(' ')), field.slice(field.indexOf(' ') + 1)]));
@@ -72,13 +75,15 @@ function imetaMedia(event: NostrEvent): PostMedia {
     if (!url) continue;
     const size = parseDim(fields.get('dim'));
     if (size) sizes.set(url, size);
+    const alt = fields.get('alt')?.trim();
+    if (alt) alts.set(url, alt.slice(0, 2000));
     if (mime?.startsWith('video/')) {
       videos.add(url);
       const poster = sanitizeUrl(fields.get('image'));
       if (poster) posters.set(url, poster);
     } else if (!mime || mime.startsWith('image/')) images.add(url);
   }
-  return { images, videos, posters, sizes };
+  return { images, videos, posters, sizes, alts };
 }
 
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
@@ -222,6 +227,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               videoUrls={media.videos}
               posters={media.posters}
               mediaSizes={media.sizes}
+              mediaAlts={media.alts}
               hashtags
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
@@ -495,7 +501,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <SocialBlockMenu pubkey={event.pubkey} className="ms-auto -me-1.5 pointer-coarse:-my-2.5" />
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
-      <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
     </div>
   );
 }

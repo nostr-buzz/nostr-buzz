@@ -2222,4 +2222,10 @@ export const fa: Record<string, string> = {
   "Translated from {language}": "ترجمه از {language}",
   "Hide": "پنهان کردن",
   "Translating…": "در حال ترجمه…",
+  "Photo description": "توضیح عکس",
+  "Describe this photo": "این عکس را توصیف کنید",
+  "For people who use screen readers.": "برای کسانی که از صفحه‌خوان استفاده می‌کنند.",
+  "What is in the photo?": "در عکس چه دیده می‌شود؟",
+  "Edit photo description": "ویرایش توضیح عکس",
+  "Describe photo": "توصیف عکس",
 };

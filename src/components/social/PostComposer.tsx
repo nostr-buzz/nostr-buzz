@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, X } from 'lucide-react';
+import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -26,6 +26,7 @@ import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
+import { AltTextDialog } from '@/components/social/AltTextDialog';
 import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
 import { PollEditor } from '@/components/social/Poll';
 import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
@@ -42,6 +43,7 @@ import {
   usePostDrafts,
   useScheduledPosts,
 } from '@/lib/social/postQueue';
+import { altTextOf, withAltText } from '@/lib/media/altText';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
@@ -59,7 +61,7 @@ interface Attachment {
   file?: File;
   name: string;
   type: string;
-  /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). */
+  /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). A description is its `alt`. */
   uploaded?: { url: string; tags: string[][] };
 }
 
@@ -98,6 +100,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
   }, [text]);
   const [attachments, setAttachments] = useState<Attachment[]>(() => restored ? fromDraft(restored.media) : []);
+  /** The photo being described. */
+  const [describing, setDescribing] = useState<string>();
   /** The draft being finished, so saving it again replaces it. */
   const [draftId, setDraftId] = useState(restored?.id);
   /** When to post, in milliseconds; unset posts now. */
@@ -331,27 +335,49 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
 
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">
-                {attachments.map(({ id, file, name, type, uploaded }) => (
-                  <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
-                    <div className="grid flex-1 place-items-center">
-                      {file ? <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
-                        : uploaded && (type.startsWith('video/')
-                          ? <BlobVideo src={uploaded.url} />
-                          : <BlobImage src={uploaded.url} alt={name} lazy={false} imgClassName="media-contain" />)}
-                    </div>
-                    <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
-                      {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
-                      <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
-                      <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
-                        disabled={busy} aria-label={type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
-                        onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
-                        <X className="size-4" />
-                      </Button>
-                    </figcaption>
-                  </figure>
-                ))}
+                {attachments.map(({ id, file, name, type, uploaded }) => {
+                  const alt = uploaded ? altTextOf(uploaded.tags) : '';
+                  return (
+                    <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
+                      <div className="grid flex-1 place-items-center">
+                        {file ? <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
+                          : uploaded && (type.startsWith('video/')
+                            ? <BlobVideo src={uploaded.url} />
+                            : <BlobImage src={uploaded.url} alt={alt || name} lazy={false} imgClassName="media-contain" />)}
+                      </div>
+                      <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
+                        {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
+                        <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
+                        {uploaded && type.startsWith('image/') && (
+                          <Button type="button" variant={alt ? 'secondary' : 'ghost'} size="sm" disabled={busy} onClick={() => setDescribing(id)}
+                            aria-label={alt ? t('Edit photo description') : t('Describe photo')}
+                            className="h-8 shrink-0 gap-1 rounded-full px-2.5 text-xs font-bold tracking-wide">
+                            {alt && <Check aria-hidden="true" className="size-3.5" />}ALT
+                          </Button>
+                        )}
+                        <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
+                          disabled={busy} aria-label={type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
+                          onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
+                          <X className="size-4" />
+                        </Button>
+                      </figcaption>
+                    </figure>
+                  );
+                })}
               </div>
             )}
+
+            {describing && (() => {
+              const item = attachments.find(attachment => attachment.id === describing);
+              if (!item?.uploaded) return null;
+              const { url, tags } = item.uploaded;
+              return (
+                <AltTextDialog value={altTextOf(tags)} preview={url} onClose={() => setDescribing(undefined)}
+                  onSave={alt => setAttachments(current => current.map(attachment => attachment.id === describing && attachment.uploaded
+                    ? { ...attachment, uploaded: { ...attachment.uploaded, tags: withAltText(attachment.uploaded.tags, alt) } }
+                    : attachment))} />
+              );
+            })()}
 
             {poll && <PollEditor value={poll} onChange={setPoll} onRemove={() => setPoll(null)} disabled={busy} />}
 

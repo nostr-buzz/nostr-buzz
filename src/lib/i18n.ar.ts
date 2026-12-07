@@ -2222,4 +2222,10 @@ export const ar: Record<string, string> = {
   "Translated from {language}": "مترجم من {language}",
   "Hide": "إخفاء",
   "Translating…": "جارٍ الترجمة…",
+  "Photo description": "وصف الصورة",
+  "Describe this photo": "صِف هذه الصورة",
+  "For people who use screen readers.": "لمن يستخدمون قارئ الشاشة.",
+  "What is in the photo?": "ماذا في الصورة؟",
+  "Edit photo description": "تعديل وصف الصورة",
+  "Describe photo": "أضف وصفًا للصورة",
 };
