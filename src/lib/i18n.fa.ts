@@ -2269,4 +2269,5 @@ export const fa: Record<string, string> = {
   "More communities": "انجمن‌های دیگر",
   "Stop and listen": "توقف و گوش دادن",
   "Delete recording": "حذف ضبط",
+  "All results": "همه نتیجه‌ها",
 };

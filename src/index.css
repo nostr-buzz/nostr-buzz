@@ -803,6 +803,17 @@ body[data-scroll-locked] > .os-scrollbar,
   animation: highlight-flash 1.4s ease-in-out;
 }
 
+/* Words found by chat search (CSS Custom Highlight API), the current match solid.
+ * The build's CSS minifier warns it doesn't know ::highlight but keeps both rules. */
+::highlight(chat-search) {
+  background-color: hsl(43 96% 56% / 0.4);
+}
+
+::highlight(chat-search-current) {
+  background-color: hsl(43 96% 56%);
+  color: hsl(30 20% 8%);
+}
+
 /* A buzz bubble shakes once when it lands */
 .buzz-bubble-fresh {
   animation: buzz-shake-soft 0.45s ease-in-out 3;

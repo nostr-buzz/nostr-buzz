@@ -2269,4 +2269,5 @@ export const ar: Record<string, string> = {
   "More communities": "مجتمعات أخرى",
   "Stop and listen": "إيقاف والاستماع",
   "Delete recording": "حذف التسجيل",
+  "All results": "كل النتائج",
 };

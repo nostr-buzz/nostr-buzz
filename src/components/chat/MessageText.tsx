@@ -181,7 +181,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   return (
     <div className={cn('min-w-0', className)}>
       {!onlyMedia && (
-        <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+        <p dir="auto" data-message-text="" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
           {nodes}
         </p>
       )}
