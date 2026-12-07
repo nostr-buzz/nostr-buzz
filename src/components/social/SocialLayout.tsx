@@ -150,7 +150,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   return (
     <div className="safe-sides min-h-dvh bg-background text-foreground">
       <div className="mx-auto flex max-w-7xl justify-center">
-        <ScrollArea asChild className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start md:flex xl:w-52">
+        <ScrollArea asChild className="overlay-rail sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start md:flex xl:w-60">
           <aside aria-label={t('Social sidebar')} className="flex flex-col items-stretch overscroll-y-contain px-3 py-4 *:shrink-0 xl:px-4">
             <AppSwitcher current="social" collapsible className="mb-6 min-h-11 justify-center xl:self-start" />
             <nav aria-label={t('Social')}>
