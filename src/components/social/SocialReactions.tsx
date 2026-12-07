@@ -37,9 +37,8 @@ function groupReactions(events: NostrEvent[], viewer?: string) {
   return grouped;
 }
 
-export function SocialReactions({ events, viewer, targetAuthor, onSend, onRemove }: Props) {
+function useReactionToggle({ events, viewer, onSend, onRemove }: Omit<Props, 'targetAuthor'>) {
   const groups = useMemo(() => groupReactions(events, viewer), [events, viewer]);
-  const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const { toast } = useToast();
@@ -55,11 +54,28 @@ export function SocialReactions({ events, viewer, targetAuthor, onSend, onRemove
       toast({ title: t('Could not update reaction'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally { lock.current = false; setBusy(false); }
   }
-  if (!viewer && !groups.size) return null;
-  return <div role="group" aria-label={t('Emoji reactions')} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-    {viewer && <EmojiPicker onSelect={(token, emoji) => void toggle(token, emojiTagsForText(token, emoji ? [emoji] : []))}>
-      <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t('Add emoji reaction')} title={t('Add emoji reaction')}><SmilePlus /></Button>
-    </EmojiPicker>}
+  return { groups, busy, toggle };
+}
+
+/** The emoji button of a post's action bar. Without an account it asks to join instead. */
+export function AddReactionButton({ className, onNeedLogin, ...props }: Omit<Props, 'targetAuthor'> & { className?: string; onNeedLogin: () => void }) {
+  const { busy, toggle } = useReactionToggle(props);
+  const button = (
+    <button type="button" disabled={busy} aria-label={t('Add emoji reaction')} title={t('Add emoji reaction')} className={className}
+      onClick={props.viewer ? undefined : onNeedLogin}>
+      <SmilePlus className="size-[18px]" />
+    </button>
+  );
+  if (!props.viewer) return button;
+  return <EmojiPicker onSelect={(token, emoji) => void toggle(token, emojiTagsForText(token, emoji ? [emoji] : []))}>{button}</EmojiPicker>;
+}
+
+/** The emoji reactions under a post, shown only when there are some. */
+export function SocialReactions({ events, viewer, targetAuthor, onSend, onRemove }: Props) {
+  const { groups, busy, toggle } = useReactionToggle({ events, viewer, onSend, onRemove });
+  const [expanded, setExpanded] = useState(false);
+  if (!groups.size) return null;
+  return <div role="group" aria-label={t('Emoji reactions')} className="mt-2 flex flex-wrap items-center gap-1.5">
     {[...groups.entries()].slice(0, expanded ? undefined : 6).map(([key, group]) => (
       <EmojiReactionButton key={key} emoji={group.token} tags={group.tags} count={group.authors.size}
         selected={group.mine.length > 0} context="post" readOwner={viewer === targetAuthor ? viewer : undefined} readIds={group.incoming}

@@ -13,7 +13,7 @@ import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/User
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
-import { SocialReactions } from '@/components/social/SocialReactions';
+import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
@@ -28,6 +28,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useIsBlocked } from '@/hooks/useBlockList';
+import { useNip05Verified } from '@/hooks/useNip05';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { noteQueryKey, type PostStats, usePostStats, useNote, useSocialRelays, useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
@@ -36,9 +37,10 @@ import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
-import { displayName, shortNpub } from '@/lib/format';
+import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
+import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
 
@@ -48,6 +50,8 @@ interface PostMedia {
   videos: ReadonlySet<string>;
   /** A video's cover picture (imeta `image`). */
   posters: ReadonlyMap<string, string>;
+  /** Pixel sizes (imeta `dim`), so photos and videos get their box before they load. */
+  sizes: ReadonlyMap<string, MediaSize>;
 }
 
 /** Media links of a post, from its NIP-92 imeta tags (Blossom URLs often have no file extension). */
@@ -55,19 +59,22 @@ function imetaMedia(event: NostrEvent): PostMedia {
   const images = new Set<string>();
   const videos = new Set<string>();
   const posters = new Map<string, string>();
+  const sizes = new Map<string, MediaSize>();
   for (const tag of event.tags) {
     if (tag[0] !== 'imeta') continue;
     const fields = new Map(tag.slice(1).map((field) => [field.slice(0, field.indexOf(' ')), field.slice(field.indexOf(' ') + 1)]));
     const url = fields.get('url');
     const mime = fields.get('m');
     if (!url) continue;
+    const size = parseDim(fields.get('dim'));
+    if (size) sizes.set(url, size);
     if (mime?.startsWith('video/')) {
       videos.add(url);
       const poster = sanitizeUrl(fields.get('image'));
       if (poster) posters.set(url, poster);
     } else if (!mime || mime.startsWith('image/')) images.add(url);
   }
-  return { images, videos, posters };
+  return { images, videos, posters, sizes };
 }
 
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
@@ -130,6 +137,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const issuer = descriptorUrl && descriptor?.allowsNostr ? descriptor.nostrPubkey : undefined;
   const postStats = useMemo(() => forPost(event, issuer), [forPost, event, issuer]);
   const metadata = author.data?.metadata;
+  const verified = useNip05Verified(metadata?.nip05, event.pubkey);
   const npub = nip19.npubEncode(event.pubkey);
   const media = useMemo(() => imetaMedia(event), [event]);
   const warning = contentWarning(event);
@@ -149,6 +157,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   return (
     <article
       onClick={open}
+      data-scroll-anchor={event.id}
       className={cn('relative border-b transition-colors', !focus && 'cursor-pointer hover:bg-accent/30', threadLine && 'border-b-0')}
     >
       {/* The card's click is mouse only. This link is the same action for keyboards and screen readers. */}
@@ -166,20 +175,23 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           {threadLine && <span className="mt-1 w-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1 text-[15px]">
-            <Link to={`/${npub}`} className="min-w-0 truncate font-bold hover:underline" dir="auto">
+          <div className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
+            {/* The name keeps its room; the address gives way first. */}
+            <Link to={`/${npub}`} className="min-w-0 shrink truncate font-bold hover:underline" dir="auto">
               <ProfileEmojiText text={displayName(event.pubkey, metadata)} tags={author.data?.event?.tags ?? []} />
             </Link>
-            <span className="min-w-0 truncate text-muted-foreground">{metadata?.nip05 || shortNpub(event.pubkey)}</span>
+            {verified && metadata?.nip05 && (
+              <span className="min-w-0 shrink-[4] truncate text-muted-foreground" dir="ltr">{prettyNip05(metadata.nip05)}</span>
+            )}
             {!focus && (
               <>
-                <span className="text-muted-foreground" aria-hidden="true">
+                <span className="shrink-0 text-muted-foreground" aria-hidden="true">
                   ·
                 </span>
-                <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
+                <RelativeTime seconds={event.created_at} short className="shrink-0 text-muted-foreground hover:underline" />
               </>
             )}
-            <PostMenu event={event} relayHints={relayHints} className="ms-auto" />
+            <PostMenu event={event} relayHints={relayHints} className="ms-auto shrink-0" />
           </div>
 
           {replyTo && (
@@ -205,6 +217,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               imageUrls={media.images}
               videoUrls={media.videos}
               posters={media.posters}
+              mediaSizes={media.sizes}
               hashtags
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
@@ -283,13 +296,18 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
     }
   };
 
-  const button = 'flex items-center justify-center gap-1.5 rounded-full p-2 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
+  // Five equal columns and Share at the end: every icon starts its column, so the six are evenly
+  // spaced across the post whatever the counts, and line up from post to post. On touch screens
+  // the tap area grows around each button without moving anything.
+  const button = 'relative flex h-9 items-center gap-1 justify-self-start rounded-full px-2 text-sm text-muted-foreground tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5';
+  const count = (n: number) => <span className="min-w-[2ch] text-start">{n > 0 ? compactCount(n) : ''}</span>;
 
   return (
-    <div className="mt-1 -ms-2 flex max-w-md flex-wrap items-center justify-between pointer-coarse:-ms-3">
-      <button type="button" aria-label={tf('Reply ({n})', { n: stats.replies })} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')} onClick={() => !needLogin() && setDialog('reply')}>
-        <MessageCircle className="size-[18px]" />
-        {stats.replies > 0 && compactCount(stats.replies)}
+    <>
+    <div role="group" aria-label={t('Post actions')} className="mt-1.5 -mx-2 grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-center">
+      <button type="button" aria-label={tf('Reply ({n})', { n: stats.replies })} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')} onClick={() => !needLogin() && setDialog('reply')}>
+        <MessageCircle className="size-[18px] shrink-0" />
+        {count(stats.replies)}
       </button>
 
       <DropdownMenu>
@@ -297,10 +315,10 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
           <button
             type="button"
             aria-label={tf('Repost ({n})', { n: reposts })}
-            className={cn(button, 'hover:bg-emerald-500/10 hover:text-emerald-500', isReposted && 'text-emerald-500')}
+            className={cn(button, 'hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400', isReposted && 'text-emerald-600 dark:text-emerald-400')}
           >
-            <Repeat2 className="size-[18px]" />
-            {reposts > 0 && compactCount(reposts)}
+            <Repeat2 className="size-[18px] shrink-0" />
+            {count(reposts)}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -313,16 +331,19 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <button ref={likeRef} type="button" aria-label={tf('Like ({n})', { n: likes })} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-500', isLiked && 'text-pink-500')} onClick={toggleLike}>
-        <Heart className={cn('size-[18px]', isLiked && 'fill-current')} />
-        {likes > 0 && compactCount(likes)}
+      <button ref={likeRef} type="button" aria-label={tf('Like ({n})', { n: likes })} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
+        <Heart className={cn('size-[18px] shrink-0 motion-safe:transition-transform', isLiked && 'fill-current motion-safe:scale-110')} />
+        {count(likes)}
       </button>
+
+      <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions}
+        onNeedLogin={needLogin} className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400')} />
 
       <button
         type="button"
         aria-label={t('Send a zap')}
         disabled={!canZapAuthor}
-        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-500 disabled:opacity-40', zapped && 'text-amber-500')}
+        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 dark:hover:text-amber-400', zapped && 'text-amber-600 dark:text-amber-400')}
         onClick={() => !needLogin() && setDialog('zap')}
       >
         <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
@@ -330,7 +351,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
 
       {event.kind === NOTE ? <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')}>
+          <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}>
             <Share className="size-[18px]" />
           </button>
         </DropdownMenuTrigger>
@@ -340,10 +361,11 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
           {user && <SocialChatMenuItems event={event} path={path} viewer={user.pubkey}
             onSend={reference => setForward({ reference, viewer: user.pubkey })} />}
         </DropdownMenuContent>
-      </DropdownMenu> : <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-500')}
+      </DropdownMenu> : <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}
         onClick={() => void share(typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches)}>
         <Share className="size-[18px]" />
       </button>}
+    </div>
       {forward && forward.viewer === user?.pubkey && <SendToChatDialog text={forward.reference} onClose={() => setForward(undefined)} />}
 
       {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
@@ -355,10 +377,8 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         />
       )}
       {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} open onOpenChange={(value) => !value && setDialog(null)} />}
-      <div className="basis-full">
-        <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={event.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
-      </div>
-    </div>
+      <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={event.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
+    </>
   );
 }
 
@@ -433,7 +453,19 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   const event = note.data;
   const blocked = useIsBlocked(event?.pubkey);
   if (blocked) return null;
-  if (note.isLoading) return <Skeleton className="h-20 w-full rounded-xl" />;
+  if (note.isLoading) {
+    // Shaped like the quote it stands for: author line and two lines of text.
+    return (
+      <div className="rounded-xl border px-3 py-2" aria-hidden="true">
+        <div className="flex h-6 items-center gap-1.5">
+          <Skeleton className="size-5 rounded-full" />
+          <Skeleton className="h-3.5 w-28" />
+        </div>
+        <Skeleton className="mt-1.5 h-3.5 w-full" />
+        <Skeleton className="mt-1.5 mb-0.5 h-3.5 w-3/4" />
+      </div>
+    );
+  }
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('Post not found')}</p>;
   const media = imetaMedia(event);
   return (
@@ -446,15 +478,17 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
       }}
       className="cursor-pointer rounded-xl border px-3 py-2 transition-colors hover:bg-accent/40"
     >
-      <div className="flex items-center gap-1.5 text-sm">
+      <div className="flex h-6 items-center gap-1.5 text-sm">
         <Link to={postRoute(event)} className="flex min-w-0 items-center gap-1.5 rounded-sm hover:underline">
           <UserAvatar pubkey={event.pubkey} className="size-5" />
           <AuthorName pubkey={event.pubkey} className="min-w-0 truncate font-bold" />
         </Link>
-        <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
-        <SocialBlockMenu pubkey={event.pubkey} />
+        <span className="shrink-0 text-muted-foreground" aria-hidden="true">·</span>
+        <RelativeTime seconds={event.created_at} short className="shrink-0 text-muted-foreground" />
+        <SocialBlockMenu pubkey={event.pubkey} className="ms-auto -me-1.5 pointer-coarse:-my-2.5" />
       </div>
-      <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} hashtags className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
+      <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
     </div>
   );
 }

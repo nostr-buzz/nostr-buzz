@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Copy, Forward, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
+import { Copy, Forward, Link2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -59,7 +59,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { isEmojiOnly } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
-import { mediaLayoutOf } from '@/lib/messageParts';
+import { mediaLayoutOf, tokenize, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -155,6 +155,15 @@ export function MessageBubble(props: MessageBubbleProps) {
   const [forwarding, setForwarding] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
+  // A stranger's custom emoji would load pictures from their server: show the :code: instead.
+  const emojiTags = conversation.isRequest ? undefined : message.tags;
+  // Phones can't select part of a bubble, so a link gets its own copy action.
+  const link = useMemo(
+    () => message.kind === DM_KIND.file ? undefined : tokenize(message.content).find((part): part is UrlPart & { safe: string } => part.type === 'url' && !!part.safe)?.safe,
+    [message.kind, message.content],
+  );
+  /** Double tap leaves a heart on touch screens; a mouse double click selects a word instead. */
+  const pointerType = useRef('');
 
   const replyHintRef = useRef<HTMLSpanElement>(null);
   const swipeArmed = useRef(false);
@@ -169,8 +178,8 @@ export function MessageBubble(props: MessageBubbleProps) {
     if (replyHintRef.current) replyHintRef.current.style.opacity = '0';
     swipeArmed.current = false;
   };
+  // Touch only: a mouse drag selects text.
   useSwipe(contextTrigger, {
-    allowMouse: true,
     onStart: () => contextTrigger.current?.dataset.state !== 'open',
     onMove: dx => {
       const bubble = contextTrigger.current;
@@ -218,9 +227,9 @@ export function MessageBubble(props: MessageBubbleProps) {
     });
   };
 
-  const copy = async () => {
+  const copy = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(message.content);
+      await navigator.clipboard.writeText(text);
       toast({ title: t('Copied') });
     } catch {
       toast({ title: t('Could not copy'), variant: 'destructive' });
@@ -289,8 +298,13 @@ export function MessageBubble(props: MessageBubbleProps) {
           </Item>
         )}
         {message.kind !== DM_KIND.file && message.content && (
-          <Item onSelect={() => void copy()}>
+          <Item onSelect={() => void copy(message.content)}>
             <Copy /> {t('Copy text')}
+          </Item>
+        )}
+        {link && (
+          <Item onSelect={() => void copy(link)}>
+            <Link2 /> {t('Copy link')}
           </Item>
         )}
         {canEdit && (
@@ -344,7 +358,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               {(reactions ?? []).map(group => (
                 <div key={group.key} className="flex items-start gap-3">
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-lg [--custom-emoji-size:1.375rem]">
-                    <CustomEmojiText text={group.emoji} tags={group.custom ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined} />
+                    <CustomEmojiText text={group.emoji} tags={group.custom && emojiTags ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined} />
                   </span>
                   <ul className="min-w-0 flex-1 space-y-1 pt-1.5 text-sm">
                     {group.pubkeys.map(pubkey => (
@@ -482,7 +496,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   }
 
   /* ------------------------------ regular bubble ----------------------------- */
-  const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content, message.tags);
+  const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content, emojiTags ?? []);
   const floatingEmoji = emojiOnly && !replyTarget;
   const isPhoto = message.kind === DM_KIND.file && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
   const mediaLayout = message.kind === DM_KIND.file || emojiOnly ? { hasMedia: false, onlyMedia: false } : mediaLayoutOf(message.content);
@@ -534,9 +548,10 @@ export function MessageBubble(props: MessageBubbleProps) {
             <div
               ref={contextTrigger}
               tabIndex={-1}
+              onPointerDown={(event) => { pointerType.current = event.pointerType; }}
               // Two quick taps leave a heart, like other messengers. Links, buttons and media keep their own taps.
               onDoubleClick={(event) => {
-                if (!canReact || (event.target instanceof Element && event.target.closest('a, button, video, audio, input'))) return;
+                if (!canReact || pointerType.current === 'mouse' || (event.target instanceof Element && event.target.closest('a, button, video, audio, input'))) return;
                 hapticTick();
                 if (!reactions?.some(group => group.emoji === '❤️' && group.mine)) react('❤️');
               }}
@@ -572,12 +587,12 @@ export function MessageBubble(props: MessageBubbleProps) {
                   className="relative mb-2 grid w-full min-w-0 gap-0.5 rounded-lg bg-black/5 py-2 pe-3 ps-3 text-start hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-amber-600 dark:bg-white/7 dark:before:bg-amber-400 dark:hover:bg-white/12"
                 >
                   <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 font-semibold text-amber-900 dark:text-amber-200">
-                    <Reply aria-hidden="true" className="size-3.5 shrink-0 rtl:-scale-x-100" />
+                    <Reply aria-hidden="true" className="size-3.5 shrink-0" />
                     <span className="sr-only">{t('Reply to')} </span>
                     <AuthorName pubkey={replyTarget.pubkey} className="min-w-0 truncate" />
                   </span>
                   <span className="line-clamp-2 min-w-0 text-start text-sm leading-6 wrap-anywhere [--custom-emoji-size:1.4rem] [--native-emoji-size:1.3rem]" dir="auto">
-                    <PreviewText text={messagePreview(replyTarget)} tags={replyTarget.tags} />
+                    <PreviewText text={messagePreview(replyTarget)} tags={conversation.isRequest ? undefined : replyTarget.tags} />
                   </span>
                 </button>
               )}
@@ -591,17 +606,17 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <EncryptedFile message={message} />
                 ) : emojiOnly ? (
                   <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
-                    <CustomEmojiText text={message.content} tags={message.tags} />
+                    <CustomEmojiText text={message.content} tags={emojiTags} />
                   </p>
                 ) : (
-                  <MessageText content={message.content} emojiTags={message.tags} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug"
+                  <MessageText content={message.content} emojiTags={emojiTags} previews={!conversation.isRequest} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug"
                     renderShared={reference => <SharedPostCard reference={reference} preview={settings.linkPreviews && !conversation.isRequest} />} />
                 )}
                 {meta}
               </div>
             </div>
           </ContextMenuTrigger>
-          <ContextMenuContent className="w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>
+          <ContextMenuContent className="min-w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>
             {menu(CONTEXT_KIT)}
           </ContextMenuContent>
         </ContextMenu>
@@ -612,7 +627,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               <EmojiReactionButton
                 key={group.key}
                 emoji={group.emoji}
-                tags={group.custom ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined}
+                tags={group.custom && emojiTags ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined}
                 count={group.pubkeys.length}
                 readOwner={props.viewer}
                 readIds={group.readIds}
@@ -663,13 +678,14 @@ function ActionsButton({ children, ref, onCloseAutoFocus }: {
           ref={ref}
           type="button"
           aria-label={t('Message actions')}
-          className="mb-1 hidden size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 md:flex"
+          className="mb-1 hidden size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 md:flex pointer-coarse:opacity-100"
         >
           <MoreHorizontal className="size-4" />
         </button>
       </DropdownMenuTrigger>
       {/* Don't pull focus back to the trigger: "Reply"/"Edit" move it to the composer. */}
-      <DropdownMenuContent className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
+      {/* Wide enough for the whole row of quick reactions. */}
+      <DropdownMenuContent className="min-w-56" onCloseAutoFocus={onCloseAutoFocus}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

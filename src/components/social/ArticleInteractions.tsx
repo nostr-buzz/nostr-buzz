@@ -12,7 +12,7 @@ import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
-import { SocialReactions } from '@/components/social/SocialReactions';
+import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { ZapActivity } from '@/components/social/ZapActivity';
@@ -221,6 +221,8 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>
           <Heart className={cn('size-[18px]', stats.myLikes.length > 0 && 'fill-current')} />{count(stats.likes)}
         </button>
+        <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={actions.react} onRemove={actions.removeReactions}
+          onNeedLogin={signIn} className={control} />
         <button type="button" className={cn(control, stats.zapped && 'text-amber-700 dark:text-amber-400')} disabled={!canZap}
           title={canZap ? labels.zap : t('This author has no Lightning address')} aria-label={labels.verifiedZaps(stats.zaps.length)}
           onClick={() => signIn() && setZapEvent(target.event)}>

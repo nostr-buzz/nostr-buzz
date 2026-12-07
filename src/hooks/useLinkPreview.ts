@@ -18,3 +18,18 @@ export function useLinkPreview(url: string | undefined) {
   // A disabled query still returns what it cached: turning the setting off must hide cards at once.
   return enabled ? query.data : undefined;
 }
+
+/** Same, with whether a preview is still being looked up (to hold its place). */
+export function useLinkPreviewState(url: string | undefined) {
+  const { settings } = useChatSettings();
+  const enabled = !!url && settings.linkPreviews && linkPreviewsAvailable();
+  const query = useQuery({
+    queryKey: ['link-preview', url ?? ''],
+    enabled,
+    queryFn: ({ signal }) => (url ? fetchLinkPreview(url, AbortSignal.any([signal, AbortSignal.timeout(10_000)])) : null),
+    staleTime: Infinity,
+    gcTime: 60 * 60 * 1000,
+    retry: false,
+  });
+  return { data: enabled ? query.data : undefined, loading: enabled && query.isPending };
+}

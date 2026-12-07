@@ -12,18 +12,11 @@ import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
 import { fileNameFor } from '@/lib/media/blobs';
+import { parseDim } from '@/lib/media/dimensions';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 const MAX_AUTO_DOWNLOAD = 25 * 1024 * 1024;
-
-function parseDim(value: string | undefined): { width: number; height: number } | undefined {
-  const match = value?.match(/^(\d{1,5})x(\d{1,5})$/);
-  if (!match) return undefined;
-  const width = Number(match[1]);
-  const height = Number(match[2]);
-  return width > 0 && height > 0 ? { width, height } : undefined;
-}
 
 /** Largest and smallest box a photo or video takes in the chat (CSS px). */
 const MEDIA_MAX_WIDTH = 320;
@@ -134,7 +127,9 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
               const { naturalWidth, naturalHeight } = event.currentTarget;
               if (!dim && naturalWidth > 0 && naturalHeight > 0) setLoadedDim({ width: naturalWidth, height: naturalHeight });
             }}
-            className={cn('size-full object-cover', uploading && 'opacity-60')}
+            // Without a known size the box takes the picture's shape once it has loaded:
+            // until then only the placeholder shows, never a wrongly cropped picture.
+            className={cn('size-full object-cover', uploading ? 'opacity-60' : !dim && !loadedDim && 'opacity-0')}
           />
           {uploading && (
             <span className="absolute inset-0 flex items-center justify-center">
@@ -154,7 +149,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
           type="button"
           aria-label={t('Full screen')}
           onClick={() => viewer.open([{ kind: 'video', src, name }])}
-          className="absolute top-2 end-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          className="absolute top-2 end-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none pointer-coarse:size-11 pointer-coarse:opacity-100"
         >
           <Maximize2 className="size-4" />
         </button>

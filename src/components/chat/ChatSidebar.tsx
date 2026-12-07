@@ -2,7 +2,7 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
@@ -89,6 +89,14 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
   const loading = status === 'loading' && conversations.length === 0;
 
+  // On phones an open chat hides the list (display: none), which forgets how far it was
+  // scrolled. Keep the place and put it back when the list shows again.
+  const listRef = useRef<HTMLElement>(null);
+  const listTop = useRef(0);
+  useLayoutEffect(() => {
+    if (sidebarVisible && listRef.current) listRef.current.scrollTop = listTop.current;
+  }, [sidebarVisible]);
+
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-1 px-3">
@@ -115,7 +123,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
               type="button"
               onClick={() => setQuery('')}
               aria-label={t('Clear search')}
-              className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
             >
               <X className="size-4" />
             </button>
@@ -158,7 +166,15 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       </div>
 
       <ScrollArea asChild className="overlay-rail flex-1">
-        <nav aria-label={t('Conversations')} className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
+        <nav
+          ref={listRef}
+          onScroll={(event) => {
+            // A hidden list reports 0: that is not a place to come back to.
+            if (event.currentTarget.clientHeight > 0) listTop.current = event.currentTarget.scrollTop;
+          }}
+          aria-label={t('Conversations')}
+          className="px-2 pb-[calc(var(--safe-bottom)+6rem)]"
+        >
           {activeTab === 'requests' && !deferredQuery && (
             <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
           )}

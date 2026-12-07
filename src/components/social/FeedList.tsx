@@ -1,11 +1,11 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
-import { Loader2, Repeat2, Undo2 } from 'lucide-react';
+import { ArrowUp, Loader2, Repeat2, Undo2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
-import { AuthorName } from '@/components/chat/UserAvatar';
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
@@ -20,9 +20,11 @@ import { usePostStats, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, NOTE, REPOST, repostedEvent, repostedId, resolveGenericReposts } from '@/lib/social/notes';
+import { assignFeedBlocks, groupFeedBlocks } from '@/lib/social/feedBlocks';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
-import { t } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { t, tf } from '@/lib/i18n';
 const CHUNK = 40;
 
 /** Resolve pointer-only reposts together, including posts only available on their hinted relay. */
@@ -55,9 +57,11 @@ function useRepostedNotes(events: NostrEvent[], near: boolean) {
 function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAuthor?: string }) {
   const { user } = useCurrentUser();
   const [removing, setRemoving] = useState(false);
-  return <div className="mx-4 flex items-center gap-2 pt-2 sm:mx-6">
-    <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-xs font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-      <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" /> {t('{name} reposted').split('{name}')[0]}<AuthorName pubkey={event.pubkey} className="truncate" />{t('{name} reposted').split('{name}')[1]}
+  const [before, after = ''] = t('{name} reposted').split('{name}');
+  return <div className="mx-4 flex min-h-8 items-center gap-2 pt-2 ps-7">
+    <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2.5 rounded-sm text-[13px] font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+      <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{before}<AuthorName pubkey={event.pubkey} />{after}</span>
     </Link>
     {user?.pubkey === event.pubkey
       ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label={t('Remove your repost')} title={t('Remove your repost')} onClick={() => setRemoving(true)}><Undo2 /></Button>
@@ -95,20 +99,30 @@ function useAddressableReposts(events: NostrEvent[], near: boolean, blocked: Rea
   };
 }
 
+/** Blocks already read, by their first post: back on the feed they draw their reposts at once. */
+const visitedChunks = new Set<string>();
+const MAX_VISITED_CHUNKS = 500;
+
 /** Stats are fetched per block of 40 posts, so loading more doesn't refetch the ones above. */
 export function FeedChunk({ events }: { events: NostrEvent[] }) {
   const element = useRef<HTMLDivElement>(null);
+  const first = events[0]?.id ?? '';
   const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined');
-  const [visited, setVisited] = useState(visible);
+  // A block seen before (Back from a post) resolves its reposts at once, so the posts above the
+  // reader keep their height and the feed opens where it was left.
+  const [visited, setVisited] = useState(() => visible || visitedChunks.has(first));
   useEffect(() => {
     if (!element.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(([entry]) => {
       setVisible(entry.isIntersecting);
-      if (entry.isIntersecting) setVisited(true);
+      if (!entry.isIntersecting) return;
+      setVisited(true);
+      visitedChunks.add(first);
+      if (visitedChunks.size > MAX_VISITED_CHUNKS) visitedChunks.delete(visitedChunks.values().next().value!);
     }, { rootMargin: '600px' });
     observer.observe(element.current);
     return () => observer.disconnect();
-  }, []);
+  }, [first]);
   const { user } = useCurrentUser();
   const blocked = useBlockedSet();
   const notes = useRepostedNotes(events, visited);
@@ -150,6 +164,66 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   );
 }
 
+interface HeldFeed { ids: ReadonlySet<string>; oldest: number }
+
+/** What each feed showed, by history entry: Back from a post finds the same posts, not newer ones. */
+const heldFeeds = new Map<string, HeldFeed>();
+const MAX_HELD_FEEDS = 30;
+
+/**
+ * Posts that arrive above the ones being read wait behind a "new posts" button instead of
+ * pushing the feed down. Older pages and the reader's own posts show at once.
+ */
+function useHeldFeed(events: NostrEvent[], hold: boolean, viewer: string | undefined, memory: string) {
+  const [shown, setShown] = useState<HeldFeed | null>(() => heldFeeds.get(memory) ?? null);
+  let next = shown;
+  if (!hold || !events.length) next = shown;
+  else if (!next) next = { ids: new Set(events.map(event => event.id)), oldest: Math.min(...events.map(event => event.created_at)) };
+  else {
+    const accept = events.filter(event => !next!.ids.has(event.id) && (event.created_at <= next!.oldest || event.pubkey === viewer));
+    if (accept.length) {
+      next = {
+        ids: new Set([...next.ids, ...accept.map(event => event.id)]),
+        oldest: Math.min(next.oldest, ...accept.filter(event => event.pubkey !== viewer).map(event => event.created_at)),
+      };
+    }
+  }
+  if (next !== shown) setShown(next);
+
+  const { visible, waiting } = useMemo(() => hold && next
+    ? { visible: events.filter(event => next.ids.has(event.id)), waiting: events.filter(event => !next.ids.has(event.id)) }
+    : { visible: events, waiting: [] }, [hold, events, next]);
+  const reveal = () => setShown({ ids: new Set(events.map(event => event.id)), oldest: next?.oldest ?? Infinity });
+
+  useEffect(() => {
+    if (!hold || !next) return;
+    heldFeeds.delete(memory);
+    heldFeeds.set(memory, next);
+    if (heldFeeds.size > MAX_HELD_FEEDS) heldFeeds.delete(heldFeeds.keys().next().value!);
+  }, [hold, memory, next]);
+
+  return { visible, waiting, reveal };
+}
+
+function NewPostsButton({ events, onReveal, className }: { events: NostrEvent[]; onReveal: () => void; className?: string }) {
+  const authors = [...new Set(events.map(event => event.pubkey))].slice(0, 3);
+  return (
+    <div className={cn('pointer-events-none sticky z-[8] flex h-0 justify-center', className)}>
+      <button
+        type="button"
+        onClick={onReveal}
+        className="pointer-events-auto mt-2 flex min-h-11 items-center gap-2 rounded-full bg-primary py-1.5 ps-2 pe-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/15 animate-in fade-in-0 slide-in-from-top-2 hover:brightness-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] motion-reduce:animate-none motion-safe:transition-transform"
+      >
+        <ArrowUp aria-hidden="true" className="size-4" />
+        <span className="flex -space-x-2 rtl:space-x-reverse" aria-hidden="true">
+          {authors.map(pubkey => <UserAvatar key={pubkey} pubkey={pubkey} className="size-6 ring-2 ring-primary" />)}
+        </span>
+        {events.length === 1 ? t('1 new post') : tf('{n} new posts', { n: events.length > 99 ? '99+' : events.length })}
+      </button>
+    </div>
+  );
+}
+
 interface FeedListProps {
   events: NostrEvent[];
   loading: boolean;
@@ -157,14 +231,33 @@ interface FeedListProps {
   loadingMore: boolean;
   onMore: () => void;
   empty: ReactNode;
+  /**
+   * Hold newer posts behind a "new posts" button; the class places it under the page's sticky
+   * bars, and `id` names the feed (one page can switch between feeds).
+   */
+  holdNew?: { className: string; id: string };
+  /** Shown after the last post; "You're all caught up" by default, nothing with null. */
+  end?: ReactNode;
 }
 
-export function FeedList({ events, loading, hasMore, loadingMore, onMore, empty }: FeedListProps) {
+export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, empty, holdNew, end }: FeedListProps) {
+  const { user } = useCurrentUser();
   const sentinel = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const more = useRef(onMore);
   useEffect(() => {
     more.current = onMore;
   }, [onMore]);
+  const location = useLocation();
+  const { visible: events, waiting, reveal } = useHeldFeed(all, !!holdNew, user?.pubkey, `${location.key}:${holdNew?.id ?? ''}`);
+
+  const [layout, setLayout] = useState(() => ({ events, blocks: assignFeedBlocks(events, new Map()) }));
+  let blocks = layout.blocks;
+  if (layout.events !== events) {
+    blocks = assignFeedBlocks(events, layout.blocks);
+    setLayout({ events, blocks });
+  }
+  const chunks = useMemo(() => groupFeedBlocks(events, blocks), [events, blocks]);
 
   // Load the next page when the end of the list scrolls into view.
   useEffect(() => {
@@ -188,28 +281,35 @@ export function FeedList({ events, loading, hasMore, loadingMore, onMore, empty 
   }
   if (events.length === 0 && !hasMore) return <>{empty}</>;
 
-  const chunks: NostrEvent[][] = [];
-  // Anchor full blocks at the older end so a new post doesn't remount every card and its dialogs.
-  const firstSize = ((events.length - 1) % CHUNK) + 1;
-  if (events.length) chunks.push(events.slice(0, firstSize));
-  for (let i = firstSize; i < events.length; i += CHUNK) chunks.push(events.slice(i, i + CHUNK));
+  const showNew = () => {
+    reveal();
+    const element = top.current;
+    if (!element) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // Back to the start of the feed, right under the page's sticky bars.
+    if (element.getBoundingClientRect().top < 0) element.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  };
 
   return (
     <div>
+      <div ref={top} className="scroll-mt-[calc(7rem+env(safe-area-inset-top))]" />
+      {holdNew && waiting.length > 0 && <NewPostsButton events={waiting} onReveal={showNew} className={holdNew.className} />}
       {chunks.map((chunk) => (
-        <FeedChunk key={chunk[chunk.length - 1].id} events={chunk} />
+        <FeedChunk key={chunk.key} events={chunk.events} />
       ))}
-      <div ref={sentinel} className="flex justify-center py-6">
-        {loadingMore ? (
-          <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label={t('Loading more')} />
-        ) : hasMore ? (
-          <Button variant="ghost" className="rounded-full" onClick={onMore}>
-            {t('Show more')}
-          </Button>
-        ) : (
-          <span className="text-sm text-muted-foreground">{t('You\'re all caught up')}</span>
-        )}
-      </div>
+      {(hasMore || loadingMore || end !== null) && (
+        <div ref={sentinel} className="flex min-h-20 items-center justify-center py-6">
+          {loadingMore ? (
+            <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label={t('Loading more')} />
+          ) : hasMore ? (
+            <Button variant="ghost" className="rounded-full" onClick={onMore}>
+              {t('Show more')}
+            </Button>
+          ) : (
+            <span className="text-sm text-muted-foreground">{end ?? t('You\'re all caught up')}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

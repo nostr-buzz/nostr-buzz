@@ -27,17 +27,18 @@ function listTime(date: Date): string {
 /**
  * `clock` shows the time of day (as in a chat bubble) in place of "5 minutes ago".
  * `compact` is for lists: "8:45 PM", "Mon", "Nov 3".
+ * `short` is for feeds: "5m", "3h", "2d", "Nov 3".
  */
-type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; compact?: boolean; interactive?: boolean; className?: string };
+type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; compact?: boolean; short?: boolean; interactive?: boolean; className?: string };
 
 export function RelativeTime({ seconds, ...props }: Props) {
   const date = new Date(seconds * 1000);
   return Number.isFinite(date.getTime()) ? <TimeButton date={date} {...props} /> : null;
 }
 
-function TimeButton({ date, dateOnly = false, clock: showClock = false, compact = false, interactive = true, className }: Omit<Props, 'seconds'> & { date: Date }) {
+function TimeButton({ date, dateOnly = false, clock: showClock = false, compact = false, short = false, interactive = true, className }: Omit<Props, 'seconds'> & { date: Date }) {
   const timestamp = date.getTime();
-  const clock = useMemo(() => watchRelativeTime(timestamp, dateOnly), [timestamp, dateOnly]);
+  const clock = useMemo(() => watchRelativeTime(timestamp, dateOnly, short), [timestamp, dateOnly, short]);
   const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
   const exact = (dateOnly ? exactDay : exactTime).format(date);
   const time = <time dateTime={date.toISOString()} title={exact} className={cn((showClock || compact) && 'tabular-nums', !interactive && className)}>{showClock ? clockTime.format(date) : compact ? listTime(date) : label}</time>;

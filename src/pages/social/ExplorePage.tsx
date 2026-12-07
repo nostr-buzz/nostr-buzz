@@ -98,7 +98,7 @@ function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
     return [...close.slice(0, fromClose), ...extended.slice(0, 24 - Math.min(close.length, fromClose))]
       .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
   }, [directAuthors, widerAuthors, visible, tag, needle]);
-  return <FeedList events={posts} loading={loading || isLoading} hasMore={false} loadingMore={false} onMore={() => {}}
+  return <FeedList events={posts} loading={loading || isLoading} hasMore={false} loadingMore={false} onMore={() => {}} end={null}
     empty={<FeedEmpty>{needle ? t('No matching posts in your network.') : t('No posts from your network yet.')}</FeedEmpty>} />;
 }
 
@@ -139,7 +139,10 @@ function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: st
     if (loading && !notes.length) return <Skeleton aria-label={t('Loading recent activity')} className="m-5 h-20" />;
     return topics.length ? <div className="p-5"><TopicLinks topics={topics.slice(0, 80)} /></div> : <FeedEmpty>{t('No matching topics in recent posts.')}</FeedEmpty>;
   }
-  return <FeedList events={posts} loading={loading} hasMore={false} loadingMore={false} onMore={() => {}}
+  // Without a topic, photos and videos come from the Global timeline, so they can page with it.
+  const more = !tag && !!global.hasNextPage;
+  return <FeedList events={posts} loading={loading} hasMore={more} loadingMore={!tag && global.isFetchingNextPage}
+    onMore={() => { if (more && !global.isFetchingNextPage) void global.fetchNextPage(); }} end={tag ? null : undefined}
     empty={<FeedEmpty>{t('No matching photos or videos in recent posts.')}</FeedEmpty>} />;
 }
 

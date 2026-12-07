@@ -1,12 +1,21 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { Eye, Hash, ImagePlus, Loader2, Pencil, Smile, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
@@ -16,6 +25,7 @@ import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
+import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -36,13 +46,15 @@ interface PostComposerProps {
   replyTo?: NostrEvent;
   quote?: NostrEvent;
   onDone?: () => void;
+  /** Told whether there is unsent text or media, so a dialog can ask before throwing it away. */
+  onDirty?: (dirty: boolean) => void;
   autoFocus?: boolean;
   inDialog?: boolean;
   className?: string;
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
+export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className }: PostComposerProps) {
   const { user } = useCurrentUser();
   const actions = useSocialActions();
   const emoji = useComposerEmoji();
@@ -60,6 +72,11 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
   const uploadLock = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0;
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
 
   useLayoutEffect(() => {
     const element = textareaRef.current;
@@ -112,11 +129,14 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
     try {
       for (const { id, file } of batch) {
         try {
-          const tags = await upload.mutateAsync(file);
+          const [tags, size] = await Promise.all([upload.mutateAsync(file), measureMediaFile(file)]);
           const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
           if (!url) throw new Error(t('The upload server returned an invalid media link.'));
           // Keep the content URL and imeta URL identical, including for extensionless uploads.
+          // The size lets every reader reserve the photo's box before it loads.
           const metadata = [['url', url], ['m', file.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
+          if (size && !metadata.some(([name]) => name === 'dim')) metadata.push(['dim', formatDim(size)]);
+          if (size) rememberMediaSize(url, size);
           setAttachments(current => current.some(item => item.uploaded?.url === url)
             ? current.filter(item => item.id !== id)
             : current.map(item => item.id === id ? { ...item, uploaded: { url, tags: metadata } } : item));
@@ -318,7 +338,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
   );
 }
 
-/** The composer in a dialog: new post (mobile button), reply or quote. */
+/** The composer in a dialog: new post (mobile button), reply or quote. Closing with a draft asks first. */
 export function ComposeDialog({
   open,
   onOpenChange,
@@ -332,15 +352,41 @@ export function ComposeDialog({
   replyTo?: NostrEvent;
   quote?: NostrEvent;
 }) {
+  const dirty = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const onDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+  const close = () => {
+    dirty.current = false;
+    setAsking(false);
+    onOpenChange(false);
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
-        <DialogHeader className="px-4 pt-4">
-          <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
-          <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
-        </DialogHeader>
-        <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={(next) => {
+        if (!next && dirty.current) setAsking(true);
+        else onOpenChange(next);
+      }}>
+        <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
+          <DialogHeader className="px-4 pt-4">
+            <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
+          </DialogHeader>
+          <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDirty={onDirty} onDone={close} autoFocus />
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent onClick={(event) => event.stopPropagation()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Discard this draft?')}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Keep editing')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={close}>{t('Discard')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

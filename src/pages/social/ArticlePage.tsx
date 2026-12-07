@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useArticle } from '@/hooks/useArticles';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useToast } from '@/hooks/useToast';
 import { displayName } from '@/lib/format';
@@ -80,6 +81,7 @@ function ReaderSkeleton() {
 
 export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: string; identifier: string; relays?: string[] }) {
   const { article, isLoading } = useArticle(pubkey, identifier, relays);
+  const back = useBack('/social/reads');
   const blocked = useIsBlocked(pubkey);
   const { toast } = useToast();
   useSeoMeta({ title: `${article?.title ?? t('Article')} · nostr.buzz` });
@@ -97,8 +99,8 @@ export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: strin
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-4 px-2 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="rounded-full"><Link to="/social/reads" aria-label={t('Back to Reads')}><ArrowLeft /></Link></Button>
+        <div className="flex h-14 items-center gap-2 px-2">
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}><ArrowLeft className="size-5" /></Button>
           <span className="font-display text-xl font-bold">{t('Article')}</span>
           {article && <Button variant="ghost" size="icon" className="ms-auto rounded-full" aria-label={t('Copy article link')} title={t('Copy article link')} onClick={copyLink}><Link2 /></Button>}
         </div>

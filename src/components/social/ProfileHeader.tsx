@@ -28,17 +28,12 @@ import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
-import { displayName, shortNpub } from '@/lib/format';
+import { displayName, prettyNip05, shortNpub } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
 import { t, tf } from '@/lib/i18n';
-/** "_@domain.com" is the domain's own name: show just the domain. */
-function prettyNip05(nip05: string): string {
-  return nip05.startsWith('_@') ? nip05.slice(2) : nip05;
-}
-
 function Tile({
   icon: Icon,
   label,

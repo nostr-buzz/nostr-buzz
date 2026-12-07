@@ -11,14 +11,15 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { SUPPORT_LNURL, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 
-export function SupportInvoiceDialog() {
+export function SupportInvoiceDialog({ variant = 'outline', className }: { variant?: 'outline' | 'default'; className?: string }) {
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
-      <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 has-[>svg]:px-1.5"><QrCode />{t('Get a Lightning invoice')}</Button>
+      <Button variant={variant} size="sm" className={cn('h-auto min-h-8 max-w-full whitespace-normal py-1 has-[>svg]:px-1.5', className)}><QrCode />{t('Get a Lightning invoice')}</Button>
     </DialogTrigger>
     {open && <SupportInvoiceSession />}
   </Dialog>;

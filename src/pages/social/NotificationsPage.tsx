@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
@@ -213,7 +214,13 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
         {item.comment && (item.type === 'reply'
           ? <MessageText content={item.comment} emojiTags={item.event.tags} previews={false} className="relative z-10 mt-1 text-[15px]" />
           : <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-[15px]">{item.comment}</p>)}
-        {target.data && !hiddenPreview && (
+        {target.isLoading ? (
+          // The post's first lines are on their way: keep their room so the list doesn't move.
+          <div className="mt-1.5 space-y-1.5" aria-hidden="true">
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-2/3" />
+          </div>
+        ) : target.data && !hiddenPreview && (
           <MessageText content={target.data.content} emojiTags={target.data.tags} previews={false} className="mt-1 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10" />
         )}
       </div>

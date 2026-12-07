@@ -382,7 +382,8 @@ function SelectedChip({ pubkey, onRemove }: { pubkey: string; onRemove: () => vo
         type="button"
         onClick={onRemove}
         aria-label={tf('Remove {name}', { name })}
-        className="flex size-5 items-center justify-center rounded-full hover:bg-background/60"
+        // A 44px touch area around the small cross, without making the chip bigger.
+        className="relative flex size-5 items-center justify-center rounded-full hover:bg-background/60 pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
       >
         <X className="size-3.5" />
       </button>

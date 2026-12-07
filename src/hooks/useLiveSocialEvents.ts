@@ -1,12 +1,12 @@
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { matchFilters } from 'nostr-tools/filter';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 
 import { localDeletions, subscribeLocalDeletions } from '@/lib/social/localDeletions';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
-interface Snapshot { events: NostrEvent[]; isLoading: boolean }
+export interface Snapshot { events: NostrEvent[]; isLoading: boolean }
 const pending: Snapshot = { events: [], isLoading: true };
 const empty: Snapshot = { events: [], isLoading: false };
 const byTime = (a: NostrEvent, b: NostrEvent) => b.created_at - a.created_at || a.id.localeCompare(b.id);
@@ -33,7 +33,10 @@ class RelayActivity {
   }
 
   observe(key: string, filters: NostrFilter[], limit: number) {
-    const getSnapshot = () => this.channels.get(key)?.snapshot ?? (filters.length ? pending : empty);
+    // Until the subscription starts (after paint), show what is already known, so a remounted
+    // feed (Back) or a grown block keeps its counts instead of flashing empty.
+    let preview: Snapshot | undefined;
+    const getSnapshot = () => this.channels.get(key)?.snapshot ?? (preview ??= this.preview(filters, limit));
     const subscribe = (listener: () => void) => {
       if (!filters.length) return () => {};
       const channel = this.channels.get(key) ?? this.start(key, filters, limit);
@@ -44,6 +47,12 @@ class RelayActivity {
       };
     };
     return { subscribe, getSnapshot };
+  }
+
+  private preview(filters: NostrFilter[], limit: number): Snapshot {
+    if (!filters.length) return empty;
+    const events = [...this.recent.values()].filter(event => matchFilters(filters, event)).sort(byTime).slice(0, limit);
+    return events.length ? { events, isLoading: true } : pending;
   }
 
   private start(key: string, filters: NostrFilter[], limit: number): Channel {
@@ -140,6 +149,17 @@ export function useLiveSocialEvents(relays: string[], filters: NostrFilter[], li
   const store = useMemo(() => activity(nostr, relayKey).observe(filterKey + ':' + limit, JSON.parse(filterKey), limit),
     [nostr, relayKey, filterKey, limit]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+}
+
+/**
+ * Keeps the last full answer while a list is paused (scrolled far away) or while a wider
+ * request (more posts in the block) is still loading, so counts and reactions don't blink.
+ */
+export function useSteadySnapshot(snapshot: Snapshot, active: boolean): Snapshot {
+  const [held, setHeld] = useState(snapshot);
+  const fresh = active && !(snapshot.isLoading && snapshot.events.length < held.events.length);
+  if (fresh && held !== snapshot) setHeld(snapshot);
+  return fresh ? snapshot : held;
 }
 
 /** Only a deletion signed by the event's own author can hide it. */

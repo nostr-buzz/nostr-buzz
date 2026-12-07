@@ -69,7 +69,7 @@ export function ChatSearchBar({ conversation, onClose }: { conversation: Convers
             type="button"
             onClick={() => change('')}
             aria-label={t('Clear search')}
-            className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
           >
             <X className="size-4" />
           </button>

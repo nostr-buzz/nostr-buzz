@@ -151,8 +151,8 @@ export function BadgesPage() {
   return (
     <>
       <SocialHeader>
-        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <h1 className="font-display text-2xl font-bold tracking-tight">{t('Badges')}</h1>
+        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+          <h1 className="font-display text-xl font-bold">{t('Badges')}</h1>
           {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New badge')}</Button>}
         </div>
         <nav aria-label={t('Badge lists')} className="page-tabs px-4 pb-2 sm:px-6">

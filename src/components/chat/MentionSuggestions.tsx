@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { splitMentions } from '@/lib/mentions';
 import { cn } from '@/lib/utils';
@@ -23,7 +25,10 @@ export function PreviewText({ text, tags }: { text: string; tags?: string[][] })
   );
 }
 
-/** Members matching the `@query` being typed. Picking one keeps focus in the composer. */
+/**
+ * Members matching the `@query` being typed. Picking one keeps focus in the composer. It floats
+ * above the composer (which must be `relative`), so the field never moves under the keyboard.
+ */
 export function MentionSuggestions({
   id,
   pubkeys,
@@ -35,9 +40,20 @@ export function MentionSuggestions({
   activeIndex: number;
   onPick: (pubkey: string) => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  // Arrow keys move through a list that may scroll: keep the active one in sight.
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, pubkeys.length]);
   if (pubkeys.length === 0) return null;
   return (
-    <ul id={id} role="listbox" aria-label={t('Mention someone')} className="mb-2 overflow-hidden rounded-2xl border bg-popover p-1 shadow-md">
+    <ul
+      ref={list}
+      id={id}
+      role="listbox"
+      aria-label={t('Mention someone')}
+      className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[calc(var(--vv-height,100dvh)*0.4)] overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-1 shadow-md"
+    >
       {pubkeys.map((pubkey, index) => (
         <li
           key={pubkey}

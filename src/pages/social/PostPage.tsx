@@ -1,13 +1,15 @@
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useLayoutEffect, useRef } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 
 import { FeedChunk, FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
+import { useBack } from '@/hooks/useBack';
 import { usePostStats, useNote, useReplies } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
@@ -36,7 +38,7 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
 }
 
 function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: ReturnType<typeof useNote> }) {
-  const navigate = useNavigate();
+  const back = useBack('/social');
   const event = note.data ?? undefined;
   const repost = event?.kind === REPOST || event?.kind === GENERIC_REPOST;
   const { parentId, rootId } = event && !repost ? replyInfo(event) : {};
@@ -47,13 +49,24 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
 
   useSeoMeta({ title: repost ? t('Repost · nostr.buzz') : event ? `${event.content.slice(0, 60)} · nostr.buzz` : t('Post · nostr.buzz') });
 
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/social'));
+  // The post it answers can arrive after the post itself. It goes in above, and the page keeps
+  // the opened post where the reader already sees it.
+  const focus = useRef<HTMLDivElement>(null);
+  const focusTop = useRef<number | null>(null);
+  const parentShown = !!parent.data && !blocked.has(parent.data.pubkey);
+  useLayoutEffect(() => {
+    const element = focus.current;
+    if (!element) return;
+    const top = element.getBoundingClientRect().top;
+    if (parentShown && focusTop.current !== null && top - focusTop.current > 1) window.scrollBy(0, top - focusTop.current);
+    focusTop.current = element.getBoundingClientRect().top;
+  }, [parentShown, event?.id]);
 
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-6 px-2">
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Back')} onClick={back}>
+        <div className="flex h-14 items-center gap-2 px-2">
+          <Button variant="ghost" size="icon" className="rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
             <ArrowLeft className="size-5" />
           </Button>
           <h1 className="font-display text-xl font-bold">{t('Post')}</h1>
@@ -86,7 +99,9 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
             </Link>
           )}
           {parent.data && <PostCard event={parent.data} stats={stats} threadLine />}
-          <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
+          <div ref={focus} className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))]">
+            <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
+          </div>
           <PostComposer replyTo={event} className="border-b" />
           {replies.isLoading && !replies.events.length ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats} />)}
         </>

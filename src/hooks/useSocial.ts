@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useBlockedSet } from '@/hooks/useBlockList';
-import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
+import { acceptSocialEvent, useLiveSocialEvents, useSteadySnapshot, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
@@ -108,7 +108,9 @@ export function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
 function tidyGlobal(events: NostrEvent[]): NostrEvent[] {
   const perAuthor = new Map<string, number>();
   const texts = new Set<string>();
-  return events.filter((event) => {
+  // Counted from the oldest, so a newer post over the quota is the one left out: a post
+  // already on screen never disappears because its author posted again.
+  const kept = new Set([...events].sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id)).filter((event) => {
     if (isReply(event)) return false;
     if (event.kind === NOTE && event.content.length > 60 && !/\s/.test(event.content.trim())) return false;
     // The same text from several accounts is a bot network.
@@ -118,7 +120,8 @@ function tidyGlobal(events: NostrEvent[]): NostrEvent[] {
     const count = perAuthor.get(event.pubkey) ?? 0;
     perAuthor.set(event.pubkey, count + 1);
     return count < 2;
-  });
+  }));
+  return events.filter(event => kept.has(event));
 }
 
 function pageParam(events: NostrEvent[]): number | undefined {
@@ -249,7 +252,7 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
   const key = [...new Set(ids)].sort();
   const active = visible && key.length > 0;
   const limit = Math.min(2000, Math.max(300, key.length * 40));
-  const activity = useLiveSocialEvents(relays, active ? [{ kinds: [NOTE, REPOST, REACTION], '#e': key, limit }] : [], limit * relays.length);
+  const activity = useSteadySnapshot(useLiveSocialEvents(relays, active ? [{ kinds: [NOTE, REPOST, REACTION], '#e': key, limit }] : [], limit * relays.length), active);
   const events = useUndeleted(activity.events, relays, active);
   const counts = useMemo(() => {
     const stats = new Map<string, PostInteractions>();
@@ -283,9 +286,9 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
     }
     return latest;
   }, [activity.events, user?.pubkey]);
-  const receipts = useLiveSocialEvents(zapRelays, active ? [
+  const receipts = useSteadySnapshot(useLiveSocialEvents(zapRelays, active ? [
     { kinds: [ZAP_RECEIPT], '#e': key, limit: Math.min(500, key.length * 30) },
-  ] : [], 2000);
+  ] : [], 2000), active);
 
   const byNote = useMemo(() => {
     const grouped = new Map<string, NostrEvent[]>();

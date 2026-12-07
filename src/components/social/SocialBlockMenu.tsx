@@ -1,20 +1,42 @@
-import { Ban } from 'lucide-react';
+import { Ban, MoreHorizontal } from 'lucide-react';
+import { useState } from 'react';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
-import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { shortNpub } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-export function SocialBlockMenu({ pubkey }: { pubkey: string }) {
+
+/** A quiet "…" menu with Block, for rows that show someone (reposts, zaps, people, cards). */
+export function SocialBlockMenu({ pubkey, className }: { pubkey: string; className?: string }) {
   const { user } = useCurrentUser();
+  const [confirm, setConfirm] = useState(false);
   if (!user || user.pubkey === pubkey) return null;
   return (
-    <BlockDialog key={user.pubkey + pubkey} pubkey={pubkey}>
-      <Button type="button" variant="ghost" size="icon" title={t('Block account')} aria-label={tf('Block {name}', { name: shortNpub(pubkey) })}
-        className="relative z-10 rounded-full text-muted-foreground hover:text-destructive">
-        <Ban aria-hidden="true" />
-      </Button>
-    </BlockDialog>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={tf('Options for {name}', { name: shortNpub(pubkey) })}
+            className={cn(
+              // The finger-sized target on touch screens doesn't make the row taller.
+              'relative z-10 -my-1 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-2.5 pointer-coarse:size-11',
+              className,
+            )}
+          >
+            <MoreHorizontal aria-hidden="true" className="size-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onSelect={() => setConfirm(true)}>
+            <Ban /> {t('Block')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <BlockDialog key={user.pubkey + pubkey} pubkey={pubkey} open={confirm} onOpenChange={setConfirm} />
+    </>
   );
 }

@@ -6,10 +6,13 @@ import { Link } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
-import { BlobAudio, BlobImage, BlobVideo, RemoteFileCard } from '@/components/media/BlobMedia';
+import { BlobAudio, BlobImage, BlobVideo, FramedImage, RemoteFileCard } from '@/components/media/BlobMedia';
+import { type CarouselSlide, MediaCarousel } from '@/components/media/MediaCarousel';
 import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
+import { useMediaSize } from '@/hooks/useMediaSize';
+import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { cn } from '@/lib/utils';
@@ -33,6 +36,8 @@ interface MessageTextProps {
   videoUrls?: ReadonlySet<string>;
   /** A cover picture for a video link (imeta `image`). */
   posters?: ReadonlyMap<string, string>;
+  /** Pixel sizes of linked photos and videos (imeta `dim`), so their boxes are right before they load. */
+  mediaSizes?: ReadonlyMap<string, MediaSize>;
   /** Draw quoted posts (nostr:note / nevent) under the text; without it they show as links. */
   renderQuote?: (quote: QuoteRef) => ReactNode;
   renderShared?: (reference: ChatReference) => ReactNode;
@@ -48,7 +53,7 @@ interface MessageTextProps {
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
   const viewer = useMediaViewer();
   const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
   const keepCode = tagged || !!renderShared;
@@ -74,13 +79,30 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const files = withMedia('file', 3);
   const shown = new Set<(typeof parts)[number]>([...images, ...videos, ...audios, ...files]);
 
-  /** Pictures and videos of this message, in order, for the viewer. */
-  const gallery: ViewerItem[] = [...images.map((part) => ({ kind: 'image' as const, src: part.safe })), ...videos.map((part) => ({ kind: 'video' as const, src: part.safe }))];
+  const sizeOf = (part: UrlPart & { safe: string }) => mediaSizes?.get(part.value) ?? mediaSizes?.get(part.safe);
+  // A post with several photos or videos shows them one at a time, in the order they were written.
+  const visual = new Set<(typeof parts)[number]>([...images, ...videos]);
+  const slides: CarouselSlide[] | undefined = fullMedia && visual.size > 1
+    ? parts.filter((part): part is UrlPart & { safe: string } => visual.has(part)).map((part) => ({
+      kind: part.media === 'video' ? 'video' : 'image',
+      src: part.safe,
+      size: sizeOf(part),
+      poster: part.media === 'video' ? posters?.get(part.safe) : undefined,
+    }))
+    : undefined;
+
+  /** Pictures and videos of this message, in the order shown, for the viewer. */
+  const gallery: ViewerItem[] = slides
+    ? slides.map(({ kind, src }) => ({ kind, src }))
+    : [...images.map((part) => ({ kind: 'image' as const, src: part.safe })), ...videos.map((part) => ({ kind: 'video' as const, src: part.safe }))];
   const openAt = (src: string) => viewer.open(gallery, Math.max(0, gallery.findIndex((item) => item.src === src)));
 
+  /** Parts drawn below the text (media, cards, quotes) leave no trace in it. */
+  const movedOut = (part: (typeof parts)[number]) => shown.has(part) || (part.type !== 'code' && cards.has(part)) || (part.type === 'quote' && !!renderQuote);
   const onlyMedia =
     (shown.size > 0 || cards.size > 0) &&
-    parts.every((part) => shown.has(part) || (part.type !== 'code' && cards.has(part)) || (part.type === 'text' && !part.value.trim()) || (part.type === 'quote' && !!renderQuote));
+    parts.every((part) => movedOut(part) || (part.type === 'text' && !part.value.trim()));
+  const texts = tidyText(parts, movedOut);
   // One card for the first web link (not media), like other messengers.
   const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part))?.safe : undefined;
 
@@ -89,7 +111,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
     if (cards.has(part)) return null;
     const reference = shared.get(part);
     if (reference) return <Link key={index} to={reference.path} className="font-semibold">{reference.type === 'article' ? t('Read article') : t('Open post')}</Link>;
-    if (part.type === 'text') return <CustomEmojiText key={index} text={part.value} tags={emojiTags} />;
+    if (part.type === 'text') return <CustomEmojiText key={index} text={texts.get(index) ?? part.value} tags={emojiTags} />;
     if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">{t('Read article')}</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (
@@ -159,38 +181,28 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           {nodes}
         </p>
       )}
-      {images.length > 0 && (
+      {slides && <MediaCarousel slides={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
+      {!slides && images.length > 0 && (
         <div className={cn(fullMedia ? 'media-gallery' : 'grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', !fullMedia && images.length > 1 && 'grid-cols-2', compact && 'w-72 max-w-full')}>
           {images.map((image, index) => (
-            <button
+            <ImageTile
               key={`${image.safe}-${index}`}
-              type="button"
-              onClick={() => openAt(image.safe)}
-              aria-label={images.length > 1 ? tf('Open photo {n} of {total}', { n: index + 1, total: images.length }) : t('Open photo')}
-              className={cn(
-                'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5',
-                fullMedia && 'grid min-w-0 place-items-center rounded-xl',
-                !fullMedia && (images.length > 1 ? 'aspect-square' : compact ? 'min-h-24' : 'min-h-40'),
-                !fullMedia && images.length === 3 && index === 0 && 'row-span-2 aspect-auto',
-              )}
-            >
-              <BlobImage
-                src={image.safe}
-                className={fullMedia ? 'w-full' : 'size-full'}
-                imgClassName={fullMedia ? 'media-contain' : cn(
-                  'w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-                  images.length > 1 ? 'h-full' : compact ? 'max-h-80' : 'max-h-[28rem]',
-                )}
-              />
-            </button>
+              src={image.safe}
+              size={sizeOf(image)}
+              count={images.length}
+              index={index}
+              fullMedia={fullMedia}
+              onOpen={() => openAt(image.safe)}
+            />
           ))}
         </div>
       )}
-      {videos.map((video) => (
+      {!slides && videos.map((video) => (
         <BlobVideo
           key={video.safe}
           src={video.safe}
           poster={posters?.get(video.safe)}
+          size={sizeOf(video)}
           fullMedia={fullMedia}
           onExpand={() => openAt(video.safe)}
           className={cn(!onlyMedia && 'mt-1.5', compact && 'w-72 max-w-full')}
@@ -216,5 +228,100 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * The text around links that moved out of it (media shown below), without the blank lines they
+ * leave behind: no space at the start or end, and no doubled break where a link stood alone.
+ */
+function tidyText<T extends Part | { type: 'code'; value: string }>(parts: readonly T[], movedOut: (part: T) => boolean): Map<number, string> {
+  const texts = new Map<number, string>();
+  let atBreak = true;
+  let skipped = false;
+  let last = -1;
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index];
+    if (movedOut(part)) {
+      skipped = true;
+      continue;
+    }
+    if (part.type === 'text') {
+      const value = atBreak && (skipped || last < 0) ? part.value.replace(/^\s+/, '') : part.value;
+      texts.set(index, value);
+      // Nothing left of it (a break between two links): it changes nothing around it.
+      if (!value) continue;
+      atBreak = /\n\s*$/.test(value);
+    } else {
+      atBreak = false;
+    }
+    skipped = false;
+    last = index;
+  }
+  const end = texts.get(last);
+  if (end !== undefined) texts.set(last, end.trimEnd());
+  return texts;
+}
+
+/**
+ * One photo of a post or message. Its box has the photo's shape before it loads, so the text
+ * and posts around it stay put. A lone photo in a post is shown whole and as large as fits;
+ * several share a grid. In a chat bubble photos fill their tile.
+ */
+function ImageTile({ src, size: given, count, index, fullMedia, onOpen }: {
+  src: string;
+  size?: MediaSize;
+  count: number;
+  index: number;
+  fullMedia: boolean;
+  onOpen: () => void;
+}) {
+  const { size, learn } = useMediaSize(src, given);
+  const single = count === 1;
+  const label = single ? t('Open photo') : tf('Open photo {n} of {total}', { n: index + 1, total: count });
+  const tile = 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-white/5';
+
+  if (fullMedia) {
+    const ratio = frameRatio(size, 1, single ? 0.5 : 0.75, single ? 2.4 : 1.5);
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={label}
+        className={cn(tile, 'min-w-0 rounded-xl', single ? 'justify-self-start' : 'grid place-items-center')}
+        style={single ? fittedMediaStyle(ratio) : undefined}
+      >
+        <FramedImage src={src} ratio={ratio} onSize={learn} className={single ? 'size-full' : 'max-h-(--media-max-height)'} />
+      </button>
+    );
+  }
+
+  if (!single) {
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={label}
+        className={cn(tile, 'aspect-square', count === 3 && index === 0 && 'row-span-2 aspect-auto')}
+      >
+        <BlobImage
+          src={src}
+          className="size-full"
+          imgClassName="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+        />
+      </button>
+    );
+  }
+
+  return (
+    <button type="button" onClick={onOpen} aria-label={label} className={tile}>
+      <FramedImage
+        src={src}
+        ratio={frameRatio(size, 4 / 3, 0.9, 1.9)}
+        fit="cover"
+        onSize={learn}
+        imgClassName="transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+      />
+    </button>
   );
 }

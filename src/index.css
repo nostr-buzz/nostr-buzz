@@ -108,6 +108,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     --media-max-height: min(42svh, 20rem);
   }
+
+  /* Three photos: the last one takes the whole second row, so no cell is left empty. */
+  &:has(> :nth-child(3):last-child) > :last-child {
+    grid-column: span 2;
+  }
 }
 
 /* Container utility replacement for v4 (previously configured in tailwind.config) */
@@ -325,8 +330,9 @@
   outline: none;
 }
 
+/* With the keyboard up a phone has little room: the field takes at most 30% of what is visible. */
 .message-editor .cm-scroller {
-  max-height: 200px;
+  max-height: min(200px, calc(var(--vv-height, 100dvh) * 0.3));
   overflow: auto;
   overscroll-behavior: contain;
   font-family: inherit;
@@ -405,6 +411,19 @@
 body[data-scroll-locked] > .os-scrollbar,
 :root[data-app-shell] body > .os-scrollbar {
   display: none;
+}
+
+/*
+ * The page scrolls on <html> (OverlayScrollbars makes it the viewport). A menu or dialog locks
+ * scrolling with `overflow: hidden` on <body>, which would turn the body into a scroll box of
+ * its own and drop sticky sidebars and headers off the screen. Lock the real viewport instead.
+ */
+:root:not([data-app-shell]):has(> body[data-scroll-locked]) {
+  overflow: hidden !important;
+}
+
+:root:not([data-app-shell]) > body[data-scroll-locked] {
+  overflow: visible !important;
 }
 
 /* ------------------------------------------------------------------ */
@@ -588,9 +607,23 @@ body[data-scroll-locked] > .os-scrollbar,
 
 @media (pointer: coarse) {
   /* Comfortable touch targets: 44px, as iOS and Android both ask for. */
-  .app-viewport [data-slot="button"][data-size="icon"] {
+  .app-viewport [data-slot="button"][data-size="icon"],
+  .social-viewport [data-slot="button"]:is([data-size="icon"], [data-size="icon-sm"]) {
     width: 2.75rem;
     height: 2.75rem;
+  }
+
+  /* While the keyboard is up for a field in the page, the floating bar would sit on top of
+   * the keyboard and cover what is being written: step it aside until the field is left. */
+  :root:has(.social-viewport :is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, [contenteditable="true"]):focus) .social-bottom-nav {
+    display: none;
+  }
+
+  /* A dialog's small close button keeps its look but gets a finger-sized hit area. */
+  [data-slot="dialog-close"]::after {
+    content: "";
+    position: absolute;
+    inset: -0.375rem;
   }
 
   :is([data-slot="dropdown-menu-item"], [data-slot="context-menu-item"]):not([aria-label^="React with"]) {
@@ -882,5 +915,12 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
 @media (prefers-reduced-motion: reduce) {
   .badge-rays {
     animation: none;
+  }
+}
+
+/* On phones the social pages have a floating bar at the bottom: toasts sit above it. */
+@media (width < 48rem) {
+  :root:has(.social-bottom-nav) .notice-stack.fixed {
+    bottom: calc(var(--safe-bottom) + 5.5rem);
   }
 }

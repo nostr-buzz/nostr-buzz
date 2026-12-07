@@ -54,7 +54,9 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
   label?: string;
 }) {
   const moreActive = moreItems.some((item) => item.to === activePath);
-  const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: t('More'), icon: Ellipsis, badge: unseen, more: true }] : [])];
+  // "More" counts everything new inside it (notifications and new badges).
+  const moreBadge = moreItems.reduce((total, item) => total + (item.badge ?? 0), 0) || unseen;
+  const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: t('More'), icon: Ellipsis, badge: moreBadge, more: true }] : [])];
   const activeIndex = entries.findIndex((entry) => (entry.more ? moreActive : entry.to === activePath));
 
   const [minimized, setMinimized] = useState(false);
@@ -130,7 +132,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pe-[max(0.75rem,env(safe-area-inset-right))] ps-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
+      className="social-bottom-nav pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+0.75rem)] z-20 flex items-center justify-center gap-2 pe-[max(0.75rem,env(safe-area-inset-right))] ps-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
       // Touching the bar or moving focus into it brings it back to full size.
       onPointerDownCapture={() => setMinimized(false)}
       onFocusCapture={() => setMinimized(false)}
@@ -155,7 +157,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
           return (
             <DropdownMenu key="more">
               <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={unseen ? tf('More ({n} new notifications)', { n: unseen }) : t('More')} className={itemClass(active)} style={style}>
+                <button type="button" aria-label={moreBadge ? tf('More ({n} new)', { n: moreBadge }) : t('More')} className={itemClass(active)} style={style}>
                   {body(entry, index, active)}
                 </button>
               </DropdownMenuTrigger>

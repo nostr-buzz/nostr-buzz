@@ -8,6 +8,7 @@ import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageList } from '@/components/chat/MessageList';
+import type { ComposerHandle } from '@/components/chat/Composer';
 import { ProfileSheet } from '@/components/chat/ProfileSheet';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
@@ -23,7 +24,7 @@ const Composer = lazy(() => import('@/components/chat/Composer').then(module => 
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const conversation = useConversation(conversationId);
-  const { setActiveConversationId, markRead, sendFile, status, synced, canEncrypt, usesBasicSecurity } = useDM();
+  const { setActiveConversationId, markRead, status, synced, canEncrypt, usesBasicSecurity } = useDM();
   // Opened from a notification before the relays answered: the chat is not empty, only not
   // loaded yet. Show the loading rows for a few seconds instead of "Say hi".
   const [patient, setPatient] = useState(true);
@@ -32,11 +33,14 @@ export function ConversationView({ conversationId }: { conversationId: string })
     const timer = window.setTimeout(() => setPatient(false), 8000);
     return () => window.clearTimeout(timer);
   }, [synced]);
-  const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
-  const composer = useRef<{ focus(): void }>(null);
+  const composer = useRef<ComposerHandle>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  /** Text of an edit that failed to send, put back in the editor. */
+  const [editText, setEditText] = useState<string>();
+  // Messages count as read only while the newest one is in view.
+  const [reading, setReading] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -49,6 +53,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
   }, [conversationId, setActiveConversationId]);
 
   useEffect(() => {
+    if (!reading) return;
     const mark = () => {
       if (document.visibilityState === 'visible' && document.hasFocus()) markRead(conversationId);
     };
@@ -59,7 +64,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
       document.removeEventListener('visibilitychange', mark);
       window.removeEventListener('focus', mark);
     };
-  }, [conversationId, markRead]);
+  }, [conversationId, markRead, reading]);
 
   if (!conversation) return null;
 
@@ -73,12 +78,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    if (!canAttach) return;
-    for (const file of event.dataTransfer.files) {
-      sendFile(conversationId, file, { subject: pendingSubject }).catch((error: unknown) =>
-        toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
-      );
-    }
+    // The composer shows the files and asks before sending them.
+    if (canAttach) composer.current?.offerFiles([...event.dataTransfer.files]);
   };
 
   return (
@@ -105,14 +106,17 @@ export function ConversationView({ conversationId }: { conversationId: string })
         conversation={displayed}
         loading={status === 'loading' || (!synced && patient)}
         jumpToId={searchParams.get('m') ?? undefined}
+        onAtBottomChange={setReading}
         onReply={(message) => {
           setEditing(null);
+          setEditText(undefined);
           setReplyTo(message);
           // Focus during the release itself, including another swipe on the same reply.
           composer.current?.focus();
         }}
         onEdit={(message) => {
           setReplyTo(null);
+          setEditText(undefined);
           setEditing(message);
         }}
       />
@@ -129,8 +133,17 @@ export function ConversationView({ conversationId }: { conversationId: string })
               conversation={displayed}
               replyTo={replyTo}
               editing={editing}
+              editText={editText}
               onCancelReply={() => setReplyTo(null)}
-              onCancelEdit={() => setEditing(null)}
+              onCancelEdit={() => {
+                setEditing(null);
+                setEditText(undefined);
+              }}
+              onEditFailed={(message, text) => {
+                setReplyTo(null);
+                setEditText(text);
+                setEditing(message);
+              }}
               subject={pendingSubject}
             />
           </Suspense>
@@ -194,7 +207,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
         </span>
       </button>
       {group.isAdmin ? (
-        <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-muted-foreground" aria-label={t('Unpin')} onClick={unpin}>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-muted-foreground pointer-coarse:size-11" aria-label={t('Unpin')} onClick={unpin}>
           <X />
         </Button>
       ) : (

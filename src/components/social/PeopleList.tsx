@@ -42,7 +42,7 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
   }
 
   return (
-    <section aria-label={label} className={preview ? 'p-4' : 'px-4 pt-5 pb-16 sm:px-6 md:pb-5'}>
+    <section aria-label={label} className={preview ? 'p-4' : 'px-4 pt-5 pb-5 sm:px-6'}>
       <div className="mb-3 flex items-center gap-2">
         {preview && <Users aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />}
         <h2 ref={heading} tabIndex={-1} className={preview ? 'font-display text-lg font-bold' : 'sr-only'}>{label}</h2>

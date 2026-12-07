@@ -1,6 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
 import { Tabs } from 'radix-ui';
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
@@ -15,7 +15,15 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 export default function SocialHome() {
   const { user } = useCurrentUser();
-  const [chosen, setChosen] = useState<FeedMode>('following');
+  // The timeline lives in the address, so Back from a post returns to the same one.
+  const [params, setParams] = useSearchParams();
+  const chosen: FeedMode = params.get('feed') === 'global' ? 'global' : 'following';
+  const setChosen = (next: FeedMode) => setParams((current) => {
+    const value = new URLSearchParams(current);
+    if (next === 'following') value.delete('feed');
+    else value.set('feed', next);
+    return value;
+  }, { replace: true, preventScrollReset: true });
   const mode: FeedMode = user ? chosen : 'global';
   const feed = useFeed(mode);
 
@@ -30,7 +38,7 @@ export default function SocialHome() {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-2xl font-bold tracking-tight max-md:sr-only">{t('Home')}</h1>
+          <h1 className="font-display text-xl font-bold max-md:sr-only">{t('Home')}</h1>
           <AppSwitcher current="social" className="min-h-11 md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
@@ -66,6 +74,8 @@ export default function SocialHome() {
 
         <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           <FeedList
+            key={mode}
+            holdNew={{ className: 'top-[calc(env(safe-area-inset-top)+6.75rem)]', id: mode }}
             events={feed.events}
             loading={feed.isLoading || (mode === 'following' && feed.isPending)}
             hasMore={!!feed.hasNextPage}

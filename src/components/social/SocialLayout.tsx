@@ -182,7 +182,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           </aside>
         </ScrollArea>
 
-        <main className="min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
+        <main className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
           {children ?? <Outlet />}
         </main>
         {wide && <SocialSidebar />}

@@ -284,8 +284,8 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
             </DialogBody>
             <DialogFooter className={onChoosePlainPayment ? 'flex-col sm:flex-col' : undefined}>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
-                {step.name === 'working' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-                {user ? `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}` : t('Log in to zap')}
+                {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
+                {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}`}
               </Button>
               {onChoosePlainPayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePlainPayment(amount)}>
                 {t('Pay without showing my Nostr profile')}

@@ -26,7 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -80,11 +80,19 @@ interface ConversationHeaderProps {
   onSearch: () => void;
 }
 
-/** "Active now", "Active 5 minutes ago", "Active yesterday": kept current by the shared clock. */
-function ActiveLabel({ seconds }: { seconds: number }) {
+/** How long after someone last wrote here "Active ..." still says something useful. */
+const ACTIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * "Active now", "Active 5 minutes ago": kept current by the shared clock. Older than a day it
+ * says little about the person (they may be busy in other chats), so `fallback` shows instead.
+ */
+function ActiveLabel({ seconds, fallback }: { seconds: number; fallback: ReactNode }) {
   const clock = useMemo(() => watchRelativeTime(seconds * 1000, false), [seconds]);
   const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
-  return <>{t('Active')} {label}</>;
+  const isRecent = () => Date.now() - seconds * 1000 < ACTIVE_WINDOW_MS;
+  const recent = useSyncExternalStore(clock.subscribe, isRecent, isRecent);
+  return recent ? <>{t('Active')} {label}</> : <>{fallback}</>;
 }
 
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
@@ -194,7 +202,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
-              <span aria-live="polite" className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} /> : subtitle}</span>
+              <span aria-live="polite" className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} fallback={subtitle} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`${t('Messages disappear after')} ${t(timerLabel(conversation.disappearAfter))}`}>
                   <Timer className="size-3" /> {t(timerLabel(conversation.disappearAfter))}

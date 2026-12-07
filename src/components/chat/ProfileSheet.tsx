@@ -56,6 +56,7 @@ import { Sheet, SheetBody, SheetContent, SheetFooter, SheetDescription, SheetHea
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
@@ -77,6 +78,8 @@ interface ProfileSheetProps {
 }
 
 export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetProps) {
+  // Back closes the sheet and stays in the chat.
+  useBackDismiss(open, () => onOpenChange(false));
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Don't auto-focus the first button: it would show a focus frame on open. */}

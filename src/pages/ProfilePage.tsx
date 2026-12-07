@@ -1,7 +1,8 @@
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Tabs } from 'radix-ui';
+import { useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
@@ -10,6 +11,7 @@ import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProfileFeed } from '@/hooks/useSocial';
@@ -23,9 +25,18 @@ type Tab = 'posts' | 'replies' | 'reposts';
 export function ProfilePage({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const { user } = useCurrentUser();
-  const navigate = useNavigate();
+  const back = useBack('/social');
   const blocked = useIsBlocked(user?.pubkey === pubkey ? undefined : pubkey);
-  const [tab, setTab] = useState<Tab>('posts');
+  // The tab lives in the address, so Back from a post returns to the same tab.
+  const [params, setParams] = useSearchParams();
+  const chosen = params.get('tab');
+  const tab: Tab = chosen === 'replies' || chosen === 'reposts' ? chosen : 'posts';
+  const setTab = (next: Tab) => setParams((current) => {
+    const value = new URLSearchParams(current);
+    if (next === 'posts') value.delete('tab');
+    else value.set('tab', next);
+    return value;
+  }, { replace: true, preventScrollReset: true });
   const feed = useProfileFeed(pubkey, tab === 'reposts');
   const metadata = author.data?.metadata;
   const name = displayName(pubkey, metadata);
@@ -35,7 +46,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
     description: metadata?.about?.slice(0, 160) || tf('Send {name} a private message or a BUZZ on nostr.buzz.', { name }),
   });
 
-  const events = feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event)));
+  const events = useMemo(() => feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event))), [feed.events, tab]);
 
   // Someone who mostly replies can fill a page with no posts (or the other way round): fetch on a
   // few more pages so the tab isn't empty while there is more to load.
@@ -44,17 +55,15 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   useEffect(() => {
     if (events.length < 5 && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
   }, [events.length, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/social'));
-
   return (
     <SocialLayout>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-4 px-2">
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Back')} onClick={back}>
+        <div className="flex h-14 items-center gap-2 px-2">
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
             <ArrowLeft className="size-5" />
           </Button>
           <div className="min-w-0">
-            <h1 className="truncate font-display text-lg leading-tight font-bold" dir="auto">
+            <h1 className="truncate font-display text-xl leading-tight font-bold" dir="auto">
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
             </h1>
             <p className="truncate text-xs text-muted-foreground">{shortNpub(pubkey)}</p>
@@ -77,30 +86,31 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
         <ProfileHeader pubkey={pubkey} variant="page" />
       )}
 
-      <div role="tablist" aria-label={t('Profile')} className="page-tabs mt-4 border-b px-4 pb-2 sm:px-6">
-        {(['posts', 'replies', 'reposts'] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-          >
-            {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : t('Reposts')}
-          </button>
-        ))}
-      </div>
+      <Tabs.Root value={tab} onValueChange={(value) => {
+        if (value === 'posts' || value === 'replies' || value === 'reposts') setTab(value);
+      }}>
+        <Tabs.List aria-label={t('Profile')} className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
+          {(['posts', 'replies', 'reposts'] as const).map((key) => (
+            <Tabs.Trigger key={key} value={key}>
+              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : t('Reposts')}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
 
-      <FeedList
-        events={events}
-        loading={feed.isLoading}
-        hasMore={!!feed.hasNextPage}
-        loadingMore={feed.isFetchingNextPage}
-        onMore={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
-        }}
-        empty={<FeedEmpty>{blocked ? t('You blocked this person.') : tab === 'replies' ? t('No replies yet.') : tab === 'reposts' ? t('No reposts yet.') : t('No posts yet.')}</FeedEmpty>}
-      />
+        <Tabs.Content value={tab} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <FeedList
+            key={tab}
+            events={events}
+            loading={feed.isLoading}
+            hasMore={!!feed.hasNextPage}
+            loadingMore={feed.isFetchingNextPage}
+            onMore={() => {
+              if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+            }}
+            empty={<FeedEmpty>{blocked ? t('You blocked this person.') : tab === 'replies' ? t('No replies yet.') : tab === 'reposts' ? t('No reposts yet.') : t('No posts yet.')}</FeedEmpty>}
+          />
+        </Tabs.Content>
+      </Tabs.Root>
     </SocialLayout>
   );
 }

@@ -53,7 +53,7 @@ export function DiscoverySearch({ initial = '', section }: { initial?: string; s
         <input type="search" name="q" aria-label={t('Search people and posts')} placeholder={t('Search people and posts')} autoComplete="off"
           dir="auto" maxLength={160} value={input} onFocus={() => setOpen(true)}
           onChange={event => { setInput(event.target.value); setOpen(true); }}
-          className="h-11 w-full rounded-full border border-transparent bg-muted ps-11 pe-4 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background" />
+          className="h-11 w-full rounded-full border border-transparent bg-muted ps-11 pe-4 text-base outline-none sm:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background" />
         <button type="submit" aria-label={t('Search')} className="absolute inset-y-0 start-0 grid w-11 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-ring">
           <Search aria-hidden="true" className="size-4" />
         </button>
