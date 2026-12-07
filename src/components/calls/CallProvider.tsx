@@ -1,9 +1,10 @@
-import { ChevronDown, Mic, MicOff, MonitorUp, Phone, PhoneOff, ScreenShareOff, SignalLow, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SignalLow, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallAudioOutput } from './CallAudioOutput';
 import { PipButton, PipOverlay } from './PipTile';
+import { SystemPip } from './SystemPip';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -11,6 +12,7 @@ import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFloatingTile } from '@/hooks/useFloatingTile';
+import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import type { joinMediaRoom } from '@/lib/calls/mediaRoom';
@@ -158,6 +160,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [weakNetwork, setWeakNetwork] = useState<'local' | 'remote'>();
   /** Shrunk to a small floating window so the user can keep using the app. */
   const [minimized, setMinimized] = useState(false);
+  /** Shown in its own window over other apps (desktop picture in picture). */
+  const [systemPip, setSystemPip] = useState(false);
 
   /** The call the async setup steps belong to; a different id means "this call is over". */
   const activeId = useRef<string | undefined>(undefined);
@@ -552,12 +556,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!roomReady) return;
-    // The small floating window still shows their video: only a hidden page stops it.
-    const update = () => room.current?.setRemoteVideoVisible(document.visibilityState === 'visible');
+    // The small floating windows still show their video: only a hidden page stops it,
+    // and not while the call has a window of its own over other apps.
+    const update = () => room.current?.setRemoteVideoVisible(systemPip || document.visibilityState === 'visible');
     update();
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
-  }, [roomReady]);
+  }, [roomReady, systemPip]);
 
   // Leaving the page ends the call for the other side too.
   const leave = useEffectEvent(() => {
@@ -731,6 +736,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           weakNetwork={weakNetwork}
           minimized={minimized}
           onMinimize={setMinimized}
+          onSystemPip={setSystemPip}
           onAccept={accept}
           onDecline={decline}
           onHangUp={hangUp}
@@ -764,6 +770,8 @@ interface CallScreenProps {
   weakNetwork?: 'local' | 'remote';
   minimized: boolean;
   onMinimize: (minimized: boolean) => void;
+  /** Whether the call has a window of its own over other apps. */
+  onSystemPip: (open: boolean) => void;
   onAccept: () => void;
   onDecline: () => void;
   onHangUp: () => void;
@@ -773,7 +781,7 @@ interface CallScreenProps {
 }
 
 function CallScreen(props: CallScreenProps) {
-  const { session, phase, localStream, remoteStream, muted, cameraOff, ringing, reconnecting, minimized } = props;
+  const { session, phase, localStream, remoteStream, muted, cameraOff, ringing, reconnecting, minimized, onSystemPip } = props;
   const author = useAuthor(session.peer);
   const name = displayName(session.peer, author.data?.metadata);
   const remoteRef = useRef<HTMLVideoElement>(null);
@@ -891,6 +899,29 @@ function CallScreen(props: CallScreenProps) {
   useEffect(() => {
     if (!collapsed) screenRef.current?.focus({ preventScroll: true });
   }, [collapsed]);
+  // On a computer the call can also float over other apps, like Google Meet's.
+  const callLabel = kind === 'video' ? tf('Video call with {name}', { name }) : tf('Voice call with {name}', { name });
+  const pip = useSystemPip({ live: canMinimize });
+  const away = !!pip.window;
+  useEffect(() => {
+    onSystemPip(away);
+    return () => onSystemPip(false);
+  }, [away, onSystemPip]);
+  const attachPipVideo = useCallback((element: HTMLVideoElement | null) => {
+    if (element) element.srcObject = remoteVideo ? new MediaStream([remoteVideo]) : null;
+  }, [remoteVideo]);
+  const attachPipSelf = useCallback((element: HTMLVideoElement | null) => {
+    if (element) element.srcObject = localStream;
+  }, [localStream]);
+  const popOut = () => {
+    void pip.open();
+    props.onMinimize(true);
+  };
+  const returnFromPip = () => {
+    pip.close();
+    props.onMinimize(false);
+    window.focus();
+  };
 
   return (
     <div
@@ -898,15 +929,43 @@ function CallScreen(props: CallScreenProps) {
       tabIndex={-1}
       role={collapsed ? 'region' : 'dialog'}
       aria-modal={collapsed ? undefined : true}
-      aria-label={kind === 'video' ? tf('Video call with {name}', { name }) : tf('Voice call with {name}', { name })}
+      aria-label={callLabel}
       onPointerDown={collapsed ? tile.onPointerDown : undefined}
       className={cn(
         'overflow-hidden text-white outline-none',
         collapsed
           ? tile.className
           : 'fixed inset-0 z-[95] flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',
+        // Its own window is showing it: the small one in the app steps aside, sound and all kept.
+        collapsed && away && 'hidden',
       )}
     >
+      {pip.window && (
+        <SystemPip window={pip.window} label={callLabel}>
+          {showRemoteVideo ? (
+            <video ref={attachPipVideo} autoPlay playsInline muted aria-label={screenVideo ? tf("{name}'s shared screen", { name }) : tf("{name}'s video", { name })}
+              className={cn('absolute inset-0 size-full', screenVideo ? 'object-contain' : 'object-cover')} />
+          ) : (
+            <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-b from-amber-500/30 via-stone-900 to-stone-950 pb-16">
+              <UserAvatar pubkey={session.peer} className="size-20 ring-2 ring-white/15" />
+            </div>
+          )}
+          {showLocalVideo && !screenVideo && (
+            <video ref={attachPipSelf} autoPlay playsInline muted aria-label={t('Your camera')}
+              className={cn('absolute end-2 top-10 aspect-[3/4] w-16 rounded-lg bg-stone-800 object-cover shadow-lg ring-1 ring-white/20', props.mirrored && '-scale-x-100')} />
+          )}
+          <PipOverlay status={status} name={name} expandLabel={t('Return to call')} onExpand={returnFromPip}>
+            {phase !== 'ended' && <>
+            <PipButton label={muted ? t('Unmute') : t('Mute')} aria-pressed={muted} disabled={!props.controlsReady} onClick={props.onToggleMute}>
+              {muted ? <MicOff /> : <Mic />}
+            </PipButton>
+            <PipButton label={t('Hang up')} tone="danger" onClick={props.onHangUp}>
+              <PhoneOff />
+            </PipButton>
+            </>}
+          </PipOverlay>
+        </SystemPip>
+      )}
       {collapsed && !showRemoteVideo && (
         <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-b from-amber-500/30 via-stone-900 to-stone-950 pb-16 sm:pb-10">
           <UserAvatar pubkey={session.peer} className="size-14 ring-2 ring-white/15 sm:size-12" />
@@ -932,6 +991,17 @@ function CallScreen(props: CallScreenProps) {
           className="absolute top-[max(0.75rem,env(safe-area-inset-top))] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
         >
           <ChevronDown className="size-6" />
+        </button>
+      )}
+      {pip.supported && canMinimize && !collapsed && (
+        <button
+          type="button"
+          aria-label={t('Picture in picture')}
+          title={t('Picture in picture')}
+          onClick={popOut}
+          className="absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
+        >
+          <PictureInPicture2 className="size-5" />
         </button>
       )}
       <audio ref={audioRef} autoPlay />
