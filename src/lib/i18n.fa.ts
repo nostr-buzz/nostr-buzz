@@ -2296,4 +2296,12 @@ export const fa: Record<string, string> = {
   "You're all set 🐝": "همه‌چیز آماده است 🐝",
   "Get started": "شروع کار",
   "Enjoy the buzz.": "از وزوز لذت ببرید.",
+  "Mentions": "اشاره‌ها",
+  "Likes": "پسندها",
+  "No mentions or replies yet.": "هنوز اشاره یا پاسخی نیست.",
+  "No likes yet.": "هنوز پسندی نیست.",
+  "No new followers yet.": "هنوز دنبال‌کنندهٔ تازه‌ای نیست.",
+  "People I follow": "فقط دنبال‌شده‌ها",
+  "Nothing from people you follow yet.": "هنوز چیزی از افرادی که دنبال می‌کنید نیست.",
+  "Show everyone": "نمایش همه",
 };

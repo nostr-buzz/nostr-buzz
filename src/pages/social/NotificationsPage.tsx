@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { Award, Heart, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, Zap, type LucideIcon } from 'lucide-react';
+import { AtSign, Award, Check, Heart, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -16,9 +16,11 @@ import { Button } from '@/components/ui/button';
 import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
+import { useFollows } from '@/hooks/useFollows';
+import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBlocked } from '@/hooks/useBlockList';
-import { type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
+import { type NotificationType, type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
@@ -26,8 +28,21 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { badgeRoute } from '@/lib/social/badges';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { postRoute } from '@/lib/social/notes';
+import { cn } from '@/lib/utils';
 
 import { locale, t, tf } from '@/lib/i18n';
+type FilterId = 'all' | 'mentions' | 'likes' | 'reposts' | 'followers' | 'zaps';
+
+/** The kinds of activity one can narrow the list to. The address keeps the choice (`?filter=`). */
+const FILTERS: { id: FilterId; label: string; icon?: LucideIcon; iconClassName?: string; types?: readonly NotificationType[]; empty: string }[] = [
+  { id: 'all', label: 'All', empty: 'Nothing yet. Messages, likes, replies, follows, zaps and badges show up here.' },
+  { id: 'mentions', label: 'Mentions', icon: AtSign, iconClassName: 'text-violet-500', types: ['mention', 'reply'], empty: 'No mentions or replies yet.' },
+  { id: 'likes', label: 'Likes', icon: Heart, iconClassName: 'fill-pink-500 text-pink-500', types: ['like'], empty: 'No likes yet.' },
+  { id: 'reposts', label: 'Reposts', icon: Repeat2, iconClassName: 'text-emerald-500', types: ['repost'], empty: 'No reposts yet.' },
+  { id: 'followers', label: 'Followers', icon: UserPlus, iconClassName: 'text-sky-500', types: ['follow'], empty: 'No new followers yet.' },
+  { id: 'zaps', label: 'Zaps', icon: Zap, iconClassName: 'fill-amber-400 text-amber-500', types: ['zap'], empty: 'No incoming zaps yet.' },
+];
+
 export default function NotificationsPage() {
   const { user } = useCurrentUser();
   const { items, isLoading } = useSocialNotifications();
@@ -35,17 +50,24 @@ export default function NotificationsPage() {
   const newestId = items[0]?.event.id;
   const [visibleCount, setVisibleCount] = useState(25);
   const [params] = useSearchParams();
-  const zapsOnly = params.get('filter') === 'zaps';
+  const filter = FILTERS.find(option => option.id === params.get('filter')) ?? FILTERS[0];
+  // A view choice for this device: only activity from people one follows.
+  const [followsOnly, setFollowsOnly] = useLocalStorage('nostr:notifications-follows-only', false);
+  const follows = useFollows(user?.pubkey);
   const elsewhere = useElsewhere(user?.pubkey);
-  // One list, newest first: social activity, and what waits in Messages and Badges.
+  // One list, newest first: social activity, and (under All) what waits in Messages and Badges.
   const activity = useMemo(() => {
-    const social: Entry[] = (zapsOnly ? items.filter(item => item.type === 'zap') : items).map(item => ({
-      key: item.paymentHash ?? item.event.id,
-      time: item.event.created_at,
-      node: user ? <NotificationRow item={item} owner={user.pubkey} /> : null,
-    }));
-    return zapsOnly ? social : [...social, ...elsewhere].sort((a, b) => b.time - a.time);
-  }, [items, zapsOnly, elsewhere, user]);
+    const following = new Set(follows.data);
+    const social: Entry[] = items
+      .filter(item => !filter.types || filter.types.includes(item.type))
+      .filter(item => !followsOnly || (!item.anonymous && following.has(item.actor)))
+      .map(item => ({
+        key: item.paymentHash ?? item.event.id,
+        time: item.event.created_at,
+        node: user ? <NotificationRow item={item} owner={user.pubkey} /> : null,
+      }));
+    return filter.types ? social : [...social, ...elsewhere].sort((a, b) => b.time - a.time);
+  }, [items, filter, followsOnly, follows.data, elsewhere, user]);
 
   useSeoMeta({ title: t('Notifications · nostr.buzz') });
 
@@ -57,15 +79,29 @@ export default function NotificationsPage() {
   return (
     <>
       <SocialHeader>
-        <h1 className="flex h-14 items-center px-4 font-display text-xl font-bold">{t('Notifications')}</h1>
+        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+          <h1 className="font-display text-xl font-bold">{t('Notifications')}</h1>
+          {user && (
+            <button type="button" aria-pressed={followsOnly} onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
+              className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
+                followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+              {followsOnly ? <Check aria-hidden="true" className="size-4" /> : <UsersRound aria-hidden="true" className="size-4" />}
+              {t('People I follow')}
+            </button>
+          )}
+        </div>
         {user && (
-          <nav aria-label={t('Notification filters')} className="page-tabs px-4 pb-2 sm:px-6">
-            {(['All', 'Zaps'] as const).map(label => {
-              const active = (label === 'Zaps') === zapsOnly;
+          <nav aria-label={t('Notification filters')}
+            className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+            {FILTERS.map(option => {
+              const active = option.id === filter.id;
               return (
-                <Link key={label} to={label === 'Zaps' ? '?filter=zaps' : '/social/notifications'}
-                  aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}>
-                  {t(label)}
+                <Link key={option.id} to={option.id === 'all' ? '/social/notifications' : `?filter=${option.id}`} replace
+                  aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
+                  className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-10',
+                    active ? 'border-foreground bg-foreground text-background' : 'border-transparent bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground')}>
+                  {option.icon && <option.icon aria-hidden="true" className={cn('size-4', option.iconClassName)} />}
+                  {t(option.label)}
                 </Link>
               );
             })}
@@ -74,10 +110,15 @@ export default function NotificationsPage() {
       </SocialHeader>
       {!user ? (
         <FeedEmpty>{t('Join to see who likes, reposts and replies to your posts.')}</FeedEmpty>
-      ) : isLoading && activity.length === 0 ? (
+      ) : (isLoading || (followsOnly && follows.isPending)) && activity.length === 0 ? (
         Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />)
       ) : activity.length === 0 ? (
-        <FeedEmpty>{zapsOnly ? t('No incoming zaps yet.') : t('Nothing yet. Messages, likes, replies, follows, zaps and badges show up here.')}</FeedEmpty>
+        <FeedEmpty>
+          <p>{followsOnly ? t('Nothing from people you follow yet.') : t(filter.empty)}</p>
+          {followsOnly && (
+            <Button variant="outline" className="mt-4 rounded-full" onClick={() => setFollowsOnly(false)}>{t('Show everyone')}</Button>
+          )}
+        </FeedEmpty>
       ) : (
         <>
           {activity.slice(0, visibleCount).map(entry => <Fragment key={entry.key}>{entry.node}</Fragment>)}

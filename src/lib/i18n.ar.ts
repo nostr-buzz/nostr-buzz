@@ -2296,4 +2296,12 @@ export const ar: Record<string, string> = {
   "You're all set 🐝": "كل شيء جاهز 🐝",
   "Get started": "لنبدأ",
   "Enjoy the buzz.": "استمتع بالطنين.",
+  "Mentions": "الإشارات",
+  "Likes": "الإعجابات",
+  "No mentions or replies yet.": "لا إشارات أو ردود بعد.",
+  "No likes yet.": "لا إعجابات بعد.",
+  "No new followers yet.": "لا متابعين جدد بعد.",
+  "People I follow": "من أتابعهم",
+  "Nothing from people you follow yet.": "لا شيء ممن تتابعهم بعد.",
+  "Show everyone": "إظهار الجميع",
 };
