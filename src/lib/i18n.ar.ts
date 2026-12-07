@@ -2351,4 +2351,6 @@ export const ar: Record<string, string> = {
   "Return to meeting": "العودة إلى الاجتماع",
   "Minimize meeting": "تصغير الاجتماع",
   "Picture in picture": "صورة داخل صورة",
+  "1 participant": "مشارك واحد",
+  "{n} participants": "عدد المشاركين: {n}",
 };

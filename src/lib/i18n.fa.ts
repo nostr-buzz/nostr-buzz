@@ -2351,4 +2351,6 @@ export const fa: Record<string, string> = {
   "Return to meeting": "بازگشت به جلسه",
   "Minimize meeting": "کوچک کردن جلسه",
   "Picture in picture": "تصویر در تصویر",
+  "1 participant": "۱ شرکت‌کننده",
+  "{n} participants": "{n} شرکت‌کننده",
 };

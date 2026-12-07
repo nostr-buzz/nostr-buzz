@@ -172,7 +172,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
                   {connectionLabels[media.connection]}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Users className="size-4" aria-hidden="true" /> {people.length} {people.length === 1 ? 'participant' : 'participants'}
+                  <Users className="size-4" aria-hidden="true" /> {people.length === 1 ? t('1 participant') : tf('{n} participants', { n: people.length })}
                 </span>
               </div>
             </div>
