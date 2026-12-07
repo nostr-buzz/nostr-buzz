@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Copy, Forward, Link2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
+import { Clock, Copy, Forward, Link2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -55,6 +55,7 @@ import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
+import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { isEmojiOnly } from '@/lib/emojiLayout';
@@ -139,6 +140,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   const invoice = useMemo(() => privateText ? chatInvoice(message.content) : undefined, [privateText, message.content]);
   const receipt = privateText && chatReceipt(message.content);
   const isLocal = message.id.startsWith('local-');
+  // Unsent while offline: it goes out by itself once the network returns, so it isn't an error.
+  const waiting = mine && message.status === 'failed' && !online && resendsByItself(message);
   // A local message is an upload that has not been sent yet: its file is still in memory.
   const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
@@ -477,7 +480,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isBuzz(message)) {
     const fresh = nowSeconds() - message.created_at < 20;
     return (
-      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} />}>
+      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
         <div className={cn(
           'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
           fresh && 'buzz-bubble-fresh',
@@ -517,7 +520,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {edited && <span>{t('edited')}</span>}
       {/* The day is on the divider above; a bubble only needs the time. */}
       <RelativeTime seconds={message.created_at} clock />
-      {mine && <DeliveryIcon status={message.status} read={read} className="size-3.5" />}
+      {mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}
       {message.protocol === 'nip04' && <span title={t('Sent with basic encryption')}>{t('· Basic')}</span>}
     </span>
   );
@@ -646,9 +649,16 @@ export function MessageBubble(props: MessageBubbleProps) {
         )}
 
         {message.status === 'failed' && (
-          <div className="mt-1 flex gap-3 text-xs font-medium text-destructive">
-            <span>{online ? t('Not delivered') : t('Sends when online')}</span>
-            {canRetry && (
+          <div className={cn('mt-1 flex items-center gap-3 text-xs font-medium', waiting ? 'text-muted-foreground' : 'text-destructive')}>
+            {waiting ? (
+              <span className="flex items-center gap-1">
+                <Clock aria-hidden="true" className="size-3.5" />
+                {t('Sends when online')}
+              </span>
+            ) : (
+              <span>{online ? t('Not delivered') : t('Sends when online')}</span>
+            )}
+            {canRetry && !waiting && (
               <button type="button" className="underline underline-offset-2" onClick={() => void retryMessage(message)}>
                 {t('Retry')}
               </button>

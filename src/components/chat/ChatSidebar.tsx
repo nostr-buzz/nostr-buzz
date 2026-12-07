@@ -23,12 +23,20 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useDM } from '@/hooks/useDM';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
+import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 
 import { t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
+
+/** Offline: says how many of one's messages will go out once the network returns. */
+function OfflineNotice({ conversations, owner }: { conversations: Conversation[]; owner: string }) {
+  const waiting = countWaiting(conversations, owner);
+  if (waiting === 0) return t('No connection. Waiting for network…');
+  return waiting === 1 ? t('No connection. 1 message sends when online.') : tf('No connection. {n} messages send when online.', { n: waiting });
+}
 
 export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
   const { conversations, status, archivedCount, isArchived, activeConversationId } = useDM();
@@ -155,7 +163,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
       {!online && (
         <p role="status" className="mx-3 mb-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-          <WifiOff className="size-4 shrink-0" /> {t('No connection. Waiting for network…')}
+          <WifiOff className="size-4 shrink-0" /> <OfflineNotice conversations={conversations} owner={owner} />
         </p>
       )}
 

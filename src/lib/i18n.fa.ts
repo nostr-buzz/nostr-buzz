@@ -2274,4 +2274,6 @@ export const fa: Record<string, string> = {
   "Compress videos": "فشرده‌سازی ویدیو",
   "Smaller and quicker to send, in chats and posts": "کم‌حجم‌تر و سریع‌تر، در گفتگوها و پست‌ها",
   "{name} is over 500 MB.": "{name} بیشتر از ۵۰۰ مگابایت است.",
+  "No connection. 1 message sends when online.": "اتصال نیست. ۱ پیام با وصل شدن ارسال می‌شود.",
+  "No connection. {n} messages send when online.": "اتصال نیست. {n} پیام با وصل شدن ارسال می‌شود.",
 };

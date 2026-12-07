@@ -2274,4 +2274,6 @@ export const ar: Record<string, string> = {
   "Compress videos": "ضغط الفيديو",
   "Smaller and quicker to send, in chats and posts": "أصغر وأسرع في الإرسال، في المحادثات والمنشورات",
   "{name} is over 500 MB.": "{name} أكبر من 500 ميغابايت.",
+  "No connection. 1 message sends when online.": "لا يوجد اتصال. ستُرسل رسالة واحدة عند الاتصال.",
+  "No connection. {n} messages send when online.": "لا يوجد اتصال. ستُرسل {n} رسائل عند الاتصال.",
 };

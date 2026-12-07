@@ -22,9 +22,10 @@ import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-/** One tick: sent. Two blue ticks: the other person has read it. */
-export function DeliveryIcon({ status, read, className }: { status?: DeliveryStatus; read?: boolean; className?: string }) {
+/** A clock: on its way (or waiting for the network). One tick: sent. Two blue ticks: read. */
+export function DeliveryIcon({ status, read, waiting, className }: { status?: DeliveryStatus; read?: boolean; waiting?: boolean; className?: string }) {
   if (status === 'sending') return <Clock className={cn('size-3.5', className)} aria-label={t('Sending')} />;
+  if (waiting) return <Clock className={cn('size-3.5', className)} aria-label={t('Sends when online')} />;
   if (status === 'failed') return <AlertCircle className={cn('size-3.5 text-destructive', className)} aria-label={t('Not delivered')} />;
   if (read) return <CheckCheck className={cn('size-3.5', className, 'text-sky-500 opacity-100 dark:text-sky-400')} aria-label={t('Read')} />;
   return <Check className={cn('size-3.5', className)} aria-label={t('Sent')} />;

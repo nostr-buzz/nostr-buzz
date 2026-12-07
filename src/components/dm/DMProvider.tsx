@@ -43,6 +43,7 @@ import {
   RING_SECONDS,
 } from '@/lib/calls/protocol';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
+import { resendsByItself } from '@/lib/dm/outbox';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
@@ -108,6 +109,10 @@ import { playMessageSound } from '@/lib/sounds';
 
 import { t, tf } from '@/lib/i18n';
 const TWO_DAYS = 2 * 24 * 60 * 60;
+/** How often the outbox looks for messages to send again, and how long a failing one waits. */
+const RETRY_TICK_MS = 15_000;
+const RETRY_BASE_MS = 30_000;
+const RETRY_MAX_MS = 10 * 60_000;
 const STATUS_KIND = 30315;
 const TYPING_SECONDS = 7;
 const BUZZ_COOLDOWN_MS = 8000;
@@ -1275,6 +1280,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
       keepUnsent(rumor);
+      // Offline: no relay can answer. It waits in the outbox and goes out when the network returns.
+      if (!navigator.onLine) {
+        store.patch(rumor.id, { status: 'failed' });
+        return false;
+      }
 
       const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
       let selfWrapId: string | undefined;
@@ -1327,6 +1337,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
       keepUnsent(rumor);
+      if (!navigator.onLine) {
+        store.patch(rumor.id, { status: 'failed' });
+        return false;
+      }
       try {
         const seal = await sealForDelivery(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
@@ -1604,6 +1618,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // Cancel ends it at once. A connection that stops moving ends on its own after a while.
       const controller = new AbortController();
       upload.controller = controller;
+      // Offline: the file waits in the outbox, compressed and sent once the network returns.
+      if (!navigator.onLine) {
+        store.patch(tempId, { status: 'failed' });
+        return;
+      }
       store.patch(tempId, { status: 'sending' });
       try {
         // Photos are scaled and videos compressed, both without camera metadata (location), before
@@ -1830,23 +1849,37 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   // The outbox: texts and uploads that could not be sent go out by themselves when the
-  // network returns and when the app starts, so nobody has to remember to press Retry.
-  // A message is tried once per occasion; if it fails again it waits for the next one.
-  const sendWaiting = useEffectEvent(() => {
-    if (!me || !navigator.onLine) return;
-    // A gift wrap may be dated up to two days back; older texts need a person to decide.
-    const cutoff = nowSeconds() - TWO_DAYS;
+  // network returns, when the app starts or comes back to the screen, and every so often in
+  // between, so nobody has to remember to press Retry. A message that keeps failing (a relay
+  // that is down) waits longer each time; the network returning starts every wait over.
+  const retryPlan = useRef(new Map<string, { tries: number; next: number }>());
+  const sendWaiting = useEffectEvent((fresh: boolean) => {
+    if (!me || !navigator.onLine || document.visibilityState === 'hidden') return;
+    if (fresh) retryPlan.current.clear();
+    for (const id of retryPlan.current.keys()) if (store.get(id)?.status !== 'failed') retryPlan.current.delete(id);
+    const now = Date.now();
     for (const message of store.getSnapshot()) {
-      if (message.pubkey !== me || message.status !== 'failed' || message.created_at < cutoff) continue;
-      if (message.kind === DM_KIND.chat || message.id.startsWith('local-')) void retryMessage(message).catch(() => undefined);
+      if (message.pubkey !== me || message.status !== 'failed' || !resendsByItself(message)) continue;
+      const plan = retryPlan.current.get(message.id) ?? { tries: 0, next: 0 };
+      if (plan.next > now) continue;
+      retryPlan.current.set(message.id, { tries: plan.tries + 1, next: now + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** plan.tries) });
+      void retryMessage(message).catch(() => undefined);
     }
   });
   useEffect(() => {
-    window.addEventListener('online', sendWaiting);
-    return () => window.removeEventListener('online', sendWaiting);
+    const online = () => sendWaiting(true);
+    const shown = () => sendWaiting(false);
+    const timer = setInterval(shown, RETRY_TICK_MS);
+    window.addEventListener('online', online);
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', online);
+      document.removeEventListener('visibilitychange', shown);
+    };
   }, []);
   useEffect(() => {
-    if (synced) sendWaiting();
+    if (synced) sendWaiting(true);
   }, [synced]);
 
   // Replies typed into a notification: the service worker cannot send, so it leaves them here.
