@@ -1,4 +1,4 @@
-import { Award, Bell, BookOpen, Compass, Feather, Home, Library, MessageCircle, Settings, Sticker, User, Users, Video, Wallet } from 'lucide-react';
+import { Award, Bell, Bookmark, BookOpen, Compass, Feather, Home, Library, List, MessageCircle, Settings, Sticker, User, Users, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Children, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
@@ -102,6 +102,8 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     { to: '/social/explore', label: t('Explore'), icon: Compass },
     { to: '/social/people', label: t('People'), icon: Users, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
+    ...(user ? [{ to: '/social/bookmarks', label: t('Bookmarks'), icon: Bookmark, inMore: true }] : []),
+    ...(user ? [{ to: '/social/lists', label: t('Lists'), icon: List, inMore: true }] : []),
     ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),
     { to: '/', label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
     { to: '/meeting', label: t('Meeting'), icon: Video, inMore: true },

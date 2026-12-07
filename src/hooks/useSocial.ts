@@ -222,6 +222,28 @@ export function useProfileFeed(pubkey: string, repostsOnly = false) {
   return { ...query, events };
 }
 
+/** Posts and reposts by a set of people, such as a list. */
+export function useAuthorsFeed(authors: string[]) {
+  const { nostr } = useNostr();
+  const relays = useSocialRelays();
+  const key = [...authors].sort().join(',');
+  const query = useInfiniteQuery({
+    queryKey: ['social', 'list-feed', key, relays],
+    enabled: authors.length > 0,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam: until, signal }) => {
+      const filters = feedFilters({ limit: PAGE_SIZE, until }, key.split(','));
+      const events = await queryRelays(nostr, relays, filters, signal);
+      return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), PAGE_SIZE);
+    },
+    getNextPageParam: (last) => pageParam(last),
+    staleTime: 60 * 1000,
+  });
+  const merged = useMemo(() => mergeFeedPages(query.data?.pages ?? []), [query.data]);
+  const events = useVisible(useUndeleted(merged, relays));
+  return { ...query, events };
+}
+
 export type PostZap = NonNullable<ReturnType<typeof parseSocialZapReceipt>>;
 
 interface PostInteractions {

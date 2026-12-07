@@ -16,6 +16,7 @@ import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
+import { BookmarkMenuItem } from '@/components/social/Lists';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
@@ -421,6 +422,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
           <DropdownMenuItem onSelect={() => void copy(shareUrl(event), t('Link copied'))}>
             <Link2 /> {t('Copy link')}
           </DropdownMenuItem>
+          {user && (event.kind === NOTE || event.kind === POLL) && <BookmarkMenuItem event={event} />}
           {user && !mine && (
             <DropdownMenuItem onSelect={() => navigate(conversationRoute(event.pubkey))}>
               <MessageSquare /> {t('Message')}

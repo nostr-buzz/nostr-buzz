@@ -35,6 +35,8 @@ const ExplorePage = lazy(() => import("./pages/social/ExplorePage").then(module 
 const ReadsPage = lazy(() => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })));
 const WriteArticlePage = lazy(() => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })));
 const BadgesPage = lazy(() => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })));
+const BookmarksPage = lazy(() => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })));
+const ListsPage = lazy(() => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })));
 const MeetingHub = lazy(() => import("./pages/MeetingHub"));
 const MeetingPage = lazy(() => import("./pages/MeetingPage"));
 
@@ -81,6 +83,8 @@ export function AppRouter() {
                   <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
                   <Route path="/social/badges" element={<Suspense fallback={<PageLoading />}><BadgesPage /></Suspense>} />
                   <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
+                  <Route path="/social/bookmarks" element={<Suspense fallback={<PageLoading />}><BookmarksPage /></Suspense>} />
+                  <Route path="/social/lists" element={<Suspense fallback={<PageLoading />}><ListsPage /></Suspense>} />
                   <Route path="/social/notifications" element={<NotificationsPage />} />
                 </Route>
                 <Route path="/:nip19" element={<NIP19Page />} />
