@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { ConnectionState, type Room } from 'livekit-client';
-import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, Users } from 'lucide-react';
+import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, PictureInPicture2, Users } from 'lucide-react';
 import { BeeMark } from '@/components/brand/Brand';
 import { PipButton } from '@/components/calls/PipTile';
+import { SystemPip } from '@/components/calls/SystemPip';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { useSystemPip } from '@/hooks/useSystemPip';
 import { cn } from '@/lib/utils';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
-import { MeetingPip } from './MeetingPip';
+import { MeetingPip, MeetingPipView } from './MeetingPip';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
 
@@ -135,6 +137,10 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   useEffect(() => {
     if (minimized && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {});
   }, [minimized]);
+  // On a computer the meeting can also float over other apps, like Google Meet's.
+  const name = title || t('Meeting');
+  const pip = useSystemPip({ live: true });
+  const pipStatus = media.connection === ConnectionState.Connected ? undefined : connectionLabels[media.connection];
   return (<>
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
@@ -147,6 +153,12 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
               className="size-11 shrink-0 rounded-full" onClick={onMinimize}>
               <ChevronDown aria-hidden="true" className="size-6" />
             </Button>
+            {pip.supported && (
+              <Button type="button" variant="ghost" size="icon" aria-label={t('Picture in picture')} title={t('Picture in picture')}
+                className="size-11 shrink-0 rounded-full" onClick={() => { void pip.open(); onMinimize(); }}>
+                <PictureInPicture2 aria-hidden="true" className="size-5" />
+              </Button>
+            )}
             <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
               <BeeMark className="size-9 sm:size-12" />
             </div>
@@ -193,8 +205,15 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
         </div>
       </div>
     </main>
-    {minimized && <MeetingPip room={room} media={media} title={title || t('Meeting')} onExpand={onExpand}
-      status={media.connection === ConnectionState.Connected ? undefined : connectionLabels[media.connection]}
+    {pip.window ? (
+      // Its own window is showing it: the small one in the app steps aside. Like Google
+      // Meet's, it leaves at once: a confirmation would open back in the app, out of sight.
+      <SystemPip window={pip.window} label={name}>
+        <MeetingPipView room={room} media={media} title={name} status={pipStatus}
+          onExpand={() => { pip.close(); if (minimized) onExpand(); window.focus(); }}
+          leave={<PipButton label={t('Leave meeting')} tone="danger" onClick={onLeave}><PhoneOff /></PipButton>} />
+      </SystemPip>
+    ) : minimized && <MeetingPip room={room} media={media} title={name} onExpand={onExpand} status={pipStatus}
       leave={<ConfirmExit onConfirm={onLeave} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
   </>);
 }

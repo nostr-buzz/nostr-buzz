@@ -13,11 +13,7 @@ import type { useMeetingMedia } from './useMeetingMedia';
 
 type Media = ReturnType<typeof useMeetingMedia>;
 
-/**
- * A meeting under way while the person is elsewhere in the app, in a small floating window:
- * a shared screen if there is one, otherwise whoever spoke last.
- */
-export function MeetingPip({ room, media, title, status, leave, onExpand }: {
+interface PipProps {
   room: Room;
   media: Media;
   title: string;
@@ -25,9 +21,24 @@ export function MeetingPip({ room, media, title, status, leave, onExpand }: {
   status?: string;
   leave: ReactNode;
   onExpand: () => void;
-}) {
+}
+
+/** A meeting under way while the person is elsewhere in the app, in a small floating window. */
+export function MeetingPip(props: PipProps) {
   const ref = useRef<HTMLDivElement>(null);
   const tile = useFloatingTile(ref);
+  return (
+    <div ref={ref} role="region" aria-label={props.title} onPointerDown={tile.onPointerDown} className={tile.className}>
+      <MeetingPipView {...props} />
+    </div>
+  );
+}
+
+/**
+ * What a floating meeting shows, filling its window (in the app, or over other apps):
+ * a shared screen if there is one, otherwise whoever spoke last.
+ */
+export function MeetingPipView({ room, media, status, leave, onExpand }: PipProps) {
   const [micBusy, setMicBusy] = useState(false);
   // Whoever spoke last stays on screen until someone else talks.
   const [lastSpeaker, setLastSpeaker] = useState<string>();
@@ -58,7 +69,7 @@ export function MeetingPip({ room, media, title, status, leave, onExpand }: {
   }
 
   return (
-    <div ref={ref} role="region" aria-label={title} onPointerDown={tile.onPointerDown} className={tile.className}>
+    <>
       {video ? (
         <MeetingVideo track={video} label={presenter ? name : tf('{name} camera', { name: person.name })}
           className={cn('absolute inset-0 size-full', presenter ? 'bg-black object-contain' : 'object-cover',
@@ -79,6 +90,6 @@ export function MeetingPip({ room, media, title, status, leave, onExpand }: {
         </PipButton>
         {leave}
       </PipOverlay>
-    </div>
+    </>
   );
 }

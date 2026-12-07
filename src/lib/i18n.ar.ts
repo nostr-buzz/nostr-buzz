@@ -2350,4 +2350,5 @@ export const ar: Record<string, string> = {
   "Return to call": "العودة إلى المكالمة",
   "Return to meeting": "العودة إلى الاجتماع",
   "Minimize meeting": "تصغير الاجتماع",
+  "Picture in picture": "صورة داخل صورة",
 };
