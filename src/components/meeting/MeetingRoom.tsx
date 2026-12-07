@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { ConnectionState, type Room } from 'livekit-client';
 import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, Users } from 'lucide-react';
 import { BeeMark } from '@/components/brand/Brand';
+import { PipButton } from '@/components/calls/PipTile';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
+import { MeetingPip } from './MeetingPip';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
 
@@ -23,7 +25,7 @@ const connectionLabels: Record<ConnectionState, string> = {
   [ConnectionState.Disconnected]: t('Disconnected'),
 };
 
-function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () => void | Promise<void> }) {
+function ConfirmExit({ end = false, trigger, onConfirm }: { end?: boolean; trigger?: ReactNode; onConfirm: () => void | Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +48,7 @@ function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () 
       if (!pending) { setOpen(next); setError(''); }
     }}>
       <AlertDialogTrigger asChild>
-        {end ? (
+        {trigger ?? (end ? (
           <Button type="button" variant="outline" className="h-11 rounded-xl text-red-700 dark:text-red-300">
             {t('End for everyone')}
           </Button>
@@ -55,7 +57,7 @@ function ConfirmExit({ end = false, onConfirm }: { end?: boolean; onConfirm: () 
             className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-1 text-xs sm:max-w-24">
             <PhoneOff className="size-5" /> {t('Leave')}
           </Button>
-        )}
+        ))}
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -111,9 +113,13 @@ function CopyInvite({ link }: { link: string }) {
   );
 }
 
-export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, onEnd }: {
+export function MeetingRoom({ room, title, link, isHost, hostControls, minimized, onMinimize, onExpand, onLeave, onEnd }: {
   room: Room; title: string; link: string; isHost: boolean; onLeave: () => void; onEnd: () => Promise<void>;
   hostControls?: ReactNode;
+  /** Shrunk to a small window while the person is elsewhere in the app. */
+  minimized: boolean;
+  onMinimize: () => void;
+  onExpand: () => void;
 }) {
   const media = useMeetingMedia(room);
   const people = [media.local, ...media.remotes];
@@ -126,13 +132,21 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
   const panelId = useId();
   const display = useMeetingFocusFullscreen();
   const stageOnly = focused || display.fullscreen;
-  return (
-    <main className="safe-sides min-h-dvh bg-background text-foreground">
+  useEffect(() => {
+    if (minimized && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {});
+  }, [minimized]);
+  return (<>
+    {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
+    <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
       <div className={cn('mx-auto grid grid-cols-1',
         display.fullscreen ? 'h-dvh grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] pb-[var(--safe-bottom)]'
           : 'max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
         <header className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4', display.fullscreen && 'hidden')}>
           <div className="flex min-w-0 max-w-full items-center gap-3">
+            <Button type="button" variant="ghost" size="icon" aria-label={t('Minimize meeting')} title={t('Minimize meeting')}
+              className="size-11 shrink-0 rounded-full" onClick={onMinimize}>
+              <ChevronDown aria-hidden="true" className="size-6" />
+            </Button>
             <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
               <BeeMark className="size-9 sm:size-12" />
             </div>
@@ -179,5 +193,8 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, onLeave, 
         </div>
       </div>
     </main>
-  );
+    {minimized && <MeetingPip room={room} media={media} title={title || t('Meeting')} onExpand={onExpand}
+      status={media.connection === ConnectionState.Connected ? undefined : connectionLabels[media.connection]}
+      leave={<ConfirmExit onConfirm={onLeave} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
+  </>);
 }

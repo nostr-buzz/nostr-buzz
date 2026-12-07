@@ -1,10 +1,10 @@
-import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Video } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { MeetingCalendar } from '@/components/meeting/MeetingSchedule';
 import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
+import { MeetingTitle } from '@/components/meeting/MeetingTitle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,7 +31,6 @@ export function PlannedMeeting({ slug, hash, user, renderLobby }: {
   const pending = useRef<AbortController | null>(null);
   const host = !!user && user.pubkey === plan?.owner;
   const link = plan ? new URL(planPath(plan), location.origin).href : '';
-  useSeoMeta({ title: (plan?.title ?? t('Meeting unavailable')) + ' · nostr.buzz' });
 
   useEffect(() => {
     const hide = () => {
@@ -86,6 +85,7 @@ export function PlannedMeeting({ slug, hash, user, renderLobby }: {
   // A plain slug in this range may be an ordinary room created by an older client.
   if (!plan && !hash) return renderLobby();
   return <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
+    <MeetingTitle title={plan?.title ?? t('Meeting unavailable')} />
     <div className="mx-auto max-w-xl space-y-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
       <Button asChild variant="ghost" className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
       <section className="space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6">

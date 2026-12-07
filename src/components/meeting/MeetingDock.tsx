@@ -1,0 +1,56 @@
+import { lazy, Suspense, useState } from 'react';
+import { useLocation, useMatch, useNavigate } from 'react-router-dom';
+
+import { PageLoading } from '@/components/PageLoading';
+import { backLeavesApp } from '@/lib/appHistory';
+
+const MeetingPage = lazy(() => import('@/pages/MeetingPage'));
+
+interface Place {
+  slug: string;
+  hash: string;
+}
+
+function same(a: Place | null, b: Place | null): boolean {
+  return !!a && !!b && a.slug === b.slug && a.hash === b.hash;
+}
+
+/**
+ * Meetings render here rather than inside the routes, so one under way keeps going when the
+ * person leaves its page. Back, a link or the minimize button shrink it to a small window over
+ * the rest of the app, like picture in picture; a tap on the window opens its page again.
+ */
+export function MeetingDock() {
+  const slug = useMatch('/meeting/:slug')?.params.slug;
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  const [live, setLive] = useState<Place | null>(null);
+  const here = slug === undefined ? null : { slug, hash };
+
+  const places = live ? [live] : [];
+  if (here && !same(here, live)) places.push(here);
+
+  return places.map((place) => {
+    const shown = same(place, here);
+    const onLive = (joined: boolean) => {
+      if (!joined) {
+        setLive(current => (same(current, place) ? null : current));
+        return;
+      }
+      setLive(place);
+      // Opened straight from a link: put the meeting list under it, so Back shrinks the
+      // meeting instead of leaving the app and hanging up.
+      if (shown && backLeavesApp()) {
+        const path = window.location.pathname + window.location.search + window.location.hash;
+        void navigate('/meeting', { replace: true });
+        void navigate(path);
+      }
+    };
+    return (
+      <Suspense key={place.slug + place.hash} fallback={shown ? <PageLoading /> : null}>
+        <MeetingPage slug={place.slug} hash={place.hash} minimized={!shown}
+          busyElsewhere={!!live && !same(place, live)} onLive={onLive} />
+      </Suspense>
+    );
+  });
+}

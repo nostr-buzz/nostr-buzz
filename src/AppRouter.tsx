@@ -21,9 +21,9 @@ import { SocialLayout } from "./components/social/SocialLayout";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { IncomingZaps } from "./components/social/IncomingZaps";
-import { Skeleton } from "./components/ui/skeleton";
+import { MeetingDock } from "./components/meeting/MeetingDock";
+import { PageLoading } from "./components/PageLoading";
 
-import { t } from '@/lib/i18n';
 // Pages most visits never open are downloaded when first opened, so the first screen
 // (chats, the feed) does not wait for them.
 const EmojiPacksPage = lazy(() => import("./pages/EmojiPacksPage"));
@@ -39,13 +39,6 @@ const BookmarksPage = lazy(() => import("./pages/social/BookmarksPage").then(mod
 const ListsPage = lazy(() => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })));
 const CommunitiesPage = lazy(() => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })));
 const MeetingHub = lazy(() => import("./pages/MeetingHub"));
-const MeetingPage = lazy(() => import("./pages/MeetingPage"));
-
-function PageLoading() {
-  return <div role="status" aria-label={t('Loading')} className="mx-auto max-w-xl space-y-4 p-6">
-    <Skeleton className="h-8 w-1/3" /><Skeleton className="h-40 w-full rounded-2xl" />
-  </div>;
-}
 
 export function AppRouter() {
   return (
@@ -92,12 +85,15 @@ export function AppRouter() {
                 <Route path="/:nip19" element={<NIP19Page />} />
               </Route>
               <Route path="/meeting" element={<Suspense fallback={<PageLoading />}><MeetingHub /></Suspense>} />
-              <Route path="/meeting/:slug" element={<Suspense fallback={<PageLoading />}><MeetingPage /></Suspense>} />
+              {/* The page itself is drawn by MeetingDock below, so a meeting outlives its page. */}
+              <Route path="/meeting/:slug" element={null} />
               {/* Group invite links: /join/<group npub>#k=… */}
               <Route path="/join/:npub" element={<Suspense fallback={<PageLoading />}><JoinPage /></Suspense>} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+            {/* A meeting under way: its page, or a small window over the others. */}
+            <MeetingDock />
           </MediaViewerProvider>
           </CallProvider>
           </WalletProvider>

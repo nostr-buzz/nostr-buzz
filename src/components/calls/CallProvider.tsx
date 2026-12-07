@@ -3,11 +3,14 @@ import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallAudioOutput } from './CallAudioOutput';
+import { PipButton, PipOverlay } from './PipTile';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
+import { useFloatingTile } from '@/hooks/useFloatingTile';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import type { joinMediaRoom } from '@/lib/calls/mediaRoom';
@@ -153,7 +156,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [reconnecting, setReconnecting] = useState(false);
   /** Whose connection is poor right now, if anyone's. */
   const [weakNetwork, setWeakNetwork] = useState<'local' | 'remote'>();
-  /** Shrunk to a bar so the user can keep using the app. */
+  /** Shrunk to a small floating window so the user can keep using the app. */
   const [minimized, setMinimized] = useState(false);
 
   /** The call the async setup steps belong to; a different id means "this call is over". */
@@ -549,11 +552,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!roomReady) return;
-    const update = () => room.current?.setRemoteVideoVisible(!minimized && document.visibilityState === 'visible');
+    // The small floating window still shows their video: only a hidden page stops it.
+    const update = () => room.current?.setRemoteVideoVisible(document.visibilityState === 'visible');
     update();
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
-  }, [roomReady, minimized]);
+  }, [roomReady]);
 
   // Leaving the page ends the call for the other side too.
   const leave = useEffectEvent(() => {
@@ -879,35 +883,46 @@ function CallScreen(props: CallScreenProps) {
 
   // Shrinking the call only makes sense once it is under way; a ringing phone stays full screen.
   const canMinimize = phase === 'outgoing' || phase === 'connecting' || phase === 'active';
-  const collapsed = minimized && canMinimize;
+  // Hung up from the small window: it says so there, rather than filling the screen.
+  const collapsed = minimized && (canMinimize || phase === 'ended');
+  // Back shrinks the call to a small window instead of leaving the page under it.
+  useBackDismiss(canMinimize && !collapsed, () => props.onMinimize(true));
+  const tile = useFloatingTile(screenRef);
+  useEffect(() => {
+    if (!collapsed) screenRef.current?.focus({ preventScroll: true });
+  }, [collapsed]);
 
   return (
     <div
       ref={screenRef}
       tabIndex={-1}
-      role="dialog"
-      aria-modal={!collapsed}
+      role={collapsed ? 'region' : 'dialog'}
+      aria-modal={collapsed ? undefined : true}
       aria-label={kind === 'video' ? tf('Video call with {name}', { name }) : tf('Voice call with {name}', { name })}
+      onPointerDown={collapsed ? tile.onPointerDown : undefined}
       className={cn(
-        'fixed z-[95] overflow-hidden text-white outline-none',
+        'overflow-hidden text-white outline-none',
         collapsed
-          ? 'inset-x-0 top-0 bg-emerald-700 pt-[env(safe-area-inset-top)] shadow-lg'
-          : 'inset-0 flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',
+          ? tile.className
+          : 'fixed inset-0 z-[95] flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',
       )}
     >
+      {collapsed && !showRemoteVideo && (
+        <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-b from-amber-500/30 via-stone-900 to-stone-950 pb-16 sm:pb-10">
+          <UserAvatar pubkey={session.peer} className="size-14 ring-2 ring-white/15 sm:size-12" />
+        </div>
+      )}
       {collapsed && (
-        <button
-          type="button"
-          onClick={() => props.onMinimize(false)}
-          className="flex w-full items-center justify-center gap-2 px-4 py-2 text-sm font-semibold focus-visible:bg-emerald-600 focus-visible:outline-none"
-        >
-          {session.video ? <Video className="size-4" /> : <Phone className="size-4" />}
-          <span className="max-w-[45%] truncate" dir="auto">
-            {name}
-          </span>
-          <span className="tabular-nums opacity-90">{status}</span>
-          <span className="opacity-90">{props.sharing ? t('· Sharing screen') : t('· Tap to return')}</span>
-        </button>
+        <PipOverlay status={status} name={name} expandLabel={t('Return to call')} onExpand={() => props.onMinimize(false)}>
+          {phase !== 'ended' && <>
+          <PipButton label={muted ? t('Unmute') : t('Mute')} aria-pressed={muted} disabled={!props.controlsReady} onClick={props.onToggleMute}>
+            {muted ? <MicOff /> : <Mic />}
+          </PipButton>
+          <PipButton label={t('Hang up')} tone="danger" onClick={props.onHangUp}>
+            <PhoneOff />
+          </PipButton>
+          </>}
+        </PipOverlay>
       )}
       {canMinimize && !collapsed && (
         <button
@@ -926,8 +941,10 @@ function CallScreen(props: CallScreenProps) {
         playsInline
         muted
         aria-label={screenVideo ? tf("{name}'s shared screen", { name }) : tf("{name}'s video", { name })}
-        className={cn(screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : cn('absolute inset-0 size-full', fillVideo ? 'object-cover' : 'object-contain'),
-          (!showRemoteVideo || collapsed) && 'hidden')}
+        className={cn(
+          collapsed ? cn('absolute inset-0 size-full', screenVideo ? 'object-contain' : 'object-cover')
+          : screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : cn('absolute inset-0 size-full', fillVideo ? 'object-cover' : 'object-contain'),
+          !showRemoteVideo && 'hidden')}
       />
       {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
 

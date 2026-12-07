@@ -2347,4 +2347,7 @@ export const fa: Record<string, string> = {
   "Back up": "پشتیبان",
   "Secret key": "کلید خصوصی",
   "Backed up": "پشتیبان گرفته شد",
+  "Return to call": "بازگشت به تماس",
+  "Return to meeting": "بازگشت به جلسه",
+  "Minimize meeting": "کوچک کردن جلسه",
 };

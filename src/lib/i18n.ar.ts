@@ -2347,4 +2347,7 @@ export const ar: Record<string, string> = {
   "Back up": "نسخ احتياطي",
   "Secret key": "المفتاح السري",
   "Backed up": "محفوظ احتياطيًا",
+  "Return to call": "العودة إلى المكالمة",
+  "Return to meeting": "العودة إلى الاجتماع",
+  "Minimize meeting": "تصغير الاجتماع",
 };
