@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Eye, FileText, Hash, ImagePlus, Loader2, Pencil, Smile, X } from 'lucide-react';
+import { CalendarClock, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -27,6 +27,8 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
+import { PollEditor } from '@/components/social/Poll';
+import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
 import { readCustomEmoji } from '@/lib/customEmoji';
 import {
   type DraftMedia,
@@ -101,6 +103,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   /** When to post, in milliseconds; unset posts now. */
   const [scheduleAt, setScheduleAt] = useState<number>();
   const [scheduling, setScheduling] = useState(false);
+  /** A poll being added to a new post. Polls go out at once, without photos. */
+  const [poll, setPoll] = useState<PollDraft | null>(null);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const savedCount = usePostDrafts(allowDrafts ? owner : undefined).length + useScheduledPosts(allowDrafts ? owner : undefined).length;
   const [busy, setBusy] = useState(false);
@@ -110,7 +114,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0;
+  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0 || poll !== null;
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -156,7 +160,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
 
   const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
   const hasContent = text.trim().length > 0 || attachments.length > 0;
-  const canPost = hasContent && uploads.length === attachments.length && !busy && !uploading;
+  const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
+  const canPost = hasContent && pollReady && uploads.length === attachments.length && !busy && !uploading;
 
   const insertText = (value: string, hashtag = false) => {
     const element = textareaRef.current;
@@ -220,7 +225,10 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
     const tags = [...imeta, ...emoji.tags(text)];
     try {
-      if (scheduleAt !== undefined && allowDrafts) {
+      if (poll && allowDrafts) {
+        const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
+        await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), emoji.tags(text));
+      } else if (scheduleAt !== undefined && allowDrafts) {
         if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
         const draft = snapshot();
         const event = await actions.signScheduled(content, tags, Math.floor(scheduleAt / 1000));
@@ -237,6 +245,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
       setAttachments([]);
       setDraftId(undefined);
       setScheduleAt(undefined);
+      setPoll(null);
       onDone?.();
     } catch (error) {
       toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -315,7 +324,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
               }}
               rows={2}
               dir="auto"
-              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : t('What is happening?')}
+              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : poll ? t('Ask a question') : t('What is happening?')}
               aria-label={replyTo ? t('Reply') : t('Post')}
               className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
@@ -344,6 +353,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
               </div>
             )}
 
+            {poll && <PollEditor value={poll} onChange={setPoll} onRemove={() => setPoll(null)} disabled={busy} />}
+
             {scheduleAt !== undefined && (
               <div className="mt-2">
                 <ScheduleChip at={scheduleAt} onEdit={() => setScheduling(true)} onClear={() => setScheduleAt(undefined)} />
@@ -367,7 +378,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
           className={toolClass}
           title={t('Add photos or videos')}
           aria-label={t('Add photos or videos')}
-          disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy}
+          disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy || poll !== null}
           onClick={() => fileRef.current?.click()}
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
@@ -403,6 +414,20 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
           {preview ? <Pencil /> : <Eye />}
         </Button>
         {allowDrafts && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, poll && 'bg-amber-500/15')}
+            aria-label={poll ? t('Remove poll') : t('Add poll')}
+            title={poll ? t('Remove poll') : t('Add poll')}
+            aria-pressed={poll !== null}
+            disabled={busy || attachments.length > 0 || scheduleAt !== undefined}
+            onClick={() => setPoll(poll ? null : NEW_POLL)}
+          >
+            <ListChecks />
+          </Button>
+        )}
+        {allowDrafts && !poll && (
           <Button
             variant="ghost"
             size="icon"

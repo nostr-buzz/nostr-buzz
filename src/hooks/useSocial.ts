@@ -22,6 +22,7 @@ import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddre
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { withClientTag } from '@/lib/clientTag';
+import { POLL } from '@/lib/social/polls';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   engagementTarget,
@@ -151,7 +152,7 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, REPOST, EMOJI_PACK_KIND] },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, REPOST, EMOJI_PACK_KIND] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS },
   ]);
 }
@@ -571,6 +572,17 @@ export function useSocialActions() {
       if (!user) throw new Error(t('You need to be logged in.'));
       return user.signer.signEvent({ kind: NOTE, content, tags: withClientTag([...contentTags(content), ...extraTags]), created_at: at });
     },
+    /** A poll (NIP-88): the question is the content, options and settings are `pollTags`. */
+    async poll(question: string, pollTags: string[][], extraTags: string[][] = []) {
+      const relays = config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url);
+      const tags = [...contentTags(question), ...pollTags, ...extraTags, ['alt', `Poll: ${question.trim().slice(0, 120)}`]];
+      // Answers are asked for on the author's own write relays (or the app's, if none).
+      if (!tags.some(([name]) => name === 'relay')) for (const url of uniqueRelays([...relays, ...SOCIAL_RELAYS]).slice(0, 3)) tags.push(['relay', url]);
+      const event = await publish({ kind: POLL, content: question.trim(), tags });
+      refreshFeed();
+      void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
+      return event;
+    },
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
       if (!user) throw new Error(t('You need to be logged in.'));
       const tags = [...replyTags(parent, user.pubkey), ...contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey)), ...extraTags];
@@ -598,7 +610,7 @@ export function useSocialActions() {
       return event;
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
-      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, REPOST, GENERIC_REPOST].includes(e.kind))) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, REPOST, GENERIC_REPOST].includes(e.kind))) {
         throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);

@@ -39,6 +39,8 @@ import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
+import { POLL } from '@/lib/social/polls';
+import { PollView } from '@/components/social/Poll';
 import { cn } from '@/lib/utils';
 import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -223,6 +225,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
             />
           )}
+          {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
 
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
@@ -349,7 +352,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
       </button>
 
-      {event.kind === NOTE ? <DropdownMenu>
+      {event.kind === NOTE || event.kind === POLL ? <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}>
             <Share className="size-[18px]" />
