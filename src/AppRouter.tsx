@@ -37,6 +37,7 @@ const WriteArticlePage = lazy(() => import("./pages/social/WriteArticlePage").th
 const BadgesPage = lazy(() => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })));
 const BookmarksPage = lazy(() => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })));
 const ListsPage = lazy(() => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })));
+const CommunitiesPage = lazy(() => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })));
 const MeetingHub = lazy(() => import("./pages/MeetingHub"));
 const MeetingPage = lazy(() => import("./pages/MeetingPage"));
 
@@ -85,6 +86,7 @@ export function AppRouter() {
                   <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
                   <Route path="/social/bookmarks" element={<Suspense fallback={<PageLoading />}><BookmarksPage /></Suspense>} />
                   <Route path="/social/lists" element={<Suspense fallback={<PageLoading />}><ListsPage /></Suspense>} />
+                  <Route path="/social/communities" element={<Suspense fallback={<PageLoading />}><CommunitiesPage /></Suspense>} />
                   <Route path="/social/notifications" element={<NotificationsPage />} />
                 </Route>
                 <Route path="/:nip19" element={<NIP19Page />} />

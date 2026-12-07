@@ -30,6 +30,7 @@ import { AltTextDialog } from '@/components/social/AltTextDialog';
 import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
 import { PollEditor } from '@/components/social/Poll';
 import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
+import type { Community } from '@/lib/social/communities';
 import { readCustomEmoji } from '@/lib/customEmoji';
 import {
   type DraftMedia,
@@ -80,14 +81,16 @@ interface PostComposerProps {
   className?: string;
   /** Set by the composer: reads what is written, so a dialog can save it as a draft. */
   draftRef?: RefObject<(() => PostDraft) | null>;
+  /** Post in this community (NIP-72) instead of the home timeline. */
+  community?: Community;
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef }: PostComposerProps) {
+export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community }: PostComposerProps) {
   const { user } = useCurrentUser();
   const owner = user?.pubkey;
   // New posts can be saved and scheduled. The home composer also keeps what is typed.
-  const allowDrafts = !replyTo && !quote;
+  const allowDrafts = !replyTo && !quote && !community;
   const autosaveOwner = allowDrafts && !inDialog && !initialText ? owner : undefined;
   const [restored] = useState(() => autosaveOwner ? loadAutosave(autosaveOwner) : undefined);
   const actions = useSocialActions();
@@ -238,7 +241,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
         const event = await actions.signScheduled(content, tags, Math.floor(scheduleAt / 1000));
         putScheduled(user.pubkey, { id: draft.id, event, draft });
         toast({ title: t('Scheduled'), description: formatPostTime(scheduleAt) });
-      } else if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
+      } else if (community) await actions.communityPost(community, content, tags);
+      else if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) await actions.reply(replyTo, content, tags);
       else await actions.post(content, tags);
       if (scheduleAt === undefined) toast({ title: replyTo ? t('Replied') : t('Posted') });
@@ -328,7 +332,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
               }}
               rows={2}
               dir="auto"
-              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : poll ? t('Ask a question') : t('What is happening?')}
+              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : t('What is happening?')}
               aria-label={replyTo ? t('Reply') : t('Post')}
               className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />

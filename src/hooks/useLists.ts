@@ -30,7 +30,7 @@ const newer = (a: NostrEvent | null | undefined, b: NostrEvent | null | undefine
   !a ? b ?? null : !b ? a : b.created_at > a.created_at ? b : a;
 
 /** The account's own list of a replaceable kind (bookmarks, interests), or null when it has none. */
-function useOwnList(kind: number) {
+export function useOwnList(kind: number) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const relays = useSocialRelays(true);
@@ -48,7 +48,7 @@ function useOwnList(kind: number) {
  * Add or take out one item of the account's own list. The list is read fresh first, so a change
  * from another app is kept, and edits run one at a time, each on top of the last.
  */
-function useEditOwnList(kind: number) {
+export function useEditOwnList(kind: number) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const relays = useSocialRelays(true);

@@ -16,6 +16,7 @@ import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
+import { type Community, communityPostTags, communityReplyTags, postCommunity } from '@/lib/social/communities';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
@@ -51,7 +52,7 @@ const SOCIAL_RELAYS = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss:
  * Global reads only relays that keep spam out (measured: open relays were ~75% scam posts).
  * Following uses the wider set, since it only shows people the user chose.
  */
-const GLOBAL_RELAYS = ['wss://nostr.wine/', 'wss://relay.ditto.pub/'];
+export const GLOBAL_RELAYS = ['wss://nostr.wine/', 'wss://relay.ditto.pub/'];
 const PAGE_SIZE = 40;
 const AUTHOR_CHUNK = 500;
 
@@ -436,7 +437,8 @@ export function useNote(id: string | undefined, hints: string[] = []) {
 export function useThread(id: string | undefined, rootId: string | undefined, hints: string[] = []) {
   const relays = uniqueRelays([...hints, ...useSocialRelays()]);
   const ids = id ? [...new Set([id, ...(rootId ? [rootId] : [])])] : [];
-  const live = useLiveSocialEvents(relays, ids.length ? [{ kinds: [NOTE], '#e': ids, limit: 500 }] : [], 2000);
+  // Replies inside a community are NIP-22 comments.
+  const live = useLiveSocialEvents(relays, ids.length ? [{ kinds: [NOTE, COMMENT], '#e': ids, limit: 500 }] : [], 2000);
   const oldestFirst = useMemo(() => [...live.events].reverse(), [live.events]);
   const events = useVisible(useUndeleted(oldestFirst, relays));
   return { isLoading: live.isLoading, events };
@@ -652,9 +654,19 @@ export function useSocialActions() {
     },
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
       if (!user) throw new Error(t('You need to be logged in.'));
-      const tags = [...replyTags(parent, user.pubkey), ...contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey)), ...extraTags];
+      const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey));
+      // Inside a community a reply stays in it: a NIP-22 comment under the community (NIP-72).
+      const community = postCommunity(parent);
+      if (community) return publish({ kind: COMMENT, content, tags: [...communityReplyTags(community, parent), ...mentions, ...extraTags] });
+      const tags = [...replyTags(parent, user.pubkey), ...mentions, ...extraTags];
       const event = await publish({ kind: NOTE, content, tags });
       return event;
+    },
+    /** A new post in a community (NIP-72): a NIP-22 comment scoped to it. */
+    async communityPost(community: Community, content: string, extraTags: string[][] = []) {
+      const scope = communityPostTags(community);
+      const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === community.pubkey));
+      return publish({ kind: COMMENT, content, tags: [...scope, ...mentions, ...extraTags] });
     },
     react,
     like: (target: NostrEvent) => react(target, '+', []),
@@ -677,7 +689,7 @@ export function useSocialActions() {
       return event;
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
-      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, REPOST, GENERIC_REPOST].includes(e.kind))) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
         throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);

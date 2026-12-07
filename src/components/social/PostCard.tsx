@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, Zap } from 'lucide-react';
+import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -43,6 +43,8 @@ import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from
 import { POLL } from '@/lib/social/polls';
 import { PollView } from '@/components/social/Poll';
 import { PostTranslation } from '@/components/social/PostTranslation';
+import { useCommunity } from '@/hooks/useCommunities';
+import { communityRoute, parseCommunityAddress, postCommunity } from '@/lib/social/communities';
 import { cn } from '@/lib/utils';
 import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -112,6 +114,8 @@ interface PostCardProps {
   /** Draw a line down from the avatar to the next post (thread context). */
   threadLine?: boolean;
   relayHints?: string[];
+  /** Leave out the community a post was made in (on that community's own page). */
+  hideCommunity?: boolean;
 }
 
 export function PostCard(props: PostCardProps) {
@@ -127,7 +131,23 @@ function StandalonePost(props: PostCardProps) {
   return <PostContent {...props} stats={stats} />;
 }
 
-function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = [] }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
+/** The community a post was made in, linked to its page. */
+function CommunityTag({ address }: { address: string }) {
+  const part = parseCommunityAddress(address);
+  const { data } = useCommunity(part?.pubkey, part?.d);
+  if (!part) return null;
+  return (
+    <p className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+      <UsersRound aria-hidden="true" className="size-3.5 shrink-0" />
+      <Link to={communityRoute(data ?? { pubkey: part.pubkey, d: part.d, relays: [] })} dir="auto"
+        className="min-w-0 truncate font-medium text-amber-700 hover:underline dark:text-amber-400">
+        {data?.name ?? part.d}
+      </Link>
+    </p>
+  );
+}
+
+function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = [], hideCommunity }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
   const navigate = useNavigate();
   const author = useAuthor(event.pubkey);
   const client = useQueryClient();
@@ -152,6 +172,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const warning = contentWarning(event);
   const [revealed, setRevealed] = useState(false);
   const replyTo = isReply(event) ? event.tags.find(([name]) => name === 'p')?.[1] : undefined;
+  const community = postCommunity(event);
   const focus = variant === 'focus';
 
   const hints = articleRelayHints(relayHints);
@@ -203,6 +224,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             <PostMenu event={event} relayHints={relayHints} className="ms-auto shrink-0" />
           </div>
 
+          {!hideCommunity && community && <CommunityTag address={community} />}
           {replyTo && (
             <p className="text-sm text-muted-foreground">
               {t('Replying to')}{' '}
