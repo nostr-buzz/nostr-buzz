@@ -2353,4 +2353,6 @@ export const fa: Record<string, string> = {
   "Picture in picture": "تصویر در تصویر",
   "1 participant": "۱ شرکت‌کننده",
   "{n} participants": "{n} شرکت‌کننده",
+  "Exit full screen": "خروج از تمام‌صفحه",
+  "Turn your phone for more room": "برای جای بیشتر، گوشی را افقی کنید",
 };

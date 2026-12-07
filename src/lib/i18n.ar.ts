@@ -2353,4 +2353,6 @@ export const ar: Record<string, string> = {
   "Picture in picture": "صورة داخل صورة",
   "1 participant": "مشارك واحد",
   "{n} participants": "عدد المشاركين: {n}",
+  "Exit full screen": "الخروج من ملء الشاشة",
+  "Turn your phone for more room": "أدِر هاتفك لمساحة أكبر",
 };

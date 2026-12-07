@@ -130,7 +130,8 @@ export function BlobImage({
 
 /**
  * A picture in a box of a fixed shape (`ratio`, width over height), so nothing around it moves
- * when it arrives. The picture is fitted inside the box, whole (contain) or filling it (cover).
+ * when it arrives. The picture is fitted inside the box, whole (contain), whole but never
+ * enlarged (scale-down), or filling it (cover).
  */
 export function FramedImage({
   src,
@@ -146,7 +147,7 @@ export function FramedImage({
   src: string;
   alt?: string;
   ratio: number;
-  fit?: 'contain' | 'cover';
+  fit?: 'contain' | 'scale-down' | 'cover';
   lazy?: boolean;
   onSize?: (size: MediaSize) => void;
   className?: string;
@@ -160,7 +161,7 @@ export function FramedImage({
         alt={alt}
         lazy={lazy}
         className="absolute inset-0"
-        imgClassName={cn('size-full', fit === 'cover' ? 'object-cover' : 'object-contain', imgClassName)}
+        imgClassName={cn('size-full', fit === 'cover' ? 'object-cover' : fit === 'scale-down' ? 'object-scale-down' : 'object-contain', imgClassName)}
         onLoad={(image) => {
           if (image.naturalWidth > 0 && image.naturalHeight > 0) onSize?.({ width: image.naturalWidth, height: image.naturalHeight });
         }}
