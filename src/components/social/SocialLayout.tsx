@@ -18,6 +18,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useUnseenNotifications } from '@/hooks/useSocialSeen';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
+import { focusHomeComposer } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -118,19 +119,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const moreItems = items.filter((item) => item.inMore);
 
   const newPost = () => {
-    const composer = document.getElementById('home-post-composer');
-    if (composer) {
-      composer.scrollIntoView({ block: 'start' });
-      const editor = composer.querySelector('textarea');
-      if (editor?.hidden) {
-        // The composer's edit action restores the textarea and its focus.
-        composer.querySelector<HTMLButtonElement>(`button[aria-label="${t('Edit text')}"]:enabled`)?.click();
-      } else {
-        (editor && !editor.disabled ? editor : composer).focus({ preventScroll: true });
-      }
-    } else {
-      setComposeOpen(true);
-    }
+    if (!focusHomeComposer()) setComposeOpen(true);
   };
 
   const composeAction = (mobile: boolean) => {

@@ -5,12 +5,14 @@ import { useSearchParams } from 'react-router-dom';
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
+import { GetStartedCard } from '@/components/social/GetStartedCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowedTopics } from '@/hooks/useLists';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
+import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -102,7 +104,7 @@ export default function SocialHome() {
       </SocialHeader>
 
       <section
-        id="home-post-composer"
+        id={HOME_COMPOSER_ID}
         aria-label={t('New post')}
         tabIndex={-1}
         className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
@@ -114,6 +116,8 @@ export default function SocialHome() {
           )}
         />
       </section>
+
+      {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {
         if (value === 'following' || value === 'global' || value === 'topics') {
