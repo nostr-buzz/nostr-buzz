@@ -1,5 +1,5 @@
 import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, Pin, PinOff } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PreviewText } from '@/components/chat/MentionSuggestions';
@@ -22,9 +22,10 @@ import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-/** One tick: sent. Two blue ticks: the other person has read it. */
-export function DeliveryIcon({ status, read, className }: { status?: DeliveryStatus; read?: boolean; className?: string }) {
+/** A clock: on its way (or waiting for the network). One tick: sent. Two blue ticks: read. */
+export function DeliveryIcon({ status, read, waiting, className }: { status?: DeliveryStatus; read?: boolean; waiting?: boolean; className?: string }) {
   if (status === 'sending') return <Clock className={cn('size-3.5', className)} aria-label={t('Sending')} />;
+  if (waiting) return <Clock className={cn('size-3.5', className)} aria-label={t('Sends when online')} />;
   if (status === 'failed') return <AlertCircle className={cn('size-3.5 text-destructive', className)} aria-label={t('Not delivered')} />;
   if (read) return <CheckCheck className={cn('size-3.5', className, 'text-sky-500 opacity-100 dark:text-sky-400')} aria-label={t('Read')} />;
   return <Check className={cn('size-3.5', className)} aria-label={t('Sent')} />;
@@ -56,15 +57,21 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   const unread = conversation.unreadCount;
   const buzz = last ? isBuzz(last) : false;
   const draft = useDraft(conversation.id, user?.pubkey);
+  const previewId = useId();
+  const unreadId = useId();
 
   const frameRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);
-  /** Current position, where the drag started from, and whether a full swipe is armed. */
-  const gesture = useRef({ offset: 0, base: 0, armed: false });
+  /**
+   * Current position, where the drag started from, and whether a full swipe is armed. The
+   * offset is along the reading direction: positive uncovers the start side (pin).
+   * `dir` is -1 in right-to-left languages, where the start side is on the right.
+   */
+  const gesture = useRef({ offset: 0, base: 0, armed: false, dir: 1 });
 
-  // Swipe right: pin. Swipe left: mark as read and mute (outer, runs on a full swipe).
+  // Swipe from the start side: pin. From the end side: read, archive and mute (the outer one runs on a full swipe).
   const leading: SwipeAction[] = [
     {
       label: pinned ? t('Unpin') : t('Pin'),
@@ -100,7 +107,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
     if (!row) return;
     gesture.current.offset = offset;
     row.style.transition = animate ? `transform ${EASING}` : 'none';
-    row.style.transform = offset === 0 ? '' : `translate3d(${offset}px, 0, 0)`;
+    row.style.transform = offset === 0 ? '' : `translate3d(${offset * gesture.current.dir}px, 0, 0)`;
     const sides = [
       [leadingRef.current, Math.max(0, offset)],
       [trailingRef.current, Math.max(0, -offset)],
@@ -134,10 +141,11 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       closeOtherRows(gesture);
       gesture.current.base = gesture.current.offset;
       gesture.current.armed = false;
+      gesture.current.dir = document.documentElement.dir === 'rtl' ? -1 : 1;
     },
     onMove: (dx) => {
       const state = gesture.current;
-      let offset = state.base + dx;
+      let offset = state.base + dx * state.dir;
       // Nothing to reveal on that side: resist instead of sliding freely.
       if ((offset > 0 && leadingWidth === 0) || (offset < 0 && trailingWidth === 0)) offset *= 0.15;
       const width = rowRef.current?.offsetWidth ?? 320;
@@ -150,9 +158,10 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       place(offset, false);
     },
     onCancel: close,
-    onEnd: (dx, velocity) => {
+    onEnd: (dx, rawVelocity) => {
       const state = gesture.current;
-      const offset = state.base + dx;
+      const offset = state.base + dx * state.dir;
+      const velocity = rawVelocity * state.dir;
       if (state.armed) {
         const action = offset > 0 ? leading[0] : trailing.at(-1);
         if (action) runAction(action);
@@ -185,10 +194,10 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   return (
     <div ref={frameRef} className="relative overflow-hidden rounded-xl">
       {/* Swipe actions (touch only). The same actions are in the long-press menu. */}
-      <div ref={leadingRef} aria-hidden="true" className="invisible absolute inset-y-0 left-0 flex w-0 overflow-hidden bg-amber-500 pr-4">
+      <div ref={leadingRef} aria-hidden="true" className="invisible absolute inset-y-0 start-0 flex w-0 overflow-hidden bg-amber-500 pe-4">
         {actionButtons(leading)}
       </div>
-      <div ref={trailingRef} aria-hidden="true" className={cn('invisible absolute inset-y-0 right-0 flex w-0 overflow-hidden pl-4', unread > 0 ? 'bg-sky-700' : 'bg-stone-600')}>
+      <div ref={trailingRef} aria-hidden="true" className={cn('invisible absolute inset-y-0 end-0 flex w-0 overflow-hidden ps-4', unread > 0 ? 'bg-sky-700' : 'bg-stone-600')}>
         {actionButtons(trailing)}
       </div>
 
@@ -212,6 +221,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
+                    aria-describedby={unread > 0 ? `${previewId} ${unreadId}` : previewId}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}
                     <ConversationTitle conversation={conversation} className="block truncate text-start font-semibold" />
@@ -226,6 +236,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                 </div>
                 <div className="mt-0.5 flex items-center gap-2">
                   <p
+                    id={previewId}
                     dir="auto"
                     className={cn(
                       'min-w-0 flex-1 truncate text-start text-sm text-muted-foreground',
@@ -263,9 +274,9 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                         'min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 font-bold',
                         muted ? 'bg-muted-foreground/30 text-foreground' : 'bg-primary text-primary-foreground',
                       )}
-                      aria-label={tf('{n} unread', { n: unread })}
                     >
-                      {unread > 99 ? '99+' : unread}
+                      <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
+                      <span id={unreadId} className="sr-only">{tf('{n} unread', { n: unread })}</span>
                     </span>
                   ) : (
                     pinned && <Pin className="size-3.5 shrink-0 rotate-45 opacity-60" aria-label={t('Pinned')} />

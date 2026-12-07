@@ -4,20 +4,21 @@ import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
-import { DiscoverySearch, ProfileSearchLink, TopicLinks } from '@/components/social/Discovery';
+import { DiscoverySearch, ProfileSearchLink } from '@/components/social/Discovery';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { TopicHeader, TrendingTopics } from '@/components/social/Topics';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork';
 import { useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
-import { feedFilters, mergeFeedPages, useFeed, useSocialRelays, useVisible } from '@/hooks/useSocial';
+import { feedFilters, mergeFeedPages, useFeed, useRecentNotes, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
-import { genericRepost, contentWarning, feedPack, GENERIC_REPOST, isReply, NOTE, recentTopics, REPOST, repostedEvent } from '@/lib/social/notes';
+import { genericRepost, contentWarning, feedPack, GENERIC_REPOST, isReply, NOTE, REPOST, repostedEvent, trendingTopics } from '@/lib/social/notes';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { t, tf } from '@/lib/i18n';
@@ -98,7 +99,7 @@ function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
     return [...close.slice(0, fromClose), ...extended.slice(0, 24 - Math.min(close.length, fromClose))]
       .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
   }, [directAuthors, widerAuthors, visible, tag, needle]);
-  return <FeedList events={posts} loading={loading || isLoading} hasMore={false} loadingMore={false} onMore={() => {}}
+  return <FeedList events={posts} loading={loading || isLoading} hasMore={false} loadingMore={false} onMore={() => {}} end={null}
     empty={<FeedEmpty>{needle ? t('No matching posts in your network.') : t('No posts from your network yet.')}</FeedEmpty>} />;
 }
 
@@ -133,13 +134,22 @@ function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: st
     return (!contentWarning(event) && (event.tags.some(t => t[0] === 'imeta' && t.some(v => /^m (image|video)\//.test(v))) ||
       tokenize(event.content).some(p => p.type === 'url' && (p.media === 'image' || p.media === 'video'))));
   }), [notes, tag, needle]);
-  const topics = useMemo(() => recentTopics(notes.filter(e => !contentWarning(e))).filter(t => t.includes(needle.replace(/^#/, ''))), [notes, needle]);
+  const recent = useRecentNotes(selected === 'topics');
+  const topics = useMemo(() => {
+    const sample = new Map([...notes, ...recent.events].map(event => [event.id, event]));
+    return trendingTopics([...sample.values()].filter(e => !contentWarning(e)));
+  }, [notes, recent.events]);
+  const filter = needle.replace(/^#/, '');
 
   if (selected === 'topics') {
-    if (loading && !notes.length) return <Skeleton aria-label={t('Loading recent activity')} className="m-5 h-20" />;
-    return topics.length ? <div className="p-5"><TopicLinks topics={topics.slice(0, 80)} /></div> : <FeedEmpty>{t('No matching topics in recent posts.')}</FeedEmpty>;
+    if ((loading || recent.isLoading) && !topics.length) return <Skeleton aria-label={t('Loading recent activity')} className="m-5 h-20" />;
+    return topics.some(item => item.topic.includes(filter)) ? <TrendingTopics topics={topics} filter={filter} />
+      : <FeedEmpty>{t('No matching topics in recent posts.')}</FeedEmpty>;
   }
-  return <FeedList events={posts} loading={loading} hasMore={false} loadingMore={false} onMore={() => {}}
+  // Without a topic, photos and videos come from the Global timeline, so they can page with it.
+  const more = !tag && !!global.hasNextPage;
+  return <FeedList events={posts} loading={loading} hasMore={more} loadingMore={!tag && global.isFetchingNextPage}
+    onMore={() => { if (more && !global.isFetchingNextPage) void global.fetchNextPage(); }} end={tag ? null : undefined}
     empty={<FeedEmpty>{t('No matching photos or videos in recent posts.')}</FeedEmpty>} />;
 }
 
@@ -168,6 +178,7 @@ export function ExplorePage() {
       </nav>
     </SocialHeader>
     <section key={selected} aria-label={views[selected as keyof typeof views]} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
+      {tag && selected !== 'topics' && <TopicHeader tag={tag} />}
       {selected === 'media' || selected === 'topics' ? <PublicDiscovery selected={selected} tag={tag} needle={needle} />
         : selected === 'people' && query && !tag ? <SearchPeople query={query} />
         : user ? <NetworkDiscovery key={user.pubkey} owner={user.pubkey} people={selected === 'people'} tag={tag} needle={needle} />

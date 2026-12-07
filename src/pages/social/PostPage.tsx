@@ -1,21 +1,31 @@
+import type { NostrEvent } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ExternalLink, MoreVertical, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 
 import { FeedChunk, FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { ThreadReplies } from '@/components/social/ThreadReplies';
 import { Button } from '@/components/ui/button';
-import { usePostStats, useNote, useReplies } from '@/hooks/useSocial';
+import { useBack } from '@/hooks/useBack';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useFollows } from '@/hooks/useFollows';
+import { usePostStats, useNote, useThread } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
 import { EMOJI_PACK_KIND, notificationTarget, revisionAddress } from '@/lib/social/notificationTarget';
 import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes';
+import { ancestorsOf, FIRST_REPLIES, repliesByParent, replyTree, treeEvents } from '@/lib/social/thread';
 
-import { t } from '@/lib/i18n';
-/** A post with the post it answers above it and its replies below (like X). */
+import { locale, t, tf } from '@/lib/i18n';
+
+/** Longer chains above a post show their first post and the last two until opened. */
+const CHAIN_FOLD = 4;
+/** A post with the conversation above it and its replies nested below. */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
   const note = useNote(id, relays);
   const blocked = useBlockedSet();
@@ -36,24 +46,73 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
 }
 
 function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: ReturnType<typeof useNote> }) {
-  const navigate = useNavigate();
+  const back = useBack('/social');
   const event = note.data ?? undefined;
   const repost = event?.kind === REPOST || event?.kind === GENERIC_REPOST;
   const { parentId, rootId } = event && !repost ? replyInfo(event) : {};
   const parent = useNote(parentId, relays);
-  const replies = useReplies(repost ? undefined : event?.id, relays);
+  // The first post never names itself, so it is asked for on its own.
+  const root = useNote(rootId !== parentId ? rootId : undefined, relays);
+  const thread = useThread(repost ? undefined : event?.id, rootId, relays);
   const blocked = useBlockedSet();
-  const stats = usePostStats([...(event && !repost ? [event.id] : []), ...(parent.data ? [parent.data.id] : []), ...replies.events.map((reply) => reply.id)], true, relays);
+  const me = useCurrentUser().user?.pubkey;
+  const follows = useFollows(me).data;
+  /** How many replies the reader opened under each post. */
+  const [shown, setShown] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [wholeChain, setWholeChain] = useState(false);
+
+  const chain = useMemo(() => {
+    if (!event || repost) return [];
+    const known = new Map(thread.events.map(item => [item.id, item]));
+    for (const item of [parent.data, root.data]) if (item) known.set(item.id, item);
+    return ancestorsOf(event, known);
+  }, [event, repost, thread.events, parent.data, root.data]);
+  const folded = !wholeChain && chain.length > CHAIN_FOLD;
+  const above = folded ? [chain[0], ...chain.slice(-2)] : chain;
+  const skipped = chain.length - above.length;
+
+  // The author's own replies first (a thread they continue), then yours, then people you follow.
+  const rank = useMemo(() => {
+    const followed = new Set(follows ?? []);
+    const tier = (item: NostrEvent) => item.pubkey === event?.pubkey ? 0 : item.pubkey === me ? 1 : followed.has(item.pubkey) ? 2 : 3;
+    return (a: NostrEvent, b: NostrEvent) => tier(a) - tier(b) || a.created_at - b.created_at || a.id.localeCompare(b.id);
+  }, [follows, event?.pubkey, me]);
+  const byParent = useMemo(() => repliesByParent(thread.events), [thread.events]);
+  const replies = useMemo(() => event && !repost ? replyTree(event.id, byParent, shown, rank) : { nodes: [], hidden: 0 }, [event, repost, byParent, shown, rank]);
+  const showMore = (id: string) => setShown(current => {
+    const next = new Map(current);
+    next.set(id, id === event?.id ? (current.get(id) ?? FIRST_REPLIES) + FIRST_REPLIES : Infinity);
+    return next;
+  });
+
+  const stats = usePostStats([
+    ...(event && !repost ? [event.id] : []),
+    ...above.map(item => item.id),
+    ...treeEvents(replies.nodes).map(reply => reply.id),
+  ], true, relays);
 
   useSeoMeta({ title: repost ? t('Repost · nostr.buzz') : event ? `${event.content.slice(0, 60)} · nostr.buzz` : t('Post · nostr.buzz') });
 
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/social'));
+  // The post it answers can arrive after the post itself. It goes in above, and the page keeps
+  // the opened post where the reader already sees it.
+  const focus = useRef<HTMLDivElement>(null);
+  const focusTop = useRef<number | null>(null);
+  const aboveKey = above.map(item => item.id).join() + `:${skipped}`;
+  useLayoutEffect(() => {
+    const element = focus.current;
+    if (!element) return;
+    const top = element.getBoundingClientRect().top;
+    if (aboveKey !== ':0' && focusTop.current !== null && top - focusTop.current > 1) window.scrollBy(0, top - focusTop.current);
+    focusTop.current = element.getBoundingClientRect().top;
+  }, [aboveKey, event?.id]);
+  const chainReachesRoot = !rootId || chain[0]?.id === rootId;
+  const lookingUp = parent.isLoading || root.isLoading;
 
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-6 px-2">
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Back')} onClick={back}>
+        <div className="flex h-14 items-center gap-2 px-2">
+          <Button variant="ghost" size="icon" className="rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
             <ArrowLeft className="size-5" />
           </Button>
           <h1 className="font-display text-xl font-bold">{t('Post')}</h1>
@@ -80,15 +139,34 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
         <FeedChunk events={[event]} />
       ) : (
         <>
-          {rootId && rootId !== parentId && (
+          {rootId && !chainReachesRoot && !lookingUp && (
             <Link to={postRoute({ id: rootId, pubkey: event.pubkey, kind: 1 })} className="block px-4 pt-3 text-sm text-amber-700 hover:underline dark:text-amber-400">
               {t('Show the start of this thread')}
             </Link>
           )}
-          {parent.data && <PostCard event={parent.data} stats={stats} threadLine />}
-          <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
+          {above.map((item, index) => (
+            <div key={item.id}>
+              <PostCard event={item} stats={stats} threadLine />
+              {index === 0 && skipped > 0 && (
+                <button type="button" onClick={() => setWholeChain(true)}
+                  className="flex w-full items-center gap-3 px-4 pb-3 text-start text-sm font-medium text-amber-700 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-amber-400 pointer-coarse:min-h-11">
+                  <span aria-hidden="true" className="grid w-10 shrink-0 place-items-center text-muted-foreground"><MoreVertical className="size-5" /></span>
+                  {skipped === 1 ? t('Show 1 more post') : tf('Show {n} more posts', { n: new Intl.NumberFormat(locale()).format(skipped) })}
+                </button>
+              )}
+            </div>
+          ))}
+          <div ref={focus} className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))]">
+            <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
+          </div>
           <PostComposer replyTo={event} className="border-b" />
-          {replies.isLoading && !replies.events.length ? <PostSkeleton /> : replies.events.map((reply) => <PostCard key={reply.id} event={reply} stats={stats} />)}
+          {thread.isLoading && !replies.nodes.length
+            ? <PostSkeleton />
+            : (
+              <section aria-label={t('Replies')}>
+                <ThreadReplies nodes={replies.nodes} hidden={replies.hidden} parentId={event.id} stats={stats} onMore={showMore} />
+              </section>
+            )}
         </>
       )}
     </>

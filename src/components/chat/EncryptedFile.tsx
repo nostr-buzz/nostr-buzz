@@ -12,18 +12,12 @@ import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
 import { fileNameFor } from '@/lib/media/blobs';
+import { parseDim } from '@/lib/media/dimensions';
+import { decodeWaveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 const MAX_AUTO_DOWNLOAD = 25 * 1024 * 1024;
-
-function parseDim(value: string | undefined): { width: number; height: number } | undefined {
-  const match = value?.match(/^(\d{1,5})x(\d{1,5})$/);
-  if (!match) return undefined;
-  const width = Number(match[1]);
-  const height = Number(match[2]);
-  return width > 0 && height > 0 ? { width, height } : undefined;
-}
 
 /** Largest and smallest box a photo or video takes in the chat (CSS px). */
 const MEDIA_MAX_WIDTH = 320;
@@ -71,6 +65,10 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   const isImage = mimeType.startsWith('image/');
   const isVideo = mimeType.startsWith('video/');
   const isAudio = mimeType.startsWith('audio/');
+  // A voice message brings its shape and length, so it is drawn before the file arrives.
+  const waveformTag = getTagValue(message, 'waveform');
+  const durationTag = getTagValue(message, 'duration');
+  const voice = isAudio ? decodeWaveform(waveformTag, durationTag) : undefined;
 
   if (!remoteUrl && !message.localPreviewUrl) {
     return <FileNotice icon={<AlertTriangle className="size-4" />} text={t('Invalid file link.')} />;
@@ -108,6 +106,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         </button>
       );
     }
+    if (isAudio) return <AudioPlayer loading waveform={voice} seed={message.id} />;
     return (
       <Skeleton
         className={cn('max-w-full', isImage || isVideo ? 'rounded-xl' : 'w-64 rounded-lg')}
@@ -134,7 +133,9 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
               const { naturalWidth, naturalHeight } = event.currentTarget;
               if (!dim && naturalWidth > 0 && naturalHeight > 0) setLoadedDim({ width: naturalWidth, height: naturalHeight });
             }}
-            className={cn('size-full object-cover', uploading && 'opacity-60')}
+            // Without a known size the box takes the picture's shape once it has loaded:
+            // until then only the placeholder shows, never a wrongly cropped picture.
+            className={cn('size-full object-cover', uploading ? 'opacity-60' : !dim && !loadedDim && 'opacity-0')}
           />
           {uploading && (
             <span className="absolute inset-0 flex items-center justify-center">
@@ -150,11 +151,12 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
     return (
       <div className="group relative max-w-full" style={boxStyle}>
         <video src={src} controls playsInline preload="metadata" className="size-full rounded-xl bg-black object-contain" />
+        {uploading && <SendingBadge progress={message.compressing} />}
         <button
           type="button"
           aria-label={t('Full screen')}
           onClick={() => viewer.open([{ kind: 'video', src, name }])}
-          className="absolute top-2 end-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          className="absolute top-2 end-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none pointer-coarse:size-11 pointer-coarse:opacity-100"
         >
           <Maximize2 className="size-4" />
         </button>
@@ -163,7 +165,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   }
 
   if (isAudio) {
-    return <AudioPlayer src={src} name={name} seed={message.id} />;
+    return <AudioPlayer src={src} name={name} seed={message.id} waveform={voice} />;
   }
 
   return (
@@ -182,6 +184,27 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         </span>
       </span>
     </a>
+  );
+}
+
+/** On a video being sent: how far its compression is, then that it's on its way. */
+function SendingBadge({ progress }: { progress?: number }) {
+  const percent = progress === undefined ? undefined : Math.round(progress * 100);
+  const circumference = 2 * Math.PI * 7;
+  return (
+    <span role="status" className="pointer-events-none absolute top-2 start-2 flex items-center gap-1.5 rounded-full bg-black/60 py-1 ps-1.5 pe-2.5 text-xs font-medium text-white backdrop-blur-sm">
+      {percent === undefined ? (
+        <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+      ) : (
+        <svg viewBox="0 0 18 18" className="size-4 -rotate-90" aria-hidden="true">
+          <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2.5" />
+          <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+            strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)}
+            className="transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none" />
+        </svg>
+      )}
+      <span className="tabular-nums">{percent === undefined ? t('Sending…') : tf('Compressing {n}%', { n: percent })}</span>
+    </span>
   );
 }
 

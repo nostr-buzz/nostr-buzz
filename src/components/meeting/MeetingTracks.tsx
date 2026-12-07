@@ -19,7 +19,7 @@ export function MeetingAudio({ track }: { track: Track }) {
   return <audio ref={useTrackElement(track)} hidden />;
 }
 
-function MeetingVideo({ track, label, className }: { track: Track; label: string; className: string }) {
+export function MeetingVideo({ track, label, className }: { track: Track; label: string; className: string }) {
   return <video ref={useTrackElement(track)} muted playsInline aria-label={label} className={className} />;
 }
 

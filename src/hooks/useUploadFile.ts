@@ -4,7 +4,9 @@ import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 
 import { useCurrentUser } from "./useCurrentUser";
 import { useAppContext } from "./useAppContext";
+import { DEFAULT_CHAT_SETTINGS } from "./useChatSettings";
 import { getEffectiveBlossomServers } from "@/lib/appBlossom";
+import { prepareUpload } from "@/lib/media/compress";
 
 export function useUploadFile(options?: { networkMode?: NetworkMode; timeoutMs?: number }) {
   const { user } = useCurrentUser();
@@ -31,7 +33,10 @@ export function useUploadFile(options?: { networkMode?: NetworkMode; timeoutMs?:
         signer: user.signer,
       });
 
-      const tags = await uploader.upload(file, options?.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : undefined);
+      // Photos are scaled and videos compressed, both without camera metadata (location), before
+      // they leave the device. Callers that show compression progress prepare the file first.
+      const ready = await prepareUpload(file, { videos: config.chat?.compressVideos ?? DEFAULT_CHAT_SETTINGS.compressVideos });
+      const tags = await uploader.upload(ready, options?.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : undefined);
       return tags;
     },
   });

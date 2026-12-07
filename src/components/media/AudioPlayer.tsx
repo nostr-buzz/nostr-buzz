@@ -54,6 +54,8 @@ interface AudioPlayerProps {
   name?: string;
   /** Seed for the placeholder shape before the real waveform is known. */
   seed?: string;
+  /** The shape and length the message carries: drawn at once, and the file isn't decoded for it. */
+  waveform?: Waveform;
   className?: string;
 }
 
@@ -61,7 +63,7 @@ interface AudioPlayerProps {
  * A voice-message style player: play and pause, a waveform you tap or drag to seek, time,
  * playback speed, volume and save. Works from memory (blob:) only.
  */
-export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress, error, name, seed, className }: AudioPlayerProps) {
+export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress, error, name, seed, waveform, className }: AudioPlayerProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -70,7 +72,8 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
   const [rate, setRate] = useState(savedRate);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
-  const [wave, setWave] = useState<Waveform>();
+  const [decoded, setWave] = useState<Waveform>();
+  const wave = waveform ?? decoded;
   const [wantsPlay, setWantsPlay] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [adjustable] = useState(volumeAdjustable);
@@ -80,9 +83,9 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
   const peaks = wave?.peaks ?? placeholder;
   const played = total > 0 ? Math.min(1, time / total) : 0;
 
-  // The real waveform, once the file is in memory.
+  // The real waveform, once the file is in memory (unless the message brought it along).
   useEffect(() => {
-    if (!src) return;
+    if (!src || waveform) return;
     let active = true;
     loadWaveform(src).then(
       (result) => {
@@ -93,7 +96,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
     return () => {
       active = false;
     };
-  }, [src]);
+  }, [src, waveform]);
 
   // Smooth progress while playing.
   useEffect(() => {

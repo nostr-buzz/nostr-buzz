@@ -9,7 +9,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { toast } from '@/hooks/useToast';
-import { MUTE_LIST_KIND, mutedPubkeys, readMuteList, setPubkeyMuted } from '@/lib/blocklist';
+import { MUTE_LIST_KIND, type MuteTag, muteMatcher, mutedPubkeys, mutedTerms, type MuteList, readMuteList, setMuted } from '@/lib/blocklist';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
 
@@ -18,15 +18,25 @@ export interface BlockListData {
   event?: NostrEvent;
   /** Everyone the user blocked (public and private items). */
   pubkeys: string[];
+  /** Muted words and phrases, lowercase. */
+  words: string[];
+  /** Muted hashtags, lowercase and without `#`. */
+  hashtags: string[];
   /** The private part exists but this signer could not decrypt it right now. */
   unreadable: boolean;
 }
 
-const EMPTY: BlockListData = { pubkeys: [], unreadable: false };
+const EMPTY: BlockListData = { pubkeys: [], words: [], hashtags: [], unreadable: false };
 const cacheKey = (pubkey: string) => `nostr-buzz:blocked:${pubkey}`;
 const queryKey = (pubkey: string) => ['nostr', 'mute-list', pubkey] as const;
 const editKey = ['nostr', 'edit-mute-list'] as const;
-type BlockEdit = { pubkey: string; blocked: boolean };
+type MuteEdit = { tag: MuteTag; value: string; muted: boolean };
+
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
+function listData(event: NostrEvent | undefined, list: MuteList): BlockListData {
+  return { event, pubkeys: mutedPubkeys(list), ...mutedTerms(list), unreadable: false };
+}
 
 function loadCache(pubkey: string): BlockListData | undefined {
   try {
@@ -35,7 +45,7 @@ function loadCache(pubkey: string): BlockListData | undefined {
     const value = JSON.parse(raw) as Partial<BlockListData>;
     if (!Array.isArray(value.pubkeys) || !value.pubkeys.every((item) => typeof item === 'string')) return undefined;
     const event = value.event && isOwnList(value.event, pubkey) ? value.event : undefined;
-    return { event, pubkeys: value.pubkeys, unreadable: false };
+    return { event, pubkeys: value.pubkeys, words: strings(value.words), hashtags: strings(value.hashtags), unreadable: false };
   } catch {
     return undefined;
   }
@@ -43,7 +53,7 @@ function loadCache(pubkey: string): BlockListData | undefined {
 
 function saveCache(pubkey: string, data: BlockListData) {
   try {
-    localStorage.setItem(cacheKey(pubkey), JSON.stringify({ event: data.event, pubkeys: data.pubkeys }));
+    localStorage.setItem(cacheKey(pubkey), JSON.stringify({ event: data.event, pubkeys: data.pubkeys, words: data.words, hashtags: data.hashtags }));
   } catch {
     // Storage full or blocked: the list still comes from relays.
   }
@@ -94,8 +104,10 @@ export function useBlockList() {
       signal.throwIfAborted();
       const unreadable = list.privateTags === undefined;
       // Can't decrypt right now (e.g. a remote signer is offline): keep what we knew for this same list.
-      const pubkeys = unreadable && previous && previous.event?.id === latest?.id ? previous.pubkeys : mutedPubkeys(list);
-      const data = { event: latest, pubkeys, unreadable };
+      const keep = unreadable && previous && previous.event?.id === latest?.id ? previous : undefined;
+      const data: BlockListData = keep
+        ? { ...keep, words: keep.words ?? [], hashtags: keep.hashtags ?? [], unreadable }
+        : { ...listData(latest, list), unreadable };
       if (!unreadable) saveCache(me, data);
       return data;
     },
@@ -104,18 +116,18 @@ export function useBlockList() {
   // independently, including when another block is still waiting to publish.
   const pending = useMutationState({
     filters: { mutationKey: editKey, status: 'pending' },
-    select: mutation => ({ owner: mutation.options.mutationKey?.[2], edit: mutation.state.variables as BlockEdit }),
+    select: mutation => ({ owner: mutation.options.mutationKey?.[2], edit: mutation.state.variables as MuteEdit }),
   });
   const data = useMemo(() => {
     if (!pending.length) return query.data;
     const confirmed = query.data ?? EMPTY;
-    const pubkeys = new Set(confirmed.pubkeys);
+    const items = { p: new Set(confirmed.pubkeys), word: new Set(confirmed.words), t: new Set(confirmed.hashtags) };
     for (const { owner, edit } of pending) {
-      if (owner !== me) continue;
-      if (edit.blocked) pubkeys.add(edit.pubkey);
-      else pubkeys.delete(edit.pubkey);
+      if (owner !== me || !edit) continue;
+      if (edit.muted) items[edit.tag].add(edit.value);
+      else items[edit.tag].delete(edit.value);
     }
-    return { ...confirmed, pubkeys: [...pubkeys] };
+    return { ...confirmed, pubkeys: [...items.p], words: [...items.word], hashtags: [...items.t] };
   }, [query.data, pending, me]);
   return { ...query, data };
 }
@@ -132,11 +144,43 @@ export function useIsBlocked(pubkey: string | undefined): boolean {
   return !!pubkey && blocked.has(pubkey);
 }
 
+/** Muted words and hashtags. */
+export function useMutedTerms(): { words: readonly string[]; hashtags: readonly string[] } {
+  const { data } = useBlockList();
+  return useMemo(() => ({ words: data?.words ?? [], hashtags: data?.hashtags ?? [] }), [data?.words, data?.hashtags]);
+}
+
+/** A test for posts that use a muted word or hashtag; `undefined` when nothing is muted. */
+export function useMuteMatcher() {
+  const { words, hashtags } = useMutedTerms();
+  return useMemo(() => muteMatcher(words, hashtags), [words, hashtags]);
+}
+
+/** Mute or unmute a word or hashtag, with a toast if it fails. */
+export function useMuteTermActions() {
+  const edit = useEditMuteList();
+  const run = (tag: 't' | 'word', value: string, muted: boolean) => edit.mutateAsync({ tag, value, muted }).then(
+    () => true,
+    (error: unknown) => {
+      toast({
+        title: muted ? t('Could not mute') : t('Could not unmute'),
+        description: error instanceof Error ? error.message : undefined,
+        variant: 'destructive',
+      });
+      return false;
+    },
+  );
+  return {
+    mute: (tag: 't' | 'word', value: string) => run(tag, value, true),
+    unmute: (tag: 't' | 'word', value: string) => run(tag, value, false),
+  };
+}
+
 /** Block / unblock with a toast for the result. Blocking should be confirmed first (see BlockDialog). */
 export function useBlockActions() {
-  const setBlocked = useSetBlocked();
+  const setBlocked = useEditMuteList();
   const run = (pubkey: string, blocked: boolean) =>
-    void setBlocked.mutateAsync({ pubkey, blocked }).then(
+    void setBlocked.mutateAsync({ tag: 'p', value: pubkey, muted: blocked }).then(
       () => toast({ title: blocked ? t('Blocked') : t('Unblocked') }),
       (error: unknown) => toast({
         title: blocked ? t('Could not block') : t('Could not unblock'),
@@ -152,8 +196,8 @@ export function useBlockActions() {
   };
 }
 
-/** Block or unblock someone. Re-reads the newest list first so nothing else in it is lost. */
-export function useSetBlocked() {
+/** Change one item of the mute list. Re-reads the newest list first so nothing else in it is lost. */
+export function useEditMuteList() {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const queryClient = useQueryClient();
@@ -163,9 +207,9 @@ export function useSetBlocked() {
     // One write at a time: each one builds on the list the previous one published.
     mutationKey: [...editKey, user?.pubkey],
     scope: { id: cacheKey(user?.pubkey ?? '') },
-    mutationFn: async ({ pubkey, blocked }: BlockEdit): Promise<BlockListData> => {
+    mutationFn: async ({ tag, value, muted }: MuteEdit): Promise<BlockListData> => {
       if (!user) throw new Error(t('You need to be logged in.'));
-      if (pubkey === user.pubkey) throw new Error(t("You can't block yourself."));
+      if (tag === 'p' && value === user.pubkey) throw new Error(t("You can't block yourself."));
       const nip44 = user.signer.nip44;
       if (!nip44) throw new Error(t("Your signer can't encrypt, so blocks can't be saved."));
 
@@ -176,8 +220,8 @@ export function useSetBlocked() {
       const known = queryClient.getQueryData<BlockListData>(queryKey(user.pubkey))?.event ?? loadCache(user.pubkey)?.event;
       const latest = newest([...events, known], user.pubkey);
       const current = await readMuteList(latest, user.signer, user.pubkey);
-      const { list, changed } = setPubkeyMuted(current, pubkey, blocked);
-      if (!changed) return { event: latest, pubkeys: mutedPubkeys(list), unreadable: false };
+      const { list, changed } = setMuted(current, tag, value, muted);
+      if (!changed) return listData(latest, list);
 
       const privateTags = list.privateTags ?? [];
       const content = privateTags.length > 0 ? await nip44.encrypt(user.pubkey, JSON.stringify(privateTags)) : '';
@@ -189,7 +233,7 @@ export function useSetBlocked() {
         created_at: Math.max(nowSeconds(), (latest?.created_at ?? 0) + 1),
       });
       await nostr.event(event, { relays, signal: AbortSignal.timeout(10_000) });
-      return { event, pubkeys: mutedPubkeys(list), unreadable: false };
+      return listData(event, list);
     },
     onSuccess: async (data) => {
       if (!user) return;

@@ -5,6 +5,7 @@ import { Check, Copy, Loader2, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { SplitZapDialog } from '@/components/social/SplitZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -23,14 +24,15 @@ import { displayName } from '@/lib/format';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
 import { signInteraction } from '@/lib/social/signInteraction';
+import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import { cn } from '@/lib/utils';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
-import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { ZAP_PRESETS, fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 
 import { t, tf } from '@/lib/i18n';
-const PRESETS = [21, 100, 500, 1000, 5000, 21000];
+const PRESETS: readonly number[] = ZAP_PRESETS;
 
 type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
 type Step = { name: 'amount' } | { name: 'working' }
@@ -64,10 +66,14 @@ function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: numb
   return request;
 }
 
-/** A new recipient or account starts with an empty draft. */
+/** A new recipient or account starts with an empty draft. A post that shares its zaps is split. */
 export function ZapDialog(props: ZapDialogProps) {
   const { user } = useCurrentUser();
-  return props.open ? <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.publicLightningAddress, props.event?.id])} {...props} user={user} /> : null;
+  if (!props.open) return null;
+  if (props.event && !props.publicLightningAddress && hasZapSplits(props.event)) {
+    return <SplitZapDialog key={JSON.stringify([user?.pubkey, props.event.id])} event={props.event} onOpenChange={props.onOpenChange} />;
+  }
+  return <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.publicLightningAddress, props.event?.id])} {...props} user={user} />;
 }
 
 function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, onChoosePlainPayment, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
@@ -284,8 +290,8 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
             </DialogBody>
             <DialogFooter className={onChoosePlainPayment ? 'flex-col sm:flex-col' : undefined}>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
-                {step.name === 'working' ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-                {user ? `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}` : t('Log in to zap')}
+                {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
+                {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}`}
               </Button>
               {onChoosePlainPayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePlainPayment(amount)}>
                 {t('Pay without showing my Nostr profile')}

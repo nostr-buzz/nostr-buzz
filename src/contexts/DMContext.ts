@@ -13,6 +13,8 @@ export interface SendOptions {
   emojis?: readonly CustomEmoji[];
   /** NIP-17 `subject` (group name) to attach to this message. */
   subject?: string;
+  /** A voice message's shape and length, sent with it so players can draw it before downloading. */
+  voice?: { waveform: string; duration: number };
 }
 
 export interface DMContextValue {

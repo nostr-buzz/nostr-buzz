@@ -5,10 +5,12 @@ import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useSt
 
 import { EmojiImage } from '@/components/CustomEmoji';
 import { Button } from '@/components/ui/button';
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import { canShowEmoji } from '@/lib/emojiSupport';
@@ -84,9 +86,17 @@ interface EmojiPickerProps {
   align?: 'start' | 'center' | 'end';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * On phones, open as a sheet from the bottom that closes after a pick (reactions). Typing
+   * keeps the popover, which leaves the keyboard up.
+   */
+  sheetOnMobile?: boolean;
 }
 
-export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenChange }: EmojiPickerProps) {
+export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenChange, sheetOnMobile = false }: EmojiPickerProps) {
+  const mobile = useIsMobile();
+  const asSheet = sheetOnMobile && mobile && open === undefined;
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [recent, setRecent] = useLocalStorage<string[]>('nostr-buzz:recent-emoji', []);
   const [active, setActive] = useState(recent.length > 0 ? 'recent' : 'smileys');
   const categories = recent.length > 0 ? [{ id: 'recent', label: t('Recently used'), icon: Clock, emojis: recent }, ...CATEGORIES] : CATEGORIES;
@@ -122,10 +132,89 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
     if (grid.current) grid.current.scrollTop = 0;
   }, [current.id]);
 
+  /** A sheet has done its job once something is picked. */
+  const choose = (emoji: string, custom?: CustomEmoji) => {
+    onSelect(emoji, custom);
+    if (asSheet) setSheetOpen(false);
+  };
   const pick = (emoji: string) => {
     setRecent((previous) => [emoji, ...previous.filter((item) => item !== emoji)].slice(0, MAX_RECENT));
-    onSelect(emoji);
+    choose(emoji);
   };
+
+  const body = (
+        <Tabs.Root value={current.id} onValueChange={setActive} className="flex min-h-0 flex-1 flex-col">
+          {/* All tabs share the width, so none is hidden behind a sideways scroll. */}
+            <Tabs.List aria-label={t('Emoji categories')} className="flex shrink-0 border-b p-1">
+              {categories.map((category) => (
+                <Tabs.Trigger
+                  key={category.id}
+                  value={category.id}
+                  ref={category.id === current.id ? selectedTab : undefined}
+                  aria-label={category.label}
+                  title={category.label}
+                  onClick={() => setActive(category.id)}
+                  className={cn(
+                    'flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    category.id === current.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  <category.icon aria-hidden="true" className={cn('size-5', category.id === current.id && 'stroke-[2.25]')} />
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+          {/* One search for everything: Unicode emoji by name and custom emoji by shortcode. */}
+          <div className="relative mx-2 mt-2 shrink-0">
+            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input type="search" aria-label={t('Search emoji')} placeholder={t('Search emoji')} autoComplete="off" enterKeyHint="search"
+              className="h-9 rounded-full ps-9" value={search} onChange={event => setSearch(event.target.value)} />
+          </div>
+          {term ? (
+            <div className="flex min-h-0 flex-1 flex-col pt-1">
+              <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">{t('Searching…')}</p>}>
+                <UnicodeEmojiBrowser key={term} onSelect={pick} search={search} before={<CustomMatches term={term} onSelect={choose} />} />
+              </Suspense>
+            </div>
+          ) : <>
+          <p className="shrink-0 px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
+          {current.id === 'all' || current.id === 'custom' ? (
+            <Tabs.Content value={current.id} className="flex min-h-0 flex-1 flex-col">
+              {current.id === 'custom' ? <CustomEmojiGrid onSelect={choose} /> : <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">{t('Loading emoji…')}</p>}>
+                <UnicodeEmojiBrowser onSelect={pick} search="" />
+              </Suspense>}
+            </Tabs.Content>
+          ) : <ScrollArea asChild className="flex-1" style={{ paddingInlineEnd: railSpace }}>
+            <Tabs.Content ref={grid} value={current.id}
+              className="grid grid-cols-8 content-start gap-0.5 overscroll-y-contain p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+              {current.emojis?.filter(canShowEmoji).map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => pick(emoji)}
+                  aria-label={emoji}
+                  className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-[1.75rem] leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </Tabs.Content>
+          </ScrollArea>}
+          </>}
+        </Tabs.Root>
+  );
+
+  if (asSheet) {
+    return (
+      <Drawer open={sheetOpen} onOpenChange={(next) => { setSheetOpen(next); if (!next) setSearch(''); }}>
+        <DrawerTrigger asChild>{children}</DrawerTrigger>
+        <DrawerContent aria-describedby={undefined}
+          className="h-[min(30rem,72dvh)] rounded-t-3xl pb-(--safe-bottom) data-[vaul-drawer-direction=bottom]:max-h-[85dvh]">
+          <DrawerTitle className="sr-only">{t('Emoji picker')}</DrawerTitle>
+          <div className="mt-2 flex min-h-0 flex-1 flex-col">{body}</div>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -163,64 +252,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
           if (touchEditor.current && (document.activeElement === touchEditor.current || document.activeElement instanceof HTMLInputElement) &&
               !(event.target instanceof Element && event.target.closest('input, textarea'))) event.preventDefault();
         }}>
-        <Tabs.Root value={current.id} onValueChange={setActive} className="flex min-h-0 flex-1 flex-col">
-          {/* All tabs share the width, so none is hidden behind a sideways scroll. */}
-            <Tabs.List aria-label={t('Emoji categories')} className="flex shrink-0 border-b p-1">
-              {categories.map((category) => (
-                <Tabs.Trigger
-                  key={category.id}
-                  value={category.id}
-                  ref={category.id === current.id ? selectedTab : undefined}
-                  aria-label={category.label}
-                  title={category.label}
-                  onClick={() => setActive(category.id)}
-                  className={cn(
-                    'flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                    category.id === current.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground',
-                  )}
-                >
-                  <category.icon aria-hidden="true" className={cn('size-5', category.id === current.id && 'stroke-[2.25]')} />
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-          {/* One search for everything: Unicode emoji by name and custom emoji by shortcode. */}
-          <div className="relative mx-2 mt-2 shrink-0">
-            <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" aria-label={t('Search emoji')} placeholder={t('Search emoji')} autoComplete="off" enterKeyHint="search"
-              className="h-9 rounded-full ps-9" value={search} onChange={event => setSearch(event.target.value)} />
-          </div>
-          {term ? (
-            <div className="flex min-h-0 flex-1 flex-col pt-1">
-              <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">{t('Searching…')}</p>}>
-                <UnicodeEmojiBrowser key={term} onSelect={pick} search={search} before={<CustomMatches term={term} onSelect={onSelect} />} />
-              </Suspense>
-            </div>
-          ) : <>
-          <p className="shrink-0 px-3 pt-2 text-xs font-medium text-muted-foreground">{current.label}</p>
-          {current.id === 'all' || current.id === 'custom' ? (
-            <Tabs.Content value={current.id} className="flex min-h-0 flex-1 flex-col">
-              {current.id === 'custom' ? <CustomEmojiGrid onSelect={onSelect} /> : <Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">{t('Loading emoji…')}</p>}>
-                <UnicodeEmojiBrowser onSelect={pick} search="" />
-              </Suspense>}
-            </Tabs.Content>
-          ) : <ScrollArea asChild className="flex-1" style={{ paddingInlineEnd: railSpace }}>
-            <Tabs.Content ref={grid} value={current.id}
-              className="grid grid-cols-8 content-start gap-0.5 overscroll-y-contain p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-              {current.emojis?.filter(canShowEmoji).map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => pick(emoji)}
-                  aria-label={emoji}
-                  className="flex aspect-square min-w-0 items-center justify-center rounded-lg text-[1.75rem] leading-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </Tabs.Content>
-          </ScrollArea>}
-          </>}
-        </Tabs.Root>
+        {body}
       </PopoverContent>
     </Popover>
   );

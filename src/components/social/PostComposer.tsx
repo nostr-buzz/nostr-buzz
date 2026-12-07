@@ -1,65 +1,167 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Eye, Hash, ImagePlus, Loader2, Pencil, Smile, X } from 'lucide-react';
+import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, Split, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
+import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
+import { AltTextDialog } from '@/components/social/AltTextDialog';
+import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
+import { PollEditor } from '@/components/social/Poll';
+import { ZapSplitChip, ZapSplitEditor } from '@/components/social/ZapSplitEditor';
+import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
+import { type SplitDraft, zapSplitTags } from '@/lib/social/zapSplits';
+import type { Community } from '@/lib/social/communities';
+import { readCustomEmoji } from '@/lib/customEmoji';
+import {
+  type DraftMedia,
+  formatPostTime,
+  loadAutosave,
+  type PostDraft,
+  putDraft,
+  putScheduled,
+  removeDraft,
+  saveAutosave,
+  usePostDrafts,
+  useScheduledPosts,
+} from '@/lib/social/postQueue';
+import { altTextOf, withAltText } from '@/lib/media/altText';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
+import { prepareUpload } from '@/lib/media/compress';
+import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 const MAX_ATTACHMENTS = 4;
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const toolClass = 'size-10 rounded-full text-amber-700 hover:bg-amber-500/10 dark:text-amber-400';
 
 interface Attachment {
   id: string;
-  file: File;
-  /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). */
+  /** Missing for media restored from a draft: that is uploaded already. */
+  file?: File;
+  name: string;
+  type: string;
+  /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). A description is its `alt`. */
   uploaded?: { url: string; tags: string[][] };
+  /** How far a video's compression is, from 0 to 1. */
+  progress?: number;
 }
+
+const fromDraft = (media: readonly DraftMedia[]): Attachment[] =>
+  media.map(item => ({ id: crypto.randomUUID(), name: item.name, type: item.type, uploaded: { url: item.url, tags: item.tags } }));
 
 interface PostComposerProps {
   initialText?: string;
   replyTo?: NostrEvent;
   quote?: NostrEvent;
   onDone?: () => void;
+  /** Told whether there is unsent text or media, so a dialog can ask before throwing it away. */
+  onDirty?: (dirty: boolean) => void;
   autoFocus?: boolean;
   inDialog?: boolean;
   className?: string;
+  /** Set by the composer: reads what is written, so a dialog can save it as a draft. */
+  draftRef?: RefObject<(() => PostDraft) | null>;
+  /** Post in this community (NIP-72) instead of the home timeline. */
+  community?: Community;
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFocus, inDialog, className }: PostComposerProps) {
+export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community }: PostComposerProps) {
   const { user } = useCurrentUser();
+  const owner = user?.pubkey;
+  // New posts can be saved and scheduled. The home composer also keeps what is typed.
+  const allowDrafts = !replyTo && !quote && !community;
+  const autosaveOwner = allowDrafts && !inDialog && !initialText ? owner : undefined;
+  const [restored] = useState(() => autosaveOwner ? loadAutosave(autosaveOwner) : undefined);
   const actions = useSocialActions();
-  const emoji = useComposerEmoji();
+  const emoji = useComposerEmoji(restored ? readCustomEmoji(restored.emojis) : undefined);
   const upload = useUploadFile();
   const { toast } = useToast();
-  const [text, setText] = useState(initialText);
+  const [text, setText] = useState(restored?.text ?? initialText);
   const characterCount = useMemo(() => {
     if (!graphemes) return Array.from(text).length;
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
   }, [text]);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>(() => restored ? fromDraft(restored.media) : []);
+  /** The photo being described. */
+  const [describing, setDescribing] = useState<string>();
+  /** The draft being finished, so saving it again replaces it. */
+  const [draftId, setDraftId] = useState(restored?.id);
+  /** When to post, in milliseconds; unset posts now. */
+  const [scheduleAt, setScheduleAt] = useState<number>();
+  const [scheduling, setScheduling] = useState(false);
+  /** A poll being added to a new post. Polls go out at once, without photos. */
+  const [poll, setPoll] = useState<PollDraft | null>(null);
+  /** People who share this post's zaps (NIP-57 zap splits); unset sends them all to the author. */
+  const [splits, setSplits] = useState<SplitDraft | null>(null);
+  const [splitting, setSplitting] = useState(false);
+  // Where the people in a split can be found: a relay that holds profiles.
+  const splitRelay = useDiscoveryRelays()[0] ?? '';
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const savedCount = usePostDrafts(allowDrafts ? owner : undefined).length + useScheduledPosts(allowDrafts ? owner : undefined).length;
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
   const uploadLock = useRef(false);
+  /** Stops a video's compression when it is removed before it is ready. */
+  const preparing = useRef(new Map<string, AbortController>());
+  const { settings: chatSettings } = useChatSettings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0 || poll !== null;
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+
+  const snapshot = (): PostDraft => ({
+    id: draftId ?? crypto.randomUUID(),
+    text,
+    media: attachments.flatMap(item => item.uploaded ? [{ url: item.uploaded.url, tags: item.uploaded.tags, name: item.name, type: item.type }] : []),
+    emojis: emoji.tags(text),
+    savedAt: Date.now(),
+  });
+  const latest = useRef(snapshot);
+  useEffect(() => {
+    latest.current = snapshot;
+    if (draftRef) draftRef.current = snapshot;
+  });
+
+  // The home composer keeps what is typed across pages and reloads.
+  useEffect(() => {
+    if (!autosaveOwner) return;
+    const timer = setTimeout(() => saveAutosave(autosaveOwner, latest.current()), 400);
+    return () => clearTimeout(timer);
+  }, [autosaveOwner, text, attachments, draftId]);
+  useEffect(() => () => {
+    if (autosaveOwner) saveAutosave(autosaveOwner, latest.current());
+  }, [autosaveOwner]);
 
   useLayoutEffect(() => {
     const element = textareaRef.current;
@@ -79,7 +181,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
 
   const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
   const hasContent = text.trim().length > 0 || attachments.length > 0;
-  const canPost = hasContent && uploads.length === attachments.length && !busy && !uploading;
+  const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
+  const canPost = hasContent && pollReady && uploads.length === attachments.length && !busy && !uploading;
 
   const insertText = (value: string, hashtag = false) => {
     const element = textareaRef.current;
@@ -104,25 +207,47 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
       toast({ title: t('Attachment too large'), description: t('Choose photos up to 30 MB and videos up to 250 MB.') });
     }
     if (withinLimit.length > available) toast({ title: t('You can attach up to four photos or videos') });
-    const batch = withinLimit.slice(0, available).map(file => ({ id: crypto.randomUUID(), file }));
+    const batch = withinLimit.slice(0, available).map(file => ({ id: crypto.randomUUID(), file, name: file.name, type: file.type }));
     if (!batch.length) return;
     uploadLock.current = true;
     setUploading(true);
     setAttachments(current => [...current, ...batch]);
     try {
       for (const { id, file } of batch) {
+        const controller = new AbortController();
+        preparing.current.set(id, controller);
         try {
-          const tags = await upload.mutateAsync(file);
+          // Photos go out scaled and videos compressed, without camera metadata (location),
+          // measured as sent.
+          let shown = -1;
+          const ready = await prepareUpload(file, {
+            videos: chatSettings.compressVideos,
+            signal: controller.signal,
+            onProgress: (fraction) => {
+              const percent = Math.floor(fraction * 100);
+              if (percent === shown) return;
+              shown = percent;
+              setAttachments(current => current.map(item => item.id === id ? { ...item, progress: fraction } : item));
+            },
+          });
+          controller.signal.throwIfAborted();
+          const [tags, size] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready)]);
           const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
           if (!url) throw new Error(t('The upload server returned an invalid media link.'));
           // Keep the content URL and imeta URL identical, including for extensionless uploads.
-          const metadata = [['url', url], ['m', file.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
+          // The size lets every reader reserve the photo's box before it loads.
+          const metadata = [['url', url], ['m', ready.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
+          if (size && !metadata.some(([name]) => name === 'dim')) metadata.push(['dim', formatDim(size)]);
+          if (size) rememberMediaSize(url, size);
           setAttachments(current => current.some(item => item.uploaded?.url === url)
             ? current.filter(item => item.id !== id)
-            : current.map(item => item.id === id ? { ...item, uploaded: { url, tags: metadata } } : item));
+            : current.map(item => item.id === id ? { ...item, name: ready.name, type: ready.type, uploaded: { url, tags: metadata } } : item));
         } catch (error) {
           setAttachments(current => current.filter(item => item.id !== id));
-          toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+          // Removed by the person while it was being compressed: nothing to report.
+          if (!controller.signal.aborted) toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+        } finally {
+          preparing.current.delete(id);
         }
       }
     } finally {
@@ -136,22 +261,50 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
     setBusy(true);
     const content = [text.trim(), ...uploads.map(item => item.url)].filter(Boolean).join('\n');
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
-    const tags = [...imeta, ...emoji.tags(text)];
+    const split = splits && allowDrafts ? zapSplitTags(splits, splitRelay) : [];
+    const tags = [...imeta, ...emoji.tags(text), ...split];
     try {
-      if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
+      if (poll && allowDrafts) {
+        const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
+        await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
+      } else if (scheduleAt !== undefined && allowDrafts) {
+        if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
+        const draft = snapshot();
+        const event = await actions.signScheduled(content, tags, Math.floor(scheduleAt / 1000));
+        putScheduled(user.pubkey, { id: draft.id, event, draft });
+        toast({ title: t('Scheduled'), description: formatPostTime(scheduleAt) });
+      } else if (community) await actions.communityPost(community, content, tags);
+      else if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) await actions.reply(replyTo, content, tags);
       else await actions.post(content, tags);
+      if (scheduleAt === undefined) toast({ title: replyTo ? t('Replied') : t('Posted') });
+      if (draftId) removeDraft(user.pubkey, draftId);
       setPreview(false);
       setText('');
       emoji.clear();
       setAttachments([]);
-      toast({ title: replyTo ? t('Replied') : t('Posted') });
+      setDraftId(undefined);
+      setScheduleAt(undefined);
+      setPoll(null);
+      setSplits(null);
       onDone?.();
     } catch (error) {
       toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Put a saved draft in the composer. What was being written is kept as a draft of its own. */
+  const openDraft = (draft: PostDraft, at?: number) => {
+    if (dirty) putDraft(user.pubkey, snapshot());
+    setText(draft.text);
+    setAttachments(fromDraft(draft.media));
+    emoji.replace(readCustomEmoji(draft.emojis));
+    setDraftId(draft.id);
+    setScheduleAt(at !== undefined && at - Date.now() >= 60_000 ? at : undefined);
+    setPreview(false);
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -212,29 +365,75 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
               }}
               rows={2}
               dir="auto"
-              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : t('What is happening?')}
+              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : t('What is happening?')}
               aria-label={replyTo ? t('Reply') : t('Post')}
               className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
 
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">
-                {attachments.map(({ id, file, uploaded }) => (
-                  <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
-                    <div className="grid flex-1 place-items-center">
-                      <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
-                    </div>
-                    <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
-                      {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
-                      <span dir="auto" className="min-w-0 flex-1 truncate">{file.name}</span>
-                      <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
-                        disabled={busy} aria-label={file.type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
-                        onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
-                        <X className="size-4" />
-                      </Button>
-                    </figcaption>
-                  </figure>
-                ))}
+                {attachments.map(({ id, file, name, type, uploaded, progress }) => {
+                  const alt = uploaded ? altTextOf(uploaded.tags) : '';
+                  return (
+                    <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
+                      <div className="grid flex-1 place-items-center">
+                        {file ? <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
+                          : uploaded && (type.startsWith('video/')
+                            ? <BlobVideo src={uploaded.url} />
+                            : <BlobImage src={uploaded.url} alt={alt || name} lazy={false} imgClassName="media-contain" />)}
+                      </div>
+                      <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
+                        {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
+                        {!uploaded && progress !== undefined && progress < 1 ? (
+                          <span role="status" className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground">{tf('Compressing {n}%', { n: Math.round(progress * 100) })}</span>
+                        ) : (
+                          <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
+                        )}
+                        {uploaded && type.startsWith('image/') && (
+                          <Button type="button" variant={alt ? 'secondary' : 'ghost'} size="sm" disabled={busy} onClick={() => setDescribing(id)}
+                            aria-label={alt ? t('Edit photo description') : t('Describe photo')}
+                            className="h-8 shrink-0 gap-1 rounded-full px-2.5 text-xs font-bold tracking-wide">
+                            {alt && <Check aria-hidden="true" className="size-3.5" />}ALT
+                          </Button>
+                        )}
+                        <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
+                          disabled={busy} aria-label={type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
+                          onClick={() => {
+                            preparing.current.get(id)?.abort();
+                            setAttachments(current => current.filter(item => item.id !== id));
+                          }}>
+                          <X className="size-4" />
+                        </Button>
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            )}
+
+            {describing && (() => {
+              const item = attachments.find(attachment => attachment.id === describing);
+              if (!item?.uploaded) return null;
+              const { url, tags } = item.uploaded;
+              return (
+                <AltTextDialog value={altTextOf(tags)} preview={url} onClose={() => setDescribing(undefined)}
+                  onSave={alt => setAttachments(current => current.map(attachment => attachment.id === describing && attachment.uploaded
+                    ? { ...attachment, uploaded: { ...attachment.uploaded, tags: withAltText(attachment.uploaded.tags, alt) } }
+                    : attachment))} />
+              );
+            })()}
+
+            {poll && <PollEditor value={poll} onChange={setPoll} onRemove={() => setPoll(null)} disabled={busy} />}
+
+            {scheduleAt !== undefined && (
+              <div className="mt-2">
+                <ScheduleChip at={scheduleAt} onEdit={() => setScheduling(true)} onClear={() => setScheduleAt(undefined)} />
+              </div>
+            )}
+
+            {splits && allowDrafts && (
+              <div className="mt-2">
+                <ZapSplitChip splits={splits} onEdit={() => setSplitting(true)} onClear={() => setSplits(null)} />
               </div>
             )}
 
@@ -255,7 +454,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
           className={toolClass}
           title={t('Add photos or videos')}
           aria-label={t('Add photos or videos')}
-          disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy}
+          disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy || poll !== null}
           onClick={() => fileRef.current?.click()}
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
@@ -290,6 +489,64 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
         >
           {preview ? <Pencil /> : <Eye />}
         </Button>
+        {allowDrafts && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, poll && 'bg-amber-500/15')}
+            aria-label={poll ? t('Remove poll') : t('Add poll')}
+            title={poll ? t('Remove poll') : t('Add poll')}
+            aria-pressed={poll !== null}
+            disabled={busy || attachments.length > 0 || scheduleAt !== undefined}
+            onClick={() => setPoll(poll ? null : NEW_POLL)}
+          >
+            <ListChecks />
+          </Button>
+        )}
+        {allowDrafts && !poll && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, scheduleAt !== undefined && 'bg-amber-500/15')}
+            aria-label={t('Schedule post')}
+            title={t('Schedule post')}
+            aria-pressed={scheduleAt !== undefined}
+            disabled={busy}
+            onClick={() => setScheduling(true)}
+          >
+            <CalendarClock />
+          </Button>
+        )}
+        {allowDrafts && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, splits && 'bg-amber-500/15')}
+            aria-label={t('Split zaps')}
+            title={t('Split zaps')}
+            aria-pressed={splits !== null}
+            disabled={busy}
+            onClick={() => setSplitting(true)}
+          >
+            <Split />
+          </Button>
+        )}
+        {allowDrafts && savedCount > 0 && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, 'relative')}
+            aria-label={tf('Drafts ({n})', { n: savedCount })}
+            title={t('Drafts')}
+            disabled={busy}
+            onClick={() => setDraftsOpen(true)}
+          >
+            <FileText />
+            <span aria-hidden="true" className="absolute top-1 end-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-bold text-primary-foreground tabular-nums">
+              {savedCount > 9 ? '9+' : new Intl.NumberFormat(locale()).format(savedCount)}
+            </span>
+          </Button>
+        )}
         <input
           ref={fileRef}
           type="file"
@@ -310,15 +567,18 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, autoFoc
           )}
           <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
             {busy && <Loader2 className="animate-spin" />}
-            {replyTo ? t('Reply') : t('Post')}
+            {scheduleAt !== undefined ? t('Schedule') : replyTo ? t('Reply') : t('Post')}
           </Button>
         </div>
       </Footer>
+      {scheduling && <ScheduleDialog value={scheduleAt} onChange={setScheduleAt} onOpenChange={setScheduling} />}
+      {splitting && <ZapSplitEditor value={splits} onChange={setSplits} onOpenChange={setSplitting} />}
+      {draftsOpen && <DraftsDialog owner={user.pubkey} onOpen={openDraft} onOpenChange={setDraftsOpen} />}
     </div>
   );
 }
 
-/** The composer in a dialog: new post (mobile button), reply or quote. */
+/** The composer in a dialog: new post (mobile button), reply or quote. Closing with a draft asks first. */
 export function ComposeDialog({
   open,
   onOpenChange,
@@ -332,15 +592,56 @@ export function ComposeDialog({
   replyTo?: NostrEvent;
   quote?: NostrEvent;
 }) {
+  const dirty = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const { user } = useCurrentUser();
+  const { toast } = useToast();
+  const draft = useRef<(() => PostDraft) | null>(null);
+  // A new post can be kept for later; a reply or quote is only kept or thrown away.
+  const canSave = !replyTo && !quote && !!user;
+  const saveDraft = () => {
+    const current = draft.current?.();
+    if (user && current) {
+      putDraft(user.pubkey, current);
+      toast({ title: t('Draft saved') });
+    }
+    close();
+  };
+  const onDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+  const close = () => {
+    dirty.current = false;
+    setAsking(false);
+    onOpenChange(false);
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
-        <DialogHeader className="px-4 pt-4">
-          <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
-          <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
-        </DialogHeader>
-        <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDone={() => onOpenChange(false)} autoFocus />
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={(next) => {
+        if (!next && dirty.current) setAsking(true);
+        else onOpenChange(next);
+      }}>
+        <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
+          <DialogHeader className="px-4 pt-4">
+            <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
+          </DialogHeader>
+          <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDirty={onDirty} onDone={close} draftRef={draft} autoFocus />
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent onClick={(event) => event.stopPropagation()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{canSave ? t('Save this draft?') : t('Discard this draft?')}</AlertDialogTitle>
+            {canSave && <AlertDialogDescription>{t('Find it later under Drafts.')}</AlertDialogDescription>}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Keep editing')}</AlertDialogCancel>
+            <AlertDialogAction variant={canSave ? 'outline' : 'destructive'} onClick={close}>{t('Discard')}</AlertDialogAction>
+            {canSave && <AlertDialogAction onClick={saveDraft}>{t('Save draft')}</AlertDialogAction>}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

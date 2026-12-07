@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Link2, LockKeyhole, Video } from 'lucide-react';
 import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { MeetingCalendar } from '@/components/meeting/MeetingSchedule';
 import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
 import { MeetingRoom } from '@/components/meeting/MeetingRoom';
 import { MeetingHostControls } from '@/components/meeting/MeetingHostControls';
 import { MeetingPreflight } from '@/components/meeting/MeetingPreflight';
+import { MeetingTitle } from '@/components/meeting/MeetingTitle';
 import { PlannedMeeting, type ActivatedPlan } from '@/components/meeting/PlannedMeeting';
 import { publishMeetingDevices, type MeetingDeviceChoice } from '@/components/meeting/meetingPreflightMedia';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
+import { patientReconnect } from '@/lib/calls/reconnect';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
   retryAdmission, temporaryMeetingIdentity, validSlug, verifyPlannedRoom } from '@/lib/meetings/api';
@@ -34,19 +35,32 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
-export default function MeetingPage() {
-  const { slug = '' } = useParams();
-  const { hash } = useLocation();
-  const { user } = useCurrentUser();
-  const key = slug + ':' + (user?.pubkey ?? 'guest');
-  if (/^p-[0-9a-f]{32}$/.test(slug) || hash.startsWith('#plan=')) {
-    return <PlannedMeeting key={key + hash} slug={slug} hash={hash} user={user}
-      renderLobby={planned => <Lobby slug={slug} planned={planned} />} />;
-  }
-  return <Lobby key={key} slug={slug} />;
+interface MeetingPageProps {
+  slug: string;
+  hash: string;
+  /** Joined, while the person is elsewhere in the app: shown as a small window. */
+  minimized: boolean;
+  /** Another meeting is under way: this one can't be joined until that one ends. */
+  busyElsewhere: boolean;
+  /** Joined or left, so the dock keeps a meeting under way when its page closes. */
+  onLive: (joined: boolean) => void;
 }
 
-function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
+/** Rendered by MeetingDock, which keeps a joined meeting going away from its page. */
+export default function MeetingPage({ slug, hash, ...lobby }: MeetingPageProps) {
+  const { user } = useCurrentUser();
+  const key = slug + ':' + (user?.pubkey ?? 'guest');
+  const path = meetingPath(slug) + hash;
+  if (/^p-[0-9a-f]{32}$/.test(slug) || hash.startsWith('#plan=')) {
+    return <PlannedMeeting key={key + hash} slug={slug} hash={hash} user={user}
+      renderLobby={planned => <Lobby slug={slug} path={path} planned={planned} {...lobby} />} />;
+  }
+  return <Lobby key={key} slug={slug} path={path} {...lobby} />;
+}
+
+function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
+  slug: string; path: string; planned?: ActivatedPlan;
+} & Omit<MeetingPageProps, 'slug' | 'hash'>) {
   const { user, metadata } = useCurrentUser();
   const { phase } = useCalls();
   const navigate = useNavigate();
@@ -74,11 +88,15 @@ function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
   const attempt = useRef<AbortController | null>(null);
   const life = useRef<AbortController | null>(null);
   const host = !!user && user.pubkey === info.data?.owner;
-  const canJoin = phase === 'idle' || phase === 'ended';
+  const canJoin = (phase === 'idle' || phase === 'ended') && !busyElsewhere;
   const link = planned?.link ?? location.origin + meetingPath(slug);
   const title = planned?.plan.title ?? info.data?.title ?? t('Meeting');
   const schedule = planned?.plan.schedule ?? info.data?.schedule;
-  useSeoMeta({ title: title + ' · nostr.buzz' });
+  // Read by the room's events, which outlive the render that set them up.
+  const shrunk = useRef(minimized);
+  useEffect(() => { shrunk.current = minimized; }, [minimized]);
+  const reportLive = useEffectEvent(onLive);
+  useEffect(() => { reportLive(!!active); }, [active]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -134,7 +152,7 @@ function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
       controller.signal.throwIfAborted();
       setWaiting(false);
       room = new Room({
-        adaptiveStream: true, dynacast: true, singlePeerConnection: false,
+        adaptiveStream: true, dynacast: true, singlePeerConnection: false, reconnectPolicy: patientReconnect,
         videoCaptureDefaults: { resolution: { width: 1280, height: 720, frameRate: 24 } },
       });
       session.current = room;
@@ -148,7 +166,10 @@ function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
           [DisconnectReason.ROOM_DELETED]: t('The host ended this meeting.'),
           [DisconnectReason.PARTICIPANT_REMOVED]: t('The host removed you from this meeting.'),
         };
-        setError((reason !== undefined && messages[reason]) || t('You were disconnected. You can join again.'));
+        const message = (reason !== undefined && messages[reason]) || t('You were disconnected. You can join again.');
+        setError(message);
+        // In its small window, the lobby that would say why is not on screen.
+        if (shrunk.current) toast({ title: message });
         void info.refetch();
       });
       await room.connect(grant.url, grant.token);
@@ -176,8 +197,10 @@ function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
   const leave = () => {
     const room = session.current;
     session.current = null;
+    setActive(null);
+    setDevices({ microphone: false, camera: false });
     if (room) void room.disconnect();
-    void navigate('/meeting', { replace: true });
+    if (!minimized) void navigate('/meeting', { replace: true });
   };
   const end = async () => {
     if (!host || !user || !life.current) throw new Error(t('Only the host can end this meeting.'));
@@ -192,11 +215,18 @@ function Lobby({ slug, planned }: { slug: string; planned?: ActivatedPlan }) {
 
   if (active && info.data) {
     const isHost = host && hasHostRole(active.localParticipant.metadata);
-    return <MeetingRoom room={active} title={title} link={link} isHost={isHost} onLeave={leave} onEnd={end}
-      hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />;
+    return <>
+      {!minimized && <MeetingTitle title={title} />}
+      {/* Back leaves the page for the one before it: the dock made sure that one is in the app. */}
+      <MeetingRoom room={active} title={title} link={link} isHost={isHost} minimized={minimized}
+        onMinimize={() => void navigate(-1)} onExpand={() => void navigate(path)} onLeave={leave} onEnd={end}
+        hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />
+    </>;
   }
+  if (minimized) return null;
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
+      <MeetingTitle title={title} />
       <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
         {!validSlug(slug) || info.isError ? (

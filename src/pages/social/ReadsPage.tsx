@@ -56,8 +56,8 @@ export function ReadsPage() {
   return (
     <>
       <SocialHeader>
-        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <h1 className="font-display text-2xl font-bold tracking-tight">{t('Reads')}</h1>
+        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+          <h1 className="font-display text-xl font-bold">{t('Reads')}</h1>
           <Button asChild className="rounded-full">
             <Link to={newDraftRoute}><PenLine aria-hidden="true" /> {drafts ? t('New draft') : t('Write article')}</Link>
           </Button>

@@ -1,4 +1,4 @@
-import { Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
+import { Copy, Download, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -6,11 +6,14 @@ import { useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
+import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
+import { MutedWordsDialog } from '@/components/social/MutedWords';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { SetupCard } from '@/components/settings/SetupCard';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import {
   AlertDialog,
@@ -27,11 +30,12 @@ import { HapticPress } from '@/components/HapticPress';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
 import { useAppContext } from '@/hooks/useAppContext';
-import { useBlockedSet } from '@/hooks/useBlockList';
+import { useBlockedSet, useMutedTerms } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
 import { useChatExport } from '@/hooks/useChatExport';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -39,12 +43,14 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { APP_BUILT_AT, APP_VERSION, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
+import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
@@ -58,7 +64,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { pushGet } from '@/lib/push/store';
 import { cn } from '@/lib/utils';
 
-import { type Language, language, LANGUAGES, setLanguage, t, tf } from '@/lib/i18n';
+import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
 /**
  * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
  * no social navigation. Settings are grouped by what they affect.
@@ -82,6 +88,7 @@ export default function SettingsPage() {
         <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+4rem)]">
           <Group title={t('General')} description={t('For Messenger and Social')}>
             <ProfileCard />
+            <SetupCard />
             <AppearanceSection />
             <SafetySection />
           </Group>
@@ -118,9 +125,9 @@ function Group({ title, description, children }: { title: string; description?: 
 
 /* ------------------------------- building blocks ------------------------------ */
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section id={id} className="scroll-mt-20 space-y-2">
       <div className="px-1">
         <h3 className="font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
@@ -436,7 +443,7 @@ function NotificationsSection() {
             : t('Connecting…');
 
   return (
-    <Section title={t('Notifications')}>
+    <Section id="notifications" title={t('Notifications')}>
       <SettingSwitch
         label={t('Notifications')}
         description={status}
@@ -527,8 +534,12 @@ function NotificationsSection() {
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
+  const [defaultTimer, setDefaultTimer] = useSetting('defaultTimer');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
+  const { words, hashtags } = useMutedTerms();
+  const mutedCount = words.length + hashtags.length;
+  const [mutedOpen, setMutedOpen] = useState(false);
 
   return (
     <Section title={t('Privacy & safety')}>
@@ -539,6 +550,19 @@ function SafetySection() {
         checked={linkPreviews}
         onCheckedChange={setLinkPreviews}
       />
+      <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+        <SettingInline label={t('Disappearing messages')} description={t('For new chats you start')} />
+        <Select value={String(defaultTimer)} onValueChange={(value) => setDefaultTimer(Number(value))}>
+          <SelectTrigger className="min-w-28 shrink-0 rounded-full" aria-label={t('Disappearing messages for new chats')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {TIMER_OPTIONS.map((option) => (
+              <SelectItem key={option.seconds} value={String(option.seconds)}>{t(option.label)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
           label={t('Blocked')}
@@ -549,6 +573,16 @@ function SafetySection() {
         </Button>
       </div>
       <BlockedPeopleDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
+      <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
+        <SettingInline
+          label={t('Muted words')}
+          description={mutedCount === 0 ? t('None') : tf('{n} muted, hidden from feeds', { n: new Intl.NumberFormat(locale()).format(mutedCount) })}
+        />
+        <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setMutedOpen(true)}>
+          {t('Manage')}
+        </Button>
+      </div>
+      <MutedWordsDialog open={mutedOpen} onOpenChange={setMutedOpen} />
     </Section>
   );
 }
@@ -559,6 +593,7 @@ function ChatsSection() {
   const [legacy, setLegacy] = useSetting('legacyDMs');
   const [shareTyping, setShareTyping] = useSetting('shareTyping');
   const [receipts, setReceipts] = useSetting('readReceipts');
+  const [compressVideos, setCompressVideos] = useSetting('compressVideos');
 
   return (
     <Section title={t('Chats')}>
@@ -574,6 +609,12 @@ function ChatsSection() {
         description={t('Show others two ticks when you read their messages')}
         checked={receipts}
         onCheckedChange={setReceipts}
+      />
+      <SettingSwitch
+        label={t('Compress videos')}
+        description={t('Smaller and quicker to send, in chats and posts')}
+        checked={compressVideos}
+        onCheckedChange={setCompressVideos}
       />
       <SettingSwitch
         label={t('Buzzes from strangers')}
@@ -683,8 +724,8 @@ function InboxRelaysSection() {
   const relays = draft ?? current;
   const dirty = draft !== null && draft.join('|') !== current.join('|');
 
-  const save = () => {
-    publish.mutate(relays, {
+  const save = (urls = relays) => {
+    publish.mutate(urls, {
       onSuccess: () => {
         setDraft(null);
         toast({ title: t('Inbox relays published') });
@@ -695,6 +736,7 @@ function InboxRelaysSection() {
 
   return (
     <Section
+      id="inbox"
       title={t('Private message inbox')}
       description={t('Where you receive messages. Use 1 to 3 relays.')}
     >
@@ -704,17 +746,26 @@ function InboxRelaysSection() {
         </div>
       ) : (
         <>
-          {current.length === 0 && draft === null && (
-            <p className="border-b bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
-              {t('No inbox published yet.')}
-            </p>
+          {info.isError && draft === null ? (
+            <div role="status" className="flex items-center justify-between gap-3 border-b px-4 py-3 text-sm text-muted-foreground">
+              {t('Couldn\'t load your inbox.')}
+              <Button variant="ghost" size="sm" className="shrink-0 rounded-full" onClick={() => void info.refetch()}>{t('Try again')}</Button>
+            </div>
+          ) : current.length === 0 && draft === null && (
+            // One tap, with the recommended relays: no list to fill in first.
+            <div className="flex items-center justify-between gap-3 border-b bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
+              {t('No inbox yet. People can\'t message you.')}
+              <Button size="sm" className="shrink-0 rounded-full px-4" onClick={() => save(DEFAULT_INBOX_RELAYS)} disabled={publish.isPending}>
+                {publish.isPending && <Loader2 className="motion-safe:animate-spin" />} {t('Turn on')}
+              </Button>
+            </div>
           )}
           <RelayEditor relays={relays} onChange={setDraft} max={MAX_INBOX_RELAYS} />
           <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">
             <Button variant="ghost" onClick={() => setDraft(DEFAULT_INBOX_RELAYS)}>
               {t('Use recommended')}
             </Button>
-            <Button onClick={save} disabled={publish.isPending || relays.length === 0 || (!dirty && current.length > 0)}>
+            <Button onClick={() => save()} disabled={publish.isPending || relays.length === 0 || (!dirty && current.length > 0)}>
               {publish.isPending && <Loader2 className="animate-spin" />} {current.length === 0 && !dirty ? t('Publish') : t('Save')}
             </Button>
           </div>
@@ -806,9 +857,21 @@ function StorageSection() {
   const { logout } = useLoginActions();
   const navigate = useNavigate();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const backup = useKeyBackup();
+  const [backingUp, setBackingUp] = useState(false);
 
   return (
     <Section title={t('Account & storage')}>
+      {backup.nsec && (
+        <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+          <SettingInline label={t('Secret key')} description={backup.needed
+            ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-amber-500" />{t('Not backed up yet')}</span>
+            : t('Backed up')} />
+          <Button variant={backup.needed ? 'default' : 'outline'} className="shrink-0" onClick={() => setBackingUp(true)}>
+            <KeyRound /> {t('Back up')}
+          </Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
@@ -857,6 +920,11 @@ function StorageSection() {
           </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            {backup.needed && (
+              <Button variant="outline" onClick={() => { setConfirmLogout(false); setBackingUp(true); }}>
+                <KeyRound /> {t('Back up key')}
+              </Button>
+            )}
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -869,6 +937,7 @@ function StorageSection() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <KeyBackupDialog open={backingUp} onOpenChange={setBackingUp} />
     </Section>
   );
 }

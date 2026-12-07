@@ -3,10 +3,11 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, CircleDollarSign, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, type Ref, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Check, CircleDollarSign, FileIcon, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { type ClipboardEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
+import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
@@ -15,16 +16,20 @@ import { MessageEditor } from '@/components/chat/MessageEditor';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
-import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import { LIVE_BARS, MAX_VOICE_SECONDS, useVoiceRecorder, type VoiceRecording, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { messagePreview } from '@/lib/dm/conversation';
-import { loadDraft, loadDraftEmoji, privateReplyDraftId, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
+import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
-import { displayName, shortNpub } from '@/lib/format';
+import { displayName, formatBytes, shortNpub } from '@/lib/format';
+import { safeMediaType } from '@/lib/media/blobs';
+import { videoCompressionSupported } from '@/lib/media/compress';
+import { decodeWaveform } from '@/lib/media/waveform';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
@@ -34,13 +39,33 @@ import { t, tf } from '@/lib/i18n';
 const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
+/** A video this big can still go out once compressed (it must end up under 100 MB). */
+const MAX_VIDEO_SOURCE = 500 * 1024 * 1024;
+/**
+ * After a send the button stays a (dimmed) send button this long before it turns into BUZZ,
+ * so a quick second tap never shakes the other person's phone by accident.
+ */
+const BUZZ_GUARD_MS = 4000;
+/** Keeps a private reply's send button disabled across its remount (a double tap). */
+const PRIVATE_GUARD_MS = 700;
+
+export interface ComposerHandle {
+  focus(): void;
+  /** Files dropped on the chat: ask before sending them. */
+  offerFiles(files: File[]): void;
+}
+
 interface ComposerProps {
-  ref?: Ref<{ focus(): void }>;
+  ref?: Ref<ComposerHandle>;
   conversation: Conversation;
   replyTo: ChatMessage | null;
   editing: ChatMessage | null;
+  /** Text for the edited message, when an edit failed to send and comes back. */
+  editText?: string;
   onCancelReply: () => void;
   onCancelEdit: () => void;
+  /** An edit could not be sent: open it again with this text. */
+  onEditFailed?: (message: ChatMessage, text: string) => void;
   /** Group name to attach until the room has one. */
   subject?: string;
 }
@@ -65,17 +90,22 @@ export function Composer(props: ComposerProps) {
   const onSendStart = () => {
     setJustSent(socialReply ? 'private' : 'message');
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setJustSent(undefined), 700);
+    timer.current = window.setTimeout(() => setJustSent(undefined), socialReply ? PRIVATE_GUARD_MS : BUZZ_GUARD_MS);
   };
   return <ChatComposer key={`${owner}:${draftId}:${socialReply?.uri ?? ''}`} {...props}
     draftId={draftId} socialReply={socialReply} clearSocialReply={() => setSocialReplyDraft(owner, recipient, '')}
+    restoreSocialReply={(text, emojis) => {
+      if (socialReply) restoreSocialReplyDraft(owner, recipient, socialReply.uri, text, emojis);
+    }}
     justSent={justSent} onSendStart={onSendStart} />;
 }
 
-function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCancelEdit, subject, draftId, socialReply, clearSocialReply, justSent, onSendStart }: ComposerProps & {
+function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, subject, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
   draftId: string;
   socialReply?: ChatReference;
   clearSocialReply: () => void;
+  /** A private reply failed to send: bring it back with its text (the editor has remounted by then). */
+  restoreSocialReply: (text: string, emojis: CustomEmoji[]) => void;
   justSent?: 'message' | 'private';
   onSendStart: () => void;
 }) {
@@ -86,9 +116,10 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
   const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !removed && !mutedHere;
   const { settings } = useChatSettings();
   const { toast } = useToast();
-  const [text, setText] = useState(() => editing?.content ?? loadDraft(draftId));
+  const [text, setText] = useState(() => (editing ? editText ?? editing.content : loadDraft(draftId)));
   const field = useRef<EditorView | null>(null);
-  useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
+  /** Pasted or dropped files waiting for "Send". */
+  const [offered, setOffered] = useState<File[]>();
   const pack = useCustomEmoji();
   const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(draftId));
   const definitions = useMemo(() => {
@@ -158,18 +189,25 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
   const submit = () => {
     const view = field.current;
     if (!view) return;
-    const value = encodeMentions(view.state.doc.toString().trim(), mentions);
+    const raw = view.state.doc.toString();
+    const value = encodeMentions(raw.trim(), mentions);
     if (!value || !canEncrypt || justSent === 'private') return;
     setText('');
     onSendStart();
     const emojis = pickedEmoji;
+    const sentMentions = mentions;
     setPickedEmoji([]);
     setMentions([]);
     setMentionAt(undefined);
 
     if (editing) {
+      const target = editing;
       onCancelEdit();
-      editMessage(editing, value, emojis).catch(fail(t('Edit failed')));
+      // A rejected edit was never sent: bring it back to the editor.
+      editMessage(target, value, emojis).catch((error: unknown) => {
+        fail(t('Edit failed'))(error);
+        onEditFailed?.(target, raw);
+      });
       return;
     }
 
@@ -178,28 +216,63 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
     onCancelReply();
     const content = socialReply ? `${value}\n${socialReply.uri}` : value;
     if (socialReply) clearSocialReply();
-    sendText(conversation.id, content, { replyTo: reply, subject, emojis }).catch(fail(t('Message failed')));
+    sendText(conversation.id, content, { replyTo: reply, subject, emojis }).catch((error: unknown) => {
+      fail(t('Message failed'))(error);
+      // A rejected send never left (Basic security asks the signer first): put the text
+      // back, unless something new was typed meanwhile.
+      if (socialReply) {
+        restoreSocialReply(raw, emojis);
+        return;
+      }
+      if (loadDraft(draftId).trim()) return;
+      saveDraft(draftId, raw);
+      if (emojis.length) saveDraftEmoji(draftId, raw, emojis);
+      setText(raw);
+      setMentions(sentMentions);
+      setPickedEmoji(emojis);
+    });
     field.current?.focus();
   };
 
-  const sendFiles = (files: File[]) => {
+  /** The files that can go out here; says why about the others. */
+  const sendable = (files: File[]) => {
     if (basic) {
       toast({ title: t('Turn on enhanced security to send files in this chat.') });
-      return;
+      return [];
     }
-    for (const file of files) {
-      if (file.size > MAX_FILE_SIZE) {
-        toast({ title: t('File too large'), description: tf('{name} is over 100 MB.', { name: file.name }), variant: 'destructive' });
-        continue;
-      }
+    const compressing = settings.compressVideos && videoCompressionSupported();
+    return files.filter((file) => {
+      const video = compressing && file.type.startsWith('video/');
+      if (file.size <= (video ? MAX_VIDEO_SOURCE : MAX_FILE_SIZE)) return true;
+      toast({ title: t('File too large'), description: tf(video ? '{name} is over 500 MB.' : '{name} is over 100 MB.', { name: file.name }), variant: 'destructive' });
+      return false;
+    });
+  };
+
+  const sendFiles = (files: File[]) => {
+    const ready = sendable(files);
+    if (!ready.length) return;
+    for (const file of ready) {
       sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject }).catch(fail(t('Upload failed')));
     }
     if (replyTo) onCancelReply();
   };
 
-  // Voice messages: tap the mic, then send or cancel. Sent like any other encrypted file.
+  // Pasted and dropped files are easy to send by mistake: show them first.
+  const offerFiles = (files: File[]) => {
+    const ready = sendable(files);
+    if (ready.length) setOffered(ready);
+  };
+  useImperativeHandle(ref, () => ({ focus: () => field.current?.focus(), offerFiles }));
+
+  // Voice messages: tap the mic, then send, listen first, or cancel. Sent like any other encrypted
+  // file, with its shape and length so players draw it before downloading.
   const [canRecord] = useState(voiceRecordingSupported);
-  const voice = useVoiceRecorder((file) => sendFiles([file]));
+  const voice = useVoiceRecorder((file, info) => {
+    if (!sendable([file]).length) return;
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject, voice: info }).catch(fail(t('Upload failed')));
+    if (replyTo) onCancelReply();
+  });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || field.current?.composing) return;
@@ -232,7 +305,15 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
       else if (socialReply) clearSocialReply();
       return;
     }
-    if (event.key !== 'Enter' || event.shiftKey) return;
+    if (event.key !== 'Enter') return;
+    // Ctrl or Cmd + Enter always sends, also on a tablet with a keyboard.
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      submit();
+      return;
+    }
+    if (event.shiftKey) return;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
     if (settings.enterToSend && !coarse) {
       event.preventDefault();
@@ -242,12 +323,17 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
   };
 
   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const files = [...event.clipboardData.files];
-    if (files.length > 0) {
-      event.preventDefault();
-      event.stopPropagation();
-      sendFiles(files);
-    }
+    const data = event.clipboardData;
+    const files = [...data.files];
+    if (files.length === 0) return;
+    // Cells from a spreadsheet or text from a document also carry a picture of themselves:
+    // paste their text. A file copied in Finder or Explorer only names itself in the text.
+    const names = new Set(files.map((file) => file.name));
+    const text = data.getData('text/plain').trim();
+    if (text && !text.split(/[\r\n]+/).every((line) => names.has(line.trim()))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    offerFiles(files);
   };
 
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
@@ -266,13 +352,23 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
   const hasText = text.trim().length > 0;
 
   return (
-    <div className="border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
-      <div className="mx-auto max-w-4xl">
+    <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
+      <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
+        {offered && (
+          <SendFilesDialog
+            files={offered}
+            onClose={() => setOffered(undefined)}
+            onSend={() => {
+              setOffered(undefined);
+              sendFiles(offered);
+            }}
+          />
+        )}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
           <div className="min-w-0 flex-1"><SharedPostCard reference={socialReply} /></div>
-          <Button type="button" variant="ghost" size="icon" aria-label={t('Cancel private reply')} onClick={clearSocialReply}><X /></Button>
+          <Button type="button" variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={t('Cancel private reply')} onClick={clearSocialReply}><X /></Button>
         </div>}
         {context && (
           <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
@@ -288,7 +384,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
             <Button
               variant="ghost"
               size="icon-sm"
-              className="rounded-full"
+              className="rounded-full pointer-coarse:size-11"
               aria-label={editing ? t('Cancel edit') : t('Cancel reply')}
               onClick={() => {
                 if (editing) {
@@ -302,11 +398,15 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
           </div>
         )}
 
-        {voice.phase !== 'idle' ? (
+        {voice.phase === 'review' && voice.review ? (
+          <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
+        ) : voice.phase !== 'idle' ? (
           <VoiceRecordingBar
             seconds={voice.seconds}
+            live={voice.live}
             starting={voice.phase === 'starting'}
             onCancel={voice.cancel}
+            onStop={voice.stop}
             onSend={voice.send}
           />
         ) : (
@@ -396,15 +496,103 @@ function ChatComposer({ ref, conversation, replyTo, editing, onCancelReply, onCa
   );
 }
 
+/** A picture that can be shown safely from memory (not SVG and the like). */
+function isPreviewable(file: File): boolean {
+  return safeMediaType(file.type, 'image') !== 'application/octet-stream';
+}
+
+/** Shows a picked picture from memory, and lets go of it when it goes away. */
+function LocalPicture({ file, className }: { file: File; className?: string }) {
+  const attach = useCallback((element: HTMLImageElement | null) => {
+    if (!element) return;
+    const url = URL.createObjectURL(file);
+    element.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={attach} alt={file.name} draggable={false} className={className} />;
+}
+
+/** Pasted or dropped files, shown before they go out. */
+function SendFilesDialog({ files, onSend, onClose }: { files: File[]; onSend: () => void; onClose: () => void }) {
+  const sendButton = useRef<HTMLButtonElement>(null);
+  const pictures = files.filter(isPreviewable);
+  const others = files.filter((file) => !isPreviewable(file));
+  const single = files.length === 1 ? files[0] : undefined;
+  const title = !single ? tf('Send {n} files?', { n: files.length }) : pictures.length ? t('Send photo?') : t('Send file?');
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="sm:max-w-sm"
+        // Enter sends at once; on a phone no keyboard opens.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          sendButton.current?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="max-h-[55dvh] space-y-2">
+          {single && pictures.length === 1 ? (
+            <LocalPicture file={single} className="max-h-[45dvh] w-full rounded-xl bg-muted object-contain" />
+          ) : pictures.length > 0 && (
+            <div className="grid grid-cols-3 gap-1.5">
+              {pictures.map((file, index) => (
+                <LocalPicture key={`${file.name}-${index}`} file={file} className="aspect-square w-full rounded-lg bg-muted object-cover" />
+              ))}
+            </div>
+          )}
+          {(others.length > 0 || single) && (
+            <ul className="space-y-1.5">
+              {(single ? [single] : others).map((file, index) => (
+                <li key={`${file.name}-${index}`} className="flex min-w-0 items-center gap-3 rounded-xl bg-muted px-3 py-2 text-sm">
+                  <FileIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{file.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
+          <Button ref={sendButton} onClick={onSend}>{t('Send')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The microphone's loudness right now, the newest bar at the end. */
+function LiveBars({ levels }: { levels: number[] }) {
+  const padded = [...Array.from({ length: Math.max(0, LIVE_BARS - levels.length) }, () => 0), ...levels.slice(-LIVE_BARS)];
+  return (
+    <span aria-hidden="true" className="flex h-7 min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
+      {padded.map((level, index) => (
+        <span
+          key={index}
+          className="w-[3px] shrink-0 rounded-full bg-red-500/80 transition-[height] duration-75 motion-reduce:transition-none"
+          style={{ height: `${Math.round(12 + 88 * level)}%` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 function VoiceRecordingBar({
   seconds,
+  live,
   starting,
   onCancel,
+  onStop,
   onSend,
 }: {
   seconds: number;
+  live: number[];
   starting: boolean;
   onCancel: () => void;
+  onStop: () => void;
   onSend: () => void;
 }) {
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -414,12 +602,36 @@ function VoiceRecordingBar({
       <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Cancel recording')} onClick={onCancel}>
         <Trash2 className="size-5" />
       </Button>
-      <div role="status" aria-live="polite" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card px-4 shadow-sm">
+      <div className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card ps-4 pe-1 shadow-sm">
         <span className="size-2.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" aria-hidden="true" />
-        <span className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>{time}</span>
-        <span className="truncate text-sm text-muted-foreground">{starting ? t('Starting…') : t('Recording')}</span>
+        <span role="status" aria-live="polite" className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>
+          <span className="sr-only">{starting ? t('Starting…') : t('Recording')} </span>
+          {time}
+        </span>
+        {starting ? <span className="flex-1 truncate text-sm text-muted-foreground">{t('Starting…')}</span> : <LiveBars levels={live} />}
+        <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full" aria-label={t('Stop and listen')} disabled={starting} onClick={onStop}>
+          <Square className="size-3.5 fill-current" />
+        </Button>
       </div>
       <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} disabled={starting} onClick={onSend}>
+        <SendHorizontal className="size-5" />
+      </Button>
+    </div>
+  );
+}
+
+/** Listen to a recording before sending it. */
+function VoiceReviewBar({ recording, onCancel, onSend }: { recording: VoiceRecording; onCancel: () => void; onSend: () => void }) {
+  const shape = decodeWaveform(recording.voice.waveform, String(recording.voice.duration));
+  return (
+    <div className="flex items-center gap-1 md:gap-1.5">
+      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Delete recording')} onClick={onCancel}>
+        <Trash2 className="size-5" />
+      </Button>
+      <div className="min-w-0 flex-1 rounded-3xl border bg-card px-2 py-1.5 shadow-sm">
+        <AudioPlayer src={recording.url} waveform={shape} seed={recording.url} className="w-full" />
+      </div>
+      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} onClick={onSend}>
         <SendHorizontal className="size-5" />
       </Button>
     </div>

@@ -13,6 +13,7 @@ import {
 
 import { ProgressRing } from '@/components/media/BlobMedia';
 import { MediaViewerContext, type ViewerItem } from '@/contexts/MediaViewerContext';
+import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { type BlobMedia, useBlobUrl } from '@/hooks/useBlobUrl';
 import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
 import { useLocation } from 'react-router-dom';
@@ -22,6 +23,8 @@ import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const MAX_SCALE = 4;
+/** In right-to-left languages the next picture is on the left. */
+const isRtl = () => document.documentElement.dir === 'rtl';
 
 interface View {
   scale: number;
@@ -40,6 +43,7 @@ export function MediaViewerProvider({ children }: { children: ReactNode }) {
     if (items.length) setView({ items, index: clamp(index, 0, items.length - 1), path: window.location.pathname });
   }, []);
   const value = useMemo(() => ({ open }), [open]);
+  if (view && view.path !== pathname) setView(null);
   return (
     <MediaViewerContext.Provider value={value}>
       {children}
@@ -82,6 +86,8 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
   const name = item.name ?? fileNameFor(item.src);
   const go = useCallback((step: number) => setIndex((current) => clamp(current + step, 0, count - 1)), [count]);
   const canShare = typeof navigator.share === 'function';
+  // Back closes the viewer, not the page under it.
+  useBackDismiss(true, onClose);
 
   const share = async () => {
     if (!media.src) return;
@@ -96,8 +102,10 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
   };
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.key === 'ArrowRight') go(1);
-    else if (event.key === 'ArrowLeft') go(-1);
+    const forward = isRtl() ? 'ArrowLeft' : 'ArrowRight';
+    const backward = isRtl() ? 'ArrowRight' : 'ArrowLeft';
+    if (event.key === forward) go(1);
+    else if (event.key === backward) go(-1);
     else return;
     event.preventDefault();
   };
@@ -345,7 +353,8 @@ function ImageStage({
       onClose();
       return;
     }
-    if (axis === 'x' && Math.abs(dx) > 70) onSwipe(dx < 0 ? 1 : -1);
+    // Swipe toward the start of the line for the next picture.
+    if (axis === 'x' && Math.abs(dx) > 70) onSwipe((dx < 0) !== isRtl() ? 1 : -1);
     setDrag({ x: 0, y: 0 });
     onFade(0);
     if (state.moved) return;

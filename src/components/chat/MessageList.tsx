@@ -6,12 +6,13 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { useIsBlocked } from '@/hooks/useBlockList';
+import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { MessageThread, ReplyCount } from '@/components/chat/MessageThread';
-import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { getReplyTarget, isBuzz, JUMP_TO_MESSAGE_EVENT } from '@/lib/dm/conversation';
+import { getReplyTarget, isBuzz, JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { dayKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,12 @@ import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 const PAGE_SIZE = 120;
 const GROUP_WINDOW = 5 * 60;
+/** With more unread than this, the chat opens at the first unread message, not the newest. */
+const UNREAD_JUMP = 3;
+/** Room kept above the unread divider for the sticky day label (px). */
+const DAY_LABEL_ROOM = 48;
+/** In a one to one chat a reply this close below already shows its quote on screen. */
+const NEAR_REPLY = 6;
 
 interface MessageListProps {
   conversation: Conversation;
@@ -27,6 +34,29 @@ interface MessageListProps {
   onEdit: (message: ChatMessage) => void;
   /** Open scrolled to this message (from a search result), once it is loaded. */
   jumpToId?: string;
+  /** Whether the newest message is in view: only then do messages count as read. */
+  onAtBottomChange?: (atBottom: boolean) => void;
+}
+
+interface UnreadMark {
+  id: string;
+  count: number;
+}
+
+/** The first message the reader has not seen yet, when there is something above it. */
+function firstUnread(conversation: Conversation, me: string): UnreadMark | null {
+  const { messages, unreadCount } = conversation;
+  let left = unreadCount;
+  if (left <= 0) return null;
+  for (let i = messages.length - 1; i > 0; i--) {
+    if (messages[i].pubkey === me) continue;
+    if (--left === 0) return { id: messages[i].id, count: unreadCount };
+  }
+  return null;
+}
+
+function isNearBottom(element: HTMLElement): boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight < 96;
 }
 
 function groupsWith(a: ChatMessage | undefined, b: ChatMessage | undefined): boolean {
@@ -40,7 +70,7 @@ function groupsWith(a: ChatMessage | undefined, b: ChatMessage | undefined): boo
   );
 }
 
-export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }: MessageListProps) {
+export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, onAtBottomChange }: MessageListProps) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -58,8 +88,24 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
   const [seenCount, setSeenCount] = useState(messages.length);
   const [thread, setThread] = useState<{ id: string; opener: HTMLButtonElement } | null>(null);
 
+  // Where the unread messages start, read once when the chat opens (before they count as read).
+  const [unreadFrom, setUnreadFrom] = useState<UnreadMark | null>();
+  if (unreadFrom === undefined && messages.length > 0) {
+    const mark = firstUnread(conversation, me);
+    setUnreadFrom(mark);
+    const index = mark ? messages.findIndex((message) => message.id === mark.id) : -1;
+    if (index !== -1 && messages.length - index > limit) setLimit(messages.length - index + 10);
+  }
+
+  // Screen readers hear new incoming messages only: not the history shown on open or
+  // loaded while the chat catches up, and not older pages.
+  const [quietId, setQuietId] = useState<string>();
+  const newestId = messages.at(-1)?.id;
+  if (newestId && newestId !== quietId && (quietId === undefined || loading)) setQuietId(newestId);
+
   const visible = useMemo(() => messages.slice(-limit), [messages, limit]);
   const byId = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
+  const position = useMemo(() => new Map(messages.map((message, index) => [message.id, index])), [messages]);
   const repliesByParent = useMemo(() => {
     // The conversation supplies surviving messages oldest first, including unrendered pages.
     const replies = new Map<string, ChatMessage[]>();
@@ -77,6 +123,26 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
   const hasMore = messages.length > visible.length;
   const lastMessage = messages.at(-1);
   const newCount = atBottom ? 0 : Math.max(0, messages.length - seenCount);
+  const announce = lastMessage && quietId !== undefined && lastMessage.id !== quietId && lastMessage.pubkey !== me ? lastMessage : undefined;
+
+  /** Tell the chat whether the newest message is in view (it marks messages read then). */
+  const notifyBottom = (bottom: boolean, always = false) => {
+    if (always || bottom !== atBottomRef.current) onAtBottomChange?.(bottom);
+    atBottomRef.current = bottom;
+  };
+  const reportBottom = useEffectEvent(notifyBottom);
+
+  // Day by day, so each day's label can stick to the top while its messages scroll by.
+  const days = useMemo(() => {
+    const result: { key: number; messages: { message: ChatMessage; index: number }[] }[] = [];
+    visible.forEach((message, index) => {
+      const key = dayKey(message.created_at);
+      const day = result.at(-1);
+      if (day && day.key === key) day.messages.push({ message, index });
+      else result.push({ key, messages: [{ message, index }] });
+    });
+    return result;
+  }, [visible]);
 
   // Keep the view pinned to the newest message (or to the reader's position when loading older ones).
   useLayoutEffect(() => {
@@ -90,10 +156,20 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
 
     const lastId = lastMessage?.id;
     if (lastIdRef.current === undefined) {
-      element.scrollTop = element.scrollHeight;
+      // Many unread: open at the first of them, just under the day label. Otherwise at the newest.
+      const divider = unreadFrom && unreadFrom.count > UNREAD_JUMP ? element.querySelector<HTMLElement>('[data-unread-divider]') : null;
+      if (divider) element.scrollTop += divider.getBoundingClientRect().top - element.getBoundingClientRect().top - DAY_LABEL_ROOM;
+      else element.scrollTop = element.scrollHeight;
+      if (lastId !== undefined) {
+        const bottom = isNearBottom(element);
+        reportBottom(bottom, true);
+        setAtBottom(bottom);
+        // The arrow down counts the unread messages below.
+        setSeenCount(messages.length - (divider && unreadFrom ? unreadFrom.count : 0));
+      }
     } else if (lastId !== lastIdRef.current && (atBottomRef.current || lastMessage?.pubkey === me)) {
       // Sending always brings the view down, and counts as being at the bottom from now on.
-      atBottomRef.current = true;
+      reportBottom(true);
       glidingUntil.current = Date.now() + 600;
       element.scrollTo({ top: element.scrollHeight, behavior: scrollBehavior() });
     }
@@ -104,7 +180,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
       pendingJumpRef.current = null;
       highlight(jump.id, jump.focus);
     }
-  }, [lastMessage, me, limit]);
+  }, [lastMessage, me, limit, unreadFrom, messages.length]);
 
   // Stay on the newest message when the room for it changes: the chat area shrinks (keyboard
   // opens, composer grows) or the messages themselves grow after they appeared (a picture
@@ -134,8 +210,8 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
   const onScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
-    const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
-    atBottomRef.current = bottom;
+    const bottom = isNearBottom(element);
+    notifyBottom(bottom);
     setAtBottom(bottom);
     if (bottom) setSeenCount(messages.length);
     if (element.scrollTop < 240 && hasMore && heightBeforeLoadRef.current === null) {
@@ -157,7 +233,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
     const index = messages.findIndex((message) => message.id === id);
     if (index === -1) return false;
     // Growing the timeline for a jump must not pin it back to the newest message.
-    atBottomRef.current = false;
+    notifyBottom(false);
     pendingJumpRef.current = { id, focus };
     setLimit(messages.length - index + 10);
     return true;
@@ -191,8 +267,8 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
           className="overscroll-contain pb-3"
           role="log"
           tabIndex={-1}
-          aria-live="polite"
-          aria-relevant="additions"
+          // New incoming messages are announced by the status line below instead.
+          aria-live="off"
           aria-label={t('Messages')}
         >
           <div ref={contentRef} className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
@@ -216,50 +292,74 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId }
             ) : messages.length === 0 ? (
               <EmptyConversation conversation={conversation} />
             ) : (
-              visible.map((message, index) => {
-                const previous = visible[index - 1];
-                const next = visible[index + 1];
-                const newDay = !previous || dayKey(previous.created_at) !== dayKey(message.created_at);
-                const replyId = getReplyTarget(message);
-                const replyCount = repliesByParent.get(message.id)?.length ?? 0;
-                return (
-                  <Fragment key={message.id}>
-                    {newDay && <DaySeparator seconds={message.created_at} />}
-                    <MessageBubble
-                      message={message}
-                      viewer={me}
-                      mine={message.pubkey === me}
-                      conversation={conversation}
-                      first={!groupsWith(previous, message) || newDay}
-                      last={!groupsWith(message, next)}
-                      replyTarget={replyId ? byId.get(replyId) : undefined}
-                      reactions={conversation.reactions.get(message.id)}
-                      edited={conversation.editedIds.has(message.id)}
-                      onReply={onReply}
-                      onEdit={onEdit}
-                      onJump={jumpTo}
-                    />
-                    {replyCount > 0 && (
-                      <div className={cn('flex px-2 md:px-4', message.pubkey === me ? 'justify-end' : conversation.isGroup && 'ps-12 md:ps-14')}>
-                        <button
-                          type="button"
-                          aria-haspopup="dialog"
-                          aria-expanded={thread?.id === message.id}
-                          onClick={(event) => setThread({ id: message.id, opener: event.currentTarget })}
-                          className="my-0.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-background/90 px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring md:min-h-8"
-                        >
-                          <MessagesSquare aria-hidden="true" className="size-4" />
-                          <ReplyCount count={replyCount} />
-                        </button>
-                      </div>
-                    )}
-                  </Fragment>
-                );
-              })
+              days.map((day) => (
+                <div key={day.key}>
+                  <DaySeparator seconds={day.messages[0].message.created_at} />
+                  {day.messages.map(({ message, index }) => {
+                    const previous = visible[index - 1];
+                    const next = visible[index + 1];
+                    const newDay = index === day.messages[0].index;
+                    const replyId = getReplyTarget(message);
+                    const replies = repliesByParent.get(message.id);
+                    const replyCount = replies?.length ?? 0;
+                    // One to one, a reply just below already quotes this message: no thread button.
+                    const at = position.get(message.id) ?? 0;
+                    const showThread = replyCount > 0 && (conversation.isGroup || !!replies?.some((reply) => (position.get(reply.id) ?? 0) - at > NEAR_REPLY));
+                    return (
+                      <Fragment key={message.id}>
+                        {message.id === unreadFrom?.id && (
+                          <p data-unread-divider="" className="my-2 flex items-center gap-3 px-4 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            <span aria-hidden="true" className="h-px flex-1 bg-amber-600/30 dark:bg-amber-400/30" />
+                            <span className="rounded-full bg-background/90 px-3 py-1 shadow-sm backdrop-blur">{t('Unread messages')}</span>
+                            <span aria-hidden="true" className="h-px flex-1 bg-amber-600/30 dark:bg-amber-400/30" />
+                          </p>
+                        )}
+                        <MessageBubble
+                          message={message}
+                          viewer={me}
+                          mine={message.pubkey === me}
+                          conversation={conversation}
+                          first={!groupsWith(previous, message) || newDay}
+                          last={!groupsWith(message, next)}
+                          replyTarget={replyId ? byId.get(replyId) : undefined}
+                          reactions={conversation.reactions.get(message.id)}
+                          edited={conversation.editedIds.has(message.id)}
+                          onReply={onReply}
+                          onEdit={onEdit}
+                          onJump={jumpTo}
+                        />
+                        {showThread && (
+                          <div className={cn('flex px-2 md:px-4', message.pubkey === me ? 'justify-end' : conversation.isGroup && 'ps-12 md:ps-14')}>
+                            <button
+                              type="button"
+                              aria-haspopup="dialog"
+                              aria-expanded={thread?.id === message.id}
+                              onClick={(event) => setThread({ id: message.id, opener: event.currentTarget })}
+                              className="my-0.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-background/90 px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring md:pointer-fine:min-h-8"
+                            >
+                              <MessagesSquare aria-hidden="true" className="size-4" />
+                              <ReplyCount count={replyCount} />
+                            </button>
+                          </div>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              ))
             )}
           </div>
         </div>
       </ScrollArea>
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announce && (
+          <span key={announce.id}>
+            {conversation.isGroup && <><AuthorName pubkey={announce.pubkey} />: </>}
+            <PreviewText text={messagePreview(announce)} tags={conversation.isRequest ? undefined : announce.tags} />
+          </span>
+        )}
+      </div>
 
       {thread && threadParent && (
         <MessageThread
@@ -311,9 +411,10 @@ function highlight(id: string, focus = false) {
   element.classList.add('highlight-flash');
 }
 
+/** Sticks to the top while its day's messages scroll under it. */
 function DaySeparator({ seconds }: { seconds: number }) {
   return (
-    <div className="flex justify-center py-2">
+    <div className="pointer-events-none sticky top-1 z-10 flex justify-center py-2">
       <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur [&>time]:inline-block [&>time]:first-letter:uppercase" />
     </div>
   );

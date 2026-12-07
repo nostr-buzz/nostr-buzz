@@ -8,19 +8,22 @@ import { useMemo, useState } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
-import { useBlockedSet } from '@/hooks/useBlockList';
-import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
+import { useBlockedSet, useMuteMatcher } from '@/hooks/useBlockList';
+import { acceptSocialEvent, useLiveSocialEvents, useSteadySnapshot, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
+import { type Community, communityPostTags, communityReplyTags, postCommunity } from '@/lib/social/communities';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
+import { withClientTag } from '@/lib/clientTag';
+import { POLL } from '@/lib/social/polls';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   engagementTarget,
@@ -49,7 +52,7 @@ const SOCIAL_RELAYS = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss:
  * Global reads only relays that keep spam out (measured: open relays were ~75% scam posts).
  * Following uses the wider set, since it only shows people the user chose.
  */
-const GLOBAL_RELAYS = ['wss://nostr.wine/', 'wss://relay.ditto.pub/'];
+export const GLOBAL_RELAYS = ['wss://nostr.wine/', 'wss://relay.ditto.pub/'];
 const PAGE_SIZE = 40;
 const AUTHOR_CHUNK = 500;
 
@@ -82,23 +85,24 @@ function useTrusted(): ReadonlySet<string> {
   return useMemo(() => new Set([...(follows.data ?? []), ...(user ? [user.pubkey] : [])]), [follows.data, user]);
 }
 
-/** Without blocked people and probable spam. */
+/** Without blocked people, muted words and hashtags (except in the user's own posts), and probable spam. */
 export function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
   const blocked = useBlockedSet();
   const trusted = useTrusted();
-  return useMemo(
-    () =>
-      (events ?? []).filter((event) => {
-        if (blocked.has(event.pubkey)) return false;
-        if (event.kind === GENERIC_REPOST) {
-          const target = genericRepost(event);
-          return !!target && !blocked.has(target.pubkey) && (!target.embedded || !isProbablySpam(target.embedded.event, trusted));
-        }
-        const shown = event.kind === REPOST ? repostedEvent(event) : event;
-        return !shown || (!blocked.has(shown.pubkey) && !isProbablySpam(shown, trusted));
-      }),
-    [events, blocked, trusted],
-  );
+  const muted = useMuteMatcher();
+  const me = useCurrentUser().user?.pubkey;
+  return useMemo(() => {
+    const hidden = (event: NostrEvent) => isProbablySpam(event, trusted) || (!!muted && event.pubkey !== me && muted(event));
+    return (events ?? []).filter((event) => {
+      if (blocked.has(event.pubkey)) return false;
+      if (event.kind === GENERIC_REPOST) {
+        const target = genericRepost(event);
+        return !!target && !blocked.has(target.pubkey) && (!target.embedded || !hidden(target.embedded.event));
+      }
+      const shown = event.kind === REPOST ? repostedEvent(event) : event;
+      return !shown || (!blocked.has(shown.pubkey) && !hidden(shown));
+    });
+  }, [events, blocked, trusted, muted, me]);
 }
 
 /**
@@ -108,7 +112,9 @@ export function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
 function tidyGlobal(events: NostrEvent[]): NostrEvent[] {
   const perAuthor = new Map<string, number>();
   const texts = new Set<string>();
-  return events.filter((event) => {
+  // Counted from the oldest, so a newer post over the quota is the one left out: a post
+  // already on screen never disappears because its author posted again.
+  const kept = new Set([...events].sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id)).filter((event) => {
     if (isReply(event)) return false;
     if (event.kind === NOTE && event.content.length > 60 && !/\s/.test(event.content.trim())) return false;
     // The same text from several accounts is a bot network.
@@ -118,7 +124,8 @@ function tidyGlobal(events: NostrEvent[]): NostrEvent[] {
     const count = perAuthor.get(event.pubkey) ?? 0;
     perAuthor.set(event.pubkey, count + 1);
     return count < 2;
-  });
+  }));
+  return events.filter(event => kept.has(event));
 }
 
 function pageParam(events: NostrEvent[]): number | undefined {
@@ -147,7 +154,7 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, REPOST, EMOJI_PACK_KIND] },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, REPOST, EMOJI_PACK_KIND] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS },
   ]);
 }
@@ -217,6 +224,66 @@ export function useProfileFeed(pubkey: string, repostsOnly = false) {
   return { ...query, events };
 }
 
+/** Posts and reposts by a set of people, such as a list. */
+export function useAuthorsFeed(authors: string[]) {
+  const { nostr } = useNostr();
+  const relays = useSocialRelays();
+  const key = [...authors].sort().join(',');
+  const query = useInfiniteQuery({
+    queryKey: ['social', 'list-feed', key, relays],
+    enabled: authors.length > 0,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam: until, signal }) => {
+      const filters = feedFilters({ limit: PAGE_SIZE, until }, key.split(','));
+      const events = await queryRelays(nostr, relays, filters, signal);
+      return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), PAGE_SIZE);
+    },
+    getNextPageParam: (last) => pageParam(last),
+    staleTime: 60 * 1000,
+  });
+  const merged = useMemo(() => mergeFeedPages(query.data?.pages ?? []), [query.data]);
+  const events = useVisible(useUndeleted(merged, relays));
+  return { ...query, events };
+}
+
+/** Recent posts from everyone, to see which hashtags people are using. */
+export function useRecentNotes(enabled: boolean, hours = 12) {
+  const { nostr } = useNostr();
+  const relays = useSocialRelays();
+  const sources = useMemo(() => uniqueRelays([...GLOBAL_RELAYS, ...relays]), [relays]);
+  const query = useQuery({
+    queryKey: ['social', 'recent-notes', hours, sources],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => queryRelays(nostr, sources, [{ kinds: [NOTE], since: Math.floor(Date.now() / 1000) - hours * 3600, limit: 500 }], signal),
+  });
+  const events = useVisible(query.data);
+  return { ...query, events };
+}
+
+/** Posts with any of these hashtags, from everyone: top-level only, tidied like Global. */
+export function useTopicsFeed(tags: string[]) {
+  const { nostr } = useNostr();
+  const relays = useSocialRelays();
+  const key = [...new Set(tags)].sort().join(',');
+  const sources = useMemo(() => uniqueRelays([...relays, ...GLOBAL_RELAYS]), [relays]);
+  const query = useInfiniteQuery({
+    queryKey: ['social', 'topics-feed', key, sources],
+    enabled: key.length > 0,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam: until, signal }) => {
+      const filters: NostrFilter[] = [{ kinds: [NOTE, POLL], '#t': key.split(','), limit: PAGE_SIZE * 2, ...(until ? { until } : {}) }];
+      const events = await queryRelays(nostr, sources, filters, signal);
+      return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), PAGE_SIZE * 2);
+    },
+    getNextPageParam: (last) => pageParam(last),
+    staleTime: 60 * 1000,
+  });
+  const merged = useMemo(() => mergeFeedPages(query.data?.pages ?? [], true), [query.data]);
+  const events = useVisible(useUndeleted(merged, sources));
+  return { ...query, events };
+}
+
 export type PostZap = NonNullable<ReturnType<typeof parseSocialZapReceipt>>;
 
 interface PostInteractions {
@@ -249,7 +316,7 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
   const key = [...new Set(ids)].sort();
   const active = visible && key.length > 0;
   const limit = Math.min(2000, Math.max(300, key.length * 40));
-  const activity = useLiveSocialEvents(relays, active ? [{ kinds: [NOTE, REPOST, REACTION], '#e': key, limit }] : [], limit * relays.length);
+  const activity = useSteadySnapshot(useLiveSocialEvents(relays, active ? [{ kinds: [NOTE, REPOST, REACTION], '#e': key, limit }] : [], limit * relays.length), active);
   const events = useUndeleted(activity.events, relays, active);
   const counts = useMemo(() => {
     const stats = new Map<string, PostInteractions>();
@@ -283,9 +350,9 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
     }
     return latest;
   }, [activity.events, user?.pubkey]);
-  const receipts = useLiveSocialEvents(zapRelays, active ? [
+  const receipts = useSteadySnapshot(useLiveSocialEvents(zapRelays, active ? [
     { kinds: [ZAP_RECEIPT], '#e': key, limit: Math.min(500, key.length * 30) },
-  ] : [], 2000);
+  ] : [], 2000), active);
 
   const byNote = useMemo(() => {
     const grouped = new Map<string, NostrEvent[]>();
@@ -363,12 +430,17 @@ export function useNote(id: string | undefined, hints: string[] = []) {
   return { ...query, data: query.data && !remaining.length ? null : query.data };
 }
 
-/** Direct replies to a post, oldest first. */
-export function useReplies(id: string | undefined, hints: string[] = []) {
+/**
+ * The conversation around a post, oldest first: replies to it and everything else that names its
+ * first post (NIP-10 root), so replies to replies and the posts above it come in one request.
+ */
+export function useThread(id: string | undefined, rootId: string | undefined, hints: string[] = []) {
   const relays = uniqueRelays([...hints, ...useSocialRelays()]);
-  const live = useLiveSocialEvents(relays, id ? [{ kinds: [NOTE], '#e': [id], limit: 300 }] : [], 2000);
-  const direct = useMemo(() => live.events.filter(event => replyInfo(event).parentId === id).reverse(), [id, live.events]);
-  const events = useVisible(useUndeleted(direct, relays));
+  const ids = id ? [...new Set([id, ...(rootId ? [rootId] : [])])] : [];
+  // Replies inside a community are NIP-22 comments.
+  const live = useLiveSocialEvents(relays, ids.length ? [{ kinds: [NOTE, COMMENT], '#e': ids, limit: 500 }] : [], 2000);
+  const oldestFirst = useMemo(() => [...live.events].reverse(), [live.events]);
+  const events = useVisible(useUndeleted(oldestFirst, relays));
   return { isLoading: live.isLoading, events };
 }
 
@@ -480,6 +552,7 @@ export function useSocialNotifications() {
   const { user } = useCurrentUser();
   const relays = useSocialRelays();
   const blocked = useBlockedSet();
+  const muted = useMuteMatcher();
   const trusted = useTrusted();
   const { data: issuers } = useZapIssuers();
   // The account-wide receipt subscription supplies both history and live updates.
@@ -521,11 +594,12 @@ export function useSocialNotifications() {
   }, [activity, owner, revisions]);
   const items = useMemo(
     () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
-      .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey)) && !([NOTE, COMMENT].includes(item.event.kind) && isProbablySpam(item.event, trusted)))
+      .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey))
+        && !([NOTE, COMMENT].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
       // The same choice as for push alerts: mentions and replies only from people the user follows.
       .filter((item) => !followsOnly || (item.type !== 'mention' && item.type !== 'reply') || trusted.has(item.actor))
       .sort((a, b) => b.event.created_at - a.event.created_at),
-    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly],
+    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly, muted],
   );
   const loadingZaps = !!user && zaps.isPending;
   return { items, isLoading: live.isLoading || loadingZaps };
@@ -562,11 +636,37 @@ export function useSocialActions() {
       void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
       return event;
     },
+    /** A post signed now to go out later: `at` (unix seconds) is its time. Not published here. */
+    async signScheduled(content: string, extraTags: string[][], at: number) {
+      if (!user) throw new Error(t('You need to be logged in.'));
+      return user.signer.signEvent({ kind: NOTE, content, tags: withClientTag([...contentTags(content), ...extraTags]), created_at: at });
+    },
+    /** A poll (NIP-88): the question is the content, options and settings are `pollTags`. */
+    async poll(question: string, pollTags: string[][], extraTags: string[][] = []) {
+      const relays = config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url);
+      const tags = [...contentTags(question), ...pollTags, ...extraTags, ['alt', `Poll: ${question.trim().slice(0, 120)}`]];
+      // Answers are asked for on the author's own write relays (or the app's, if none).
+      if (!tags.some(([name]) => name === 'relay')) for (const url of uniqueRelays([...relays, ...SOCIAL_RELAYS]).slice(0, 3)) tags.push(['relay', url]);
+      const event = await publish({ kind: POLL, content: question.trim(), tags });
+      refreshFeed();
+      void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
+      return event;
+    },
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
       if (!user) throw new Error(t('You need to be logged in.'));
-      const tags = [...replyTags(parent, user.pubkey), ...contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey)), ...extraTags];
+      const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey));
+      // Inside a community a reply stays in it: a NIP-22 comment under the community (NIP-72).
+      const community = postCommunity(parent);
+      if (community) return publish({ kind: COMMENT, content, tags: [...communityReplyTags(community, parent), ...mentions, ...extraTags] });
+      const tags = [...replyTags(parent, user.pubkey), ...mentions, ...extraTags];
       const event = await publish({ kind: NOTE, content, tags });
       return event;
+    },
+    /** A new post in a community (NIP-72): a NIP-22 comment scoped to it. */
+    async communityPost(community: Community, content: string, extraTags: string[][] = []) {
+      const scope = communityPostTags(community);
+      const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === community.pubkey));
+      return publish({ kind: COMMENT, content, tags: [...scope, ...mentions, ...extraTags] });
     },
     react,
     like: (target: NostrEvent) => react(target, '+', []),
@@ -589,7 +689,7 @@ export function useSocialActions() {
       return event;
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
-      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, REPOST, GENERIC_REPOST].includes(e.kind))) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
         throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);

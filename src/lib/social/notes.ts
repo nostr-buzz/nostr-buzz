@@ -1,4 +1,4 @@
-import { t } from '@/lib/i18n';
+import { locale, t } from '@/lib/i18n';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { nip19, verifyEvent } from 'nostr-tools';
 
@@ -300,20 +300,39 @@ export function shareUrl(event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind'>): str
   return `${window.location.origin}${postRoute(event)}`;
 }
 
+const compact = new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 });
+
+/** "7", "1.2K", "3M", in the app's language and digits. */
 export function compactCount(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(value >= 10_000 ? 0 : 1)}K`;
-  return String(value);
+  return compact.format(value);
 }
 
-export function recentTopics(events: NostrEvent[]) {
-  const counts = new Map<string, number>();
-  for (const event of events) {
-    const topics = new Set<string>();
-    for (const [key, value] of event.tags) {
-      if (key === 't' && value && /^[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(value)) topics.add(value.toLowerCase());
-    }
-    for (const topic of topics) counts.set(topic, (counts.get(topic) ?? 0) + 1);
-  }
-  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
+export interface TrendingTopic {
+  topic: string;
+  /** People who used it: one account posting it many times counts once. */
+  people: number;
 }
+
+/** Hashtags that are machine output, not topics: numbers, hex codes, `_internal` ones. */
+const NOT_A_TOPIC = /^(?:\d+|[0-9a-f]{12,}|_.*)$/;
+
+/**
+ * Hashtags in these posts, most people first. Only top-level posts count: spam rings reply
+ * under other posts with the same few hashtags from hundreds of new accounts.
+ */
+export function trendingTopics(events: NostrEvent[]): TrendingTopic[] {
+  const authors = new Map<string, Set<string>>();
+  for (const event of events) {
+    if (isReply(event)) continue;
+    for (const [key, value] of event.tags) {
+      const topic = key === 't' ? value?.toLowerCase() : undefined;
+      if (!topic || !/^[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(topic) || NOT_A_TOPIC.test(topic)) continue;
+      const people = authors.get(topic) ?? new Set<string>();
+      people.add(event.pubkey);
+      authors.set(topic, people);
+    }
+  }
+  return [...authors].map(([topic, people]) => ({ topic, people: people.size }))
+    .sort((a, b) => b.people - a.people || a.topic.localeCompare(b.topic));
+}
+

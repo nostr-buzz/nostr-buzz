@@ -1,10 +1,12 @@
 import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AvatarImage } from '@/components/ui/avatar';
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
-import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
+import { fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
+import { useMediaSize } from '@/hooks/useMediaSize';
+import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -72,24 +74,24 @@ export function BlobImage({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const near = useNearViewport(box);
-  const media = useBlobUrl(src, 'image', !lazy || near);
+  // A picture already in memory (shown before, e.g. back on the feed) appears at once.
+  const [cached] = useState(() => !!peekBlobUrl(src, 'image'));
+  const media = useBlobUrl(src, 'image', !lazy || near || cached);
+  /** The blob: address that finished decoding, or failed to. */
+  const [decoded, setDecoded] = useState<string>();
+  const [broken, setBroken] = useState<string>();
+  const ready = !!media.src && (cached || decoded === media.src);
+  const failed = !!media.error || (!!media.src && broken === media.src);
 
   return (
     <div ref={box} className={cn('relative overflow-hidden', className)}>
-      {media.src ? (
-        <img
-          src={media.src}
-          alt={alt}
-          draggable={false}
-          onLoad={(event) => onLoad?.(event.currentTarget)}
-          className={cn('animate-in fade-in-0 duration-300', imgClassName)}
-        />
-      ) : media.error ? (
+      {failed ? (
         (fallback ?? (
           <button
             type="button"
             onClick={(event) => {
               event.stopPropagation();
+              setBroken(undefined);
               media.retry();
             }}
             className="flex size-full min-h-24 flex-col items-center justify-center gap-1 bg-muted text-xs text-muted-foreground transition-colors hover:text-foreground"
@@ -99,8 +101,70 @@ export function BlobImage({
           </button>
         ))
       ) : (
-        <div className="size-full min-h-24 animate-pulse bg-muted" aria-hidden="true" />
+        <>
+          {/* The placeholder keeps the room until the picture is decoded, so nothing collapses or jumps. */}
+          {!ready && <div className="size-full min-h-24 animate-pulse bg-muted motion-reduce:animate-none" aria-hidden="true" />}
+          {media.src && (
+            <img
+              src={media.src}
+              alt={alt}
+              draggable={false}
+              decoding="async"
+              onLoad={(event) => {
+                setDecoded(event.currentTarget.getAttribute('src') ?? undefined);
+                onLoad?.(event.currentTarget);
+              }}
+              onError={(event) => setBroken(event.currentTarget.getAttribute('src') ?? undefined)}
+              className={cn(
+                imgClassName,
+                !ready && 'absolute inset-0 opacity-0',
+                ready && !cached && 'animate-in fade-in-0 duration-300 motion-reduce:animate-none',
+              )}
+            />
+          )}
+        </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A picture in a box of a fixed shape (`ratio`, width over height), so nothing around it moves
+ * when it arrives. The picture is fitted inside the box, whole (contain) or filling it (cover).
+ */
+export function FramedImage({
+  src,
+  alt,
+  ratio,
+  fit = 'contain',
+  lazy,
+  onSize,
+  className,
+  imgClassName,
+  style,
+}: {
+  src: string;
+  alt?: string;
+  ratio: number;
+  fit?: 'contain' | 'cover';
+  lazy?: boolean;
+  onSize?: (size: MediaSize) => void;
+  className?: string;
+  imgClassName?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className={cn('relative w-full', className)} style={{ aspectRatio: ratio, ...style }}>
+      <BlobImage
+        src={src}
+        alt={alt}
+        lazy={lazy}
+        className="absolute inset-0"
+        imgClassName={cn('size-full', fit === 'cover' ? 'object-cover' : 'object-contain', imgClassName)}
+        onLoad={(image) => {
+          if (image.naturalWidth > 0 && image.naturalHeight > 0) onSize?.({ width: image.naturalWidth, height: image.naturalHeight });
+        }}
+      />
     </div>
   );
 }
@@ -113,22 +177,48 @@ export function BlobAvatarImage({ src, alt = '', className }: { src?: string; al
 
 /**
  * A video in a post: a cover with a play button; tapping downloads it into memory (with
- * progress) and plays it.
+ * progress) and plays it. The box keeps the video's shape (its `dim`, else the cover's, else
+ * 16:9) from the first frame, so starting playback doesn't move the page.
  */
-export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src: string; poster?: string; fullMedia?: boolean; onExpand?: () => void; className?: string }) {
+export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, onExpand, className }: {
+  src: string;
+  poster?: string;
+  /** Load the cover only when near the screen (default), or at once. */
+  lazy?: boolean;
+  size?: MediaSize;
+  fullMedia?: boolean;
+  /** Fill the parent (a slide) instead of taking the video's own shape; the video covers it. */
+  fill?: boolean;
+  onExpand?: () => void;
+  className?: string;
+}) {
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'video', started);
+  const { size, learn } = useMediaSize(src, given, !fill);
+  const ratio = frameRatio(size, 16 / 9, fullMedia || fill ? 0.5 : 0.75, fullMedia || fill ? 2.4 : 1.9);
+  const style = fill ? undefined : fullMedia ? fittedMediaStyle(ratio) : { aspectRatio: ratio };
+  const filled = fill && 'absolute inset-0 size-full rounded-none';
 
   if (media.src) {
     return (
-      <div className={cn('group relative overflow-hidden rounded-xl bg-black', className)}>
-        <video src={media.src} controls autoPlay playsInline className="max-h-[70dvh] w-full animate-in object-contain fade-in-0" />
+      <div className={cn('group relative overflow-hidden rounded-xl bg-black', filled, className)} style={style}>
+        <video
+          src={media.src}
+          controls
+          autoPlay
+          playsInline
+          onLoadedMetadata={(event) => {
+            const video = event.currentTarget;
+            if (video.videoWidth > 0 && video.videoHeight > 0) learn({ width: video.videoWidth, height: video.videoHeight });
+          }}
+          className={cn('absolute inset-0 size-full animate-in fade-in-0 motion-reduce:animate-none', 'object-contain')}
+        />
         {onExpand && (
           <button
             type="button"
             aria-label={t('Full screen')}
             onClick={onExpand}
-            className="absolute top-2 end-2 flex size-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className="absolute top-2 end-2 flex size-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none pointer-coarse:size-11 pointer-coarse:opacity-100"
           >
             <Maximize2 className="size-4" />
           </button>
@@ -142,18 +232,30 @@ export function BlobVideo({ src, poster, fullMedia, onExpand, className }: { src
       type="button"
       onClick={() => (started ? media.retry() : setStarted(true))}
       aria-label={media.error ? t('Video did not load. Try again') : t('Play video')}
+      style={style}
       className={cn(
         'relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-stone-800 to-stone-950 text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        fullMedia && poster ? 'min-h-28' : 'aspect-video',
+        fill && 'focus-visible:ring-inset',
+        filled,
         className,
       )}
     >
-      {poster && <BlobImage src={poster} className={fullMedia ? 'w-full' : 'absolute inset-0'} imgClassName={fullMedia ? 'media-contain' : 'size-full object-cover opacity-80'} fallback={<span />} />}
+      {poster && (
+        <FramedImage
+          src={poster}
+          ratio={ratio}
+          fit={fullMedia || fill ? 'contain' : 'cover'}
+          lazy={lazy}
+          onSize={learn}
+          className="absolute inset-0 size-full"
+          imgClassName={fullMedia || fill ? undefined : 'opacity-80'}
+        />
+      )}
       <span className="absolute inset-0 grid place-items-center">
         {started && !media.error ? (
           <ProgressRing progress={media.progress} />
         ) : (
-          <span className="flex size-14 items-center justify-center rounded-full bg-black/55 shadow-lg backdrop-blur-sm transition-transform hover:scale-105">
+          <span className="flex size-14 items-center justify-center rounded-full bg-black/55 shadow-lg backdrop-blur-sm transition-transform hover:scale-105 motion-reduce:transition-none">
             {media.error ? <RotateCcw className="size-6" /> : <Play className="ms-0.5 size-6 fill-white" />}
           </span>
         )}

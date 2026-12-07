@@ -43,6 +43,7 @@ import {
   RING_SECONDS,
 } from '@/lib/calls/protocol';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
+import { resendsByItself } from '@/lib/dm/outbox';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
@@ -62,6 +63,7 @@ import {
 import { advanceRead, covers, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
+import { prepareUpload } from '@/lib/media/compress';
 import { saveDraft, setSocialReplyDraft } from '@/lib/drafts';
 import {
   createLimiter,
@@ -105,8 +107,12 @@ import {
 import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, PUSH_REPLY_EVENT, quietWraps, showLocalNotification, takePendingReplies } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const TWO_DAYS = 2 * 24 * 60 * 60;
+/** How often the outbox looks for messages to send again, and how long a failing one waits. */
+const RETRY_TICK_MS = 15_000;
+const RETRY_BASE_MS = 30_000;
+const RETRY_MAX_MS = 10 * 60_000;
 const STATUS_KIND = 30315;
 const TYPING_SECONDS = 7;
 const BUZZ_COOLDOWN_MS = 8000;
@@ -125,7 +131,13 @@ const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
   'blurhash',
   'thumb',
   'alt',
+  'waveform',
+  'duration',
 ]);
+/** A voice message's shape and length (the `waveform` and `duration` fields of NIP-A0). */
+function voiceTags(opts?: SendOptions): string[][] {
+  return opts?.voice ? [['duration', String(opts.voice.duration)], ['waveform', opts.voice.waveform]] : [];
+}
 const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.reaction, DM_KIND.deletion, DM_KIND.call, DM_KIND.read]);
 
 /* -------------------------------------------------------------------------- */
@@ -150,6 +162,8 @@ async function sealForDelivery(...args: Parameters<typeof sealRumor>) {
 
 /** An upload that has not finished by now is treated as failed, so it can be retried. */
 const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+/** Largest file sent in a chat, after a video's compression. */
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** Holds every decrypted message; batches notifications so bursts render once. */
 class MessageStore {
@@ -600,6 +614,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const queryClient = useQueryClient();
   const { config } = useAppContext();
   const { settings } = useChatSettings();
+  const compressVideos = settings.compressVideos;
+  const defaultTimer = settings.defaultTimer;
   const pack = useCustomEmoji();
   const { triggerBuzz } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
@@ -1265,6 +1281,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
       keepUnsent(rumor);
+      // Offline: no relay can answer. It waits in the outbox and goes out when the network returns.
+      if (!navigator.onLine) {
+        store.patch(rumor.id, { status: 'failed' });
+        return false;
+      }
 
       const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
       let selfWrapId: string | undefined;
@@ -1317,6 +1338,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const signer = user.signer;
       store.patch(rumor.id, { status: 'sending' });
       keepUnsent(rumor);
+      if (!navigator.onLine) {
+        store.patch(rumor.id, { status: 'failed' });
+        return false;
+      }
       try {
         const seal = await sealForDelivery(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
@@ -1350,33 +1375,40 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     ): Promise<boolean> => {
       if (!me) throw new Error(t('You need to be logged in.'));
       assertProtocol(conversationId, 'nip17', kind);
+      const groupKeys = keyring[conversationId];
+      /** Shows the rumor at once, then seals and sends it. */
+      const post = (rumorKind: number, text: string, tags: string[][], at: number, local?: Partial<ChatMessage>) => {
+        if (isActiveGroup(groupKeys)) {
+          const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [['p', conversationId], ...tags], created_at: at });
+          store.upsert([{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...local }], true);
+          return deliverGroup(rumor, conversationId);
+        }
+        const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
+        const pTags = (others.length > 0 ? others : [me]).map((p) => ['p', p]);
+        const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [...pTags, ...tags], created_at: at });
+        store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...local }], true);
+        return deliver(rumor, conversationId);
+      };
+
       // Disappearing messages: stamp the expiration (an edit keeps the one it already has).
       const createdAt = opts?.createdAt ?? nowSeconds();
-      const ttl = opts?.ttl ?? timersRef.current.get(conversationId) ?? 0;
+      let ttl = opts?.ttl ?? timersRef.current.get(conversationId);
+      if (ttl === undefined) {
+        // A new chat one starts takes the default timer from settings. Its timer message goes
+        // first, so the other person sees it, and every message from then on disappears.
+        const direct = conversationId !== me && !groupKeys;
+        ttl = defaultTimer > 0 && direct && (kind === DM_KIND.chat || kind === DM_KIND.file) ? defaultTimer : 0;
+        if (ttl > 0) {
+          timersRef.current.set(conversationId, ttl);
+          const timer = timerMessage(ttl);
+          void post(DM_KIND.chat, timer.content, timer.tags, createdAt - 1);
+        }
+      }
       const extraTags =
         ttl > 0 && !tagsIn.some(([name]) => name === 'expiration') ? [...tagsIn, ['expiration', String(createdAt + ttl)]] : tagsIn;
-      const groupKeys = keyring[conversationId];
-      if (isActiveGroup(groupKeys)) {
-        const rumor = createRumor({
-          pubkey: me,
-          kind,
-          content,
-          tags: [['p', conversationId], ...extraTags],
-          created_at: createdAt,
-        });
-        store.upsert(
-          [{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...opts?.local }],
-          true,
-        );
-        return deliverGroup(rumor, conversationId);
-      }
-      const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
-      const pTags = (others.length > 0 ? others : [me]).map((p) => ['p', p]);
-      const rumor = createRumor({ pubkey: me, kind, content, tags: [...pTags, ...extraTags], created_at: createdAt });
-      store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...opts?.local }], true);
-      return deliver(rumor, conversationId);
+      return post(kind, content, extraTags, createdAt, opts?.local);
     },
-    [me, keyring, store, deliver, deliverGroup, assertProtocol],
+    [me, keyring, store, deliver, deliverGroup, assertProtocol, defaultTimer],
   );
 
   const publishLegacy = useCallback(
@@ -1589,14 +1621,36 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     async (tempId: string) => {
       const upload = uploads.current.get(tempId);
       if (!upload || !user) return;
-      const { file, conversationId, opts, previewUrl } = upload;
-      const local = { localPreviewUrl: previewUrl, localPreviewType: file.type };
+      const { conversationId, opts, previewUrl } = upload;
+      const local = { localPreviewUrl: previewUrl, localPreviewType: upload.file.type };
       // Cancel ends it at once. A connection that stops moving ends on its own after a while.
       const controller = new AbortController();
       upload.controller = controller;
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]);
+      // Offline: the file waits in the outbox, compressed and sent once the network returns.
+      if (!navigator.onLine) {
+        store.patch(tempId, { status: 'failed' });
+        return;
+      }
       store.patch(tempId, { status: 'sending' });
       try {
+        // Photos are scaled and videos compressed, both without camera metadata (location), before
+        // encryption. Kept for retries. A long video's compression doesn't count toward the timeout.
+        let shown = -1;
+        const file = await prepareUpload(upload.file, {
+          videos: compressVideos,
+          signal: controller.signal,
+          onProgress: (fraction) => {
+            const percent = Math.floor(fraction * 100);
+            if (percent === shown) return;
+            shown = percent;
+            store.patch(tempId, { compressing: fraction });
+          },
+        });
+        if (shown >= 0) store.patch(tempId, { compressing: undefined });
+        controller.signal.throwIfAborted();
+        if (file.size > MAX_UPLOAD_BYTES) throw new Error(tf('{name} is over 100 MB.', { name: upload.file.name }));
+        upload.file = file;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]);
         const encrypted = await encryptFile(file);
         signal.throwIfAborted();
         const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
@@ -1615,6 +1669,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           ['size', String(encrypted.size)],
         ];
         if (encrypted.dim) tags.push(['dim', encrypted.dim]);
+        tags.push(...voiceTags(opts));
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
         if (opts?.subject) tags.push(['subject', opts.subject]);
         assertProtocol(conversationId, 'nip17');
@@ -1625,11 +1680,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       } catch (error) {
         // Cancelled by the person: the bubble is already gone, and there is nothing to report.
         if (controller.signal.aborted) return;
-        store.patch(tempId, { status: 'failed' });
+        store.patch(tempId, { status: 'failed', compressing: undefined });
         throw error;
       }
     },
-    [user, store, config.blossomServerMetadata, config.useAppBlossomServers, sendRumor, assertProtocol],
+    [user, store, config.blossomServerMetadata, config.useAppBlossomServers, compressVideos, sendRumor, assertProtocol],
   );
 
   const sendFile = useCallback(
@@ -1650,6 +1705,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             tags: [
               ['file-type', file.type || 'application/octet-stream'],
               ['size', String(file.size)],
+              ...voiceTags(opts),
             ],
             content: '',
             protocol: 'nip17',
@@ -1801,23 +1857,37 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   // The outbox: texts and uploads that could not be sent go out by themselves when the
-  // network returns and when the app starts, so nobody has to remember to press Retry.
-  // A message is tried once per occasion; if it fails again it waits for the next one.
-  const sendWaiting = useEffectEvent(() => {
-    if (!me || !navigator.onLine) return;
-    // A gift wrap may be dated up to two days back; older texts need a person to decide.
-    const cutoff = nowSeconds() - TWO_DAYS;
+  // network returns, when the app starts or comes back to the screen, and every so often in
+  // between, so nobody has to remember to press Retry. A message that keeps failing (a relay
+  // that is down) waits longer each time; the network returning starts every wait over.
+  const retryPlan = useRef(new Map<string, { tries: number; next: number }>());
+  const sendWaiting = useEffectEvent((fresh: boolean) => {
+    if (!me || !navigator.onLine || document.visibilityState === 'hidden') return;
+    if (fresh) retryPlan.current.clear();
+    for (const id of retryPlan.current.keys()) if (store.get(id)?.status !== 'failed') retryPlan.current.delete(id);
+    const now = Date.now();
     for (const message of store.getSnapshot()) {
-      if (message.pubkey !== me || message.status !== 'failed' || message.created_at < cutoff) continue;
-      if (message.kind === DM_KIND.chat || message.id.startsWith('local-')) void retryMessage(message).catch(() => undefined);
+      if (message.pubkey !== me || message.status !== 'failed' || !resendsByItself(message)) continue;
+      const plan = retryPlan.current.get(message.id) ?? { tries: 0, next: 0 };
+      if (plan.next > now) continue;
+      retryPlan.current.set(message.id, { tries: plan.tries + 1, next: now + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** plan.tries) });
+      void retryMessage(message).catch(() => undefined);
     }
   });
   useEffect(() => {
-    window.addEventListener('online', sendWaiting);
-    return () => window.removeEventListener('online', sendWaiting);
+    const online = () => sendWaiting(true);
+    const shown = () => sendWaiting(false);
+    const timer = setInterval(shown, RETRY_TICK_MS);
+    window.addEventListener('online', online);
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', online);
+      document.removeEventListener('visibilitychange', shown);
+    };
   }, []);
   useEffect(() => {
-    if (synced) sendWaiting();
+    if (synced) sendWaiting(true);
   }, [synced]);
 
   // Replies typed into a notification: the service worker cannot send, so it leaves them here.

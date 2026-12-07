@@ -44,9 +44,9 @@ export function foldText(text: string): string {
   return folded;
 }
 
-/** Where `needle` (already folded) occurs in `text`, as indexes into the original text. */
-export function findMatch(text: string, needle: string): { start: number; end: number } | undefined {
-  if (!needle) return undefined;
+/** Every place `needle` (already folded) occurs in `text`, as indexes into the original text. */
+export function findMatches(text: string, needle: string, limit = 50): { start: number; end: number }[] {
+  if (!needle) return [];
   let folded = '';
   // origin[i] = index in `text` where folded[i] came from.
   const origin: number[] = [];
@@ -57,13 +57,18 @@ export function findMatch(text: string, needle: string): { start: number; end: n
     folded += piece;
     index += char.length;
   }
-  const at = folded.indexOf(needle);
-  if (at === -1) return undefined;
-  const start = origin[at];
-  const last = origin[at + needle.length - 1];
-  // End after the whole original character the last folded unit came from.
-  const end = last + ([...text.slice(last)][0]?.length ?? 1);
-  return { start, end };
+  const matches: { start: number; end: number }[] = [];
+  for (let at = folded.indexOf(needle); at !== -1 && matches.length < limit; at = folded.indexOf(needle, at + needle.length)) {
+    const last = origin[at + needle.length - 1];
+    // End after the whole original character the last folded unit came from.
+    matches.push({ start: origin[at], end: last + ((text.codePointAt(last) ?? 0) > 0xffff ? 2 : 1) });
+  }
+  return matches;
+}
+
+/** Where `needle` (already folded) first occurs in `text`, as indexes into the original text. */
+export function findMatch(text: string, needle: string): { start: number; end: number } | undefined {
+  return findMatches(text, needle, 1)[0];
 }
 
 /** The text a message can be found by (only real text messages, not calls, buzzes or invites). */

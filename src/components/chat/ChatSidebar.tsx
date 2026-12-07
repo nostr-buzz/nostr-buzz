@@ -2,10 +2,11 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
+import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { CallsList } from '@/components/chat/CallsList';
@@ -23,12 +24,20 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useDM } from '@/hooks/useDM';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
+import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 
 import { t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
+
+/** Offline: says how many of one's messages will go out once the network returns. */
+function OfflineNotice({ conversations, owner }: { conversations: Conversation[]; owner: string }) {
+  const waiting = countWaiting(conversations, owner);
+  if (waiting === 0) return t('No connection. Waiting for network…');
+  return waiting === 1 ? t('No connection. 1 message sends when online.') : tf('No connection. {n} messages send when online.', { n: waiting });
+}
 
 export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
   const { conversations, status, archivedCount, isArchived, activeConversationId } = useDM();
@@ -89,6 +98,14 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
   const loading = status === 'loading' && conversations.length === 0;
 
+  // On phones an open chat hides the list (display: none), which forgets how far it was
+  // scrolled. Keep the place and put it back when the list shows again.
+  const listRef = useRef<HTMLElement>(null);
+  const listTop = useRef(0);
+  useLayoutEffect(() => {
+    if (sidebarVisible && listRef.current) listRef.current.scrollTop = listTop.current;
+  }, [sidebarVisible]);
+
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-1 px-3">
@@ -115,7 +132,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
               type="button"
               onClick={() => setQuery('')}
               aria-label={t('Clear search')}
-              className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
             >
               <X className="size-4" />
             </button>
@@ -147,18 +164,27 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
       {!online && (
         <p role="status" className="mx-3 mb-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-          <WifiOff className="size-4 shrink-0" /> {t('No connection. Waiting for network…')}
+          <WifiOff className="size-4 shrink-0" /> <OfflineNotice conversations={conversations} owner={owner} />
         </p>
       )}
 
       {/* One prompt at a time: the next shows once the first is handled. */}
       <div className="[&>*:not(:first-child)]:hidden">
+        <KeyBackupBanner />
         <InboxSetupBanner />
         <NotificationsBanner />
       </div>
 
       <ScrollArea asChild className="overlay-rail flex-1">
-        <nav aria-label={t('Conversations')} className="px-2 pb-[calc(var(--safe-bottom)+6rem)]">
+        <nav
+          ref={listRef}
+          onScroll={(event) => {
+            // A hidden list reports 0: that is not a place to come back to.
+            if (event.currentTarget.clientHeight > 0) listTop.current = event.currentTarget.scrollTop;
+          }}
+          aria-label={t('Conversations')}
+          className="px-2 pb-[calc(var(--safe-bottom)+6rem)]"
+        >
           {activeTab === 'requests' && !deferredQuery && (
             <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
           )}

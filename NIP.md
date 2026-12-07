@@ -15,6 +15,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | --- | --- |
 | Chat messages | NIP-17 kind `14` rumors, sealed (kind `13`) and gift-wrapped (kind `1059`) with NIP-44 for every participant and for the sender. |
 | Files & photos | NIP-17 kind `15` rumors. Files are encrypted on-device with AES-GCM before being uploaded to Blossom; `decryption-key` and `decryption-nonce` are hex encoded. |
+| Voice messages | Kind `15` rumors with an audio `file-type`, plus `duration` (seconds) and `waveform` (space-separated whole numbers from 0 to 100, about 100 of them), the field names of NIP-A0. Players draw the shape before the file is downloaded. |
 | Reactions | NIP-25 kind `7` rumors inside the same gift wraps, `e` = target, `p` tags = the room's members. |
 | Delete for everyone | Kind `5` rumors inside gift wraps (`e` = target, `k` = target kind). Only deletions by the original author are honored. |
 | Edits | Delete + republish with the same `created_at` (as suggested by NIP-17). |
@@ -64,7 +65,8 @@ set by an ordinary kind `14` rumor that everyone in the chat receives:
 
 `ttl` is in seconds; `"0"` turns it off. The newest such rumor in the chat, from any member, sets the
 timer, so both people and all their devices agree without extra state. Other clients just show the text.
-The timer rumor itself never expires.
+The timer rumor itself never expires. When someone has a default timer for new chats, the first message
+of a new direct chat is preceded by a timer rumor (dated one second earlier), so both sides see it.
 
 While the timer is on, every rumor sent gets `["expiration", "<created_at + ttl>"]`, and each gift wrap
 (kind `1059`) carries the same tag so NIP-40 relays delete it. Clients hide messages whose expiration
@@ -293,3 +295,17 @@ No new event kinds. Badges follow [NIP-58](https://github.com/nostr-protocol/nip
 | Delete a badge | Kind `5` with the badge's `a` and `e` tags. |
 
 A badge is read only from its issuer (`authors` filter), and a profile shows a badge only when the award names that person and was signed by the issuer.
+
+The profile shows the first badges of that list, in order, and a showcase with all of them.
+
+## Zap splits
+
+No new event kinds. A new post (kind `1` or poll kind `1068`) can share its zaps following
+[NIP-57 Appendix G](https://github.com/nostr-protocol/nips/blob/master/57.md#appendix-g-zap-tag-on-other-events):
+one `["zap", <pubkey>, <relay>, <weight>]` tag per person, with a weight from 1 to 10 and at most
+8 people. The relay is one that holds profiles.
+
+Zapping such a post looks up every person's Lightning address first, then pays each one their
+part of the amount (whole sats, the remainder to the largest fractions) in turn. Each part is its
+own kind `9734` zap request with `p` = that person and the post's `e` and `k` tags. A person
+without a reachable wallet is left out and their part goes to the others.
