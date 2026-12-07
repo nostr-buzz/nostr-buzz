@@ -1,9 +1,10 @@
-import { Bookmark, Check, ChevronRight, Copy, Download, LogOut, Moon, Settings, Star, UserPlus } from 'lucide-react';
+import { Bookmark, Check, ChevronRight, Copy, Download, KeyRound, LogOut, Moon, Settings, Star, UserPlus } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import AuthDialog from '@/components/auth/AuthDialog';
+import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { StarredDialog } from '@/components/chat/StarredDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -27,9 +28,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useSetupNeeded } from '@/hooks/useSetupStatus';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -55,6 +58,8 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [starredOpen, setStarredOpen] = useState(false);
   const setupNeeded = useSetupNeeded();
+  const backup = useKeyBackup();
+  const [backingUp, setBackingUp] = useState(false);
 
   if (!user) return null;
   const npub = nip19.npubEncode(user.pubkey);
@@ -129,6 +134,12 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
               {/* The inbox or push is off: Settings turns them on. */}
               {setupNeeded && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={t('Needs setup')} />}
             </DropdownMenuItem>
+            {backup.nsec && (
+              <DropdownMenuItem className={row} onSelect={() => setBackingUp(true)}>
+                <KeyRound /> <span className="flex-1">{t('Back up key')}</span>
+                {backup.needed && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={t('Not backed up yet')} />}
+              </DropdownMenuItem>
+            )}
             {/* Stays open, so the change is seen before the menu goes away. */}
             <DropdownMenuItem className={row} role="menuitemcheckbox" aria-checked={dark}
               onSelect={(event) => { event.preventDefault(); setTheme(dark ? 'light' : 'dark'); }}>
@@ -167,6 +178,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
       <AuthDialog isOpen={authOpen} onClose={() => setAuthOpen(false)} />
       <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
       <StarredDialog open={starredOpen} onOpenChange={setStarredOpen} />
+      <KeyBackupDialog open={backingUp} onOpenChange={setBackingUp} />
 
       <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <AlertDialogContent>
@@ -180,6 +192,11 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
           </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            {backup.needed && (
+              <Button variant="outline" onClick={() => { setConfirmLogout(false); setBackingUp(true); }}>
+                <KeyRound /> {t('Back up key')}
+              </Button>
+            )}
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {

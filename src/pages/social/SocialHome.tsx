@@ -3,6 +3,7 @@ import { Tabs } from 'radix-ui';
 import { useSearchParams } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
+import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
@@ -117,6 +118,7 @@ export default function SocialHome() {
         />
       </section>
 
+      {user && <div className="border-b pt-3 empty:hidden"><KeyBackupBanner /></div>}
       {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {

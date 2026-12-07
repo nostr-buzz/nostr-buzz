@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { Link, useNavigate } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
+import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { CallsList } from '@/components/chat/CallsList';
@@ -169,6 +170,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
       {/* One prompt at a time: the next shows once the first is handled. */}
       <div className="[&>*:not(:first-child)]:hidden">
+        <KeyBackupBanner />
         <InboxSetupBanner />
         <NotificationsBanner />
       </div>

@@ -33,6 +33,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
 
 import { t } from '@/lib/i18n';
+import { downloadKeyFile, markKeySaved, nsecPubkey } from '@/lib/keyBackup';
 interface AuthDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -58,26 +59,6 @@ const connectStatusLabel = (status: NostrConnectStatus | null): string => {
 function isMobileDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
-
-/** Download an nsec to a text file — same behavior as the previous SignupDialog. */
-function downloadNsecFile(nsec: string) {
-  const decoded = nip19.decode(nsec);
-  if (decoded.type !== 'nsec') throw new Error('Invalid nsec key');
-  const pubkey = getPublicKey(decoded.data);
-  const npub = nip19.npubEncode(pubkey);
-  const filename = `nostr-${location.hostname.replaceAll(/\./g, '-')}-${npub.slice(5, 9)}.nsec.txt`;
-
-  const blob = new Blob([nsec], { type: 'text/plain; charset=utf-8' });
-  const url = globalThis.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  globalThis.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
 }
 
 const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
@@ -254,8 +235,9 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
   // Signup: download the nsec to a file and move on to the profile step.
   const downloadAndProceed = () => {
     try {
-      downloadNsecFile(nsec);
+      const pubkey = downloadKeyFile(nsec);
       login.nsec(nsec);
+      markKeySaved(pubkey);
       setStep('profile');
     } catch {
       toast({
@@ -298,6 +280,9 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
     setTimeout(() => {
       try {
         login.nsec(value);
+        // The key came from the person, so they already keep a copy.
+        const pubkey = nsecPubkey(value);
+        if (pubkey) markKeySaved(pubkey);
         onClose();
       } catch {
         setLoginError(t("Couldn't log in with this key."));

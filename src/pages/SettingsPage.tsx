@@ -1,4 +1,4 @@
-import { Copy, Download, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
+import { Copy, Download, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
+import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
 import { MutedWordsDialog } from '@/components/social/MutedWords';
@@ -42,6 +43,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
@@ -855,9 +857,21 @@ function StorageSection() {
   const { logout } = useLoginActions();
   const navigate = useNavigate();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const backup = useKeyBackup();
+  const [backingUp, setBackingUp] = useState(false);
 
   return (
     <Section title={t('Account & storage')}>
+      {backup.nsec && (
+        <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+          <SettingInline label={t('Secret key')} description={backup.needed
+            ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-amber-500" />{t('Not backed up yet')}</span>
+            : t('Backed up')} />
+          <Button variant={backup.needed ? 'default' : 'outline'} className="shrink-0" onClick={() => setBackingUp(true)}>
+            <KeyRound /> {t('Back up')}
+          </Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
@@ -906,6 +920,11 @@ function StorageSection() {
           </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            {backup.needed && (
+              <Button variant="outline" onClick={() => { setConfirmLogout(false); setBackingUp(true); }}>
+                <KeyRound /> {t('Back up key')}
+              </Button>
+            )}
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
               onClick={() => {
@@ -918,6 +937,7 @@ function StorageSection() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <KeyBackupDialog open={backingUp} onOpenChange={setBackingUp} />
     </Section>
   );
 }
