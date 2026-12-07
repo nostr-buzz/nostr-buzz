@@ -8,6 +8,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
+import { MutedWordsDialog } from '@/components/social/MutedWords';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
@@ -32,7 +33,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
 import { useAppContext } from '@/hooks/useAppContext';
-import { useBlockedSet } from '@/hooks/useBlockList';
+import { useBlockedSet, useMutedTerms } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
 import { useChatExport } from '@/hooks/useChatExport';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -59,7 +60,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { pushGet } from '@/lib/push/store';
 import { cn } from '@/lib/utils';
 
-import { type Language, language, LANGUAGES, setLanguage, t, tf } from '@/lib/i18n';
+import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
 /**
  * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
  * no social navigation. Settings are grouped by what they affect.
@@ -531,6 +532,9 @@ function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
+  const { words, hashtags } = useMutedTerms();
+  const mutedCount = words.length + hashtags.length;
+  const [mutedOpen, setMutedOpen] = useState(false);
 
   return (
     <Section title={t('Privacy & safety')}>
@@ -551,6 +555,16 @@ function SafetySection() {
         </Button>
       </div>
       <BlockedPeopleDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
+      <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
+        <SettingInline
+          label={t('Muted words')}
+          description={mutedCount === 0 ? t('None') : tf('{n} muted, hidden from feeds', { n: new Intl.NumberFormat(locale()).format(mutedCount) })}
+        />
+        <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setMutedOpen(true)}>
+          {t('Manage')}
+        </Button>
+      </div>
+      <MutedWordsDialog open={mutedOpen} onOpenChange={setMutedOpen} />
     </Section>
   );
 }

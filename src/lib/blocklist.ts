@@ -55,22 +55,80 @@ export function mutedPubkeys(list: MuteList): string[] {
   return [...seen];
 }
 
+/** Items a mute list can hold that this app edits: people, hashtags and words. */
+export type MuteTag = 'p' | 't' | 'word';
+
+/** The longest muted word or hashtag. */
+export const MAX_MUTE_TERM = 64;
+
+/** Muted words and hashtags (lowercase, as NIP-51 asks), public or private, in list order. */
+export function mutedTerms(list: MuteList): { words: string[]; hashtags: string[] } {
+  const words = new Set<string>();
+  const hashtags = new Set<string>();
+  for (const [name, value] of [...list.publicTags, ...(list.privateTags ?? [])]) {
+    const term = value?.trim().toLowerCase();
+    if (!term || term.length > MAX_MUTE_TERM) continue;
+    if (name === 'word') words.add(term);
+    else if (name === 't') hashtags.add(term.replace(/^#+/, ''));
+  }
+  return { words: [...words], hashtags: [...hashtags].filter(Boolean) };
+}
+
+/** What someone typed to mute: `#tag` is a hashtag, anything else a word or phrase. */
+export function parseMuteTerm(input: string): { tag: 't' | 'word'; value: string } | null {
+  const text = input.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (text.startsWith('#')) {
+    const tag = text.replace(/^#+/, '');
+    return tag && !/\s/.test(tag) && tag.length <= MAX_MUTE_TERM ? { tag: 't', value: tag } : null;
+  }
+  return text && text.length <= MAX_MUTE_TERM ? { tag: 'word', value: text } : null;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Letters, marks and digits in any script: a word ends where these stop. */
+const WORD_CHAR = '[\\p{L}\\p{M}\\p{N}_]';
+
 /**
- * The list with `pubkey` blocked or unblocked. Requires the private part to be readable,
- * so a list we can't decrypt is never overwritten. New blocks go to the end (NIP-51 order).
+ * A test for posts that use a muted word (as a whole word, in any case) or hashtag.
+ * Returns `undefined` when nothing is muted, so callers can skip the work.
  */
-export function setPubkeyMuted(list: MuteList, pubkey: string, muted: boolean): { list: MuteList; changed: boolean } {
+export function muteMatcher(words: readonly string[], hashtags: readonly string[]): ((event: NostrEvent) => boolean) | undefined {
+  if (!words.length && !hashtags.length) return undefined;
+  const parts = [
+    // A phrase matches however many spaces or line breaks sit between its words.
+    ...words.map(word => `(?<!${WORD_CHAR})${escapeRegExp(word).replace(/ +/g, '\\s+')}(?!${WORD_CHAR})`),
+    ...hashtags.map(tag => `#${escapeRegExp(tag)}(?!${WORD_CHAR})`),
+  ];
+  const pattern = new RegExp(parts.join('|'), 'iu');
+  const tags = new Set(hashtags);
+  return (event) => pattern.test(event.content)
+    || event.tags.some(([name, value]) => name === 't' && !!value && tags.has(value.toLowerCase()));
+}
+
+/**
+ * The list with one item muted or unmuted. Requires the private part to be readable, so a
+ * list we can't decrypt is never overwritten. New items are private and go to the end
+ * (NIP-51 order); an item can be removed from either part.
+ */
+export function setMuted(list: MuteList, tag: MuteTag, value: string, muted: boolean): { list: MuteList; changed: boolean } {
   const privateTags = list.privateTags;
   if (!privateTags) throw new Error(t("Your block list couldn't be read, so it was left unchanged."));
-  const isTarget = ([name, value]: string[]) => name === 'p' && value === pubkey;
+  // Words and hashtags match however another app wrote them (case, a leading #).
+  const key = (other: string) => tag === 'p' ? other : other.trim().toLowerCase().replace(/^#+/, '');
+  const isTarget = ([name, other]: string[]) => name === tag && !!other && key(other) === value;
 
   if (muted) {
     if (list.publicTags.some(isTarget) || privateTags.some(isTarget)) return { list, changed: false };
-    return { list: { publicTags: list.publicTags, privateTags: [...privateTags, ['p', pubkey]] }, changed: true };
+    return { list: { publicTags: list.publicTags, privateTags: [...privateTags, [tag, value]] }, changed: true };
   }
 
-  const publicTags = list.publicTags.filter((tag) => !isTarget(tag));
-  const remaining = privateTags.filter((tag) => !isTarget(tag));
+  const publicTags = list.publicTags.filter((item) => !isTarget(item));
+  const remaining = privateTags.filter((item) => !isTarget(item));
   const changed = publicTags.length !== list.publicTags.length || remaining.length !== privateTags.length;
   return { list: { publicTags, privateTags: remaining }, changed };
+}
+
+/** The list with `pubkey` blocked or unblocked. */
+export function setPubkeyMuted(list: MuteList, pubkey: string, muted: boolean): { list: MuteList; changed: boolean } {
+  return setMuted(list, 'p', pubkey, muted);
 }

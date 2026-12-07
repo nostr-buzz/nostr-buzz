@@ -2198,4 +2198,13 @@ export const fa: Record<string, string> = {
   "Bookmarks · nostr.buzz": "نشانک‌ها · nostr.buzz",
   "Join to bookmark posts.": "برای نشانک کردن پست‌ها بپیوندید.",
   "Posts you bookmark show up here.": "پست‌های نشانک‌شده اینجا می‌آیند.",
+  "Unmute {term}": "لغو بی‌صدا کردن {term}",
+  "Muted words": "واژه‌های بی‌صدا",
+  "Posts with these are hidden. Only you can see this list.": "پست‌هایی که این‌ها را دارند پنهان می‌شوند. این فهرست را فقط شما می‌بینید.",
+  "Word or #hashtag": "واژه یا #هشتگ",
+  "e.g. spoilers or #crypto": "مثلاً اسپویل یا #کریپتو",
+  "Too long.": "خیلی بلند است.",
+  "Nothing muted yet.": "هنوز چیزی بی‌صدا نشده.",
+  "None": "هیچ",
+  "{n} muted, hidden from feeds": "{n} مورد، پنهان از فیدها",
 };

@@ -2198,4 +2198,13 @@ export const ar: Record<string, string> = {
   "Bookmarks · nostr.buzz": "الإشارات المرجعية · nostr.buzz",
   "Join to bookmark posts.": "انضم لوضع إشارات على المنشورات.",
   "Posts you bookmark show up here.": "تظهر هنا المنشورات التي تضع عليها إشارة.",
+  "Unmute {term}": "إلغاء كتم {term}",
+  "Muted words": "الكلمات المكتومة",
+  "Posts with these are hidden. Only you can see this list.": "تُخفى المنشورات التي تحتويها. أنت وحدك ترى هذه القائمة.",
+  "Word or #hashtag": "كلمة أو #وسم",
+  "e.g. spoilers or #crypto": "مثلًا حرق أو #كريبتو",
+  "Too long.": "طويل جدًا.",
+  "Nothing muted yet.": "لا شيء مكتوم بعد.",
+  "None": "لا شيء",
+  "{n} muted, hidden from feeds": "{n} مكتومة، مخفية من الخلاصات",
 };

@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
-import { useBlockedSet } from '@/hooks/useBlockList';
+import { useBlockedSet, useMuteMatcher } from '@/hooks/useBlockList';
 import { acceptSocialEvent, useLiveSocialEvents, useSteadySnapshot, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
@@ -84,23 +84,24 @@ function useTrusted(): ReadonlySet<string> {
   return useMemo(() => new Set([...(follows.data ?? []), ...(user ? [user.pubkey] : [])]), [follows.data, user]);
 }
 
-/** Without blocked people and probable spam. */
+/** Without blocked people, muted words and hashtags (except in the user's own posts), and probable spam. */
 export function useVisible(events: NostrEvent[] | undefined): NostrEvent[] {
   const blocked = useBlockedSet();
   const trusted = useTrusted();
-  return useMemo(
-    () =>
-      (events ?? []).filter((event) => {
-        if (blocked.has(event.pubkey)) return false;
-        if (event.kind === GENERIC_REPOST) {
-          const target = genericRepost(event);
-          return !!target && !blocked.has(target.pubkey) && (!target.embedded || !isProbablySpam(target.embedded.event, trusted));
-        }
-        const shown = event.kind === REPOST ? repostedEvent(event) : event;
-        return !shown || (!blocked.has(shown.pubkey) && !isProbablySpam(shown, trusted));
-      }),
-    [events, blocked, trusted],
-  );
+  const muted = useMuteMatcher();
+  const me = useCurrentUser().user?.pubkey;
+  return useMemo(() => {
+    const hidden = (event: NostrEvent) => isProbablySpam(event, trusted) || (!!muted && event.pubkey !== me && muted(event));
+    return (events ?? []).filter((event) => {
+      if (blocked.has(event.pubkey)) return false;
+      if (event.kind === GENERIC_REPOST) {
+        const target = genericRepost(event);
+        return !!target && !blocked.has(target.pubkey) && (!target.embedded || !hidden(target.embedded.event));
+      }
+      const shown = event.kind === REPOST ? repostedEvent(event) : event;
+      return !shown || (!blocked.has(shown.pubkey) && !hidden(shown));
+    });
+  }, [events, blocked, trusted, muted, me]);
 }
 
 /**
@@ -507,6 +508,7 @@ export function useSocialNotifications() {
   const { user } = useCurrentUser();
   const relays = useSocialRelays();
   const blocked = useBlockedSet();
+  const muted = useMuteMatcher();
   const trusted = useTrusted();
   const { data: issuers } = useZapIssuers();
   // The account-wide receipt subscription supplies both history and live updates.
@@ -548,11 +550,12 @@ export function useSocialNotifications() {
   }, [activity, owner, revisions]);
   const items = useMemo(
     () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
-      .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey)) && !([NOTE, COMMENT].includes(item.event.kind) && isProbablySpam(item.event, trusted)))
+      .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey))
+        && !([NOTE, COMMENT].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
       // The same choice as for push alerts: mentions and replies only from people the user follows.
       .filter((item) => !followsOnly || (item.type !== 'mention' && item.type !== 'reply') || trusted.has(item.actor))
       .sort((a, b) => b.event.created_at - a.event.created_at),
-    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly],
+    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly, muted],
   );
   const loadingZaps = !!user && zaps.isPending;
   return { items, isLoading: live.isLoading || loadingZaps };
