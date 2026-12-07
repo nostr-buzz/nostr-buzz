@@ -21,6 +21,7 @@ import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } 
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
+import { withClientTag } from '@/lib/clientTag';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   engagementTarget,
@@ -564,6 +565,11 @@ export function useSocialActions() {
       refreshFeed();
       void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
       return event;
+    },
+    /** A post signed now to go out later: `at` (unix seconds) is its time. Not published here. */
+    async signScheduled(content: string, extraTags: string[][], at: number) {
+      if (!user) throw new Error(t('You need to be logged in.'));
+      return user.signer.signEvent({ kind: NOTE, content, tags: withClientTag([...contentTags(content), ...extraTags]), created_at: at });
     },
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
       if (!user) throw new Error(t('You need to be logged in.'));

@@ -8,6 +8,7 @@ import { CallProvider } from "./components/calls/CallProvider";
 import { AppShell } from "./components/chat/AppShell";
 import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
+import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import ChatPage from "./pages/ChatPage";
 import Index from "./pages/Index";
 import { NIP19Page } from "./pages/NIP19Page";
@@ -58,6 +59,7 @@ export function AppRouter() {
           <MediaViewerProvider>
             {/* Keeps open tabs and installed apps on the latest deployed version. */}
             <UpdateManager />
+            <ScheduledPostsRunner />
             <IncomingZaps />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />

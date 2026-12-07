@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Eye, Hash, ImagePlus, Loader2, Pencil, Smile, X } from 'lucide-react';
+import { CalendarClock, Eye, FileText, Hash, ImagePlus, Loader2, Pencil, Smile, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -12,6 +12,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -24,23 +25,44 @@ import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
+import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
+import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
+import { readCustomEmoji } from '@/lib/customEmoji';
+import {
+  type DraftMedia,
+  formatPostTime,
+  loadAutosave,
+  type PostDraft,
+  putDraft,
+  putScheduled,
+  removeDraft,
+  saveAutosave,
+  usePostDrafts,
+  useScheduledPosts,
+} from '@/lib/social/postQueue';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 const MAX_ATTACHMENTS = 4;
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const toolClass = 'size-10 rounded-full text-amber-700 hover:bg-amber-500/10 dark:text-amber-400';
 
 interface Attachment {
   id: string;
-  file: File;
+  /** Missing for media restored from a draft: that is uploaded already. */
+  file?: File;
+  name: string;
+  type: string;
   /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). */
   uploaded?: { url: string; tags: string[][] };
 }
+
+const fromDraft = (media: readonly DraftMedia[]): Attachment[] =>
+  media.map(item => ({ id: crypto.randomUUID(), name: item.name, type: item.type, uploaded: { url: item.url, tags: item.tags } }));
 
 interface PostComposerProps {
   initialText?: string;
@@ -52,21 +74,35 @@ interface PostComposerProps {
   autoFocus?: boolean;
   inDialog?: boolean;
   className?: string;
+  /** Set by the composer: reads what is written, so a dialog can save it as a draft. */
+  draftRef?: RefObject<(() => PostDraft) | null>;
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className }: PostComposerProps) {
+export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef }: PostComposerProps) {
   const { user } = useCurrentUser();
+  const owner = user?.pubkey;
+  // New posts can be saved and scheduled. The home composer also keeps what is typed.
+  const allowDrafts = !replyTo && !quote;
+  const autosaveOwner = allowDrafts && !inDialog && !initialText ? owner : undefined;
+  const [restored] = useState(() => autosaveOwner ? loadAutosave(autosaveOwner) : undefined);
   const actions = useSocialActions();
-  const emoji = useComposerEmoji();
+  const emoji = useComposerEmoji(restored ? readCustomEmoji(restored.emojis) : undefined);
   const upload = useUploadFile();
   const { toast } = useToast();
-  const [text, setText] = useState(initialText);
+  const [text, setText] = useState(restored?.text ?? initialText);
   const characterCount = useMemo(() => {
     if (!graphemes) return Array.from(text).length;
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
   }, [text]);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>(() => restored ? fromDraft(restored.media) : []);
+  /** The draft being finished, so saving it again replaces it. */
+  const [draftId, setDraftId] = useState(restored?.id);
+  /** When to post, in milliseconds; unset posts now. */
+  const [scheduleAt, setScheduleAt] = useState<number>();
+  const [scheduling, setScheduling] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const savedCount = usePostDrafts(allowDrafts ? owner : undefined).length + useScheduledPosts(allowDrafts ? owner : undefined).length;
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -78,6 +114,29 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
+
+  const snapshot = (): PostDraft => ({
+    id: draftId ?? crypto.randomUUID(),
+    text,
+    media: attachments.flatMap(item => item.uploaded ? [{ url: item.uploaded.url, tags: item.uploaded.tags, name: item.name, type: item.type }] : []),
+    emojis: emoji.tags(text),
+    savedAt: Date.now(),
+  });
+  const latest = useRef(snapshot);
+  useEffect(() => {
+    latest.current = snapshot;
+    if (draftRef) draftRef.current = snapshot;
+  });
+
+  // The home composer keeps what is typed across pages and reloads.
+  useEffect(() => {
+    if (!autosaveOwner) return;
+    const timer = setTimeout(() => saveAutosave(autosaveOwner, latest.current()), 400);
+    return () => clearTimeout(timer);
+  }, [autosaveOwner, text, attachments, draftId]);
+  useEffect(() => () => {
+    if (autosaveOwner) saveAutosave(autosaveOwner, latest.current());
+  }, [autosaveOwner]);
 
   useLayoutEffect(() => {
     const element = textareaRef.current;
@@ -122,7 +181,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
       toast({ title: t('Attachment too large'), description: t('Choose photos up to 30 MB and videos up to 250 MB.') });
     }
     if (withinLimit.length > available) toast({ title: t('You can attach up to four photos or videos') });
-    const batch = withinLimit.slice(0, available).map(file => ({ id: crypto.randomUUID(), file }));
+    const batch = withinLimit.slice(0, available).map(file => ({ id: crypto.randomUUID(), file, name: file.name, type: file.type }));
     if (!batch.length) return;
     uploadLock.current = true;
     setUploading(true);
@@ -142,7 +201,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
           if (size) rememberMediaSize(url, size);
           setAttachments(current => current.some(item => item.uploaded?.url === url)
             ? current.filter(item => item.id !== id)
-            : current.map(item => item.id === id ? { ...item, uploaded: { url, tags: metadata } } : item));
+            : current.map(item => item.id === id ? { ...item, name: ready.name, type: ready.type, uploaded: { url, tags: metadata } } : item));
         } catch (error) {
           setAttachments(current => current.filter(item => item.id !== id));
           toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -161,20 +220,41 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
     const tags = [...imeta, ...emoji.tags(text)];
     try {
-      if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
+      if (scheduleAt !== undefined && allowDrafts) {
+        if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
+        const draft = snapshot();
+        const event = await actions.signScheduled(content, tags, Math.floor(scheduleAt / 1000));
+        putScheduled(user.pubkey, { id: draft.id, event, draft });
+        toast({ title: t('Scheduled'), description: formatPostTime(scheduleAt) });
+      } else if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) await actions.reply(replyTo, content, tags);
       else await actions.post(content, tags);
+      if (scheduleAt === undefined) toast({ title: replyTo ? t('Replied') : t('Posted') });
+      if (draftId) removeDraft(user.pubkey, draftId);
       setPreview(false);
       setText('');
       emoji.clear();
       setAttachments([]);
-      toast({ title: replyTo ? t('Replied') : t('Posted') });
+      setDraftId(undefined);
+      setScheduleAt(undefined);
       onDone?.();
     } catch (error) {
       toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Put a saved draft in the composer. What was being written is kept as a draft of its own. */
+  const openDraft = (draft: PostDraft, at?: number) => {
+    if (dirty) putDraft(user.pubkey, snapshot());
+    setText(draft.text);
+    setAttachments(fromDraft(draft.media));
+    emoji.replace(readCustomEmoji(draft.emojis));
+    setDraftId(draft.id);
+    setScheduleAt(at !== undefined && at - Date.now() >= 60_000 ? at : undefined);
+    setPreview(false);
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -242,22 +322,31 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
 
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">
-                {attachments.map(({ id, file, uploaded }) => (
+                {attachments.map(({ id, file, name, type, uploaded }) => (
                   <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
                     <div className="grid flex-1 place-items-center">
-                      <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
+                      {file ? <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
+                        : uploaded && (type.startsWith('video/')
+                          ? <BlobVideo src={uploaded.url} />
+                          : <BlobImage src={uploaded.url} alt={name} lazy={false} imgClassName="media-contain" />)}
                     </div>
                     <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
                       {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
-                      <span dir="auto" className="min-w-0 flex-1 truncate">{file.name}</span>
+                      <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
                       <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
-                        disabled={busy} aria-label={file.type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
+                        disabled={busy} aria-label={type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
                         onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
                         <X className="size-4" />
                       </Button>
                     </figcaption>
                   </figure>
                 ))}
+              </div>
+            )}
+
+            {scheduleAt !== undefined && (
+              <div className="mt-2">
+                <ScheduleChip at={scheduleAt} onEdit={() => setScheduling(true)} onClear={() => setScheduleAt(undefined)} />
               </div>
             )}
 
@@ -313,6 +402,36 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
         >
           {preview ? <Pencil /> : <Eye />}
         </Button>
+        {allowDrafts && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, scheduleAt !== undefined && 'bg-amber-500/15')}
+            aria-label={t('Schedule post')}
+            title={t('Schedule post')}
+            aria-pressed={scheduleAt !== undefined}
+            disabled={busy}
+            onClick={() => setScheduling(true)}
+          >
+            <CalendarClock />
+          </Button>
+        )}
+        {allowDrafts && savedCount > 0 && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, 'relative')}
+            aria-label={tf('Drafts ({n})', { n: savedCount })}
+            title={t('Drafts')}
+            disabled={busy}
+            onClick={() => setDraftsOpen(true)}
+          >
+            <FileText />
+            <span aria-hidden="true" className="absolute top-1 end-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-bold text-primary-foreground tabular-nums">
+              {savedCount > 9 ? '9+' : new Intl.NumberFormat(locale()).format(savedCount)}
+            </span>
+          </Button>
+        )}
         <input
           ref={fileRef}
           type="file"
@@ -333,10 +452,12 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
           )}
           <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
             {busy && <Loader2 className="animate-spin" />}
-            {replyTo ? t('Reply') : t('Post')}
+            {scheduleAt !== undefined ? t('Schedule') : replyTo ? t('Reply') : t('Post')}
           </Button>
         </div>
       </Footer>
+      {scheduling && <ScheduleDialog value={scheduleAt} onChange={setScheduleAt} onOpenChange={setScheduling} />}
+      {draftsOpen && <DraftsDialog owner={user.pubkey} onOpen={openDraft} onOpenChange={setDraftsOpen} />}
     </div>
   );
 }
@@ -357,6 +478,19 @@ export function ComposeDialog({
 }) {
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  const { user } = useCurrentUser();
+  const { toast } = useToast();
+  const draft = useRef<(() => PostDraft) | null>(null);
+  // A new post can be kept for later; a reply or quote is only kept or thrown away.
+  const canSave = !replyTo && !quote && !!user;
+  const saveDraft = () => {
+    const current = draft.current?.();
+    if (user && current) {
+      putDraft(user.pubkey, current);
+      toast({ title: t('Draft saved') });
+    }
+    close();
+  };
   const onDirty = useCallback((value: boolean) => {
     dirty.current = value;
   }, []);
@@ -376,17 +510,19 @@ export function ComposeDialog({
             <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
             <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
           </DialogHeader>
-          <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDirty={onDirty} onDone={close} autoFocus />
+          <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDirty={onDirty} onDone={close} draftRef={draft} autoFocus />
         </DialogContent>
       </Dialog>
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent onClick={(event) => event.stopPropagation()}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('Discard this draft?')}</AlertDialogTitle>
+            <AlertDialogTitle>{canSave ? t('Save this draft?') : t('Discard this draft?')}</AlertDialogTitle>
+            {canSave && <AlertDialogDescription>{t('Find it later under Drafts.')}</AlertDialogDescription>}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('Keep editing')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={close}>{t('Discard')}</AlertDialogAction>
+            <AlertDialogAction variant={canSave ? 'outline' : 'destructive'} onClick={close}>{t('Discard')}</AlertDialogAction>
+            {canSave && <AlertDialogAction onClick={saveDraft}>{t('Save draft')}</AlertDialogAction>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

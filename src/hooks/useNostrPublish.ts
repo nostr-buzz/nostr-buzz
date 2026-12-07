@@ -1,6 +1,8 @@
 import { useNostr } from "@nostrify/react";
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 
+import { withClientTag } from "@/lib/clientTag";
+
 import { useCurrentUser } from "./useCurrentUser";
 
 import type { NostrEvent } from "@nostrify/nostrify";
@@ -19,16 +21,8 @@ export function useNostrPublish(): UseMutationResult<
   return useMutation({
     mutationFn: async (t: EventTemplate) => {
       if (user) {
-        const tags = t.tags ?? [];
-
-        const { hostname } = location;
-        const isLocalhost = hostname === "localhost" || hostname.endsWith(".localhost");
-        const isIpAddress = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.startsWith("[");
-
         // Add the client tag if it doesn't exist
-        if (location.protocol === "https:" && !isLocalhost && !isIpAddress && !tags.some(([name]) => name === "client")) {
-          tags.push(["client", location.hostname]);
-        }
+        const tags = withClientTag(t.tags ?? []);
 
         const event = await user.signer.signEvent({
           kind: t.kind,
