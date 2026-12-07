@@ -62,6 +62,7 @@ import {
 import { advanceRead, covers, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
+import { prepareUpload } from '@/lib/media/compress';
 import { saveDraft, setSocialReplyDraft } from '@/lib/drafts';
 import {
   createLimiter,
@@ -1589,14 +1590,17 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     async (tempId: string) => {
       const upload = uploads.current.get(tempId);
       if (!upload || !user) return;
-      const { file, conversationId, opts, previewUrl } = upload;
-      const local = { localPreviewUrl: previewUrl, localPreviewType: file.type };
+      const { conversationId, opts, previewUrl } = upload;
+      const local = { localPreviewUrl: previewUrl, localPreviewType: upload.file.type };
       // Cancel ends it at once. A connection that stops moving ends on its own after a while.
       const controller = new AbortController();
       upload.controller = controller;
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]);
       store.patch(tempId, { status: 'sending' });
       try {
+        // Photos are scaled and lose camera metadata (location) before encryption. Kept for retries.
+        const file = await prepareUpload(upload.file);
+        upload.file = file;
         const encrypted = await encryptFile(file);
         signal.throwIfAborted();
         const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);

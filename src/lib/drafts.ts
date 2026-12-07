@@ -101,6 +101,19 @@ export function setSocialReplyDraft(owner: string, recipient: string, uri: strin
   for (const listener of listeners) listener();
 }
 
+/**
+ * Brings back a private reply that failed to send: its post and its text. Skipped when another
+ * reply or a new message was started meanwhile, so nothing typed since is replaced.
+ */
+export function restoreSocialReplyDraft(owner: string, recipient: string, uri: string, text: string, emojis: readonly CustomEmoji[]): boolean {
+  if (readSocialReplySource(owner, recipient) || loadDraft(recipient).trim()) return false;
+  setSocialReplyDraft(owner, recipient, uri);
+  const id = privateReplyDraftId(owner, recipient);
+  saveDraft(id, text);
+  if (emojis.length) saveDraftEmoji(id, text, emojis);
+  return true;
+}
+
 export function useSocialReplyDraft(owner: string, recipient: string): string {
   return useSyncExternalStore(subscribe, () => readSocialReplySource(owner, recipient), () => '');
 }

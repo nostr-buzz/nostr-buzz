@@ -67,7 +67,7 @@ export function AddReactionButton({ className, onNeedLogin, ...props }: Omit<Pro
     </button>
   );
   if (!props.viewer) return button;
-  return <EmojiPicker onSelect={(token, emoji) => void toggle(token, emojiTagsForText(token, emoji ? [emoji] : []))}>{button}</EmojiPicker>;
+  return <EmojiPicker sheetOnMobile onSelect={(token, emoji) => void toggle(token, emojiTagsForText(token, emoji ? [emoji] : []))}>{button}</EmojiPicker>;
 }
 
 /** The emoji reactions under a post, shown only when there are some. */

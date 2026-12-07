@@ -23,7 +23,7 @@ import { useToast } from '@/hooks/useToast';
 import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { messagePreview } from '@/lib/dm/conversation';
-import { loadDraft, loadDraftEmoji, privateReplyDraftId, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
+import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, formatBytes, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
@@ -89,13 +89,18 @@ export function Composer(props: ComposerProps) {
   };
   return <ChatComposer key={`${owner}:${draftId}:${socialReply?.uri ?? ''}`} {...props}
     draftId={draftId} socialReply={socialReply} clearSocialReply={() => setSocialReplyDraft(owner, recipient, '')}
+    restoreSocialReply={(text, emojis) => {
+      if (socialReply) restoreSocialReplyDraft(owner, recipient, socialReply.uri, text, emojis);
+    }}
     justSent={justSent} onSendStart={onSendStart} />;
 }
 
-function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, subject, draftId, socialReply, clearSocialReply, justSent, onSendStart }: ComposerProps & {
+function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, subject, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
   draftId: string;
   socialReply?: ChatReference;
   clearSocialReply: () => void;
+  /** A private reply failed to send: bring it back with its text (the editor has remounted by then). */
+  restoreSocialReply: (text: string, emojis: CustomEmoji[]) => void;
   justSent?: 'message' | 'private';
   onSendStart: () => void;
 }) {
@@ -210,7 +215,11 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       fail(t('Message failed'))(error);
       // A rejected send never left (Basic security asks the signer first): put the text
       // back, unless something new was typed meanwhile.
-      if (socialReply || loadDraft(draftId).trim()) return;
+      if (socialReply) {
+        restoreSocialReply(raw, emojis);
+        return;
+      }
+      if (loadDraft(draftId).trim()) return;
       saveDraft(draftId, raw);
       if (emojis.length) saveDraftEmoji(draftId, raw, emojis);
       setText(raw);

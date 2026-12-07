@@ -25,6 +25,7 @@ import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
+import { prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
@@ -129,12 +130,14 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     try {
       for (const { id, file } of batch) {
         try {
-          const [tags, size] = await Promise.all([upload.mutateAsync(file), measureMediaFile(file)]);
+          // Photos go out scaled and without camera metadata (location), measured as sent.
+          const ready = await prepareUpload(file);
+          const [tags, size] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready)]);
           const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
           if (!url) throw new Error(t('The upload server returned an invalid media link.'));
           // Keep the content URL and imeta URL identical, including for extensionless uploads.
           // The size lets every reader reserve the photo's box before it loads.
-          const metadata = [['url', url], ['m', file.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
+          const metadata = [['url', url], ['m', ready.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
           if (size && !metadata.some(([name]) => name === 'dim')) metadata.push(['dim', formatDim(size)]);
           if (size) rememberMediaSize(url, size);
           setAttachments(current => current.some(item => item.uploaded?.url === url)

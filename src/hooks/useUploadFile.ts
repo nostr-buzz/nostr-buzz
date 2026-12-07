@@ -5,6 +5,7 @@ import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 import { useCurrentUser } from "./useCurrentUser";
 import { useAppContext } from "./useAppContext";
 import { getEffectiveBlossomServers } from "@/lib/appBlossom";
+import { prepareUpload } from "@/lib/media/compress";
 
 export function useUploadFile(options?: { networkMode?: NetworkMode; timeoutMs?: number }) {
   const { user } = useCurrentUser();
@@ -31,7 +32,9 @@ export function useUploadFile(options?: { networkMode?: NetworkMode; timeoutMs?:
         signer: user.signer,
       });
 
-      const tags = await uploader.upload(file, options?.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : undefined);
+      // Photos are scaled and lose camera metadata (location) before they leave the device.
+      const ready = await prepareUpload(file);
+      const tags = await uploader.upload(ready, options?.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : undefined);
       return tags;
     },
   });

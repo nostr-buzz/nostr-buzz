@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
+import { EdgeSwipeBack } from "./components/EdgeSwipeBack";
 
 import { BuzzProvider } from "./components/buzz/BuzzProvider";
 import { CallProvider } from "./components/calls/CallProvider";
@@ -46,6 +47,7 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <EdgeSwipeBack />
       {/* Buzz + DM providers live inside the router so they can navigate on tap. */}
       <BuzzProvider>
         <DMProvider>
