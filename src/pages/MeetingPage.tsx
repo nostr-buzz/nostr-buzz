@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
+import { patientReconnect } from '@/lib/calls/reconnect';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
   retryAdmission, temporaryMeetingIdentity, validSlug, verifyPlannedRoom } from '@/lib/meetings/api';
@@ -151,7 +152,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       controller.signal.throwIfAborted();
       setWaiting(false);
       room = new Room({
-        adaptiveStream: true, dynacast: true, singlePeerConnection: false,
+        adaptiveStream: true, dynacast: true, singlePeerConnection: false, reconnectPolicy: patientReconnect,
         videoCaptureDefaults: { resolution: { width: 1280, height: 720, frameRate: 24 } },
       });
       session.current = room;

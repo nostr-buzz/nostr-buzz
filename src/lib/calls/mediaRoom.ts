@@ -6,6 +6,7 @@ import {
 } from 'livekit-client';
 import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
 import { finalizeEvent } from 'nostr-tools';
+import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
 
 export { isE2EESupported };
@@ -132,9 +133,11 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       e2ee: { keyProvider, worker },
       // Native MediaStream consumers attach video outside LiveKit's viewport tracking.
       adaptiveStream: false, dynacast: true,
+      reconnectPolicy: patientReconnect,
       publishDefaults: {
         degradationPreference: 'maintain-framerate',
-        audioPreset: { maxBitrate: 32_000, priority: 'high' },
+        // Full-band voice with room to spare. Silence still costs nothing (DTX).
+        audioPreset: { maxBitrate: 48_000, priority: 'high' },
       },
       // In 2.19 the single-PC path opens a transport before the signaling handshake.
       // Its engine still considers itself closed if that handshake is aborted.
@@ -180,12 +183,14 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   }
   function abort() { close(signal.reason); }
   function fail(error: Error) { close(error, true); }
+  // The other person's sound and picture stay put while the link recovers. Most drops
+  // only touch signaling and the media never stops; clearing it would cut every one of
+  // them into silence and restart playback after. Tracks that truly ended are replaced
+  // once the room is back.
   function reconnecting() {
     if (active.aborted) return;
     clearTimeout(peerTimer);
     peerTimer = undefined;
-    remote([]);
-    remoteScreen([]);
     if (joined && presence !== 'reconnecting') {
       presence = 'reconnecting';
       callbacks.onReconnecting();
@@ -279,7 +284,19 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     weak[participant === room.localParticipant ? 'local' : 'remote'] = poor;
     callbacks.onWeakNetwork?.(weak.local ? 'local' : weak.remote ? 'remote' : undefined);
   });
-  room.on(RoomEvent.EncryptionError, () => fail(unavailable()))
+  // A frame that fails to decrypt is dropped, never played in the clear. A few of those
+  // can happen around a join or a reconnect, so only a steady run of them ends the call.
+  // LiveKit reports them at most once a second per track; anything else is fatal.
+  let badFrames: number[] = [];
+  room.on(RoomEvent.EncryptionError, error => {
+    if (active.aborted) return;
+    if (!(error instanceof Error) || !/^(InvalidKey|MissingKey): /.test(error.message)) { fail(unavailable()); return; }
+    const now = Date.now();
+    badFrames = badFrames.filter(at => now - at < 15_000);
+    // Count seconds, not reports: sound and picture report the same trouble separately.
+    if (now - (badFrames.at(-1) ?? 0) >= 900) badFrames.push(now);
+    if (badFrames.length >= 5) fail(unavailable());
+  })
     .on(RoomEvent.Disconnected, () => fail(new Error('Call disconnected.')))
     .on(RoomEvent.ParticipantConnected, syncPeer).on(RoomEvent.ParticipantDisconnected, syncPeer)
     .on(RoomEvent.TrackPublished, syncPeer).on(RoomEvent.TrackUnpublished, syncPeer)
