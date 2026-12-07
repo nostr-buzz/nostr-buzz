@@ -2228,4 +2228,9 @@ export const fa: Record<string, string> = {
   "What is in the photo?": "در عکس چه دیده می‌شود؟",
   "Edit photo description": "ویرایش توضیح عکس",
   "Describe photo": "توصیف عکس",
+  "Show 1 more reply": "نمایش ۱ پاسخ دیگر",
+  "Show {n} more replies": "نمایش {n} پاسخ دیگر",
+  "Continue this thread": "ادامهٔ این گفتگو",
+  "Show 1 more post": "نمایش ۱ پست دیگر",
+  "Show {n} more posts": "نمایش {n} پست دیگر",
 };

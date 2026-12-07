@@ -429,12 +429,16 @@ export function useNote(id: string | undefined, hints: string[] = []) {
   return { ...query, data: query.data && !remaining.length ? null : query.data };
 }
 
-/** Direct replies to a post, oldest first. */
-export function useReplies(id: string | undefined, hints: string[] = []) {
+/**
+ * The conversation around a post, oldest first: replies to it and everything else that names its
+ * first post (NIP-10 root), so replies to replies and the posts above it come in one request.
+ */
+export function useThread(id: string | undefined, rootId: string | undefined, hints: string[] = []) {
   const relays = uniqueRelays([...hints, ...useSocialRelays()]);
-  const live = useLiveSocialEvents(relays, id ? [{ kinds: [NOTE], '#e': [id], limit: 300 }] : [], 2000);
-  const direct = useMemo(() => live.events.filter(event => replyInfo(event).parentId === id).reverse(), [id, live.events]);
-  const events = useVisible(useUndeleted(direct, relays));
+  const ids = id ? [...new Set([id, ...(rootId ? [rootId] : [])])] : [];
+  const live = useLiveSocialEvents(relays, ids.length ? [{ kinds: [NOTE], '#e': ids, limit: 500 }] : [], 2000);
+  const oldestFirst = useMemo(() => [...live.events].reverse(), [live.events]);
+  const events = useVisible(useUndeleted(oldestFirst, relays));
   return { isLoading: live.isLoading, events };
 }
 

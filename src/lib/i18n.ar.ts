@@ -2228,4 +2228,9 @@ export const ar: Record<string, string> = {
   "What is in the photo?": "ماذا في الصورة؟",
   "Edit photo description": "تعديل وصف الصورة",
   "Describe photo": "أضف وصفًا للصورة",
+  "Show 1 more reply": "عرض رد آخر",
+  "Show {n} more replies": "عرض {n} ردود أخرى",
+  "Continue this thread": "متابعة هذه المحادثة",
+  "Show 1 more post": "عرض منشور آخر",
+  "Show {n} more posts": "عرض {n} منشورات أخرى",
 };
