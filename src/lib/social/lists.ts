@@ -10,7 +10,11 @@ import { locale, t, tf } from '@/lib/i18n';
 import { CLOSE_FRIENDS_D } from '@/lib/social/storyPrivacy';
 
 export const BOOKMARKS = 10003;
+export const INTERESTS = 10015;
 export const PEOPLE_LIST = 30000;
+
+/** A hashtag without `#`: letters, marks, digits, `_` and `-`. */
+export const HASHTAG = /^[\p{L}\p{M}\p{N}_-]{1,64}$/u;
 
 const HEX = /^[0-9a-f]{64}$/;
 
@@ -18,6 +22,15 @@ const HEX = /^[0-9a-f]{64}$/;
 export function bookmarkIds(event: NostrEvent | undefined): string[] {
   if (!event) return [];
   return [...new Set(event.tags.flatMap(([name, id]) => name === 'e' && id && HEX.test(id) ? [id] : []))];
+}
+
+/** Followed hashtags in an interests list, lowercase, in list order. */
+export function interestHashtags(event: NostrEvent | null | undefined): string[] {
+  if (!event) return [];
+  return [...new Set(event.tags.flatMap(([name, value]) => {
+    const tag = name === 't' ? value?.trim().replace(/^#+/, '').toLowerCase() : undefined;
+    return tag && HASHTAG.test(tag) ? [tag] : [];
+  }))];
 }
 
 export interface PeopleList {

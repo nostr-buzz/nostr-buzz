@@ -12,6 +12,8 @@ import { rememberDeleted } from '@/lib/social/localDeletions';
 import {
   BOOKMARKS,
   bookmarkIds,
+  INTERESTS,
+  interestHashtags,
   latestByAddress,
   newListId,
   PEOPLE_LIST,
@@ -21,25 +23,58 @@ import {
 } from '@/lib/social/lists';
 import { queryRelays } from '@/lib/social/queryRelays';
 
-const bookmarksKey = (pubkey: string) => ['social', 'bookmarks', pubkey] as const;
+const ownListKey = (kind: number, pubkey: string) => ['social', 'own-list', kind, pubkey] as const;
 const listsKey = (pubkey: string) => ['social', 'people-lists', pubkey] as const;
 
 const newer = (a: NostrEvent | null | undefined, b: NostrEvent | null | undefined): NostrEvent | null =>
   !a ? b ?? null : !b ? a : b.created_at > a.created_at ? b : a;
 
-/** The account's bookmark list (kind 10003), or null when it has none. */
-export function useBookmarkList() {
+/** The account's own list of a replaceable kind (bookmarks, interests), or null when it has none. */
+function useOwnList(kind: number) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const relays = useSocialRelays(true);
   return useQuery({
-    queryKey: bookmarksKey(user?.pubkey ?? ''),
+    queryKey: ownListKey(kind, user?.pubkey ?? ''),
     enabled: !!user,
     staleTime: 60_000,
     queryFn: async ({ signal }) => user
-      ? latestByAddress(await queryRelays(nostr, relays, [{ kinds: [BOOKMARKS], authors: [user.pubkey], limit: 5 }], signal))[0] ?? null
+      ? latestByAddress(await queryRelays(nostr, relays, [{ kinds: [kind], authors: [user.pubkey], limit: 5 }], signal))[0] ?? null
       : null,
   });
+}
+
+/**
+ * Add or take out one item of the account's own list. The list is read fresh first, so a change
+ * from another app is kept, and edits run one at a time, each on top of the last.
+ */
+function useEditOwnList(kind: number) {
+  const { nostr } = useNostr();
+  const { user } = useCurrentUser();
+  const relays = useSocialRelays(true);
+  const { mutateAsync: publish } = useNostrPublish();
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: `own-list:${kind}:${user?.pubkey ?? ''}` },
+    mutationFn: async ({ item: [name, value], add }: { item: [string, string]; add: boolean }) => {
+      if (!user) throw new Error(t('You need to be logged in.'));
+      const found = latestByAddress(await queryRelays(nostr, relays, [{ kinds: [kind], authors: [user.pubkey], limit: 5 }], AbortSignal.timeout(6000)))[0];
+      const base = newer(found, queryClient.getQueryData<NostrEvent | null>(ownListKey(kind, user.pubkey)));
+      const tags = base?.tags ?? [];
+      const same = ([key, other]: string[]) => key === name && other?.toLowerCase() === value.toLowerCase();
+      // Already as asked (changed on another device, say): nothing to publish.
+      if (tags.some(same) === add) return base;
+      return publish({ kind, content: base?.content ?? '', tags: add ? [...tags, [name, value]] : tags.filter(tag => !same(tag)) });
+    },
+    onSuccess: (event) => {
+      if (user && event) queryClient.setQueryData(ownListKey(kind, user.pubkey), event);
+    },
+  });
+}
+
+/** The account's bookmark list (kind 10003), or null when it has none. */
+export function useBookmarkList() {
+  return useOwnList(BOOKMARKS);
 }
 
 export function useBookmarkIds(): ReadonlySet<string> {
@@ -47,28 +82,25 @@ export function useBookmarkIds(): ReadonlySet<string> {
   return useMemo(() => new Set(bookmarkIds(data ?? undefined)), [data]);
 }
 
-/** Save or unsave a post. The list is read fresh first, so a change from another app is kept. */
+/** Bookmark a post, or take the bookmark off. */
 export function useSetBookmark() {
-  const { nostr } = useNostr();
-  const { user } = useCurrentUser();
-  const relays = useSocialRelays(true);
-  const { mutateAsync: publish } = useNostrPublish();
-  const queryClient = useQueryClient();
+  const edit = useEditOwnList(BOOKMARKS);
   return useMutation({
-    mutationFn: async ({ id, save }: { id: string; save: boolean }) => {
-      if (!user) throw new Error(t('You need to be logged in.'));
-      const found = latestByAddress(await queryRelays(nostr, relays, [{ kinds: [BOOKMARKS], authors: [user.pubkey], limit: 5 }], AbortSignal.timeout(6000)))[0];
-      const base = newer(found, queryClient.getQueryData<NostrEvent | null>(bookmarksKey(user.pubkey)));
-      const tags = base?.tags ?? [];
-      const has = tags.some(([name, value]) => name === 'e' && value === id);
-      // Already as asked (saved on another device, say): nothing to publish.
-      if (has === save) return base;
-      const next = save ? [...tags, ['e', id]] : tags.filter(([name, value]) => !(name === 'e' && value === id));
-      return publish({ kind: BOOKMARKS, content: base?.content ?? '', tags: next });
-    },
-    onSuccess: (event) => {
-      if (user && event) queryClient.setQueryData(bookmarksKey(user.pubkey), event);
-    },
+    mutationFn: ({ id, save }: { id: string; save: boolean }) => edit.mutateAsync({ item: ['e', id], add: save }),
+  });
+}
+
+/** Hashtags the account follows (NIP-51 interests, kind 10015). */
+export function useFollowedTopics(): string[] {
+  const { data } = useOwnList(INTERESTS);
+  return useMemo(() => interestHashtags(data), [data]);
+}
+
+/** Follow a hashtag, or stop following it. */
+export function useFollowTopic() {
+  const edit = useEditOwnList(INTERESTS);
+  return useMutation({
+    mutationFn: ({ tag, follow }: { tag: string; follow: boolean }) => edit.mutateAsync({ item: ['t', tag.toLowerCase()], add: follow }),
   });
 }
 

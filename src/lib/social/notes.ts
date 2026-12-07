@@ -307,14 +307,32 @@ export function compactCount(value: number): string {
   return compact.format(value);
 }
 
-export function recentTopics(events: NostrEvent[]) {
-  const counts = new Map<string, number>();
-  for (const event of events) {
-    const topics = new Set<string>();
-    for (const [key, value] of event.tags) {
-      if (key === 't' && value && /^[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(value)) topics.add(value.toLowerCase());
-    }
-    for (const topic of topics) counts.set(topic, (counts.get(topic) ?? 0) + 1);
-  }
-  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
+export interface TrendingTopic {
+  topic: string;
+  /** People who used it: one account posting it many times counts once. */
+  people: number;
 }
+
+/** Hashtags that are machine output, not topics: numbers, hex codes, `_internal` ones. */
+const NOT_A_TOPIC = /^(?:\d+|[0-9a-f]{12,}|_.*)$/;
+
+/**
+ * Hashtags in these posts, most people first. Only top-level posts count: spam rings reply
+ * under other posts with the same few hashtags from hundreds of new accounts.
+ */
+export function trendingTopics(events: NostrEvent[]): TrendingTopic[] {
+  const authors = new Map<string, Set<string>>();
+  for (const event of events) {
+    if (isReply(event)) continue;
+    for (const [key, value] of event.tags) {
+      const topic = key === 't' ? value?.toLowerCase() : undefined;
+      if (!topic || !/^[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(topic) || NOT_A_TOPIC.test(topic)) continue;
+      const people = authors.get(topic) ?? new Set<string>();
+      people.add(event.pubkey);
+      authors.set(topic, people);
+    }
+  }
+  return [...authors].map(([topic, people]) => ({ topic, people: people.size }))
+    .sort((a, b) => b.people - a.people || a.topic.localeCompare(b.topic));
+}
+

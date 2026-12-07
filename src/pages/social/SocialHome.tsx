@@ -9,28 +9,85 @@ import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { type FeedMode, useFeed } from '@/hooks/useSocial';
+import { useFollowedTopics } from '@/hooks/useLists';
+import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
+
+type HomeMode = FeedMode | 'topics';
+const HOLD_NEW = 'top-[calc(env(safe-area-inset-top)+6.75rem)]';
+
+/** Following or Global. */
+function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }) {
+  const feed = useFeed(mode);
+  return (
+    <FeedList
+      key={mode}
+      holdNew={{ className: HOLD_NEW, id: mode }}
+      events={feed.events}
+      loading={feed.isLoading || (mode === 'following' && feed.isPending)}
+      hasMore={!!feed.hasNextPage}
+      loadingMore={feed.isFetchingNextPage}
+      onMore={() => {
+        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+      }}
+      empty={
+        mode === 'following' && feed.followsCount === 0 ? (
+          <FeedEmpty>
+            <p className="font-semibold text-foreground">{t('Your timeline is empty')}</p>
+            <p className="mt-1">{t('Follow people to see their posts here.')}</p>
+            <Button className="mt-4 rounded-full" onClick={onExplore}>
+              {t('Explore Global')}
+            </Button>
+          </FeedEmpty>
+        ) : (
+          <FeedEmpty>{t('No posts yet. Check your relays or try again in a moment.')}</FeedEmpty>
+        )
+      }
+    />
+  );
+}
+
+/** Posts with the hashtags the user follows. */
+function TopicsTimeline({ tags }: { tags: string[] }) {
+  const feed = useTopicsFeed(tags);
+  return (
+    <FeedList
+      key="topics"
+      holdNew={{ className: HOLD_NEW, id: 'topics' }}
+      events={feed.events}
+      loading={feed.isLoading}
+      hasMore={!!feed.hasNextPage}
+      loadingMore={feed.isFetchingNextPage}
+      onMore={() => {
+        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+      }}
+      empty={<FeedEmpty>{t('No posts with your topics yet.')}</FeedEmpty>}
+    />
+  );
+}
+
 export default function SocialHome() {
   const { user } = useCurrentUser();
+  const topics = useFollowedTopics();
   // The timeline lives in the address, so Back from a post returns to the same one.
   const [params, setParams] = useSearchParams();
-  const chosen: FeedMode = params.get('feed') === 'global' ? 'global' : 'following';
-  const setChosen = (next: FeedMode) => setParams((current) => {
+  const asked = params.get('feed');
+  const chosen: HomeMode = asked === 'global' || asked === 'topics' ? asked : 'following';
+  const setChosen = (next: HomeMode) => setParams((current) => {
     const value = new URLSearchParams(current);
     if (next === 'following') value.delete('feed');
     else value.set('feed', next);
     return value;
   }, { replace: true, preventScrollReset: true });
-  const mode: FeedMode = user ? chosen : 'global';
-  const feed = useFeed(mode);
+  const mode: HomeMode = !user ? 'global' : chosen === 'topics' && !topics.length ? 'following' : chosen;
 
   useSeoMeta({ title: t('Home · nostr.buzz'), description: t('Posts from people you follow on Nostr.') });
 
-  const tabs: { key: FeedMode; label: string }[] = [
+  const tabs: { key: HomeMode; label: string }[] = [
     ...(user ? [{ key: 'following' as const, label: t('Following') }] : []),
+    ...(user && topics.length ? [{ key: 'topics' as const, label: t('Topics') }] : []),
     { key: 'global', label: t('Global') },
   ];
 
@@ -59,7 +116,7 @@ export default function SocialHome() {
       </section>
 
       <Tabs.Root value={mode} onValueChange={(value) => {
-        if (value === 'following' || value === 'global') {
+        if (value === 'following' || value === 'global' || value === 'topics') {
           setChosen(value);
           window.scrollTo({ top: 0 });
         }
@@ -73,30 +130,9 @@ export default function SocialHome() {
         </Tabs.List>
 
         <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          <FeedList
-            key={mode}
-            holdNew={{ className: 'top-[calc(env(safe-area-inset-top)+6.75rem)]', id: mode }}
-            events={feed.events}
-            loading={feed.isLoading || (mode === 'following' && feed.isPending)}
-            hasMore={!!feed.hasNextPage}
-            loadingMore={feed.isFetchingNextPage}
-            onMore={() => {
-              if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
-            }}
-            empty={
-              mode === 'following' && feed.followsCount === 0 ? (
-                <FeedEmpty>
-                  <p className="font-semibold text-foreground">{t('Your timeline is empty')}</p>
-                  <p className="mt-1">{t('Follow people to see their posts here.')}</p>
-                  <Button className="mt-4 rounded-full" onClick={() => setChosen('global')}>
-                    {t('Explore Global')}
-                  </Button>
-                </FeedEmpty>
-              ) : (
-                <FeedEmpty>{t('No posts yet. Check your relays or try again in a moment.')}</FeedEmpty>
-              )
-            }
-          />
+          {mode === 'topics'
+            ? <TopicsTimeline tags={topics} />
+            : <Timeline mode={mode} onExplore={() => setChosen('global')} />}
         </Tabs.Content>
       </Tabs.Root>
     </>

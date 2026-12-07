@@ -245,6 +245,44 @@ export function useAuthorsFeed(authors: string[]) {
   return { ...query, events };
 }
 
+/** Recent posts from everyone, to see which hashtags people are using. */
+export function useRecentNotes(enabled: boolean, hours = 12) {
+  const { nostr } = useNostr();
+  const relays = useSocialRelays();
+  const sources = useMemo(() => uniqueRelays([...GLOBAL_RELAYS, ...relays]), [relays]);
+  const query = useQuery({
+    queryKey: ['social', 'recent-notes', hours, sources],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => queryRelays(nostr, sources, [{ kinds: [NOTE], since: Math.floor(Date.now() / 1000) - hours * 3600, limit: 500 }], signal),
+  });
+  const events = useVisible(query.data);
+  return { ...query, events };
+}
+
+/** Posts with any of these hashtags, from everyone: top-level only, tidied like Global. */
+export function useTopicsFeed(tags: string[]) {
+  const { nostr } = useNostr();
+  const relays = useSocialRelays();
+  const key = [...new Set(tags)].sort().join(',');
+  const sources = useMemo(() => uniqueRelays([...relays, ...GLOBAL_RELAYS]), [relays]);
+  const query = useInfiniteQuery({
+    queryKey: ['social', 'topics-feed', key, sources],
+    enabled: key.length > 0,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam: until, signal }) => {
+      const filters: NostrFilter[] = [{ kinds: [NOTE, POLL], '#t': key.split(','), limit: PAGE_SIZE * 2, ...(until ? { until } : {}) }];
+      const events = await queryRelays(nostr, sources, filters, signal);
+      return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), PAGE_SIZE * 2);
+    },
+    getNextPageParam: (last) => pageParam(last),
+    staleTime: 60 * 1000,
+  });
+  const merged = useMemo(() => mergeFeedPages(query.data?.pages ?? [], true), [query.data]);
+  const events = useVisible(useUndeleted(merged, sources));
+  return { ...query, events };
+}
+
 export type PostZap = NonNullable<ReturnType<typeof parseSocialZapReceipt>>;
 
 interface PostInteractions {
