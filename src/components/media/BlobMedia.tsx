@@ -208,7 +208,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, onE
             const video = event.currentTarget;
             if (video.videoWidth > 0 && video.videoHeight > 0) learn({ width: video.videoWidth, height: video.videoHeight });
           }}
-          className={cn('absolute inset-0 size-full animate-in fade-in-0 motion-reduce:animate-none', fill ? 'object-cover' : 'object-contain')}
+          className={cn('absolute inset-0 size-full animate-in fade-in-0 motion-reduce:animate-none', 'object-contain')}
         />
         {onExpand && (
           <button
@@ -241,7 +241,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, onE
         <FramedImage
           src={poster}
           ratio={ratio}
-          fit={fullMedia && !fill ? 'contain' : 'cover'}
+          fit={fullMedia || fill ? 'contain' : 'cover'}
           lazy={lazy}
           onSize={learn}
           className="absolute inset-0 size-full"

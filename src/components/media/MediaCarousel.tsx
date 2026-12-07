@@ -5,8 +5,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { useNearViewport } from '@/hooks/useBlobUrl';
-import { useMediaSize } from '@/hooks/useMediaSize';
-import { frameRatio, MEDIA_MAX_HEIGHT, type MediaSize } from '@/lib/media/dimensions';
+import { frameRatio, knownMediaSize, type MediaSize, rememberMediaSize } from '@/lib/media/dimensions';
 import { cn } from '@/lib/utils';
 
 import { isRtl, t, tf } from '@/lib/i18n';
@@ -21,6 +20,10 @@ export interface CarouselSlide {
 /** Room at the bottom of a playing video for its own controls, where a swipe scrubs instead. */
 const VIDEO_CONTROLS = 56;
 
+/** Shapes beyond these get side or top bars instead of an endless post. Nothing is ever cut off. */
+const MIN_RATIO = 0.3;
+const MAX_RATIO = 5;
+
 /** Swipes move the slider, except on a playing video's control bar. */
 function watchDrag(_: EmblaCarouselType, event: MouseEvent | TouchEvent): boolean {
   const target = event.target;
@@ -32,9 +35,9 @@ function watchDrag(_: EmblaCarouselType, event: MouseEvent | TouchEvent): boolea
 
 /**
  * The photos and videos of a post, one at a time: swipe on touch screens, arrows with a mouse or
- * keyboard. The frame spans the post's full width with the first item's shape (no taller than the
- * screen allows) from the start, and every item fills it, so swiping or loading never moves the
- * post. The whole item is a tap away in the viewer. Neighbors load early, so a swipe is ready.
+ * keyboard. Every item spans the post's full width at its own shape, whole, never cropped; the
+ * frame takes the height of the item shown and eases to the next one's. Sizes come from the
+ * post (imeta `dim`) so the frame is right before anything loads. Neighbors load early.
  */
 export function MediaCarousel({ slides, onOpen, className }: {
   slides: readonly CarouselSlide[];
@@ -46,11 +49,27 @@ export function MediaCarousel({ slides, onOpen, className }: {
   const [selected, setSelected] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const near = useNearViewport(root);
-  const first = slides[0];
-  // The frame's shape is set once: learning a size later must not resize the post.
-  const { size, learn } = useMediaSize(first.src, first.size, false);
-  const ratio = frameRatio(size, first.kind === 'video' ? 16 / 9 : 1, 0.8, 1.91);
   const total = slides.length;
+  // Shapes learned as pictures load, for posts that didn't say their sizes.
+  const [learned, setLearned] = useState<Record<string, number>>({});
+  const ratioOf = (slide: CarouselSlide) => learned[slide.src]
+    ?? frameRatio(slide.size ?? knownMediaSize(slide.src), slide.kind === 'video' ? 16 / 9 : 1, MIN_RATIO, MAX_RATIO);
+  const learn = (slide: CarouselSlide, image: HTMLImageElement) => {
+    const size = { width: image.naturalWidth, height: image.naturalHeight };
+    if (!size.width || !size.height) return;
+    rememberMediaSize(slide.src, size);
+    if (!slide.size) setLearned(current => current[slide.src] ? current : { ...current, [slide.src]: frameRatio(size, 1, MIN_RATIO, MAX_RATIO) });
+  };
+  // The frame's height follows the item shown, from the post's width.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const shown = ratioOf(slides[selected] ?? slides[0]);
 
   useEffect(() => {
     if (!api) return;
@@ -87,11 +106,10 @@ export function MediaCarousel({ slides, onOpen, className }: {
       <div className="group/carousel relative">
         <div
           ref={viewport}
-          className="overflow-hidden rounded-xl bg-black/5 dark:bg-white/5"
-          // An explicit width: otherwise the height limit would narrow the frame through its ratio.
-          style={{ width: '100%', aspectRatio: ratio, maxHeight: MEDIA_MAX_HEIGHT }}
+          className="w-full overflow-hidden rounded-xl bg-black/5 motion-safe:transition-[height] motion-safe:duration-300 motion-safe:ease-out dark:bg-white/5"
+          style={width ? { height: Math.round(width / shown) } : { aspectRatio: shown }}
         >
-          <div className="flex h-full touch-pan-y touch-pinch-zoom">
+          <div className="flex touch-pan-y touch-pinch-zoom items-start">
             {slides.map((slide, index) => {
               // The current item and its neighbors load as soon as the post is near the screen.
               const lazy = !(near && Math.abs(index - selected) <= 1);
@@ -101,21 +119,22 @@ export function MediaCarousel({ slides, onOpen, className }: {
                   role="group"
                   aria-roledescription="slide"
                   aria-label={label(index)}
-                  className="relative h-full min-w-0 shrink-0 grow-0 basis-full"
+                  className="relative min-w-0 shrink-0 grow-0 basis-full"
+                  style={{ aspectRatio: ratioOf(slide) }}
                 >
                   {slide.kind === 'image' ? (
                     <button
                       type="button"
                       onClick={() => onOpen(index)}
                       aria-label={tf('Open photo {n} of {total}', { n: index + 1, total })}
-                      className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                      className="absolute inset-0 block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
                     >
                       <BlobImage
                         src={slide.src}
                         lazy={lazy}
                         className="size-full"
-                        imgClassName="size-full object-cover"
-                        onLoad={index === 0 ? (image) => learn({ width: image.naturalWidth, height: image.naturalHeight }) : undefined}
+                        imgClassName="size-full object-contain"
+                        onLoad={(image) => learn(slide, image)}
                       />
                     </button>
                   ) : (
