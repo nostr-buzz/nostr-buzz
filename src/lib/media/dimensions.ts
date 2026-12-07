@@ -39,6 +39,18 @@ export function frameRatio(size: MediaSize | undefined, fallback: number, min = 
   return Math.min(max, Math.max(min, size.width / size.height));
 }
 
+/** Smallest box for a tiny picture, so it can still be tapped (CSS pixels). */
+const MIN_PICTURE_BOX = 48;
+
+/**
+ * The widest a `ratio` box may be (CSS pixels) without enlarging the picture in it: a picture
+ * smaller than the post keeps its own size, a larger one is fitted to the post.
+ */
+export function naturalBoxWidth(size: MediaSize | undefined, ratio: number): number | undefined {
+  if (!size) return undefined;
+  return Math.max(MIN_PICTURE_BOX, Math.round(Math.min(size.width, size.height * ratio)));
+}
+
 async function videoSize(file: File): Promise<MediaSize | undefined> {
   const url = URL.createObjectURL(file);
   try {

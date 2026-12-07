@@ -12,7 +12,7 @@ import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
-import { frameRatio, type MediaSize } from '@/lib/media/dimensions';
+import { frameRatio, type MediaSize, naturalBoxWidth } from '@/lib/media/dimensions';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { cn } from '@/lib/utils';
@@ -290,16 +290,19 @@ function ImageTile({ src, size: given, alt, count, index, fullMedia, onOpen }: {
   const tile = 'group relative block overflow-hidden bg-black/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-white/5';
 
   if (fullMedia) {
-    // Posts: the post's full width at the photo's own shape, whole. Only extreme strips get bars.
+    // Posts: the photo's own shape, whole. Only extreme strips get bars. A photo narrower than
+    // the post keeps its own size; a wider one fits the post's width. Never enlarged.
     const ratio = frameRatio(size, 1, single ? 0.3 : 0.75, single ? 5 : 1.5);
+    const natural = single ? naturalBoxWidth(size, ratio) : undefined;
     const photo = (
       <button
         type="button"
         onClick={onOpen}
         aria-label={label}
         className={cn(tile, 'min-w-0 rounded-xl', single ? 'w-full' : 'grid place-items-center')}
+        style={natural ? { width: `min(100%, ${natural}px)` } : undefined}
       >
-        <FramedImage src={src} alt={alt} ratio={ratio} onSize={learn} className={single ? undefined : 'max-h-(--media-max-height)'} />
+        <FramedImage src={src} alt={alt} ratio={ratio} fit="scale-down" onSize={learn} className={single ? undefined : 'max-h-(--media-max-height)'} />
       </button>
     );
     // The badge sits beside the photo's button, not in it: buttons don't nest.

@@ -49,6 +49,8 @@ const VIDEO_CONTROLS = 56;
 /** Shapes beyond these get side or top bars instead of an endless post. Nothing is ever cut off. */
 const MIN_RATIO = 0.3;
 const MAX_RATIO = 5;
+/** Lowest the frame gets for a small photo, so the counter and arrows still fit (CSS pixels). */
+const MIN_HEIGHT = 96;
 
 /** Swipes move the slider, except on a playing video's control bar. */
 function watchDrag(_: EmblaCarouselType, event: MouseEvent | TouchEvent): boolean {
@@ -76,15 +78,15 @@ export function MediaCarousel({ slides, onOpen, className }: {
   const root = useRef<HTMLDivElement>(null);
   const near = useNearViewport(root);
   const total = slides.length;
-  // Shapes learned as pictures load, for posts that didn't say their sizes.
-  const [learned, setLearned] = useState<Record<string, number>>({});
-  const ratioOf = (slide: CarouselSlide) => learned[slide.src]
-    ?? frameRatio(slide.size ?? knownMediaSize(slide.src), slide.kind === 'video' ? 16 / 9 : 1, MIN_RATIO, MAX_RATIO);
+  // Sizes learned as pictures load, for posts that didn't say them.
+  const [learned, setLearned] = useState<Record<string, MediaSize>>({});
+  const sizeOf = (slide: CarouselSlide) => slide.size ?? learned[slide.src] ?? knownMediaSize(slide.src);
+  const ratioOf = (slide: CarouselSlide) => frameRatio(sizeOf(slide), slide.kind === 'video' ? 16 / 9 : 1, MIN_RATIO, MAX_RATIO);
   const learn = (slide: CarouselSlide, image: HTMLImageElement) => {
     const size = { width: image.naturalWidth, height: image.naturalHeight };
     if (!size.width || !size.height) return;
     rememberMediaSize(slide.src, size);
-    if (!slide.size) setLearned(current => current[slide.src] ? current : { ...current, [slide.src]: frameRatio(size, 1, MIN_RATIO, MAX_RATIO) });
+    if (!slide.size) setLearned(current => current[slide.src] ? current : { ...current, [slide.src]: size });
   };
   // The frame's height follows the item shown, from the post's width.
   const [width, setWidth] = useState(0);
@@ -95,7 +97,13 @@ export function MediaCarousel({ slides, onOpen, className }: {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const shown = ratioOf(slides[selected] ?? slides[0]);
+  /** A slide's height at the post's width. A photo smaller than that isn't enlarged: it keeps its own size. */
+  const heightOf = (slide: CarouselSlide) => {
+    const full = width / ratioOf(slide);
+    const size = slide.kind === 'image' ? sizeOf(slide) : undefined;
+    return Math.round(size ? Math.min(full, Math.max(MIN_HEIGHT, size.height)) : full);
+  };
+  const current = slides[selected] ?? slides[0];
 
   useEffect(() => {
     if (!api) return;
@@ -133,7 +141,7 @@ export function MediaCarousel({ slides, onOpen, className }: {
         <div
           ref={viewport}
           className="w-full overflow-hidden rounded-xl bg-black/5 motion-safe:transition-[height] motion-safe:duration-300 motion-safe:ease-out dark:bg-white/5"
-          style={width ? { height: Math.round(width / shown) } : { aspectRatio: shown }}
+          style={width ? { height: heightOf(current) } : { aspectRatio: ratioOf(current) }}
         >
           <div className="flex touch-pan-y touch-pinch-zoom items-start">
             {slides.map((slide, index) => {
@@ -146,7 +154,7 @@ export function MediaCarousel({ slides, onOpen, className }: {
                   aria-roledescription="slide"
                   aria-label={label(index)}
                   className="relative min-w-0 shrink-0 grow-0 basis-full"
-                  style={{ aspectRatio: ratioOf(slide) }}
+                  style={width ? { height: heightOf(slide) } : { aspectRatio: ratioOf(slide) }}
                 >
                   {slide.kind === 'image' ? (
                     <>
@@ -161,7 +169,7 @@ export function MediaCarousel({ slides, onOpen, className }: {
                           alt={slide.alt}
                           lazy={lazy}
                           className="size-full"
-                          imgClassName="size-full object-contain"
+                          imgClassName="size-full object-scale-down"
                           onLoad={(image) => learn(slide, image)}
                         />
                       </button>
