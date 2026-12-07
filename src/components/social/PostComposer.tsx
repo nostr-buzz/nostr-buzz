@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSocialActions } from '@/hooks/useSocial';
@@ -64,6 +65,8 @@ interface Attachment {
   type: string;
   /** NIP-94 tags from the Blossom upload, turned into an imeta tag (NIP-92). A description is its `alt`. */
   uploaded?: { url: string; tags: string[][] };
+  /** How far a video's compression is, from 0 to 1. */
+  progress?: number;
 }
 
 const fromDraft = (media: readonly DraftMedia[]): Attachment[] =>
@@ -118,6 +121,9 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
   const uploadLock = useRef(false);
+  /** Stops a video's compression when it is removed before it is ready. */
+  const preparing = useRef(new Map<string, AbortController>());
+  const { settings: chatSettings } = useChatSettings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -200,9 +206,23 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     setAttachments(current => [...current, ...batch]);
     try {
       for (const { id, file } of batch) {
+        const controller = new AbortController();
+        preparing.current.set(id, controller);
         try {
-          // Photos go out scaled and without camera metadata (location), measured as sent.
-          const ready = await prepareUpload(file);
+          // Photos go out scaled and videos compressed, without camera metadata (location),
+          // measured as sent.
+          let shown = -1;
+          const ready = await prepareUpload(file, {
+            videos: chatSettings.compressVideos,
+            signal: controller.signal,
+            onProgress: (fraction) => {
+              const percent = Math.floor(fraction * 100);
+              if (percent === shown) return;
+              shown = percent;
+              setAttachments(current => current.map(item => item.id === id ? { ...item, progress: fraction } : item));
+            },
+          });
+          controller.signal.throwIfAborted();
           const [tags, size] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready)]);
           const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
           if (!url) throw new Error(t('The upload server returned an invalid media link.'));
@@ -216,7 +236,10 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
             : current.map(item => item.id === id ? { ...item, name: ready.name, type: ready.type, uploaded: { url, tags: metadata } } : item));
         } catch (error) {
           setAttachments(current => current.filter(item => item.id !== id));
-          toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+          // Removed by the person while it was being compressed: nothing to report.
+          if (!controller.signal.aborted) toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+        } finally {
+          preparing.current.delete(id);
         }
       }
     } finally {
@@ -339,7 +362,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
 
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">
-                {attachments.map(({ id, file, name, type, uploaded }) => {
+                {attachments.map(({ id, file, name, type, uploaded, progress }) => {
                   const alt = uploaded ? altTextOf(uploaded.tags) : '';
                   return (
                     <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
@@ -351,7 +374,11 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
                       </div>
                       <figcaption className="flex min-w-0 items-center gap-2 bg-card ps-3 pe-1 text-xs text-muted-foreground">
                         {!uploaded && <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
-                        <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
+                        {!uploaded && progress !== undefined && progress < 1 ? (
+                          <span role="status" className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground">{tf('Compressing {n}%', { n: Math.round(progress * 100) })}</span>
+                        ) : (
+                          <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
+                        )}
                         {uploaded && type.startsWith('image/') && (
                           <Button type="button" variant={alt ? 'secondary' : 'ghost'} size="sm" disabled={busy} onClick={() => setDescribing(id)}
                             aria-label={alt ? t('Edit photo description') : t('Describe photo')}
@@ -361,7 +388,10 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
                         )}
                         <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
                           disabled={busy} aria-label={type.startsWith('video/') ? t('Remove video') : t('Remove photo')}
-                          onClick={() => setAttachments(current => current.filter(item => item.id !== id))}>
+                          onClick={() => {
+                            preparing.current.get(id)?.abort();
+                            setAttachments(current => current.filter(item => item.id !== id));
+                          }}>
                           <X className="size-4" />
                         </Button>
                       </figcaption>

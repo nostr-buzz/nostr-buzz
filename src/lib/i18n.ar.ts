@@ -2270,4 +2270,8 @@ export const ar: Record<string, string> = {
   "Stop and listen": "إيقاف والاستماع",
   "Delete recording": "حذف التسجيل",
   "All results": "كل النتائج",
+  "Compressing {n}%": "جارٍ الضغط {n}٪",
+  "Compress videos": "ضغط الفيديو",
+  "Smaller and quicker to send, in chats and posts": "أصغر وأسرع في الإرسال، في المحادثات والمنشورات",
+  "{name} is over 500 MB.": "{name} أكبر من 500 ميغابايت.",
 };

@@ -151,6 +151,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
     return (
       <div className="group relative max-w-full" style={boxStyle}>
         <video src={src} controls playsInline preload="metadata" className="size-full rounded-xl bg-black object-contain" />
+        {uploading && <SendingBadge progress={message.compressing} />}
         <button
           type="button"
           aria-label={t('Full screen')}
@@ -183,6 +184,27 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         </span>
       </span>
     </a>
+  );
+}
+
+/** On a video being sent: how far its compression is, then that it's on its way. */
+function SendingBadge({ progress }: { progress?: number }) {
+  const percent = progress === undefined ? undefined : Math.round(progress * 100);
+  const circumference = 2 * Math.PI * 7;
+  return (
+    <span role="status" className="pointer-events-none absolute top-2 start-2 flex items-center gap-1.5 rounded-full bg-black/60 py-1 ps-1.5 pe-2.5 text-xs font-medium text-white backdrop-blur-sm">
+      {percent === undefined ? (
+        <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+      ) : (
+        <svg viewBox="0 0 18 18" className="size-4 -rotate-90" aria-hidden="true">
+          <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2.5" />
+          <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+            strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)}
+            className="transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none" />
+        </svg>
+      )}
+      <span className="tabular-nums">{percent === undefined ? t('Sending…') : tf('Compressing {n}%', { n: percent })}</span>
+    </span>
   );
 }
 

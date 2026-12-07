@@ -47,6 +47,7 @@ const ChatSettingsSchema = z.object({
   shareTyping: z.boolean(),
   edgeToEdge: z.boolean(),
   linkPreviews: z.boolean(),
+  compressVideos: z.boolean(),
 }).partial() satisfies z.ZodType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation

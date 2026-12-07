@@ -575,6 +575,7 @@ function ChatsSection() {
   const [legacy, setLegacy] = useSetting('legacyDMs');
   const [shareTyping, setShareTyping] = useSetting('shareTyping');
   const [receipts, setReceipts] = useSetting('readReceipts');
+  const [compressVideos, setCompressVideos] = useSetting('compressVideos');
 
   return (
     <Section title={t('Chats')}>
@@ -590,6 +591,12 @@ function ChatsSection() {
         description={t('Show others two ticks when you read their messages')}
         checked={receipts}
         onCheckedChange={setReceipts}
+      />
+      <SettingSwitch
+        label={t('Compress videos')}
+        description={t('Smaller and quicker to send, in chats and posts')}
+        checked={compressVideos}
+        onCheckedChange={setCompressVideos}
       />
       <SettingSwitch
         label={t('Buzzes from strangers')}

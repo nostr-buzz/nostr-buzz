@@ -2270,4 +2270,8 @@ export const fa: Record<string, string> = {
   "Stop and listen": "توقف و گوش دادن",
   "Delete recording": "حذف ضبط",
   "All results": "همه نتیجه‌ها",
+  "Compressing {n}%": "فشرده‌سازی {n}٪",
+  "Compress videos": "فشرده‌سازی ویدیو",
+  "Smaller and quicker to send, in chats and posts": "کم‌حجم‌تر و سریع‌تر، در گفتگوها و پست‌ها",
+  "{name} is over 500 MB.": "{name} بیشتر از ۵۰۰ مگابایت است.",
 };

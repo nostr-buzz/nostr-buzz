@@ -28,6 +28,7 @@ import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, formatBytes, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
+import { videoCompressionSupported } from '@/lib/media/compress';
 import { decodeWaveform } from '@/lib/media/waveform';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
@@ -38,6 +39,8 @@ import { t, tf } from '@/lib/i18n';
 const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
+/** A video this big can still go out once compressed (it must end up under 100 MB). */
+const MAX_VIDEO_SOURCE = 500 * 1024 * 1024;
 /**
  * After a send the button stays a (dimmed) send button this long before it turns into BUZZ,
  * so a quick second tap never shakes the other person's phone by accident.
@@ -237,9 +240,11 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       toast({ title: t('Turn on enhanced security to send files in this chat.') });
       return [];
     }
+    const compressing = settings.compressVideos && videoCompressionSupported();
     return files.filter((file) => {
-      if (file.size <= MAX_FILE_SIZE) return true;
-      toast({ title: t('File too large'), description: tf('{name} is over 100 MB.', { name: file.name }), variant: 'destructive' });
+      const video = compressing && file.type.startsWith('video/');
+      if (file.size <= (video ? MAX_VIDEO_SOURCE : MAX_FILE_SIZE)) return true;
+      toast({ title: t('File too large'), description: tf(video ? '{name} is over 500 MB.' : '{name} is over 100 MB.', { name: file.name }), variant: 'destructive' });
       return false;
     });
   };

@@ -106,7 +106,7 @@ import {
 import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, PUSH_REPLY_EVENT, quietWraps, showLocalNotification, takePendingReplies } from '@/lib/push/client';
 import { playMessageSound } from '@/lib/sounds';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const TWO_DAYS = 2 * 24 * 60 * 60;
 const STATUS_KIND = 30315;
 const TYPING_SECONDS = 7;
@@ -157,6 +157,8 @@ async function sealForDelivery(...args: Parameters<typeof sealRumor>) {
 
 /** An upload that has not finished by now is treated as failed, so it can be retried. */
 const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+/** Largest file sent in a chat, after a video's compression. */
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** Holds every decrypted message; batches notifications so bursts render once. */
 class MessageStore {
@@ -607,6 +609,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const queryClient = useQueryClient();
   const { config } = useAppContext();
   const { settings } = useChatSettings();
+  const compressVideos = settings.compressVideos;
   const pack = useCustomEmoji();
   const { triggerBuzz } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
@@ -1601,12 +1604,26 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // Cancel ends it at once. A connection that stops moving ends on its own after a while.
       const controller = new AbortController();
       upload.controller = controller;
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]);
       store.patch(tempId, { status: 'sending' });
       try {
-        // Photos are scaled and lose camera metadata (location) before encryption. Kept for retries.
-        const file = await prepareUpload(upload.file);
+        // Photos are scaled and videos compressed, both without camera metadata (location), before
+        // encryption. Kept for retries. A long video's compression doesn't count toward the timeout.
+        let shown = -1;
+        const file = await prepareUpload(upload.file, {
+          videos: compressVideos,
+          signal: controller.signal,
+          onProgress: (fraction) => {
+            const percent = Math.floor(fraction * 100);
+            if (percent === shown) return;
+            shown = percent;
+            store.patch(tempId, { compressing: fraction });
+          },
+        });
+        if (shown >= 0) store.patch(tempId, { compressing: undefined });
+        controller.signal.throwIfAborted();
+        if (file.size > MAX_UPLOAD_BYTES) throw new Error(tf('{name} is over 100 MB.', { name: upload.file.name }));
         upload.file = file;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPLOAD_TIMEOUT_MS)]);
         const encrypted = await encryptFile(file);
         signal.throwIfAborted();
         const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
@@ -1636,11 +1653,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       } catch (error) {
         // Cancelled by the person: the bubble is already gone, and there is nothing to report.
         if (controller.signal.aborted) return;
-        store.patch(tempId, { status: 'failed' });
+        store.patch(tempId, { status: 'failed', compressing: undefined });
         throw error;
       }
     },
-    [user, store, config.blossomServerMetadata, config.useAppBlossomServers, sendRumor, assertProtocol],
+    [user, store, config.blossomServerMetadata, config.useAppBlossomServers, compressVideos, sendRumor, assertProtocol],
   );
 
   const sendFile = useCallback(

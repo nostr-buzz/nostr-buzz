@@ -36,6 +36,8 @@ export interface ChatMessage extends Rumor {
   localPreviewUrl?: string;
   /** MIME type of a file that is still uploading. Never persisted. */
   localPreviewType?: string;
+  /** How far a video being sent is compressed, from 0 to 1. Never persisted. */
+  compressing?: number;
 }
 
 /** Rumor kinds this client understands inside NIP-17 gift wraps. */

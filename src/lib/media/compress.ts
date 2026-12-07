@@ -1,6 +1,6 @@
 /**
- * Photos are made ready before they leave the device: no larger than needed, and without the
- * metadata a camera writes into them (the place a photo was taken, the phone, the time).
+ * Photos and videos are made ready before they leave the device: no larger than needed, and
+ * without the metadata a camera writes into them (the place it was taken, the phone, the time).
  * Animations, vector images and other files go out exactly as they are.
  */
 
@@ -97,13 +97,38 @@ async function encode(bitmap: ImageBitmap, width: number, height: number, type: 
 
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/png': '.png' };
 
+export interface PrepareOptions {
+  signal?: AbortSignal;
+  /** How far a video's compression is, from 0 to 1. */
+  onProgress?: (fraction: number) => void;
+  /** Compress videos; on unless the person turned it off in settings. */
+  videos?: boolean;
+}
+
+/** This browser can encode video (WebCodecs), so big videos can be made small enough to send. */
+export function videoCompressionSupported(): boolean {
+  return typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined';
+}
+
+/** The compressor and its library load only when a video is actually sent. */
+async function prepareVideo(file: File, { videos = true, signal, onProgress }: PrepareOptions): Promise<File> {
+  if (!videos || !videoCompressionSupported()) return file;
+  const { compressVideo } = await import('@/lib/media/video');
+  const result = await compressVideo(file, { signal, onProgress });
+  prepared.add(result);
+  return result;
+}
+
 /**
- * The photo as it should be uploaded: scaled down to 2560 px on its long side, turned upright,
- * and without camera metadata. Returns the file itself when there is nothing to gain, and for
- * anything that is not a still photo, or that this browser cannot decode.
+ * The file as it should be uploaded. A photo is scaled down to 2560 px on its long side, turned
+ * upright, and loses its camera metadata; a video is compressed to 720p (see `media/video`).
+ * Returns the file itself when there is nothing to gain, and for anything else, or anything this
+ * browser cannot decode.
  */
-export async function prepareUpload(file: File): Promise<File> {
-  if (prepared.has(file) || typeof createImageBitmap === 'undefined') return file;
+export async function prepareUpload(file: File, options: PrepareOptions = {}): Promise<File> {
+  if (prepared.has(file)) return file;
+  if (file.type.toLowerCase().startsWith('video/')) return prepareVideo(file, options);
+  if (typeof createImageBitmap === 'undefined') return file;
   try {
     const info = await inspect(file);
     if (!info || info.animated) return file;
