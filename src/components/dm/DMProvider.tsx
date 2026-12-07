@@ -615,6 +615,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const { config } = useAppContext();
   const { settings } = useChatSettings();
   const compressVideos = settings.compressVideos;
+  const defaultTimer = settings.defaultTimer;
   const pack = useCustomEmoji();
   const { triggerBuzz } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
@@ -1374,33 +1375,40 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     ): Promise<boolean> => {
       if (!me) throw new Error(t('You need to be logged in.'));
       assertProtocol(conversationId, 'nip17', kind);
+      const groupKeys = keyring[conversationId];
+      /** Shows the rumor at once, then seals and sends it. */
+      const post = (rumorKind: number, text: string, tags: string[][], at: number, local?: Partial<ChatMessage>) => {
+        if (isActiveGroup(groupKeys)) {
+          const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [['p', conversationId], ...tags], created_at: at });
+          store.upsert([{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...local }], true);
+          return deliverGroup(rumor, conversationId);
+        }
+        const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
+        const pTags = (others.length > 0 ? others : [me]).map((p) => ['p', p]);
+        const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [...pTags, ...tags], created_at: at });
+        store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...local }], true);
+        return deliver(rumor, conversationId);
+      };
+
       // Disappearing messages: stamp the expiration (an edit keeps the one it already has).
       const createdAt = opts?.createdAt ?? nowSeconds();
-      const ttl = opts?.ttl ?? timersRef.current.get(conversationId) ?? 0;
+      let ttl = opts?.ttl ?? timersRef.current.get(conversationId);
+      if (ttl === undefined) {
+        // A new chat one starts takes the default timer from settings. Its timer message goes
+        // first, so the other person sees it, and every message from then on disappears.
+        const direct = conversationId !== me && !groupKeys;
+        ttl = defaultTimer > 0 && direct && (kind === DM_KIND.chat || kind === DM_KIND.file) ? defaultTimer : 0;
+        if (ttl > 0) {
+          timersRef.current.set(conversationId, ttl);
+          const timer = timerMessage(ttl);
+          void post(DM_KIND.chat, timer.content, timer.tags, createdAt - 1);
+        }
+      }
       const extraTags =
         ttl > 0 && !tagsIn.some(([name]) => name === 'expiration') ? [...tagsIn, ['expiration', String(createdAt + ttl)]] : tagsIn;
-      const groupKeys = keyring[conversationId];
-      if (isActiveGroup(groupKeys)) {
-        const rumor = createRumor({
-          pubkey: me,
-          kind,
-          content,
-          tags: [['p', conversationId], ...extraTags],
-          created_at: createdAt,
-        });
-        store.upsert(
-          [{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...opts?.local }],
-          true,
-        );
-        return deliverGroup(rumor, conversationId);
-      }
-      const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
-      const pTags = (others.length > 0 ? others : [me]).map((p) => ['p', p]);
-      const rumor = createRumor({ pubkey: me, kind, content, tags: [...pTags, ...extraTags], created_at: createdAt });
-      store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...opts?.local }], true);
-      return deliver(rumor, conversationId);
+      return post(kind, content, extraTags, createdAt, opts?.local);
     },
-    [me, keyring, store, deliver, deliverGroup, assertProtocol],
+    [me, keyring, store, deliver, deliverGroup, assertProtocol, defaultTimer],
   );
 
   const publishLegacy = useCallback(

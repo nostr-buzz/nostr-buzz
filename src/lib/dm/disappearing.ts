@@ -15,7 +15,9 @@ export const TIMER_TAG = 'buzz-disappearing';
 
 export const TIMER_OPTIONS = [
   { seconds: 0, label: 'Off' },
+  { seconds: 5 * 60, label: '5 minutes' },
   { seconds: 60 * 60, label: '1 hour' },
+  { seconds: 8 * 60 * 60, label: '8 hours' },
   { seconds: 24 * 60 * 60, label: '1 day' },
   { seconds: 7 * 24 * 60 * 60, label: '1 week' },
   { seconds: 28 * 24 * 60 * 60, label: '4 weeks' },

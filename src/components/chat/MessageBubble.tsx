@@ -1,7 +1,7 @@
 import { useOnline } from '@/lib/install';
 import { Clock, Copy, Forward, Link2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -63,6 +63,7 @@ import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf, tokenize, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
+import { watchTimeLeft } from '@/lib/relativeTime';
 import { t, tf } from '@/lib/i18n';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Horizontal travel beyond the gesture dead zone needed to quote a message. */
@@ -514,7 +515,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         (message.kind === DM_KIND.file || mediaLayout.onlyMedia) && 'px-1.5 pb-0.5',
       )}
     >
-      {expiresAt !== undefined && <Timer className="size-3" aria-label={t('Disappearing message')} />}
+      {expiresAt !== undefined && <TimeLeft expiresAt={expiresAt} />}
       {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
       {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
       {edited && <span>{t('edited')}</span>}
@@ -673,6 +674,19 @@ export function MessageBubble(props: MessageBubbleProps) {
       {!mine && <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
       {overlays}
     </div>
+  );
+}
+
+/** On a disappearing message: how long it has left, counting down. */
+function TimeLeft({ expiresAt }: { expiresAt: number }) {
+  const clock = useMemo(() => watchTimeLeft(expiresAt * 1000), [expiresAt]);
+  const left = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
+  return (
+    <span className="flex items-center gap-0.5 tabular-nums" title={tf('Disappears in {time}', { time: left })}>
+      <Timer className="size-3" aria-hidden="true" />
+      <span className="sr-only">{t('Disappears in')} </span>
+      {left}
+    </span>
   );
 }
 

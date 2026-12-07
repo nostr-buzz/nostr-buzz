@@ -23,6 +23,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   enterToSend: true,
   linkPreviews: true,
   compressVideos: true,
+  defaultTimer: 0,
 };
 
 /** Chat preferences merged with defaults, plus a partial updater. */

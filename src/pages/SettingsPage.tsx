@@ -29,6 +29,7 @@ import { HapticPress } from '@/components/HapticPress';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
@@ -47,6 +48,7 @@ import { usePushStatus } from '@/hooks/usePushSync';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { APP_BUILT_AT, APP_VERSION, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
+import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
@@ -530,6 +532,7 @@ function NotificationsSection() {
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
+  const [defaultTimer, setDefaultTimer] = useSetting('defaultTimer');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
   const { words, hashtags } = useMutedTerms();
@@ -545,6 +548,19 @@ function SafetySection() {
         checked={linkPreviews}
         onCheckedChange={setLinkPreviews}
       />
+      <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+        <SettingInline label={t('Disappearing messages')} description={t('For new chats you start')} />
+        <Select value={String(defaultTimer)} onValueChange={(value) => setDefaultTimer(Number(value))}>
+          <SelectTrigger className="min-w-28 shrink-0 rounded-full" aria-label={t('Disappearing messages for new chats')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {TIMER_OPTIONS.map((option) => (
+              <SelectItem key={option.seconds} value={String(option.seconds)}>{t(option.label)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
           label={t('Blocked')}

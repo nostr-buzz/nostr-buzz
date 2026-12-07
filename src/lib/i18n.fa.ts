@@ -2276,4 +2276,10 @@ export const fa: Record<string, string> = {
   "{name} is over 500 MB.": "{name} بیشتر از ۵۰۰ مگابایت است.",
   "No connection. 1 message sends when online.": "اتصال نیست. ۱ پیام با وصل شدن ارسال می‌شود.",
   "No connection. {n} messages send when online.": "اتصال نیست. {n} پیام با وصل شدن ارسال می‌شود.",
+  "Disappears in {time}": "حذف در {time}",
+  "Disappears in": "حذف در",
+  "For new chats you start": "برای گفتگوهای تازه‌ای که شروع می‌کنید",
+  "Disappearing messages for new chats": "پیام‌های محوشونده برای گفتگوهای تازه",
+  "5 minutes": "۵ دقیقه",
+  "8 hours": "۸ ساعت",
 };

@@ -2276,4 +2276,10 @@ export const ar: Record<string, string> = {
   "{name} is over 500 MB.": "{name} أكبر من 500 ميغابايت.",
   "No connection. 1 message sends when online.": "لا يوجد اتصال. ستُرسل رسالة واحدة عند الاتصال.",
   "No connection. {n} messages send when online.": "لا يوجد اتصال. ستُرسل {n} رسائل عند الاتصال.",
+  "Disappears in {time}": "تختفي بعد {time}",
+  "Disappears in": "تختفي بعد",
+  "For new chats you start": "للمحادثات الجديدة التي تبدؤها",
+  "Disappearing messages for new chats": "الرسائل المختفية للمحادثات الجديدة",
+  "5 minutes": "5 دقائق",
+  "8 hours": "8 ساعات",
 };

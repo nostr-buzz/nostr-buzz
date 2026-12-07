@@ -65,7 +65,8 @@ set by an ordinary kind `14` rumor that everyone in the chat receives:
 
 `ttl` is in seconds; `"0"` turns it off. The newest such rumor in the chat, from any member, sets the
 timer, so both people and all their devices agree without extra state. Other clients just show the text.
-The timer rumor itself never expires.
+The timer rumor itself never expires. When someone has a default timer for new chats, the first message
+of a new direct chat is preceded by a timer rumor (dated one second earlier), so both sides see it.
 
 While the timer is on, every rumor sent gets `["expiration", "<created_at + ttl>"]`, and each gift wrap
 (kind `1059`) carries the same tag so NIP-40 relays delete it. Clients hide messages whose expiration
