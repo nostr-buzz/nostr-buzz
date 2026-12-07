@@ -2267,4 +2267,6 @@ export const ar: Record<string, string> = {
   "All posts": "كل المنشورات",
   "Community not found": "المجتمع غير موجود",
   "More communities": "مجتمعات أخرى",
+  "Stop and listen": "إيقاف والاستماع",
+  "Delete recording": "حذف التسجيل",
 };

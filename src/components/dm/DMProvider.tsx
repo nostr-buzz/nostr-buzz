@@ -126,7 +126,13 @@ const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
   'blurhash',
   'thumb',
   'alt',
+  'waveform',
+  'duration',
 ]);
+/** A voice message's shape and length (the `waveform` and `duration` fields of NIP-A0). */
+function voiceTags(opts?: SendOptions): string[][] {
+  return opts?.voice ? [['duration', String(opts.voice.duration)], ['waveform', opts.voice.waveform]] : [];
+}
 const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.reaction, DM_KIND.deletion, DM_KIND.call, DM_KIND.read]);
 
 /* -------------------------------------------------------------------------- */
@@ -1619,6 +1625,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           ['size', String(encrypted.size)],
         ];
         if (encrypted.dim) tags.push(['dim', encrypted.dim]);
+        tags.push(...voiceTags(opts));
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
         if (opts?.subject) tags.push(['subject', opts.subject]);
         assertProtocol(conversationId, 'nip17');
@@ -1654,6 +1661,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             tags: [
               ['file-type', file.type || 'application/octet-stream'],
               ['size', String(file.size)],
+              ...voiceTags(opts),
             ],
             content: '',
             protocol: 'nip17',

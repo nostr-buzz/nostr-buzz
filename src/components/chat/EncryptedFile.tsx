@@ -13,6 +13,7 @@ import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
 import { fileNameFor } from '@/lib/media/blobs';
 import { parseDim } from '@/lib/media/dimensions';
+import { decodeWaveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -64,6 +65,10 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   const isImage = mimeType.startsWith('image/');
   const isVideo = mimeType.startsWith('video/');
   const isAudio = mimeType.startsWith('audio/');
+  // A voice message brings its shape and length, so it is drawn before the file arrives.
+  const waveformTag = getTagValue(message, 'waveform');
+  const durationTag = getTagValue(message, 'duration');
+  const voice = isAudio ? decodeWaveform(waveformTag, durationTag) : undefined;
 
   if (!remoteUrl && !message.localPreviewUrl) {
     return <FileNotice icon={<AlertTriangle className="size-4" />} text={t('Invalid file link.')} />;
@@ -101,6 +106,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
         </button>
       );
     }
+    if (isAudio) return <AudioPlayer loading waveform={voice} seed={message.id} />;
     return (
       <Skeleton
         className={cn('max-w-full', isImage || isVideo ? 'rounded-xl' : 'w-64 rounded-lg')}
@@ -158,7 +164,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   }
 
   if (isAudio) {
-    return <AudioPlayer src={src} name={name} seed={message.id} />;
+    return <AudioPlayer src={src} name={name} seed={message.id} waveform={voice} />;
   }
 
   return (

@@ -3,10 +3,11 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, CircleDollarSign, FileIcon, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, X } from 'lucide-react';
+import { Check, CircleDollarSign, FileIcon, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
+import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
@@ -20,13 +21,14 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
-import { MAX_VOICE_SECONDS, useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import { LIVE_BARS, MAX_VOICE_SECONDS, useVoiceRecorder, type VoiceRecording, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { messagePreview } from '@/lib/dm/conversation';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, formatBytes, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
+import { decodeWaveform } from '@/lib/media/waveform';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
@@ -258,9 +260,14 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   };
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus(), offerFiles }));
 
-  // Voice messages: tap the mic, then send or cancel. Sent like any other encrypted file.
+  // Voice messages: tap the mic, then send, listen first, or cancel. Sent like any other encrypted
+  // file, with its shape and length so players draw it before downloading.
   const [canRecord] = useState(voiceRecordingSupported);
-  const voice = useVoiceRecorder((file) => sendFiles([file]));
+  const voice = useVoiceRecorder((file, info) => {
+    if (!sendable([file]).length) return;
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject, voice: info }).catch(fail(t('Upload failed')));
+    if (replyTo) onCancelReply();
+  });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || field.current?.composing) return;
@@ -386,11 +393,15 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
           </div>
         )}
 
-        {voice.phase !== 'idle' ? (
+        {voice.phase === 'review' && voice.review ? (
+          <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
+        ) : voice.phase !== 'idle' ? (
           <VoiceRecordingBar
             seconds={voice.seconds}
+            live={voice.live}
             starting={voice.phase === 'starting'}
             onCancel={voice.cancel}
+            onStop={voice.stop}
             onSend={voice.send}
           />
         ) : (
@@ -548,15 +559,35 @@ function SendFilesDialog({ files, onSend, onClose }: { files: File[]; onSend: ()
   );
 }
 
+/** The microphone's loudness right now, the newest bar at the end. */
+function LiveBars({ levels }: { levels: number[] }) {
+  const padded = [...Array.from({ length: Math.max(0, LIVE_BARS - levels.length) }, () => 0), ...levels.slice(-LIVE_BARS)];
+  return (
+    <span aria-hidden="true" className="flex h-7 min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
+      {padded.map((level, index) => (
+        <span
+          key={index}
+          className="w-[3px] shrink-0 rounded-full bg-red-500/80 transition-[height] duration-75 motion-reduce:transition-none"
+          style={{ height: `${Math.round(12 + 88 * level)}%` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 function VoiceRecordingBar({
   seconds,
+  live,
   starting,
   onCancel,
+  onStop,
   onSend,
 }: {
   seconds: number;
+  live: number[];
   starting: boolean;
   onCancel: () => void;
+  onStop: () => void;
   onSend: () => void;
 }) {
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -566,12 +597,36 @@ function VoiceRecordingBar({
       <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Cancel recording')} onClick={onCancel}>
         <Trash2 className="size-5" />
       </Button>
-      <div role="status" aria-live="polite" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card px-4 shadow-sm">
+      <div className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card ps-4 pe-1 shadow-sm">
         <span className="size-2.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" aria-hidden="true" />
-        <span className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>{time}</span>
-        <span className="truncate text-sm text-muted-foreground">{starting ? t('Starting…') : t('Recording')}</span>
+        <span role="status" aria-live="polite" className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>
+          <span className="sr-only">{starting ? t('Starting…') : t('Recording')} </span>
+          {time}
+        </span>
+        {starting ? <span className="flex-1 truncate text-sm text-muted-foreground">{t('Starting…')}</span> : <LiveBars levels={live} />}
+        <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full" aria-label={t('Stop and listen')} disabled={starting} onClick={onStop}>
+          <Square className="size-3.5 fill-current" />
+        </Button>
       </div>
       <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} disabled={starting} onClick={onSend}>
+        <SendHorizontal className="size-5" />
+      </Button>
+    </div>
+  );
+}
+
+/** Listen to a recording before sending it. */
+function VoiceReviewBar({ recording, onCancel, onSend }: { recording: VoiceRecording; onCancel: () => void; onSend: () => void }) {
+  const shape = decodeWaveform(recording.voice.waveform, String(recording.voice.duration));
+  return (
+    <div className="flex items-center gap-1 md:gap-1.5">
+      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Delete recording')} onClick={onCancel}>
+        <Trash2 className="size-5" />
+      </Button>
+      <div className="min-w-0 flex-1 rounded-3xl border bg-card px-2 py-1.5 shadow-sm">
+        <AudioPlayer src={recording.url} waveform={shape} seed={recording.url} className="w-full" />
+      </div>
+      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} onClick={onSend}>
         <SendHorizontal className="size-5" />
       </Button>
     </div>

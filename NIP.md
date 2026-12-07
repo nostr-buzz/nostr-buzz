@@ -15,6 +15,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | --- | --- |
 | Chat messages | NIP-17 kind `14` rumors, sealed (kind `13`) and gift-wrapped (kind `1059`) with NIP-44 for every participant and for the sender. |
 | Files & photos | NIP-17 kind `15` rumors. Files are encrypted on-device with AES-GCM before being uploaded to Blossom; `decryption-key` and `decryption-nonce` are hex encoded. |
+| Voice messages | Kind `15` rumors with an audio `file-type`, plus `duration` (seconds) and `waveform` (space-separated whole numbers from 0 to 100, about 100 of them), the field names of NIP-A0. Players draw the shape before the file is downloaded. |
 | Reactions | NIP-25 kind `7` rumors inside the same gift wraps, `e` = target, `p` tags = the room's members. |
 | Delete for everyone | Kind `5` rumors inside gift wraps (`e` = target, `k` = target kind). Only deletions by the original author are honored. |
 | Edits | Delete + republish with the same `created_at` (as suggested by NIP-17). |

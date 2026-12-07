@@ -2267,4 +2267,6 @@ export const fa: Record<string, string> = {
   "All posts": "همهٔ پست‌ها",
   "Community not found": "انجمن پیدا نشد",
   "More communities": "انجمن‌های دیگر",
+  "Stop and listen": "توقف و گوش دادن",
+  "Delete recording": "حذف ضبط",
 };
