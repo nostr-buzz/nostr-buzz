@@ -1,6 +1,6 @@
 import { Award, Bell, Bookmark, BookOpen, Compass, Feather, Home, Library, List, MessageCircle, Settings, Sticker, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Children, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { Children, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
@@ -97,6 +97,18 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     if (writing) document.getElementById('article-title')?.focus({ preventScroll: true });
   }, [writing, user?.pubkey]);
 
+  // On a short screen the current link can sit below the fold: scroll it clear of the edge fade.
+  const navList = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const list = navList.current;
+    const current = list?.querySelector('[aria-current="page"]');
+    if (!list || !current) return;
+    const box = list.getBoundingClientRect();
+    const link = current.getBoundingClientRect();
+    if (link.top < box.top + 24) list.scrollTop -= box.top + 24 - link.top;
+    else if (link.bottom > box.bottom - 24) list.scrollTop += link.bottom - (box.bottom - 24);
+  }, [activePath]);
+
   const items: NavItem[] = [
     { to: '/social', label: t('Home'), icon: Home },
     { to: '/social/reads', label: t('Reads'), icon: BookOpen },
@@ -130,7 +142,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
       'rounded-full font-semibold motion-reduce:transition-none',
       mobile
         ? 'shadow-lg md:hidden'
-        : 'mt-5 h-11 w-11 self-center xl:w-full',
+        : 'h-11 w-11 self-center xl:w-full',
     );
     const content = (
       <>
@@ -150,10 +162,11 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   return (
     <div className="safe-sides min-h-dvh bg-background text-foreground">
       <div className="mx-auto flex max-w-7xl justify-center">
-        <ScrollArea asChild className="overlay-rail sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start md:flex xl:w-60">
-          <aside aria-label={t('Social sidebar')} className="flex flex-col items-stretch overscroll-y-contain px-3 py-4 *:shrink-0 xl:px-4">
-            <AppSwitcher current="social" collapsible className="mb-6 min-h-11 justify-center xl:self-start" />
-            <nav aria-label={t('Social')}>
+        {/* The logo, the post button and the account stay put; only the links between them scroll. */}
+        <aside aria-label={t('Social sidebar')} className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
+          <AppSwitcher current="social" collapsible className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
+          <ScrollArea asChild className="overlay-rail flex-1">
+            <nav ref={navList} aria-label={t('Social')} className="scroll-fade-y overscroll-y-contain px-3 xl:px-4">
               {/* One highlight that slides to the current section, in place of a background per link. */}
               <Highlight mode="parent" controlledItems hover={false} click={false}
                 value={items.some((item) => item.to === activePath) ? activePath : null}
@@ -165,14 +178,14 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
                 ))}
               </Highlight>
             </nav>
+          </ScrollArea>
+          <div className="flex shrink-0 flex-col gap-4 px-3 pt-4 xl:px-4">
             {composeAction(false)}
-            <div className="mt-auto pt-8">
-              <div className="border-t pt-3">
-                {user ? <AccountMenu placement="sidebar-footer" /> : <LoginArea className="w-full [&_button]:px-3" />}
-              </div>
+            <div className="border-t pt-3">
+              {user ? <AccountMenu placement="sidebar-footer" /> : <LoginArea className="w-full [&_button]:px-3" />}
             </div>
-          </aside>
-        </ScrollArea>
+          </div>
+        </aside>
 
         <main className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
           {children ?? <Outlet />}

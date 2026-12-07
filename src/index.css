@@ -384,6 +384,34 @@
   padding-left: calc(var(--scrollbar-rail) + 4px);
 }
 
+/* A list that scrolls between fixed parts fades at an edge only while there is more past it.
+ * Where scroll-driven animations aren't supported the list is simply clipped. */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes scroll-fade-y {
+  from { --fade-start: 0px; --fade-end: 1.5rem; }
+  10%, 90% { --fade-start: 1.5rem; --fade-end: 1.5rem; }
+  to { --fade-start: 1.5rem; --fade-end: 0px; }
+}
+
+@supports (animation-timeline: scroll()) {
+  .scroll-fade-y {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: scroll-fade-y linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
 /* The page itself keeps no room beside its scrollbar. Reserving it left a strip in the
  * app's base colour along one edge of every scrolling page and made the two side margins
  * unequal. The thin scrollbar sits over the page's own margin. */
