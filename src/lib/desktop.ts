@@ -9,17 +9,37 @@ declare global {
   }
 }
 
-/** Where the desktop app is downloaded. */
-export const DESKTOP_APP_URL = 'https://github.com/nostr-buzz/nostr-buzz-web/releases/latest';
+/** The computers the desktop app is made for. */
+export type DesktopPlatform = 'mac' | 'windows' | 'linux';
+
+/** The site itself. */
+export const WEBSITE_URL = 'https://nostr.buzz';
+
+/** The latest release of the desktop app, with every file (.deb, .rpm and .msi too). */
+export const DESKTOP_RELEASES_URL = 'https://github.com/nostr-buzz/nostr-buzz/releases/latest';
+
+/**
+ * The latest version for each computer. Every release also has its installers under these
+ * names, so the links stay the same (.github/workflows/desktop.yml).
+ */
+export const DESKTOP_DOWNLOADS: Record<DesktopPlatform, string> = {
+  mac: `${DESKTOP_RELEASES_URL}/download/nostr.buzz-mac.dmg`,
+  windows: `${DESKTOP_RELEASES_URL}/download/nostr.buzz-windows-setup.exe`,
+  linux: `${DESKTOP_RELEASES_URL}/download/nostr.buzz-linux.AppImage`,
+};
 
 /** True inside the desktop app. */
 export function isDesktopApp(): boolean {
   return typeof window !== 'undefined' && window.nostrBuzzDesktop !== undefined;
 }
 
-/** True in a computer's browser, where the desktop app can be offered (not phones or tablets). */
-export function canGetDesktopApp(): boolean {
-  if (typeof navigator === 'undefined' || isDesktopApp()) return false;
-  const touchMac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  return !touchMac && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+/** The computer this runs on, when the desktop app is made for it (not phones or tablets). */
+export function desktopPlatform(): DesktopPlatform | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  const agent = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod|Mobile|CrOS/i.test(agent)) return undefined;
+  if (/Macintosh/.test(agent)) return navigator.maxTouchPoints > 1 ? undefined : 'mac';
+  if (/Windows/.test(agent)) return 'windows';
+  if (/Linux|X11/.test(agent)) return 'linux';
+  return undefined;
 }
