@@ -40,6 +40,7 @@ import { useToast } from '@/hooks/useToast';
 import { lockNow } from '@/lib/appLock';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
+import { isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
 import { cn } from '@/lib/utils';
@@ -53,7 +54,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const canInstall = useCanInstall();
-  const [installed] = useState(isStandalone);
+  const [installed] = useState(() => isStandalone() || isDesktopApp());
   const [installHelp, setInstallHelp] = useState(false);
   const navigate = useNavigate();
   const [authOpen, setAuthOpen] = useState(false);

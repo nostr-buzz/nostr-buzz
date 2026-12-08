@@ -6,13 +6,14 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { Button } from '@/components/ui/button';
+import { isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
 
 /** The page people see before they join: one screen, one message, one button. */
 export function Landing() {
   const canInstall = useCanInstall();
-  const [installed] = useState(isStandalone);
+  const [installed] = useState(() => isStandalone() || isDesktopApp());
   const [installHelp, setInstallHelp] = useState(false);
 
   return (

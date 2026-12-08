@@ -1,7 +1,7 @@
 /**
- * Nostr links from outside the app: `nostr:` and `web+nostr:` links clicked in other apps
- * (the app is their handler where the browser allows it), links shared to the app, and links
- * pasted into search. Each opens the profile, post or article it names.
+ * Nostr links from outside the app: `web+nostr:` links clicked in other apps (the installed app
+ * takes them; the desktop app takes plain `nostr:` links too), links shared to the app, and
+ * links pasted into search. Each opens the profile, post or article it names.
  */
 import { nip19 } from 'nostr-tools';
 
@@ -34,32 +34,4 @@ export function nostrLinkTarget(text: string): LinkTarget {
     if (path) return { path };
   }
   return undefined;
-}
-
-/**
- * Whether this browser lets a website open links of its own kind. Desktop Chrome, Edge and
- * Firefox do; Safari and phones don't (there a link can be shared to the installed app instead).
- */
-export function canRegisterNostrLinks(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.registerProtocolHandler === 'function'
-    && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
-
-/**
- * Asks the browser to open Nostr links here. Browsers let websites take `web+nostr:` links;
- * plain `nostr:` is asked for too, for browsers that allow it. False when neither is allowed.
- */
-export function registerNostrLinks(): boolean {
-  if (!canRegisterNostrLinks()) return false;
-  const handler = `${location.origin}/open?uri=%s`;
-  let registered = false;
-  for (const scheme of ['nostr', 'web+nostr']) {
-    try {
-      navigator.registerProtocolHandler(scheme, handler);
-      registered = true;
-    } catch {
-      // Not a scheme this browser lets websites handle.
-    }
-  }
-  return registered;
 }

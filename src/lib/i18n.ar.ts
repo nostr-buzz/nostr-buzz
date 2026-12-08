@@ -2436,10 +2436,6 @@ export const ar: Record<string, string> = {
   "This is a private key (nsec). Never share it.": "هذا مفتاح سري (nsec). لا تشاركه أبدًا.",
   "No Nostr link found.": "لم يُعثر على رابط Nostr.",
   "Open this link": "افتح هذا الرابط",
-  "Allow it in your browser": "اسمح بذلك في متصفحك",
-  "If it doesn't ask, look for an icon in the address bar.": "إن لم يسألك، ابحث عن رمز في شريط العنوان.",
-  "Your browser doesn't allow this": "متصفحك لا يسمح بذلك",
-  "Nostr links": "روابط Nostr",
-  "Open web+nostr links in nostr.buzz": "افتح روابط web+nostr في nostr.buzz",
-  "Set up": "إعداد",
+  "Desktop app": "تطبيق سطح المكتب",
+  "Opens Nostr links from any app": "يفتح روابط Nostr من أي تطبيق",
 };
