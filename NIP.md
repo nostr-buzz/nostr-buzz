@@ -319,3 +319,11 @@ person. Media starter packs (kind `39092`) are shown the same way. Packs made he
 A pack is opened at its `naddr`, read only from its author. Follow all adds every person not yet
 followed to the kind `3` list in one event, keeping everything else in it. Suggested packs leave out
 packs by blocked people and packs with a `content-warning` tag or an adult title.
+
+## Spam filter
+
+No new event kinds. Someone is inside your network when you follow them or someone you follow
+does (their kind `3` list has a `p` tag for them). Only the people on screen are asked about: one
+request names up to 20 of them in `#p`, with your follows as `authors`. Answers are kept on the
+device. Replies, mentions and message requests from people outside are folded away and can be
+shown. With fewer than 5 follows the filter is off.

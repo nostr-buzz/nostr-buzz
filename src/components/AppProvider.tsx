@@ -49,6 +49,7 @@ const ChatSettingsSchema = z.object({
   linkPreviews: z.boolean(),
   compressVideos: z.boolean(),
   defaultTimer: z.number().int().min(0).max(365 * 24 * 60 * 60),
+  spamFilter: z.boolean(),
 }).partial() satisfies z.ZodType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation

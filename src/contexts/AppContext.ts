@@ -61,6 +61,8 @@ export interface ChatSettings {
   compressVideos: boolean;
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
+  /** Fold away replies, alerts and message requests from people outside one's network. */
+  spamFilter: boolean;
 }
 
 export interface AppConfig {

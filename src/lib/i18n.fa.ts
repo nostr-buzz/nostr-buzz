@@ -2387,4 +2387,10 @@ export const fa: Record<string, string> = {
   "Pack not found": "بسته پیدا نشد",
   "Delete this pack?": "این بسته حذف شود؟",
   "Join to follow them all": "بپیوندید تا همه را دنبال کنید",
+  "1 hidden": "۱ مورد پنهان شد",
+  "{n} hidden": "{n} مورد پنهان شد",
+  "From outside your network": "از بیرون شبکهٔ شما",
+  "Show": "نمایش",
+  "Spam filter": "فیلتر هرزنامه",
+  "Hide people outside your network": "افراد بیرون از شبکهٔ شما پنهان شوند",
 };

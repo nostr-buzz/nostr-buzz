@@ -9,6 +9,7 @@ import { FeedChunk, FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { SpamFold } from '@/components/social/SpamFold';
 import { ThreadReplies } from '@/components/social/ThreadReplies';
 import { Button } from '@/components/ui/button';
 import { useBack } from '@/hooks/useBack';
@@ -16,6 +17,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { usePostStats, useNote, useThread } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
+import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
 import { EMOJI_PACK_KIND, notificationTarget, revisionAddress } from '@/lib/social/notificationTarget';
 import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes';
@@ -25,6 +27,20 @@ import { locale, t, tf } from '@/lib/i18n';
 
 /** Longer chains above a post show their first post and the last two until opened. */
 const CHAIN_FOLD = 4;
+
+/** How many posts reply to `id`, however deep. */
+function countBelow(id: string, byParent: ReadonlyMap<string, readonly NostrEvent[]>): number {
+  const seen = new Set([id]);
+  const stack = [id];
+  while (stack.length) {
+    for (const reply of byParent.get(stack.pop()!) ?? []) {
+      if (seen.has(reply.id)) continue;
+      seen.add(reply.id);
+      stack.push(reply.id);
+    }
+  }
+  return seen.size - 1;
+}
 /** A post with the conversation above it and its replies nested below. */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
   const note = useNote(id, relays);
@@ -77,7 +93,18 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
     const tier = (item: NostrEvent) => item.pubkey === event?.pubkey ? 0 : item.pubkey === me ? 1 : followed.has(item.pubkey) ? 2 : 3;
     return (a: NostrEvent, b: NostrEvent) => tier(a) - tier(b) || a.created_at - b.created_at || a.id.localeCompare(b.id);
   }, [follows, event?.pubkey, me]);
-  const byParent = useMemo(() => repliesByParent(thread.events), [thread.events]);
+  // The spam filter folds away replies by people outside your network (and what answers them).
+  // The post's author is never folded away under their own post.
+  const repliers = useMemo(() => [...new Set(thread.events.map(item => item.pubkey))].filter(pubkey => pubkey !== event?.pubkey), [thread.events, event?.pubkey]);
+  const { outside, checking } = useOutsiders(repliers);
+  const [showOutside, setShowOutside] = useState(false);
+  const kept = useMemo(() => showOutside || !outside.size ? thread.events : thread.events.filter(item => !outside.has(item.pubkey)), [showOutside, outside, thread.events]);
+  const byParent = useMemo(() => repliesByParent(kept), [kept]);
+  const hiddenReplies = useMemo(() => {
+    if (!event || !outside.size) return 0;
+    const unfiltered = repliesByParent(thread.events);
+    return countBelow(event.id, unfiltered) - countBelow(event.id, repliesByParent(thread.events.filter(item => !outside.has(item.pubkey))));
+  }, [event, outside, thread.events]);
   const replies = useMemo(() => event && !repost ? replyTree(event.id, byParent, shown, rank) : { nodes: [], hidden: 0 }, [event, repost, byParent, shown, rank]);
   const showMore = (id: string) => setShown(current => {
     const next = new Map(current);
@@ -165,6 +192,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
             : (
               <section aria-label={t('Replies')}>
                 <ThreadReplies nodes={replies.nodes} hidden={replies.hidden} parentId={event.id} stats={stats} onMore={showMore} />
+                <SpamFold count={hiddenReplies} open={showOutside} checking={checking} onToggle={() => setShowOutside(open => !open)} />
               </section>
             )}
         </>

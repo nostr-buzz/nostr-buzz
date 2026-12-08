@@ -534,6 +534,7 @@ function NotificationsSection() {
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
+  const [spamFilter, setSpamFilter] = useSetting('spamFilter');
   const [defaultTimer, setDefaultTimer] = useSetting('defaultTimer');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
@@ -544,6 +545,12 @@ function SafetySection() {
   return (
     <Section title={t('Privacy & safety')}>
       <div className="border-b"><StoryReceiptSetting /></div>
+      <SettingSwitch
+        label={t('Spam filter')}
+        description={t('Hide people outside your network')}
+        checked={spamFilter}
+        onCheckedChange={setSpamFilter}
+      />
       <SettingSwitch
         label={t('Link previews')}
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}

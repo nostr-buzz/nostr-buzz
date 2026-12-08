@@ -24,6 +24,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   linkPreviews: true,
   compressVideos: true,
   defaultTimer: 0,
+  spamFilter: true,
 };
 
 /** Chat preferences merged with defaults, plus a partial updater. */

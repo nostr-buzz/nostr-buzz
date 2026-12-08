@@ -2387,4 +2387,10 @@ export const ar: Record<string, string> = {
   "Pack not found": "الحزمة غير موجودة",
   "Delete this pack?": "حذف هذه الحزمة؟",
   "Join to follow them all": "انضم لتتابعهم جميعًا",
+  "1 hidden": "عنصر واحد مخفي",
+  "{n} hidden": "{n} مخفية",
+  "From outside your network": "من خارج شبكتك",
+  "Show": "إظهار",
+  "Spam filter": "مرشّح الرسائل المزعجة",
+  "Hide people outside your network": "إخفاء الأشخاص من خارج شبكتك",
 };
