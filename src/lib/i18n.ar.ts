@@ -2760,4 +2760,13 @@ export const ar: Record<string, string> = {
   "Show in article": "اعرضه في المقال",
   "You can only remove your own.": "يمكنك إزالة ما يخصك فقط.",
   "Your highlight and note are public.": "تظليلك وملاحظتك علنيان.",
+  "Share location": "مشاركة الموقع",
+  "Location: {place}. Open map": "الموقع: {place}. فتح الخريطة",
+  "Location access is off.": "الوصول إلى الموقع متوقف.",
+  "Finding you took too long.": "استغرق تحديد موقعك وقتًا طويلًا.",
+  "Couldn't find where you are.": "تعذّر تحديد موقعك.",
+  "Couldn't send the location.": "تعذّر إرسال الموقع.",
+  "Location isn't available here.": "الموقع غير متاح هنا.",
+  "Finding you…": "جارٍ تحديد موقعك…",
+  "📍 Location": "📍 الموقع",
 };

@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { GROUP_JOIN_CONTENT, isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
 
 import { isVideoCall } from '@/lib/calls/protocol';
+import { isLocationMessage } from '@/lib/location';
 
 import { DM_KIND, type Rumor } from './types';
 
@@ -107,5 +108,6 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   }
   const text = message.content.replace(/\s+/g, ' ').trim();
   if (/^https:\/\/\S+\.(?:png|jpe?g|gif|webp|avif)(?:\?\S*)?$/i.test(text)) return '📷 Photo';
+  if (isLocationMessage(text)) return '📍 Location';
   return text;
 }

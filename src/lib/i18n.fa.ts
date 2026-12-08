@@ -2760,4 +2760,13 @@ export const fa: Record<string, string> = {
   "Show in article": "نمایش در مقاله",
   "You can only remove your own.": "فقط مال خودتان را می‌توانید بردارید.",
   "Your highlight and note are public.": "هایلایت و یادداشت شما عمومی است.",
+  "Share location": "ارسال موقعیت",
+  "Location: {place}. Open map": "موقعیت: {place}. باز کردن نقشه",
+  "Location access is off.": "دسترسی به موقعیت خاموش است.",
+  "Finding you took too long.": "پیدا کردن موقعیت طول کشید.",
+  "Couldn't find where you are.": "موقعیتت پیدا نشد.",
+  "Couldn't send the location.": "موقعیت ارسال نشد.",
+  "Location isn't available here.": "موقعیت اینجا در دسترس نیست.",
+  "Finding you…": "در حال پیدا کردن موقعیت…",
+  "📍 Location": "📍 موقعیت",
 };

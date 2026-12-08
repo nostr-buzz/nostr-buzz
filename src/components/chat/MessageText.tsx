@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
+import { LocationCard } from '@/components/chat/LocationCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { BlobAudio, BlobImage, BlobVideo, FramedImage, RemoteFileCard } from '@/components/media/BlobMedia';
 import { AltBadge, type CarouselSlide, MediaCarousel } from '@/components/media/MediaCarousel';
@@ -12,6 +13,7 @@ import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
+import { mapLinkPlace } from '@/lib/location';
 import { frameRatio, type MediaSize, naturalBoxWidth } from '@/lib/media/dimensions';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
@@ -101,14 +103,17 @@ export function MessageText({ content, emojiTags, className, previews = true, im
     : [...images.map((part) => ({ kind: 'image' as const, src: part.safe })), ...videos.map((part) => ({ kind: 'video' as const, src: part.safe }))];
   const openAt = (src: string) => viewer.open(gallery, Math.max(0, gallery.findIndex((item) => item.src === src)));
 
+  // A map link in a chat is a shared place: drawn as a location card, without fetching the page.
+  const spot = inChat && previews ? findPlace(parts, shared) : undefined;
+
   /** Parts drawn below the text (media, cards, quotes) leave no trace in it. */
-  const movedOut = (part: (typeof parts)[number]) => shown.has(part) || (part.type !== 'code' && cards.has(part)) || (part.type === 'quote' && !!renderQuote);
+  const movedOut = (part: (typeof parts)[number]) => shown.has(part) || part === spot?.part || (part.type !== 'code' && cards.has(part)) || (part.type === 'quote' && !!renderQuote);
   const onlyMedia =
-    (shown.size > 0 || cards.size > 0) &&
+    (shown.size > 0 || cards.size > 0 || !!spot) &&
     parts.every((part) => movedOut(part) || (part.type === 'text' && !part.value.trim()));
   const texts = tidyText(parts, movedOut);
   // One card for the first web link (not media), like other messengers.
-  const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part))?.safe : undefined;
+  const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part) && part !== spot?.part)?.safe : undefined;
 
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
@@ -151,8 +156,8 @@ export function MessageText({ content, emojiTags, className, previews = true, im
       );
     }
     if (!part.safe) return part.value;
-    // Media shown below isn't repeated as an address in the text.
-    if (shown.has(part)) return null;
+    // Media and places shown below aren't repeated as an address in the text.
+    if (shown.has(part) || part === spot?.part) return null;
     if (part.media === 'image' || part.media === 'video') {
       // Without inline previews, pictures and videos still open in the app, never in a new tab.
       const safe = part.safe;
@@ -227,6 +232,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           ))}
         </div>
       )}
+      {spot && <LocationCard place={spot.place} url={spot.url} className={cn(!onlyMedia && 'mt-1.5')} />}
       {linkCard && <LinkPreviewCard url={linkCard} fullMedia={fullMedia} />}
       {[...cards.values()].map((reference, i) => (
         <div key={i} className={cn((i > 0 || !onlyMedia) && 'mt-2')}>{renderShared?.(reference)}</div>
@@ -238,6 +244,16 @@ export function MessageText({ content, emojiTags, className, previews = true, im
       ))}
     </div>
   );
+}
+
+/** The first plain map link (not media, not a shared post) and the place it points at. */
+function findPlace(parts: readonly (Part | { type: 'code'; value: string })[], shared: ReadonlyMap<unknown, ChatReference>) {
+  for (const part of parts) {
+    if (part.type !== 'url' || part.media || !part.safe || shared.has(part)) continue;
+    const place = mapLinkPlace(part.safe);
+    if (place) return { part, place, url: part.safe };
+  }
+  return undefined;
 }
 
 /**
