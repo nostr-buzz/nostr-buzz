@@ -6,10 +6,10 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-mac.dmg"><img src=".github/assets/download-mac.svg" alt="Download for Mac" width="196" height="56"></a>
-  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-windows-setup.exe"><img src=".github/assets/download-windows.svg" alt="Download for Windows" width="196" height="56"></a>
-  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-linux.AppImage"><img src=".github/assets/download-linux.svg" alt="Download for Linux" width="196" height="56"></a>
-  <a href="https://nostr.buzz"><img src=".github/assets/open-web.svg" alt="Open nostr.buzz in the browser" width="196" height="56"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-mac.dmg"><img src=".github/assets/download-mac.svg" alt="Download for Mac" width="148" height="44"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-windows-setup.exe"><img src=".github/assets/download-windows.svg" alt="Download for Windows" width="148" height="44"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-linux.AppImage"><img src=".github/assets/download-linux.svg" alt="Download for Linux" width="148" height="44"></a>
+  <a href="https://nostr.buzz"><img src=".github/assets/open-web.svg" alt="Open nostr.buzz in the browser" width="148" height="44"></a>
 </p>
 <p align="center">
   <sub>Mac: Apple silicon and Intel, macOS 12 or later · Windows 10 or later · Linux: AppImage, or the <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest">.deb and .rpm</a><br>The apps update themselves.</sub>
