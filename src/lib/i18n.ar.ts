@@ -2754,4 +2754,10 @@ export const ar: Record<string, string> = {
   "week": "أسبوع",
   "year": "سنة",
   "{title} · Market": "{title} · السوق",
+  "Add a note": "أضف ملاحظة",
+  "Highlighted": "تم التظليل",
+  "Select words to highlight them.": "حدّد كلمات لتظليلها.",
+  "Show in article": "اعرضه في المقال",
+  "You can only remove your own.": "يمكنك إزالة ما يخصك فقط.",
+  "Your highlight and note are public.": "تظليلك وملاحظتك علنيان.",
 };

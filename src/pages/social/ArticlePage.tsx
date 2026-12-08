@@ -1,7 +1,7 @@
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Clock3, Link2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -9,6 +9,7 @@ import { CustomEmojiText } from '@/components/CustomEmoji';
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
+import { ArticleHighlights } from '@/components/social/ArticleHighlights';
 import { ArticleInteractions } from '@/components/social/ArticleInteractions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { TopicLinks } from '@/components/social/Discovery';
@@ -33,6 +34,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
   const warning = contentWarning(event);
   const [revealedId, setRevealedId] = useState<string>();
   const revealed = revealedId === event.id;
+  const body = useRef<HTMLDivElement>(null);
 
   return (
     <article aria-labelledby="article-title" className="mx-auto w-full max-w-prose px-4 pt-8 pb-12 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 sm:px-8 sm:pt-10">
@@ -59,8 +61,9 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
       ) : (
         <>
           {image && <BlobImage src={image} lazy={false} alt="" className="mb-6 w-full rounded-xl bg-muted/50 motion-reduce:[&_*]:animate-none" imgClassName="media-contain" />}
-          <ArticleMarkdown content={event.content} emojiTags={event.tags} />
+          <div ref={body}><ArticleMarkdown content={event.content} emojiTags={event.tags} /></div>
           {topics.length > 0 && <footer aria-label={t('Article topics')} className="mt-8 border-t pt-6"><TopicLinks topics={topics} /></footer>}
+          <ArticleHighlights article={article} relays={relays} body={body} />
         </>
       )}
       <ArticleInteractions article={article} hints={relays} reader />

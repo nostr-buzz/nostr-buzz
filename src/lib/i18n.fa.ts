@@ -2754,4 +2754,10 @@ export const fa: Record<string, string> = {
   "week": "هفته",
   "year": "سال",
   "{title} · Market": "{title} · بازار",
+  "Add a note": "افزودن یادداشت",
+  "Highlighted": "هایلایت شد",
+  "Select words to highlight them.": "برای هایلایت، کلمه‌ها را انتخاب کنید.",
+  "Show in article": "نمایش در مقاله",
+  "You can only remove your own.": "فقط مال خودتان را می‌توانید بردارید.",
+  "Your highlight and note are public.": "هایلایت و یادداشت شما عمومی است.",
 };

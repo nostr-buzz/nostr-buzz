@@ -851,6 +851,20 @@ body[data-scroll-locked] > .os-scrollbar,
   color: hsl(30 20% 8%);
 }
 
+/* Highlights in an article (NIP-84): others' soft, your own stronger, the one jumped to solid. */
+::highlight(article-highlight) {
+  background-color: hsl(43 96% 56% / 0.22);
+}
+
+::highlight(article-highlight-mine) {
+  background-color: hsl(43 96% 56% / 0.45);
+}
+
+::highlight(article-highlight-focus) {
+  background-color: hsl(43 96% 56%);
+  color: hsl(30 20% 8%);
+}
+
 /* A buzz bubble shakes once when it lands */
 .buzz-bubble-fresh {
   animation: buzz-shake-soft 0.45s ease-in-out 3;
