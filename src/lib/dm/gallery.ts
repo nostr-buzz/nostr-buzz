@@ -14,7 +14,7 @@ export interface GalleryItem {
   key: string;
   messageId: string;
   createdAt: number;
-  kind: MediaKind | 'link' | 'post' | 'article';
+  kind: MediaKind | 'link' | 'post' | 'article' | 'listing';
   name?: string;
   detail?: string;
   encrypted?: boolean;
@@ -104,7 +104,7 @@ export function sharedGallery(messages: readonly ChatMessage[], now = Math.floor
   let ordinal = 0;
   function add(item: Omit<GalleryItem, 'key'>) {
     const tab = item.kind === 'image' || item.kind === 'video' ? 'media' : item.kind === 'link' ? 'links'
-      : item.kind === 'post' || item.kind === 'article' ? 'posts' : 'files';
+      : item.kind === 'post' || item.kind === 'article' || item.kind === 'listing' ? 'posts' : 'files';
     gallery[tab].push({ ...item, key: item.messageId + ':' + ordinal++ });
   }
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -136,7 +136,7 @@ export function sharedGallery(messages: readonly ChatMessage[], now = Math.floor
       }
     }
     for (const part of tokenizeEmojiMessage(content)) {
-      if (part.type !== 'url' && part.type !== 'quote' && part.type !== 'article') continue;
+      if (part.type !== 'url' && part.type !== 'quote' && part.type !== 'article' && part.type !== 'listing') continue;
       const ref = chatReference(part.value);
       if (ref) {
         if (part.type === 'url' && part.safe) seen.add(part.safe);

@@ -64,7 +64,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const shared = useMemo(() => {
     const refs = new Map<Part, ChatReference>();
     if (inChat) for (const part of parts) {
-      if (part.type !== 'quote' && part.type !== 'article' && part.type !== 'url') continue;
+      if (part.type !== 'quote' && part.type !== 'article' && part.type !== 'listing' && part.type !== 'url') continue;
       const reference = chatReference(part.value);
       if (reference) refs.set(part, reference);
     }
@@ -114,9 +114,13 @@ export function MessageText({ content, emojiTags, className, previews = true, im
     if (part.type === 'code') return part.value;
     if (cards.has(part)) return null;
     const reference = shared.get(part);
-    if (reference) return <Link key={index} to={reference.path} className="font-semibold">{reference.type === 'article' ? t('Read article') : t('Open post')}</Link>;
+    if (reference) {
+      const label = reference.type === 'article' ? t('Read article') : reference.type === 'listing' ? t('View listing') : t('Open post');
+      return <Link key={index} to={reference.path} className="font-semibold">{label}</Link>;
+    }
     if (part.type === 'text') return <CustomEmojiText key={index} text={texts.get(index) ?? part.value} tags={emojiTags} />;
     if (part.type === 'article') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">{t('Read article')}</Link>;
+    if (part.type === 'listing') return <Link key={index} to={`/${part.reference}`} className="font-semibold hover:opacity-80">{t('View listing')}</Link>;
     if (part.type === 'hashtag') {
       return hashtags ? (
         <Link key={index} to={`/social/explore?q=${encodeURIComponent(part.value)}`} className="font-semibold text-amber-700 hover:opacity-80 dark:text-amber-400">
