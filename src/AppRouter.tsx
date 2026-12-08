@@ -14,6 +14,7 @@ import ChatPage from "./pages/ChatPage";
 import Index from "./pages/Index";
 import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
+import OpenLinkPage from "./pages/OpenLinkPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
@@ -124,6 +125,8 @@ const OTHER_PAGES = (
     <Route path="/meeting/:slug" element={null} />
     {/* Group invite links: /join/<group npub>#k=… */}
     <Route path="/join/:npub" element={loading(<JoinPage />)} />
+    {/* Nostr links from other apps: clicked (nostr:, web+nostr:) or shared to the installed app. */}
+    <Route path="/open" element={<OpenLinkPage />} />
     {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
     <Route path="*" element={<NotFound />} />
   </Routes>

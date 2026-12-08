@@ -60,6 +60,21 @@
       ]
     }
   ],
+  "protocol_handlers": [
+    {
+      "protocol": "web+nostr",
+      "url": "/open?uri=%s"
+    }
+  ],
+  "share_target": {
+    "action": "/open",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "dir": "ltr",
   "launch_handler": {
     "client_mode": [
