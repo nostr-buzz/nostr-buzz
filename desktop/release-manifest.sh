@@ -1,19 +1,16 @@
 #!/bin/bash
-# Writes latest.json for a release and adds it: what the installed apps read to update. The
-# release workflow runs it once every version (Mac, Windows, Linux) and its .sig file is in.
+# Writes latest.json, what the installed apps read to update, into the folder that holds a
+# release's files. The release workflow runs it once every version (Mac, Windows, Linux) and its
+# .sig file is there, before it makes the release.
 #
-#   ./release-manifest.sh v1.0.3
+#   ./release-manifest.sh v1.0.3 <folder>
 set -euo pipefail
-cd "$(dirname "$0")"
 
-TAG=${1:?usage: ./release-manifest.sh v<version>}
+TAG=${1:?usage: ./release-manifest.sh v<version> <folder>}
+DIR=$(cd "${2:?usage: ./release-manifest.sh v<version> <folder>}" && pwd)
 REPO=${GITHUB_REPOSITORY:-nostr-buzz/nostr-buzz}
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
 
-gh release download "$TAG" --repo "$REPO" --pattern '*.sig' --dir "$WORK"
-
-python3 - "$TAG" "$REPO" "$WORK" > "$WORK/latest.json" <<'EOF'
+python3 - "$TAG" "$REPO" "$DIR" > "$DIR/latest.json.part" <<'EOF'
 import datetime, json, os, re, sys, urllib.parse
 
 tag, repo, work = sys.argv[1:4]
@@ -28,6 +25,8 @@ kinds = {
 }
 platforms = {}
 for sig in sorted(os.listdir(work)):
+    if not sig.endswith(".sig"):
+        continue
     asset = sig[: -len(".sig")]
     for ending, keys in kinds.items():
         if asset.endswith(ending):
@@ -49,5 +48,5 @@ print(json.dumps({
 }, indent=2))
 EOF
 
-gh release upload "$TAG" "$WORK/latest.json" --repo "$REPO" --clobber
-echo "latest.json added to $TAG."
+mv "$DIR/latest.json.part" "$DIR/latest.json"
+echo "latest.json written for $TAG."
