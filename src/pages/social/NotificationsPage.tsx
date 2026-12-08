@@ -12,6 +12,7 @@ import { FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { SpamFold } from '@/components/social/SpamFold';
 import { Button } from '@/components/ui/button';
 import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -45,7 +46,12 @@ const FILTERS: { id: FilterId; label: string; icon?: LucideIcon; iconClassName?:
 
 export default function NotificationsPage() {
   const { user } = useCurrentUser();
-  const { items, isLoading } = useSocialNotifications();
+  const { items: kept, filtered, checking, isLoading } = useSocialNotifications();
+  // What the spam filter folded away, shown again on request.
+  const [showFiltered, setShowFiltered] = useState(false);
+  const items = useMemo(() => showFiltered && filtered.length
+    ? [...kept, ...filtered].sort((a, b) => b.event.created_at - a.event.created_at)
+    : kept, [showFiltered, kept, filtered]);
   const markSeen = useMarkNotificationsSeen();
   const newestId = items[0]?.event.id;
   const [visibleCount, setVisibleCount] = useState(25);
@@ -68,6 +74,8 @@ export default function NotificationsPage() {
       }));
     return filter.types ? social : [...social, ...elsewhere].sort((a, b) => b.time - a.time);
   }, [items, filter, followsOnly, follows.data, elsewhere, user]);
+  const folded = followsOnly ? 0 : filtered.filter(item => !filter.types || filter.types.includes(item.type)).length;
+  const fold = <SpamFold count={folded} open={showFiltered} checking={checking} onToggle={() => setShowFiltered(open => !open)} />;
 
   useSeoMeta({ title: t('Notifications · nostr.buzz') });
 
@@ -113,20 +121,23 @@ export default function NotificationsPage() {
       ) : (isLoading || (followsOnly && follows.isPending)) && activity.length === 0 ? (
         Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />)
       ) : activity.length === 0 ? (
-        <FeedEmpty>
-          <p>{followsOnly ? t('Nothing from people you follow yet.') : t(filter.empty)}</p>
-          {followsOnly && (
-            <Button variant="outline" className="mt-4 rounded-full" onClick={() => setFollowsOnly(false)}>{t('Show everyone')}</Button>
-          )}
-        </FeedEmpty>
+        <>
+          <FeedEmpty>
+            <p>{followsOnly ? t('Nothing from people you follow yet.') : t(filter.empty)}</p>
+            {followsOnly && (
+              <Button variant="outline" className="mt-4 rounded-full" onClick={() => setFollowsOnly(false)}>{t('Show everyone')}</Button>
+            )}
+          </FeedEmpty>
+          {fold}
+        </>
       ) : (
         <>
           {activity.slice(0, visibleCount).map(entry => <Fragment key={entry.key}>{entry.node}</Fragment>)}
-          {visibleCount < activity.length && (
+          {visibleCount < activity.length ? (
             <div className="flex justify-center py-4">
               <Button variant="outline" className="rounded-full" onClick={() => setVisibleCount(count => count + 25)}>{t('Show more')}</Button>
             </div>
-          )}
+          ) : fold}
         </>
       )}
     </>

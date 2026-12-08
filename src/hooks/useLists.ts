@@ -24,7 +24,7 @@ import {
 import { queryRelays } from '@/lib/social/queryRelays';
 
 const ownListKey = (kind: number, pubkey: string) => ['social', 'own-list', kind, pubkey] as const;
-const listsKey = (pubkey: string) => ['social', 'people-lists', pubkey] as const;
+const listsKey = (pubkey: string, kind: number) => ['social', 'people-lists', pubkey, kind] as const;
 
 const newer = (a: NostrEvent | null | undefined, b: NostrEvent | null | undefined): NostrEvent | null =>
   !a ? b ?? null : !b ? a : b.created_at > a.created_at ? b : a;
@@ -124,16 +124,16 @@ export function useBookmarkedPosts() {
   return { list, posts, count: ids.length };
 }
 
-/** Someone's people lists (follow sets), newest first. */
-export function usePeopleLists(pubkey: string | undefined) {
+/** Someone's people lists (follow sets), or their follow packs, newest first. */
+export function usePeopleLists(pubkey: string | undefined, kind = PEOPLE_LIST) {
   const { nostr } = useNostr();
   const relays = useSocialRelays(true);
   const query = useQuery({
-    queryKey: listsKey(pubkey ?? ''),
+    queryKey: listsKey(pubkey ?? '', kind),
     enabled: !!pubkey,
     staleTime: 60_000,
     queryFn: async ({ signal }) => pubkey
-      ? latestByAddress(await queryRelays(nostr, relays, [{ kinds: [PEOPLE_LIST], authors: [pubkey], limit: 200 }], signal))
+      ? latestByAddress(await queryRelays(nostr, relays, [{ kinds: [kind], authors: [pubkey], limit: 200 }], signal))
       : [],
   });
   const kept = useUndeleted(query.data ?? [], relays);
@@ -152,19 +152,19 @@ function useListWriter() {
   const queryClient = useQueryClient();
 
   /** The list as it is on the relays now, or as this device last wrote it. */
-  const fresh = async (pubkey: string, d: string): Promise<NostrEvent | null> => {
-    const found = latestByAddress(await queryRelays(nostr, relays, [{ kinds: [PEOPLE_LIST], authors: [pubkey], '#d': [d], limit: 3 }], AbortSignal.timeout(6000)))[0];
-    const cached = queryClient.getQueryData<NostrEvent[]>(listsKey(pubkey))?.find(event => hasD(event, d));
+  const fresh = async (kind: number, pubkey: string, d: string): Promise<NostrEvent | null> => {
+    const found = latestByAddress(await queryRelays(nostr, relays, [{ kinds: [kind], authors: [pubkey], '#d': [d], limit: 3 }], AbortSignal.timeout(6000)))[0];
+    const cached = queryClient.getQueryData<NostrEvent[]>(listsKey(pubkey, kind))?.find(event => hasD(event, d));
     return newer(found, cached);
   };
 
-  const write = async (d: string, change: (list: PeopleList | null) => { title: string; description?: string; members: string[] }) => {
+  const write = async (kind: number, d: string, change: (list: PeopleList | null) => { title: string; description?: string; members: string[] }) => {
     if (!user) throw new Error(t('You need to be logged in.'));
-    const base = await fresh(user.pubkey, d);
+    const base = await fresh(kind, user.pubkey, d);
     const next = change(base ? parsePeopleList(base) : null);
     if (!next.title.trim()) throw new Error(t('Give the list a name.'));
-    const event = await publish({ kind: PEOPLE_LIST, content: base?.content ?? '', tags: peopleListTags(base?.tags ?? [], { d, ...next }) });
-    queryClient.setQueryData<NostrEvent[]>(listsKey(user.pubkey), (old = []) => [event, ...old.filter(item => !hasD(item, d))]);
+    const event = await publish({ kind, content: base?.content ?? '', tags: peopleListTags(base?.tags ?? [], { d, ...next }) });
+    queryClient.setQueryData<NostrEvent[]>(listsKey(user.pubkey, kind), (old = []) => [event, ...old.filter(item => !hasD(item, d))]);
     const list = parsePeopleList(event);
     if (!list) throw new Error(t('Could not save the list.'));
     return list;
@@ -173,12 +173,12 @@ function useListWriter() {
   return { user, write, publish, queryClient };
 }
 
-/** Create a list, or rename it. Members stay as they are on the relays unless given. */
-export function useSavePeopleList() {
+/** Create a list or a pack, or rename it. Members stay as they are on the relays unless given. */
+export function useSavePeopleList(kind = PEOPLE_LIST) {
   const { write } = useListWriter();
   return useMutation({
     mutationFn: ({ d, title, description, members }: { d?: string; title: string; description?: string; members?: string[] }) =>
-      write(d ?? newListId(), current => ({ title, description, members: members ?? current?.members ?? [] })),
+      write(kind, d ?? newListId(), current => ({ title, description, members: members ?? current?.members ?? [] })),
   });
 }
 
@@ -187,7 +187,7 @@ export function useToggleListMember() {
   const { write } = useListWriter();
   return useMutation({
     mutationFn: ({ list, pubkey, add }: { list: PeopleList; pubkey: string; add: boolean }) =>
-      write(list.d, current => {
+      write(list.kind, list.d, current => {
         const members = (current ?? list).members.filter(key => key !== pubkey);
         return {
           title: current?.title ?? list.title,
@@ -203,9 +203,9 @@ export function useDeletePeopleList() {
   return useMutation({
     mutationFn: async (list: PeopleList) => {
       if (!user) throw new Error(t('You need to be logged in.'));
-      await publish({ kind: 5, content: '', tags: [['e', list.event.id], ['a', `${PEOPLE_LIST}:${user.pubkey}:${list.d}`], ['k', String(PEOPLE_LIST)]] });
+      await publish({ kind: 5, content: '', tags: [['e', list.event.id], ['a', `${list.kind}:${user.pubkey}:${list.d}`], ['k', String(list.kind)]] });
       rememberDeleted([list.event]);
-      queryClient.setQueryData<NostrEvent[]>(listsKey(user.pubkey), (old = []) => old.filter(event => !hasD(event, list.d)));
+      queryClient.setQueryData<NostrEvent[]>(listsKey(user.pubkey, list.kind), (old = []) => old.filter(event => !hasD(event, list.d)));
     },
   });
 }

@@ -13,6 +13,7 @@ import { acceptSocialEvent, useLiveSocialEvents, useSteadySnapshot, useUndeleted
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
+import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
@@ -601,9 +602,23 @@ export function useSocialNotifications() {
       .sort((a, b) => b.event.created_at - a.event.created_at),
     [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly, muted],
   );
+  // The spam filter folds away replies and mentions from strangers: that is where spam is, and
+  // asking about everyone who liked a post would cost more than it saves.
+  const actors = useMemo(() => [...new Set(items.filter(screened).map((item) => item.actor))], [items]);
+  const { outside, checking } = useOutsiders(actors);
+  const [shown, filtered] = useMemo(() => {
+    if (!outside.size) return [items, []];
+    const kept: SocialNotification[] = [];
+    const folded: SocialNotification[] = [];
+    for (const item of items) (screened(item) && outside.has(item.actor) ? folded : kept).push(item);
+    return [kept, folded];
+  }, [items, outside]);
   const loadingZaps = !!user && zaps.isPending;
-  return { items, isLoading: live.isLoading || loadingZaps };
+  return { items: shown, filtered, checking, isLoading: live.isLoading || loadingZaps };
 }
+
+/** Notifications the spam filter looks at: words a stranger sent you. */
+const screened = (item: SocialNotification) => item.type === 'reply' || item.type === 'mention';
 
 /** Post, reply, like, repost, quote and delete. */
 export function useSocialActions() {

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 
+import { isKeptPage } from '@/lib/keptPages';
+
 /** The item being read (a post with `data-scroll-anchor`) and how far from the top it was. */
 interface Anchor {
   id: string;
@@ -16,12 +18,19 @@ interface Place {
 
 /** Where each visited page was left, by history entry, for Back and Forward. */
 const positions = new Map<string, Place>();
+/** Where each kept page was left, by address, for coming back to it from a tab or bar. */
+const keptPlaces = new Map<string, Place>();
 const MAX_POSITIONS = 200;
 
-function remember(key: string, place: Place) {
-  positions.delete(key);
-  positions.set(key, place);
-  if (positions.size > MAX_POSITIONS) positions.delete(positions.keys().next().value!);
+function remember(places: Map<string, Place>, key: string, place: Place) {
+  places.delete(key);
+  places.set(key, place);
+  if (places.size > MAX_POSITIONS) places.delete(places.keys().next().value!);
+}
+
+/** Pages put away (kept mounted, hidden) still sit in the document: only the shown ones count. */
+function shown(element: HTMLElement) {
+  return element.getClientRects().length > 0;
 }
 
 /** The item crossing the upper third of the screen, where the reader's eyes are. */
@@ -29,6 +38,7 @@ function readAnchor(): Anchor | undefined {
   const line = window.innerHeight / 3;
   const seen = new Map<string, number>();
   for (const element of document.querySelectorAll<HTMLElement>('[data-scroll-anchor]')) {
+    if (!shown(element)) continue;
     const id = element.dataset.scrollAnchor ?? '';
     const index = seen.get(id) ?? 0;
     seen.set(id, index + 1);
@@ -39,13 +49,14 @@ function readAnchor(): Anchor | undefined {
 }
 
 function findAnchor(anchor: Anchor): HTMLElement | undefined {
-  const matches = document.querySelectorAll<HTMLElement>(`[data-scroll-anchor="${CSS.escape(anchor.id)}"]`);
+  const matches = [...document.querySelectorAll<HTMLElement>(`[data-scroll-anchor="${CSS.escape(anchor.id)}"]`)].filter(shown);
   return matches[anchor.index] ?? matches[0];
 }
 
 /**
  * A new page starts at the top. Back and Forward return to where the page was left (the feed
- * after opening a post), holding the place briefly while its content settles.
+ * after opening a post), holding the place briefly while its content settles. So does a page
+ * kept mounted (a social tab) when the reader comes back to it.
  */
 export function ScrollToTop() {
   const location = useLocation();
@@ -56,6 +67,7 @@ export function ScrollToTop() {
   const lastY = useRef(0);
   const lastAnchor = useRef<Anchor>(undefined);
   const shownKey = useRef(location.key);
+  const shownAddress = useRef(location.pathname + location.search);
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
@@ -86,12 +98,19 @@ export function ScrollToTop() {
   // Before anything scrolls for the new entry, keep the place of the one being left.
   useLayoutEffect(() => {
     if (shownKey.current === location.key) return;
-    remember(shownKey.current, { y: lastY.current, anchor: lastAnchor.current });
+    const place = { y: lastY.current, anchor: lastAnchor.current };
+    remember(positions, shownKey.current, place);
+    if (isKeptPage(shownAddress.current.split('?')[0])) remember(keptPlaces, shownAddress.current, place);
     shownKey.current = location.key;
+    shownAddress.current = location.pathname + location.search;
     lastAnchor.current = undefined;
-  }, [location.key]);
+  }, [location.key, location.pathname, location.search]);
 
-  const saved = navigation === 'POP' ? positions.get(location.key) : undefined;
+  // A link back to a kept page (a tab, the section bar) finds it where it was left. Switching
+  // feeds in place (a replace) still starts at the top.
+  const saved = navigation === 'POP'
+    ? positions.get(location.key)
+    : navigation === 'PUSH' && isKeptPage(location.pathname) ? keptPlaces.get(location.pathname + location.search) : undefined;
   const target = saved === undefined ? '' : location.key;
 
   useLayoutEffect(() => {

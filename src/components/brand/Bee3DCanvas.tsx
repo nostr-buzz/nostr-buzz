@@ -13,6 +13,13 @@ export interface Bee3DProps {
   label?: string;
 }
 
+/**
+ * A bee stays with its canvas while the canvas is in the document: a page put away (kept
+ * mounted, hidden) and shown again keeps its bee instead of building WebGL anew. It goes once
+ * the canvas leaves the document.
+ */
+const scenes = new WeakMap<HTMLCanvasElement, { scene: BeeScene; interactive: boolean }>();
+
 /** WebGL canvas that hosts the animated 3D bee. Loaded lazily by <Bee3D />. */
 export default function Bee3DCanvas({ className, interactive = false, label }: Bee3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -25,25 +32,50 @@ export default function Bee3DCanvas({ className, interactive = false, label }: B
     if (!container || !canvas) return;
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    let scene: BeeScene;
-    try {
-      scene = new BeeScene(canvas, { interactive, reducedMotion });
-    } catch (error) {
-      // No WebGL on this device: fall back to the static logo bee.
-      console.warn('3D bee unavailable', error);
-      queueMicrotask(() => setUnsupported(true));
-      return;
-    }
-
+    let scene: BeeScene | undefined;
     let onScreen = true;
+    let size: { width: number; height: number } | undefined;
     const sync = () => {
+      if (!scene) return;
       if (onScreen && document.visibilityState === 'visible') scene.play();
       else scene.pause();
     };
+    const show = (ready: BeeScene) => {
+      scene = ready;
+      if (size) scene.setSize(size.width, size.height);
+      sync();
+    };
+
+    // Building WebGL is heavy: a new bee is made once the page has painted, so showing a page
+    // (or switching to it) is never held up by it. A kept one is ready at once.
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const kept = scenes.get(canvas);
+    if (kept?.interactive === interactive) {
+      show(kept.scene);
+    } else {
+      kept?.scene.dispose();
+      scenes.delete(canvas);
+      frame = requestAnimationFrame(() => {
+        timer = setTimeout(() => {
+          let made: BeeScene;
+          try {
+            made = new BeeScene(canvas, { interactive, reducedMotion });
+          } catch (error) {
+            // No WebGL on this device: fall back to the static logo bee.
+            console.warn('3D bee unavailable', error);
+            setUnsupported(true);
+            return;
+          }
+          scenes.set(canvas, { scene: made, interactive });
+          show(made);
+        });
+      });
+    }
 
     const resize = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      scene.setSize(width, height);
+      size = { width: entry.contentRect.width, height: entry.contentRect.height };
+      scene?.setSize(size.width, size.height);
     });
     resize.observe(container);
 
@@ -55,10 +87,18 @@ export default function Bee3DCanvas({ className, interactive = false, label }: B
     document.addEventListener('visibilitychange', sync);
 
     return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       resize.disconnect();
       visibility.disconnect();
       document.removeEventListener('visibilitychange', sync);
-      scene.dispose();
+      const shown = scene;
+      shown?.pause();
+      queueMicrotask(() => {
+        if (!shown || canvas.isConnected) return;
+        shown.dispose();
+        scenes.delete(canvas);
+      });
     };
   }, [interactive]);
 

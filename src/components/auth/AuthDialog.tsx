@@ -114,9 +114,14 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
   // React-preferred alternative is a `key` prop on the caller, but the
   // public API of this component is a simple open/close boolean, so we
   // reset here. The multiple setState calls are intentional.
+  // Only after it was open: a closed dialog mounting, or shown again with its page (kept
+  // mounted while away), has nothing to reset and should not re-render.
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!isOpen) {
-      /* eslint-disable react-hooks/set-state-in-effect */
+    if (isOpen) {
+      wasOpen.current = true;
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
       setStep('welcome');
       setNsec('');
       setLoginInput('');
@@ -130,7 +135,6 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
       setConnectError(null);
       setConnectStatus(null);
       setHasOpenedSigner(false);
-      /* eslint-enable react-hooks/set-state-in-effect */
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
     }

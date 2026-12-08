@@ -1,4 +1,4 @@
-import { Bookmark, Check, ChevronRight, Copy, Download, KeyRound, LogOut, Moon, Settings, Star, UserPlus } from 'lucide-react';
+import { Bookmark, Check, ChevronRight, Copy, Download, KeyRound, Lock, LogOut, Moon, Settings, Star, UserPlus } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -27,6 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAppLock } from '@/hooks/useAppLock';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
@@ -36,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { lockNow } from '@/lib/appLock';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { promptInstall, useCanInstall } from '@/lib/install';
@@ -60,6 +62,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const setupNeeded = useSetupNeeded();
   const backup = useKeyBackup();
   const [backingUp, setBackingUp] = useState(false);
+  const appLock = useAppLock().config;
 
   if (!user) return null;
   const npub = nip19.npubEncode(user.pubkey);
@@ -134,6 +137,11 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
               {/* The inbox or push is off: Settings turns them on. */}
               {setupNeeded && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={t('Needs setup')} />}
             </DropdownMenuItem>
+            {appLock && (
+              <DropdownMenuItem className={row} onSelect={lockNow}>
+                <Lock /> {t('Lock now')}
+              </DropdownMenuItem>
+            )}
             {backup.nsec && (
               <DropdownMenuItem className={row} onSelect={() => setBackingUp(true)}>
                 <KeyRound /> <span className="flex-1">{t('Back up key')}</span>

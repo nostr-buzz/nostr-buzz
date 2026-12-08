@@ -16,7 +16,15 @@ interface Channel {
   release(): void;
   listeners: Set<() => void>;
   snapshot: Snapshot;
+  /** Set while no one watches: the subscription closes when it fires. */
+  closing?: ReturnType<typeof setTimeout>;
 }
+
+/**
+ * How long a subscription no one watches stays open. Switching away and back (another tab or
+ * section, a post and Back) finds it still running instead of asking every relay again.
+ */
+const LINGER = 30_000;
 
 // A page and its sidebar can observe the same stream. Retain recent events across changes
 // to a visible block of posts so a reply arriving during a new history fetch is not lost.
@@ -40,10 +48,17 @@ class RelayActivity {
     const subscribe = (listener: () => void) => {
       if (!filters.length) return () => {};
       const channel = this.channels.get(key) ?? this.start(key, filters, limit);
+      clearTimeout(channel.closing);
+      channel.closing = undefined;
       channel.listeners.add(listener);
       return () => {
         channel.listeners.delete(listener);
-        if (!channel.listeners.size) { channel.release(); this.channels.delete(key); }
+        if (channel.listeners.size) return;
+        channel.closing = setTimeout(() => {
+          if (channel.listeners.size) return;
+          channel.release();
+          if (this.channels.get(key) === channel) this.channels.delete(key);
+        }, LINGER);
       };
     };
     return { subscribe, getSnapshot };

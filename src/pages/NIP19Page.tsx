@@ -16,7 +16,7 @@ import { ProfilePage } from './ProfilePage';
 
 import { t } from '@/lib/i18n';
 import { COMMUNITY } from '@/lib/social/communities';
-import { PEOPLE_LIST } from '@/lib/social/lists';
+import { isPack, PEOPLE_LIST } from '@/lib/social/lists';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
 const ListPage = lazy(() => import('./social/ListsPage').then(module => ({ default: module.ListPage })));
@@ -68,8 +68,8 @@ export function NIP19Page() {
       if (decoded.data.kind === 30023) {
         return <SocialLayout><ArticlePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }
-      if (decoded.data.kind === PEOPLE_LIST) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><ListPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} /></Suspense></SocialLayout>;
+      if (decoded.data.kind === PEOPLE_LIST || isPack(decoded.data.kind)) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><ListPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} kind={decoded.data.kind} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === COMMUNITY) {
         return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CommunityPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;

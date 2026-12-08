@@ -18,12 +18,14 @@ import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
 import { SectionDock } from '@/components/SectionDock';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
+import { SpamFold } from '@/components/social/SpamFold';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useDM } from '@/hooks/useDM';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
+import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
@@ -62,18 +64,32 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
     ...(archivedCount > 0 ? (['archived'] as const) : []),
   ];
   const activeTab: Tab = tabs.includes(tab) ? tab : 'chats';
+  // The spam filter folds away requests from people outside your network: they don't count
+  // on the Requests tab, and wait below the others until opened.
+  const requesters = useMemo(() => [...new Set(conversations.flatMap(c => c.isRequest ? c.participants : []))], [conversations]);
+  const strangers = useOutsiders(requesters);
+  const [showStrangers, setShowStrangers] = useState(false);
+  const fromStranger = useMemo(() => {
+    const { outside } = strangers;
+    return (c: Conversation) => c.isRequest && c.participants.length > 0 && c.participants.every(p => outside.has(p));
+  }, [strangers]);
   const requestPreviews = useMemo(() => conversations.flatMap(c =>
-    c.isRequest && !isArchived(c.id) && c.unreadCount > 0 && c.lastMessage ? [c.lastMessage] : [],
-  ), [conversations, isArchived]);
+    c.isRequest && !fromStranger(c) && !isArchived(c.id) && c.unreadCount > 0 && c.lastMessage ? [c.lastMessage] : [],
+  ), [conversations, isArchived, fromStranger]);
   const requestCount = useRequestNotifications(owner, sidebarVisible && activeTab === 'requests' && !query.trim(), requestPreviews);
   const requestsLabel = requestCount ? tf('Requests · {n}', { n: requestCount }) : t('Requests');
 
   const tabList = useMemo(
     () =>
       conversations.filter((c) =>
-        activeTab === 'archived' ? isArchived(c.id) : !isArchived(c.id) && (activeTab === 'requests' ? c.isRequest : !c.isRequest),
+        activeTab === 'archived' ? isArchived(c.id)
+          : !isArchived(c.id) && (activeTab === 'requests' ? c.isRequest && (showStrangers || !fromStranger(c)) : !c.isRequest),
       ),
-    [conversations, activeTab, isArchived],
+    [conversations, activeTab, isArchived, showStrangers, fromStranger],
+  );
+  const strangerCount = useMemo(
+    () => activeTab === 'requests' ? conversations.filter(c => !isArchived(c.id) && fromStranger(c)).length : 0,
+    [conversations, activeTab, isArchived, fromStranger],
   );
 
   // Searching covers every chat (requests and archived too): names first, then single messages.
@@ -216,9 +232,13 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           ) : query ? (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
           ) : activeTab === 'requests' ? (
-            <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
+            !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
           ) : (
             <EmptyChats onNewChat={() => setNewChatOpen(true)} />
+          )}
+          {activeTab === 'requests' && !deferredQuery && (
+            <SpamFold count={strangerCount} open={showStrangers} checking={strangers.checking}
+              onToggle={() => setShowStrangers(open => !open)} className="mt-1 rounded-xl border-b-0 px-3 sm:px-3" />
           )}
         </nav>
       </ScrollArea>

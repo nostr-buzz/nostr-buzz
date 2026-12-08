@@ -64,7 +64,8 @@ export function AppShell() {
         <ChatSidebar key={user.pubkey} owner={user.pubkey} visible={isHome || !isMobile} />
       </aside>
       <main className={cn('h-full min-w-0 flex-1 flex-col', isHome ? 'hidden md:flex' : 'flex', animate && 'pane-push')}>
-        <Outlet />
+        {/* Phones never show the welcome pane beside the list: skip it and its 3D bee. */}
+        {(!isHome || !isMobile) && <Outlet />}
       </main>
     </div>
   );

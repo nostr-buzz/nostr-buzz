@@ -7,6 +7,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { DiscoverySearch, ProfileSearchLink } from '@/components/social/Discovery';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { FollowButton } from '@/components/social/FollowButton';
+import { PacksEntry } from '@/components/social/FollowPacks';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { TopicHeader, TrendingTopics } from '@/components/social/Topics';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -116,9 +117,12 @@ function NetworkDiscovery({ owner, people, tag, needle }: { owner: string; peopl
   const network = useExploreNetwork(owner);
   if (!people) return <NetworkPosts {...network} tag={tag} needle={needle} />;
   if (tag) return <PeopleOnTopic network={network} tag={tag} />;
-  if (network.suggestions.length) return <NetworkPeople suggestions={network.suggestions} />;
-  return network.loading ? <Skeleton aria-label={t('Loading your network')} className="m-5 h-20" />
-    : <FeedEmpty>{t('Follow people to discover more accounts through your network.')}</FeedEmpty>;
+  return <>
+    <PacksEntry />
+    {network.suggestions.length ? <NetworkPeople suggestions={network.suggestions} />
+      : network.loading ? <Skeleton aria-label={t('Loading your network')} className="m-5 h-20" />
+      : <FeedEmpty>{t('Follow people to discover more accounts through your network.')}</FeedEmpty>}
+  </>;
 }
 
 function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: string; needle: string }) {
