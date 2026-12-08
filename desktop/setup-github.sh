@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run once, on the Mac that has the Developer ID: gives GitHub what it needs to sign and notarize
-# the Mac version, so every release is built there (.github/workflows/desktop.yml).
+# the Mac version, so every release is built there (.github/workflows/release.yml).
 #
 #   ./setup-github.sh
 #

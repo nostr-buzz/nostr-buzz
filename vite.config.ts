@@ -8,7 +8,11 @@ import { defineConfig } from "vitest/config";
 
 const root = import.meta.dirname;
 
-/** Identifies this build: clients compare it with /version.json to learn about new deploys. */
+/**
+ * Identifies this build. `release` is the version number the release workflow gives it
+ * (APP_RELEASE, like 1.0.3), shown in Settings. `version` is unique to the build: clients
+ * compare it with /version.json to learn about new deploys.
+ */
 function buildInfo() {
   let commit = (process.env.GITHUB_SHA ?? "").slice(0, 7);
   if (!commit) {
@@ -18,13 +22,15 @@ function buildInfo() {
       commit = "local";
     }
   }
+  const given = process.env.APP_RELEASE ?? "";
+  const release = /^\d+\.\d+\.\d+$/.test(given) ? given : "";
   // A rebuild that only refreshes data (like nostr.json) keeps the live version, so open
   // tabs don't think there is an update.
   if (process.env.APP_VERSION && process.env.APP_BUILT_AT) {
-    return { version: process.env.APP_VERSION, commit, builtAt: process.env.APP_BUILT_AT };
+    return { version: process.env.APP_VERSION, release, commit, builtAt: process.env.APP_BUILT_AT };
   }
   const builtAt = new Date().toISOString();
-  return { version: `${commit}-${Date.now().toString(36)}`, commit, builtAt };
+  return { version: release ? `${release}+${commit}` : `${commit}-${Date.now().toString(36)}`, release, commit, builtAt };
 }
 
 const info = buildInfo();
@@ -110,6 +116,8 @@ export default defineConfig(() => ({
   },
   define: {
     __APP_VERSION__: JSON.stringify(info.version),
+    __APP_RELEASE__: JSON.stringify(info.release),
+    __APP_COMMIT__: JSON.stringify(info.commit),
     __APP_BUILT_AT__: JSON.stringify(info.builtAt),
   },
   plugins: [

@@ -1,31 +1,34 @@
-name: Desktop app
+name: Release
 
-# Every push to main that changes the desktop app (desktop/) releases a new version of it: the
-# Mac, Windows and Linux versions are built here, signed (and notarized on the Mac), and published
-# as the latest release; installed apps then update themselves from it. A change to the site
-# alone needs no new version, since the app shows https://nostr.buzz itself. To release anyway,
-# run this workflow from the Actions tab.
+# Every push to main releases nostr.buzz everywhere under one version number: the site at
+# https://nostr.buzz, and the Mac, Windows and Linux apps, built side by side. The site goes live
+# as soon as it passes its tests. The apps are signed (and notarized on the Mac) and published
+# together once all three are built and the site's tests pass; installed apps then update
+# themselves. If a job fails, "Re-run failed jobs" finishes the same version.
 #
-# The version is the one after the latest release, or the one in tauri.conf.json when that is
-# newer (desktop/version.mjs). Secrets: TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) sign the updates;
-# the APPLE_* ones come from desktop/setup-github.sh.
+# The version is the one after the latest release, or the one in desktop/src-tauri/tauri.conf.json
+# when that is newer: raise it there for a new minor or major version (desktop/version.mjs).
+# Secrets: TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) sign the app updates; the APPLE_* ones come from
+# desktop/setup-github.sh. Variables: PUSH_SERVER_URL and CALL_BROKER_URL (optional).
 on:
   push:
     branches: [main]
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # One release at a time, so two pushes never take the same version.
 concurrency:
-  group: desktop-release
+  group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  version:
+    name: Version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
@@ -35,11 +38,13 @@ jobs:
       - name: Pick the version
         id: version
         run: |
-          latest=$(git ls-remote --tags --refs origin 'desktop-v*' | sed 's#.*refs/tags/desktop-v##' | sort -V | tail -1)
+          # Releases before 1.0.3 were tagged desktop-v<version>.
+          latest=$(git ls-remote --tags --refs origin 'v*' 'desktop-v*' \
+            | sed -E 's#.*refs/tags/(desktop-)?v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
           version=$(node desktop/version.mjs next $latest)
           echo "Latest release: ${latest:-none}. This one: $version."
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=desktop-v$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
       - name: Draft the release
         env:
@@ -48,29 +53,105 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
-          gh release create "$TAG" --draft --verify-tag \
-            --title "nostr.buzz for desktop $VERSION" \
-            --notes-file desktop/release-notes.md
+          gh release create "$TAG" --draft --verify-tag --title "nostr.buzz $VERSION" \
+            --notes "$(cat desktop/release-notes.md)" --generate-notes
 
-  build:
-    needs: release
+  site:
+    name: Website
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: https://nostr.buzz
+      PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Refresh the static directory used when the Worker routes are detached.
+      - name: Free names (NIP-05 and Lightning addresses)
+        run: |
+          mkdir -p public/.well-known/lnurlp
+          for url in "$PUSH_SERVER_URL/names/snapshot" "$SITE_URL/.well-known/names.json"; do
+            if curl -fsS --max-time 15 "$url" -o names.json && jq -e '(.names | type == "object") and (.lnurlp | type == "object")' names.json > /dev/null; then
+              jq -cS '.' names.json > public/.well-known/names.json
+              jq -c '{names: .names}' names.json > public/.well-known/nostr.json
+              for name in $(jq -r '.lnurlp | keys[]' names.json); do
+                if [[ "$name" =~ ^[a-z0-9][a-z0-9._-]{0,29}$ ]]; then
+                  jq -c --arg name "$name" '.lnurlp[$name]' names.json > "public/.well-known/lnurlp/$name"
+                fi
+              done
+              echo "From $url: $(jq '.names | length' names.json) names, $(jq '.lnurlp | length' names.json) Lightning addresses"
+              break
+            fi
+          done
+          rm -f names.json
+          if [ ! -s public/.well-known/names.json ]; then
+            echo "::error::Neither directory snapshot was available. Keeping the previous Pages deployment."
+            exit 1
+          fi
+
+      - name: Test & build
+        run: npm test
+        env:
+          # The version Settings shows.
+          APP_RELEASE: ${{ needs.version.outputs.version }}
+          # Optional: URL of the push server (push-server/README.md). Without it,
+          # notifications only work while the app is open.
+          VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
+          VITE_CALL_BROKER_URL: ${{ vars.CALL_BROKER_URL }}
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Website live
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  apps:
+    name: ${{ matrix.name }}
+    needs: version
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - name: Mac
+            os: macos-latest
             target: universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-          - os: windows-latest
-          - os: ubuntu-22.04
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
         shell: bash
     env:
-      TAG: ${{ needs.release.outputs.tag }}
-      VERSION: ${{ needs.release.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v5
@@ -168,17 +249,21 @@ jobs:
           done
           gh release upload "$TAG" "${files[@]}" stable/* --clobber
 
-  # Only when every version is in: adds latest.json, which the installed apps read, and publishes.
+  # Only when every app is in and the site passed its tests: adds latest.json, which the
+  # installed apps read, and publishes the release.
   publish:
-    needs: [release, build]
+    name: Publish
+    needs: [version, site, apps]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           desktop/release-manifest.sh "$TAG"
           gh release edit "$TAG" --draft=false --latest

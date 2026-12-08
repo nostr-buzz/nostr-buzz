@@ -53,18 +53,19 @@ Built with React 19, TypeScript, Vite, TailwindCSS 4, shadcn/ui and [Nostrify](h
 
 ## Deployment
 
-Every push to `main` runs `.github/workflows/deploy-pages.yml`, which tests and builds the app and publishes
-`dist/` to GitHub Pages at **https://nostr.buzz** (`public/CNAME`). The build also writes `dist/404.html`
-so deep links such as `/chat/npub1…` work on GitHub Pages.
+Every push to `main` runs `.github/workflows/release.yml`, which gives the push a version number (shown in
+Settings), tests and builds the app and publishes `dist/` to GitHub Pages at **https://nostr.buzz**
+(`public/CNAME`). The build also writes `dist/404.html` so deep links such as `/chat/npub1…` work on
+GitHub Pages.
 
 In the repository settings, **Pages → Build and deployment → Source** must be set to **GitHub Actions**.
 
 ### Desktop apps
 
 The apps in [`desktop/`](desktop/README.md) show the site itself, so a change to the site reaches them at
-once. A push to `main` that changes `desktop/` releases a new version: `.github/workflows/desktop.yml` builds
-the Mac (signed and notarized), Windows and Linux versions, publishes them as the latest release, and the
-installed apps update themselves.
+once. The same workflow builds the Mac (signed and notarized), Windows and Linux versions of every release
+side by side, with the site's version number, publishes them as the latest release, and the installed apps
+update themselves.
 
 ### Push notifications
 
