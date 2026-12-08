@@ -42,7 +42,10 @@ version number, with the `Release` workflow (`.github/workflows/release.yml`):
    a Restart dialog.)
 
 To release without a push, run the workflow from the Actions tab. When a build fails, the release
-stays a draft and nothing reaches the installed apps; "Re-run failed jobs" finishes it.
+stays a draft and nothing reaches the installed apps; "Re-run failed jobs" finishes it. When GitHub
+has no free machine for a job (its Apple silicon Macs are sometimes all busy), `Retry release`
+(`.github/workflows/retry-release.yml`) runs it again by itself, up to twice, and builds the Mac
+version on an Intel Mac then.
 
 The workflow's secrets:
 
