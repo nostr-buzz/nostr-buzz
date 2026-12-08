@@ -24,6 +24,7 @@ import { parseEmojiPackAddress } from '@/lib/customEmoji';
 import { displayName } from '@/lib/format';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
+import { LIVE_EVENT, parseLiveStream } from '@/lib/social/live';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
@@ -50,15 +51,21 @@ interface ZapDialogProps {
   onOpenChange(open: boolean): void;
 }
 
+/** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
+function zapsGoTo(event: NostrEvent, pubkey: string): boolean {
+  return event.pubkey === pubkey || (event.kind === LIVE_EVENT && parseLiveStream(event)?.host === pubkey);
+}
+
 function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
-  if (event && event.pubkey !== pubkey) throw new Error(t('The payment recipient and event author differ.'));
-  if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND)) {
+  if (event && !zapsGoTo(event, pubkey)) throw new Error(t('The payment recipient and event author differ.'));
+  if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND && event.kind !== LIVE_EVENT)) {
     return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
   }
   // The first d tag defines the coordinate, including when its value is empty.
   const identifier = event.tags.find(([name]) => name === 'd')?.[1];
   const coordinate = identifier === undefined ? undefined : addressableCoordinate({ event, identifier });
   if (event.kind === ARTICLE_KIND && !parseArticle(event)) throw new Error(t('This article has an invalid address.'));
+  if (event.kind === LIVE_EVENT && coordinate === undefined) throw new Error(t('This stream has an invalid address.'));
   if (coordinate === undefined || (event.kind === EMOJI_PACK_KIND && !parseEmojiPackAddress(coordinate))) {
     throw new Error(t('This emoji pack has an invalid address.'));
   }
@@ -91,8 +98,11 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
-  const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]).slice(0, 5),
-    [config.relayMetadata.relays, discovery]);
+  // A stream's receipts also go to its own relays, where its chat shows them.
+  const relays = useMemo(() => uniqueRelays([
+    ...(event?.kind === LIVE_EVENT ? parseLiveStream(event)?.relays.slice(0, 2) ?? [] : []),
+    ...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery,
+  ]).slice(0, 6), [config.relayMetadata.relays, discovery, event]);
 
   const lnurl = useMemo(() => publicLightningAddress ? lnurlOf({ lud16: publicLightningAddress }) : signedProfileUrl(author.data?.event, pubkey), [publicLightningAddress, author.data?.event, pubkey]);
   const descriptor = useQuery({
