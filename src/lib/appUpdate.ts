@@ -8,7 +8,7 @@
 /** The version this bundle was built as. */
 export const APP_VERSION: string = __APP_VERSION__;
 export const APP_BUILT_AT: string = __APP_BUILT_AT__;
-/** The version number people see, like 1.0.3; a local build shows its commit instead. */
+/** The version number people see, like 1.0.3 (a local build: the latest release before it). */
 export const APP_RELEASE: string = __APP_RELEASE__ || `dev ${__APP_COMMIT__}`;
 
 const APPLIED_KEY = 'nostr-buzz:update';
