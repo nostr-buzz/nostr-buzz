@@ -36,6 +36,7 @@ const pages = {
   wallet: () => import("./pages/WalletPage"),
   join: () => import("./pages/JoinPage"),
   people: () => import("./pages/social/PeoplePage"),
+  packs: () => import("./pages/social/FollowPacksPage"),
   explore: () => import("./pages/social/ExplorePage").then(module => ({ default: module.ExplorePage })),
   reads: () => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })),
   write: () => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })),
@@ -50,6 +51,7 @@ const SettingsPage = lazy(pages.settings);
 const WalletPage = lazy(pages.wallet);
 const JoinPage = lazy(pages.join);
 const PeoplePage = lazy(pages.people);
+const FollowPacksPage = lazy(pages.packs);
 const ExplorePage = lazy(pages.explore);
 const ReadsPage = lazy(pages.reads);
 const WriteArticlePage = lazy(pages.write);
@@ -60,7 +62,7 @@ const CommunitiesPage = lazy(pages.communities);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.reads, pages.explore, pages.people, pages.communities, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -93,6 +95,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/explore" element={loading(<ExplorePage />)} />
           <Route path="/social/badges" element={loading(<BadgesPage />)} />
           <Route path="/social/people" element={loading(<PeoplePage />)} />
+          <Route path="/social/packs" element={loading(<FollowPacksPage />)} />
           <Route path="/social/bookmarks" element={loading(<BookmarksPage />)} />
           <Route path="/social/lists" element={loading(<ListsPage />)} />
           <Route path="/social/communities" element={loading(<CommunitiesPage />)} />

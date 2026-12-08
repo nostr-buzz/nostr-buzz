@@ -28,10 +28,16 @@ export function useIsFollowing(pubkey: string | undefined): boolean {
   return !!pubkey && !!follows.data?.includes(pubkey);
 }
 
+interface Change {
+  pubkeys: string[];
+  follow: boolean;
+}
+
 /**
- * Follow or unfollow (NIP-02 kind 3). The newest list is read again first and every other entry
- * (and the content) is kept. If no list can be found but this device knows there is one, nothing
- * is written: publishing a short list would erase the rest of it.
+ * Follow or unfollow (NIP-02 kind 3), one person or many at once (a follow pack). The newest list
+ * is read again first and every other entry (and the content) is kept. If no list can be found but
+ * this device knows there is one, nothing is written: publishing a short list would erase the rest
+ * of it.
  */
 export function useSetFollowing() {
   const { nostr } = useNostr();
@@ -43,9 +49,10 @@ export function useSetFollowing() {
 
   const mutation = useMutation({
     scope: { id: 'nostr-contact-list' },
-    mutationFn: async ({ pubkey, follow }: { pubkey: string; follow: boolean }): Promise<string[]> => {
+    mutationFn: async ({ pubkeys, follow }: Change): Promise<string[]> => {
       if (!user) throw new Error(t('You need to be logged in.'));
-      if (pubkey === user.pubkey) throw new Error(t("You can't follow yourself."));
+      if (pubkeys.length === 1 && pubkeys[0] === user.pubkey) throw new Error(t("You can't follow yourself."));
+      const changing = new Set(pubkeys.filter((pubkey) => pubkey !== user.pubkey && HEX64.test(pubkey)));
       const relays = uniqueRelays([
         ...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url),
         ...discovery,
@@ -59,13 +66,17 @@ export function useSetFollowing() {
         .filter((event) => event.kind === 3 && event.pubkey === user.pubkey && verifyEvent(event))
         .sort((a, b) => b.created_at - a.created_at)[0];
       // What this device already knew, minus the change being made (the button shows it before it is saved).
-      const known = (queryClient.getQueryData<string[]>(followsKey(user.pubkey)) ?? []).filter((item) => item !== pubkey);
+      const known = (queryClient.getQueryData<string[]>(followsKey(user.pubkey)) ?? []).filter((item) => !changing.has(item));
       if (!latest && known.length > 0) throw new Error(t("Couldn't load your follow list, so it was left unchanged. Try again."));
 
       const tags = latest?.tags ?? [];
-      const has = tags.some(([name, value]) => name === 'p' && value === pubkey);
-      if (has === follow) return pubkeysOf(tags);
-      const next = follow ? [...tags, ['p', pubkey]] : tags.filter(([name, value]) => !(name === 'p' && value === pubkey));
+      const listed = new Set(pubkeysOf(tags));
+      const missing = [...changing].filter((pubkey) => !listed.has(pubkey));
+      // Already as asked (changed on another device, say): nothing to publish.
+      if (follow ? !missing.length : ![...changing].some((pubkey) => listed.has(pubkey))) return [...listed];
+      const next = follow
+        ? [...tags, ...missing.map((pubkey) => ['p', pubkey])]
+        : tags.filter(([name, value]) => !(name === 'p' && changing.has(value)));
       const event = await user.signer.signEvent({
         kind: 3,
         content: latest?.content ?? '',
@@ -75,12 +86,13 @@ export function useSetFollowing() {
       await nostr.event(event, { relays, signal: AbortSignal.timeout(10_000) });
       return pubkeysOf(next);
     },
-    onMutate: async ({ pubkey, follow }) => {
+    onMutate: async ({ pubkeys, follow }) => {
       if (!user) return undefined;
       const key = followsKey(user.pubkey);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<string[]>(key);
-      queryClient.setQueryData<string[]>(key, (old = []) => (follow ? [...new Set([...old, pubkey])] : old.filter((item) => item !== pubkey)));
+      const changing = new Set(pubkeys.filter((pubkey) => pubkey !== user.pubkey));
+      queryClient.setQueryData<string[]>(key, (old = []) => (follow ? [...new Set([...old, ...changing])] : old.filter((item) => !changing.has(item))));
       return { previous };
     },
     onError: (error, _input, context) => {
@@ -91,15 +103,21 @@ export function useSetFollowing() {
       }
       toast({ title: t('Could not update'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     },
-    onSuccess: (pubkeys, { pubkey }) => {
-      if (user) queryClient.setQueryData(followsKey(user.pubkey), pubkeys);
-      void queryClient.invalidateQueries({ queryKey: ['nostr', 'followers', pubkey] });
+    onSuccess: (following, { pubkeys }) => {
+      if (user) queryClient.setQueryData(followsKey(user.pubkey), following);
+      const changed = new Set(pubkeys);
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey: [scope, name, pubkey] }) => scope === 'nostr' && name === 'followers' && typeof pubkey === 'string' && changed.has(pubkey),
+      });
     },
   });
 
   return {
-    follow: (pubkey: string) => mutation.mutate({ pubkey, follow: true }),
-    unfollow: (pubkey: string) => mutation.mutate({ pubkey, follow: false }),
+    follow: (pubkey: string) => mutation.mutate({ pubkeys: [pubkey], follow: true }),
+    unfollow: (pubkey: string) => mutation.mutate({ pubkeys: [pubkey], follow: false }),
+    /** Follow many people with one change to the list. `onDone` runs once it is saved. */
+    followAll: (pubkeys: string[], onDone?: () => void) => mutation.mutate({ pubkeys, follow: true }, { onSuccess: () => onDone?.() }),
+    unfollowAll: (pubkeys: string[], onDone?: () => void) => mutation.mutate({ pubkeys, follow: false }, { onSuccess: () => onDone?.() }),
     pending: mutation.isPending,
   };
 }

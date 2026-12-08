@@ -4,6 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
+import { PacksEntry } from '@/components/social/FollowPacks';
 import { PeopleList } from '@/components/social/PeopleList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { StoryRail } from '@/components/social/StoryRail';
@@ -42,6 +43,7 @@ export default function PeoplePage({ pubkey }: { pubkey?: string }) {
           </nav>
         )}
       </SocialHeader>
+      {!pubkey && !followers && user && <PacksEntry />}
       <PeopleList key={`${owner}:${followers}`} owner={owner} followers={followers} />
     </>
   );

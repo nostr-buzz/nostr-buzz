@@ -18,7 +18,7 @@ import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { useToast } from '@/hooks/useToast';
 import { displayName, shortNpub } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import { type PeopleList, peopleCount } from '@/lib/social/lists';
+import { isPack, PEOPLE_LIST, type PeopleList, peopleCount } from '@/lib/social/lists';
 import { cn } from '@/lib/utils';
 
 type Toast = ReturnType<typeof useToast>['toast'];
@@ -154,9 +154,16 @@ export function AddToListDialog({ pubkey, onClose }: { pubkey: string; onClose: 
   );
 }
 
-/** Name a new list, or rename one. */
-export function ListEditorDialog({ list, onClose, onSaved }: { list?: PeopleList; onClose: () => void; onSaved?: (list: PeopleList) => void }) {
-  const save = useSavePeopleList();
+/** Name a new list or pack, or rename one. */
+export function ListEditorDialog({ list, kind = list?.kind ?? PEOPLE_LIST, onClose, onSaved }: {
+  list?: PeopleList;
+  /** For a new one: a people list (the default) or a follow pack. */
+  kind?: number;
+  onClose: () => void;
+  onSaved?: (list: PeopleList) => void;
+}) {
+  const save = useSavePeopleList(kind);
+  const pack = isPack(kind);
   const { toast } = useToast();
   const [title, setTitle] = useState(list?.title ?? '');
   const [description, setDescription] = useState(list?.description ?? '');
@@ -171,7 +178,7 @@ export function ListEditorDialog({ list, onClose, onSaved }: { list?: PeopleList
         onClose();
         onSaved?.(saved);
       },
-      onError: fail(toast, t('Could not save the list')),
+      onError: fail(toast, pack ? t('Could not save the pack') : t('Could not save the list')),
     });
   };
 
@@ -180,8 +187,8 @@ export function ListEditorDialog({ list, onClose, onSaved }: { list?: PeopleList
       <DialogContent className="sm:max-w-sm">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
-            <DialogTitle>{list ? t('Edit list') : t('New list')}</DialogTitle>
-            <DialogDescription>{t('Lists are public.')}</DialogDescription>
+            <DialogTitle>{pack ? (list ? t('Edit pack') : t('New pack')) : list ? t('Edit list') : t('New list')}</DialogTitle>
+            <DialogDescription>{pack ? t('Anyone can follow everyone in it.') : t('Lists are public.')}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <div className="space-y-1.5">
@@ -208,7 +215,7 @@ export function ListEditorDialog({ list, onClose, onSaved }: { list?: PeopleList
 /** Find people and tick them onto a list. Without a search it offers the people you follow. */
 export function AddPeopleDialog({ list, onClose }: { list: PeopleList; onClose: () => void }) {
   const { user } = useCurrentUser();
-  const { lists } = usePeopleLists(user?.pubkey);
+  const { lists } = usePeopleLists(user?.pubkey, list.kind);
   const current = lists.find(item => item.d === list.d) ?? list;
   const [query, setQuery] = useState('');
   const term = useDebounced(query.trim(), 300);

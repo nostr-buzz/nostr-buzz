@@ -9,6 +9,7 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ProfileSearchLink } from '@/components/social/Discovery';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { FollowButton } from '@/components/social/FollowButton';
+import { FollowAllButton, PackHero } from '@/components/social/FollowPacks';
 import { AddPeopleDialog, ListEditorDialog } from '@/components/social/Lists';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import {
@@ -25,7 +26,7 @@ import { useDeletePeopleList, usePeopleLists, useToggleListMember } from '@/hook
 import { useAuthorsFeed } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { t, tf } from '@/lib/i18n';
-import { listRoute, type PeopleList, peopleCount } from '@/lib/social/lists';
+import { isPack, listRoute, PEOPLE_LIST, type PeopleList, peopleCount } from '@/lib/social/lists';
 import { cn } from '@/lib/utils';
 
 /** Members a list's feed asks relays for, at most. */
@@ -143,6 +144,7 @@ function ListFeed({ list, mine, onAdd }: { list: PeopleList; mine: boolean; onAd
 }
 
 function ListMembers({ list, mine, onAdd }: { list: PeopleList; mine: boolean; onAdd: () => void }) {
+  const pack = isPack(list.kind);
   const [count, setCount] = useState(MEMBERS_PAGE);
   // The newest added first.
   const shown = useMemo(() => [...list.members].reverse().slice(0, count), [list.members, count]);
@@ -154,16 +156,19 @@ function ListMembers({ list, mine, onAdd }: { list: PeopleList; mine: boolean; o
   if (!list.members.length) {
     return (
       <FeedEmpty>
-        <p className={cn(mine && 'mb-4')}>{t('No one on this list yet.')}</p>
+        <p className={cn(mine && 'mb-4')}>{pack ? t('No one in this pack yet.') : t('No one on this list yet.')}</p>
         {mine && <AddButton onClick={onAdd} />}
       </FeedEmpty>
     );
   }
   const remove = (pubkey: string) => member.mutate({ list, pubkey, add: false }, {
-    onError: (error) => toast({ title: t('Could not update the list'), description: error.message, variant: 'destructive' }),
+    onError: (error) => toast({ title: pack ? t('Could not update the pack') : t('Could not update the list'), description: error.message, variant: 'destructive' }),
   });
   return (
     <>
+      {pack ? <PackHero pack={list} /> : !mine && (
+        <div className="flex justify-end border-b px-4 py-3 sm:px-6"><FollowAllButton members={list.members} /></div>
+      )}
       <ul className="divide-y">
         {shown.map(pubkey => (
           <li key={pubkey} className="flex items-center gap-3 px-4 py-3 sm:px-6">
@@ -186,24 +191,29 @@ function ListMembers({ list, mine, onAdd }: { list: PeopleList; mine: boolean; o
   );
 }
 
-/** One list: its members' posts, and the members. Opened at its naddr. */
-export function ListPage({ pubkey, identifier }: { pubkey: string; identifier: string }) {
+/**
+ * One list or follow pack: its members' posts, and the members. Opened at its naddr. A pack
+ * opens on its people, with Follow all at the top; a list opens on its posts.
+ */
+export function ListPage({ pubkey, identifier, kind = PEOPLE_LIST }: { pubkey: string; identifier: string; kind?: number }) {
   const { user } = useCurrentUser();
   const mine = user?.pubkey === pubkey;
+  const pack = isPack(kind);
   const navigate = useNavigate();
   const blocked = useIsBlocked(pubkey);
-  const { lists, isLoading } = usePeopleLists(pubkey);
+  const { lists, isLoading } = usePeopleLists(pubkey, kind);
   const list = lists.find(item => item.d === identifier);
   const [params] = useSearchParams();
-  const people = params.get('view') === 'people';
+  const people = pack ? params.get('view') !== 'posts' : params.get('view') === 'people';
   const [dialog, setDialog] = useState<'edit' | 'add' | 'delete'>();
   const remove = useDeletePeopleList();
   const { toast } = useToast();
-  useSeoMeta({ title: tf('{name} · nostr.buzz', { name: list?.title ?? t('List') }) });
+  const fallbackTitle = pack ? t('Follow pack') : t('List');
+  useSeoMeta({ title: tf('{name} · nostr.buzz', { name: list?.title ?? fallbackTitle }) });
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(new URL(listRoute(pubkey, identifier), window.location.origin).href);
+      await navigator.clipboard.writeText(new URL(listRoute(pubkey, identifier, kind), window.location.origin).href);
       toast({ title: t('Link copied') });
     } catch {
       toast({ title: t('Could not copy the link'), variant: 'destructive' });
@@ -212,8 +222,8 @@ export function ListPage({ pubkey, identifier }: { pubkey: string; identifier: s
   const confirmDelete = () => {
     if (!list) return;
     remove.mutate(list, {
-      onSuccess: () => navigate('/social/lists', { replace: true }),
-      onError: (error) => toast({ title: t('Could not delete the list'), description: error.message, variant: 'destructive' }),
+      onSuccess: () => navigate(pack ? '/social/packs' : '/social/lists', { replace: true }),
+      onError: (error) => toast({ title: pack ? t('Could not delete the pack') : t('Could not delete the list'), description: error.message, variant: 'destructive' }),
     });
   };
 
@@ -222,10 +232,11 @@ export function ListPage({ pubkey, identifier }: { pubkey: string; identifier: s
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
           <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full">
-            <Link to={mine ? '/social/lists' : `/${nip19.npubEncode(pubkey)}`} aria-label={mine ? t('Back to Lists') : t('Back')}><ArrowLeft /></Link>
+            <Link to={pack ? '/social/packs' : mine ? '/social/lists' : `/${nip19.npubEncode(pubkey)}`}
+              aria-label={pack ? t('Back to packs') : mine ? t('Back to Lists') : t('Back')}><ArrowLeft /></Link>
           </Button>
           <div className="min-w-0 flex-1">
-            <h1 dir="auto" className="truncate font-display text-xl leading-tight font-bold">{list?.title ?? t('List')}</h1>
+            <h1 dir="auto" className="truncate font-display text-xl leading-tight font-bold">{list?.title ?? fallbackTitle}</h1>
             {list && (
               <p className="truncate text-sm text-muted-foreground">
                 {peopleCount(list.members.length)}
@@ -241,28 +252,33 @@ export function ListPage({ pubkey, identifier }: { pubkey: string; identifier: s
           {list && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('List options')}><MoreHorizontal /></Button>
+                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={pack ? t('Pack options') : t('List options')}><MoreHorizontal /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => void copyLink()}><Link2 /> {t('Copy link')}</DropdownMenuItem>
                 {mine && (
                   <>
-                    <DropdownMenuItem onSelect={() => setDialog('edit')}><Pencil /> {t('Edit list')}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setDialog('edit')}><Pencil /> {pack ? t('Edit pack') : t('Edit list')}</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}><Trash2 /> {t('Delete list')}</DropdownMenuItem>
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}><Trash2 /> {pack ? t('Delete pack') : t('Delete list')}</DropdownMenuItem>
                   </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </div>
-        {list?.description && <p dir="auto" className="px-4 pb-2 text-sm text-muted-foreground sm:px-6">{list.description}</p>}
-        {list && (
+        {list?.description && !pack && <p dir="auto" className="px-4 pb-2 text-sm text-muted-foreground sm:px-6">{list.description}</p>}
+        {list && (pack ? (
+          <nav aria-label={t('Pack views')} className="page-tabs px-4 pb-2 sm:px-6">
+            <Link to={{ search: '' }} replace aria-current={people ? 'page' : undefined}>{t('People')}</Link>
+            <Link to={{ search: '?view=posts' }} replace aria-current={!people ? 'page' : undefined}>{t('Posts')}</Link>
+          </nav>
+        ) : (
           <nav aria-label={t('List views')} className="page-tabs px-4 pb-2 sm:px-6">
             <Link to={{ search: '' }} replace aria-current={!people ? 'page' : undefined}>{t('Posts')}</Link>
             <Link to={{ search: '?view=people' }} replace aria-current={people ? 'page' : undefined}>{t('People')}</Link>
           </nav>
-        )}
+        ))}
       </SocialHeader>
 
       {blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
@@ -270,14 +286,14 @@ export function ListPage({ pubkey, identifier }: { pubkey: string; identifier: s
           ? <ListMembers key={list.d} list={list} mine={mine} onAdd={() => setDialog('add')} />
           : <ListFeed list={list} mine={mine} onAdd={() => setDialog('add')} />)
         : isLoading ? <Rows />
-        : <FeedEmpty><p className="font-semibold text-foreground">{t('List not found')}</p><p className="mt-1">{t('It may have been deleted.')}</p></FeedEmpty>}
+        : <FeedEmpty><p className="font-semibold text-foreground">{pack ? t('Pack not found') : t('List not found')}</p><p className="mt-1">{t('It may have been deleted.')}</p></FeedEmpty>}
 
       {list && mine && dialog === 'edit' && <ListEditorDialog list={list} onClose={() => setDialog(undefined)} />}
       {list && mine && dialog === 'add' && <AddPeopleDialog list={list} onClose={() => setDialog(undefined)} />}
       {list && mine && dialog === 'delete' && (
         <AlertDialog open onOpenChange={open => { if (!open && !remove.isPending) setDialog(undefined); }}>
           <AlertDialogContent>
-            <AlertDialogHeader><AlertDialogTitle>{t('Delete this list?')}</AlertDialogTitle></AlertDialogHeader>
+            <AlertDialogHeader><AlertDialogTitle>{pack ? t('Delete this pack?') : t('Delete this list?')}</AlertDialogTitle></AlertDialogHeader>
             <AlertDialogBody><AlertDialogDescription>{t('The people on it are not told.')}</AlertDialogDescription></AlertDialogBody>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={remove.isPending}>{t('Cancel')}</AlertDialogCancel>

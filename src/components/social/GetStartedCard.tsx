@@ -102,7 +102,7 @@ export function GetStartedCard({ pubkey }: { pubkey: string }) {
         ? tf('{done} of {total} so far.', { done: count(following), total: count(FOLLOW_GOAL) })
         : t('Fill your timeline.'),
       done: following >= FOLLOW_GOAL,
-      action: (next) => <StepButton next={next} asChild><Link to="/social/people">{t('Find people')}</Link></StepButton>,
+      action: (next) => <StepButton next={next} asChild><Link to="/social/packs">{t('Find people')}</Link></StepButton>,
     },
     {
       key: 'post',

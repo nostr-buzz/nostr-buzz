@@ -309,3 +309,13 @@ Zapping such a post looks up every person's Lightning address first, then pays e
 part of the amount (whole sats, the remainder to the largest fractions) in turn. Each part is its
 own kind `9734` zap request with `p` = that person and the post's `e` and `k` tags. A person
 without a reachable wallet is left out and their part goes to the others.
+
+## Follow packs
+
+No new event kinds. Follow packs are [NIP-51](https://github.com/nostr-protocol/nips/blob/master/51.md)
+starter packs: kind `39089` with `d`, `title`, optional `description` and `image`, and a `p` tag per
+person. Media starter packs (kind `39092`) are shown the same way. Packs made here are kind `39089`.
+
+A pack is opened at its `naddr`, read only from its author. Follow all adds every person not yet
+followed to the kind `3` list in one event, keeping everything else in it. Suggested packs leave out
+packs by blocked people and packs with a `content-warning` tag or an adult title.
