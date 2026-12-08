@@ -2443,4 +2443,5 @@ export const fa: Record<string, string> = {
   "All downloads": "همهٔ دانلودها",
   "Apps": "برنامه‌ها",
   "On all your devices": "روی همهٔ دستگاه‌هایتان",
+  "Mark all as read": "خواندن همه",
 };

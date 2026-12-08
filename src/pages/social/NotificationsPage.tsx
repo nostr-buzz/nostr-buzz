@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { AtSign, Award, Check, Heart, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
+import { AtSign, Award, Check, CheckCheck, Heart, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -22,7 +22,7 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type NotificationType, type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
-import { useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
+import { useMarkAllNotificationsRead, useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
 import { conversationRoute } from '@/lib/dm/conversation';
@@ -53,6 +53,7 @@ export default function NotificationsPage() {
     ? [...kept, ...filtered].sort((a, b) => b.event.created_at - a.event.created_at)
     : kept, [showFiltered, kept, filtered]);
   const markSeen = useMarkNotificationsSeen();
+  const { unread, markAllRead } = useMarkAllNotificationsRead();
   const newestId = items[0]?.event.id;
   const [visibleCount, setVisibleCount] = useState(25);
   const [params] = useSearchParams();
@@ -90,12 +91,20 @@ export default function NotificationsPage() {
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
           <h1 className="font-display text-xl font-bold">{t('Notifications')}</h1>
           {user && (
-            <button type="button" aria-pressed={followsOnly} onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
-              className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
-                followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
-              {followsOnly ? <Check aria-hidden="true" className="size-4" /> : <UsersRound aria-hidden="true" className="size-4" />}
-              {t('People I follow')}
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button type="button" onClick={() => void markAllRead()} disabled={unread === 0}
+                aria-label={t('Mark all as read')} title={t('Mark all as read')}
+                className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 motion-safe:transition-colors sm:px-3.5 pointer-coarse:h-11 pointer-coarse:min-w-11">
+                <CheckCheck aria-hidden="true" className="size-4" />
+                <span className="hidden sm:inline">{t('Mark all as read')}</span>
+              </button>
+              <button type="button" aria-pressed={followsOnly} onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
+                className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
+                  followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+                {followsOnly ? <Check aria-hidden="true" className="size-4" /> : <UsersRound aria-hidden="true" className="size-4" />}
+                {t('People I follow')}
+              </button>
+            </div>
           )}
         </div>
         {user && (
