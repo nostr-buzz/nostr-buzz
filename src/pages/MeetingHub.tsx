@@ -33,7 +33,7 @@ export default function MeetingHub() {
       <SectionHeader section="meeting" />
       <main className="safe-sides">
         {/* The side padding is on this inner element: .safe-sides sets its own (for the notch) and would replace it. */}
-        <div className="mx-auto max-w-xl px-4 pt-6 pb-[calc(var(--safe-bottom)+6rem)] sm:px-6 md:pb-[max(2rem,var(--safe-bottom))] sm:pt-10">
+        <div className="mx-auto max-w-2xl px-4 pt-6 pb-[calc(var(--safe-bottom)+6rem)] md:pb-[max(2rem,var(--safe-bottom))] sm:pt-10">
         <header className="mb-6 sm:mb-8">
           <div className="flex items-center gap-4">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm"><Video aria-hidden="true" className="size-7" /></span>
