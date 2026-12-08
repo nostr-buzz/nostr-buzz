@@ -48,6 +48,8 @@ const pages = {
   bookmarks: () => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })),
   lists: () => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })),
   communities: () => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })),
+  groups: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupsPage })),
+  group: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupPage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const EmojiPacksPage = lazy(pages.emojis);
@@ -63,10 +65,12 @@ const BadgesPage = lazy(pages.badges);
 const BookmarksPage = lazy(pages.bookmarks);
 const ListsPage = lazy(pages.lists);
 const CommunitiesPage = lazy(pages.communities);
+const GroupsPage = lazy(pages.groups);
+const GroupPage = lazy(pages.group);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -103,6 +107,8 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/bookmarks" element={loading(<BookmarksPage />)} />
           <Route path="/social/lists" element={loading(<ListsPage />)} />
           <Route path="/social/communities" element={loading(<CommunitiesPage />)} />
+          <Route path="/social/groups" element={loading(<GroupsPage />)} />
+          <Route path="/social/groups/:relay/:id" element={loading(<GroupPage />)} />
           <Route path="/social/notifications" element={<NotificationsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

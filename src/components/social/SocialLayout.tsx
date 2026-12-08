@@ -1,4 +1,4 @@
-import { Award, Bell, Bookmark, BookOpen, Compass, Feather, Home, Library, List, MessageCircle, Package, Settings, Sticker, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { Award, Bell, Bookmark, BookOpen, Compass, Feather, Home, Library, List, MessageCircle, MessagesSquare, Package, Settings, Sticker, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Children, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
@@ -121,7 +121,8 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const identifier = useMatch('/:nip19')?.params.nip19;
   const kind = identifier?.startsWith('naddr1') ? addressKind(identifier) : undefined;
   const readingArticle = kind === 30023;
-  const activePath = kind === 30030 ? '/social/emojis' : kind === BADGE_DEFINITION ? '/social/badges' : readsIndex || writing || readingArticle ? '/social/reads' : pathname.replace(/\/$/, '') || '/';
+  const activePath = kind === 30030 ? '/social/emojis' : kind === BADGE_DEFINITION ? '/social/badges' : readsIndex || writing || readingArticle ? '/social/reads'
+    : pathname.startsWith('/social/groups/') ? '/social/groups' : pathname.replace(/\/$/, '') || '/';
 
   useEffect(() => {
     if (writing) document.getElementById('article-title')?.focus({ preventScroll: true });
@@ -146,6 +147,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     { to: '/social/people', label: t('People'), icon: Users, inMore: true },
     { to: '/social/packs', label: t('Follow packs'), icon: Package, inMore: true },
     { to: '/social/communities', label: t('Communities'), icon: UsersRound, inMore: true },
+    { to: '/social/groups', label: t('Groups'), icon: MessagesSquare, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
     ...(user ? [{ to: '/social/bookmarks', label: t('Bookmarks'), icon: Bookmark, inMore: true }] : []),
     ...(user ? [{ to: '/social/lists', label: t('Lists'), icon: List, inMore: true }] : []),

@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { lazy, Suspense } from 'react';
 
@@ -16,6 +16,7 @@ import { ProfilePage } from './ProfilePage';
 
 import { t } from '@/lib/i18n';
 import { COMMUNITY } from '@/lib/social/communities';
+import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/relayGroups';
 import { isPack, PEOPLE_LIST } from '@/lib/social/lists';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
@@ -73,6 +74,12 @@ export function NIP19Page() {
       }
       if (decoded.data.kind === COMMUNITY) {
         return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CommunityPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+      }
+      if (decoded.data.kind === GROUP_META) {
+        // A relay group's code: its relay comes with it, and maybe an invite (?invite=).
+        const relay = groupRelay(decoded.data.relays?.[0]);
+        const id = decoded.data.identifier;
+        if (relay && isGroupId(id)) return <Navigate replace to={groupRoute({ relay, id }, params.get('invite') ?? undefined)} />;
       }
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
