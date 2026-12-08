@@ -15,6 +15,7 @@ import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
 import { t } from '@/lib/i18n';
+import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
 import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/relayGroups';
 import { LIVE_EVENT } from '@/lib/social/live';
@@ -26,6 +27,7 @@ const ListPage = lazy(() => import('./social/ListsPage').then(module => ({ defau
 const CommunityPage = lazy(() => import('./social/CommunitiesPage').then(module => ({ default: module.CommunityPage })));
 const LiveStreamPage = lazy(() => import('./social/LivePage').then(module => ({ default: module.LiveStreamPage })));
 const AddressableVideoPage = lazy(() => import('./social/MediaPage').then(module => ({ default: module.AddressableVideoPage })));
+const CalendarEventPage = lazy(() => import('./social/EventsPage').then(module => ({ default: module.CalendarEventPage })));
 
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
@@ -90,6 +92,9 @@ export function NIP19Page() {
       }
       if (decoded.data.kind === VIDEO_ADDRESSABLE || decoded.data.kind === SHORT_VIDEO_ADDRESSABLE) {
         return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><AddressableVideoPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+      }
+      if (decoded.data.kind === DATE_EVENT || decoded.data.kind === TIME_EVENT) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CalendarEventPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
