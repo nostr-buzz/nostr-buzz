@@ -1,0 +1,13 @@
+{
+  "name": "nostr-buzz-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "nostr.buzz for Mac, Windows and Linux",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

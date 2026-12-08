@@ -1,0 +1,91 @@
+name: Desktop app
+
+# A tag like desktop-v1.0.0 builds the Windows and Linux versions of the desktop app and adds
+# them, with their signed updates, to that tag's release (made as a draft when it doesn't exist
+# yet). The Mac version is built, signed and notarized on a Mac and added to the same release,
+# then latest.json, which the installed apps read to update (desktop/README.md).
+on:
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag \
+              --title "nostr.buzz for desktop ${TAG#desktop-v}" \
+              --notes-file desktop/release-notes.md
+
+  build:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # Signs the updates the installed apps fetch (the key's public half is in tauri.conf.json).
+      - name: Build
+        run: npx tauri build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Add to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          cd src-tauri/target/release/bundle
+          files=(nsis/*.exe msi/*.msi appimage/*.AppImage deb/*.deb rpm/*.rpm nsis/*.sig msi/*.sig appimage/*.sig deb/*.sig rpm/*.sig)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No installers were built."
+            exit 1
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber

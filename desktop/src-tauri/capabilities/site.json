@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "site",
+  "description": "What nostr.buzz itself may ask of the app: notifications, nothing else.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://nostr.buzz/*"]
+  },
+  "permissions": ["notification:default"]
+}

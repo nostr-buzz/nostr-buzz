@@ -5,7 +5,9 @@ dist
 *.tsbuildinfo
 .tsbuildinfo
 push-server/data
-desktop/macos/build
+desktop/node_modules
+desktop/src-tauri/target
+desktop/src-tauri/gen
 
 # Personal Claude Code settings
 .claude/settings.local.json
