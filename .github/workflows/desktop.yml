@@ -1,46 +1,77 @@
 name: Desktop app
 
-# A tag like desktop-v1.0.0 builds the Windows and Linux versions of the desktop app and adds
-# them, with their signed updates, to that tag's release (made as a draft when it doesn't exist
-# yet). The Mac version is built, signed and notarized on a Mac and added to the same release,
-# then latest.json, which the installed apps read to update (desktop/README.md).
+# Every push to main that changes the desktop app (desktop/) releases a new version of it: the
+# Mac, Windows and Linux versions are built here, signed (and notarized on the Mac), and published
+# as the latest release; installed apps then update themselves from it. A change to the site
+# alone needs no new version, since the app shows https://nostr.buzz itself. To release anyway,
+# run this workflow from the Actions tab.
+#
+# The version is the one after the latest release, or the one in tauri.conf.json when that is
+# newer (desktop/version.mjs). Secrets: TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) sign the updates;
+# the APPLE_* ones come from desktop/setup-github.sh.
 on:
   push:
-    tags: ['desktop-v*']
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+# One release at a time, so two pushes never take the same version.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-release
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Pick the version
+        id: version
+        run: |
+          latest=$(git ls-remote --tags --refs origin 'desktop-v*' | sed 's#.*refs/tags/desktop-v##' | sort -V | tail -1)
+          version=$(node desktop/version.mjs next $latest)
+          echo "Latest release: ${latest:-none}. This one: $version."
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=desktop-v$version" >> "$GITHUB_OUTPUT"
 
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --draft --verify-tag \
-              --title "nostr.buzz for desktop ${TAG#desktop-v}" \
-              --notes-file desktop/release-notes.md
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          gh release create "$TAG" --draft --verify-tag \
+            --title "nostr.buzz for desktop $VERSION" \
+            --notes-file desktop/release-notes.md
 
   build:
     needs: release
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        include:
+          - os: macos-latest
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: windows-latest
+          - os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
+        shell: bash
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v5
 
@@ -51,6 +82,8 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -62,30 +95,84 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
+      - name: Mac signing secrets
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || { echo "::error::The secret $name is missing. Run desktop/setup-github.sh once on the Mac."; exit 1; }
+          done
+
       - name: Install
         run: npm ci
+
+      - name: Set the version
+        run: node version.mjs set "$VERSION"
 
       - name: Test
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       # Signs the updates the installed apps fetch (the key's public half is in tauri.conf.json).
+      # On the Mac it also signs the app with the Developer ID, notarizes it and staples it.
       - name: Build
-        run: npx tauri build
+        run: npx tauri build ${TARGET:+--target "$TARGET"}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+
+      # The disk image too, so it opens without a warning even offline.
+      - name: Notarize the disk image
+        if: runner.os == 'macOS'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          dmg=$(ls src-tauri/target/$TARGET/release/bundle/dmg/*.dmg)
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "$dmg"
 
       - name: Add to the release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
-          cd src-tauri/target/release/bundle
-          files=(nsis/*.exe msi/*.msi appimage/*.AppImage deb/*.deb rpm/*.rpm nsis/*.sig msi/*.sig appimage/*.sig deb/*.sig rpm/*.sig)
+          cd "src-tauri/target/${TARGET:+$TARGET/}release/bundle"
+          # The Mac update gets the version in its name, so each release's files stay apart.
+          if [ -f macos/nostr.buzz.app.tar.gz ]; then
+            mv macos/nostr.buzz.app.tar.gz "macos/nostr.buzz_${VERSION}_universal.app.tar.gz"
+            mv macos/nostr.buzz.app.tar.gz.sig "macos/nostr.buzz_${VERSION}_universal.app.tar.gz.sig"
+          fi
+          files=(dmg/*.dmg macos/*.app.tar.gz macos/*.app.tar.gz.sig
+            nsis/*.exe msi/*.msi appimage/*.AppImage deb/*.deb rpm/*.rpm
+            nsis/*.sig msi/*.sig appimage/*.sig deb/*.sig rpm/*.sig)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::No installers were built."
             exit 1
           fi
           gh release upload "$TAG" "${files[@]}" --clobber
+
+  # Only when every version is in: adds latest.json, which the installed apps read, and publishes.
+  publish:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          desktop/release-manifest.sh "$TAG"
+          gh release edit "$TAG" --draft=false --latest

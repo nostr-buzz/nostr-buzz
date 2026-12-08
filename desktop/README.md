@@ -26,21 +26,29 @@ Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
 
 ## Release
 
-1. Set the same version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
-2. Push a tag `desktop-v<version>`. The `Desktop app` workflow drafts the release and adds the
-   Windows and Linux installers with their signed updates.
-3. On a Mac: `./release-mac.sh desktop-v<version>` builds, signs and notarizes the Mac version
-   and adds it.
-4. `./release-manifest.sh desktop-v<version>` adds `latest.json`, from the signatures.
-5. Publish the draft. Installed apps update from it within 6 hours.
+Push to `main`. When the push changes `desktop/`, the `Desktop app` workflow
+(`.github/workflows/desktop.yml`) releases a new version:
 
-Updates are signed with `~/.tauri/nostr-buzz-updater.key`; its password is in the Mac's Keychain
-(`nostr-buzz-updater`), and the workflow has both as the secrets `TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a backup: without the key, installed apps can't be
-updated any more.
+1. It picks the version: the one after the latest release, or the one in `tauri.conf.json` when
+   that is newer. Set it there to move to 1.1.0 or 2.0.0 (`version.mjs`).
+2. It builds the Mac (Apple silicon and Intel), Windows and Linux versions. On the Mac it signs
+   with the Developer ID and notarizes the app and the disk image.
+3. It adds `latest.json` (`release-manifest.sh`) and publishes the release. Installed apps update
+   from it at their next start, or within 6 hours.
 
-The Mac build needs `rustup target add x86_64-apple-darwin` and, once, the notary profile:
-`xcrun notarytool store-credentials nostr-buzz-notary --apple-id <Apple ID> --team-id <team>`.
+A change to the site alone needs no new version: the app shows the site. To release anyway, run
+the workflow from the Actions tab. When a build fails, the release stays a draft and nothing
+reaches the installed apps.
+
+The workflow's secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` sign the updates. The key
+  is `~/.tauri/nostr-buzz-updater.key` and its password is in the Mac's Keychain
+  (`nostr-buzz-updater`). Keep a backup: without the key, installed apps can't be updated any more.
+- `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_ID` and
+  `APPLE_PASSWORD` sign and notarize the Mac version. `./setup-github.sh` sets them once, from the
+  Developer ID in the Keychain and an app-specific password of the Apple ID. Run it again when
+  the certificate or the password changes.
 
 ## Icons
 

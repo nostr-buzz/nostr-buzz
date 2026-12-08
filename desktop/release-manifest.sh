@@ -1,6 +1,6 @@
 #!/bin/bash
-# Writes latest.json for a release and adds it: what the installed apps read to update. Run it
-# once every version (Mac, Windows, Linux) and its .sig file is in the release.
+# Writes latest.json for a release and adds it: what the installed apps read to update. The
+# release workflow runs it once every version (Mac, Windows, Linux) and its .sig file is in.
 #
 #   ./release-manifest.sh desktop-v1.0.0
 set -euo pipefail
