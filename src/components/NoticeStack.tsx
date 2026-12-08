@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, startTransition, useCallback, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 const NoticeHost = createContext<HTMLDivElement | null>(null);
@@ -20,9 +20,12 @@ export function NoticeStackProvider({ children }: { children: ReactNode }) {
 /** The stack grows into the message list from its lower edge, above the entire editor. */
 export function ChatNoticeAnchor() {
   const setHost = useContext(SetChatHost);
+  // A chat kept mounted while another section shows gets its anchor back when it shows again.
+  // Moving the notices there can wait a frame: it must not hold up the chat's first paint.
+  const attach = useCallback((node: HTMLDivElement | null) => startTransition(() => setHost?.(node)), [setHost]);
   return (
     <div className="pointer-events-none relative z-30 h-0 shrink-0">
-      <div ref={setHost} className="notice-stack absolute inset-x-0 bottom-3" />
+      <div ref={attach} className="notice-stack absolute inset-x-0 bottom-3" />
     </div>
   );
 }

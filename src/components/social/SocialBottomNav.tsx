@@ -1,13 +1,17 @@
 import { Ellipsis, type LucideIcon } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { cn } from '@/lib/utils';
 
 import { isRtl, t, tf } from '@/lib/i18n';
 export interface BottomNavItem {
+  /** The page, for marking the current one. */
   to: string;
+  /** Where the link goes (the page as it was left), when it differs from `to`. */
+  href?: string;
   label: string;
   icon: LucideIcon;
   badge?: number;
@@ -58,6 +62,8 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
   const moreBadge = moreItems.reduce((total, item) => total + (item.badge ?? 0), 0) || unseen;
   const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: t('More'), icon: Ellipsis, badge: moreBadge, more: true }] : [])];
   const activeIndex = entries.findIndex((entry) => (entry.more ? moreActive : entry.to === activePath));
+  // Tapping the item for the page already open scrolls it to the top instead.
+  const here = pathKey(useLocation().pathname);
 
   const [minimized, setMinimized] = useState(false);
   const [roomy, setRoomy] = useState(() => window.matchMedia(LABEL_MIN_WIDTH).matches);
@@ -73,8 +79,14 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
 
   // The label's natural width, so the item and the highlight can grow to exactly fit it.
   const labelKey = entries.map((entry) => entry.label).join('|');
+  // Unchanged widths set no state: a bar shown again (its page kept while away) then costs
+  // nothing before it paints.
   useLayoutEffect(() => {
-    const measure = () => setLabelWidths(labels.current.map((label) => Math.ceil(label?.offsetWidth ?? 0)));
+    const measure = () => {
+      if (!labels.current.some((label) => label?.getClientRects().length)) return;
+      const widths = labels.current.map((label) => Math.ceil(label?.offsetWidth ?? 0));
+      setLabelWidths((shown) => (shown.length === widths.length && shown.every((width, index) => width === widths[index]) ? shown : widths));
+    };
     measure();
     void document.fonts?.ready.then(measure);
   }, [labelKey]);
@@ -148,7 +160,12 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
           const style = { width: widthOf(index), height: size };
           if (!entry.more) {
             return (
-              <Link key={entry.to} to={entry.to} aria-current={active ? 'page' : undefined} title={entry.label}
+              <Link key={entry.to} to={entry.href ?? entry.to} aria-current={active ? 'page' : undefined} title={entry.label}
+                onClick={(event) => {
+                  if (entry.to !== here) return;
+                  event.preventDefault();
+                  scrollPageToTop();
+                }}
                 aria-label={entry.badge ? tf('{label} ({n} new)', { label: entry.label, n: entry.badge }) : entry.label} className={itemClass(active)} style={style}>
                 {body(entry, index, active)}
               </Link>
@@ -164,7 +181,7 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
               <DropdownMenuContent side="top" align="end" sideOffset={12} className="min-w-48 motion-reduce:animate-none">
                 {moreItems.map((item) => (
                   <DropdownMenuItem key={item.to} asChild>
-                    <Link to={item.to} aria-current={item.to === activePath ? 'page' : undefined} className="min-h-11 aria-[current=page]:font-bold">
+                    <Link to={item.href ?? item.to} aria-current={item.to === activePath ? 'page' : undefined} className="min-h-11 aria-[current=page]:font-bold">
                       <item.icon aria-hidden="true" />{item.label}
                       {!!item.badge && <span className="ms-auto rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{item.badge}<span className="sr-only">{t(' new')}</span></span>}
                     </Link>

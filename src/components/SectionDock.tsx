@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { SocialBottomNav } from '@/components/social/SocialBottomNav';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
 import { t } from '@/lib/i18n';
+import { sectionHref } from '@/lib/keptPages';
 
 export type Section = 'messenger' | 'social' | 'meeting' | 'wallet';
 
@@ -21,8 +22,8 @@ export function SectionDock({ current, accessory }: { current?: Section; accesso
     <SocialBottomNav
       label={t('Sections')}
       items={[
-        { to: PATHS.messenger, label: t('Messages'), icon: MessageCircle, badge: counts.messenger },
-        { to: PATHS.social, label: t('Social'), icon: Newspaper, badge: counts.social },
+        { to: PATHS.messenger, href: sectionHref('messenger'), label: t('Messages'), icon: MessageCircle, badge: counts.messenger },
+        { to: PATHS.social, href: sectionHref('social'), label: t('Social'), icon: Newspaper, badge: counts.social },
         { to: PATHS.meeting, label: t('Meeting'), icon: Video },
         { to: PATHS.wallet, label: t('Wallet'), icon: Wallet },
       ]}

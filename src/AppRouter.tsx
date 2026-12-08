@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { type ReactNode, lazy, Suspense, useContext, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, NavigationType, Outlet, Route, Routes, UNSAFE_LocationContext as LocationContext } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { EdgeSwipeBack } from "./components/EdgeSwipeBack";
 
@@ -23,22 +23,167 @@ import { GlobalSearch } from "./components/GlobalSearch";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { MeetingDock } from "./components/meeting/MeetingDock";
 import { PageLoading } from "./components/PageLoading";
+import { Kept, type Place } from "./components/KeepAlive";
+import { useCurrentUser } from "./hooks/useCurrentUser";
+import { rememberSection, samePlace, type Section, sectionOf } from "./lib/keptPages";
 
 // Pages most visits never open are downloaded when first opened, so the first screen
-// (chats, the feed) does not wait for them.
-const EmojiPacksPage = lazy(() => import("./pages/EmojiPacksPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const WalletPage = lazy(() => import("./pages/WalletPage"));
-const JoinPage = lazy(() => import("./pages/JoinPage"));
-const PeoplePage = lazy(() => import("./pages/social/PeoplePage"));
-const ExplorePage = lazy(() => import("./pages/social/ExplorePage").then(module => ({ default: module.ExplorePage })));
-const ReadsPage = lazy(() => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })));
-const WriteArticlePage = lazy(() => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })));
-const BadgesPage = lazy(() => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })));
-const BookmarksPage = lazy(() => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })));
-const ListsPage = lazy(() => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })));
-const CommunitiesPage = lazy(() => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })));
-const MeetingHub = lazy(() => import("./pages/MeetingHub"));
+// (chats, the feed) does not wait for them. Once the app is idle they are fetched ahead,
+// so opening one from the bars shows it at once.
+const pages = {
+  emojis: () => import("./pages/EmojiPacksPage"),
+  settings: () => import("./pages/SettingsPage"),
+  wallet: () => import("./pages/WalletPage"),
+  join: () => import("./pages/JoinPage"),
+  people: () => import("./pages/social/PeoplePage"),
+  explore: () => import("./pages/social/ExplorePage").then(module => ({ default: module.ExplorePage })),
+  reads: () => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })),
+  write: () => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })),
+  badges: () => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })),
+  bookmarks: () => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })),
+  lists: () => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })),
+  communities: () => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })),
+  meeting: () => import("./pages/MeetingHub"),
+};
+const EmojiPacksPage = lazy(pages.emojis);
+const SettingsPage = lazy(pages.settings);
+const WalletPage = lazy(pages.wallet);
+const JoinPage = lazy(pages.join);
+const PeoplePage = lazy(pages.people);
+const ExplorePage = lazy(pages.explore);
+const ReadsPage = lazy(pages.reads);
+const WriteArticlePage = lazy(pages.write);
+const BadgesPage = lazy(pages.badges);
+const BookmarksPage = lazy(pages.bookmarks);
+const ListsPage = lazy(pages.lists);
+const CommunitiesPage = lazy(pages.communities);
+const MeetingHub = lazy(pages.meeting);
+
+/** Pages reached from the bars, fetched ahead once the app is idle. */
+const AHEAD = [pages.reads, pages.explore, pages.people, pages.communities, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+
+function loading(page: ReactNode) {
+  return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
+}
+
+/*
+ * The app's sections. Each stays mounted once opened, hidden while another shows, so
+ * switching between Messages, Social, Meeting, Wallet and Settings is instant and each comes
+ * back as it was left (the open chat, the feed and its place).
+ */
+const SECTIONS: Record<Section, ReactNode> = {
+  messenger: (
+    <StoriesProvider>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/" element={<Index />} />
+          <Route path="/chat/:id" element={<ChatPage />} />
+        </Route>
+      </Routes>
+    </StoriesProvider>
+  ),
+  social: (
+    <StoriesProvider>
+      <Routes>
+        <Route element={<SocialLayout />}>
+          <Route path="/social" element={<SocialHome />} />
+          <Route path="/social/reads" element={loading(<ReadsPage />)} />
+          <Route path="/social/reads/write" element={loading(<WriteArticlePage />)} />
+          <Route path="/social/emojis" element={loading(<EmojiPacksPage />)} />
+          <Route path="/social/explore" element={loading(<ExplorePage />)} />
+          <Route path="/social/badges" element={loading(<BadgesPage />)} />
+          <Route path="/social/people" element={loading(<PeoplePage />)} />
+          <Route path="/social/bookmarks" element={loading(<BookmarksPage />)} />
+          <Route path="/social/lists" element={loading(<ListsPage />)} />
+          <Route path="/social/communities" element={loading(<CommunitiesPage />)} />
+          <Route path="/social/notifications" element={<NotificationsPage />} />
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </StoriesProvider>
+  ),
+  // Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one).
+  wallet: loading(<WalletPage />),
+  meeting: loading(<MeetingHub />),
+  settings: <StoriesProvider>{loading(<SettingsPage />)}</StoriesProvider>,
+};
+const SECTION_ORDER = Object.keys(SECTIONS) as Section[];
+
+/** Pages outside the sections: opened fresh each time. */
+const OTHER_PAGES = (
+  <Routes>
+    <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
+    <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
+      <Route path="/:nip19" element={<NIP19Page />} />
+    </Route>
+    {/* The page itself is drawn by MeetingDock below, so a meeting outlives its page. */}
+    <Route path="/meeting/:slug" element={null} />
+    {/* Group invite links: /join/<group npub>#k=… */}
+    <Route path="/join/:npub" element={loading(<JoinPage />)} />
+    {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+    <Route path="*" element={<NotFound />} />
+  </Routes>
+);
+
+/** An address no one has opened yet, for drawing a section ahead of its first visit. */
+function placeAt(pathname: string): Place {
+  return { location: { pathname, search: "", hash: "", state: null, key: "default" }, navigationType: NavigationType.Pop };
+}
+
+/** How long after start the next likely section is drawn (hidden) and pages are fetched ahead. */
+const AHEAD_DELAY = 1500;
+
+function Sections() {
+  const live = useContext(LocationContext);
+  const { user } = useCurrentUser();
+  const current = sectionOf(live.location.pathname);
+  const [places, setPlaces] = useState<Partial<Record<Section, Place>>>({});
+  const [shown, setShown] = useState(current);
+  if (shown !== current) setShown(current);
+  // A section shown again at the address it was left at keeps its place, so it only shows.
+  // Arriving at a new address from another section is not a step inside this one: its panes
+  // do not slide in.
+  if (current && !samePlace(places[current], live)) {
+    const arriving = shown !== current && shown !== undefined;
+    setPlaces({ ...places, [current]: arriving ? { ...live, navigationType: NavigationType.Pop } : live });
+  }
+
+  useEffect(() => {
+    if (current) rememberSection(current, live.location.pathname + live.location.search);
+  }, [current, live]);
+
+  // Once the first screen is up, draw Messages and Social ahead (hidden, at idle priority) and
+  // fetch the other pages, so the first switch is as quick as the ones after it. Not for a
+  // visitor on the landing page, which should stay light.
+  const landing = !user && current === "messenger";
+  useEffect(() => {
+    if (landing) return;
+    const timer = window.setTimeout(() => {
+      setPlaces((opened) => ({
+        social: placeAt("/social"),
+        ...(user ? { messenger: placeAt("/") } : {}),
+        ...opened,
+      }));
+      for (const page of AHEAD) void page().catch(() => undefined);
+    }, AHEAD_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [user, landing]);
+
+  return (
+    <>
+      {SECTION_ORDER.map((section) => {
+        const place = places[section];
+        if (!place) return null;
+        return (
+          <Kept key={section} shown={section === current} place={place}>
+            {SECTIONS[section]}
+          </Kept>
+        );
+      })}
+      {!current && OTHER_PAGES}
+    </>
+  );
+}
 
 export function AppRouter() {
   return (
@@ -59,39 +204,7 @@ export function AppRouter() {
             <IncomingZaps />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
-            <Routes>
-              <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
-              {/* Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one). */}
-              <Route path="/wallet" element={<Suspense fallback={<PageLoading />}><WalletPage /></Suspense>} />
-              <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
-                <Route element={<AppShell />}>
-                  <Route path="/" element={<Index />} />
-                  <Route path="/chat/:id" element={<ChatPage />} />
-                </Route>
-                <Route path="/settings" element={<Suspense fallback={<PageLoading />}><SettingsPage /></Suspense>} />
-                <Route element={<SocialLayout />}>
-                  <Route path="/social" element={<SocialHome />} />
-                  <Route path="/social/reads" element={<Suspense fallback={<PageLoading />}><ReadsPage /></Suspense>} />
-                  <Route path="/social/reads/write" element={<Suspense fallback={<PageLoading />}><WriteArticlePage /></Suspense>} />
-                  <Route path="/social/emojis" element={<Suspense fallback={<PageLoading />}><EmojiPacksPage /></Suspense>} />
-                  <Route path="/social/explore" element={<Suspense fallback={<PageLoading />}><ExplorePage /></Suspense>} />
-                  <Route path="/social/badges" element={<Suspense fallback={<PageLoading />}><BadgesPage /></Suspense>} />
-                  <Route path="/social/people" element={<Suspense fallback={<PageLoading />}><PeoplePage /></Suspense>} />
-                  <Route path="/social/bookmarks" element={<Suspense fallback={<PageLoading />}><BookmarksPage /></Suspense>} />
-                  <Route path="/social/lists" element={<Suspense fallback={<PageLoading />}><ListsPage /></Suspense>} />
-                  <Route path="/social/communities" element={<Suspense fallback={<PageLoading />}><CommunitiesPage /></Suspense>} />
-                  <Route path="/social/notifications" element={<NotificationsPage />} />
-                </Route>
-                <Route path="/:nip19" element={<NIP19Page />} />
-              </Route>
-              <Route path="/meeting" element={<Suspense fallback={<PageLoading />}><MeetingHub /></Suspense>} />
-              {/* The page itself is drawn by MeetingDock below, so a meeting outlives its page. */}
-              <Route path="/meeting/:slug" element={null} />
-              {/* Group invite links: /join/<group npub>#k=… */}
-              <Route path="/join/:npub" element={<Suspense fallback={<PageLoading />}><JoinPage /></Suspense>} />
-              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+            <Sections />
             {/* A meeting under way: its page, or a small window over the others. */}
             <MeetingDock />
           </MediaViewerProvider>

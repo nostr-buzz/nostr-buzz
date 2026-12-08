@@ -5,6 +5,7 @@ import { Logo } from '@/components/brand/Brand';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
 import { openGlobalSearch } from '@/lib/globalSearch';
+import { sectionHref } from '@/lib/keptPages';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -53,7 +54,7 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
         <DropdownMenuSeparator />
         {destinations.map(({ id, to, label, icon: Icon }) => (
           <DropdownMenuItem key={id} asChild className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium aria-[current=location]:bg-accent/60">
-            <Link to={to} aria-current={current === id ? 'location' : undefined}>
+            <Link to={id === 'messenger' || id === 'social' ? sectionHref(id) : to} aria-current={current === id ? 'location' : undefined}>
               <Icon className="size-5" aria-hidden="true" />
               {label}
               {current === id

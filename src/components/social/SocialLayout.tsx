@@ -1,12 +1,13 @@
 import { Award, Bell, Bookmark, BookOpen, Compass, Feather, Home, Library, List, MessageCircle, Settings, Sticker, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Children, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { Link, useLocation, useMatch } from 'react-router-dom';
 
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { LoginArea } from '@/components/auth/LoginArea';
+import { KeptOutlet } from '@/components/KeepAlive';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBottomNav } from '@/components/social/SocialBottomNav';
@@ -17,18 +18,25 @@ import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useUnseenNotifications } from '@/hooks/useSocialSeen';
+import { keptPageHref, pathKey, scrollPageToTop, sectionHref } from '@/lib/keptPages';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { focusHomeComposer } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 interface NavItem {
+  /** The page, for marking the current one. */
   to: string;
+  /** Where the link goes: the page as it was left, when it differs from `to`. */
+  href?: string;
   label: string;
   icon: typeof Home;
   badge?: number;
   inMore?: boolean;
 }
+
+/** Social pages kept mounted when the reader moves on. The article editor starts fresh. */
+const keepSocialPage = (path: string) => path !== '/social/reads/write';
 
 function addressKind(identifier: string): number | undefined {
   try {
@@ -48,10 +56,15 @@ function Badge({ count }: { count?: number }) {
   );
 }
 
-function SocialNavLink({ item, active }: { item: NavItem; active: boolean }) {
+function SocialNavLink({ item, active, here }: { item: NavItem; active: boolean; here: boolean }) {
   return (
     <Link
-      to={item.to}
+      to={item.href ?? item.to}
+      onClick={(event) => {
+        if (!here) return;
+        event.preventDefault();
+        scrollPageToTop();
+      }}
       aria-current={active ? 'page' : undefined}
       aria-label={item.badge ? tf('{label} ({n} new)', { label: item.label, n: item.badge }) : item.label}
       title={item.label}
@@ -70,6 +83,21 @@ function SocialNavLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
+/** A store for one media query, for `useSyncExternalStore`. */
+function mediaStore(query: string) {
+  return {
+    matches: () => window.matchMedia(query).matches,
+    watch: (notify: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener('change', notify);
+      return () => media.removeEventListener('change', notify);
+    },
+  };
+}
+
+/** From this width the page has the navigation rail on its start side (phones use the bar). */
+const rail = mediaStore('(min-width: 48rem)');
+
 const sidebarWidth = '(min-width: 64rem)';
 const hasRightColumn = () => window.matchMedia(sidebarWidth).matches;
 function watchRightColumn(notify: () => void) {
@@ -81,6 +109,8 @@ function watchRightColumn(notify: () => void) {
 export function SocialLayout({ children }: { children?: ReactNode }) {
   const { user } = useCurrentUser();
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
+  // Phones never show the rail: leaving it out spares its menus every render and every switch.
+  const showRail = useSyncExternalStore(rail.watch, rail.matches, () => true);
   const { totalUnread } = useDM();
   const unseen = useUnseenNotifications();
   const newBadges = usePersonBadges(user?.pubkey).pending.length;
@@ -119,7 +149,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     ...(user ? [{ to: '/social/bookmarks', label: t('Bookmarks'), icon: Bookmark, inMore: true }] : []),
     ...(user ? [{ to: '/social/lists', label: t('Lists'), icon: List, inMore: true }] : []),
     ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),
-    { to: '/', label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
+    { to: '/', href: sectionHref('messenger'), label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
     { to: '/meeting', label: t('Meeting'), icon: Video, inMore: true },
     { to: '/wallet', label: t('Wallet'), icon: Wallet, inMore: true },
     { to: '/social/emojis', label: t('Emoji packs'), icon: Sticker, inMore: true },
@@ -127,8 +157,10 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
       { to: `/${nip19.npubEncode(user.pubkey)}`, label: t('Profile'), icon: User, inMore: true },
     ] : []),
     { to: '/settings', label: t('Settings'), icon: Settings, inMore: true },
-  ];
+  ].map((item) => (item.to.startsWith('/social') ? { ...item, href: keptPageHref(item.to) } : item));
   const moreItems = items.filter((item) => item.inMore);
+  // The page the reader is on, so tapping its own link scrolls it to the top instead.
+  const here = pathKey(pathname);
 
   const newPost = () => {
     if (!focusHomeComposer()) setComposeOpen(true);
@@ -163,7 +195,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     <div className="safe-sides min-h-dvh bg-background text-foreground">
       <div className="mx-auto flex max-w-7xl justify-center">
         {/* The logo, the post button and the account stay put; only the links between them scroll. */}
-        <aside aria-label={t('Social sidebar')} className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
+        {showRail && <aside aria-label={t('Social sidebar')} className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
           <AppSwitcher current="social" collapsible className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
           <ScrollArea asChild className="overlay-rail flex-1">
             <nav ref={navList} aria-label={t('Social')} className="scroll-fade-y overscroll-y-contain px-3 xl:px-4">
@@ -173,7 +205,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
                 className="rounded-xl bg-accent" containerClassName="flex flex-col gap-1">
                 {items.map((item) => (
                   <HighlightItem key={item.to} value={item.to} className="relative z-10">
-                    <SocialNavLink item={item} active={item.to === activePath} />
+                    <SocialNavLink item={item} active={item.to === activePath} here={item.to === here} />
                   </HighlightItem>
                 ))}
               </Highlight>
@@ -185,10 +217,10 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
               {user ? <AccountMenu placement="sidebar-footer" /> : <LoginArea className="w-full [&_button]:px-3" />}
             </div>
           </div>
-        </aside>
+        </aside>}
 
         <main className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
-          {children ?? <Outlet />}
+          {children ?? <KeptOutlet keep={keepSocialPage} />}
         </main>
         {wide && <SocialSidebar />}
       </div>

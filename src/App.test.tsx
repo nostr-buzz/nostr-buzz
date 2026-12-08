@@ -227,6 +227,11 @@ test.each([
     id: 'extension:' + pubkey, type: 'extension', pubkey, createdAt: new Date().toISOString(), data: null,
   }]));
   window.history.replaceState(null, '', '/social/people');
+  // The sidebar rail is drawn only on screens wide enough to show it.
+  const media = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    matches: query === '(min-width: 48rem)', media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+  }));
   const screen = render(<App />);
   try {
     const trigger = await screen.findByRole('button', { name: triggerName });
@@ -238,6 +243,7 @@ test.each([
     expect(document.body.style.pointerEvents).not.toBe('none');
   } finally {
     screen.unmount();
+    media.mockRestore();
     localStorage.removeItem('nostr:login');
     window.history.replaceState(null, '', '/');
   }
