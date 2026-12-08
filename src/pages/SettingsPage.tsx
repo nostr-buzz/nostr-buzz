@@ -55,7 +55,7 @@ import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
-import { canRegisterNostrLinks, registerNostrLinks } from '@/lib/nostrLinks';
+import { canGetDesktopApp, DESKTOP_APP_URL } from '@/lib/desktop';
 import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
 import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
 import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
@@ -957,12 +957,7 @@ function AboutSection() {
   const [checking, setChecking] = useState(false);
   const built = new Date(APP_BUILT_AT);
   const [display] = useState(screenInfo);
-  const [linksHere] = useState(canRegisterNostrLinks);
-
-  const openLinksHere = () => {
-    if (registerNostrLinks()) toast({ title: t('Allow it in your browser'), description: t('If it doesn\'t ask, look for an icon in the address bar.') });
-    else toast({ title: t('Your browser doesn\'t allow this') });
-  };
+  const [desktopApp] = useState(canGetDesktopApp);
 
   const check = async () => {
     setChecking(true);
@@ -983,10 +978,12 @@ function AboutSection() {
           </p>
         </div>
       </div>
-      {linksHere && (
+      {desktopApp && (
         <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-          <SettingInline label={t('Nostr links')} description={t('Open web+nostr links in nostr.buzz')} />
-          <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={openLinksHere}>{t('Set up')}</Button>
+          <SettingInline label={t('Desktop app')} description={t('Opens Nostr links from any app')} />
+          <Button asChild variant="outline" size="sm" className="shrink-0 rounded-full">
+            <a href={DESKTOP_APP_URL} target="_blank" rel="noopener noreferrer">{t('Download')}</a>
+          </Button>
         </div>
       )}
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">

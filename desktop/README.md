@@ -1,0 +1,61 @@
+# nostr.buzz for desktop
+
+nostr.buzz in its own window on Mac, Windows and Linux, built with [Tauri 2](https://tauri.app).
+
+- The window shows https://nostr.buzz itself, so the app is always the latest version. Links to
+  other sites open in the browser.
+- It is the computer's app for `nostr:` links: a link clicked in any app or web page opens its
+  profile, post or article in the window, without a reload. Private keys (`nsec`) are refused.
+- The site's notifications become the computer's own (`src-tauri/src/page.js`); a click opens the
+  chat. The site may use notifications and nothing else of the app (`capabilities/site.json`).
+- On a Mac, closing the window keeps the app running, so notifications still arrive.
+- It updates itself: at start and every 6 hours it reads `latest.json` from the latest GitHub
+  release, checks the update's signature, puts it in place and offers a restart.
+
+The site knows it runs here from `window.nostrBuzzDesktop` (`src/lib/desktop.ts`).
+
+## Develop
+
+```sh
+npm ci
+npm run dev                                   # the app, built for debugging
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
+
+## Release
+
+Push to `main`. When the push changes `desktop/`, the `Desktop app` workflow
+(`.github/workflows/desktop.yml`) releases a new version:
+
+1. It picks the version: the one after the latest release, or the one in `tauri.conf.json` when
+   that is newer. Set it there to move to 1.1.0 or 2.0.0 (`version.mjs`).
+2. It builds the Mac (Apple silicon and Intel), Windows and Linux versions. On the Mac it signs
+   with the Developer ID and notarizes the app and the disk image.
+3. It adds `latest.json` (`release-manifest.sh`) and publishes the release. Installed apps update
+   from it at their next start, or within 6 hours.
+
+A change to the site alone needs no new version: the app shows the site. To release anyway, run
+the workflow from the Actions tab. When a build fails, the release stays a draft and nothing
+reaches the installed apps.
+
+The workflow's secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` sign the updates. The key
+  is `~/.tauri/nostr-buzz-updater.key` and its password is in the Mac's Keychain
+  (`nostr-buzz-updater`). Keep a backup: without the key, installed apps can't be updated any more.
+- `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_ID` and
+  `APPLE_PASSWORD` sign and notarize the Mac version. `./setup-github.sh` sets them once, from the
+  Developer ID in the Keychain and an app-specific password of the Apple ID. Run it again when
+  the certificate or the password changes.
+
+## Icons
+
+`src-tauri/icons` comes from the app icon:
+
+```sh
+swift make-icon.swift ../public/icons/icon-512.png /tmp/icons
+npx tauri icon /tmp/icons/other.png -o src-tauri/icons      # Windows and Linux
+npx tauri icon /tmp/icons/mac.png -o /tmp/icons/mac && cp /tmp/icons/mac/icon.icns src-tauri/icons/
+```
