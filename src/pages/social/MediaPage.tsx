@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { PageTabsList, PageTabsTrigger, Tabs, TabsContent } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type MediaScope, type MediaTab, useAddressableVideo, useMediaFeed, usePostMedia } from '@/hooks/useMediaFeed';
@@ -340,11 +341,8 @@ function VideoViewer({ posts, start, relays, onClose, onMore }: {
     if (active >= list.length - 3) onMore();
   }, [active, list.length, onMore]);
 
-  // Going back in the browser leaves the page: the viewer goes with it.
-  useEffect(() => {
-    window.addEventListener('popstate', onClose);
-    return () => window.removeEventListener('popstate', onClose);
-  }, [onClose]);
+  // Back (the browser arrow, Android's button) closes the viewer, not the page under it.
+  useBackDismiss(true, onClose);
 
   const go = (step: number) => {
     const root = scroller.current;
