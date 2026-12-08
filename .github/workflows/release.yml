@@ -2,9 +2,11 @@ name: Release
 
 # Every push to main releases nostr.buzz everywhere under one version number: the site at
 # https://nostr.buzz, and the Mac, Windows and Linux apps, built side by side. The site goes live
-# as soon as it passes its tests. The apps are signed (and notarized on the Mac) and published
-# together once all three are built and the site's tests pass; installed apps then update
-# themselves. If a job fails, "Re-run failed jobs" finishes the same version.
+# as soon as it passes its tests. The apps are signed (and notarized on the Mac) and kept with the
+# run; once all three are built and the site's tests pass, the release is made in one step, public
+# and complete (never a draft), and installed apps then offer the update. If a job fails, "Re-run
+# failed jobs" finishes the same version. When GitHub finds no machine for a job (its Macs are
+# sometimes all busy), retry-release.yml does that on its own.
 #
 # The version is the one after the latest release, or the one in desktop/src-tauri/tauri.conf.json
 # when that is newer: raise it there for a new minor or major version (desktop/version.mjs).
@@ -46,15 +48,12 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      - name: Draft the release
+      # The tag holds the number for this push; the release itself comes in Publish.
+      - name: Tag the version
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
-          gh release create "$TAG" --draft --verify-tag --title "nostr.buzz $VERSION" \
-            --notes "$(cat desktop/release-notes.md)" --generate-notes
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
 
   site:
     name: Website
@@ -130,8 +129,6 @@ jobs:
   apps:
     name: ${{ matrix.name }}
     needs: version
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -144,7 +141,9 @@ jobs:
             os: windows-latest
           - name: Linux
             os: ubuntu-22.04
-    runs-on: ${{ matrix.os }}
+    # GitHub's Apple silicon Macs are sometimes all busy. Then retry-release.yml runs the job again,
+    # on an Intel Mac: it builds the same app, for both kinds of Mac.
+    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-15-intel' || matrix.os }}
     defaults:
       run:
         working-directory: desktop
@@ -223,11 +222,12 @@ jobs:
           xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple "$dmg"
 
-      - name: Add to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Collect the files
         run: |
           shopt -s nullglob
+          # Next to desktop/, where the upload below looks (a path bash reads on Windows too).
+          out="$(cd .. && pwd)/release"
+          mkdir -p "$out"
           cd "src-tauri/target/${TARGET:+$TARGET/}release/bundle"
           # The Mac update gets the version in its name, so each release's files stay apart.
           if [ -f macos/nostr.buzz.app.tar.gz ]; then
@@ -241,29 +241,65 @@ jobs:
             echo "::error::No installers were built."
             exit 1
           fi
+          cp "${files[@]}" "$out/"
           # Each installer again under a name that stays the same in every release, for the
           # download links of the site and the README (releases/latest/download/<name>).
-          mkdir -p stable
           for pair in 'dmg/*.dmg=nostr.buzz-mac.dmg' 'nsis/*-setup.exe=nostr.buzz-windows-setup.exe' 'appimage/*.AppImage=nostr.buzz-linux.AppImage'; do
-            for file in ${pair%%=*}; do cp "$file" "stable/${pair#*=}"; done
+            for file in ${pair%%=*}; do cp "$file" "$out/${pair#*=}"; done
           done
-          gh release upload "$TAG" "${files[@]}" stable/* --clobber
+          ls -l "$out"
 
-  # Only when every app is in and the site passed its tests: adds latest.json, which the
-  # installed apps read, and publishes the release.
+      # Kept with the run until Publish puts every version in the release at once.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.name }}
+          path: release
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  # Only when every app is built and the site passed its tests: makes the release, public at once,
+  # with every version and latest.json, which the installed apps read.
   publish:
     name: Publish
     needs: [version, site, apps]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v5
+
+      # Through the run's API, so a re-run also gets the versions built by an earlier try.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: release
+          merge-multiple: true
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          desktop/release-manifest.sh "$TAG"
-          gh release edit "$TAG" --draft=false --latest
+          desktop/release-manifest.sh "$TAG" release
+          # A release finished late (by a re-run, say) never takes "latest" from a newer one: the
+          # installed apps and the download links follow "latest".
+          newest=$(gh release list --exclude-drafts --limit 30 --json tagName --jq '.[].tagName' \
+            | sed -E 's/^(desktop-)?v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          latest=true
+          if [ -n "$newest" ] && [ "$(printf '%s\n' "$newest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+            echo "::warning::$newest is newer, so $TAG is published without becoming the latest."
+            latest=false
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Made by an earlier try of this step: complete it.
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --draft=false --latest="$latest"
+          else
+            gh release create "$TAG" release/* --verify-tag --latest="$latest" --title "nostr.buzz $VERSION" \
+              --notes "$(cat desktop/release-notes.md)" --generate-notes
+          fi
