@@ -2443,4 +2443,5 @@ export const ar: Record<string, string> = {
   "All downloads": "كل التنزيلات",
   "Apps": "التطبيقات",
   "On all your devices": "على جميع أجهزتك",
+  "Mark all as read": "تحديد الكل كمقروء",
 };

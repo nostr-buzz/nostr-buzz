@@ -47,11 +47,11 @@ export function Landing() {
           <KeyRound className="size-3.5" aria-hidden="true" /> {t('Join without a phone number or email')}
         </p>
 
-        <section aria-labelledby="landing-apps" className="mt-14 w-full">
-          <h2 id="landing-apps" className="font-display text-base font-bold text-muted-foreground">
+        <section aria-labelledby="landing-apps" className="mt-10 w-full">
+          <h2 id="landing-apps" className="text-sm font-medium text-muted-foreground">
             {t('Get nostr.buzz')}
           </h2>
-          <AppDownloads className="mt-4" />
+          <AppDownloads className="mt-3" />
         </section>
       </main>
 

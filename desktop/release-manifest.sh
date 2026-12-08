@@ -2,11 +2,11 @@
 # Writes latest.json for a release and adds it: what the installed apps read to update. The
 # release workflow runs it once every version (Mac, Windows, Linux) and its .sig file is in.
 #
-#   ./release-manifest.sh desktop-v1.0.0
+#   ./release-manifest.sh v1.0.3
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TAG=${1:?usage: ./release-manifest.sh desktop-v<version>}
+TAG=${1:?usage: ./release-manifest.sh v<version>}
 REPO=${GITHUB_REPOSITORY:-nostr-buzz/nostr-buzz}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 gh release download "$TAG" --repo "$REPO" --pattern '*.sig' --dir "$WORK"
 
 python3 - "$TAG" "$REPO" "$WORK" > "$WORK/latest.json" <<'EOF'
-import datetime, json, os, sys, urllib.parse
+import datetime, json, os, re, sys, urllib.parse
 
 tag, repo, work = sys.argv[1:4]
 # Which installed copies each file updates: {os}-{arch}-{bundle}, and {os}-{arch} for older ones.
@@ -41,7 +41,8 @@ missing = {"darwin-aarch64-app", "windows-x86_64-nsis", "linux-x86_64-appimage"}
 if missing:
     sys.exit(f"Missing in the release: {', '.join(sorted(missing))}")
 print(json.dumps({
-    "version": tag.removeprefix("desktop-v"),
+    # Tags are v<version>; the first releases were desktop-v<version>.
+    "version": re.sub(r"^(desktop-)?v", "", tag),
     "notes": f"https://github.com/{repo}/releases/tag/{tag}",
     "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "platforms": platforms,

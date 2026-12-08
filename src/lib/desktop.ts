@@ -20,7 +20,7 @@ export const DESKTOP_RELEASES_URL = 'https://github.com/nostr-buzz/nostr-buzz/re
 
 /**
  * The latest version for each computer. Every release also has its installers under these
- * names, so the links stay the same (.github/workflows/desktop.yml).
+ * names, so the links stay the same (.github/workflows/release.yml).
  */
 export const DESKTOP_DOWNLOADS: Record<DesktopPlatform, string> = {
   mac: `${DESKTOP_RELEASES_URL}/download/nostr.buzz-mac.dmg`,

@@ -50,7 +50,7 @@ import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
-import { APP_BUILT_AT, APP_VERSION, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
+import { APP_BUILT_AT, APP_RELEASE, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
 import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
@@ -981,7 +981,7 @@ function AboutSection() {
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
           label={t('Version')}
-          description={<>{APP_VERSION.split('-')[0]}{Number.isFinite(built.getTime()) && <> · <RelativeTime seconds={built.getTime() / 1000} /></>}</>}
+          description={<>{APP_RELEASE}{Number.isFinite(built.getTime()) && <> · <RelativeTime seconds={built.getTime() / 1000} /></>}</>}
         />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void check()} disabled={checking}>
           {checking ? <Loader2 className="animate-spin" /> : null} {t('Check now')}

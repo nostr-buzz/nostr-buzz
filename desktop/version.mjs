@@ -1,4 +1,4 @@
-// The desktop app's version, for the release workflow (.github/workflows/desktop.yml).
+// The version of each release (site and apps), for the release workflow (.github/workflows/release.yml).
 //
 //   node version.mjs next [latest released]  prints the version to release: the one in
 //                                            tauri.conf.json, or the one after the latest

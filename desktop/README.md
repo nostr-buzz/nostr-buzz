@@ -26,19 +26,20 @@ Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
 
 ## Release
 
-Push to `main`. When the push changes `desktop/`, the `Desktop app` workflow
-(`.github/workflows/desktop.yml`) releases a new version:
+Push to `main`. Every push releases a new version of the site and the apps together, under one
+version number, with the `Release` workflow (`.github/workflows/release.yml`):
 
 1. It picks the version: the one after the latest release, or the one in `tauri.conf.json` when
-   that is newer. Set it there to move to 1.1.0 or 2.0.0 (`version.mjs`).
-2. It builds the Mac (Apple silicon and Intel), Windows and Linux versions. On the Mac it signs
-   with the Developer ID and notarizes the app and the disk image.
+   that is newer. Set it there to move to 1.1.0 or 2.0.0 (`version.mjs`). The site shows it in
+   Settings.
+2. It builds the site and the Mac (Apple silicon and Intel), Windows and Linux versions side by
+   side. On the Mac it signs with the Developer ID and notarizes the app and the disk image. The
+   site goes live as soon as its tests pass.
 3. It adds `latest.json` (`release-manifest.sh`) and publishes the release. Installed apps update
    from it at their next start, or within 6 hours.
 
-A change to the site alone needs no new version: the app shows the site. To release anyway, run
-the workflow from the Actions tab. When a build fails, the release stays a draft and nothing
-reaches the installed apps.
+To release without a push, run the workflow from the Actions tab. When a build fails, the release
+stays a draft and nothing reaches the installed apps; "Re-run failed jobs" finishes it.
 
 The workflow's secrets:
 

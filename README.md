@@ -6,10 +6,10 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-mac.dmg"><img src=".github/assets/download-mac.svg" alt="Download for Mac" width="196" height="56"></a>
-  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-windows-setup.exe"><img src=".github/assets/download-windows.svg" alt="Download for Windows" width="196" height="56"></a>
-  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-linux.AppImage"><img src=".github/assets/download-linux.svg" alt="Download for Linux" width="196" height="56"></a>
-  <a href="https://nostr.buzz"><img src=".github/assets/open-web.svg" alt="Open nostr.buzz in the browser" width="196" height="56"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-mac.dmg"><img src=".github/assets/download-mac.svg" alt="Download for Mac" width="148" height="44"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-windows-setup.exe"><img src=".github/assets/download-windows.svg" alt="Download for Windows" width="148" height="44"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-linux.AppImage"><img src=".github/assets/download-linux.svg" alt="Download for Linux" width="148" height="44"></a>
+  <a href="https://nostr.buzz"><img src=".github/assets/open-web.svg" alt="Open nostr.buzz in the browser" width="148" height="44"></a>
 </p>
 <p align="center">
   <sub>Mac: Apple silicon and Intel, macOS 12 or later · Windows 10 or later · Linux: AppImage, or the <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest">.deb and .rpm</a><br>The apps update themselves.</sub>
@@ -53,18 +53,19 @@ Built with React 19, TypeScript, Vite, TailwindCSS 4, shadcn/ui and [Nostrify](h
 
 ## Deployment
 
-Every push to `main` runs `.github/workflows/deploy-pages.yml`, which tests and builds the app and publishes
-`dist/` to GitHub Pages at **https://nostr.buzz** (`public/CNAME`). The build also writes `dist/404.html`
-so deep links such as `/chat/npub1…` work on GitHub Pages.
+Every push to `main` runs `.github/workflows/release.yml`, which gives the push a version number (shown in
+Settings), tests and builds the app and publishes `dist/` to GitHub Pages at **https://nostr.buzz**
+(`public/CNAME`). The build also writes `dist/404.html` so deep links such as `/chat/npub1…` work on
+GitHub Pages.
 
 In the repository settings, **Pages → Build and deployment → Source** must be set to **GitHub Actions**.
 
 ### Desktop apps
 
 The apps in [`desktop/`](desktop/README.md) show the site itself, so a change to the site reaches them at
-once. A push to `main` that changes `desktop/` releases a new version: `.github/workflows/desktop.yml` builds
-the Mac (signed and notarized), Windows and Linux versions, publishes them as the latest release, and the
-installed apps update themselves.
+once. The same workflow builds the Mac (signed and notarized), Windows and Linux versions of every release
+side by side, with the site's version number, publishes them as the latest release, and the installed apps
+update themselves.
 
 ### Push notifications
 
