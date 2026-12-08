@@ -5,6 +5,7 @@ dist
 *.tsbuildinfo
 .tsbuildinfo
 push-server/data
+desktop/macos/build
 
 # Personal Claude Code settings
 .claude/settings.local.json

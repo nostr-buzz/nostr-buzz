@@ -1,0 +1,8 @@
+"Can't open this link" = "لا يمكن فتح هذا الرابط";
+"This is a private key (nsec). Never share it." = "هذا مفتاح سري (nsec). لا تشاركه أبدًا.";
+"No Nostr link found." = "لم يُعثر على رابط Nostr.";
+"Nostr links open in nostr.buzz" = "روابط Nostr تُفتح في nostr.buzz";
+"Click any nostr: link to try it." = "انقر على أي رابط nostr: لتجربته.";
+"Nostr links not set up" = "لم يتم إعداد روابط Nostr";
+"Open this app again to try again." = "افتح هذا التطبيق مرة أخرى للمحاولة من جديد.";
+"OK" = "حسنًا";
