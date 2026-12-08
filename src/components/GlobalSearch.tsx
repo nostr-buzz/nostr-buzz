@@ -1,9 +1,9 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Award, Bell, BookOpen, ChevronRight, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
+import { Award, Bell, BookOpen, ChevronRight, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
@@ -17,6 +17,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { GLOBAL_SEARCH_EVENT } from '@/lib/globalSearch';
 import { t, tf } from '@/lib/i18n';
+import { nostrLinkTarget } from '@/lib/nostrLinks';
 import { findMessageHits, foldText } from '@/lib/search';
 import { articleRoute } from '@/lib/social/articles';
 import { contentWarning } from '@/lib/social/notes';
@@ -54,6 +55,19 @@ function Places({ needle, close }: { needle: string; close: () => void }) {
           <span className="font-medium">{t(label)}</span>
         </Link></li>
       ))}</ul>
+    </Group>
+  );
+}
+
+/** A pasted Nostr link (nostr:, a bare id, or a web link with one): opened rather than searched for. */
+function OpenLink({ path, close }: { path: string; close: () => void }) {
+  return (
+    <Group title={t('Link')}>
+      <ul><li><Link to={path} onClick={close} className={rowClass}>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-amber-800 dark:text-amber-300"><Link2 aria-hidden="true" className="size-4" /></span>
+        <span className="min-w-0 flex-1 font-medium">{t('Open this link')}</span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+      </Link></li></ul>
     </Group>
   );
 }
@@ -142,6 +156,10 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const query = input.trim().slice(0, 160);
+  const navigate = useNavigate();
+  // Links can be longer than a search: an nevent or naddr with relays in it.
+  const link = useMemo(() => nostrLinkTarget(input), [input]);
+  const linkPath = link && 'path' in link ? link.path : undefined;
 
   useEffect(() => {
     const show = () => { setInput(''); setOpen(true); };
@@ -175,9 +193,15 @@ export function GlobalSearch() {
               enterKeyHint="search"
               autoFocus
               dir="auto"
-              maxLength={160}
+              maxLength={1000}
               value={input}
               onChange={event => setInput(event.target.value)}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || !linkPath || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                navigate(linkPath);
+                close();
+              }}
               placeholder={t('Chats, people, posts and articles')}
               aria-label={t('Search everything')}
               autoComplete="off"
@@ -187,8 +211,12 @@ export function GlobalSearch() {
         </DialogHeader>
         <ScrollArea asChild>
           <div className="max-h-[68dvh] overscroll-contain p-2">
-            <Places needle={foldText(query)} close={close} />
-            {query && <Results query={query} close={close} />}
+            {linkPath ? <OpenLink path={linkPath} close={close} /> : (
+              <>
+                <Places needle={foldText(query)} close={close} />
+                {query && <Results query={query} close={close} />}
+              </>
+            )}
           </div>
         </ScrollArea>
       </DialogContent>
