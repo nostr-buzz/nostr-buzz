@@ -51,6 +51,7 @@ import { usePushStatus } from '@/hooks/usePushSync';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { APP_BUILT_AT, APP_RELEASE, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
+import { checkDesktopUpdate, showDesktopUpdate } from '@/lib/desktopUpdate';
 import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
@@ -961,9 +962,11 @@ function AboutSection() {
 
   const check = async () => {
     setChecking(true);
-    const available = await checkForUpdate();
+    // In the desktop app, the app's own new version too: it shows its update dialog.
+    const [available, app] = await Promise.all([checkForUpdate(), checkDesktopUpdate()]);
     setChecking(false);
-    if (available) applyUpdate();
+    if (app?.available && app.stage !== 'none') showDesktopUpdate();
+    else if (available) applyUpdate();
     else toast({ title: t("You're up to date") });
   };
 

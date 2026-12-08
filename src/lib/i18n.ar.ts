@@ -2444,4 +2444,12 @@ export const ar: Record<string, string> = {
   "Apps": "التطبيقات",
   "On all your devices": "على جميع أجهزتك",
   "Mark all as read": "تحديد الكل كمقروء",
+  "New version available": "إصدار جديد متاح",
+  "The update didn't finish. Try again.": "لم يكتمل التحديث. حاول مرة أخرى.",
+  "Version {version} is ready. The app restarts to install it.": "الإصدار {version} جاهز. سيُعاد تشغيل التطبيق لتثبيته.",
+  "Download progress": "تقدم التنزيل",
+  "Installing…": "جارٍ التثبيت…",
+  "Downloading… {percent}%": "جارٍ التنزيل… {percent}٪",
+  "Update": "تحديث",
+  "Update to {version}": "التحديث إلى {version}",
 };

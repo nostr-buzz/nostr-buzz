@@ -1,11 +1,27 @@
 // Runs on the nostr.buzz page in the desktop app, before the site's own code.
 //
+// window.nostrBuzzDesktop tells the site it is in the app (version: the app's own) and lets it
+// offer the app's new versions: check() asks GitHub, state() says where an update stands (also
+// its download progress), install() downloads it, puts it in place and restarts the app.
+//
 // The app's web view has no web notifications, so the site's notifications (new Notification()
 // and the service worker's showNotification()) become the computer's own, through the
 // notification plugin. Web push can't reach a desktop app either; the app keeps running in the
 // background instead, so the site shows its notifications itself.
 (() => {
   const invoke = (command, args) => window.__TAURI_INTERNALS__.invoke(command, args);
+
+  Object.defineProperty(window, 'nostrBuzzDesktop', {
+    value: Object.freeze({
+      version: '__APP_VERSION__',
+      update: Object.freeze({
+        state: () => invoke('update_state'),
+        check: () => invoke('update_check'),
+        install: () => invoke('update_install'),
+      }),
+    }),
+  });
+
   const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : undefined);
   /** The app's own page a notification opens when clicked, if it names one. */
   const pageOf = (options) => {

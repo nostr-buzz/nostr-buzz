@@ -8,6 +8,7 @@ import { CallProvider } from "./components/calls/CallProvider";
 import { AppShell } from "./components/chat/AppShell";
 import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
+import { DesktopUpdate } from "./components/DesktopUpdate";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import ChatPage from "./pages/ChatPage";
@@ -207,6 +208,8 @@ export function AppRouter() {
           <MediaViewerProvider>
             {/* Keeps open tabs and installed apps on the latest deployed version. */}
             <UpdateManager />
+            {/* In the desktop app: its own new versions, downloaded and installed from here. */}
+            <DesktopUpdate />
             <ScheduledPostsRunner />
             <IncomingZaps />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}

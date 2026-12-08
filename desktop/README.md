@@ -35,8 +35,11 @@ version number, with the `Release` workflow (`.github/workflows/release.yml`):
 2. It builds the site and the Mac (Apple silicon and Intel), Windows and Linux versions side by
    side. On the Mac it signs with the Developer ID and notarizes the app and the disk image. The
    site goes live as soon as its tests pass.
-3. It adds `latest.json` (`release-manifest.sh`) and publishes the release. Installed apps update
-   from it at their next start, or within 6 hours.
+3. It adds `latest.json` (`release-manifest.sh`) and publishes the release. Installed apps find it
+   within 30 minutes (and at every start): the site shows "New version available" with an Update
+   button, and on Update the app downloads it with its progress shown, installs it and restarts.
+   "Later" leaves a small pill to update in one click. (Apps before 1.0.4 update the old way, with
+   a Restart dialog.)
 
 To release without a push, run the workflow from the Actions tab. When a build fails, the release
 stays a draft and nothing reaches the installed apps; "Re-run failed jobs" finishes it.
