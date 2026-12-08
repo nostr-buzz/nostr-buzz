@@ -267,6 +267,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           desktop/release-manifest.sh "$TAG"
-          gh release edit "$TAG" --draft=false --latest
+          # A release finished late (by a re-run, say) never takes "latest" from a newer one: the
+          # installed apps and the download links follow "latest".
+          newest=$(gh release list --exclude-drafts --limit 30 --json tagName --jq '.[].tagName' \
+            | sed -E 's/^(desktop-)?v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [ -z "$newest" ] || [ "$(printf '%s\n' "$newest" "$VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
+            gh release edit "$TAG" --draft=false --latest
+          else
+            echo "::warning::$newest is newer, so $TAG is published without becoming the latest."
+            gh release edit "$TAG" --draft=false --latest=false
+          fi
