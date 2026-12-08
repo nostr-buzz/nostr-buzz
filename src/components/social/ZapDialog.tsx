@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Loader2, Wallet, Zap } from 'lucide-react';
+import { Check, Copy, Loader2, Nut, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useCashuEngine, useNutzapTarget } from '@/hooks/useCashu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
@@ -120,6 +121,35 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
 
   const close = (value: boolean) => {
     if (!active.current) onOpenChange(value);
+  };
+
+  // Ecash (a nutzap), when they take it at a mint this account holds sats at.
+  const nut = useNutzapTarget(user && user.pubkey !== pubkey && !publicLightningAddress ? pubkey : undefined);
+  const { run: runCashu } = useCashuEngine();
+  const sendEcash = async () => {
+    const info = nut.info;
+    if (active.current || !user || !info || !(amount > 0)) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setStep({ name: 'working' });
+    try {
+      const result = await runCashu((engine, ctx) => engine.nutzap(ctx, {
+        recipient: pubkey,
+        info,
+        amount,
+        // A nutzap is public: only a message meant to be public goes with it.
+        comment: delivery === 'zap' ? comment.trim() : '',
+        target: event && event.pubkey === pubkey ? event : undefined,
+        relays,
+      }));
+      if (!controller.signal.aborted) setStep({ name: 'done', sats: amount, feedback: result.delivered ? undefined : t('Sent when the relays answer.') });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setStep({ name: 'amount' });
+      toast({ title: t('Could not send ecash'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      active.current = null;
+    }
   };
 
   const zap = async (prepared?: Prepared) => {
@@ -288,11 +318,18 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
                 )}
               </fieldset>
             </DialogBody>
-            <DialogFooter className={onChoosePlainPayment ? 'flex-col sm:flex-col' : undefined}>
+            <DialogFooter className={onChoosePlainPayment || nut.info ? 'flex-col sm:flex-col' : undefined}>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
                 {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
                 {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}`}
               </Button>
+              {nut.info && step.name === 'amount' && (
+                <Button variant="outline" className="h-11 w-full rounded-xl" disabled={!(amount > 0) || amount > nut.available}
+                  title={amount > nut.available ? tf('Up to {sats} sats in ecash', { sats: nut.available.toLocaleString() }) : undefined}
+                  onClick={() => void sendEcash()}>
+                  <Nut /> {t('Send as ecash')}
+                </Button>
+              )}
               {onChoosePlainPayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePlainPayment(amount)}>
                 {t('Pay without showing my Nostr profile')}
               </Button>}

@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, RefreshCw, Wallet, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, Nut, RefreshCw, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -23,6 +23,9 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { BitcoinRate } from '@/components/wallet/BitcoinRate';
+import { CashuSection } from '@/components/wallet/CashuWallet';
 import { OfflineReceivingDialog } from '@/components/wallet/OfflineReceivingDialog';
 import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDialog';
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
@@ -42,7 +45,12 @@ import type { WalletBackend } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
+import { approxUsd, satsToUsd } from '@/lib/wallet/usd';
 type WalletIntent = WalletScan | { type: 'support-zap' };
+type WalletTab = 'lightning' | 'ecash';
+
+// The sliding pill copies these classes from the active tab, so its size and colour live here too.
+const walletTab = 'h-full rounded-full text-base font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-input data-[state=active]:[&_svg]:text-amber-600 dark:data-[state=active]:[&_svg]:text-primary';
 
 /** The Wallet app: connect a Lightning wallet, see the balance, send, receive and see history. */
 export default function WalletPage() {
@@ -66,6 +74,13 @@ export default function WalletPage() {
     }, { replace: true });
   }, [user, supportLink, setParams]);
   const clearScan = () => setScan(undefined);
+  // Lightning and ecash are two tabs; the last one used opens again. A scanned payment is Lightning.
+  const [tab, setTab] = useLocalStorage<WalletTab>('nostr-buzz:wallet-tab', 'lightning');
+  const shown: WalletTab = scan ? 'lightning' : tab === 'ecash' ? 'ecash' : 'lightning';
+  const choose = (value: string) => {
+    if (value === 'ecash' && scan) clearScan();
+    setTab(value === 'ecash' ? 'ecash' : 'lightning');
+  };
   useSeoMeta({ title: t('Wallet · nostr.buzz') });
 
   return (
@@ -74,11 +89,25 @@ export default function WalletPage() {
       <main className="mx-auto max-w-2xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-[calc(env(safe-area-inset-bottom)+3rem)]">
         {!user ? (
           <WalletIntro join />
-        ) : configured ? (
-          <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} supportZap={scan?.type === 'support-zap'} clearScan={clearScan}
-            reviewWallet={reviewWallet} finishReview={() => setReviewWallet(undefined)} />
         ) : (
-          <WalletSetup scan={scan} clearScan={clearScan} onReviewReceiving={setReviewWallet} />
+          <Tabs value={shown} onValueChange={choose} className="gap-5">
+            <TabsList aria-label={t('Wallet type')}
+              className="flex h-12 w-full rounded-full border border-border bg-muted p-1 group-data-[orientation=horizontal]/tabs:h-12 dark:bg-card">
+              <TabsTrigger value="lightning" className={walletTab}><Zap aria-hidden="true" />{t('Lightning')}</TabsTrigger>
+              <TabsTrigger value="ecash" className={walletTab}><Nut aria-hidden="true" />{t('Ecash')}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="lightning">
+              {configured ? (
+                <WalletHome scanned={scan?.type === 'payment' ? scan.request : undefined} supportZap={scan?.type === 'support-zap'} clearScan={clearScan}
+                  reviewWallet={reviewWallet} finishReview={() => setReviewWallet(undefined)} />
+              ) : (
+                <WalletSetup scan={scan} clearScan={clearScan} onReviewReceiving={setReviewWallet} />
+              )}
+            </TabsContent>
+            <TabsContent value="ecash">
+              <CashuSection />
+            </TabsContent>
+          </Tabs>
         )}
       </main>
     </div>
@@ -314,32 +343,6 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen:
   );
 }
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-
-function BitcoinRate({ price }: { price: ReturnType<typeof useBitcoinPrice> }) {
-  const quote = price.data;
-  return (
-    <div role="group" aria-label={t('Bitcoin price in US dollars')} className="mt-4 flex min-h-8 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-current/15 pt-3 text-sm">
-      {quote ? (
-        <>
-          <span className="font-semibold tabular-nums">1 BTC = {usd.format(quote.USD)}</span>
-          <span className="text-xs">
-            {price.isError || price.isPaused ? t('Last known · ') : ''}Mempool · <RelativeTime seconds={quote.time} />
-          </span>
-        </>
-      ) : price.isPending && !price.isPaused ? (
-        <Skeleton role="status" aria-label={t('Loading Bitcoin price')} className="h-4 w-32 bg-current/15 motion-reduce:animate-none" />
-      ) : (
-        <>
-          <span>{t('BTC/USD price unavailable')}</span>
-          <button type="button" disabled={price.isFetching || price.isPaused} onClick={() => void price.refetch()}
-            className="rounded font-semibold focus-visible:outline-2 focus-visible:outline-ring">{price.isPaused ? t('Offline') : t('Retry')}</button>
-        </>
-      )}
-    </div>
-  );
-}
-
 function BalanceCard({ backend }: { backend: WalletBackend | null }) {
   const [hidden, setHidden] = useLocalStorage('nostr-buzz:wallet-hidden', false);
   const price = useBitcoinPrice();
@@ -350,8 +353,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
     refetchInterval: 30_000,
     retry: false,
   });
-  const dollars = !hidden && balance.data !== undefined && price.data
-    ? balance.data / 100_000_000 * price.data.USD : undefined;
+  const dollars = hidden ? undefined : satsToUsd(balance.data, price.data);
   return (
     <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
       <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
@@ -375,7 +377,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
       {!hidden && (
         <div className="mt-1 min-h-5 text-sm text-muted-foreground tabular-nums dark:text-white/70">
           {dollars !== undefined && <span aria-label={t('Estimated balance in US dollars')}>
-            {dollars > 0 && dollars < 0.01 ? '< $0.01' : `≈ ${usd.format(dollars)}`} USD
+            {approxUsd(dollars)}
           </span>}
         </div>
       )}

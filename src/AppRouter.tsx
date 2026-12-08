@@ -18,6 +18,7 @@ import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
+import { NutzapReceiver } from "./components/wallet/NutzapReceiver";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import SocialHome from "./pages/social/SocialHome";
@@ -219,6 +220,8 @@ export function AppRouter() {
             <DesktopUpdate />
             <ScheduledPostsRunner />
             <IncomingZaps />
+            {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
+            <NutzapReceiver />
             {/* Other Nostr apps logged in with this account: answered here (Settings, Connected apps). */}
             <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}

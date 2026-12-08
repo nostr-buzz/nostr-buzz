@@ -11,6 +11,7 @@
   "dependencies": {
     "@animate-ui/react": "^2.4.6",
     "@buildonspark/spark-sdk": "^0.16.0",
+    "@cashu/cashu-ts": "4.14.1",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",

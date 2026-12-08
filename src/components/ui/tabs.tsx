@@ -43,6 +43,30 @@ function TabsList({
   )
 }
 
+type PointerMarked = Pick<React.ComponentProps<"button">, "onPointerDown" | "onKeyDown" | "onBlur">
+
+/**
+ * Radix focuses a tab from code when it is pressed, and browsers then ring it as if the keyboard
+ * had. A press with a pointer marks the tab (`data-pointer`) so index.css leaves the ring to the
+ * keyboard; the mark goes at the next key press or when focus leaves.
+ */
+function pointerMark({ onPointerDown, onKeyDown, onBlur }: PointerMarked): PointerMarked {
+  return {
+    onPointerDown: (event) => {
+      event.currentTarget.dataset.pointer = ""
+      onPointerDown?.(event)
+    },
+    onKeyDown: (event) => {
+      delete event.currentTarget.dataset.pointer
+      onKeyDown?.(event)
+    },
+    onBlur: (event) => {
+      delete event.currentTarget.dataset.pointer
+      onBlur?.(event)
+    },
+  }
+}
+
 function TabsTrigger({
   className,
   ...props
@@ -58,6 +82,7 @@ function TabsTrigger({
         className
       )}
       {...props}
+      {...pointerMark(props)}
     />
   )
 }
@@ -80,6 +105,8 @@ function PageTabsList({ className, ...props }: React.ComponentProps<typeof Radix
   return <RadixTabs.List className={cn("page-tabs", className)} {...props} />
 }
 
-const PageTabsTrigger = RadixTabs.Trigger
+function PageTabsTrigger(props: React.ComponentProps<typeof RadixTabs.Trigger>) {
+  return <RadixTabs.Trigger {...props} {...pointerMark(props)} />
+}
 
 export { Tabs, TabsList, TabsTrigger, TabsContent, PageTabsList, PageTabsTrigger }
