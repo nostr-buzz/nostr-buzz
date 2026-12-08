@@ -23,14 +23,29 @@ function buildInfo() {
     }
   }
   const given = process.env.APP_RELEASE ?? "";
-  const release = /^\d+\.\d+\.\d+$/.test(given) ? given : "";
+  const released = /^\d+\.\d+\.\d+$/.test(given);
+  const release = released ? given : latestRelease();
   // A rebuild that only refreshes data (like nostr.json) keeps the live version, so open
   // tabs don't think there is an update.
   if (process.env.APP_VERSION && process.env.APP_BUILT_AT) {
     return { version: process.env.APP_VERSION, release, commit, builtAt: process.env.APP_BUILT_AT };
   }
   const builtAt = new Date().toISOString();
-  return { version: release ? `${release}+${commit}` : `${commit}-${Date.now().toString(36)}`, release, commit, builtAt };
+  return { version: released ? `${release}+${commit}` : `${commit}-${Date.now().toString(36)}`, release, commit, builtAt };
+}
+
+/** A local build's version: the latest release tag before it (v1.0.3, or desktop-v1.0.2 before that). */
+function latestRelease(): string {
+  try {
+    const tag = execSync("git describe --tags --abbrev=0 --match 'v[0-9]*' --match 'desktop-v[0-9]*'", {
+      cwd: root,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).toString().trim();
+    const version = tag.replace(/^(desktop-)?v/, "");
+    return /^\d+\.\d+\.\d+$/.test(version) ? version : "";
+  } catch {
+    return "";
+  }
 }
 
 const info = buildInfo();

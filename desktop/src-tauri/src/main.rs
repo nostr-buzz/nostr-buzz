@@ -3,38 +3,34 @@
 //!
 //! The window shows https://nostr.buzz itself, so the app is always the latest version. Links to
 //! other sites open in the browser. A nostr: link clicked anywhere (another app, a web page)
-//! opens its profile, post or article here.
+//! opens its profile, post or article here. The site also offers the app's own new versions:
+//! the app downloads one here, puts it in place and restarts into it.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, MutexGuard};
 
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const SITE: &str = "https://nostr.buzz";
 const HOST: &str = "nostr.buzz";
 const WINDOW: &str = "main";
 /// Runs on the page first: tells the website it is in the desktop app (it then hides "Install
-/// the app", for one) and gives it the computer's notifications.
-const PAGE_SCRIPT: &str = concat!(
-    "Object.defineProperty(window,'nostrBuzzDesktop',{value:Object.freeze({version:'",
-    env!("CARGO_PKG_VERSION"),
-    "'})});",
-    include_str!("page.js")
-);
+/// the app", for one), lets it offer the app's updates and gives it the computer's notifications.
+fn page_script() -> String {
+    include_str!("page.js").replace("__APP_VERSION__", env!("CARGO_PKG_VERSION"))
+}
 
 /// Whether the app's page has loaded, so a link can open in it without a reload.
 static LOADED: AtomicBool = AtomicBool::new(false);
 
-/// How often the app looks for a new version of itself. The site inside is always current.
-const UPDATE_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 const BECH32: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const PUBLIC_IDS: [&str; 5] = ["npub", "nprofile", "note", "nevent", "naddr"];
@@ -109,47 +105,122 @@ fn open_outside(app: &AppHandle, url: &Url) {
     }
 }
 
-/// Keeps the app up to date: looks for a new version (a signed GitHub release) when it starts
-/// and every few hours, puts it in place and offers a restart.
-fn keep_updated(app: AppHandle) {
-    if cfg!(debug_assertions) {
-        return;
-    }
-    tauri::async_runtime::spawn(async move {
-        loop {
-            if matches!(update(&app).await, Ok(true)) {
-                return;
-            }
-            tokio::time::sleep(UPDATE_EVERY).await;
-        }
-    });
+/// The app's own new version: the one GitHub has, and how far installing it has got. The site
+/// asks for it (update_check), shows it, and installs it when the user says so (update_install).
+#[derive(Default)]
+struct Updates {
+    found: Option<Update>,
+    /// Bytes downloaded so far, and of how many, while it downloads.
+    progress: Option<(u64, Option<u64>)>,
+    installing: bool,
+    failed: bool,
 }
 
-/// Gets a new version when there is one (true). On a Mac and Linux it goes in place right away
-/// and runs from the next start; on Windows installing closes the app, so it waits for a yes.
-async fn update(app: &AppHandle) -> tauri_plugin_updater::Result<bool> {
-    let Some(update) = app.updater()?.check().await? else {
-        return Ok(false);
-    };
-    let bytes = update.download(|_, _| {}, || {}).await?;
-    if !cfg!(windows) {
-        update.install(&bytes)?;
+impl Updates {
+    fn busy(&self) -> bool {
+        self.progress.is_some() || self.installing
     }
-    let handle = app.clone();
-    app.dialog()
-        .message("Restart nostr.buzz to use the new version.")
-        .title("Update ready")
-        .buttons(MessageDialogButtons::OkCancelCustom("Restart".into(), "Later".into()))
-        .show(move |restart| {
-            if restart {
-                if cfg!(windows) {
-                    // Closes the app, installs the new version and opens it again.
-                    let _ = update.install(&bytes);
-                }
-                handle.restart();
+
+    fn to_json(&self) -> serde_json::Value {
+        let stage = if self.installing {
+            "installing"
+        } else if self.progress.is_some() {
+            "downloading"
+        } else if self.failed {
+            "failed"
+        } else if self.found.is_some() {
+            "available"
+        } else {
+            "none"
+        };
+        let progress = self
+            .progress
+            .and_then(|(done, total)| total.filter(|&total| total > 0).map(|total| (done as f64 / total as f64).min(1.0)));
+        serde_json::json!({
+            "current": env!("CARGO_PKG_VERSION"),
+            "available": self.found.as_ref().map(|update| update.version.clone()),
+            "stage": stage,
+            "progress": progress,
+        })
+    }
+}
+
+fn updates(app: &AppHandle) -> MutexGuard<'_, Updates> {
+    app.state::<Mutex<Updates>>()
+        .inner()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Where the app's update stands.
+#[tauri::command]
+fn update_state(app: AppHandle) -> serde_json::Value {
+    updates(&app).to_json()
+}
+
+/// Asks GitHub whether there is a newer version (a signed release), and says where it stands.
+#[tauri::command]
+async fn update_check(app: AppHandle) -> serde_json::Value {
+    // A build for debugging never updates itself.
+    if !cfg!(debug_assertions) && !updates(&app).busy() {
+        let checked = match app.updater() {
+            Ok(updater) => updater.check().await.ok(),
+            Err(_) => None,
+        };
+        if let Some(found) = checked {
+            let mut updates = updates(&app);
+            if !updates.busy() {
+                updates.found = found;
+                updates.failed = false;
             }
+        }
+    }
+    updates(&app).to_json()
+}
+
+/// Downloads the new version here in the app, puts it in place and restarts into it. On Windows
+/// the installer closes the app and opens the new version itself.
+#[tauri::command]
+fn update_install(app: AppHandle) -> serde_json::Value {
+    let update = {
+        let mut updates = updates(&app);
+        match updates.found.clone() {
+            Some(update) if !updates.busy() => {
+                updates.progress = Some((0, None));
+                updates.failed = false;
+                update
+            }
+            _ => return updates.to_json(),
+        }
+    };
+    let state = updates(&app).to_json();
+    tauri::async_runtime::spawn(async move {
+        let progress = app.clone();
+        let downloaded = update
+            .download(
+                move |chunk, total| {
+                    let mut updates = updates(&progress);
+                    let done = updates.progress.map_or(0, |(done, _)| done) + chunk as u64;
+                    updates.progress = Some((done, total));
+                },
+                || {},
+            )
+            .await;
+        let installed = downloaded.and_then(|bytes| {
+            updates(&app).installing = true;
+            update.install(bytes)
         });
-    Ok(true)
+        match installed {
+            Ok(()) => app.restart(),
+            Err(_) => {
+                let mut updates = updates(&app);
+                updates.progress = None;
+                updates.installing = false;
+                updates.failed = true;
+            }
+        }
+    });
+    state
 }
 
 fn is_site(url: &Url) -> bool {
@@ -174,6 +245,8 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
 
 fn main() {
     tauri::Builder::default()
+        .manage(Mutex::new(Updates::default()))
+        .invoke_handler(tauri::generate_handler![update_state, update_check, update_install])
         // A second start (a nostr: link on Windows and Linux) brings the open window forward
         // and hands it the link.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
@@ -227,7 +300,7 @@ fn main() {
                 .title("nostr.buzz")
                 .inner_size(1200.0, 820.0)
                 .min_inner_size(400.0, 560.0)
-                .initialization_script(PAGE_SCRIPT)
+                .initialization_script(page_script())
                 .on_navigation(move |url| match url.scheme() {
                     _ if is_site(url) => true,
                     "about" | "blob" => true,
@@ -284,7 +357,6 @@ fn main() {
                     _ => PermissionResponse::Default,
                 })
                 .build()?;
-            keep_updated(app.handle().clone());
             Ok(())
         })
         // On a Mac, closing the window keeps the app running, as Mac apps do.

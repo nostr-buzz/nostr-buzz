@@ -2,7 +2,7 @@
 
 /** Build identifier, also written to /version.json (see vite.config.ts). */
 declare const __APP_VERSION__: string;
-/** The version number, like 1.0.3. Empty in a local build. */
+/** The version number, like 1.0.3. Empty when git has no release tag. */
 declare const __APP_RELEASE__: string;
 declare const __APP_COMMIT__: string;
 declare const __APP_BUILT_AT__: string;

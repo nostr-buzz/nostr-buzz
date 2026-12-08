@@ -2444,4 +2444,12 @@ export const fa: Record<string, string> = {
   "Apps": "برنامه‌ها",
   "On all your devices": "روی همهٔ دستگاه‌هایتان",
   "Mark all as read": "خواندن همه",
+  "New version available": "نسخهٔ جدید آماده است",
+  "The update didn't finish. Try again.": "به‌روزرسانی کامل نشد. دوباره امتحان کنید.",
+  "Version {version} is ready. The app restarts to install it.": "نسخهٔ {version} آماده است. برنامه برای نصب آن دوباره باز می‌شود.",
+  "Download progress": "پیشرفت دانلود",
+  "Installing…": "در حال نصب…",
+  "Downloading… {percent}%": "در حال دانلود… {percent}٪",
+  "Update": "به‌روزرسانی",
+  "Update to {version}": "به‌روزرسانی به {version}",
 };

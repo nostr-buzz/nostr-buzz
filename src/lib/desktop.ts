@@ -3,9 +3,29 @@
  * for nostr: links. It marks the page it shows with `window.nostrBuzzDesktop`.
  */
 
+/** Where the desktop app's own update stands, as the app reports it. */
+export interface DesktopUpdateState {
+  /** The app's version. */
+  current: string;
+  /** The newer version on GitHub, once found. */
+  available: string | null;
+  stage: 'none' | 'available' | 'downloading' | 'installing' | 'failed';
+  /** From 0 to 1 while it downloads, when the size is known. */
+  progress: number | null;
+}
+
+/** What the desktop app offers the site about its own updates (apps from 1.0.4 on). */
+export interface DesktopUpdateBridge {
+  /** Asks GitHub for a newer version. */
+  check(): Promise<unknown>;
+  state(): Promise<unknown>;
+  /** Downloads the new version in the app, puts it in place and restarts the app. */
+  install(): Promise<unknown>;
+}
+
 declare global {
   interface Window {
-    nostrBuzzDesktop?: { readonly version: string };
+    nostrBuzzDesktop?: { readonly version: string; readonly update?: DesktopUpdateBridge };
   }
 }
 

@@ -1,10 +1,19 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "site",
-  "description": "What nostr.buzz itself may ask of the app: notifications, nothing else.",
-  "windows": ["main"],
+  "description": "What nostr.buzz itself may ask of the app: notifications, and the app's own updates.",
+  "windows": [
+    "main"
+  ],
   "remote": {
-    "urls": ["https://nostr.buzz/*"]
+    "urls": [
+      "https://nostr.buzz/*"
+    ]
   },
-  "permissions": ["notification:default"]
+  "permissions": [
+    "notification:default",
+    "allow-update-state",
+    "allow-update-check",
+    "allow-update-install"
+  ]
 }
