@@ -46,7 +46,7 @@ routes. In an outage, detach the affected route pair first and refresh the
 snapshot as soon as the origin is available.
 
 For a sustained return to Pages, restore the five-minute check and names
-trigger from the [pre-cutover workflow](https://github.com/nostr-buzz/nostr-buzz-web/blob/5e5e3df97a8f9c1fedf3d2a6c14777ad9d520808/.github/workflows/deploy-pages.yml)
+trigger from the [pre-cutover workflow](https://github.com/nostr-buzz/nostr-buzz/blob/5e5e3df97a8f9c1fedf3d2a6c14777ad9d520808/.github/workflows/deploy-pages.yml)
 in a reviewed change. Trigger a manual deployment and confirm that a scheduled
 run succeeds. The five-minute check works independently of GitHub credentials
 on the push server.

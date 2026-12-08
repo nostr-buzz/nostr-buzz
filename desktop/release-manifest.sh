@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 TAG=${1:?usage: ./release-manifest.sh desktop-v<version>}
-REPO=nostr-buzz/nostr-buzz-web
+REPO=${GITHUB_REPOSITORY:-nostr-buzz/nostr-buzz}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
