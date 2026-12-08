@@ -8,6 +8,7 @@ import { CallProvider } from "./components/calls/CallProvider";
 import { AppShell } from "./components/chat/AppShell";
 import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
+import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import ChatPage from "./pages/ChatPage";
 import Index from "./pages/Index";
@@ -210,6 +211,8 @@ export function AppRouter() {
             <Sections />
             {/* A meeting under way: its page, or a small window over the others. */}
             <MeetingDock />
+            {/* A PIN (or face or fingerprint) before anything shows, when the app lock is on. */}
+            <AppLockScreen />
           </MediaViewerProvider>
           </CallProvider>
           </WalletProvider>

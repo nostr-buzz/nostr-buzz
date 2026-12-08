@@ -13,6 +13,7 @@ import { MutedWordsDialog } from '@/components/social/MutedWords';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import {
@@ -544,6 +545,7 @@ function SafetySection() {
 
   return (
     <Section title={t('Privacy & safety')}>
+      <AppLockSetting />
       <div className="border-b"><StoryReceiptSetting /></div>
       <SettingSwitch
         label={t('Spam filter')}
