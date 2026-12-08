@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { nip19 } from 'nostr-tools';
 
+import { isHls } from '@/lib/media/hls';
 import { normalizeSecureRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 
 /** NIP-53 live activity: an addressable event its host keeps up to date. */
@@ -68,14 +69,6 @@ export function liveCoordinate(pubkey: string, identifier: string): string {
 function streamUrl(event: NostrEvent, name: string): string | undefined {
   const urls = event.tags.filter(([key]) => key === name).map(([, value]) => sanitizeUrl(value)).filter((url): url is string => !!url);
   return urls.find(isHls) ?? urls[0];
-}
-
-export function isHls(url: string): boolean {
-  try {
-    return new URL(url).pathname.toLowerCase().endsWith('.m3u8');
-  } catch {
-    return false;
-  }
 }
 
 export function parseLiveStream(event: NostrEvent, at = now()): LiveStream | undefined {

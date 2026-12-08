@@ -52,6 +52,7 @@ const pages = {
   groups: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupsPage })),
   group: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupPage })),
   live: () => import("./pages/social/LivePage").then(module => ({ default: module.LivePage })),
+  media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const EmojiPacksPage = lazy(pages.emojis);
@@ -70,10 +71,11 @@ const CommunitiesPage = lazy(pages.communities);
 const GroupsPage = lazy(pages.groups);
 const GroupPage = lazy(pages.group);
 const LivePage = lazy(pages.live);
+const MediaPage = lazy(pages.media);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -113,6 +115,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/groups" element={loading(<GroupsPage />)} />
           <Route path="/social/groups/:relay/:id" element={loading(<GroupPage />)} />
           <Route path="/social/live" element={loading(<LivePage />)} />
+          <Route path="/social/media" element={loading(<MediaPage />)} />
           <Route path="/social/notifications" element={<NotificationsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

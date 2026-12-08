@@ -41,6 +41,7 @@ import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
+import { mediaPostText, VIDEO_KINDS } from '@/lib/social/media';
 import { PollView } from '@/components/social/Poll';
 import { PostTranslation } from '@/components/social/PostTranslation';
 import { useCommunity } from '@/hooks/useCommunities';
@@ -80,7 +81,8 @@ function imetaMedia(event: NostrEvent): PostMedia {
     if (size) sizes.set(url, size);
     const alt = fields.get('alt')?.trim();
     if (alt) alts.set(url, alt.slice(0, 2000));
-    if (mime?.startsWith('video/')) {
+    // A video post's media is video even when its type is left out.
+    if (mime?.startsWith('video/') || (!mime && VIDEO_KINDS.includes(event.kind))) {
       videos.add(url);
       const poster = sanitizeUrl(fields.get('image'));
       if (poster) posters.set(url, poster);
@@ -170,6 +172,8 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const verified = useNip05Verified(metadata?.nip05, event.pubkey);
   const npub = nip19.npubEncode(event.pubkey);
   const media = useMemo(() => imetaMedia(event), [event]);
+  // Photo and video posts (NIP-68, NIP-71) keep their media in tags, not in the text.
+  const mediaPost = useMemo(() => mediaPostText(event), [event]);
   const warning = contentWarning(event);
   const [revealed, setRevealed] = useState(false);
   const replyTo = isReply(event) ? event.tags.find(([name]) => name === 'p')?.[1] : undefined;
@@ -244,8 +248,10 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               <span className="font-semibold text-foreground">{warning}</span> {t('· Show')}
             </button>
           ) : (
+            <>
+            {mediaPost?.title && <p dir="auto" className={cn('mt-0.5 font-semibold break-words', focus ? 'text-xl' : 'text-base')}>{mediaPost.title}</p>}
             <MessageText
-              content={event.content} emojiTags={event.tags}
+              content={mediaPost?.text ?? event.content} emojiTags={event.tags}
               imageUrls={media.images}
               videoUrls={media.videos}
               posters={media.posters}
@@ -255,6 +261,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
             />
+            </>
           )}
           {(!warning || revealed) && <PostTranslation text={event.content} />}
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
@@ -524,7 +531,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <SocialBlockMenu pubkey={event.pubkey} className="ms-auto -me-1.5 pointer-coarse:-my-2.5" />
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
-      <MessageText content={event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
     </div>
   );
 }

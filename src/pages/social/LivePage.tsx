@@ -28,7 +28,8 @@ import {
 } from '@/hooks/useLive';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
-import { isHls, type LiveStream, liveRoute } from '@/lib/social/live';
+import { attachVideoSource, isHls } from '@/lib/media/hls';
+import { type LiveStream, liveRoute } from '@/lib/social/live';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import { formatSats } from '@/lib/zap';
@@ -243,9 +244,7 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
 
 /* ---------- one stream ---------- */
 
-type HlsError = { fatal: boolean; type: string };
-
-/** Plays an HLS stream (hls.js, loaded only here) or a file the browser plays itself. */
+/** Plays an HLS stream (hls.js, loaded only then) or a file the browser plays itself. */
 function StreamPlayer({ src, poster, live }: { src: string; poster?: string; live: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
@@ -254,39 +253,7 @@ function StreamPlayer({ src, poster, live }: { src: string; poster?: string; liv
   useEffect(() => {
     const element = video.current;
     if (!element) return;
-    let cancelled = false;
-    let destroy: (() => void) | undefined;
-    if (isHls(src) && !element.canPlayType('application/vnd.apple.mpegurl')) {
-      import('hls.js/light').then(({ default: Hls }) => {
-        if (cancelled) return;
-        if (!Hls.isSupported()) {
-          setFailed(true);
-          return;
-        }
-        // No worker: the CSP keeps scripts to this site, and blob workers are scripts.
-        const hls = new Hls({ enableWorker: false, lowLatencyMode: live, backBufferLength: 30 });
-        let retries = 0;
-        hls.on(Hls.Events.ERROR, (_event: unknown, data: HlsError) => {
-          if (!data.fatal) return;
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && retries++ < 3) hls.startLoad();
-          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && retries++ < 3) hls.recoverMediaError();
-          else setFailed(true);
-        });
-        hls.loadSource(src);
-        hls.attachMedia(element);
-        destroy = () => hls.destroy();
-      }, () => {
-        if (!cancelled) setFailed(true);
-      });
-    } else {
-      element.src = src;
-    }
-    return () => {
-      cancelled = true;
-      destroy?.();
-      element.removeAttribute('src');
-      element.load();
-    };
+    return attachVideoSource(element, src, { live, onFatal: () => setFailed(true) });
   }, [src, live, attempt]);
 
   return (
