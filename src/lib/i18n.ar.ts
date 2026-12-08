@@ -2436,6 +2436,11 @@ export const ar: Record<string, string> = {
   "This is a private key (nsec). Never share it.": "هذا مفتاح سري (nsec). لا تشاركه أبدًا.",
   "No Nostr link found.": "لم يُعثر على رابط Nostr.",
   "Open this link": "افتح هذا الرابط",
-  "Desktop app": "تطبيق سطح المكتب",
-  "Opens Nostr links from any app": "يفتح روابط Nostr من أي تطبيق",
+  "Get nostr.buzz": "احصل على nostr.buzz",
+  "Web": "الويب",
+  "Open {app}": "افتح {app}",
+  "Download for {platform}": "تنزيل لنظام {platform}",
+  "All downloads": "كل التنزيلات",
+  "Apps": "التطبيقات",
+  "On all your devices": "على جميع أجهزتك",
 };

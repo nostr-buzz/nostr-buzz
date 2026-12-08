@@ -55,7 +55,7 @@ import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
-import { canGetDesktopApp, DESKTOP_APP_URL } from '@/lib/desktop';
+import { AppDownloads } from '@/components/AppDownloads';
 import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
 import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
 import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
@@ -106,6 +106,7 @@ export default function SettingsPage() {
           <Group title={t('Account')}>
             <StorageSection />
             <AboutSection />
+            <AppsSection />
           </Group>
         </main>
       )}
@@ -957,7 +958,6 @@ function AboutSection() {
   const [checking, setChecking] = useState(false);
   const built = new Date(APP_BUILT_AT);
   const [display] = useState(screenInfo);
-  const [desktopApp] = useState(canGetDesktopApp);
 
   const check = async () => {
     setChecking(true);
@@ -978,14 +978,6 @@ function AboutSection() {
           </p>
         </div>
       </div>
-      {desktopApp && (
-        <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-          <SettingInline label={t('Desktop app')} description={t('Opens Nostr links from any app')} />
-          <Button asChild variant="outline" size="sm" className="shrink-0 rounded-full">
-            <a href={DESKTOP_APP_URL} target="_blank" rel="noopener noreferrer">{t('Download')}</a>
-          </Button>
-        </div>
-      )}
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
           label={t('Version')}
@@ -996,6 +988,15 @@ function AboutSection() {
         </Button>
       </div>
       <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{display.text}</p>
+    </Section>
+  );
+}
+
+/** Where else to use nostr.buzz: the desktop apps and the site. */
+function AppsSection() {
+  return (
+    <Section title={t('Apps')} description={t('On all your devices')}>
+      <AppDownloads className="p-4" allDownloads />
     </Section>
   );
 }

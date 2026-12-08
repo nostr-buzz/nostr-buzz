@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-REPO=nostr-buzz/nostr-buzz-web
+REPO=nostr-buzz/nostr-buzz
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 

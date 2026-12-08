@@ -160,7 +160,13 @@ jobs:
             echo "::error::No installers were built."
             exit 1
           fi
-          gh release upload "$TAG" "${files[@]}" --clobber
+          # Each installer again under a name that stays the same in every release, for the
+          # download links of the site and the README (releases/latest/download/<name>).
+          mkdir -p stable
+          for pair in 'dmg/*.dmg=nostr.buzz-mac.dmg' 'nsis/*-setup.exe=nostr.buzz-windows-setup.exe' 'appimage/*.AppImage=nostr.buzz-linux.AppImage'; do
+            for file in ${pair%%=*}; do cp "$file" "stable/${pair#*=}"; done
+          done
+          gh release upload "$TAG" "${files[@]}" stable/* --clobber
 
   # Only when every version is in: adds latest.json, which the installed apps read, and publishes.
   publish:

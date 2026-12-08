@@ -51,7 +51,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzMTgwQUM2OTlGREM1QjMKUldTenhmMlp4Z29ZUTVwamg3VzFIUTFOVkpBRWJvMEtTNUVGd2o5bGtodUxzU25hTURSZkVRcVoK",
       "endpoints": [
-        "https://github.com/nostr-buzz/nostr-buzz-web/releases/latest/download/latest.json"
+        "https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

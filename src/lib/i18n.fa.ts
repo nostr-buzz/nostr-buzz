@@ -2436,6 +2436,11 @@ export const fa: Record<string, string> = {
   "This is a private key (nsec). Never share it.": "این کلید خصوصی (nsec) است. هرگز آن را به کسی ندهید.",
   "No Nostr link found.": "لینک Nostr پیدا نشد.",
   "Open this link": "باز کردن این لینک",
-  "Desktop app": "برنامهٔ دسکتاپ",
-  "Opens Nostr links from any app": "لینک‌های Nostr را از هر برنامه‌ای باز می‌کند",
+  "Get nostr.buzz": "دریافت nostr.buzz",
+  "Web": "وب",
+  "Open {app}": "باز کردن {app}",
+  "Download for {platform}": "دانلود برای {platform}",
+  "All downloads": "همهٔ دانلودها",
+  "Apps": "برنامه‌ها",
+  "On all your devices": "روی همهٔ دستگاه‌هایتان",
 };

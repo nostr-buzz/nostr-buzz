@@ -5,6 +5,16 @@
   <p><a href="https://nostr.buzz">nostr.buzz</a></p>
 </div>
 
+<p align="center">
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-mac.dmg"><img src=".github/assets/download-mac.svg" alt="Download for Mac" width="196" height="56"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-windows-setup.exe"><img src=".github/assets/download-windows.svg" alt="Download for Windows" width="196" height="56"></a>
+  <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-linux.AppImage"><img src=".github/assets/download-linux.svg" alt="Download for Linux" width="196" height="56"></a>
+  <a href="https://nostr.buzz"><img src=".github/assets/open-web.svg" alt="Open nostr.buzz in the browser" width="196" height="56"></a>
+</p>
+<p align="center">
+  <sub>Mac: Apple silicon and Intel, macOS 12 or later · Windows 10 or later · Linux: AppImage, or the <a href="https://github.com/nostr-buzz/nostr-buzz/releases/latest">.deb and .rpm</a><br>The apps update themselves.</sub>
+</p>
+
 A fast, mobile-friendly [Nostr](https://nostr.com) messenger. Chats are end-to-end encrypted (NIP-17).
 Send a **BUZZ** to shake your friend's screen with sound and vibration.
 
@@ -23,6 +33,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 📷 **Scan to chat**: scan someone's QR code with the in-app camera (or from a photo), and show your own
 - 📱 **Feels native on phones**: swipe a chat to pin, mute or mark it read, swipe a message to reply, app icon badge
 - 🌍 **RTL friendly**: Persian/Arabic messages render right-to-left with the Vazirmatn font
+- 🖥️ **Desktop apps** for Mac, Windows and Linux: open `nostr:` links from any app, show notifications, and update themselves
 - 🌗 **Light & dark** themes, installable as a PWA, works great from 360px phones to desktops
 - ↩️ **Legacy support**: reads NIP-04 DMs and replies with NIP-04 to people who haven't upgraded
 
@@ -47,6 +58,13 @@ Every push to `main` runs `.github/workflows/deploy-pages.yml`, which tests and 
 so deep links such as `/chat/npub1…` work on GitHub Pages.
 
 In the repository settings, **Pages → Build and deployment → Source** must be set to **GitHub Actions**.
+
+### Desktop apps
+
+The apps in [`desktop/`](desktop/README.md) show the site itself, so a change to the site reaches them at
+once. A push to `main` that changes `desktop/` releases a new version: `.github/workflows/desktop.yml` builds
+the Mac (signed and notarized), Windows and Linux versions, publishes them as the latest release, and the
+installed apps update themselves.
 
 ### Push notifications
 

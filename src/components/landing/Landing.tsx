@@ -2,18 +2,21 @@ import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
+import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { Button } from '@/components/ui/button';
-import { isDesktopApp } from '@/lib/desktop';
+import { desktopPlatform, isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
 
-/** The page people see before they join: one screen, one message, one button. */
+/** The page people see before they join: one message, one button, and where to get the apps. */
 export function Landing() {
   const canInstall = useCanInstall();
   const [installed] = useState(() => isStandalone() || isDesktopApp());
+  // A computer gets the desktop app below instead of the installed web app.
+  const [computer] = useState(() => desktopPlatform() !== undefined);
   const [installHelp, setInstallHelp] = useState(false);
 
   return (
@@ -30,7 +33,7 @@ export function Landing() {
 
         <LoginArea className="mt-9 [&_button]:h-13 [&_button]:px-10 [&_button]:text-lg" />
 
-        {!installed && (
+        {!installed && !computer && (
           <Button
             variant="ghost"
             className="mt-3 h-11 rounded-full px-5 text-base text-muted-foreground"
@@ -43,6 +46,13 @@ export function Landing() {
         <p className="mt-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
           <KeyRound className="size-3.5" aria-hidden="true" /> {t('Join without a phone number or email')}
         </p>
+
+        <section aria-labelledby="landing-apps" className="mt-14 w-full">
+          <h2 id="landing-apps" className="font-display text-base font-bold text-muted-foreground">
+            {t('Get nostr.buzz')}
+          </h2>
+          <AppDownloads className="mt-4" />
+        </section>
       </main>
 
       <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
