@@ -9,6 +9,7 @@ import { AppShell } from "./components/chat/AppShell";
 import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
 import { DesktopUpdate } from "./components/DesktopUpdate";
+import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import ChatPage from "./pages/ChatPage";
@@ -212,6 +213,8 @@ export function AppRouter() {
             <DesktopUpdate />
             <ScheduledPostsRunner />
             <IncomingZaps />
+            {/* Other Nostr apps logged in with this account: answered here (Settings, Connected apps). */}
+            <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
             <Sections />
