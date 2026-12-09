@@ -3,7 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, CircleDollarSign, FileIcon, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -11,6 +11,7 @@ import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
+import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
@@ -131,6 +132,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (!editing && pickedEmoji.length) saveDraftEmoji(draftId, text, pickedEmoji);
   }, [draftId, editing, pickedEmoji, text]);
   const [requestingPayment, setRequestingPayment] = useState(false);
+  const [sharingLocation, setSharingLocation] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -355,6 +357,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
+        {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
         {offered && (
           <SendFilesDialog
             files={offered}
@@ -428,17 +431,18 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 hint={canEncrypt ? t('Message') : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
 
-            {!editing && !socialReply && !conversation.isSelf && !conversation.isGroup && <DropdownMenu>
+            {!editing && !socialReply && !conversation.isSelf && <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={!canEncrypt}
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top">
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
-                <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
+                {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>}
             {!editing && !socialReply && !basic ? (
               <>
-                {(conversation.isSelf || conversation.isGroup) && <Button variant="ghost" size="icon"
+                {conversation.isSelf && <Button variant="ghost" size="icon"
                   className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
                   aria-label={t('Attach photo or file')} disabled={!canEncrypt} onClick={() => fileRef.current?.click()}>
                   <Paperclip className="size-6" />

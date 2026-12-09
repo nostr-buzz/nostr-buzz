@@ -9,6 +9,7 @@ import { AppShell } from "./components/chat/AppShell";
 import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
 import { DesktopUpdate } from "./components/DesktopUpdate";
+import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import ChatPage from "./pages/ChatPage";
@@ -17,6 +18,7 @@ import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
+import { NutzapReceiver } from "./components/wallet/NutzapReceiver";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import NotificationsPage from "./pages/social/NotificationsPage";
 import SocialHome from "./pages/social/SocialHome";
@@ -47,6 +49,12 @@ const pages = {
   bookmarks: () => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })),
   lists: () => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })),
   communities: () => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })),
+  groups: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupsPage })),
+  group: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupPage })),
+  live: () => import("./pages/social/LivePage").then(module => ({ default: module.LivePage })),
+  media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
+  events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
+  market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const EmojiPacksPage = lazy(pages.emojis);
@@ -62,10 +70,16 @@ const BadgesPage = lazy(pages.badges);
 const BookmarksPage = lazy(pages.bookmarks);
 const ListsPage = lazy(pages.lists);
 const CommunitiesPage = lazy(pages.communities);
+const GroupsPage = lazy(pages.groups);
+const GroupPage = lazy(pages.group);
+const LivePage = lazy(pages.live);
+const MediaPage = lazy(pages.media);
+const EventsPage = lazy(pages.events);
+const MarketPage = lazy(pages.market);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -102,6 +116,12 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/bookmarks" element={loading(<BookmarksPage />)} />
           <Route path="/social/lists" element={loading(<ListsPage />)} />
           <Route path="/social/communities" element={loading(<CommunitiesPage />)} />
+          <Route path="/social/groups" element={loading(<GroupsPage />)} />
+          <Route path="/social/groups/:relay/:id" element={loading(<GroupPage />)} />
+          <Route path="/social/live" element={loading(<LivePage />)} />
+          <Route path="/social/media" element={loading(<MediaPage />)} />
+          <Route path="/social/events" element={loading(<EventsPage />)} />
+          <Route path="/social/market" element={loading(<MarketPage />)} />
           <Route path="/social/notifications" element={<NotificationsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />
@@ -212,6 +232,10 @@ export function AppRouter() {
             <DesktopUpdate />
             <ScheduledPostsRunner />
             <IncomingZaps />
+            {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
+            <NutzapReceiver />
+            {/* Other Nostr apps logged in with this account: answered here (Settings, Connected apps). */}
+            <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
             <Sections />

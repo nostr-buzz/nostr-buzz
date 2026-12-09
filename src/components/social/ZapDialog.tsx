@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Loader2, Wallet, Zap } from 'lucide-react';
+import { Check, Copy, Loader2, Nut, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useCashuEngine, useNutzapTarget } from '@/hooks/useCashu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
@@ -23,6 +24,7 @@ import { parseEmojiPackAddress } from '@/lib/customEmoji';
 import { displayName } from '@/lib/format';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
+import { LIVE_EVENT, parseLiveStream } from '@/lib/social/live';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
@@ -49,15 +51,21 @@ interface ZapDialogProps {
   onOpenChange(open: boolean): void;
 }
 
+/** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
+function zapsGoTo(event: NostrEvent, pubkey: string): boolean {
+  return event.pubkey === pubkey || (event.kind === LIVE_EVENT && parseLiveStream(event)?.host === pubkey);
+}
+
 function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
-  if (event && event.pubkey !== pubkey) throw new Error(t('The payment recipient and event author differ.'));
-  if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND)) {
+  if (event && !zapsGoTo(event, pubkey)) throw new Error(t('The payment recipient and event author differ.'));
+  if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND && event.kind !== LIVE_EVENT)) {
     return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
   }
   // The first d tag defines the coordinate, including when its value is empty.
   const identifier = event.tags.find(([name]) => name === 'd')?.[1];
   const coordinate = identifier === undefined ? undefined : addressableCoordinate({ event, identifier });
   if (event.kind === ARTICLE_KIND && !parseArticle(event)) throw new Error(t('This article has an invalid address.'));
+  if (event.kind === LIVE_EVENT && coordinate === undefined) throw new Error(t('This stream has an invalid address.'));
   if (coordinate === undefined || (event.kind === EMOJI_PACK_KIND && !parseEmojiPackAddress(coordinate))) {
     throw new Error(t('This emoji pack has an invalid address.'));
   }
@@ -90,8 +98,11 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
-  const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]).slice(0, 5),
-    [config.relayMetadata.relays, discovery]);
+  // A stream's receipts also go to its own relays, where its chat shows them.
+  const relays = useMemo(() => uniqueRelays([
+    ...(event?.kind === LIVE_EVENT ? parseLiveStream(event)?.relays.slice(0, 2) ?? [] : []),
+    ...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery,
+  ]).slice(0, 6), [config.relayMetadata.relays, discovery, event]);
 
   const lnurl = useMemo(() => publicLightningAddress ? lnurlOf({ lud16: publicLightningAddress }) : signedProfileUrl(author.data?.event, pubkey), [publicLightningAddress, author.data?.event, pubkey]);
   const descriptor = useQuery({
@@ -120,6 +131,35 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
 
   const close = (value: boolean) => {
     if (!active.current) onOpenChange(value);
+  };
+
+  // Ecash (a nutzap), when they take it at a mint this account holds sats at.
+  const nut = useNutzapTarget(user && user.pubkey !== pubkey && !publicLightningAddress ? pubkey : undefined);
+  const { run: runCashu } = useCashuEngine();
+  const sendEcash = async () => {
+    const info = nut.info;
+    if (active.current || !user || !info || !(amount > 0)) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setStep({ name: 'working' });
+    try {
+      const result = await runCashu((engine, ctx) => engine.nutzap(ctx, {
+        recipient: pubkey,
+        info,
+        amount,
+        // A nutzap is public: only a message meant to be public goes with it.
+        comment: delivery === 'zap' ? comment.trim() : '',
+        target: event && event.pubkey === pubkey ? event : undefined,
+        relays,
+      }));
+      if (!controller.signal.aborted) setStep({ name: 'done', sats: amount, feedback: result.delivered ? undefined : t('Sent when the relays answer.') });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setStep({ name: 'amount' });
+      toast({ title: t('Could not send ecash'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      active.current = null;
+    }
   };
 
   const zap = async (prepared?: Prepared) => {
@@ -288,11 +328,18 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
                 )}
               </fieldset>
             </DialogBody>
-            <DialogFooter className={onChoosePlainPayment ? 'flex-col sm:flex-col' : undefined}>
+            <DialogFooter className={onChoosePlainPayment || nut.info ? 'flex-col sm:flex-col' : undefined}>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
                 {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
                 {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}`}
               </Button>
+              {nut.info && step.name === 'amount' && (
+                <Button variant="outline" className="h-11 w-full rounded-xl" disabled={!(amount > 0) || amount > nut.available}
+                  title={amount > nut.available ? tf('Up to {sats} sats in ecash', { sats: nut.available.toLocaleString() }) : undefined}
+                  onClick={() => void sendEcash()}>
+                  <Nut /> {t('Send as ecash')}
+                </Button>
+              )}
               {onChoosePlainPayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePlainPayment(amount)}>
                 {t('Pay without showing my Nostr profile')}
               </Button>}

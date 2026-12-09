@@ -44,6 +44,10 @@ export function parseScannedCode(raw: string): ScannedCode {
   const direct = nostrIdentifier(bare);
   if (direct) return direct;
 
+  // Another app asking to log in with this account: Settings, Connected apps, connects it.
+  if (/^nostrconnect:\/\//i.test(text)) return { type: 'route', path: '/settings?connect=' + encodeURIComponent(text) };
+  if (/^bunker:\/\//i.test(text)) return { type: 'unsupported', message: t('This is a login code. Paste it in the app that asks for it.') };
+
   if (/^nostr\+walletconnect:/i.test(text)) {
     try {
       const connection = parseNwcUri(text);

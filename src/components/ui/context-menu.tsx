@@ -92,6 +92,38 @@ function ContextMenuSubContent({
   )
 }
 
+/** Room kept between a menu and the side of the screen. */
+const SCREEN_EDGE = 8
+
+/**
+ * Radix opens a context menu beside the finger and flips it to the other side when it doesn't
+ * fit, but never slides it sideways: on a phone a wide menu opened mid-screen ran off the edge.
+ * Mounted inside the open menu, this nudges it back inside the screen each time it is placed.
+ */
+function KeepInsideScreen() {
+  const marker = React.useRef<HTMLSpanElement>(null)
+  React.useLayoutEffect(() => {
+    const content = marker.current?.closest<HTMLElement>('[data-slot="context-menu-content"]')
+    const wrapper = content?.parentElement
+    if (!content || !wrapper) return
+    const place = () => {
+      // Until Radix knows where the menu goes, it parks it above the screen.
+      if (!wrapper.style.transform || wrapper.style.transform.includes("-200%")) return
+      const { left, right } = wrapper.getBoundingClientRect()
+      const width = document.documentElement.clientWidth
+      const shift = left < SCREEN_EDGE ? SCREEN_EDGE - left
+        : right > width - SCREEN_EDGE ? Math.max(SCREEN_EDGE - left, width - SCREEN_EDGE - right)
+        : 0
+      content.style.translate = shift ? `${Math.round(shift)}px 0` : ""
+    }
+    const observer = new MutationObserver(place)
+    observer.observe(wrapper, { attributes: true, attributeFilter: ["style"] })
+    place()
+    return () => observer.disconnect()
+  }, [])
+  return <span ref={marker} hidden />
+}
+
 function ContextMenuContent({
   children,
   className,
@@ -107,6 +139,7 @@ function ContextMenuContent({
         )}
         {...props}
       >
+        <KeepInsideScreen />
         <ScrollArea>{children}</ScrollArea>
       </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>

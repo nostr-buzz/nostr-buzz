@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { ArrowUpRight, FileText, MessageSquareText } from 'lucide-react';
+import { ArrowUpRight, FileText, MessageSquareText, ShoppingBag } from 'lucide-react';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -8,11 +8,13 @@ import { BlobImage } from '@/components/media/BlobMedia';
 import { useArticle } from '@/hooks/useArticles';
 import { useNearViewport } from '@/hooks/useBlobUrl';
 import { useIsBlocked } from '@/hooks/useBlockList';
+import { useListing } from '@/hooks/useMarket';
 import { useNote } from '@/hooks/useSocial';
 import { t } from '@/lib/i18n';
 import { tokenize } from '@/lib/messageParts';
 import { sanitizeUrl } from '@/lib/sanitize';
 import type { ChatReference } from '@/lib/social/chatReference';
+import { formatPrice } from '@/lib/social/market';
 import { contentWarning } from '@/lib/social/notes';
 
 function notePreview(event: NostrEvent) {
@@ -61,6 +63,13 @@ function ArticlePreview({ reference }: { reference: ChatReference & { type: 'art
   return <PreviewBody event={article.event} title={article.title} text={article.summary || article.event.content} image={article.image} />;
 }
 
+function ListingPreview({ reference }: { reference: ChatReference & { type: 'listing' } }) {
+  const { data: listing, isLoading } = useListing(reference.author, reference.identifier, reference.relays);
+  if (!listing) return <PreviewFallback loading={isLoading} />;
+  const price = listing.sold ? `${formatPrice(listing.price)} · ${t('Sold')}` : formatPrice(listing.price);
+  return <PreviewBody event={listing.event} title={listing.title} text={price} image={listing.images[0]} />;
+}
+
 function PreviewFallback({ loading }: { loading: boolean }) {
   return loading ? <span aria-hidden="true" className="block h-3 w-28 rounded bg-foreground/10 motion-safe:animate-pulse" />
     : <span className="text-xs text-muted-foreground">{t('Preview unavailable')}</span>;
@@ -74,16 +83,17 @@ export function SharedPostSummary({ reference, preview = true }: SummaryProps) {
   const blocked = useIsBlocked(reference.author);
   return <div ref={box}>
     {blocked ? <span className="text-xs text-muted-foreground">{t('Blocked')}</span>
-      : near && preview && (reference.type === 'article' ? <ArticlePreview reference={reference} /> : <NotePreview reference={reference} />)}
+      : near && preview && (reference.type === 'article' ? <ArticlePreview reference={reference} />
+        : reference.type === 'listing' ? <ListingPreview reference={reference} /> : <NotePreview reference={reference} />)}
   </div>;
 }
 
 export function SharedPostCard({ reference, preview = true }: SummaryProps) {
-  const article = reference.type === 'article';
-  const Icon = article ? FileText : MessageSquareText;
+  const Icon = reference.type === 'article' ? FileText : reference.type === 'listing' ? ShoppingBag : MessageSquareText;
+  const label = reference.type === 'article' ? t('Shared article') : reference.type === 'listing' ? t('Listing') : t('Shared post');
   return <Link to={reference.path} className="block w-64 max-w-full space-y-1.5 rounded-xl bg-foreground/5 px-3 py-2 text-start transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring">
     <span className="flex items-center gap-1.5 text-xs font-semibold">
-      <Icon aria-hidden="true" className="size-3.5" />{article ? t('Shared article') : t('Shared post')}
+      <Icon aria-hidden="true" className="size-3.5" />{label}
       <ArrowUpRight aria-hidden="true" className="ms-auto size-3.5 opacity-60" />
     </span>
     <SharedPostSummary reference={reference} preview={preview} />

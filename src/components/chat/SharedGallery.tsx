@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Image as ImageIcon, Link2, Lock, Music2, Newspaper, NotebookText, Video } from 'lucide-react';
+import { FileText, Image as ImageIcon, Link2, Lock, Music2, Newspaper, NotebookText, ShoppingBag, Video } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -31,6 +31,7 @@ const kinds = {
   link: { icon: Link2, label: t('Link') },
   post: { icon: NotebookText, label: t('Note') },
   article: { icon: Newspaper, label: t('Article') },
+  listing: { icon: ShoppingBag, label: t('Listing') },
 };
 
 function EncryptedThumbnail({ message }: { message: ChatMessage }) {

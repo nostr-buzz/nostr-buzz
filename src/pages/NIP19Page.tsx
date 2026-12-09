@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { lazy, Suspense } from 'react';
 
@@ -15,12 +15,21 @@ import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
 import { t } from '@/lib/i18n';
+import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
+import { LISTING } from '@/lib/social/market';
+import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/relayGroups';
+import { LIVE_EVENT } from '@/lib/social/live';
+import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { isPack, PEOPLE_LIST } from '@/lib/social/lists';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
 const ListPage = lazy(() => import('./social/ListsPage').then(module => ({ default: module.ListPage })));
 const CommunityPage = lazy(() => import('./social/CommunitiesPage').then(module => ({ default: module.CommunityPage })));
+const LiveStreamPage = lazy(() => import('./social/LivePage').then(module => ({ default: module.LiveStreamPage })));
+const AddressableVideoPage = lazy(() => import('./social/MediaPage').then(module => ({ default: module.AddressableVideoPage })));
+const CalendarEventPage = lazy(() => import('./social/EventsPage').then(module => ({ default: module.CalendarEventPage })));
+const ListingPage = lazy(() => import('./social/MarketPage').then(module => ({ default: module.ListingPage })));
 
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
@@ -73,6 +82,24 @@ export function NIP19Page() {
       }
       if (decoded.data.kind === COMMUNITY) {
         return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CommunityPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+      }
+      if (decoded.data.kind === GROUP_META) {
+        // A relay group's code: its relay comes with it, and maybe an invite (?invite=).
+        const relay = groupRelay(decoded.data.relays?.[0]);
+        const id = decoded.data.identifier;
+        if (relay && isGroupId(id)) return <Navigate replace to={groupRoute({ relay, id }, params.get('invite') ?? undefined)} />;
+      }
+      if (decoded.data.kind === LIVE_EVENT) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><LiveStreamPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+      }
+      if (decoded.data.kind === VIDEO_ADDRESSABLE || decoded.data.kind === SHORT_VIDEO_ADDRESSABLE) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><AddressableVideoPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+      }
+      if (decoded.data.kind === DATE_EVENT || decoded.data.kind === TIME_EVENT) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CalendarEventPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+      }
+      if (decoded.data.kind === LISTING) {
+        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><ListingPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;

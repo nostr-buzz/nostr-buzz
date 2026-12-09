@@ -1,14 +1,16 @@
 import { nip19 } from 'nostr-tools';
 
 import { ARTICLE_KIND, articleRelayHints, validArticleAuthor, validArticleIdentifier } from './articles';
+import { LISTING } from './market';
 
 type Target =
   | { type: 'post'; id: string; author?: string }
-  | { type: 'article'; identifier: string; author: string };
+  | { type: 'article'; identifier: string; author: string }
+  | { type: 'listing'; identifier: string; author: string };
 
 export type ChatReference = Target & { uri: string; path: string; relays: string[] };
 
-/** Only public notes and long-form articles belong in a shared post card. */
+/** Only public notes, long-form articles and listings for sale belong in a shared post card. */
 export function chatReference(raw: string): ChatReference | undefined {
   if (raw.length > 5000) return;
   let identifier: string;
@@ -34,8 +36,8 @@ export function chatReference(raw: string): ChatReference | undefined {
     }
     if (decoded.type === 'naddr') {
       const { kind, pubkey, identifier: address, relays } = decoded.data;
-      if (kind !== ARTICLE_KIND || !validArticleAuthor(pubkey) || !validArticleIdentifier(address)) return;
-      return { ...base, type: 'article', author: pubkey, identifier: address, relays: articleRelayHints(relays ?? []) };
+      if ((kind !== ARTICLE_KIND && kind !== LISTING) || !validArticleAuthor(pubkey) || !validArticleIdentifier(address)) return;
+      return { ...base, type: kind === LISTING ? 'listing' : 'article', author: pubkey, identifier: address, relays: articleRelayHints(relays ?? []) };
     }
   } catch { /* A mistyped identifier stays readable as ordinary text. */ }
 }

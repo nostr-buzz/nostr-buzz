@@ -14,6 +14,7 @@ import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
 import { AppLockSetting } from '@/components/settings/AppLockSetting';
+import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import {
@@ -105,6 +106,9 @@ export default function SettingsPage() {
             <NetworkRelaysSection />
           </Group>
           <Group title={t('Account')}>
+            <Section id="connected-apps" title={t('Connected apps')} description={t('Use this account in other Nostr apps')}>
+              <ConnectedApps />
+            </Section>
             <StorageSection />
             <AboutSection />
             <AppsSection />

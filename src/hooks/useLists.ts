@@ -72,6 +72,33 @@ export function useEditOwnList(kind: number) {
   });
 }
 
+/**
+ * Change the account's own list by its tags (`change`: the tags as they are, the tags to keep),
+ * read fresh first like `useEditOwnList`. Nothing is published when nothing changes.
+ */
+export function useChangeOwnList(kind: number) {
+  const { nostr } = useNostr();
+  const { user } = useCurrentUser();
+  const relays = useSocialRelays(true);
+  const { mutateAsync: publish } = useNostrPublish();
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: `own-list:${kind}:${user?.pubkey ?? ''}` },
+    mutationFn: async (change: (tags: string[][]) => string[][]) => {
+      if (!user) throw new Error(t('You need to be logged in.'));
+      const found = latestByAddress(await queryRelays(nostr, relays, [{ kinds: [kind], authors: [user.pubkey], limit: 5 }], AbortSignal.timeout(6000)))[0];
+      const base = newer(found, queryClient.getQueryData<NostrEvent | null>(ownListKey(kind, user.pubkey)));
+      const tags = base?.tags ?? [];
+      const next = change(tags);
+      if (JSON.stringify(next) === JSON.stringify(tags)) return base;
+      return publish({ kind, content: base?.content ?? '', tags: next });
+    },
+    onSuccess: (event) => {
+      if (user && event) queryClient.setQueryData(ownListKey(kind, user.pubkey), event);
+    },
+  });
+}
+
 /** The account's bookmark list (kind 10003), or null when it has none. */
 export function useBookmarkList() {
   return useOwnList(BOOKMARKS);
