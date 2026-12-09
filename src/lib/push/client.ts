@@ -118,9 +118,13 @@ export function registerServiceWorker(): void {
     }
   });
   const register = () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error: unknown) => {
-      console.debug('Service worker registration failed', error);
-    });
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(
+      // This page loaded before the worker could save it: ask it to, so the app opens offline.
+      () => navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'save-app' })),
+      (error: unknown) => {
+        console.debug('Service worker registration failed', error);
+      },
+    );
   };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });

@@ -163,6 +163,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   const source = event.source;
   if (!source || !('url' in source) || source.type !== 'window' || new URL(source.url).origin !== self.location.origin) return;
+  if (event.data?.type === 'save-app') event.waitUntil(saveOpenApp().catch(() => undefined));
   if (event.data?.type === 'stop-spark-pairing') stopPairingSession(event.data.id);
   if (event.data?.type === 'spark-pairing' && event.ports[0]) {
     const inBackground = async () => {
@@ -173,12 +174,128 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Always ask the network for the app's HTML, so a reload after a deploy gets the new
-// version instead of a copy the browser cached a few minutes ago.
 self.addEventListener('fetch', (event) => {
-  if (event.request.mode !== 'navigate') return;
-  event.respondWith(fetch(event.request, { cache: 'no-cache' }).catch(() => fetch(event.request)));
+  const request = event.request;
+  // Always ask the network for the app's HTML, so a reload after a deploy gets the new
+  // version instead of a copy the browser cached a few minutes ago. With no network, the
+  // last copy opens the app anyway.
+  if (request.mode === 'navigate') {
+    event.respondWith(openPage(request, event));
+    return;
+  }
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || request.headers.has('range')) return;
+  if (url.pathname.startsWith('/assets/')) event.respondWith(appFile(request, event));
+  else if (BRAND_FILES.includes(url.pathname)) event.respondWith(brandFile(request, event));
 });
+
+/* ------------------------------ offline app ------------------------------ */
+
+/** The app's own files. Their names change with their content, so a saved copy never goes stale. */
+const ASSET_CACHE = 'nostr-buzz-assets-v1';
+/** The last HTML page the app was opened from, for opening it with no network. */
+const SHELL_CACHE = 'nostr-buzz-shell-v1';
+const SHELL_KEY = '/';
+/** Saved app files kept before the oldest go, beyond those the current version uses. */
+const ASSET_LIMIT = 400;
+/** Pictures the app draws itself (the logo): kept with the page, refreshed while shown. */
+const BRAND_FILES = ['/bee.png', '/favicon.png'];
+
+async function openPage(request: Request, event: FetchEvent): Promise<Response> {
+  try {
+    const response = await fetch(request, { cache: 'no-cache' });
+    if (isAppPage(request, response)) event.waitUntil(keepShell(response.clone()).catch(() => undefined));
+    return response;
+  } catch (error) {
+    const saved = await fetch(request).catch(() => undefined)
+      ?? await caches.match(SHELL_KEY, { cacheName: SHELL_CACHE }).catch(() => undefined);
+    if (saved) return saved;
+    throw error;
+  }
+}
+
+/** Every address of the app is served the same page (a 404 for deep links on GitHub Pages). */
+function isAppPage(request: Request, response: Response): boolean {
+  const url = new URL(request.url);
+  return url.origin === self.location.origin
+    && !url.pathname.endsWith('.html')
+    && (response.ok || response.status === 404)
+    && (response.headers.get('content-type') ?? '').includes('text/html');
+}
+
+async function keepShell(response: Response): Promise<void> {
+  const html = await response.text();
+  const cache = await caches.open(SHELL_CACHE);
+  const before = await cache.match(SHELL_KEY);
+  if (before && (await before.text()) === html) return;
+  await cache.put(SHELL_KEY, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+  // A new version: the files it starts with are saved as the page loads them. Make room.
+  await trimAssets(filesOf(html));
+}
+
+async function brandFile(request: Request, event: FetchEvent): Promise<Response> {
+  const cache = await caches.open(SHELL_CACHE);
+  const fresh = fetch(request).then((response) => {
+    if (response.ok) event.waitUntil(cache.put(request, response.clone()).catch(() => undefined));
+    return response;
+  });
+  const saved = await cache.match(request, { ignoreVary: true });
+  if (saved) {
+    event.waitUntil(fresh.catch(() => undefined));
+    return saved;
+  }
+  return fresh;
+}
+
+async function appFile(request: Request, event: FetchEvent): Promise<Response> {
+  const cache = await caches.open(ASSET_CACHE);
+  const saved = await cache.match(request, { ignoreVary: true });
+  if (saved) return saved;
+  const response = await fetch(request);
+  if (response.ok && response.type === 'basic') event.waitUntil(cache.put(request, response.clone()).catch(() => undefined));
+  return response;
+}
+
+/** The app files an HTML page starts with. */
+function filesOf(html: string): Set<string> {
+  return new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map(([, path]) => new URL(path, self.location.origin).href));
+}
+
+/** Drops the oldest saved files past the limit, never one the current version starts with. */
+async function trimAssets(keep: Set<string>): Promise<void> {
+  const cache = await caches.open(ASSET_CACHE);
+  const saved = await cache.keys();
+  let extra = saved.length - ASSET_LIMIT;
+  for (const request of saved) {
+    if (extra <= 0) break;
+    if (keep.has(request.url)) continue;
+    await cache.delete(request);
+    extra--;
+  }
+}
+
+/**
+ * The page that installed the worker loaded without it. When it asks, save that page and its
+ * files (mostly from the browser's own cache), so the app opens offline from the next launch on.
+ */
+async function saveOpenApp(): Promise<void> {
+  if (await caches.match(SHELL_KEY, { cacheName: SHELL_CACHE })) return;
+  const response = await fetch(SHELL_KEY);
+  if (!response.ok) return;
+  const html = await response.clone().text();
+  await keepShell(response);
+  const files = await caches.open(ASSET_CACHE);
+  for (const url of filesOf(html)) {
+    if (await files.match(url, { ignoreVary: true })) continue;
+    const file = await fetch(url).catch(() => undefined);
+    if (file?.ok) await files.put(url, file);
+  }
+  const shell = await caches.open(SHELL_CACHE);
+  for (const path of BRAND_FILES) {
+    const file = await fetch(path).catch(() => undefined);
+    if (file?.ok) await shell.put(path, file);
+  }
+}
 
 self.addEventListener('push', (event) => {
   const shownBefore = notificationsShown;

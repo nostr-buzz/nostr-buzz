@@ -1,6 +1,6 @@
 {
   "name": "nostr.buzz",
-  "short_name": "nostr.buzz",
+  "short_name": "Buzz",
   "description": "Share posts and articles, chat privately, make voice or video calls, and send bitcoin with your built-in Nostr wallet.",
   "start_url": "/",
   "scope": "/",

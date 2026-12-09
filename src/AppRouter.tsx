@@ -12,17 +12,12 @@ import { DesktopUpdate } from "./components/DesktopUpdate";
 import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
-import ChatPage from "./pages/ChatPage";
 import Index from "./pages/Index";
-import { NIP19Page } from "./pages/NIP19Page";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
 import { NutzapReceiver } from "./components/wallet/NutzapReceiver";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
-import NotificationsPage from "./pages/social/NotificationsPage";
-import SocialHome from "./pages/social/SocialHome";
-import { SocialLayout } from "./components/social/SocialLayout";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { IncomingZaps } from "./components/social/IncomingZaps";
@@ -32,10 +27,16 @@ import { Kept, type Place } from "./components/KeepAlive";
 import { useCurrentUser } from "./hooks/useCurrentUser";
 import { rememberSection, samePlace, type Section, sectionOf } from "./lib/keptPages";
 
-// Pages most visits never open are downloaded when first opened, so the first screen
-// (chats, the feed) does not wait for them. Once the app is idle they are fetched ahead,
-// so opening one from the bars shows it at once.
+// Every page but the chat list is its own download, so the first screen waits only for what it
+// shows: the page at the address being opened starts downloading with the app (see
+// fetchOpeningPage), and once the app is idle the others are fetched ahead, so opening one from
+// the bars shows it at once.
 const pages = {
+  chat: () => import("./pages/ChatPage"),
+  feed: () => import("./pages/social/SocialHome"),
+  socialLayout: () => import("./components/social/SocialLayout").then(module => ({ default: module.SocialLayout })),
+  notifications: () => import("./pages/social/NotificationsPage"),
+  nip19: () => import("./pages/NIP19Page").then(module => ({ default: module.NIP19Page })),
   emojis: () => import("./pages/EmojiPacksPage"),
   settings: () => import("./pages/SettingsPage"),
   wallet: () => import("./pages/WalletPage"),
@@ -58,6 +59,11 @@ const pages = {
   more: () => import("./pages/social/MorePage").then(module => ({ default: module.MorePage })),
   meeting: () => import("./pages/MeetingHub"),
 };
+const ChatPage = lazy(pages.chat);
+const SocialHome = lazy(pages.feed);
+const SocialLayout = lazy(pages.socialLayout);
+const NotificationsPage = lazy(pages.notifications);
+const NIP19Page = lazy(pages.nip19);
 const EmojiPacksPage = lazy(pages.emojis);
 const SettingsPage = lazy(pages.settings);
 const WalletPage = lazy(pages.wallet);
@@ -81,11 +87,23 @@ const MorePage = lazy(pages.more);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
 }
+
+/** The page at the address being opened: its download starts now, alongside the app's own. */
+function fetchOpeningPage(pathname: string) {
+  const opening = pathname.startsWith("/chat/") ? [pages.chat]
+    : pathname === "/social/notifications" ? [pages.socialLayout, pages.notifications]
+    : pathname === "/social" || pathname === "/social/" ? [pages.socialLayout, pages.feed]
+    : pathname.startsWith("/social/") ? [pages.socialLayout]
+    : /^\/(npub1|nprofile1|note1|nevent1|naddr1)/.test(pathname) ? [pages.nip19]
+    : [];
+  for (const page of opening) void page().catch(() => undefined);
+}
+fetchOpeningPage(window.location.pathname);
 
 /*
  * The app's sections. Each stays mounted once opened, hidden while another shows, so
@@ -98,7 +116,7 @@ const SECTIONS: Record<Section, ReactNode> = {
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/" element={<Index />} />
-          <Route path="/chat/:id" element={<ChatPage />} />
+          <Route path="/chat/:id" element={loading(<ChatPage />)} />
         </Route>
       </Routes>
     </StoriesProvider>
@@ -106,8 +124,8 @@ const SECTIONS: Record<Section, ReactNode> = {
   social: (
     <StoriesProvider>
       <Routes>
-        <Route element={<SocialLayout />}>
-          <Route path="/social" element={<SocialHome />} />
+        <Route element={loading(<SocialLayout />)}>
+          <Route path="/social" element={loading(<SocialHome />)} />
           <Route path="/social/reads" element={loading(<ReadsPage />)} />
           <Route path="/social/reads/write" element={loading(<WriteArticlePage />)} />
           <Route path="/social/emojis" element={loading(<EmojiPacksPage />)} />
@@ -125,7 +143,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/events" element={loading(<EventsPage />)} />
           <Route path="/social/market" element={loading(<MarketPage />)} />
           <Route path="/social/more" element={loading(<MorePage />)} />
-          <Route path="/social/notifications" element={<NotificationsPage />} />
+          <Route path="/social/notifications" element={loading(<NotificationsPage />)} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
@@ -143,7 +161,7 @@ const OTHER_PAGES = (
   <Routes>
     <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
     <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
-      <Route path="/:nip19" element={<NIP19Page />} />
+      <Route path="/:nip19" element={loading(<NIP19Page />)} />
     </Route>
     {/* The page itself is drawn by MeetingDock below, so a meeting outlives its page. */}
     <Route path="/meeting/:slug" element={null} />
