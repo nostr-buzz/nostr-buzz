@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Tabs as RadixTabs } from "radix-ui"
 import { type VariantProps } from "class-variance-authority"
-import { Tabs as TabsPrimitive } from "radix-ui"
+import { Tabs as TabsPrimitive } from "@animate-ui/react/primitives/radix-ui/tabs"
 
 import { cn } from "@/lib/utils"
 import { tabsListVariants } from "./tabs-variants"
