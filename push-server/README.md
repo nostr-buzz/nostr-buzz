@@ -205,6 +205,30 @@ TURN_URLS=turn:push.example.com:3478?transport=udp,turn:push.example.com:3478?tr
 Open UDP and TCP port 3478 and UDP ports 49160 to 49360. The relay forwards encrypted media and
 cannot read it. The example config refuses to relay to private addresses or to the server itself.
 
+### TURN on port 443
+
+Some networks let nothing out but HTTPS on port 443, so calls there fail even with the relay on
+3478. coturn can also take TLS on port 443; the app needs no change, only one more URL:
+
+```bash
+TURN_URLS=turn:push.example.com:3478?transport=udp,turn:push.example.com:3478?transport=tcp,turns:turn.example.com:443?transport=tcp
+```
+
+Port 443 must be free on the address the relay listens on. A web server usually holds 443 on
+every address of its machine, so either:
+
+- give the relay its own IPv4 address (a second address on the same machine, with the web
+  server's 443 bound to the first address only), or a small machine of its own; or
+- put a TLS router on 443 that sends the relay's name (SNI) to coturn and everything else to the
+  web server, passing client addresses on with the PROXY protocol. This touches every site behind
+  that web server.
+
+Then point `turn.example.com` at that address, get a certificate for it, mount it (see
+`turn/docker-compose.yml`), switch the TLS lines on in `turnserver.conf`, open TCP 443 to the
+relay, and add the `turns:` URL above. To check it, start a call with
+`iceTransportPolicy: 'relay'` and only the `turns:` URL: the selected candidate pair should show
+`candidateType` `relay` with `relayProtocol` `tls`.
+
 ## API
 
 All bodies are JSON. `token` is a random 64-hex secret made by the device.
