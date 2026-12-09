@@ -13,6 +13,7 @@ import {
   conversationIdFromParticipants,
   conversationRoute,
   getParticipants,
+  isBomb,
   isBuzz,
   MAX_GROUP_PARTICIPANTS,
   messagePreview,
@@ -47,6 +48,8 @@ const MAX_AGE_SECONDS = 30 * 60;
 /** Matches the receipt catch-up window on the push server. */
 const ZAP_MAX_AGE_SECONDS = 5 * 60;
 const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
+/** Fuse ticks, then the blast (the same pattern as in the app). */
+const BOMB_VIBRATION = [25, 175, 25, 175, 25, 175, 25, 175, 25, 275, 700, 90, 220, 70, 120];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
 /** Buttons on an incoming call notification (where the system shows them). */
 const callActions = (language: PushLanguage | undefined) => [
@@ -114,6 +117,8 @@ interface Alert {
   url: string;
   icon?: string;
   buzz?: boolean;
+  /** A bomb: a buzz with its own vibration. */
+  bomb?: boolean;
   at?: number;
   /** Play the system sound. */
   sound?: boolean;
@@ -774,13 +779,17 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
   if (isBuzz(rumor)) {
     if (!known && !state.buzzFromStrangers) return undefined;
+    const bomb = isBomb(rumor);
+    const mark = bomb ? '💣' : '🐝';
+    const shout = bomb ? 'BOOM!!!' : 'BUZZ!!!';
     return {
       tag: conversationId,
-      title: isRoom ? `🐝 ${roomName}` : `🐝 ${sender}`,
-      line: isRoom ? `${sender}: BUZZ!!!` : 'BUZZ!!!',
+      title: isRoom ? `${mark} ${roomName}` : `${mark} ${sender}`,
+      line: isRoom ? `${sender}: ${shout}` : shout,
       url,
       icon,
       buzz: true,
+      bomb,
       at: rumor.created_at,
     };
   }
@@ -944,7 +953,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
       ...(ref.room && { messageRefs }),
       ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
       ...(alert.ringUntil && alert.encryptedInvite && { encryptedInvite: alert.encryptedInvite }) } satisfies NotificationData,
-    ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : BUZZ_VIBRATION } : {}),
+    ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : alert.bomb ? BOMB_VIBRATION : BUZZ_VIBRATION } : {}),
   };
   const ringingNotification = async () => {
     const shown = await self.registration.getNotifications({ tag: alert.tag });

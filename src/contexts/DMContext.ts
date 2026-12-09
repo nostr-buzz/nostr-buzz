@@ -49,6 +49,8 @@ export interface DMContextValue {
   sendTyping(peer: string): Promise<void>;
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
   sendBuzz(conversationId: string): Promise<void>;
+  /** A louder buzz: a fuse and an explosion on the other side. Has a 20 second cooldown. */
+  sendBomb(conversationId: string): Promise<void>;
   sendFile(conversationId: string, file: File, opts?: SendOptions): Promise<void>;
   toggleReaction(target: ChatMessage, emoji: string, custom?: CustomEmoji): Promise<void>;
   deleteMessage(target: ChatMessage): Promise<void>;

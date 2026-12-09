@@ -206,6 +206,35 @@ A buzz is an ordinary NIP-17 **kind 14** chat message with a `t` tag of `buzz`:
 - **Rate limit:** the sender's client enforces an 8-second cooldown per conversation.
 - For conversations that fall back to NIP-04, the same `["t", "buzz"]` tag is placed on the kind `4` event.
 
+### Bomb
+
+A bomb is a louder buzz. It is the same kind 14 message with a second `t` tag of `bomb`:
+
+```jsonc
+{
+  "kind": 14,
+  "pubkey": "<sender>",
+  "created_at": 1731650000,
+  "tags": [
+    ["p", "<recipient>"],
+    ["t", "buzz"],
+    ["t", "bomb"]
+  ],
+  "content": "BOOM!!! 💣"
+}
+```
+
+- **Graceful degradation:** the `buzz` tag stays, so apps that know buzzes but not bombs still buzz, and other
+  clients show `BOOM!!! 💣` as text.
+- **Receiving:** the same rules as a buzz (live only, people you know unless strangers are allowed). nostr.buzz
+  shows a lit bomb, then an explosion over the app with a synthesized boom, strong shaking and vibration. A bomb
+  that lands while another is still exploding is shown as a buzz.
+- **Unlock:** sending bombs is unlocked in the nostr.buzz app by zapping `nostr.buzz@nostr.buzz` 200 sats in total
+  (zap receipts from its wallet with a `P` tag of the sender, or the supporters board). This is a client feature,
+  not part of the event.
+- **Rate limit:** the sender's client enforces a 20-second cooldown per conversation.
+- For NIP-04 conversations, both `t` tags are placed on the kind `4` event.
+
 ## Groups with their own npub
 
 nostr.buzz groups are NIP-17 chats addressed to a group key instead of a list of people.

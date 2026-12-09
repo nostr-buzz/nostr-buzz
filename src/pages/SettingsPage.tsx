@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
+import { BombMark } from '@/components/buzz/BombMark';
 import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
@@ -297,7 +298,7 @@ const VIBRATION_TEXT: Record<HapticSupport, string> = {
 };
 
 function BuzzSection() {
-  const { triggerBuzz } = useBuzz();
+  const { triggerBuzz, triggerBomb } = useBuzz();
   const [buzzSound, setBuzzSound] = useSetting('buzzSound');
   const [buzzShake, setBuzzShake] = useSetting('buzzShake');
   const [vibrate, setVibrate] = useSetting('vibrate');
@@ -313,6 +314,16 @@ function BuzzSection() {
         </p>
         <HapticPress onPress={() => triggerBuzz({})} className={cn(buttonVariants(), 'cursor-pointer rounded-full select-none')}>
           {t('Buzz me')}
+        </HapticPress>
+      </div>
+      <div className="flex items-center gap-4 border-b bg-orange-50 px-4 py-4 dark:bg-orange-500/10">
+        <BombMark className="size-12 shrink-0" />
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="block font-semibold">{t('Test a bomb')}</span>
+          <span className="text-muted-foreground">{t('Try it on yourself.')}</span>
+        </p>
+        <HapticPress onPress={() => triggerBomb({})} className={cn(buttonVariants({ variant: 'outline' }), 'cursor-pointer rounded-full select-none')}>
+          {t('Bomb me')}
         </HapticPress>
       </div>
       <SettingSwitch label={t('Buzz sound')} checked={buzzSound} onCheckedChange={setBuzzSound} />

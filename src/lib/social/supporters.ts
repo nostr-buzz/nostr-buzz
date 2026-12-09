@@ -61,6 +61,33 @@ async function readReceipts(relay: NRelay, issuer: string, since: number, now: n
   }
 }
 
+/** The wallet that signs nostr.buzz zap receipts, from its own LNURL descriptor. */
+async function receiptIssuer(client: QueryClient): Promise<string> {
+  const descriptor = await client.fetchQuery({ queryKey: ['lnurl-pay', SUPPORT_LNURL], staleTime: 60_000, retry: false,
+    queryFn: ({ signal }) => fetchLnurlPay(SUPPORT_LNURL, AbortSignal.any([signal, AbortSignal.timeout(8000)])) });
+  if (!descriptor.nostrPubkey) throw new Error('Unverified receipt issuer');
+  return descriptor.nostrPubkey;
+}
+
+/**
+ * What one account has zapped nostr.buzz in total, from signed public zap receipts. A zap sent
+ * anonymously can't count: nothing proves who sent it.
+ */
+export async function receiptSupport(nostr: Pick<NPool, 'group'>, client: QueryClient, pubkey: string, relays: string[], signal: AbortSignal): Promise<number> {
+  const issuer = await receiptIssuer(client);
+  const filter: NostrFilter = { kinds: [9735], authors: [issuer], '#p': [SUPPORT_RECIPIENT], '#P': [pubkey], limit: 500 };
+  const receipts = await nostr.group([...new Set([...receiptRelays, ...relays])])
+    .query([filter], { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
+  const paid = new Map<string, number>();
+  for (const receipt of receipts) {
+    const zap = parseZapNotification(receipt, SUPPORT_RECIPIENT, [issuer]);
+    if (zap && !zap.anonymous && zap.actor === pubkey && Number.isSafeInteger(zap.sats) && zap.sats > 0) paid.set(zap.paymentHash, zap.sats);
+  }
+  let total = 0;
+  for (const sats of paid.values()) total += sats;
+  return total;
+}
+
 export async function relayLeaderboard(nostr: Pick<NPool, 'relay'>, client: QueryClient, signal: AbortSignal) {
   const [descriptor, active] = await Promise.all([
     client.fetchQuery({ queryKey: ['lnurl-pay', SUPPORT_LNURL], staleTime: 60_000, retry: false,

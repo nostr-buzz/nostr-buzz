@@ -16,7 +16,18 @@ const leaderboard = z.object({
 });
 const boardUrl = (import.meta.env.DEV && import.meta.env.VITE_LOCAL_SUPPORTERS_URL)
   || `${PUSH_SERVER || 'https://push.nostr.buzz'}/social/supporters`;
-const boardKey = ['social', 'supporters', SUPPORT_ADDRESS, 2] as const;
+export const SUPPORTER_BOARD_KEY = ['social', 'supporters', SUPPORT_ADDRESS, 2] as const;
+const boardKey = SUPPORTER_BOARD_KEY;
+export type SupporterBoard = z.infer<typeof leaderboard> & { fromRelays: boolean };
+
+/** The supporters board from the nostr.buzz server, which also counts plain Lightning payments. */
+export async function fetchSupporterBoard(signal: AbortSignal): Promise<SupporterBoard> {
+  const res = await fetch(boardUrl + '?v=2', {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), credentials: 'omit', cache: 'no-store',
+  });
+  if (!res.ok) throw new Error('Supporter board unavailable');
+  return { ...leaderboard.parse(await res.json()), fromRelays: false };
+}
 
 export function useSupporters() {
   const { nostr } = useNostr();
@@ -38,11 +49,7 @@ export function useSupporters() {
     queryKey: boardKey,
     queryFn: async ({ signal }) => {
       try {
-        const res = await fetch(boardUrl + '?v=2', {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), credentials: 'omit', cache: 'no-store',
-        });
-        if (!res.ok) throw new Error('Supporter board unavailable');
-        return { ...leaderboard.parse(await res.json()), fromRelays: false };
+        return await fetchSupporterBoard(signal);
       } catch (error) {
         signal.throwIfAborted();
         // Ordinary Lightning payments have no public zap receipt on relays.

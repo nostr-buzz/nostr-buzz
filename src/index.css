@@ -902,6 +902,290 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 }
 
+/*
+ * Bomb: a lit fuse, then a blast over the app. --fuse is set from BOMB_FUSE_MS, so the
+ * picture, the boom and the shaking happen together.
+ */
+.bomb-stage {
+  display: grid;
+  place-items: center;
+  padding-bottom: 6vh;
+  animation: bomb-shake 0.8s cubic-bezier(0.36, 0.07, 0.19, 0.97) var(--fuse) both;
+}
+
+.bomb-stage > * {
+  grid-area: 1 / 1;
+}
+
+.bomb-shake {
+  animation: bomb-shake 0.8s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.bomb-dim {
+  background: radial-gradient(circle at 50% 46%, transparent 25%, rgb(12 10 9 / 0.5) 100%);
+  animation: bomb-dim calc(var(--fuse) + 1.7s) ease both;
+}
+
+.bomb-drop {
+  width: min(38vmin, 220px);
+  aspect-ratio: 1;
+  transform-origin: 50% 100%;
+  animation: bomb-drop 0.6s linear both;
+}
+
+.bomb-tremble {
+  width: 100%;
+  height: 100%;
+  animation: bomb-tremble 0.13s ease-in-out 0.6s infinite;
+}
+
+.bomb-pop {
+  width: 100%;
+  height: 100%;
+  animation:
+    bomb-swell calc(var(--fuse) - 0.6s) ease-in 0.6s both,
+    bomb-pop 0.12s ease-in var(--fuse) forwards;
+}
+
+.bomb-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bomb-spark 0.1s steps(2, jump-none) infinite alternate;
+}
+
+.bomb-heat {
+  width: min(64vmin, 380px);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(255 120 0 / 0.6), rgb(255 60 0 / 0) 65%);
+  animation:
+    bomb-heat var(--fuse) ease-in both,
+    bomb-out 0.2s ease-out var(--fuse) forwards;
+}
+
+.bomb-fireball {
+  width: min(110vmin, 760px);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fffdf0 0%, #ffe066 16%, #ffa94d 32%, #ff6b00 48%, rgb(201 42 0 / 0.75) 60%, rgb(120 30 0 / 0) 70%);
+  opacity: 0;
+  animation: bomb-fireball 0.9s cubic-bezier(0.12, 0.8, 0.3, 1) var(--fuse) forwards;
+}
+
+.bomb-burst {
+  width: min(78vmin, 500px);
+  aspect-ratio: 1;
+  clip-path: polygon(50% 0%, 57.3% 17.8%, 70% 8.6%, 69.3% 25.8%, 88.3% 19.4%, 81.5% 34.8%, 92.9% 40.2%, 83% 50%, 98.7% 61.1%, 77.9% 63.5%, 86.7% 79.3%, 71.8% 77.4%, 69.5% 90.5%, 57.3% 82.2%, 50% 100%, 43.1% 80.2%, 30% 91.4%, 28.2% 77.4%, 11.7% 80.6%, 20.3% 64.3%, 7.1% 59.8%, 19% 50%, 3.2% 39.3%, 18.5% 34.8%, 10.9% 18.8%, 29.4% 24.2%, 30.5% 9.5%, 43.1% 19.8%);
+  background: radial-gradient(circle, #fff9db 0%, #ffe066 38%, #ffa94d 78%);
+  animation: bomb-burst 1.75s linear calc(var(--fuse) + 0.04s) both;
+}
+
+.bomb-burst-back {
+  width: min(94vmin, 600px);
+  background: #e03131;
+  rotate: 12deg;
+  animation-delay: var(--fuse);
+}
+
+.bomb-ring {
+  width: min(50vmin, 320px);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  border: 0.6rem solid rgb(255 244 214 / 0.9);
+  opacity: 0;
+  animation: bomb-ring 0.75s cubic-bezier(0.2, 0.6, 0.35, 1) var(--fuse) forwards;
+}
+
+.bomb-ring-late {
+  border-color: rgb(255 169 77 / 0.75);
+  animation-delay: calc(var(--fuse) + 0.12s);
+}
+
+.bomb-debris {
+  width: var(--s);
+  height: var(--s);
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+  opacity: 0;
+  animation: bomb-debris 1s cubic-bezier(0.15, 0.75, 0.35, 1) calc(var(--fuse) + var(--delay)) forwards;
+}
+
+.bomb-smoke {
+  width: var(--s);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 40% 35%, rgb(120 113 108 / 0.75), rgb(68 64 60 / 0.5) 55%, rgb(68 64 60 / 0) 72%);
+  opacity: 0;
+  animation: bomb-smoke 1.5s ease-out calc(var(--fuse) + var(--delay)) forwards;
+}
+
+.bomb-bee {
+  width: min(16vmin, 96px);
+  height: auto;
+  opacity: 0;
+  animation: bomb-bee 1.7s linear calc(var(--fuse) + 0.05s) forwards;
+}
+
+.bomb-word {
+  margin: 0;
+  font-size: clamp(3.5rem, 20vmin, 9rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: #ffe066;
+  -webkit-text-stroke: 0.07em #1c1917;
+  paint-order: stroke fill;
+  text-shadow: 0.05em 0.07em 0 #e8590c, 0 0 0.5em rgb(255 120 0 / 0.6);
+  animation: bomb-word 1.75s linear calc(var(--fuse) + 0.06s) both;
+}
+
+.bomb-flash {
+  background: #fffbeb;
+  opacity: 0;
+  animation: bomb-flash 0.5s ease-out var(--fuse) forwards;
+}
+
+@keyframes bomb-shake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0); }
+  6% { transform: translate3d(-22px, 10px, 0) rotate(-1.4deg); }
+  12% { transform: translate3d(20px, -12px, 0) rotate(1.2deg); }
+  20% { transform: translate3d(-18px, -8px, 0) rotate(-1deg); }
+  28% { transform: translate3d(16px, 10px, 0) rotate(0.9deg); }
+  38% { transform: translate3d(-12px, 6px, 0) rotate(-0.6deg); }
+  48% { transform: translate3d(10px, -6px, 0) rotate(0.5deg); }
+  60% { transform: translate3d(-7px, 4px, 0) rotate(-0.3deg); }
+  72% { transform: translate3d(5px, -3px, 0); }
+  86% { transform: translate3d(-2px, 1px, 0); }
+}
+
+@keyframes bomb-dim {
+  0% { opacity: 0; }
+  15%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes bomb-drop {
+  0% { transform: translateY(-80vh) rotate(-35deg); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  55% { transform: translateY(0) rotate(6deg) scale(1.14, 0.84); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1); }
+  75% { transform: translateY(-6vh) rotate(-3deg) scale(0.95, 1.06); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  90% { transform: translateY(0) scale(1.05, 0.95); }
+  100% { transform: translateY(0) rotate(0) scale(1); }
+}
+
+@keyframes bomb-tremble {
+  0%, 100% { transform: rotate(0) scale(1); }
+  30% { transform: rotate(-5deg) scale(1.04); }
+  70% { transform: rotate(5deg) scale(1.07); }
+}
+
+@keyframes bomb-swell {
+  from { transform: scale(1); filter: drop-shadow(0 0 0 rgb(255 107 0 / 0)); }
+  to { transform: scale(1.16); filter: drop-shadow(0 0 1.5rem rgb(255 107 0 / 0.9)); }
+}
+
+@keyframes bomb-pop {
+  to { transform: scale(1.6); opacity: 0; }
+}
+
+@keyframes bomb-spark {
+  from { transform: scale(0.75) rotate(0); }
+  to { transform: scale(1.3) rotate(25deg); }
+}
+
+@keyframes bomb-heat {
+  0%, 40% { opacity: 0; transform: scale(0.6); }
+  100% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes bomb-out {
+  to { opacity: 0; }
+}
+
+@keyframes bomb-fireball {
+  0% { opacity: 1; transform: scale(0.05); }
+  25% { opacity: 1; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.2); filter: saturate(0.5) brightness(0.7); }
+}
+
+@keyframes bomb-burst {
+  0% { opacity: 0; transform: scale(0.1) rotate(-20deg); animation-timing-function: cubic-bezier(0.2, 1.5, 0.4, 1); }
+  14% { opacity: 1; transform: scale(1) rotate(0deg); }
+  72% { opacity: 1; transform: scale(1.04) rotate(4deg); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: scale(1.15) rotate(6deg); }
+}
+
+@keyframes bomb-ring {
+  0% { opacity: 1; transform: scale(0.1); border-width: 1.2rem; }
+  100% { opacity: 0; transform: scale(3); border-width: 0.1rem; }
+}
+
+@keyframes bomb-debris {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(2vmin) rotate(0deg); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) rotate(540deg); }
+}
+
+@keyframes bomb-smoke {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  20% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) - 16vmin)) scale(1.5); }
+}
+
+@keyframes bomb-bee {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(0.5); animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1); }
+  35% { opacity: 1; transform: translate(24vmin, -36vmin) rotate(420deg) scale(1); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { opacity: 1; transform: translate(40vmin, 80vh) rotate(980deg) scale(0.9); }
+}
+
+@keyframes bomb-word {
+  0% { opacity: 0; transform: scale(0.2) rotate(-24deg); animation-timing-function: cubic-bezier(0.2, 1.6, 0.4, 1); }
+  16% { opacity: 1; transform: scale(1) rotate(-8deg); }
+  74% { opacity: 1; transform: scale(1.08) rotate(-6deg); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: scale(1.25) rotate(-4deg) translateY(-3vmin); }
+}
+
+@keyframes bomb-flash {
+  0% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@keyframes bomb-soft {
+  0% { opacity: 0; }
+  20%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Reduced motion: no falling, flying, shaking or flashing. The bomb fades into a still BOOM. */
+@media (prefers-reduced-motion: reduce) {
+  .bomb-stage,
+  .bomb-drop,
+  .bomb-tremble,
+  .bomb-spark,
+  .bomb-shake {
+    animation: none !important;
+  }
+
+  .bomb-debris,
+  .bomb-ring,
+  .bomb-smoke,
+  .bomb-bee,
+  .bomb-flash,
+  .bomb-heat,
+  .bomb-fireball {
+    display: none;
+  }
+
+  .bomb-pop {
+    animation: bomb-out 0.3s ease var(--fuse) forwards !important;
+  }
+
+  .bomb-burst,
+  .bomb-word {
+    animation: bomb-soft 1.6s ease var(--fuse) both !important;
+  }
+}
+
 /* Right-to-left languages: arrows that mean "back" and "forward" point the other way. */
 [dir="rtl"] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-log-out, .lucide-reply, .lucide-forward, .lucide-send-horizontal, .lucide-undo, .lucide-redo) {
   transform: scaleX(-1);

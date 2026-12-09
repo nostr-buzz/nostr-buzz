@@ -14,7 +14,7 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/useSwipe';
-import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { conversationRoute, isBomb, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
 import { useDraft } from '@/lib/drafts';
 import { RelativeTime } from '@/components/RelativeTime';
@@ -56,6 +56,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   const pinned = isPinned(conversation.id);
   const unread = conversation.unreadCount;
   const buzz = last ? isBuzz(last) : false;
+  const bomb = last ? isBomb(last) : false;
   const draft = useDraft(conversation.id, user?.pubkey);
   const previewId = useId();
   const unreadId = useId();
@@ -240,7 +241,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                     dir="auto"
                     className={cn(
                       'min-w-0 flex-1 truncate text-start text-sm text-muted-foreground',
-                      buzz && !(draft && !active) && 'font-semibold text-amber-700 dark:text-amber-400',
+                      buzz && !(draft && !active) && (bomb ? 'font-semibold text-orange-700 dark:text-orange-400' : 'font-semibold text-amber-700 dark:text-amber-400'),
                     )}
                   >
                     {draft && !active ? (
