@@ -30,8 +30,9 @@ const SMOKE = [
 ];
 
 /**
- * The bomb's moment on screen: it drops in with its fuse sparking, swells, then blows up in a
- * flash, a fireball, a comic BOOM, shock rings, debris and smoke, and the bee gets flung out.
+ * The bomb's moment on screen, drawn with CSS: it drops in with its fuse sparking, swells, then
+ * blows up in a flash, a fireball, a comic BOOM, shock rings, debris and smoke, and the bee gets
+ * flung out. Shown when the 3D effects can't play (still loading, no WebGL, reduced motion).
  * Purely decorative (the toast says what happened) and never in the way of a tap.
  */
 export function BombBlast() {
@@ -77,6 +78,21 @@ export function BombBlast() {
         <p className="bomb-word font-display">{t('BOOM!')}</p>
       </div>
       <div className="bomb-flash absolute inset-0" />
+    </div>
+  );
+}
+
+/** Just the comic BOOM, over the 3D blast, which draws everything else. Text stays crisp in the DOM. */
+export function BombWord() {
+  return (
+    <div
+      className="pointer-events-none fixed inset-0 z-[96] overflow-hidden"
+      style={{ '--fuse': `${BOMB_FUSE_MS}ms` } as Vars}
+      aria-hidden="true"
+    >
+      <div className="bomb-stage absolute inset-0">
+        <p className="bomb-word font-display">{t('BOOM!')}</p>
+      </div>
     </div>
   );
 }

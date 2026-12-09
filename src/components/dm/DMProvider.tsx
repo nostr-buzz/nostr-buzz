@@ -44,7 +44,8 @@ import {
 } from '@/lib/calls/protocol';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
 import { resendsByItself } from '@/lib/dm/outbox';
-import { BOMB_COOLDOWN_MS } from '@/lib/bomb';
+import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
+import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
@@ -1436,9 +1437,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, store, relaysFor, writeRelays, nostr, assertProtocol],
   );
 
-  /** Only the recipient, reply reference and BUZZ or bomb markers belong outside a basic DM. */
+  /** Only the recipient, reply reference, BUZZ or bomb markers and a bomb's proof belong outside a basic DM. */
   const sendLegacy = useCallback(
-    async (other: string, content: string, references: ['e' | 't', string][] = [], emojiTags: string[][] = []) => {
+    async (other: string, content: string, references: ['e' | 't' | typeof PROOF_TAG, string][] = [], emojiTags: string[][] = []) => {
       if (!user || !me) throw new Error(t('You need to be logged in.'));
       assertProtocol(other, 'nip04');
       const signer = user.signer;
@@ -1622,18 +1623,21 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     async (conversationId: string) => {
       const now = Date.now();
       if (now - (lastBombAt.current.get(conversationId) ?? 0) < BOMB_COOLDOWN_MS) return;
+      // Receivers only let a bomb explode with the sender's supporter award attached.
+      const award = me ? currentBadge(me) : undefined;
+      if (!award) throw new Error(t('Unlock bombs first.'));
       const basic = usesBasicSecurity(conversationId);
       assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
       lastBombAt.current.set(conversationId, now);
       triggerBomb({ outgoing: true });
-      const tags: ['t', string][] = [['t', BUZZ_TAG], ['t', BOMB_TAG]];
+      const tags: ['t' | typeof PROOF_TAG, string][] = [['t', BUZZ_TAG], ['t', BOMB_TAG], [PROOF_TAG, JSON.stringify(award)]];
       if (basic) {
         await sendLegacy(conversationId, BOMB_CONTENT, tags);
         return;
       }
       await sendRumor(conversationId, DM_KIND.chat, BOMB_CONTENT, tags);
     },
-    [triggerBomb, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
+    [me, triggerBomb, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
   /**

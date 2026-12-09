@@ -1,53 +1,63 @@
 import { useNostr } from '@nostrify/react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
+import { z } from 'zod';
 
-import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
-import { fetchSupporterBoard, SUPPORTER_BOARD_KEY, type SupporterBoard } from '@/hooks/useSupporters';
 import { useToast } from '@/hooks/useToast';
-import { BOMB_PRICE_SATS, bombCooldownLeft, noteBombDropped, noteSupportTotal, subscribeSupport, supportedSatsOf, supportSnapshot } from '@/lib/bomb';
+import { badgeOf, badgeSnapshot, bombCooldownLeft, noteBombDropped, saveBadge, subscribeBadges } from '@/lib/bomb';
 import { t } from '@/lib/i18n';
-import { receiptSupport } from '@/lib/social/supporters';
+import { PUSH_SERVER } from '@/lib/push/client';
+import { isSupporterAward, SUPPORTER_BADGE, SUPPORTER_BADGE_ISSUER } from '@/lib/supporterBadge';
 
-/** What this account is known (on this device) to have zapped nostr.buzz, and whether that unlocks bombs. */
+/** This account's supporter award on this device: having one unlocks bombs. */
 export function useBombUnlock() {
   const { user } = useCurrentUser();
-  const snapshot = useSyncExternalStore(subscribeSupport, supportSnapshot, () => '');
-  const sats = user ? supportedSatsOf(snapshot, user.pubkey) : 0;
-  return { sats, unlocked: sats >= BOMB_PRICE_SATS };
+  const snapshot = useSyncExternalStore(subscribeBadges, badgeSnapshot, () => '');
+  const award = user ? badgeOf(snapshot, user.pubkey) : undefined;
+  return { award, unlocked: !!award };
 }
 
+const badgeReply = z.object({ sats: z.number().int().nonnegative(), award: z.unknown().optional() });
+
 /**
- * Looks up zaps to nostr.buzz made earlier, from any device, while `enabled`. Finding enough
- * unlocks bombs. Only runs when asked (the unlock dialog), never just for opening a chat.
+ * Asks the nostr.buzz server for this account's supporter award; it signs one once zaps reach
+ * 200 sats, including zaps made before, from any device. Relays are the fallback, since the
+ * award is public. `poll` keeps asking, for right after a payment.
  */
-export function usePastSupport(enabled: boolean) {
+export function useSupporterBadge({ enabled, poll = false }: { enabled: boolean; poll?: boolean }) {
   const { nostr } = useNostr();
-  const client = useQueryClient();
   const { user } = useCurrentUser();
-  const { config } = useAppContext();
   const pubkey = user?.pubkey;
 
   return useQuery({
-    queryKey: ['bomb-support', pubkey],
+    queryKey: ['supporter-badge', pubkey],
     enabled: enabled && !!pubkey,
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
     retry: 1,
+    refetchInterval: poll ? 3000 : false,
     queryFn: async ({ signal }) => {
-      if (!pubkey) return 0;
-      const relays = config.relayMetadata.relays.map((relay) => relay.url);
-      const [receipts, board] = await Promise.allSettled([
-        receiptSupport(nostr, client, pubkey, relays, signal),
-        client.getQueryData<SupporterBoard>(SUPPORTER_BOARD_KEY) ?? fetchSupporterBoard(signal),
-      ]);
-      if (receipts.status === 'rejected' && board.status === 'rejected') throw new Error(t('Could not check your support.'));
-      const fromReceipts = receipts.status === 'fulfilled' ? receipts.value : 0;
-      const fromBoard = board.status === 'fulfilled' ? board.value.supporters.find((row) => row.pubkey === pubkey)?.sats ?? 0 : 0;
-      const total = Math.max(fromReceipts, fromBoard);
-      noteSupportTotal(pubkey, total);
-      return total;
+      if (!pubkey) return { sats: 0 };
+      try {
+        const response = await fetch(`${PUSH_SERVER || 'https://push.nostr.buzz'}/social/supporters/badge?pubkey=${pubkey}`, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]), credentials: 'omit', cache: 'no-store',
+        });
+        if (!response.ok) throw new Error(t('Could not check your support.'));
+        const reply = badgeReply.parse(await response.json());
+        if (reply.award !== undefined) saveBadge(pubkey, reply.award);
+        return { sats: reply.sats };
+      } catch (error) {
+        signal.throwIfAborted();
+        const awards = await nostr.query(
+          [{ kinds: [8], authors: [SUPPORTER_BADGE_ISSUER], '#p': [pubkey], '#a': [SUPPORTER_BADGE], limit: 5 }],
+          { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) },
+        );
+        const award = awards.find((event) => isSupporterAward(event, pubkey));
+        if (!award) throw error;
+        saveBadge(pubkey, award);
+        return { sats: 0 };
+      }
     },
   });
 }
@@ -75,3 +85,4 @@ export function useDropBomb() {
     [sendBomb, toast],
   );
 }
+

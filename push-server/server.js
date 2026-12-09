@@ -1338,6 +1338,13 @@ async function importSupporters() {
 setTimeout(importSupporters, 1000).unref();
 setInterval(importSupporters, 24 * 60 * 60_000).unref();
 
+/** Badges go to the same relays as zap receipts, so apps and profiles can find them. */
+function publishBadgeEvent(event) {
+  publishZap(event, ZAP_RELAYS, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a supporter badge event.'));
+}
+// The definition is a fixed event: sending it again on every start costs relays nothing.
+setTimeout(() => { if (supporterWalletActive()) publishBadgeEvent(received.badges.definition()); }, 3000).unref();
+
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
 const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log, dmReads.hasRead);
 // Keep the original read MAC for existing clients. Each access mode has its own signed challenge.
@@ -1601,6 +1608,15 @@ async function handleLightning(request, response, pathname, searchParams, header
     response.once('close', () => viewers.delete(response));
     const rows = v2 ? received.supporters.top() : received.supporters.top({ namedOnly: true });
     sendBoardChunk(response, 'retry: 10000\ndata: ' + JSON.stringify(boardSnapshot(rows)) + '\n\n');
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/social/supporters/badge') {
+    open();
+    const pubkey = String(searchParams.get('pubkey') ?? '');
+    if (!HEX64.test(pubkey)) throw new HttpError(400, 'Invalid pubkey.');
+    const { sats, award, fresh } = received.badges.lookup(pubkey);
+    if (fresh) publishBadgeEvent(award);
+    send(200, { issuer: received.badges.issuer, badge: received.badges.coordinate, sats, ...(award && { award }) });
     return true;
   }
   if (request.method === 'GET' && pathname === '/social/supporters') {

@@ -1,14 +1,13 @@
 import { Bomb, Loader2, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { BombMark } from '@/components/buzz/BombMark';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useBombUnlock, usePastSupport } from '@/hooks/useBomb';
+import { useBombUnlock, useSupporterBadge } from '@/hooks/useBomb';
 import { useBuzz } from '@/hooks/useBuzz';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { addSupport, BOMB_PRICE_SATS } from '@/lib/bomb';
+import { BOMB_PRICE_SATS } from '@/lib/bomb';
 import { t, tf } from '@/lib/i18n';
 import { SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 
@@ -18,17 +17,28 @@ interface BombDialogProps {
   onClose(): void;
 }
 
+/** How long to keep asking for the badge after a payment before offering a manual check. */
+const UNLOCK_WAIT_MS = 120_000;
+
 /**
- * Unlocks bombs with a one-time 200 sat zap to nostr.buzz. Zaps made earlier, on any device,
- * count: they are looked up while the dialog is open.
+ * Unlocks bombs with a one-time 200 sat zap to nostr.buzz. The server counts zaps made earlier,
+ * on any device, and signs a supporter badge once they reach 200 sats: the badge is the unlock.
  */
 export function BombDialog({ onDrop, onClose }: BombDialogProps) {
-  const { user } = useCurrentUser();
   const { triggerBomb } = useBuzz();
-  const { sats, unlocked } = useBombUnlock();
-  const past = usePastSupport(!unlocked);
+  const { unlocked } = useBombUnlock();
   const [zapping, setZapping] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'late'>('idle');
+  const waiting = phase === 'waiting' && !unlocked;
+  const badge = useSupporterBadge({ enabled: !unlocked, poll: waiting });
+  const sats = badge.data?.sats ?? 0;
   const missing = Math.max(1, BOMB_PRICE_SATS - sats);
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setPhase('late'), UNLOCK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
 
   if (zapping) {
     return (
@@ -37,14 +47,12 @@ export function BombDialog({ onDrop, onClose }: BombDialogProps) {
         publicLightningAddress={SUPPORT_ADDRESS}
         initialSats={missing}
         open
-        onPaid={(paid) => {
-          if (user) addSupport(user.pubkey, paid);
-        }}
+        onPaid={() => setPhase('waiting')}
         onOpenChange={(open) => {
           if (open) return;
           setZapping(false);
-          // A payment the wallet could not confirm may show up as a receipt soon.
-          if (!unlocked) void past.refetch();
+          // A payment the wallet could not confirm may still reach the server soon.
+          if (!unlocked) void badge.refetch();
         }}
       />
     );
@@ -61,13 +69,17 @@ export function BombDialog({ onDrop, onClose }: BombDialogProps) {
               ? t('Thanks for supporting nostr.buzz.')
               : t('A bomb explodes on their screen with a boom. Zap nostr.buzz 200 sats once to unlock it.')}
           </DialogDescription>
-          {!unlocked && sats > 0 && (
+          {!unlocked && sats > 0 && !waiting && (
             <p className="text-sm font-medium text-orange-700 dark:text-orange-400">{tf('{sats} sats to go', { sats: missing })}</p>
           )}
-          {!unlocked && past.isFetching && (
+          {!unlocked && (waiting || (phase === 'idle' && badge.isFetching)) && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> {t('Checking earlier zaps…')}
+              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+              {waiting ? t('Unlocking…') : t('Checking earlier zaps…')}
             </p>
+          )}
+          {!unlocked && phase === 'late' && (
+            <p role="status" className="text-sm text-muted-foreground">{t('Your zap is on its way. Check again in a minute.')}</p>
           )}
         </DialogHeader>
         <DialogFooter className="flex-col gap-2 sm:flex-col">
@@ -75,9 +87,13 @@ export function BombDialog({ onDrop, onClose }: BombDialogProps) {
             <Button className="h-11 w-full rounded-xl" onClick={onDrop}>
               <Bomb /> {t('Drop the bomb')}
             </Button>
+          ) : phase === 'late' ? (
+            <Button className="h-11 w-full rounded-xl" onClick={() => setPhase('waiting')}>
+              {t('Check again')}
+            </Button>
           ) : (
             <>
-              <Button className="h-11 w-full rounded-xl" onClick={() => setZapping(true)}>
+              <Button className="h-11 w-full rounded-xl" disabled={waiting} onClick={() => setZapping(true)}>
                 <Zap /> {tf('Zap {sats} sats', { sats: missing })}
               </Button>
               <Button variant="ghost" className="h-11 w-full rounded-xl" onClick={() => triggerBomb({})}>

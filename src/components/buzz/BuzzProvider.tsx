@@ -3,8 +3,9 @@ import { X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { BUZZ_EVENT, BuzzContext, type BuzzContextValue, type BuzzEffectOptions } from '@/contexts/BuzzContext';
-import { BOMB_BLAST_MS, BombBlast } from '@/components/buzz/BombBlast';
+import { BOMB_BLAST_MS, BombBlast, BombWord } from '@/components/buzz/BombBlast';
 import { BombMark } from '@/components/buzz/BombMark';
+import { playEffect, warmEffects } from '@/components/buzz/effects/load';
 import { NoticePortal } from '@/components/NoticeStack';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -29,6 +30,7 @@ interface Toast extends BuzzEffectOptions {
  * buzz sound, vibrates phones and shows a tappable toast. If a buzz arrives while
  * the tab is hidden, the shake is replayed when the user comes back (within 60s).
  * Bombs go further: a fuse, an explosion drawn over the app and a synthesized boom.
+ * Both are drawn in 3D once three.js has loaded, with the CSS versions until then.
  */
 export function BuzzProvider({ children }: { children: ReactNode }) {
   const { settings } = useChatSettings();
@@ -38,11 +40,27 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
   const lastBombRef = useRef(0);
   const timersRef = useRef(new Set<number>());
   const [toast, setToast] = useState<Toast | null>(null);
-  const [blast, setBlast] = useState<number | null>(null);
+  /** The bomb on screen: drawn in 3D (with a DOM BOOM on top) or all in CSS. */
+  const [blast, setBlast] = useState<{ key: number; css: boolean } | null>(null);
 
   useEffect(() => {
     settingsRef.current = settings;
   });
+
+  // three.js loads once the app has settled, so even the first buzz or bomb plays in 3D.
+  useEffect(() => {
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+    if (nav.connection?.saveData) return;
+    let idle: number | undefined;
+    const timer = window.setTimeout(() => {
+      idle = window.requestIdleCallback?.(() => warmEffects(), { timeout: 5000 });
+      if (idle === undefined) warmEffects();
+    }, 4000);
+    return () => {
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+    };
+  }, []);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -70,6 +88,11 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => element.classList.remove(className), 1000);
   }, []);
 
+  /** Bees fly across the screen in 3D, when the effects have loaded. */
+  const flyBees = useCallback((outgoing: boolean) => {
+    playEffect('buzz', { outgoing, start: performance.now(), shake: settingsRef.current.buzzShake });
+  }, []);
+
   const triggerBuzz = useCallback(
     (options: BuzzEffectOptions) => {
       const current = settingsRef.current;
@@ -81,6 +104,7 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
         // A shorter buzz in the sender's hand too.
         if (current.vibrate) hapticBuzz(OUTGOING_VIBRATION);
         shake('buzz-shake-soft');
+        flyBees(true);
         return;
       }
 
@@ -89,26 +113,29 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
         pendingRef.current = { options, at: Date.now() };
       } else {
         shake('buzz-shake');
+        flyBees(false);
       }
       setToast({ ...options, key: Date.now() });
     },
-    [shake],
+    [shake, flyBees],
   );
 
   /** The fuse burns, then the blast: sound, picture, shaking and toast all meet at BOMB_FUSE_MS. */
   const explode = useCallback(
     (options: BuzzEffectOptions) => {
       const outgoing = !!options.outgoing;
+      const start = performance.now();
       if (settingsRef.current.buzzSound) playBombSound(outgoing ? 0.55 : 1);
       window.dispatchEvent(new Event(BUZZ_EVENT));
       const key = Date.now();
-      setBlast(key);
+      const in3d = playEffect('bomb', { outgoing, start, shake: settingsRef.current.buzzShake });
+      setBlast({ key, css: !in3d });
       later(() => {
         shake(outgoing ? 'buzz-shake' : 'bomb-shake');
         window.dispatchEvent(new Event(BUZZ_EVENT));
         if (!outgoing) setToast({ ...options, bomb: true, key: Date.now() });
       }, BOMB_FUSE_MS);
-      later(() => setBlast(current => (current === key ? null : current)), BOMB_BLAST_MS);
+      later(() => setBlast(current => (current?.key === key ? null : current)), BOMB_BLAST_MS);
     },
     [later, shake],
   );
@@ -152,11 +179,12 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
         return;
       }
       shake('buzz-shake');
+      flyBees(false);
       setToast({ ...pending.options, key: Date.now() });
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [explode, shake]);
+  }, [explode, shake, flyBees]);
 
   // Browsers only allow audio after a gesture: unlock it on the first interaction.
   useEffect(() => {
@@ -182,7 +210,7 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
       <div ref={shellRef} className="buzz-shell">
         {children}
       </div>
-      {blast !== null && <BombBlast key={blast} />}
+      {blast && (blast.css ? <BombBlast key={blast.key} /> : <BombWord key={blast.key} />)}
       {toast && <BuzzToast key={toast.key} toast={toast} onClose={() => setToast(null)} />}
     </BuzzContext.Provider>
   );

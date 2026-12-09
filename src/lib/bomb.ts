@@ -1,51 +1,64 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+
+import { isSupporterAward } from '@/lib/supporterBadge';
+
 /**
  * Bombs: a louder buzz, unlocked once per account by zapping nostr.buzz 200 sats.
  *
- * What each account is known to have zapped is kept on this device, so the unlock is
- * instant after the first time. It is filled in by a payment made here or by looking up
- * past zaps (public receipts and the supporters board).
+ * The unlock is the supporter badge award the nostr.buzz server signs (see supporterBadge.ts).
+ * It is kept on this device per account, and every bomb carries it so receivers can check it.
  */
 
 export const BOMB_PRICE_SATS = 200;
 /** Per chat, so one chat can't be carpet-bombed. */
 export const BOMB_COOLDOWN_MS = 20_000;
 
-const SUPPORT_KEY = 'nostr-buzz:bomb-support';
+const BADGE_KEY = 'nostr-buzz:supporter-badge';
 const listeners = new Set<() => void>();
 /** Used when storage refuses writes (private mode, full disk): the unlock lasts this session. */
 let unsaved: string | undefined;
+let parsed: { snapshot: string; awards: Record<string, NostrEvent> } | undefined;
 
-export function supportSnapshot(): string {
+export function badgeSnapshot(): string {
   if (unsaved !== undefined) return unsaved;
   try {
-    return localStorage.getItem(SUPPORT_KEY) ?? '';
+    return localStorage.getItem(BADGE_KEY) ?? '';
   } catch {
     return '';
   }
 }
 
-function parseSupport(snapshot: string): Record<string, number> {
+/** Valid awards by pubkey. Checked once per stored value, not on every render. */
+function awardsIn(snapshot: string): Record<string, NostrEvent> {
+  if (parsed?.snapshot === snapshot) return parsed.awards;
+  const awards: Record<string, NostrEvent> = {};
   try {
     const value: unknown = JSON.parse(snapshot || '{}');
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const support: Record<string, number> = {};
-    for (const [pubkey, sats] of Object.entries(value)) {
-      if (/^[0-9a-f]{64}$/.test(pubkey) && Number.isSafeInteger(sats) && sats > 0) support[pubkey] = sats;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [pubkey, award] of Object.entries(value)) {
+        if (isSupporterAward(award, pubkey)) awards[pubkey] = award;
+      }
     }
-    return support;
   } catch {
-    return {};
+    // Damaged storage: no awards until the next lookup saves one again.
   }
+  parsed = { snapshot, awards };
+  return awards;
 }
 
-export function supportedSatsOf(snapshot: string, pubkey: string): number {
-  return parseSupport(snapshot)[pubkey] ?? 0;
+export function badgeOf(snapshot: string, pubkey: string): NostrEvent | undefined {
+  return awardsIn(snapshot)[pubkey];
 }
 
-export function subscribeSupport(listener: () => void): () => void {
+/** This account's supporter award, if this device has it. */
+export function currentBadge(pubkey: string): NostrEvent | undefined {
+  return badgeOf(badgeSnapshot(), pubkey);
+}
+
+export function subscribeBadges(listener: () => void): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === SUPPORT_KEY) listener();
+    if (event.key === BADGE_KEY) listener();
   };
   window.addEventListener('storage', onStorage);
   return () => {
@@ -54,29 +67,19 @@ export function subscribeSupport(listener: () => void): () => void {
   };
 }
 
-function writeSupport(pubkey: string, next: (current: number) => number) {
-  const support = parseSupport(supportSnapshot());
-  const sats = next(support[pubkey] ?? 0);
-  if (sats === support[pubkey] || !Number.isSafeInteger(sats) || sats <= 0) return;
-  support[pubkey] = sats;
-  const value = JSON.stringify(support);
+export function saveBadge(pubkey: string, award: unknown) {
+  if (!isSupporterAward(award, pubkey)) return;
+  const awards = { ...awardsIn(badgeSnapshot()) };
+  if (awards[pubkey]?.id === award.id) return;
+  awards[pubkey] = award;
+  const value = JSON.stringify(awards);
   try {
-    localStorage.setItem(SUPPORT_KEY, value);
+    localStorage.setItem(BADGE_KEY, value);
     unsaved = undefined;
   } catch {
     unsaved = value;
   }
   for (const listener of listeners) listener();
-}
-
-/** A zap just paid from this device. */
-export function addSupport(pubkey: string, sats: number) {
-  writeSupport(pubkey, (current) => current + sats);
-}
-
-/** A total found by looking up past zaps. Never lowers what is already known. */
-export function noteSupportTotal(pubkey: string, total: number) {
-  writeSupport(pubkey, (current) => Math.max(current, total));
 }
 
 /** When each chat last got a bomb, so the cooldown survives leaving and reopening it. */

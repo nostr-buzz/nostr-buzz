@@ -2816,4 +2816,8 @@ export const ar: Record<string, string> = {
   "Hold for a bomb": "اضغط مطولًا لقنبلة",
   "Bomb": "قنبلة",
   "In a chat, hold the bee to drop one.": "في المحادثة، اضغط مطولًا على النحلة لإلقاء قنبلة.",
+  "Unlocking…": "جارٍ الفتح…",
+  "Your zap is on its way. Check again in a minute.": "زاب الخاص بك في الطريق. تحقق مرة أخرى بعد دقيقة.",
+  "Check again": "تحقق مرة أخرى",
+  "Unlock bombs first.": "افتح القنابل أولًا.",
 };

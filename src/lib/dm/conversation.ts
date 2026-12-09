@@ -4,6 +4,7 @@ import { GROUP_JOIN_CONTENT, isGroupInvite, isGroupJoin } from '@/lib/groups/gro
 
 import { isVideoCall } from '@/lib/calls/protocol';
 import { isLocationMessage } from '@/lib/location';
+import { hasSupporterProof } from '@/lib/supporterBadge';
 
 import { DM_KIND, type Rumor } from './types';
 
@@ -92,9 +93,14 @@ export function isBuzz(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
   return message.tags.some(([name, value]) => name === 't' && (value === BUZZ_TAG || value === BOMB_TAG));
 }
 
-export function isBomb(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
+/**
+ * A bomb that really explodes: tagged as one and carrying its sender's supporter award. One
+ * without a valid award is shown as the buzz it also is.
+ */
+export function isBomb(message: Pick<Rumor, 'kind' | 'tags' | 'pubkey'>): boolean {
   if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return false;
-  return message.tags.some(([name, value]) => name === 't' && value === BOMB_TAG);
+  if (!message.tags.some(([name, value]) => name === 't' && value === BOMB_TAG)) return false;
+  return hasSupporterProof(message.tags, message.pubkey);
 }
 
 /** The id of the message this one replies to (first `e` tag), if any. */
@@ -113,9 +119,9 @@ export function getTagValue(message: Pick<Rumor, 'tags'>, name: string): string 
 }
 
 /** A short, human preview of a message for chat lists and notifications. */
-export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>): string {
+export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'> & Partial<Pick<Rumor, 'pubkey'>>): string {
   if (message.kind === DM_KIND.call) return isVideoCall(message) ? '📹 Video call' : '📞 Voice call';
-  if (isBomb(message)) return '💣 BOOM!!!';
+  if (message.pubkey && isBomb({ ...message, pubkey: message.pubkey })) return '💣 BOOM!!!';
   if (isBuzz(message)) return '🐝 BUZZ!!!';
   if (isGroupInvite(message)) return '📨 Group invite';
   if (isGroupJoin(message)) return GROUP_JOIN_CONTENT;
