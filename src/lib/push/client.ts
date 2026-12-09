@@ -117,6 +117,10 @@ export function registerServiceWorker(): void {
       window.dispatchEvent(new CustomEvent(PUSH_ZAP_EVENT, { detail: { owner: data.owner, receipt: data.receipt } }));
     }
   });
+  // A new worker took this page over (an update): it did not see the page load either.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    navigator.serviceWorker.controller?.postMessage({ type: 'save-app' });
+  });
   const register = () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(
       // This page loaded before the worker could save it: ask it to, so the app opens offline.
