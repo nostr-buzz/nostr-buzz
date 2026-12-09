@@ -2812,4 +2812,8 @@ export const fa: Record<string, string> = {
   "Preview on my screen": "پیش‌نمایش روی صفحه‌ی من",
   "Test a bomb": "بمب را امتحان کنید",
   "Bomb me": "برایم بمب بینداز",
+  "Tap to drop the bomb": "بزنید تا بمب بیفتد",
+  "Hold for a bomb": "برای بمب نگه دارید",
+  "Bomb": "بمب",
+  "In a chat, hold the bee to drop one.": "در گفتگو، زنبور را نگه دارید تا بمب بیندازید.",
 };

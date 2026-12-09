@@ -921,6 +921,17 @@ body[data-scroll-locked] > .os-scrollbar,
   animation: bomb-shake 0.8s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
+/* Holding the buzz button: the ring fills, then the bee turns into a bomb. */
+.bomb-charge-ring {
+  stroke-dasharray: 100;
+  animation: bomb-charge linear 120ms both;
+}
+
+@keyframes bomb-charge {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
 .bomb-dim {
   background: radial-gradient(circle at 50% 46%, transparent 25%, rgb(12 10 9 / 0.5) 100%);
   animation: bomb-dim calc(var(--fuse) + 1.7s) ease both;
@@ -1162,7 +1173,8 @@ body[data-scroll-locked] > .os-scrollbar,
   .bomb-drop,
   .bomb-tremble,
   .bomb-spark,
-  .bomb-shake {
+  .bomb-shake,
+  .bomb-charge-ring {
     animation: none !important;
   }
 

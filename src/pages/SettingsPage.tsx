@@ -320,7 +320,7 @@ function BuzzSection() {
         <BombMark className="size-12 shrink-0" />
         <p className="min-w-0 flex-1 text-sm">
           <span className="block font-semibold">{t('Test a bomb')}</span>
-          <span className="text-muted-foreground">{t('Try it on yourself.')}</span>
+          <span className="text-muted-foreground">{t('In a chat, hold the bee to drop one.')}</span>
         </p>
         <HapticPress onPress={() => triggerBomb({})} className={cn(buttonVariants({ variant: 'outline' }), 'cursor-pointer rounded-full select-none')}>
           {t('Bomb me')}

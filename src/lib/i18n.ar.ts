@@ -2812,4 +2812,8 @@ export const ar: Record<string, string> = {
   "Preview on my screen": "معاينة على شاشتي",
   "Test a bomb": "جرّب القنبلة",
   "Bomb me": "ألقِ عليّ قنبلة",
+  "Tap to drop the bomb": "اضغط لإلقاء القنبلة",
+  "Hold for a bomb": "اضغط مطولًا لقنبلة",
+  "Bomb": "قنبلة",
+  "In a chat, hold the bee to drop one.": "في المحادثة، اضغط مطولًا على النحلة لإلقاء قنبلة.",
 };

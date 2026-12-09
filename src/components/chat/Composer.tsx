@@ -3,10 +3,9 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bomb, Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
-import { BombDialog } from '@/components/chat/BombDialog';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -19,7 +18,6 @@ import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useBombUnlock, useDropBomb } from '@/hooks/useBomb';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
@@ -135,9 +133,6 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   }, [draftId, editing, pickedEmoji, text]);
   const [requestingPayment, setRequestingPayment] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
-  const [unlockingBombs, setUnlockingBombs] = useState(false);
-  const { unlocked: bombsUnlocked } = useBombUnlock();
-  const dropBomb = useDropBomb();
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -363,15 +358,6 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
-        {unlockingBombs && (
-          <BombDialog
-            onClose={() => setUnlockingBombs(false)}
-            onDrop={() => {
-              setUnlockingBombs(false);
-              dropBomb(conversation.id);
-            }}
-          />
-        )}
         {offered && (
           <SendFilesDialog
             files={offered}
@@ -452,9 +438,6 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
-                <DropdownMenuItem onSelect={() => (bombsUnlocked ? dropBomb(conversation.id) : setUnlockingBombs(true))}>
-                  <Bomb className="text-orange-600 dark:text-orange-400" />{t('Drop a bomb')}
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>}
             {!editing && !socialReply && !basic ? (

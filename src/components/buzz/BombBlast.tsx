@@ -45,10 +45,6 @@ export function BombBlast() {
       <div className="bomb-stage absolute inset-0">
         <div className="bomb-heat" />
         <div className="bomb-fireball" />
-        <div className="bomb-burst bomb-burst-back" />
-        <div className="bomb-burst" />
-        <div className="bomb-ring" />
-        <div className="bomb-ring bomb-ring-late" />
         {SMOKE.map(({ x, y, size, delay }) => (
           <span
             key={`${x}:${y}`}
@@ -56,6 +52,10 @@ export function BombBlast() {
             style={{ '--x': `${x}vmin`, '--y': `${y}vmin`, '--s': `${size}vmin`, '--delay': `${delay}ms` } as Vars}
           />
         ))}
+        <div className="bomb-burst bomb-burst-back" />
+        <div className="bomb-burst" />
+        <div className="bomb-ring" />
+        <div className="bomb-ring bomb-ring-late" />
         {DEBRIS.map(({ angle, distance, size, color, delay, round }) => (
           <span
             key={angle}
