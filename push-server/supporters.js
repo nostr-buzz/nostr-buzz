@@ -112,11 +112,21 @@ export function openSupporterBoard(db, issuer) {
   };
 }
 
+/**
+ * On a connect timeout nostr-tools closes the socket and then drops its onerror handler, so the
+ * error ws emits for the aborted handshake had no listener and crashed the process.
+ */
+class QuietWebSocket extends WebSocket {
+  constructor(...args) {
+    super(...args);
+    this.on('error', () => {});
+  }
+}
+
 // Import public receipts from before the board launched. Read each publication relay independently.
 // Settlement continues writing through the same payment-hash constraint during the import.
 export async function syncSupporterHistory(relays, issuer, record) {
-  // ws can close a failed handshake without synchronously dispatching another error to the pool.
-  const pool = new SimplePool({ maxWaitForConnection: 5000, websocketImplementation: WebSocket });
+  const pool = new SimplePool({ maxWaitForConnection: 5000, websocketImplementation: QuietWebSocket });
   const limit = 128;
   try {
     for (const relay of relays) {
