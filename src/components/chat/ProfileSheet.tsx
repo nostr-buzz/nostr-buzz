@@ -67,6 +67,7 @@ import { conversationIdFromParticipants, conversationRoute, jumpToMessage } from
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
+import { usePageShown } from '@/lib/pageShown';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -79,6 +80,7 @@ interface ProfileSheetProps {
 }
 
 export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetProps) {
+  const shown = usePageShown();
   // Back closes the sheet and stays in the chat.
   useBackDismiss(open, () => onOpenChange(false));
   // A message picked in the shared gallery: shown once the sheet is out of the way.
@@ -88,6 +90,9 @@ export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetP
     jumpTo.current = id;
     close();
   };
+  // A link in the sheet went to another page and the chat was put away: the sheet is drawn over
+  // the whole window, so it goes too. Back to the chat brings it back as it was.
+  if (!shown) return null;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Focus the sheet itself, not its first button (that would show a focus frame on open),
