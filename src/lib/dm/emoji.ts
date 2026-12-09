@@ -1,5 +1,6 @@
 import { type CustomEmoji, customEmojiTextParts, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { tokenizeEmojiMessage } from '@/lib/messageParts';
+import { PROOF_TAG } from '@/lib/supporterBadge';
 
 import type { ChatMessage, ReactionGroup } from './types';
 
@@ -42,7 +43,7 @@ export function encodeBasicEmoji(content: string, tags: string[][]): string {
 
 /** Recognize just a Markdown image with a shortcode alt and a validated emoji URL. */
 export function decodeBasicEmoji(plaintext: string, outerTags: string[][]) {
-  const tags = outerTags.filter(([name]) => name === 'p' || name === 'e' || name === 't' || name === 'emoji');
+  const tags = outerTags.filter(([name]) => name === 'p' || name === 'e' || name === 't' || name === 'emoji' || name === PROOF_TAG);
   if (!plaintext.includes('![:')) return { content: plaintext, tags };
   const definitions = new Map(readCustomEmoji(tags).map(item => [item.shortcode, item]));
   const replaceImages = (text: string) => text.replace(/!\[:([\w-]+):\]\((?:<(https:\/\/[^<>\s]+)>|(https:\/\/[^()<>\s]+))\)/g,

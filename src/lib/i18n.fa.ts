@@ -2816,4 +2816,8 @@ export const fa: Record<string, string> = {
   "Hold for a bomb": "برای بمب نگه دارید",
   "Bomb": "بمب",
   "In a chat, hold the bee to drop one.": "در گفتگو، زنبور را نگه دارید تا بمب بیندازید.",
+  "Unlocking…": "در حال باز شدن…",
+  "Your zap is on its way. Check again in a minute.": "زپ شما در راه است. یک دقیقه دیگر دوباره بررسی کنید.",
+  "Check again": "بررسی دوباره",
+  "Unlock bombs first.": "اول بمب‌ها را باز کنید.",
 };

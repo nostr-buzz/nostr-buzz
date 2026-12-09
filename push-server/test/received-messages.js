@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { bech32 } from '@scure/base';
 import { InvoiceStatus } from '@buildonspark/spark-sdk/proto/spark';
-import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import { readSparkSettlement } from '../spark-invoices.js';
 import { openDmReads } from '../dm-reads.js';
 import { openReceivedMessages } from '../received-messages.js';
@@ -85,6 +85,31 @@ test('closed-wallet settlement updates public supporter totals once and reorders
     assert.deepEqual(reopened.supporters.top(), rows);
     assert.deepEqual(reopened.supporters.top({ namedOnly: true }).map(row => ({...row})), [
       { pubkey: getPublicKey(alice), sats: 223 }, { pubkey: getPublicKey(bob), sats: 210 }]);
+
+    // From 200 sats on, a supporter gets one badge award, signed by the receipt key.
+    const carol = generateSecretKey();
+    assert.deepEqual(store.badges.lookup(getPublicKey(carol)), { sats: 0 });
+    add(carol, 150);
+    await settle();
+    assert.deepEqual(store.badges.lookup(getPublicKey(carol)), { sats: 150 });
+    add(carol, 50);
+    await settle();
+    const first = store.badges.lookup(getPublicKey(carol));
+    assert.equal(first.fresh, true);
+    assert.equal(first.sats, 200);
+    assert.equal(first.award.kind, 8);
+    assert.equal(first.award.pubkey, getPublicKey(issuer));
+    assert.ok(verifyEvent(first.award));
+    assert.deepEqual(first.award.tags, [['a', `30009:${getPublicKey(issuer)}:nostr-buzz-supporter`], ['p', getPublicKey(carol)]]);
+    const again = reopened.badges.lookup(getPublicKey(carol));
+    assert.equal(again.award.id, first.award.id);
+    assert.equal(again.fresh, undefined);
+    // Anonymous zaps prove nothing about who sent them.
+    assert.equal(store.badges.lookup(getPublicKey(bob)).sats, 210);
+    assert.deepEqual(store.badges.lookup('not a key'), { sats: 0 });
+    const definition = store.badges.definition();
+    assert.ok(verifyEvent(definition));
+    assert.equal(definition.id, store.badges.definition().id);
   } finally {
     unsubscribe();
     rmSync(join(path, '..'), { recursive: true, force: true });

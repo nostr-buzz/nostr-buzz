@@ -663,7 +663,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
     if (state.muted.includes(event.pubkey) || !state.known.includes(event.pubkey)) return undefined;
     if (!state.secret) return genericAlert(state);
     const text = state.previews
-      ? messagePreview({ kind: DM_KIND.legacy, ...decodeBasicEmoji(await nip04.decrypt(state.secret, event.pubkey, event.content), event.tags) })
+      ? messagePreview({ kind: DM_KIND.legacy, pubkey: event.pubkey, ...decodeBasicEmoji(await nip04.decrypt(state.secret, event.pubkey, event.content), event.tags) })
       : say(state.language, 'New message');
     if (!text) return undefined;
     return {

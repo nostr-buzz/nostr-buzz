@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } f
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { getPublicKey } from 'nostr-tools/pure';
+import { openSupporterBadges } from './supporter-badge.js';
 import { openSupporterBoard, SUPPORTER_OWNER } from './supporters.js';
 
 const MINUTE = 60_000;
@@ -49,6 +50,7 @@ export function openReceivedMessages(filename, zapKey) {
     db.exec('ALTER TABLE receipts ADD COLUMN issued_hash BLOB');
   }
   const supporters = openSupporterBoard(db, getPublicKey(zapKey));
+  const badges = openSupporterBadges(db, zapKey);
   const key = hkdfSync('sha256', zapKey, '', 'nostr.buzz/received-message-storage/v1', 32);
 
   function seal(value, context) {
@@ -112,6 +114,7 @@ export function openReceivedMessages(filename, zapKey) {
   let issuing = 0;
   return {
     supporters,
+    badges,
     // Called synchronously before invoice creation. Concurrent callbacks count toward both caps.
     reserve(spark) {
       const active = inFlight.get(spark) ?? 0;

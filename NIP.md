@@ -208,7 +208,8 @@ A buzz is an ordinary NIP-17 **kind 14** chat message with a `t` tag of `buzz`:
 
 ### Bomb
 
-A bomb is a louder buzz. It is the same kind 14 message with a second `t` tag of `bomb`:
+A bomb is a louder buzz. It is the same kind 14 message with a second `t` tag of `bomb`, plus a `proof` tag that
+holds the sender's supporter badge award (below) as JSON:
 
 ```jsonc
 {
@@ -218,7 +219,8 @@ A bomb is a louder buzz. It is the same kind 14 message with a second `t` tag of
   "tags": [
     ["p", "<recipient>"],
     ["t", "buzz"],
-    ["t", "bomb"]
+    ["t", "bomb"],
+    ["proof", "{\"kind\":8,\"pubkey\":\"9e890b9a…1335\",\"tags\":[[\"a\",\"30009:9e890b9a…1335:nostr-buzz-supporter\"],[\"p\",\"<sender>\"]],…}"]
   ],
   "content": "BOOM!!! 💣"
 }
@@ -226,14 +228,29 @@ A bomb is a louder buzz. It is the same kind 14 message with a second `t` tag of
 
 - **Graceful degradation:** the `buzz` tag stays, so apps that know buzzes but not bombs still buzz, and other
   clients show `BOOM!!! 💣` as text.
+- **Proof:** a receiver lets a bomb explode only when `proof` parses to a kind `8` event that is correctly signed by
+  `9e890b9a50d66676338627b6b4d695954e3a74fb3da6608660c790a81d3b1335`, has the `a` tag
+  `30009:9e890b9a50d66676338627b6b4d695954e3a74fb3da6608660c790a81d3b1335:nostr-buzz-supporter` and a `p` tag equal
+  to the bomb's own `pubkey`. The check is offline. A bomb without a valid proof is shown as a buzz. The proof is at
+  most 2048 characters.
 - **Receiving:** the same rules as a buzz (live only, people you know unless strangers are allowed). nostr.buzz
   shows a lit bomb, then an explosion over the app with a synthesized boom, strong shaking and vibration. A bomb
   that lands while another is still exploding is shown as a buzz.
-- **Unlock:** sending bombs is unlocked in the nostr.buzz app by zapping `nostr.buzz@nostr.buzz` 200 sats in total
-  (zap receipts from its wallet with a `P` tag of the sender, or the supporters board). This is a client feature,
-  not part of the event.
 - **Rate limit:** the sender's client enforces a 20-second cooldown per conversation.
-- For NIP-04 conversations, both `t` tags are placed on the kind `4` event.
+- For NIP-04 conversations, the `t` and `proof` tags are placed on the kind `4` event.
+
+#### Supporter badge
+
+A [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md) badge that unlocks bombs. The nostr.buzz push
+server signs it with the same key as its zap receipts (`9e890b9a…1335`).
+
+- **Definition:** kind `30009` with `d` = `nostr-buzz-supporter`, published by the server.
+- **Award:** kind `8` with `[["a", "30009:<issuer>:nostr-buzz-supporter"], ["p", "<supporter>"]]`, signed once
+  when the supporter's zaps to `nostr.buzz@nostr.buzz` reach 200 sats in total (zap receipts with a `P` tag of the
+  sender). The award is published to relays and kept by the server, so the same award is returned every time.
+- **Lookup:** `GET /social/supporters/badge?pubkey=<hex>` on the push server answers
+  `{ "issuer": "<hex>", "badge": "<a coordinate>", "sats": <total>, "award": <kind 8 event, once earned> }`.
+  Clients fall back to the relays with `{ "kinds": [8], "authors": ["<issuer>"], "#p": ["<pubkey>"], "#a": ["<a coordinate>"] }`.
 
 ## Groups with their own npub
 
