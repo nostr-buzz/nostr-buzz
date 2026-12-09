@@ -18,6 +18,11 @@ services:
         source: ./turnserver.conf
         target: /etc/coturn/turnserver.conf
         read_only: true
+      # For TURN over TLS on port 443: the relay's certificate (real files, readable by coturn).
+      # - type: bind
+      #   source: ./certs
+      #   target: /etc/coturn/certs
+      #   read_only: true
     # The turnserver binary carries the net_bind_service file capability, so it cannot
     # start under no-new-privileges. Everything else is dropped.
     cap_drop: [ALL]

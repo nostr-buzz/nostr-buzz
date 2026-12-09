@@ -50,8 +50,11 @@ export interface DMContextValue {
   sendTyping(peer: string): Promise<void>;
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
   sendBuzz(conversationId: string): Promise<void>;
-  /** A buzz with a show on the other side (a bomb, fireworks, hearts or rain). One per chat every 20 seconds. */
-  sendEffect(conversationId: string, effect: ChatEffect): Promise<void>;
+  /**
+   * A buzz with a show on the other side (a bomb, fireworks, hearts or rain). One per chat every 20 seconds.
+   * Sent as a reply, it comes out of that message on both screens.
+   */
+  sendEffect(conversationId: string, effect: ChatEffect, opts?: { replyTo?: ChatMessage }): Promise<void>;
   sendFile(conversationId: string, file: File, opts?: SendOptions): Promise<void>;
   toggleReaction(target: ChatMessage, emoji: string, custom?: CustomEmoji): Promise<void>;
   deleteMessage(target: ChatMessage): Promise<void>;

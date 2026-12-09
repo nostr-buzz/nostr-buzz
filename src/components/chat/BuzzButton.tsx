@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, Reply } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { BeeMark } from '@/components/brand/Brand';
@@ -13,6 +13,7 @@ import { useBombUnlock, useSendEffect } from '@/hooks/useBomb';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { type ChatEffect, oneEmoji } from '@/lib/dm/conversation';
+import type { ChatMessage } from '@/lib/dm/types';
 import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
@@ -59,6 +60,10 @@ interface BuzzButtonProps {
   variant?: 'icon' | 'pill' | 'large' | 'tile';
   className?: string;
   onBuzzed?: () => void;
+  /** The message being replied to: effects go out on it, and come out of it on both screens. */
+  replyTo?: ChatMessage | null;
+  /** An effect went out on `replyTo`, so the quote can close. */
+  onReplySent?: () => void;
 }
 
 /**
@@ -66,9 +71,10 @@ interface BuzzButtonProps {
  *
  * Hold it (or right click it, or press the menu key) and the bee becomes a bomb, with a tray of
  * other effects above it: the next tap drops the bomb, a tap in the tray sends that effect. While
- * effects are locked, either offers the one-time unlock.
+ * effects are locked, either offers the one-time unlock. While replying, effects are sent on the
+ * quoted message.
  */
-export function BuzzButton({ conversationId, variant = 'pill', className, onBuzzed }: BuzzButtonProps) {
+export function BuzzButton({ conversationId, variant = 'pill', className, onBuzzed, replyTo, onReplySent }: BuzzButtonProps) {
   const { sendBuzz, canEncrypt, canSendBasic, usesBasicSecurity } = useDM();
   const canSend = usesBasicSecurity(conversationId) ? canSendBasic : canEncrypt;
   const { toast } = useToast();
@@ -126,6 +132,11 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     hapticTick();
   };
 
+  const sendOn = (effect: ChatEffect) => {
+    onBuzzed?.();
+    if (sendEffect(conversationId, effect, replyTo ?? undefined) && replyTo) onReplySent?.();
+  };
+
   const send = (effect: ChatEffect) => {
     setArmed(false);
     setPicking(false);
@@ -133,8 +144,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       setUnlocking(effect);
       return;
     }
-    onBuzzed?.();
-    sendEffect(conversationId, effect);
+    sendOn(effect);
   };
 
   const press = () => {
@@ -229,8 +239,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       onClose={() => setUnlocking(null)}
       onSend={() => {
         setUnlocking(null);
-        onBuzzed?.();
-        sendEffect(conversationId, unlocking);
+        sendOn(unlocking);
       }}
     />
   );
@@ -241,7 +250,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       sideOffset={10}
       collisionPadding={8}
       aria-label={t('Effects')}
-      className="w-auto rounded-full p-1 shadow-lg"
+      className={cn('w-auto p-1 shadow-lg', replyTo ? 'rounded-3xl' : 'rounded-full')}
       onOpenAutoFocus={(event) => {
         if (byPointer.current) event.preventDefault();
       }}
@@ -254,6 +263,12 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         if (picking || (event.target instanceof Node && buttonRef.current?.contains(event.target))) event.preventDefault();
       }}
     >
+      {replyTo && (
+        <p className="flex items-center justify-center gap-1.5 px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
+          <Reply aria-hidden="true" className="size-3.5 shrink-0" />
+          {t('On the quoted message')}
+        </p>
+      )}
       <div role="group" aria-label={t('Effects')} className="flex items-center gap-0.5">
         {TRAY.map((effect) => (
           <button

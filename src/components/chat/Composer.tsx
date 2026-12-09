@@ -491,7 +491,13 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
               {editing ? <Check className="size-5" /> : <SendHorizontal className="size-5" />}
             </Button>
           ) : (
-            <BuzzButton conversationId={conversation.id} variant="icon" className="size-11 bg-primary text-primary-foreground hover:bg-primary/90" />
+            <BuzzButton
+              conversationId={conversation.id}
+              variant="icon"
+              className="size-11 bg-primary text-primary-foreground hover:bg-primary/90"
+              replyTo={editing ? null : replyTo}
+              onReplySent={onCancelReply}
+            />
           )}
         </div>
         )}

@@ -41,6 +41,26 @@ export async function promptInstall(): Promise<boolean> {
   }
 }
 
+export interface IOSBrowser {
+  name: 'safari' | 'chrome' | 'other';
+  /** Safari's major version, which is also the iOS version (0 for other browsers). */
+  version: number;
+}
+
+/**
+ * The browser on an iPhone or iPad, for its own install steps. Since iOS 26 Safari names its
+ * real version only in `Version/`: the iOS version in its user agent stays at 18.
+ */
+export function iosBrowser(): IOSBrowser {
+  const agent = navigator.userAgent;
+  if (/CriOS\//.test(agent)) return { name: 'chrome', version: 0 };
+  // Other browsers, and apps that open pages inside themselves.
+  if (!/Safari\//.test(agent) || /FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|YaBrowser|GSA\/|FBAN|FBAV|Instagram|Line\/|Twitter/.test(agent)) {
+    return { name: 'other', version: 0 };
+  }
+  return { name: 'safari', version: Number(/Version\/(\d+)/.exec(agent)?.[1] ?? 0) };
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

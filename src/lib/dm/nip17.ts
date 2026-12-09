@@ -1,6 +1,7 @@
 import type { NostrEvent, NostrSigner } from '@nostrify/nostrify';
 import { finalizeEvent, generateSecretKey, getEventHash, nip44, verifyEvent } from 'nostr-tools';
-import { z } from 'zod';
+// zod's small build: this file loads with the first screen.
+import * as z from 'zod/mini';
 
 import type { Rumor } from './types';
 
@@ -85,8 +86,8 @@ export function isStoryGiftWrap(event: Pick<NostrEvent, 'kind' | 'tags'>): boole
 
 const sealSchema = z.object({
   id: z.string(),
-  pubkey: z.string().regex(HEX64),
-  created_at: z.number().int(),
+  pubkey: z.string().check(z.regex(HEX64)),
+  created_at: z.int(),
   kind: z.literal(13),
   tags: z.array(z.array(z.string())),
   content: z.string(),
@@ -94,9 +95,9 @@ const sealSchema = z.object({
 });
 
 const rumorSchema = z.object({
-  pubkey: z.string().regex(HEX64),
-  created_at: z.number().int().nonnegative(),
-  kind: z.number().int().nonnegative(),
+  pubkey: z.string().check(z.regex(HEX64)),
+  created_at: z.int().check(z.gte(0)),
+  kind: z.int().check(z.gte(0)),
   tags: z.array(z.array(z.string())),
   content: z.string(),
 });

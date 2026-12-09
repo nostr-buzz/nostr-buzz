@@ -7,6 +7,7 @@ import { BOMB_BLAST_MS, BombBlast, BombWord } from '@/components/buzz/BombBlast'
 import { EffectMark } from '@/components/buzz/EffectMark';
 import { EffectShower } from '@/components/buzz/EffectShower';
 import { playEffect, warmEffects } from '@/components/buzz/effects/load';
+import type { ScreenBox } from '@/components/buzz/effects/shared';
 import { NoticePortal } from '@/components/NoticeStack';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -53,6 +54,24 @@ const SHOW_MS: Record<EffectName, number> = { bomb: BOMB_BLAST_MS, fireworks: FI
 const VIBRATION: Record<EffectName, number[]> = { bomb: BOMB_VIBRATION, fireworks: FIREWORKS_VIBRATION, hearts: HEARTS_VIBRATION, rain: RAIN_VIBRATION };
 /** When the app gives a little jolt, in seconds: the first firework bursting, the big heart popping. */
 const JOLT_AT: Partial<Record<EffectName, number>> = { fireworks: FIREWORKS_BURSTS[0], hearts: HEARTS_BURST };
+
+/**
+ * The bubble of the message an effect was sent on, with its box on screen, when it shows right
+ * now: not scrolled away, nor under a header or a dialog.
+ */
+function messageOnScreen(id: string | undefined): { bubble: HTMLElement; box: ScreenBox } | undefined {
+  if (!id) return undefined;
+  const row = document.getElementById(`msg-${id}`);
+  const bubble = row?.querySelector<HTMLElement>('[data-bubble]') ?? row;
+  if (!bubble) return undefined;
+  const rect = bubble.getBoundingClientRect();
+  if (!rect.width || !rect.height) return undefined;
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || !bubble.contains(hit)) return undefined;
+  return { bubble, box: { x, y, width: rect.width, height: rect.height } };
+}
 
 function showLength(effect: ChatEffect, outgoing: boolean): number {
   return outgoing && effect.name !== 'bomb' ? SENT_EFFECT_MS : SHOW_MS[effect.name];
@@ -191,7 +210,16 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
       }
       window.dispatchEvent(new Event(BUZZ_EVENT));
       const key = Date.now();
-      const in3d = playEffect(effect.name, { outgoing, start, shake: current.buzzShake, emoji: effect.emoji });
+      const target = messageOnScreen(options.messageId);
+      const in3d = playEffect(effect.name, { outgoing, start, shake: current.buzzShake, emoji: effect.emoji, anchor: target?.box });
+      if (in3d && target) {
+        // The message gives a little hop as the effect leaves it (as the big heart bursts, for hearts).
+        target.bubble.animate([{ scale: '1' }, { scale: '1.06' }, { scale: '1' }], {
+          duration: 420,
+          delay: effect.name === 'hearts' && !outgoing ? HEARTS_BURST * 1000 : 0,
+          easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)',
+        });
+      }
       if (!in3d) {
         setShower({ key, effect, outgoing });
         later(() => setShower((shown) => (shown?.key === key ? null : shown)), showLength(effect, outgoing));

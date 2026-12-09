@@ -15,7 +15,15 @@ static-auth-secret=SECRET
 stale-nonce=600
 fingerprint
 
-# Media is already encrypted end to end (DTLS-SRTP); no TLS listener is needed.
+# Media is already encrypted end to end (DTLS-SRTP). TLS only matters for networks that let
+# nothing but HTTPS out (offices, hotels, some carriers): there a call can still reach the relay
+# as TLS on port 443. To offer that (see README, "TURN on port 443"), replace `no-tls` with:
+#   tls-listening-port=443
+#   cert=/etc/coturn/certs/fullchain.pem
+#   pkey=/etc/coturn/certs/privkey.pem
+#   no-tlsv1
+#   no-tlsv1_1
+# and listen on an address where nothing else holds port 443 (listening-ip can be repeated).
 no-tls
 no-dtls
 no-cli

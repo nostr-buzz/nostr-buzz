@@ -8,6 +8,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { badgeOf, badgeSnapshot, bombCooldownLeft, noteBombDropped, saveBadge, subscribeBadges } from '@/lib/bomb';
 import type { ChatEffect } from '@/lib/dm/conversation';
+import type { ChatMessage } from '@/lib/dm/types';
 import { t } from '@/lib/i18n';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { isSupporterAward, SUPPORTER_BADGE, SUPPORTER_BADGE_ISSUER } from '@/lib/supporterBadge';
@@ -63,25 +64,29 @@ export function useSupporterBadge({ enabled, poll = false }: { enabled: boolean;
   });
 }
 
-/** Sends an effect (a bomb, fireworks, hearts or rain) in a chat, minding the per-chat cooldown. The unlock is checked by the caller. */
+/**
+ * Sends an effect (a bomb, fireworks, hearts or rain) in a chat, minding the per-chat cooldown;
+ * with `replyTo`, on that message. The unlock is checked by the caller. False while cooling down.
+ */
 export function useSendEffect() {
   const { sendEffect } = useDM();
   const { toast } = useToast();
 
   return useCallback(
-    (conversationId: string, effect: ChatEffect) => {
+    (conversationId: string, effect: ChatEffect, replyTo?: ChatMessage): boolean => {
       if (bombCooldownLeft(conversationId) > 0) {
         toast({ title: t('Wait a moment'), description: t('One effect every 20 seconds.') });
-        return;
+        return false;
       }
       noteBombDropped(conversationId);
-      sendEffect(conversationId, effect).catch((error: unknown) => {
+      sendEffect(conversationId, effect, { replyTo }).catch((error: unknown) => {
         toast({
           title: t('Could not send it'),
           description: error instanceof Error ? error.message : t('Please try again.'),
           variant: 'destructive',
         });
       });
+      return true;
     },
     [sendEffect, toast],
   );

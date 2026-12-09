@@ -77,7 +77,7 @@ function CenteredEvent({ message, children, delivery }: {
 }) {
   return (
     <div id={`msg-${message.id}`} className="relative flex justify-center px-4 py-2">
-      <div className="grid min-w-0 max-w-full gap-1 select-none [-webkit-touch-callout:none]"
+      <div data-bubble="" className="grid min-w-0 max-w-full gap-1 select-none [-webkit-touch-callout:none]"
         onContextMenu={event => event.preventDefault()}>
         {children}
         <div className="ms-auto flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
@@ -510,6 +510,20 @@ export function MessageBubble(props: MessageBubbleProps) {
     const [before, after] = words.theirs.split('{name}');
     return (
       <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+        {replyTarget && (
+          // Sent on a message: that message, to jump to.
+          <button
+            type="button"
+            onClick={() => onJump(replyTarget.id)}
+            className="flex min-w-0 max-w-full items-center gap-1.5 justify-self-center rounded-full bg-background/80 px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <Reply aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="sr-only">{t('Reply to')} </span>
+            <span className="min-w-0 truncate" dir="auto">
+              <PreviewText text={messagePreview(replyTarget)} tags={conversation.isRequest ? undefined : replyTarget.tags} />
+            </span>
+          </button>
+        )}
         <div className={cn(
           'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border px-3 py-1.5 text-sm font-semibold shadow-sm',
           EFFECT_LOOK[effect.name],
@@ -598,6 +612,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           <ContextMenuTrigger asChild>
             <div
               ref={contextTrigger}
+              data-bubble=""
               tabIndex={-1}
               onPointerDown={(event) => { pointerType.current = event.pointerType; }}
               // Two quick taps leave a heart, like other messengers. Links, buttons and media keep their own taps.

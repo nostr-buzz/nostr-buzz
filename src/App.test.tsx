@@ -234,7 +234,8 @@ test.each([
   }));
   const screen = render(<App />);
   try {
-    const trigger = await screen.findByRole('button', { name: triggerName });
+    // The logged-in app loads in its own chunk: the first render waits for it.
+    const trigger = await screen.findByRole('button', { name: triggerName }, { timeout: 10_000 });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     await screen.findByRole('menu');
     // Menu items fade in a moment after the menu opens, and the menu may re-render meanwhile.

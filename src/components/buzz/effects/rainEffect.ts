@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { emojiMaterial, instancedQuads } from './materials';
-import { type Effect, type EffectKit, type EffectOptions, type EffectView, effectScale, random } from './shared';
+import { anchorIn, type Effect, type EffectKit, type EffectOptions, type EffectView, effectScale, random } from './shared';
 
 const DEFAULT_EMOJI = '🎉';
 /** The stage's field of view (stage.ts), to spread far emoji over the wider view behind. */
@@ -10,8 +10,9 @@ const TEXTURE = 128;
 
 /**
  * Emoji rain: the chosen emoji falls across the screen at different depths (near ones bigger
- * and faster), swaying and spinning. The sender sees a handful fly up and away. All of it is
- * one draw call; the emoji is painted once on a small canvas per play.
+ * and faster), swaying and spinning. The sender sees a handful fly up and away. Sent on a
+ * message, they float up out of that message instead. All of it is one draw call; the emoji is
+ * painted once on a small canvas per play.
  */
 export class RainEffect implements Effect {
   readonly root = new THREE.Group();
@@ -49,10 +50,12 @@ export class RainEffect implements Effect {
     this.paint(options.emoji ?? DEFAULT_EMOJI);
     this.startAt = options.start;
 
-    const up = options.outgoing;
+    const from = options.anchor ? anchorIn(options.anchor, view, scale) : undefined;
+    const up = options.outgoing || !!from;
     this.drops.material.uniforms.uDirection.value = up ? 1 : -1;
     const w = view.halfW / scale;
     const h = view.halfH / scale;
+    const width = from ? Math.min(from.halfWidth, w * 0.9) : 0;
     const camera = view.halfH / Math.tan(HALF_FOV);
     const geometry = this.drops.geometry;
     const start = geometry.getAttribute('aStart') as THREE.InstancedBufferAttribute;
@@ -61,20 +64,30 @@ export class RainEffect implements Effect {
     this.end = 0;
     for (let i = 0; i < this.count; i++) {
       const hero = !up && Math.random() < 0.08;
-      const z = hero ? random(0.5, 0.9) : random(-1.6, 0.6);
+      const z = hero ? random(0.5, 0.9) : from ? random(-0.9, 0.5) : random(-1.6, 0.6);
       // How much more of the scene is in view at this depth than at depth 0.
       const spread = (camera - z * scale) / camera;
-      const size = hero ? random(0.34, 0.42) : random(0.15, 0.25);
+      const size = hero ? random(0.34, 0.42) : from ? random(0.14, 0.22) : random(0.15, 0.25);
       const edge = h * spread + size;
-      const x = (up ? random(-0.8, 0.8) * Math.min(w, 1.8) : random(-1.05, 1.05) * w) * spread;
-      const delay = up ? random(0, 0.45) : Math.pow(Math.random(), 1.3) * 1.5;
-      const speed = up ? random(2.6, 3.5) : random(1.5, 2.3) * (1 + z * 0.15) * (hero ? 1.25 : 1);
+      let x: number;
+      let y: number;
+      if (from) {
+        // Out of the message, along its width, each placed so it shows there at its depth.
+        x = (from.x + random(-1, 1) * width) * spread;
+        y = from.y * spread;
+      } else {
+        x = (up ? random(-0.8, 0.8) * Math.min(w, 1.8) : random(-1.05, 1.05) * w) * spread;
+        y = up ? -edge : edge;
+      }
+      // From a message they bubble up for a while, slower, like a fountain.
+      const delay = from ? Math.pow(Math.random(), 1.1) * (options.outgoing ? 0.7 : 1.5) : up ? random(0, 0.45) : Math.pow(Math.random(), 1.3) * 1.5;
+      const speed = from ? random(1.4, 2.5) : up ? random(2.6, 3.5) : random(1.5, 2.3) * (1 + z * 0.15) * (hero ? 1.25 : 1);
       const acceleration = up ? 0.4 : 1.1;
-      start.setXYZ(i, x, up ? -edge : edge, z);
+      start.setXYZ(i, x, y, z);
       params.setXYZW(i, delay, speed, size, Math.random());
       motion.setXYZW(i, random(0.03, 0.1), random(2, 4), random(-1.6, 1.6), acceleration);
-      // Seconds until it has crossed the screen: speed * t + a t² / 2 = distance.
-      const distance = 2 * edge;
+      // Seconds until it has left the screen: speed * t + a t² / 2 = distance.
+      const distance = from ? edge - y : 2 * edge;
       const crossing = (-speed + Math.sqrt(speed * speed + 2 * acceleration * distance)) / acceleration;
       this.end = Math.max(this.end, delay + crossing);
     }

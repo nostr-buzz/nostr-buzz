@@ -62,6 +62,7 @@ import {
   effectShout,
   effectTags,
   getParticipants,
+  getReplyTarget,
   getSubject,
   isBuzz,
   RAIN_TAG,
@@ -893,7 +894,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!isKnown && !settings.buzzFromStrangers) return;
       const effect = chatEffect(message);
       const from = { from: message.pubkey, conversationId: message.conversationId };
-      if (effect) triggerEffect(effect, from);
+      if (effect) triggerEffect(effect, { ...from, messageId: getReplyTarget(message) });
       else triggerBuzz(from);
       if (!attending && settings.notifications) {
         const title = `${effect ? effectMark(effect) : '🐝'} ${name}`;
@@ -1625,9 +1626,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
-  /** An effect also carries the buzz tag, so apps that don't know it still buzz. */
+  /** An effect also carries the buzz tag, so apps that don't know it still buzz. On a message it is a reply to it. */
   const sendEffect = useCallback(
-    async (conversationId: string, effect: ChatEffect) => {
+    async (conversationId: string, effect: ChatEffect, opts?: { replyTo?: ChatMessage }) => {
       const now = Date.now();
       if (now - (lastEffectAt.current.get(conversationId) ?? 0) < BOMB_COOLDOWN_MS) return;
       // Receivers only play an effect with the sender's supporter award attached.
@@ -1636,8 +1637,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const basic = usesBasicSecurity(conversationId);
       assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
       lastEffectAt.current.set(conversationId, now);
-      triggerEffect(effect, { outgoing: true });
-      const tags = effectTags(effect, JSON.stringify(award));
+      triggerEffect(effect, { outgoing: true, messageId: opts?.replyTo?.id });
+      const replyTag: ['e', string][] = opts?.replyTo ? [['e', opts.replyTo.id]] : [];
+      const tags = [...effectTags(effect, JSON.stringify(award)), ...replyTag];
       if (basic) {
         await sendLegacy(conversationId, effectContent(effect), tags);
         return;
