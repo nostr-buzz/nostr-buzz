@@ -1,7 +1,7 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
@@ -20,6 +20,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [query, setQuery] = useState('');
+  const title = useRef<HTMLHeadingElement>(null);
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
@@ -48,9 +49,21 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent flush className="max-h-[85dvh] gap-0 overflow-hidden sm:max-w-md">
+      {/* A fixed height: the sheet does not grow or shrink as the list filters or loads. */}
+      <DialogContent
+        flush
+        className="h-[min(36rem,85dvh)] gap-0 overflow-hidden sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          // On a phone, focusing the search box would raise the keyboard while the sheet slides in,
+          // and the sheet would jump with it. The keyboard comes up when they tap the box.
+          if (window.matchMedia('(pointer: coarse)').matches) {
+            event.preventDefault();
+            title.current?.focus({ preventScroll: true });
+          }
+        }}
+      >
         <DialogHeader className="border-b px-6 pt-6 pb-4">
-          <DialogTitle>{t('Forward to')}</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1} className="outline-none">{t('Forward to')}</DialogTitle>
           <DialogDescription className="sr-only">{t('Pick a chat to send a copy of this message to.')}</DialogDescription>
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -64,8 +77,8 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
             />
           </div>
         </DialogHeader>
-        <ScrollArea asChild>
-          <ul className="max-h-[60dvh] overscroll-contain p-2">
+        <ScrollArea asChild className="flex-1">
+          <ul className="overscroll-contain p-2">
             {targets.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No chats found.')}</li>}
             {targets.map((conversation) => (
               <li key={conversation.id}>
