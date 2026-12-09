@@ -186,7 +186,8 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
 
   return (
     <>
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-black text-white">
+      {/* A size container: the frame below is sized from this area, not from the screen. */}
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-black text-white [container-type:size]">
         <video
           ref={videoRef}
           playsInline
@@ -209,12 +210,15 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
             </p>
           </ScrollArea>
         ) : (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5">
-            <div className="relative aspect-square w-[min(70%,18rem,40dvh)] shrink rounded-3xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
-              <span className="absolute top-0 left-0 size-10 rounded-tl-3xl border-t-4 border-l-4 border-amber-400" />
-              <span className="absolute top-0 right-0 size-10 rounded-tr-3xl border-t-4 border-r-4 border-amber-400" />
-              <span className="absolute bottom-0 left-0 size-10 rounded-bl-3xl border-b-4 border-l-4 border-amber-400" />
-              <span className="absolute right-0 bottom-0 size-10 rounded-br-3xl border-r-4 border-b-4 border-amber-400" />
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5 [@container(max-height:14rem)]:gap-2">
+            {/* Square at any size: as wide as the area allows, leaving room for the line below it.
+                It never shrinks, so a short area (an open keyboard, a phone on its side) cannot squash it
+                into a strip or cut its corners off. */}
+            <div className="relative aspect-square w-[max(min(4rem,calc(100cqh_-_1rem)),min(70cqw,18rem,calc(100cqh_-_6rem)))] shrink-0 rounded-3xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
+              <span className="absolute top-0 left-0 size-[min(2.5rem,30%)] rounded-tl-3xl border-t-4 border-l-4 border-amber-400" />
+              <span className="absolute top-0 right-0 size-[min(2.5rem,30%)] rounded-tr-3xl border-t-4 border-r-4 border-amber-400" />
+              <span className="absolute bottom-0 left-0 size-[min(2.5rem,30%)] rounded-bl-3xl border-b-4 border-l-4 border-amber-400" />
+              <span className="absolute right-0 bottom-0 size-[min(2.5rem,30%)] rounded-br-3xl border-r-4 border-b-4 border-amber-400" />
               {status === 'live' && <span className="qr-scan-line absolute inset-x-5 h-0.5 rounded-full bg-amber-400 shadow-[0_0_12px_2px_rgb(251_191_36/0.7)]" />}
               {status === 'starting' && (
                 <span className="absolute inset-0 flex items-center justify-center">
@@ -222,7 +226,14 @@ export function QrScanner({ onText }: { onText: (text: string) => string | undef
                 </span>
               )}
             </div>
-            <p role="status" className={cn('relative mx-3 rounded-xl px-4 py-1.5 text-center text-sm font-medium', error ? 'bg-destructive text-white' : 'bg-black/50')}>
+            {/* With no room under the frame, the hint is only read out and an error floats over the picture. */}
+            <p
+              role="status"
+              className={cn(
+                'relative mx-3 rounded-xl px-4 py-1.5 text-center text-sm font-medium',
+                error ? 'bg-destructive text-white [@container(max-height:8rem)]:absolute [@container(max-height:8rem)]:bottom-2' : 'bg-black/50 [@container(max-height:8rem)]:sr-only',
+              )}
+            >
               {error ?? t('Hold the code inside the frame')}
             </p>
           </div>

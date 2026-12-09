@@ -89,7 +89,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
     <>
       <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
         <DialogTitle className="font-display text-xl">{tab === 'scan' ? t('Scan a QR code') : t('My code')}</DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="[@media(max-height:32rem)]:sr-only">
           {tab === 'scan' ? t('Scan a profile, post, invite, wallet code or web link.') : t('Others scan this to chat with you.')}
         </DialogDescription>
         <div role="tablist" aria-label={t('QR code')} className="page-tabs mt-3">
