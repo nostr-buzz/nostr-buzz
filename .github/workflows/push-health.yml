@@ -2,14 +2,16 @@ name: Push server health
 
 # Calls and messages reach closed apps only through the push server. If it stops, nothing in
 # the app says so: notifications just never arrive. This check fails when the server does not
-# answer as healthy, and GitHub then emails the failure to the repository's watchers
-# (Settings > Notifications > Actions: "Send notifications for failed workflows only").
+# answer as healthy, or when it crashed since the last check (Docker restarts it within seconds,
+# so only the server's own list of crashes shows those). GitHub then emails the failure to the
+# repository's watchers (Settings > Notifications > Actions: "Send notifications for failed workflows only").
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  actions: read
 
 concurrency:
   group: push-health
@@ -21,6 +23,8 @@ jobs:
     timeout-minutes: 5
     env:
       PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Ask the push server how it is
         run: |
@@ -30,7 +34,8 @@ jobs:
             if body=$(curl --silent --show-error --fail --max-time 15 "$url/health"); then
               # Healthy means it says so and is connected to at least one relay.
               if echo "$body" | jq -e '.ok == true and (.relays // 0) > 0' > /dev/null; then
-                echo "Healthy: $(echo "$body" | jq -c '{ok, relays, subscriptions}')"
+                echo "Healthy: $(echo "$body" | jq -c '{ok, relays, subscriptions, started}')"
+                echo "$body" > health.json
                 exit 0
               fi
               echo "Attempt $attempt: answered but not healthy: $(echo "$body" | jq -c '{ok, relays, subscriptions}' 2>/dev/null || echo 'unreadable answer')"
@@ -41,3 +46,16 @@ jobs:
           done
           echo "::error::The push server is not healthy. Calls and messages are not reaching closed apps."
           exit 1
+
+      - name: Look for crashes since the last check
+        run: |
+          # The previous check's end, so each crash is reported once.
+          since=$(gh run list --workflow push-health.yml --limit 10 --json databaseId,updatedAt \
+            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID)][0].updatedAt // empty")
+          since="${since:-$(date -u -d '-20 minutes' +%Y-%m-%dT%H:%M:%SZ)}"
+          new=$(jq -r --arg since "$since" '[(.crashes // [])[] | select(. > $since)] | join(", ")' health.json)
+          if [ -n "$new" ]; then
+            echo "::error::The push server crashed and was restarted at $new (UTC). The error is in its log: docker logs nostr-buzz-push-push-1"
+            exit 1
+          fi
+          echo "No crashes since $since."

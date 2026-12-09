@@ -304,3 +304,176 @@ export function playBombSound(volume = 1): void {
     // Audio is optional.
   }
 }
+
+/* ------------------------------------------------------------------ */
+/*                     fireworks, hearts and rain                     */
+/* ------------------------------------------------------------------ */
+
+/** Seconds a rocket climbs before it bursts. */
+export const FIREWORKS_RISE = 0.55;
+/** When each rocket bursts, in seconds from the start. The sender sees the first three. */
+export const FIREWORKS_BURSTS = [0.6, 0.95, 1.3, 1.65, 2.0, 2.45];
+export const FIREWORKS_SENT_BURSTS = 3;
+export const FIREWORKS_MS = 4300;
+/** The big heart beats twice (lub-dub, lub-dub), then bursts into small hearts. */
+export const HEART_BEATS = [0.42, 0.6, 1.0, 1.18];
+export const HEARTS_BURST = 1.55;
+export const HEARTS_MS = 4100;
+export const RAIN_MS = 3700;
+/** The sender's lighter versions: things fly up and away. */
+export const SENT_EFFECT_MS = 2700;
+
+/** Short buzzes at `times` (seconds), for vibration patterns that land on the picture's beats. */
+function pulses(times: number[], length: number | number[]): number[] {
+  const pattern: number[] = [0];
+  let at = 0;
+  times.forEach((time, i) => {
+    const buzz = Array.isArray(length) ? length[i] : length;
+    pattern.push(Math.max(0, Math.round(time * 1000 - at)), buzz);
+    at = time * 1000 + buzz;
+  });
+  return pattern;
+}
+
+export const FIREWORKS_VIBRATION = pulses(FIREWORKS_BURSTS, [45, 45, 45, 50, 60, 90]);
+export const HEARTS_VIBRATION = pulses([...HEART_BEATS, HEARTS_BURST], [70, 45, 70, 45, 140]);
+export const RAIN_VIBRATION = [15, 90, 15, 130, 15, 110, 15, 160, 15];
+export const SENT_EFFECT_VIBRATION = [20, 60, 30];
+
+/** A master gain into a limiter, plus noise helpers, for one synthesized effect sound. */
+function effectBus(ctx: AudioContext, volume: number, seconds: number) {
+  const master = ctx.createGain();
+  master.gain.value = volume;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -14;
+  limiter.knee.value = 8;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.25;
+  master.connect(limiter).connect(ctx.destination);
+  const noise = getNoise(ctx);
+
+  /** Panned a little left or right, so bursts seem to come from around the screen. */
+  const out = (pan: number): AudioNode => {
+    if (typeof ctx.createStereoPanner !== 'function' || pan === 0) return master;
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = pan;
+    panner.connect(master);
+    return panner;
+  };
+  const hiss = (at: number, length: number, level: number, type: BiquadFilterType, frequency: number, to: AudioNode = master) => {
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, at);
+    amp.gain.exponentialRampToValueAtTime(level, at + 0.004);
+    amp.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    source.connect(filter).connect(amp).connect(to);
+    source.start(at, Math.random() * 2.5);
+    source.stop(at + length + 0.02);
+  };
+  const tone = (at: number, from: number, to: number, length: number, level: number, wave: OscillatorType = 'sine', into: AudioNode = master) => {
+    const osc = ctx.createOscillator();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(from, at);
+    if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, at);
+    amp.gain.exponentialRampToValueAtTime(level, at + Math.min(0.012, length / 4));
+    amp.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(amp).connect(into);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  };
+  const done = () => window.setTimeout(() => {
+    master.disconnect();
+    limiter.disconnect();
+  }, seconds * 1000);
+  return { master, out, hiss, tone, done };
+}
+
+/** Rockets whistling up, bursting with a thump and a crack, some crackling as they fall. */
+export function playFireworksSound(volume = 1, bursts = FIREWORKS_BURSTS.length): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime + 0.02;
+    const { out, hiss, tone, done } = effectBus(ctx, volume, FIREWORKS_MS / 1000 + 0.5);
+    FIREWORKS_BURSTS.slice(0, bursts).forEach((time, i) => {
+      const at = now + time;
+      const side = out((i % 2 ? 1 : -1) * (0.2 + Math.random() * 0.4));
+      // The climb: a thin whistle that rises, over a soft hiss.
+      tone(at - FIREWORKS_RISE, 700 + Math.random() * 200, 1700 + Math.random() * 500, FIREWORKS_RISE, 0.035, 'sine', side);
+      hiss(at - FIREWORKS_RISE, FIREWORKS_RISE, 0.03, 'bandpass', 3200, side);
+      // The burst: a deep thump, a crack and a dull boom that fades with distance.
+      tone(at, 130, 42, 0.55, 0.55, 'sine', side);
+      hiss(at, 0.07, 0.45, 'highpass', 1400, side);
+      hiss(at, 0.9, 0.22, 'lowpass', 900, side);
+      // Every other burst crackles as its sparks fall.
+      if (i % 2 === 1 || i === bursts - 1) {
+        for (let k = 0; k < 22; k++) {
+          hiss(at + 0.25 + Math.random() * 0.9, 0.008 + Math.random() * 0.012, 0.04 + Math.random() * 0.1, 'highpass', 3500, side);
+        }
+      }
+    });
+    done();
+  } catch {
+    // Audio is optional.
+  }
+}
+
+/** A heartbeat (lub-dub, twice) and a sparkling chime as the heart bursts. Sent: the chime alone. */
+export function playHeartsSound(volume = 1, outgoing = false): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime + 0.02;
+    const { master, hiss, tone, done } = effectBus(ctx, volume, HEARTS_MS / 1000 + 0.5);
+    if (!outgoing) {
+      HEART_BEATS.forEach((time, i) => {
+        const strong = i % 2 === 0;
+        tone(now + time, strong ? 78 : 70, 42, strong ? 0.22 : 0.18, strong ? 0.75 : 0.5);
+        hiss(now + time, 0.05, strong ? 0.08 : 0.05, 'lowpass', 300);
+      });
+    }
+    const chime = now + (outgoing ? 0.08 : HEARTS_BURST);
+    // A bright major arpeggio with soft octaves, ringing like little bells.
+    [1046.5, 1318.5, 1568, 2093, 2637].forEach((frequency, i) => {
+      const at = chime + i * 0.055;
+      tone(at, frequency, frequency, 1.3, 0.1, 'sine', master);
+      tone(at, frequency / 2, frequency / 2, 0.9, 0.035, 'triangle', master);
+    });
+    hiss(chime, 0.8, 0.025, 'bandpass', 7500);
+    done();
+  } catch {
+    // Audio is optional.
+  }
+}
+
+/** Light plinks, like drops on glass. Sent: fewer, rising, with a whoosh up. */
+export function playRainSound(volume = 1, outgoing = false): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime + 0.02;
+    const { out, hiss, tone, done } = effectBus(ctx, volume, RAIN_MS / 1000 + 0.5);
+    const notes = [1318.5, 1568, 1760, 2093, 2349, 2637];
+    const count = outgoing ? 9 : 22;
+    for (let i = 0; i < count; i++) {
+      const at = now + (outgoing ? 0.05 + i * 0.07 : 0.2 + Math.random() * 2);
+      const note = outgoing ? notes[Math.min(notes.length - 1, Math.floor((i / count) * notes.length))] : notes[Math.floor(Math.random() * notes.length)];
+      tone(at, note, note * 0.98, 0.14, 0.05 + Math.random() * 0.06, 'sine', out(Math.random() * 1.2 - 0.6));
+    }
+    if (outgoing) hiss(now, 0.6, 0.06, 'bandpass', 1400);
+    done();
+  } catch {
+    // Audio is optional.
+  }
+}

@@ -14,7 +14,7 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/useSwipe';
-import { conversationRoute, isBomb, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
 import { useDraft } from '@/lib/drafts';
 import { RelativeTime } from '@/components/RelativeTime';
@@ -35,6 +35,14 @@ export function DeliveryIcon({ status, read, waiting, className }: { status?: De
 const ACTION_WIDTH = 76;
 /** How far the action color reaches under the row, so its rounded corners never show a gap. */
 const UNDERLAP = 16;
+/** The preview line's color when the last message is an effect. */
+const EFFECT_TEXT: Record<EffectName, string> = {
+  bomb: 'text-orange-700 dark:text-orange-400',
+  fireworks: 'text-violet-700 dark:text-violet-300',
+  hearts: 'text-rose-700 dark:text-rose-400',
+  rain: 'text-sky-700 dark:text-sky-400',
+};
+
 /** Dragging the row this far (share of its width) runs the outer action on release. */
 const FULL_SWIPE = 0.6;
 const EASING = '320ms cubic-bezier(0.2, 0.8, 0.2, 1)';
@@ -56,7 +64,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   const pinned = isPinned(conversation.id);
   const unread = conversation.unreadCount;
   const buzz = last ? isBuzz(last) : false;
-  const bomb = last ? isBomb(last) : false;
+  const effect = last ? chatEffect(last) : undefined;
   const draft = useDraft(conversation.id, user?.pubkey);
   const previewId = useId();
   const unreadId = useId();
@@ -241,7 +249,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                     dir="auto"
                     className={cn(
                       'min-w-0 flex-1 truncate text-start text-sm text-muted-foreground',
-                      buzz && !(draft && !active) && (bomb ? 'font-semibold text-orange-700 dark:text-orange-400' : 'font-semibold text-amber-700 dark:text-amber-400'),
+                      buzz && !(draft && !active) && cn('font-semibold', effect ? EFFECT_TEXT[effect.name] : 'text-amber-700 dark:text-amber-400'),
                     )}
                   >
                     {draft && !active ? (

@@ -4,10 +4,13 @@ import { bakeStudio, disposeTree } from '@/components/brand/beeModel';
 
 import { BombEffect } from './bombEffect';
 import { BuzzEffect } from './buzzEffect';
+import { FireworksEffect } from './fireworksEffect';
+import { HeartsEffect } from './heartsEffect';
 import { bakePuffAtlas } from './materials';
+import { RainEffect } from './rainEffect';
 import type { Effect, EffectKit, EffectOptions, EffectView } from './shared';
 
-export type EffectKind = 'bomb' | 'buzz';
+export type EffectKind = 'bomb' | 'buzz' | 'fireworks' | 'hearts' | 'rain';
 
 const FOV = 30;
 
@@ -18,7 +21,7 @@ function lowEnd(): boolean {
 }
 
 /**
- * One WebGL canvas over the app for buzz and bomb effects. Built ahead of time (shaders
+ * One WebGL canvas over the app for the buzz, bomb and other chat effects. Built ahead of time (shaders
  * compiled, buffers uploaded) so an effect starts on the very next frame; between effects it
  * sleeps at 1x1 pixels and draws nothing. The resolution is capped, and lowered on its own
  * when frames come in slow.
@@ -102,7 +105,13 @@ export class EffectsStage {
     this.scene.add(key, fill, rim, new THREE.HemisphereLight('#ffffff', '#4a3a1c', 0.6), ...lights);
 
     this.kit = { tier, scale: { value: 1 }, atlas: this.atlas.texture, lights };
-    this.effects = { bomb: new BombEffect(this.kit), buzz: new BuzzEffect(this.kit) };
+    this.effects = {
+      bomb: new BombEffect(this.kit),
+      buzz: new BuzzEffect(this.kit),
+      fireworks: new FireworksEffect(this.kit),
+      hearts: new HeartsEffect(this.kit),
+      rain: new RainEffect(this.kit),
+    };
     for (const effect of Object.values(this.effects)) this.scene.add(effect.root);
     this.camera.position.copy(this.home);
 

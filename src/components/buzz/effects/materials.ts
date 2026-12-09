@@ -305,6 +305,148 @@ export function streakMaterial(): THREE.ShaderMaterial & { uniforms: StreakUnifo
   return premultiplied(material) as THREE.ShaderMaterial & { uniforms: StreakUniforms };
 }
 
+export interface BurstUniforms {
+  [uniform: string]: THREE.IUniform;
+  uTime: THREE.IUniform<number>;
+  uGravity: THREE.IUniform<THREE.Vector3>;
+  uAlpha: THREE.IUniform<number>;
+}
+
+/**
+ * Coloured streaks for fireworks: every burst of a show in one draw call. Per particle:
+ * aOrigin (burst centre), aVelocity, aParams (start s, life s, width, seed 0..1),
+ * aColor (display RGB) and aMotion (drag, gravity scale, trail s). Seeds above 0.75 glitter.
+ */
+export function burstMaterial(): THREE.ShaderMaterial & { uniforms: BurstUniforms } {
+  const uniforms: BurstUniforms = {
+    uTime: { value: -1 },
+    uGravity: { value: new THREE.Vector3(0, -1.1, 0) },
+    uAlpha: { value: 0.45 },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      attribute vec3 aOrigin;
+      attribute vec3 aVelocity;
+      attribute vec4 aParams;
+      attribute vec3 aColor;
+      attribute vec3 aMotion;
+      uniform float uTime;
+      uniform vec3 uGravity;
+      varying float vAge;
+      varying float vAlong;
+      varying float vSide;
+      varying float vSeed;
+      varying vec3 vColor;
+      ${BALLISTIC}
+      void main() {
+        float age = uTime - aParams.x;
+        float life = aParams.y;
+        vAge = age / life;
+        vSeed = aParams.w;
+        vColor = aColor;
+        vAlong = position.y + 0.5;
+        vSide = position.x * 2.0;
+        if (age < 0.0 || age > life) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        vec3 gravity = uGravity * aMotion.y;
+        vec4 head = modelViewMatrix * vec4(aOrigin + ballistic(aVelocity, age, aMotion.x, gravity), 1.0);
+        vec4 tail = modelViewMatrix * vec4(aOrigin + ballistic(aVelocity, max(age - aMotion.z, 0.0), aMotion.x, gravity), 1.0);
+        vec2 direction = head.xy - tail.xy;
+        float length2 = dot(direction, direction);
+        direction = length2 > 1e-10 ? direction * inversesqrt(length2) : vec2(0.0, 1.0);
+        // Thin at the tail, full at the head, thinner as it burns out.
+        float width = aParams.z * (1.0 - 0.6 * smoothstep(0.5, 1.0, vAge)) * mix(0.3, 1.0, vAlong);
+        vec4 view = mix(tail, head, vAlong);
+        view.xy += vec2(direction.y, -direction.x) * position.x * width + direction * (vAlong - 0.5) * aParams.z;
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uAlpha;
+      varying float vAge;
+      varying float vAlong;
+      varying float vSide;
+      varying float vSeed;
+      varying vec3 vColor;
+      void main() {
+        float core = 1.0 - vSide * vSide;
+        core *= core;
+        float k = clamp(vAge, 0.0, 1.0);
+        // White-hot as it leaves the shell, then its own colour, dimming as it falls.
+        vec3 color = mix(vec3(1.0, 0.98, 0.92), vColor, smoothstep(0.0, 0.18, k));
+        float fade = 1.0 - smoothstep(0.55, 1.0, k);
+        // Glitter: late in life, some sparks blink on and off.
+        float blink = vSeed > 0.75 ? step(0.45, fract(vSeed * 37.0 + k * 21.0)) : 1.0;
+        float twinkle = mix(1.0, blink, smoothstep(0.35, 0.6, k));
+        float i = core * smoothstep(0.0, 0.6, vAlong) * fade * twinkle;
+        gl_FragColor = vec4(color * i * 1.45, i * uAlpha);
+      }
+    `,
+  });
+  return premultiplied(material) as THREE.ShaderMaterial & { uniforms: BurstUniforms };
+}
+
+export interface EmojiUniforms {
+  [uniform: string]: THREE.IUniform;
+  uTime: THREE.IUniform<number>;
+  /** -1 falls, 1 flies up. */
+  uDirection: THREE.IUniform<number>;
+  uMap: THREE.IUniform<THREE.Texture>;
+}
+
+/**
+ * Emoji drawn on a canvas, falling (or flying up) as sprites that sway and spin. Per particle:
+ * aStart (x, y, z), aParams (delay s, speed, size, seed 0..1) and aMotion (sway, sway speed,
+ * spin, acceleration). The texture must be premultiplied.
+ */
+export function emojiMaterial(map: THREE.Texture): THREE.ShaderMaterial & { uniforms: EmojiUniforms } {
+  const uniforms: EmojiUniforms = {
+    uTime: { value: -1 },
+    uDirection: { value: -1 },
+    uMap: { value: map },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      attribute vec3 aStart;
+      attribute vec4 aParams;
+      attribute vec4 aMotion;
+      uniform float uTime;
+      uniform float uDirection;
+      varying vec2 vUv;
+      void main() {
+        float age = uTime - aParams.x;
+        // The shared quads carry no uv: the plane spans -0.5..0.5.
+        vUv = position.xy + 0.5;
+        if (age < 0.0) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        float phase = aParams.w * 6.2832;
+        float travel = aParams.y * age + 0.5 * aMotion.w * age * age;
+        vec3 center = aStart + vec3(aMotion.x * sin(age * aMotion.y + phase), uDirection * travel, 0.0);
+        vec4 view = modelViewMatrix * vec4(center, 1.0);
+        float grow = smoothstep(0.0, 0.18, age);
+        float angle = aMotion.z * age + phase;
+        vec2 corner = position.xy * aParams.z * grow;
+        view.xy += vec2(corner.x * cos(angle) - corner.y * sin(angle), corner.x * sin(angle) + corner.y * cos(angle));
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      varying vec2 vUv;
+      void main() {
+        gl_FragColor = texture2D(uMap, vUv);
+      }
+    `,
+  });
+  return premultiplied(material) as THREE.ShaderMaterial & { uniforms: EmojiUniforms };
+}
+
 export interface GlowPointUniforms {
   [uniform: string]: THREE.IUniform;
   uScale: PointScale;

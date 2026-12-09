@@ -3,6 +3,7 @@ import { createContext } from 'react';
 import type { RoomInvite, RoomPhase } from '@/lib/calls/roomKeys';
 import type { CallSignalType } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
+import type { ChatEffect } from '@/lib/dm/conversation';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
 
@@ -49,8 +50,8 @@ export interface DMContextValue {
   sendTyping(peer: string): Promise<void>;
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
   sendBuzz(conversationId: string): Promise<void>;
-  /** A louder buzz: a fuse and an explosion on the other side. Has a 20 second cooldown. */
-  sendBomb(conversationId: string): Promise<void>;
+  /** A buzz with a show on the other side (a bomb, fireworks, hearts or rain). One per chat every 20 seconds. */
+  sendEffect(conversationId: string, effect: ChatEffect): Promise<void>;
   sendFile(conversationId: string, file: File, opts?: SendOptions): Promise<void>;
   toggleReaction(target: ChatMessage, emoji: string, custom?: CustomEmoji): Promise<void>;
   deleteMessage(target: ChatMessage): Promise<void>;

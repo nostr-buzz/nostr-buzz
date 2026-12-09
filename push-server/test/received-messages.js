@@ -110,6 +110,10 @@ test('closed-wallet settlement updates public supporter totals once and reorders
     const definition = store.badges.definition();
     assert.ok(verifyEvent(definition));
     assert.equal(definition.id, store.badges.definition().id);
+    const profile = store.badges.profile();
+    assert.ok(verifyEvent(profile));
+    assert.equal(profile.pubkey, store.badges.issuer);
+    assert.equal(JSON.parse(profile.content).name, 'nostr.buzz');
   } finally {
     unsubscribe();
     rmSync(join(path, '..'), { recursive: true, force: true });

@@ -1,22 +1,50 @@
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { BeeMark } from '@/components/brand/Brand';
 import { BombMark } from '@/components/buzz/BombMark';
+import { EffectMark } from '@/components/buzz/EffectMark';
 import { BombDialog } from '@/components/chat/BombDialog';
+import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { HapticPress } from '@/components/HapticPress';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useBombUnlock, useDropBomb } from '@/hooks/useBomb';
+import { useBombUnlock, useSendEffect } from '@/hooks/useBomb';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
+import { type ChatEffect, oneEmoji } from '@/lib/dm/conversation';
 import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 const COOLDOWN_MS = 8000;
 /** Holding the button this long turns the bee into a bomb (and back). */
 const HOLD_MS = 450;
 /** A bomb that isn't dropped by then turns back into a bee, so a later tap is just a buzz. */
 const ARMED_MS = 6000;
+
+/** The effects offered above an armed button; the + picks any other emoji to rain. */
+const TRAY: ChatEffect[] = [
+  { name: 'bomb' },
+  { name: 'fireworks' },
+  { name: 'hearts' },
+  { name: 'rain', emoji: '😂' },
+  { name: 'rain', emoji: '🔥' },
+  { name: 'rain', emoji: '🎉' },
+];
+
+function effectLabel(effect: ChatEffect): string {
+  switch (effect.name) {
+    case 'bomb':
+      return t('Drop a bomb');
+    case 'fireworks':
+      return t('Send fireworks');
+    case 'hearts':
+      return t('Send hearts');
+    default:
+      return tf('Make it rain {emoji}', { emoji: effect.emoji ?? '' });
+  }
+}
 
 /** When each chat was last buzzed, so the countdown survives leaving and reopening the chat. */
 const buzzedAt = new Map<string, number>();
@@ -36,20 +64,28 @@ interface BuzzButtonProps {
 /**
  * Sends a BUZZ!!! that shakes the other person's app. Has a short cooldown.
  *
- * Hold it (or right click it, or press the menu key) and the bee becomes a bomb: the next tap
- * drops a bomb instead, or offers the one-time unlock if bombs are still locked.
+ * Hold it (or right click it, or press the menu key) and the bee becomes a bomb, with a tray of
+ * other effects above it: the next tap drops the bomb, a tap in the tray sends that effect. While
+ * effects are locked, either offers the one-time unlock.
  */
 export function BuzzButton({ conversationId, variant = 'pill', className, onBuzzed }: BuzzButtonProps) {
   const { sendBuzz, canEncrypt, canSendBasic, usesBasicSecurity } = useDM();
   const canSend = usesBasicSecurity(conversationId) ? canSendBasic : canEncrypt;
   const { toast } = useToast();
   const { unlocked } = useBombUnlock();
-  const dropBomb = useDropBomb();
+  const sendEffect = useSendEffect();
   const [coolingDown, setCoolingDown] = useState(() => remainingCooldown(conversationId) > 0);
   const [armed, setArmed] = useState(false);
   const [charging, setCharging] = useState(false);
-  const [unlocking, setUnlocking] = useState(false);
+  /** The effect waiting for the unlock dialog. */
+  const [unlocking, setUnlocking] = useState<ChatEffect | null>(null);
+  /** The tray's emoji picker is open: the button stays armed meanwhile. */
+  const [picking, setPicking] = useState(false);
+  const [tip, setTip] = useState(false);
   const holdTimer = useRef<number | undefined>(undefined);
+  const anchor = useRef<HTMLLabelElement>(null);
+  /** Armed by a finger or mouse (the tray leaves focus on the button) or by the keyboard (focus moves into the tray). */
+  const byPointer = useRef(true);
   /** The click that ends a hold is not a tap. */
   const swallowClick = useRef(false);
   const toggledAt = useRef(0);
@@ -61,10 +97,10 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
   }, [coolingDown, conversationId]);
 
   useEffect(() => {
-    if (!armed) return;
+    if (!armed || picking) return;
     const timer = window.setTimeout(() => setArmed(false), ARMED_MS);
     return () => window.clearTimeout(timer);
-  }, [armed]);
+  }, [armed, picking]);
 
   // A bomb doesn't wait for the buzz cooldown.
   const disabled = !canSend || (coolingDown && !armed);
@@ -90,6 +126,17 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     hapticTick();
   };
 
+  const send = (effect: ChatEffect) => {
+    setArmed(false);
+    setPicking(false);
+    if (!unlocked) {
+      setUnlocking(effect);
+      return;
+    }
+    onBuzzed?.();
+    sendEffect(conversationId, effect);
+  };
+
   const press = () => {
     if (swallowClick.current) {
       swallowClick.current = false;
@@ -99,13 +146,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       buzz();
       return;
     }
-    setArmed(false);
-    if (!unlocked) {
-      setUnlocking(true);
-      return;
-    }
-    onBuzzed?.();
-    dropBomb(conversationId);
+    send({ name: 'bomb' });
   };
 
   const endHold = () => {
@@ -116,6 +157,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
   const holdProps = {
     onPointerDown: (event: PointerEvent<HTMLLabelElement>) => {
       swallowClick.current = false;
+      byPointer.current = true;
       window.clearTimeout(holdTimer.current);
       if (!canSend || event.button !== 0) return;
       setCharging(true);
@@ -134,6 +176,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       toggleBomb();
     },
     onKeyDown: (event: KeyboardEvent<HTMLLabelElement>) => {
+      byPointer.current = false;
       if (event.key !== 'Escape' || !armed) return;
       event.preventDefault();
       setArmed(false);
@@ -182,64 +225,127 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
   );
   const unlockDialog = unlocking && (
     <BombDialog
-      onClose={() => setUnlocking(false)}
-      onDrop={() => {
-        setUnlocking(false);
+      effect={unlocking}
+      onClose={() => setUnlocking(null)}
+      onSend={() => {
+        setUnlocking(null);
         onBuzzed?.();
-        dropBomb(conversationId);
+        sendEffect(conversationId, unlocking);
       }}
     />
   );
 
-  if (variant === 'large') {
-    return (
-      <>
-        <HapticPress
-          {...holdProps}
-          onPress={press}
-          disabled={disabled}
-          aria-label={label}
-          className={cn(
-            'group relative inline-flex h-12 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-6 font-display text-base font-bold text-primary-foreground transition-all select-none [-webkit-touch-callout:none] hover:bg-primary/90 active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
-            charging && 'scale-[0.97]',
-            className,
-            armed && 'bg-stone-950 text-orange-400 ring-2 ring-orange-500/70 hover:bg-stone-900',
-          )}
+  const tray = (
+    <PopoverContent
+      side="top"
+      sideOffset={10}
+      collisionPadding={8}
+      aria-label={t('Effects')}
+      className="w-auto rounded-full p-1 shadow-lg"
+      onOpenAutoFocus={(event) => {
+        if (byPointer.current) event.preventDefault();
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        if (document.activeElement === document.body) anchor.current?.focus({ preventScroll: true });
+      }}
+      // The button itself drops the bomb, and the picker opens on top: neither closes the tray.
+      onInteractOutside={(event) => {
+        if (picking || (event.target instanceof Node && anchor.current?.contains(event.target))) event.preventDefault();
+      }}
+    >
+      <div role="group" aria-label={t('Effects')} className="flex items-center gap-0.5">
+        {TRAY.map((effect) => (
+          <button
+            key={effect.emoji ?? effect.name}
+            type="button"
+            aria-label={effectLabel(effect)}
+            title={effectLabel(effect)}
+            onClick={() => send(effect)}
+            className="flex size-11 items-center justify-center rounded-full transition-transform hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:hover:scale-110 motion-safe:active:scale-90"
+          >
+            <EffectMark effect={effect} className="size-7" />
+          </button>
+        ))}
+        <EmojiPicker
+          align="center"
+          open={picking}
+          onOpenChange={setPicking}
+          onSelect={(emoji, custom) => {
+            const rain = custom ? undefined : oneEmoji(emoji);
+            if (rain) send({ name: 'rain', emoji: rain });
+          }}
         >
-          {armed ? bomb('size-7') : <BeeMark className="size-7 transition-transform group-hover:rotate-12 group-active:scale-90" />}
-          {armed ? 'BOOM!' : coolingDown ? t('Buzzed!') : 'BUZZ!'}
-        </HapticPress>
-        {unlockDialog}
-      </>
+          <button
+            type="button"
+            aria-label={t('Rain another emoji')}
+            title={t('Rain another emoji')}
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <Plus className="size-5" />
+          </button>
+        </EmojiPicker>
+      </div>
+    </PopoverContent>
+  );
+
+  /** The armed button is the tray's anchor. */
+  const withTray = (button: ReactNode) => (
+    <>
+      <Popover open={armed} onOpenChange={(open) => !open && setArmed(false)}>
+        <PopoverAnchor asChild>{button}</PopoverAnchor>
+        {tray}
+      </Popover>
+      {unlockDialog}
+    </>
+  );
+
+  if (variant === 'large') {
+    return withTray(
+      <HapticPress
+        {...holdProps}
+        ref={anchor}
+        onPress={press}
+        disabled={disabled}
+        aria-label={label}
+        className={cn(
+          'group relative inline-flex h-12 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl bg-primary px-6 font-display text-base font-bold text-primary-foreground transition-all select-none [-webkit-touch-callout:none] hover:bg-primary/90 active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
+          charging && 'scale-[0.97]',
+          className,
+          armed && 'bg-stone-950 text-orange-400 ring-2 ring-orange-500/70 hover:bg-stone-900',
+        )}
+      >
+        {armed ? bomb('size-7') : <BeeMark className="size-7 transition-transform group-hover:rotate-12 group-active:scale-90" />}
+        {armed ? 'BOOM!' : coolingDown ? t('Buzzed!') : 'BUZZ!'}
+      </HapticPress>,
     );
   }
 
   if (variant === 'tile') {
-    return (
-      <>
-        <HapticPress
-          {...holdProps}
-          onPress={press}
-          disabled={disabled}
-          aria-label={label}
-          className={cn(
-            'group relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card px-2 py-2.5 text-xs font-semibold transition-all select-none [-webkit-touch-callout:none] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
-            charging && 'scale-95',
-            className,
-            armed && 'border-orange-500/70 bg-orange-50 text-orange-800 hover:bg-orange-100 dark:bg-orange-500/15 dark:text-orange-300 dark:hover:bg-orange-500/20',
-          )}
-        >
-          {armed ? bomb('size-6') : <BeeMark className="size-6 transition-transform group-hover:rotate-12 group-active:scale-90" />}
-          {armed ? 'BOOM' : coolingDown ? t('Buzzed') : 'BUZZ'}
-        </HapticPress>
-        {unlockDialog}
-      </>
+    return withTray(
+      <HapticPress
+        {...holdProps}
+        ref={anchor}
+        onPress={press}
+        disabled={disabled}
+        aria-label={label}
+        className={cn(
+          'group relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card px-2 py-2.5 text-xs font-semibold transition-all select-none [-webkit-touch-callout:none] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
+          charging && 'scale-95',
+          className,
+          armed && 'border-orange-500/70 bg-orange-50 text-orange-800 hover:bg-orange-100 dark:bg-orange-500/15 dark:text-orange-300 dark:hover:bg-orange-500/20',
+        )}
+      >
+        {armed ? bomb('size-6') : <BeeMark className="size-6 transition-transform group-hover:rotate-12 group-active:scale-90" />}
+        {armed ? 'BOOM' : coolingDown ? t('Buzzed') : 'BUZZ'}
+      </HapticPress>,
     );
   }
 
   const button = (
     <HapticPress
       {...holdProps}
+      ref={anchor}
       onPress={press}
       disabled={disabled}
       aria-label={label}
@@ -266,20 +372,18 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     </HapticPress>
   );
 
-  return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent>
-          {!canSend ? t('Encryption not supported') : armed ? t('Tap to drop the bomb') : (
-            <>
-              {label}
-              <span className="block opacity-75">{t('Hold for a bomb')}</span>
-            </>
-          )}
-        </TooltipContent>
-      </Tooltip>
-      {unlockDialog}
-    </>
+  // The tray says it all while armed, so the tooltip steps aside.
+  return withTray(
+    <Tooltip open={tip && !armed} onOpenChange={setTip}>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>
+        {!canSend ? t('Encryption not supported') : (
+          <>
+            {label}
+            <span className="block opacity-75">{t('Hold for effects')}</span>
+          </>
+        )}
+      </TooltipContent>
+    </Tooltip>,
   );
 }
