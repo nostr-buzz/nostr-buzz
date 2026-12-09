@@ -1,15 +1,17 @@
 import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 
 import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
-import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { Button } from '@/components/ui/button';
 import { desktopPlatform, isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
+
+// Only opened on a tap, so it stays out of the landing page's first download.
+const InstallHelpDialog = lazy(() => import('@/components/InstallHelpDialog').then((module) => ({ default: module.InstallHelpDialog })));
 
 /** The page people see before they join: one message, one button, and where to get the apps. */
 export function Landing() {
@@ -18,6 +20,9 @@ export function Landing() {
   // A computer gets the desktop app below instead of the installed web app.
   const [computer] = useState(() => desktopPlatform() !== undefined);
   const [installHelp, setInstallHelp] = useState(false);
+  /** Kept mounted once opened, so it can animate closed. */
+  const [helpUsed, setHelpUsed] = useState(false);
+  if (installHelp && !helpUsed) setHelpUsed(true);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -55,7 +60,11 @@ export function Landing() {
         </section>
       </main>
 
-      <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
+      {helpUsed && (
+        <Suspense>
+          <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
+        </Suspense>
+      )}
 
       <footer className="pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground">
         {t('Free and open source')}

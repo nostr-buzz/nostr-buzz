@@ -17,7 +17,7 @@ import { NostrLoginProvider } from '@nostrify/react/login';
 import { AppProvider } from '@/components/AppProvider';
 import { AppConfig } from '@/contexts/AppContext';
 import { APP_RELAYS } from '@/lib/appRelays';
-import AppRouter from './AppRouter';
+import { AppEntry } from './AppEntry';
 
 const head = createHead({
   plugins: [
@@ -63,7 +63,7 @@ export function App() {
                 <NoticeStackProvider>
                   <Toaster />
                   <Suspense>
-                    <AppRouter />
+                    <AppEntry />
                   </Suspense>
                 </NoticeStackProvider>
               </TooltipProvider>

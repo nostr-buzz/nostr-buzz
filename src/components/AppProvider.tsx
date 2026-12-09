@@ -1,5 +1,6 @@
 import { ReactNode, useEffect } from 'react';
-import { z } from 'zod';
+// zod's small build: this loads with the first screen, which should stay light.
+import * as z from 'zod/mini';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
 
@@ -19,16 +20,16 @@ const RelayMetadataSchema = z.object({
     write: z.boolean(),
   })),
   updatedAt: z.number(),
-}) satisfies z.ZodType<RelayMetadata>;
+}) satisfies z.ZodMiniType<RelayMetadata>;
 
 // Zod schema for BlossomServerMetadata validation
 const BlossomServerMetadataSchema = z.object({
   servers: z.array(z.url()),
   updatedAt: z.number(),
-}) satisfies z.ZodType<BlossomServerMetadata>;
+}) satisfies z.ZodMiniType<BlossomServerMetadata>;
 
 // Zod schema for nostr.buzz chat settings (every key optional; defaults fill gaps)
-const ChatSettingsSchema = z.object({
+const ChatSettingsSchema = z.partial(z.object({
   messageSound: z.boolean(),
   buzzSound: z.boolean(),
   buzzShake: z.boolean(),
@@ -48,18 +49,18 @@ const ChatSettingsSchema = z.object({
   edgeToEdge: z.boolean(),
   linkPreviews: z.boolean(),
   compressVideos: z.boolean(),
-  defaultTimer: z.number().int().min(0).max(365 * 24 * 60 * 60),
+  defaultTimer: z.int().check(z.gte(0), z.lte(365 * 24 * 60 * 60)),
   spamFilter: z.boolean(),
-}).partial() satisfies z.ZodType<Partial<ChatSettings>>;
+})) satisfies z.ZodMiniType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation
 const AppConfigSchema = z.object({
-  chat: ChatSettingsSchema.optional(),
+  chat: z.optional(ChatSettingsSchema),
   theme: z.enum(['dark', 'light', 'system']),
   relayMetadata: RelayMetadataSchema,
   blossomServerMetadata: BlossomServerMetadataSchema,
   useAppBlossomServers: z.boolean(),
-}) satisfies z.ZodType<AppConfig>;
+}) satisfies z.ZodMiniType<AppConfig>;
 
 export function AppProvider(props: AppProviderProps) {
   const {
@@ -76,7 +77,7 @@ export function AppProvider(props: AppProviderProps) {
       serialize: JSON.stringify,
       deserialize: (value: string) => {
         const parsed = JSON.parse(value);
-        return AppConfigSchema.partial().parse(parsed);
+        return z.partial(AppConfigSchema).parse(parsed);
       }
     }
   );

@@ -15,7 +15,6 @@ import { recoverFromMissingChunks } from '@/lib/appUpdate';
 import { setupHaptics } from '@/lib/haptics';
 import { watchInstallPrompt } from '@/lib/install';
 import { registerServiceWorker } from '@/lib/push/client';
-import { attachScrollbars } from '@/lib/scrollbars';
 import App from './App.tsx';
 import './index.css';
 
@@ -28,8 +27,16 @@ watchInstallPrompt();
 // iPhone has no web vibration API: get ready to use the system haptic instead.
 setupHaptics();
 
-const detachPageScrollbars = attachScrollbars(document.body, document.body, 'y');
-if (import.meta.hot) import.meta.hot.dispose(detachPageScrollbars);
+// The page's own scrollbar comes once the page has loaded: the first screen doesn't need it.
+let detachPageScrollbars: (() => void) | undefined;
+const attachPageScrollbars = () => {
+  void import('@/lib/scrollbars').then(({ attachScrollbars }) => {
+    detachPageScrollbars = attachScrollbars(document.body, document.body, 'y');
+  });
+};
+if (document.readyState === 'complete') attachPageScrollbars();
+else window.addEventListener('load', attachPageScrollbars, { once: true });
+if (import.meta.hot) import.meta.hot.dispose(() => detachPageScrollbars?.());
 
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
