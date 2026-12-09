@@ -55,6 +55,7 @@ const pages = {
   media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
   events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
+  more: () => import("./pages/social/MorePage").then(module => ({ default: module.MorePage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const EmojiPacksPage = lazy(pages.emojis);
@@ -76,10 +77,11 @@ const LivePage = lazy(pages.live);
 const MediaPage = lazy(pages.media);
 const EventsPage = lazy(pages.events);
 const MarketPage = lazy(pages.market);
+const MorePage = lazy(pages.more);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -122,6 +124,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/media" element={loading(<MediaPage />)} />
           <Route path="/social/events" element={loading(<EventsPage />)} />
           <Route path="/social/market" element={loading(<MarketPage />)} />
+          <Route path="/social/more" element={loading(<MorePage />)} />
           <Route path="/social/notifications" element={<NotificationsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

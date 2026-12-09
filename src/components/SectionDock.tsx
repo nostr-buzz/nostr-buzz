@@ -27,9 +27,7 @@ export function SectionDock({ current, accessory }: { current?: Section; accesso
         { to: PATHS.meeting, label: t('Meeting'), icon: Video },
         { to: PATHS.wallet, label: t('Wallet'), icon: Wallet },
       ]}
-      moreItems={[]}
       activePath={current ? PATHS[current] : ''}
-      unseen={0}
       accessory={accessory}
     />
   );

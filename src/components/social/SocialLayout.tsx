@@ -1,4 +1,4 @@
-import { Award, Bell, Bookmark, BookOpen, CalendarDays, Compass, Store, Feather, Home, Images, Library, List, MessageCircle, MessagesSquare, Package, Radio, Settings, Sticker, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { Ellipsis, Feather, Library } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Children, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
@@ -10,15 +10,13 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { KeptOutlet } from '@/components/KeepAlive';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
-import { SocialBottomNav } from '@/components/social/SocialBottomNav';
+import { type BottomNavItem, SocialBottomNav } from '@/components/social/SocialBottomNav';
 import { MobileSupporters, SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useDM } from '@/hooks/useDM';
-import { useUnseenNotifications } from '@/hooks/useSocialSeen';
-import { keptPageHref, pathKey, scrollPageToTop, sectionHref } from '@/lib/keptPages';
+import { MORE_PATH, type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
+import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { LISTING } from '@/lib/social/market';
@@ -28,16 +26,6 @@ import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-interface NavItem {
-  /** The page, for marking the current one. */
-  to: string;
-  /** Where the link goes: the page as it was left, when it differs from `to`. */
-  href?: string;
-  label: string;
-  icon: typeof Home;
-  badge?: number;
-  inMore?: boolean;
-}
 
 /** Social pages kept mounted when the reader moves on. The article editor starts fresh. */
 const keepSocialPage = (path: string) => path !== '/social/reads/write';
@@ -60,7 +48,7 @@ function Badge({ count }: { count?: number }) {
   );
 }
 
-function SocialNavLink({ item, active, here }: { item: NavItem; active: boolean; here: boolean }) {
+function SocialNavLink({ item, active, here }: { item: SocialNavItem; active: boolean; here: boolean }) {
   return (
     <Link
       to={item.href ?? item.to}
@@ -115,9 +103,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   // Phones never show the rail: leaving it out spares its menus every render and every switch.
   const showRail = useSyncExternalStore(rail.watch, rail.matches, () => true);
-  const { totalUnread } = useDM();
-  const unseen = useUnseenNotifications();
-  const newBadges = usePersonBadges(user?.pubkey).pending.length;
+  const items = useSocialNav();
   const [composeOpen, setComposeOpen] = useState(false);
   const { pathname } = useLocation();
   const readsIndex = !!useMatch('/social/reads');
@@ -144,32 +130,15 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     else if (link.bottom > box.bottom - 24) list.scrollTop += link.bottom - (box.bottom - 24);
   }, [activePath]);
 
-  const items: NavItem[] = [
-    { to: '/social', label: t('Home'), icon: Home },
-    { to: '/social/reads', label: t('Reads'), icon: BookOpen },
-    { to: '/social/explore', label: t('Explore'), icon: Compass },
-    { to: '/social/people', label: t('People'), icon: Users, inMore: true },
-    { to: '/social/packs', label: t('Follow packs'), icon: Package, inMore: true },
-    { to: '/social/communities', label: t('Communities'), icon: UsersRound, inMore: true },
-    { to: '/social/groups', label: t('Groups'), icon: MessagesSquare, inMore: true },
-    { to: '/social/media', label: t('Media'), icon: Images, inMore: true },
-    { to: '/social/live', label: t('Live'), icon: Radio, inMore: true },
-    { to: '/social/events', label: t('Events'), icon: CalendarDays, inMore: true },
-    { to: '/social/market', label: t('Market'), icon: Store, inMore: true },
-    ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),
-    ...(user ? [{ to: '/social/bookmarks', label: t('Bookmarks'), icon: Bookmark, inMore: true }] : []),
-    ...(user ? [{ to: '/social/lists', label: t('Lists'), icon: List, inMore: true }] : []),
-    ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),
-    { to: '/', href: sectionHref('messenger'), label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
-    { to: '/meeting', label: t('Meeting'), icon: Video, inMore: true },
-    { to: '/wallet', label: t('Wallet'), icon: Wallet, inMore: true },
-    { to: '/social/emojis', label: t('Emoji packs'), icon: Sticker, inMore: true },
-    ...(user ? [
-      { to: `/${nip19.npubEncode(user.pubkey)}`, label: t('Profile'), icon: User, inMore: true },
-    ] : []),
-    { to: '/settings', label: t('Settings'), icon: Settings, inMore: true },
-  ].map((item) => (item.to.startsWith('/social') ? { ...item, href: keptPageHref(item.to) } : item));
+  // The phone bar has room for a few pages; More opens a page that lists the rest.
   const moreItems = items.filter((item) => item.inMore);
+  const barItems: BottomNavItem[] = [
+    ...items.filter((item) => !item.inMore),
+    // More counts everything new on its page (notifications and new badges).
+    { to: MORE_PATH, label: t('More'), icon: Ellipsis, badge: moreItems.reduce((total, item) => total + (item.badge ?? 0), 0) },
+  ];
+  // More stays marked on every page reached from it.
+  const barPath = moreItems.some((item) => item.to === activePath) ? MORE_PATH : activePath;
   // The page the reader is on, so tapping its own link scrolls it to the top instead.
   const here = pathKey(pathname);
 
@@ -236,7 +205,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
         {wide && <SocialSidebar />}
       </div>
 
-      <SocialBottomNav items={items.filter((item) => !item.inMore)} moreItems={moreItems} activePath={activePath} unseen={unseen} accessory={composeAction(true)} />
+      <SocialBottomNav items={barItems} activePath={barPath} accessory={composeAction(true)} />
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} />
     </div>
   );

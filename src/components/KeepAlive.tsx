@@ -2,6 +2,7 @@ import { Activity, type ContextType, type ReactNode, useContext, useEffect, useL
 import { UNSAFE_LocationContext as LocationContext, useOutlet } from 'react-router-dom';
 
 import { pathKey, samePlace, setKeptPages } from '@/lib/keptPages';
+import { PageShownContext, usePageShown } from '@/lib/pageShown';
 
 /** An address as the router hands it to a page: where it is and how it got there. */
 export type Place = ContextType<typeof LocationContext>;
@@ -13,10 +14,14 @@ export type Place = ContextType<typeof LocationContext>;
  * left at, so other pages' addresses never reach it.
  */
 export function Kept({ shown, place, children }: { shown: boolean; place: Place; children: ReactNode }) {
+  // A page kept inside another kept page (a social page in the social section) shows only while both do.
+  const outerShown = usePageShown();
   return (
     <Activity mode={shown ? 'visible' : 'hidden'}>
       <LocationContext value={place}>
-        <PauseWhenHidden>{children}</PauseWhenHidden>
+        <PageShownContext value={outerShown && shown}>
+          <PauseWhenHidden>{children}</PauseWhenHidden>
+        </PageShownContext>
       </LocationContext>
     </Activity>
   );

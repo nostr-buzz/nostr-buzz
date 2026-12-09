@@ -16,6 +16,18 @@ export const BUZZ_TAG = 'buzz';
 
 /** Window event (detail = message id) asking the open chat to scroll to a message. */
 export const JUMP_TO_MESSAGE_EVENT = 'nostr-buzz:jump-to-message';
+
+/** Scrolls the open chat to a message and puts focus on it, for keyboard and screen reader users. */
+export function jumpToMessage(id: string) {
+  window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE_EVENT, { detail: id }));
+  // The timeline may need to mount an older page before the message can take focus.
+  requestAnimationFrame(() => {
+    const target = document.getElementById(`msg-${id}`);
+    if (!target) return;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  });
+}
 export const BUZZ_CONTENT = 'BUZZ!!! 🐝';
 
 /** Everyone in a NIP-17 room: the author plus every `p` tag. */

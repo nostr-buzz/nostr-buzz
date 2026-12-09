@@ -213,7 +213,7 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
             </DialogClose>
             <DialogTitle>{t('Scan a payment')}</DialogTitle>
           </div>
-          <DialogDescription>
+          <DialogDescription className="[@media(max-height:32rem)]:sr-only">
             {t('Use your camera or a photo of a Lightning invoice, address or LNURL-pay code. Bitcoin QRs need a Lightning invoice.')}
           </DialogDescription>
         </DialogHeader>
