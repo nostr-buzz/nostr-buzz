@@ -822,6 +822,16 @@ body[data-scroll-locked] > .os-scrollbar,
   animation: bee-wiggle 0.32s ease-in-out infinite;
 }
 
+/* A slow hover in place, for the bee greeting people in the sign-in dialog. */
+@keyframes bee-hover {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
+}
+
+@utility bee-hover {
+  animation: bee-hover 3.2s ease-in-out infinite;
+}
+
 @keyframes buzz-cooldown {
   from { stroke-dashoffset: 0; }
   to { stroke-dashoffset: 100; }
@@ -891,6 +901,7 @@ body[data-scroll-locked] > .os-scrollbar,
   .buzz-shake-soft,
   .buzz-toast-in,
   .bee-wiggle,
+  .bee-hover,
   .message-in,
   .buzz-bubble-fresh,
   .buzz-cooldown-ring {

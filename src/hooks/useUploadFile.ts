@@ -1,5 +1,6 @@
 import { t } from '@/lib/i18n';
 import { useMutation, type NetworkMode } from "@tanstack/react-query";
+import type { NostrSigner } from '@nostrify/nostrify';
 import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 
 import { useCurrentUser } from "./useCurrentUser";
@@ -8,14 +9,20 @@ import { DEFAULT_CHAT_SETTINGS } from "./useChatSettings";
 import { getEffectiveBlossomServers } from "@/lib/appBlossom";
 import { prepareUpload } from "@/lib/media/compress";
 
-export function useUploadFile(options?: { networkMode?: NetworkMode; timeoutMs?: number }) {
+export function useUploadFile(options?: {
+  networkMode?: NetworkMode;
+  timeoutMs?: number;
+  /** Signs the upload instead of the logged-in account, e.g. for an account still being created. */
+  signer?: NostrSigner;
+}) {
   const { user } = useCurrentUser();
   const { config } = useAppContext();
 
   return useMutation({
     ...(options?.networkMode && { networkMode: options.networkMode }),
     mutationFn: async (file: File) => {
-      if (!user) {
+      const signer = options?.signer ?? user?.signer;
+      if (!signer) {
         throw new Error(t('Must be logged in to upload files'));
       }
 
@@ -30,7 +37,7 @@ export function useUploadFile(options?: { networkMode?: NetworkMode; timeoutMs?:
 
       const uploader = new BlossomUploader({
         servers,
-        signer: user.signer,
+        signer,
       });
 
       // Photos are scaled and videos compressed, both without camera metadata (location), before
