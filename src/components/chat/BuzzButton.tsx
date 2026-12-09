@@ -83,7 +83,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
   const [picking, setPicking] = useState(false);
   const [tip, setTip] = useState(false);
   const holdTimer = useRef<number | undefined>(undefined);
-  const anchor = useRef<HTMLLabelElement>(null);
+  const buttonRef = useRef<HTMLLabelElement>(null);
   /** Armed by a finger or mouse (the tray leaves focus on the button) or by the keyboard (focus moves into the tray). */
   const byPointer = useRef(true);
   /** The click that ends a hold is not a tap. */
@@ -247,11 +247,11 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
-        if (document.activeElement === document.body) anchor.current?.focus({ preventScroll: true });
+        if (document.activeElement === document.body) buttonRef.current?.focus({ preventScroll: true });
       }}
       // The button itself drops the bomb, and the picker opens on top: neither closes the tray.
       onInteractOutside={(event) => {
-        if (picking || (event.target instanceof Node && anchor.current?.contains(event.target))) event.preventDefault();
+        if (picking || (event.target instanceof Node && buttonRef.current?.contains(event.target))) event.preventDefault();
       }}
     >
       <div role="group" aria-label={t('Effects')} className="flex items-center gap-0.5">
@@ -289,22 +289,27 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
     </PopoverContent>
   );
 
-  /** The armed button is the tray's anchor. */
-  const withTray = (button: ReactNode) => (
+  /**
+   * The armed button is the tray's anchor. `anchored` must reach the button's own element through
+   * PopoverAnchor: a wrapper with no element of its own (like a Tooltip root) leaves the tray
+   * with nothing to sit on, and it is placed off screen.
+   */
+  const withTray = (anchored: ReactNode) => (
     <>
       <Popover open={armed} onOpenChange={(open) => !open && setArmed(false)}>
-        <PopoverAnchor asChild>{button}</PopoverAnchor>
+        {anchored}
         {tray}
       </Popover>
       {unlockDialog}
     </>
   );
+  const anchor = (element: ReactNode) => <PopoverAnchor asChild>{element}</PopoverAnchor>;
 
   if (variant === 'large') {
-    return withTray(
+    return withTray(anchor(
       <HapticPress
         {...holdProps}
-        ref={anchor}
+        ref={buttonRef}
         onPress={press}
         disabled={disabled}
         aria-label={label}
@@ -318,14 +323,14 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         {armed ? bomb('size-7') : <BeeMark className="size-7 transition-transform group-hover:rotate-12 group-active:scale-90" />}
         {armed ? 'BOOM!' : coolingDown ? t('Buzzed!') : 'BUZZ!'}
       </HapticPress>,
-    );
+    ));
   }
 
   if (variant === 'tile') {
-    return withTray(
+    return withTray(anchor(
       <HapticPress
         {...holdProps}
-        ref={anchor}
+        ref={buttonRef}
         onPress={press}
         disabled={disabled}
         aria-label={label}
@@ -339,13 +344,13 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
         {armed ? bomb('size-6') : <BeeMark className="size-6 transition-transform group-hover:rotate-12 group-active:scale-90" />}
         {armed ? 'BOOM' : coolingDown ? t('Buzzed') : 'BUZZ'}
       </HapticPress>,
-    );
+    ));
   }
 
   const button = (
     <HapticPress
       {...holdProps}
-      ref={anchor}
+      ref={buttonRef}
       onPress={press}
       disabled={disabled}
       aria-label={label}
@@ -375,7 +380,7 @@ export function BuzzButton({ conversationId, variant = 'pill', className, onBuzz
   // The tray says it all while armed, so the tooltip steps aside.
   return withTray(
     <Tooltip open={tip && !armed} onOpenChange={setTip}>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipTrigger asChild>{anchor(button)}</TooltipTrigger>
       <TooltipContent>
         {!canSend ? t('Encryption not supported') : (
           <>
