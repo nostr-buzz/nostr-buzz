@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark } from '@/components/brand/Brand';
-import { BombMark } from '@/components/buzz/BombMark';
+import { EffectMark } from '@/components/buzz/EffectMark';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { EmojiReactionButton } from '@/components/EmojiReactionButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -52,7 +52,7 @@ import { useSwipe } from '@/hooks/useSwipe';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
-import { conversationRoute, isBomb, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
@@ -119,6 +119,30 @@ interface MenuKit {
 
 const CONTEXT_KIT: MenuKit = { Item: ContextMenuItem, Separator: ContextMenuSeparator };
 const DROPDOWN_KIT: MenuKit = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator };
+
+/** Each effect's chat line colors. */
+const EFFECT_LOOK: Record<EffectName, string> = {
+  bomb: 'border-orange-300/80 bg-orange-50 text-orange-950 dark:border-orange-400/30 dark:bg-orange-500/15 dark:text-orange-100',
+  fireworks: 'border-violet-300/80 bg-violet-50 text-violet-950 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-100',
+  hearts: 'border-rose-300/80 bg-rose-50 text-rose-950 dark:border-rose-400/30 dark:bg-rose-500/15 dark:text-rose-100',
+  rain: 'border-sky-300/80 bg-sky-50 text-sky-950 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-100',
+};
+
+/** What the chat says about an effect: sent by me, or by `{name}`. */
+function effectWords(effect: ChatEffect): { mine: string; theirs: string } {
+  switch (effect.name) {
+    case 'bomb':
+      return { mine: t('You dropped a bomb 💣'), theirs: t('{name} dropped a bomb 💣') };
+    case 'fireworks':
+      return { mine: t('You sent fireworks'), theirs: t('{name} sent fireworks') };
+    case 'hearts':
+      return { mine: t('You sent love'), theirs: t('{name} sent you love') };
+    case 'rain': {
+      const emoji = effect.emoji ?? '';
+      return { mine: t('You made it rain {emoji}').replace('{emoji}', () => emoji), theirs: t('{name} made it rain {emoji}').replace('{emoji}', () => emoji) };
+    }
+  }
+}
 
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
@@ -478,19 +502,22 @@ export function MessageBubble(props: MessageBubbleProps) {
     );
   }
 
-  /* --------------------------------- BOMB --------------------------------- */
-  if (isBomb(message)) {
+  /* -------------------------------- EFFECTS -------------------------------- */
+  const effect = chatEffect(message);
+  if (effect) {
     const fresh = nowSeconds() - message.created_at < 20;
-    const [before, after] = t('{name} dropped a bomb 💣').split('{name}');
+    const words = effectWords(effect);
+    const [before, after] = words.theirs.split('{name}');
     return (
       <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
         <div className={cn(
-          'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-orange-300/80 bg-orange-50 px-3 py-1.5 text-sm font-semibold text-orange-950 shadow-sm dark:border-orange-400/30 dark:bg-orange-500/15 dark:text-orange-100',
+          'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border px-3 py-1.5 text-sm font-semibold shadow-sm',
+          EFFECT_LOOK[effect.name],
           fresh && 'buzz-bubble-fresh',
         )}>
-          <BombMark className="size-7" lit={fresh} />
+          <EffectMark effect={effect} className="size-7" lit={fresh} />
           <span dir="auto" className="wrap-anywhere">
-            {mine ? t('You dropped a bomb 💣') : <>{before}<AuthorName pubkey={message.pubkey} />{after}</>}
+            {mine ? words.mine : <>{before}<AuthorName pubkey={message.pubkey} />{after}</>}
           </span>
         </div>
       </CenteredEvent>

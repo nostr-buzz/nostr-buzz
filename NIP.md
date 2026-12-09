@@ -236,15 +236,44 @@ holds the sender's supporter badge award (below) as JSON:
 - **Receiving:** the same rules as a buzz (live only, people you know unless strangers are allowed). nostr.buzz
   shows a lit bomb, then an explosion over the app with a synthesized boom, strong shaking and vibration. A bomb
   that lands while another is still exploding is shown as a buzz.
-- **Rate limit:** the sender's client enforces a 20-second cooldown per conversation.
+- **Rate limit:** the sender's client enforces a 20-second cooldown per conversation, shared by all effects.
 - For NIP-04 conversations, the `t` and `proof` tags are placed on the kind `4` event.
+
+### Fireworks, hearts and emoji rain
+
+More effects work exactly like a bomb: the same `buzz` tag, a second `t` tag naming the effect, the same `proof`
+tag and the same rules for proof, receiving and rate limit. A message carries one effect; if several are named,
+the first of `bomb`, `fireworks`, `hearts`, `rain` wins.
+
+| `t` tag | Content | Shown |
+| --- | --- | --- |
+| `fireworks` | `WOOHOO!!! 🎆` | fireworks bursting over the app, with whistles, bangs and crackle |
+| `hearts` | `LOVE!!! 💖` | a big heart that beats and bursts into small hearts |
+| `rain` | the emoji three times | that emoji raining down the screen |
+
+Rain names its emoji in a `rain` tag:
+
+```jsonc
+"tags": [
+  ["p", "<recipient>"],
+  ["t", "buzz"],
+  ["t", "rain"],
+  ["rain", "😂"],
+  ["proof", "<the sender's supporter award, as for a bomb>"]
+]
+```
+
+- The `rain` value must be exactly one emoji (one grapheme with an emoji code point, at most 16 UTF-16 code units).
+  A rain without a valid emoji is shown as a buzz.
 
 #### Supporter badge
 
-A [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md) badge that unlocks bombs. The nostr.buzz push
+A [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md) badge that unlocks bombs and the other effects. The nostr.buzz push
 server signs it with the same key as its zap receipts (`9e890b9a…1335`).
 
 - **Definition:** kind `30009` with `d` = `nostr-buzz-supporter`, published by the server.
+- **Issuer profile:** the server also publishes a kind `0` profile for its key (`name` = `nostr.buzz`, `bot` = `true`),
+  so clients show who issued the badge instead of a bare npub.
 - **Award:** kind `8` with `[["a", "30009:<issuer>:nostr-buzz-supporter"], ["p", "<supporter>"]]`, signed once
   when the supporter's zaps to `nostr.buzz@nostr.buzz` reach 200 sats in total (zap receipts with a `P` tag of the
   sender). The award is published to relays and kept by the server, so the same award is returned every time.

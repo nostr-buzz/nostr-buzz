@@ -10,10 +10,12 @@ import { type NostrEvent, NSecSigner } from '@nostrify/nostrify';
 import { nip04, nip19, verifyEvent } from 'nostr-tools';
 
 import {
+  chatEffect,
   conversationIdFromParticipants,
   conversationRoute,
+  effectMark,
+  effectShout,
   getParticipants,
-  isBomb,
   isBuzz,
   MAX_GROUP_PARTICIPANTS,
   messagePreview,
@@ -779,9 +781,11 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
   if (isBuzz(rumor)) {
     if (!known && !state.buzzFromStrangers) return undefined;
-    const bomb = isBomb(rumor);
-    const mark = bomb ? '💣' : '🐝';
-    const shout = bomb ? 'BOOM!!!' : 'BUZZ!!!';
+    // A supporter's effect (bomb, fireworks, hearts, rain) shows its own mark and shout.
+    const effect = chatEffect(rumor);
+    const bomb = effect?.name === 'bomb';
+    const mark = effect ? effectMark(effect) : '🐝';
+    const shout = effect ? effectShout(effect) : 'BUZZ!!!';
     return {
       tag: conversationId,
       title: isRoom ? `${mark} ${roomName}` : `${mark} ${sender}`,

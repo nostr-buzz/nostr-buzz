@@ -51,16 +51,20 @@ import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/custo
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
 import {
-  BOMB_CONTENT,
-  BOMB_TAG,
   BUZZ_CONTENT,
   BUZZ_TAG,
+  type ChatEffect,
+  chatEffect,
   conversationIdFromParticipants,
   conversationRoute,
+  effectContent,
+  effectMark,
+  effectShout,
+  effectTags,
   getParticipants,
   getSubject,
-  isBomb,
   isBuzz,
+  RAIN_TAG,
   MAX_GROUP_PARTICIPANTS,
   messagePreview,
   participantsFromConversationId,
@@ -622,7 +626,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const compressVideos = settings.compressVideos;
   const defaultTimer = settings.defaultTimer;
   const pack = useCustomEmoji();
-  const { triggerBuzz, triggerBomb } = useBuzz();
+  const { triggerBuzz, triggerEffect } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
   const follows = useFollows(me);
   const blocked = useBlockedSet();
@@ -660,7 +664,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const seenCallPhases = useRef(new Set<string>());
   const seenBuzzes = useRef(new Set<string>());
   const lastBuzzAt = useRef(new Map<string, number>());
-  const lastBombAt = useRef(new Map<string, number>());
+  const lastEffectAt = useRef(new Map<string, number>());
   const startedAt = useRef(0);
 
   useEffect(() => {
@@ -887,10 +891,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (seenBuzzes.current.has(message.id)) return;
       seenBuzzes.current.add(message.id);
       if (!isKnown && !settings.buzzFromStrangers) return;
-      const bomb = isBomb(message);
-      (bomb ? triggerBomb : triggerBuzz)({ from: message.pubkey, conversationId: message.conversationId });
+      const effect = chatEffect(message);
+      const from = { from: message.pubkey, conversationId: message.conversationId };
+      if (effect) triggerEffect(effect, from);
+      else triggerBuzz(from);
       if (!attending && settings.notifications) {
-        void showLocalNotification(bomb ? `💣 ${name}` : `🐝 ${name}`, bomb ? 'BOOM!!!' : 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef);
+        const title = `${effect ? effectMark(effect) : '🐝'} ${name}`;
+        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef);
       }
       return;
     }
@@ -1437,9 +1444,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, store, relaysFor, writeRelays, nostr, assertProtocol],
   );
 
-  /** Only the recipient, reply reference, BUZZ or bomb markers and a bomb's proof belong outside a basic DM. */
+  /** Only the recipient, reply reference, BUZZ and effect markers, a rain's emoji and an effect's proof belong outside a basic DM. */
   const sendLegacy = useCallback(
-    async (other: string, content: string, references: ['e' | 't' | typeof PROOF_TAG, string][] = [], emojiTags: string[][] = []) => {
+    async (other: string, content: string, references: ['e' | 't' | typeof PROOF_TAG | typeof RAIN_TAG, string][] = [], emojiTags: string[][] = []) => {
       if (!user || !me) throw new Error(t('You need to be logged in.'));
       assertProtocol(other, 'nip04');
       const signer = user.signer;
@@ -1618,26 +1625,26 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
-  /** A bomb also carries the buzz tag, so apps that don't know bombs still buzz. */
-  const sendBomb = useCallback(
-    async (conversationId: string) => {
+  /** An effect also carries the buzz tag, so apps that don't know it still buzz. */
+  const sendEffect = useCallback(
+    async (conversationId: string, effect: ChatEffect) => {
       const now = Date.now();
-      if (now - (lastBombAt.current.get(conversationId) ?? 0) < BOMB_COOLDOWN_MS) return;
-      // Receivers only let a bomb explode with the sender's supporter award attached.
+      if (now - (lastEffectAt.current.get(conversationId) ?? 0) < BOMB_COOLDOWN_MS) return;
+      // Receivers only play an effect with the sender's supporter award attached.
       const award = me ? currentBadge(me) : undefined;
-      if (!award) throw new Error(t('Unlock bombs first.'));
+      if (!award) throw new Error(t('Unlock effects first.'));
       const basic = usesBasicSecurity(conversationId);
       assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
-      lastBombAt.current.set(conversationId, now);
-      triggerBomb({ outgoing: true });
-      const tags: ['t' | typeof PROOF_TAG, string][] = [['t', BUZZ_TAG], ['t', BOMB_TAG], [PROOF_TAG, JSON.stringify(award)]];
+      lastEffectAt.current.set(conversationId, now);
+      triggerEffect(effect, { outgoing: true });
+      const tags = effectTags(effect, JSON.stringify(award));
       if (basic) {
-        await sendLegacy(conversationId, BOMB_CONTENT, tags);
+        await sendLegacy(conversationId, effectContent(effect), tags);
         return;
       }
-      await sendRumor(conversationId, DM_KIND.chat, BOMB_CONTENT, tags);
+      await sendRumor(conversationId, DM_KIND.chat, effectContent(effect), tags);
     },
-    [me, triggerBomb, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
+    [me, triggerEffect, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
   /**
@@ -2423,7 +2430,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       sendTyping,
       sendText,
       sendBuzz,
-      sendBomb,
+      sendEffect,
       sendFile,
       toggleReaction,
       deleteMessage,
@@ -2477,7 +2484,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     sendTyping,
     sendText,
     sendBuzz,
-    sendBomb,
+    sendEffect,
     sendFile,
     toggleReaction,
     deleteMessage,

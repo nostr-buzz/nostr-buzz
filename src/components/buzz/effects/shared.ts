@@ -19,6 +19,8 @@ export interface EffectOptions {
   start: number;
   /** Shake the camera (off when the person turned shaking off). */
   shake: boolean;
+  /** The emoji that rains (rain only), already checked to be one emoji. */
+  emoji?: string;
 }
 
 /** What the stage shares with its effects. */

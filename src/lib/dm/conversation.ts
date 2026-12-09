@@ -4,7 +4,7 @@ import { GROUP_JOIN_CONTENT, isGroupInvite, isGroupJoin } from '@/lib/groups/gro
 
 import { isVideoCall } from '@/lib/calls/protocol';
 import { isLocationMessage } from '@/lib/location';
-import { hasSupporterProof } from '@/lib/supporterBadge';
+import { hasSupporterProof, PROOF_TAG } from '@/lib/supporterBadge';
 
 import { DM_KIND, type Rumor } from './types';
 
@@ -94,13 +94,76 @@ export function isBuzz(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
 }
 
 /**
- * A bomb that really explodes: tagged as one and carrying its sender's supporter award. One
- * without a valid award is shown as the buzz it also is.
+ * Effects a supporter can send: a buzz with a show on top. Each is a buzz tagged with its name
+ * (`t`), so apps that don't know it still buzz. Rain also names its emoji in a `rain` tag.
  */
+export const EFFECT_NAMES = [BOMB_TAG, 'fireworks', 'hearts', 'rain'] as const;
+export type EffectName = (typeof EFFECT_NAMES)[number];
+export const RAIN_TAG = 'rain';
+
+export interface ChatEffect {
+  name: EffectName;
+  /** The emoji that rains (rain only). */
+  emoji?: string;
+}
+
+const PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+/** `value` if it is exactly one emoji (one grapheme), as rain may carry; anything else is refused. */
+export function oneEmoji(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value || value.length > 16 || !PICTOGRAPHIC.test(value)) return undefined;
+  if (typeof Intl.Segmenter === 'function') {
+    let graphemes = 0;
+    for (const _ of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)) {
+      if (++graphemes > 1) return undefined;
+    }
+    return value;
+  }
+  return [...value].length <= 8 && !/[\p{Cc}\s]/u.test(value) ? value : undefined;
+}
+
+/**
+ * The effect a message carries, if it really plays: tagged as one and carrying its sender's
+ * supporter award. One without a valid award is shown as the buzz it also is.
+ */
+export function chatEffect(message: Pick<Rumor, 'kind' | 'tags' | 'pubkey'>): ChatEffect | undefined {
+  if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return undefined;
+  const named = new Set(message.tags.filter(([name]) => name === 't').map(([, value]) => value));
+  const name = EFFECT_NAMES.find((effect) => named.has(effect));
+  if (!name || !hasSupporterProof(message.tags, message.pubkey)) return undefined;
+  if (name !== 'rain') return { name };
+  const emoji = oneEmoji(message.tags.find(([tag]) => tag === RAIN_TAG)?.[1]);
+  return emoji ? { name, emoji } : undefined;
+}
+
 export function isBomb(message: Pick<Rumor, 'kind' | 'tags' | 'pubkey'>): boolean {
-  if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return false;
-  if (!message.tags.some(([name, value]) => name === 't' && value === BOMB_TAG)) return false;
-  return hasSupporterProof(message.tags, message.pubkey);
+  return chatEffect(message)?.name === BOMB_TAG;
+}
+
+/** The effect's symbol, for notifications and previews. */
+export function effectMark(effect: ChatEffect): string {
+  return effect.name === 'bomb' ? '💣' : effect.name === 'fireworks' ? '🎆' : effect.name === 'hearts' ? '💖' : effect.emoji ?? '🎉';
+}
+
+/** What the effect shouts, in English like BUZZ!!! (translated where it is shown in the app). */
+export function effectShout(effect: ChatEffect): string {
+  if (effect.name === 'rain') return effectMark(effect).repeat(3);
+  return effect.name === 'bomb' ? 'BOOM!!!' : effect.name === 'fireworks' ? 'WOOHOO!!!' : 'LOVE!!!';
+}
+
+/** The message text, which other apps show. */
+export function effectContent(effect: ChatEffect): string {
+  return effect.name === 'bomb' ? BOMB_CONTENT : effect.name === 'rain' ? effectShout(effect) : `${effectShout(effect)} ${effectMark(effect)}`;
+}
+
+/** Tags for sending an effect: buzz, its name, the rain emoji and the sender's award. */
+export function effectTags(effect: ChatEffect, award: string): ['t' | typeof RAIN_TAG | typeof PROOF_TAG, string][] {
+  return [
+    ['t', BUZZ_TAG],
+    ['t', effect.name],
+    ...(effect.name === 'rain' && effect.emoji ? [[RAIN_TAG, effect.emoji] as [typeof RAIN_TAG, string]] : []),
+    [PROOF_TAG, award],
+  ];
 }
 
 /** The id of the message this one replies to (first `e` tag), if any. */
@@ -121,7 +184,8 @@ export function getTagValue(message: Pick<Rumor, 'tags'>, name: string): string 
 /** A short, human preview of a message for chat lists and notifications. */
 export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'> & Partial<Pick<Rumor, 'pubkey'>>): string {
   if (message.kind === DM_KIND.call) return isVideoCall(message) ? '📹 Video call' : '📞 Voice call';
-  if (message.pubkey && isBomb({ ...message, pubkey: message.pubkey })) return '💣 BOOM!!!';
+  const effect = message.pubkey ? chatEffect({ ...message, pubkey: message.pubkey }) : undefined;
+  if (effect) return effect.name === 'rain' ? effectShout(effect) : `${effectMark(effect)} ${effectShout(effect)}`;
   if (isBuzz(message)) return '🐝 BUZZ!!!';
   if (isGroupInvite(message)) return '📨 Group invite';
   if (isGroupJoin(message)) return GROUP_JOIN_CONTENT;

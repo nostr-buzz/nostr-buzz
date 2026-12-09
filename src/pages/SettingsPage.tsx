@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
 import { BombMark } from '@/components/buzz/BombMark';
+import { EffectMark } from '@/components/buzz/EffectMark';
 import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
@@ -40,6 +41,7 @@ import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useBlockedSet, useMutedTerms } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
+import type { ChatEffect } from '@/lib/dm/conversation';
 import { useChatExport } from '@/hooks/useChatExport';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -297,8 +299,16 @@ const VIBRATION_TEXT: Record<HapticSupport, string> = {
   none: t('Not supported on this device'),
 };
 
+/** One of each effect to try on yourself. */
+const TEST_EFFECTS: { effect: ChatEffect; label: string }[] = [
+  { effect: { name: 'bomb' }, label: t('Test a bomb') },
+  { effect: { name: 'fireworks' }, label: t('Test fireworks') },
+  { effect: { name: 'hearts' }, label: t('Test hearts') },
+  { effect: { name: 'rain', emoji: '🎉' }, label: t('Test emoji rain') },
+];
+
 function BuzzSection() {
-  const { triggerBuzz, triggerBomb } = useBuzz();
+  const { triggerBuzz, triggerEffect } = useBuzz();
   const [buzzSound, setBuzzSound] = useSetting('buzzSound');
   const [buzzShake, setBuzzShake] = useSetting('buzzShake');
   const [vibrate, setVibrate] = useSetting('vibrate');
@@ -316,15 +326,25 @@ function BuzzSection() {
           {t('Buzz me')}
         </HapticPress>
       </div>
-      <div className="flex items-center gap-4 border-b bg-orange-50 px-4 py-4 dark:bg-orange-500/10">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b bg-orange-50 px-4 py-4 dark:bg-orange-500/10">
         <BombMark className="size-12 shrink-0" />
-        <p className="min-w-0 flex-1 text-sm">
-          <span className="block font-semibold">{t('Test a bomb')}</span>
-          <span className="text-muted-foreground">{t('In a chat, hold the bee to drop one.')}</span>
+        <p className="min-w-0 flex-1 basis-40 text-sm">
+          <span className="block font-semibold">{t('Test effects')}</span>
+          <span className="text-muted-foreground">{t('In a chat, hold the bee to send one.')}</span>
         </p>
-        <HapticPress onPress={() => triggerBomb({})} className={cn(buttonVariants({ variant: 'outline' }), 'cursor-pointer rounded-full select-none')}>
-          {t('Bomb me')}
-        </HapticPress>
+        <div role="group" aria-label={t('Test effects')} className="flex gap-2">
+          {TEST_EFFECTS.map(({ effect, label }) => (
+            <HapticPress
+              key={effect.name}
+              onPress={() => triggerEffect(effect, {})}
+              aria-label={label}
+              title={label}
+              className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'size-11 cursor-pointer rounded-full bg-background select-none')}
+            >
+              <EffectMark effect={effect} className="size-6" />
+            </HapticPress>
+          ))}
+        </div>
       </div>
       <SettingSwitch label={t('Buzz sound')} checked={buzzSound} onCheckedChange={setBuzzSound} />
       <SettingSwitch label={t('Shake the screen')} checked={buzzShake} onCheckedChange={setBuzzShake} />

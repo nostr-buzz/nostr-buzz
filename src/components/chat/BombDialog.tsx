@@ -1,19 +1,22 @@
-import { Bomb, Loader2, Zap } from 'lucide-react';
+import { Loader2, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { BombMark } from '@/components/buzz/BombMark';
+import { EffectMark } from '@/components/buzz/EffectMark';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useBombUnlock, useSupporterBadge } from '@/hooks/useBomb';
 import { useBuzz } from '@/hooks/useBuzz';
 import { BOMB_PRICE_SATS } from '@/lib/bomb';
+import type { ChatEffect } from '@/lib/dm/conversation';
 import { t, tf } from '@/lib/i18n';
 import { SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 
 interface BombDialogProps {
-  /** Bombs are unlocked and the user wants to drop one now. */
-  onDrop(): void;
+  /** The effect the user picked: shown, previewed and sent once unlocked. */
+  effect: ChatEffect;
+  /** Effects are unlocked and the user wants to send this one now. */
+  onSend(): void;
   onClose(): void;
 }
 
@@ -21,11 +24,12 @@ interface BombDialogProps {
 const UNLOCK_WAIT_MS = 120_000;
 
 /**
- * Unlocks bombs with a one-time 200 sat zap to nostr.buzz. The server counts zaps made earlier,
- * on any device, and signs a supporter badge once they reach 200 sats: the badge is the unlock.
+ * Unlocks every effect (bombs, fireworks, hearts, emoji rain) with a one-time 200 sat zap to
+ * nostr.buzz. The server counts zaps made earlier, on any device, and signs a supporter badge once
+ * they reach 200 sats: the badge is the unlock.
  */
-export function BombDialog({ onDrop, onClose }: BombDialogProps) {
-  const { triggerBomb } = useBuzz();
+export function BombDialog({ effect, onSend, onClose }: BombDialogProps) {
+  const { triggerEffect } = useBuzz();
   const { unlocked } = useBombUnlock();
   const [zapping, setZapping] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'late'>('idle');
@@ -62,12 +66,12 @@ export function BombDialog({ onDrop, onClose }: BombDialogProps) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader className="items-center text-center sm:text-center">
-          <BombMark lit className="mb-2 size-24" />
-          <DialogTitle className="font-display text-2xl">{unlocked ? t('Bombs unlocked!') : t('Unlock bombs')}</DialogTitle>
+          <EffectMark effect={effect} lit className="mb-2 size-24" />
+          <DialogTitle className="font-display text-2xl">{unlocked ? t('Effects unlocked!') : t('Unlock effects')}</DialogTitle>
           <DialogDescription className="text-balance">
             {unlocked
               ? t('Thanks for supporting nostr.buzz.')
-              : t('A bomb explodes on their screen with a boom. Zap nostr.buzz 200 sats once to unlock it.')}
+              : t('Bombs, fireworks, hearts and emoji rain on their screen. Zap nostr.buzz 200 sats once to unlock them all.')}
           </DialogDescription>
           {!unlocked && sats > 0 && !waiting && (
             <p className="text-sm font-medium text-orange-700 dark:text-orange-400">{tf('{sats} sats to go', { sats: missing })}</p>
@@ -84,8 +88,8 @@ export function BombDialog({ onDrop, onClose }: BombDialogProps) {
         </DialogHeader>
         <DialogFooter className="flex-col gap-2 sm:flex-col">
           {unlocked ? (
-            <Button className="h-11 w-full rounded-xl" onClick={onDrop}>
-              <Bomb /> {t('Drop the bomb')}
+            <Button className="h-11 w-full rounded-xl" onClick={onSend}>
+              <EffectMark effect={effect} className="size-5" /> {t('Send it')}
             </Button>
           ) : phase === 'late' ? (
             <Button className="h-11 w-full rounded-xl" onClick={() => setPhase('waiting')}>
@@ -96,7 +100,7 @@ export function BombDialog({ onDrop, onClose }: BombDialogProps) {
               <Button className="h-11 w-full rounded-xl" disabled={waiting} onClick={() => setZapping(true)}>
                 <Zap /> {tf('Zap {sats} sats', { sats: missing })}
               </Button>
-              <Button variant="ghost" className="h-11 w-full rounded-xl" onClick={() => triggerBomb({})}>
+              <Button variant="ghost" className="h-11 w-full rounded-xl" onClick={() => triggerEffect(effect, {})}>
                 {t('Preview on my screen')}
               </Button>
             </>

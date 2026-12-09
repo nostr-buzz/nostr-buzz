@@ -7,11 +7,12 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { badgeOf, badgeSnapshot, bombCooldownLeft, noteBombDropped, saveBadge, subscribeBadges } from '@/lib/bomb';
+import type { ChatEffect } from '@/lib/dm/conversation';
 import { t } from '@/lib/i18n';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { isSupporterAward, SUPPORTER_BADGE, SUPPORTER_BADGE_ISSUER } from '@/lib/supporterBadge';
 
-/** This account's supporter award on this device: having one unlocks bombs. */
+/** This account's supporter award on this device: having one unlocks effects. */
 export function useBombUnlock() {
   const { user } = useCurrentUser();
   const snapshot = useSyncExternalStore(subscribeBadges, badgeSnapshot, () => '');
@@ -62,27 +63,26 @@ export function useSupporterBadge({ enabled, poll = false }: { enabled: boolean;
   });
 }
 
-/** Drops a bomb in a chat, minding the per-chat cooldown. The unlock is checked by the caller. */
-export function useDropBomb() {
-  const { sendBomb } = useDM();
+/** Sends an effect (a bomb, fireworks, hearts or rain) in a chat, minding the per-chat cooldown. The unlock is checked by the caller. */
+export function useSendEffect() {
+  const { sendEffect } = useDM();
   const { toast } = useToast();
 
   return useCallback(
-    (conversationId: string) => {
+    (conversationId: string, effect: ChatEffect) => {
       if (bombCooldownLeft(conversationId) > 0) {
-        toast({ title: t('Wait a moment'), description: t('One bomb every 20 seconds.') });
+        toast({ title: t('Wait a moment'), description: t('One effect every 20 seconds.') });
         return;
       }
       noteBombDropped(conversationId);
-      sendBomb(conversationId).catch((error: unknown) => {
+      sendEffect(conversationId, effect).catch((error: unknown) => {
         toast({
-          title: t('Bomb failed'),
+          title: t('Could not send it'),
           description: error instanceof Error ? error.message : t('Please try again.'),
           variant: 'destructive',
         });
       });
     },
-    [sendBomb, toast],
+    [sendEffect, toast],
   );
 }
-
