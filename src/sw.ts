@@ -274,24 +274,38 @@ async function trimAssets(keep: Set<string>): Promise<void> {
   }
 }
 
+let saving: Promise<void> | undefined;
+
 /**
- * The page that installed the worker loaded without it. When it asks, save that page and its
- * files (mostly from the browser's own cache), so the app opens offline from the next launch on.
+ * A page that loaded before this worker took over (a first visit, or an update of the worker)
+ * was not seen by it. When the page asks, save it and its files (mostly from the browser's own
+ * cache), so the app opens offline from the next launch on. Asked twice, it saves once.
  */
-async function saveOpenApp(): Promise<void> {
-  if (await caches.match(SHELL_KEY, { cacheName: SHELL_CACHE })) return;
-  const response = await fetch(SHELL_KEY);
-  if (!response.ok) return;
-  const html = await response.clone().text();
-  await keepShell(response);
-  const files = await caches.open(ASSET_CACHE);
-  for (const url of filesOf(html)) {
-    if (await files.match(url, { ignoreVary: true })) continue;
-    const file = await fetch(url).catch(() => undefined);
-    if (file?.ok) await files.put(url, file);
-  }
+function saveOpenApp(): Promise<void> {
+  saving ??= saveMissing().finally(() => {
+    saving = undefined;
+  });
+  return saving;
+}
+
+async function saveMissing(): Promise<void> {
   const shell = await caches.open(SHELL_CACHE);
+  if (!(await shell.match(SHELL_KEY))) {
+    const response = await fetch(SHELL_KEY);
+    if (response.ok) {
+      const html = await response.clone().text();
+      await keepShell(response);
+      const files = await caches.open(ASSET_CACHE);
+      for (const url of filesOf(html)) {
+        if (await files.match(url, { ignoreVary: true })) continue;
+        const file = await fetch(url).catch(() => undefined);
+        if (file?.ok) await files.put(url, file);
+      }
+    }
+  }
+  // Kept even before they are shown: the logo of a section first opened offline.
   for (const path of BRAND_FILES) {
+    if (await shell.match(path)) continue;
     const file = await fetch(path).catch(() => undefined);
     if (file?.ok) await shell.put(path, file);
   }
