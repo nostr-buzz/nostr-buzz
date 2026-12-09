@@ -26,6 +26,7 @@ import { type ChangeEvent, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
+import { ChatEndActions, ChatTools, ROW } from '@/components/chat/ChatActions';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
@@ -62,7 +63,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
-import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { conversationIdFromParticipants, conversationRoute, jumpToMessage } from '@/lib/dm/conversation';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
@@ -80,27 +81,43 @@ interface ProfileSheetProps {
 export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetProps) {
   // Back closes the sheet and stays in the chat.
   useBackDismiss(open, () => onOpenChange(false));
+  // A message picked in the shared gallery: shown once the sheet is out of the way.
+  const jumpTo = useRef<string>(undefined);
+  const close = () => onOpenChange(false);
+  const jump = (id: string) => {
+    jumpTo.current = id;
+    close();
+  };
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* Don't auto-focus the first button: it would show a focus frame on open. */}
+      {/* Focus the sheet itself, not its first button (that would show a focus frame on open),
+          so focus does not stay on the chat hidden behind it. */}
       <SheetContent
         side="right"
-        className="w-full gap-0 p-0 sm:max-w-md"
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        className="w-full gap-0 p-0 outline-none sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          const id = jumpTo.current;
+          if (!id) return;
+          jumpTo.current = undefined;
+          event.preventDefault();
+          jumpToMessage(id);
+        }}
       >
         {conversation.group ? (
-          <NostrGroupInfo conversation={conversation} group={conversation.group} onClose={() => onOpenChange(false)} />
+          <NostrGroupInfo conversation={conversation} group={conversation.group} onClose={close} onJump={jump} />
         ) : conversation.isGroup ? (
-          <GroupInfo conversation={conversation} onNavigate={() => onOpenChange(false)} />
+          <GroupInfo conversation={conversation} onNavigate={close} onJump={jump} />
         ) : (
-          <PersonInfo pubkey={conversation.participants[0]} conversation={conversation} />
+          <PersonInfo pubkey={conversation.participants[0]} conversation={conversation} onClose={close} onJump={jump} />
         )}
       </SheetContent>
     </Sheet>
   );
 }
-
-const ROW = 'flex w-full items-center gap-3 px-4 py-3 text-start text-[15px] font-medium transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none';
 
 function ChatToggles({ conversation }: { conversation: Conversation }) {
   const { isMuted, toggleMute, isPinned, togglePin } = useDM();
@@ -122,7 +139,9 @@ function ChatToggles({ conversation }: { conversation: Conversation }) {
   );
 }
 
-function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Conversation }) {
+function PersonInfo({ pubkey, conversation, onClose, onJump }: {
+  pubkey: string; conversation: Conversation; onClose: () => void; onJump: (messageId: string) => void;
+}) {
   const author = useAuthor(pubkey);
   const name = conversation.isSelf ? t('Saved messages') : displayName(pubkey, author.data?.metadata);
   const npub = nip19.npubEncode(pubkey);
@@ -143,12 +162,17 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
         <div className="space-y-3 px-4 pt-6 pb-10 sm:px-5">
           <ChatToggles conversation={conversation} />
 
+          <ChatTools conversation={conversation} onClose={onClose} onJump={onJump} />
+
           <div className="divide-y overflow-hidden rounded-xl border bg-card">
             <Link to={`/${npub}`} className={ROW}>
               <Newspaper className="size-5 text-muted-foreground" />
               <span className="flex-1">{t('Posts and full profile')}</span>
-              <ChevronRight className="size-5 text-muted-foreground" />
+              <ChevronRight className="size-5 text-muted-foreground rtl:-scale-x-100" />
             </Link>
+          </div>
+
+          <ChatEndActions conversation={conversation} onClose={onClose}>
             {!conversation.isSelf &&
               (blocked ? (
                 <button type="button" className={ROW} onClick={() => unblock(pubkey)}>
@@ -161,7 +185,7 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
                   <span className="flex-1">{t('Block')}</span>
                 </button>
               ))}
-          </div>
+          </ChatEndActions>
         </div>
       </SheetBody>
       {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
@@ -169,7 +193,7 @@ function PersonInfo({ pubkey, conversation }: { pubkey: string; conversation: Co
   );
 }
 
-function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; onNavigate: () => void }) {
+function GroupInfo({ conversation, onNavigate, onJump }: { conversation: Conversation; onNavigate: () => void; onJump: (messageId: string) => void }) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
   const members = [me, ...conversation.participants];
@@ -208,6 +232,8 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
           </ul>
         </section>
         <ChatToggles conversation={conversation} />
+        <ChatTools conversation={conversation} onClose={onNavigate} onJump={onJump} />
+        <ChatEndActions conversation={conversation} onClose={onNavigate} />
         <p className="text-xs text-muted-foreground">{t('Changing members starts a new group.')}</p>
       </SheetBody>
     </>
@@ -218,7 +244,9 @@ function GroupInfo({ conversation, onNavigate }: { conversation: Conversation; o
 /*                     nostr.buzz groups (with their own npub)                */
 /* -------------------------------------------------------------------------- */
 
-function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conversation; group: GroupView; onClose: () => void }) {
+function NostrGroupInfo({ conversation, group, onClose, onJump }: {
+  conversation: Conversation; group: GroupView; onClose: () => void; onJump: (messageId: string) => void;
+}) {
   const { user } = useCurrentUser();
   const { addGroupMembers, removeGroupMember, leaveGroup, setGroupAdmin, setGroupMuted } = useDM();
   const { toast } = useToast();
@@ -356,6 +384,8 @@ function NostrGroupInfo({ conversation, group, onClose }: { conversation: Conver
         </section>
 
         <ChatToggles conversation={conversation} />
+        <ChatTools conversation={conversation} onClose={onClose} onJump={onJump} />
+        <ChatEndActions conversation={conversation} onClose={onClose} />
       </SheetBody>
       <SheetFooter className="border-t">
         <Button variant="ghost" className="w-full rounded-xl text-destructive hover:text-destructive" onClick={() => setConfirmLeave(true)}>

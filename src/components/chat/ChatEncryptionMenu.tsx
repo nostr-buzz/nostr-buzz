@@ -1,9 +1,7 @@
 import { Check, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenuItem, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
 import { useDM } from '@/hooks/useDM';
-import { useIsMobile } from '@/hooks/useIsMobile';
 import { useToast } from '@/hooks/useToast';
 import type { ChatSecurityMode } from '@/lib/dm/types';
 
@@ -44,27 +42,10 @@ function ModeLabel({ mode, hasTimer }: { mode: typeof modes[number]; hasTimer: b
   </>;
 }
 
-export function ChatEncryptionMenu({ conversationId, openMobile }: { conversationId: string; openMobile: () => void }) {
-  const picker = useModePicker(conversationId);
-  const mobile = useIsMobile();
-  if (mobile) return <DropdownMenuItem onSelect={openMobile}><ShieldCheck />{' '}{t('Encryption')}</DropdownMenuItem>;
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger><ShieldCheck />{' '}{t('Encryption')}</DropdownMenuSubTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuSubContent className="w-64" collisionPadding={8}>
-          <DropdownMenuRadioGroup value={picker.current} aria-label={t('Encryption')}>
-            {modes.map((mode) => (
-              <DropdownMenuRadioItem key={mode.value} value={mode.value} aria-label={mode.label}
-                disabled={picker.unavailable(mode.value)} onSelect={() => picker.choose(mode.value)} className="items-start py-2">
-                <ModeLabel mode={mode} hasTimer={picker.hasTimer} />
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuSubContent>
-      </DropdownMenuPortal>
-    </DropdownMenuSub>
-  );
+/** The name of a chat's encryption setting, as the picker shows it. */
+export function EncryptionModeName({ conversationId }: { conversationId: string }) {
+  const mode = useDM().getChatSecurityMode(conversationId);
+  return <>{modes.find((item) => item.value === mode)?.label ?? t('Automatic')}</>;
 }
 
 export function ChatEncryptionDialog({ conversationId, open, onOpenChange }: {
