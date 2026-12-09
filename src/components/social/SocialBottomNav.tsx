@@ -1,8 +1,7 @@
-import { Ellipsis, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { cn } from '@/lib/utils';
 
@@ -48,20 +47,14 @@ function Badge({ count }: { count?: number }) {
  * and returns when they scroll up, reach the top, touch it or move focus into it.
  * `accessory` is a round action that sits beside the bar (the compose button).
  */
-export function SocialBottomNav({ items, moreItems, activePath, unseen, accessory, label }: {
+export function SocialBottomNav({ items: entries, activePath, accessory, label }: {
   items: BottomNavItem[];
-  moreItems: BottomNavItem[];
   activePath: string;
-  unseen: number;
   accessory?: ReactNode;
   /** What the bar is, for screen readers. Social by default. */
   label?: string;
 }) {
-  const moreActive = moreItems.some((item) => item.to === activePath);
-  // "More" counts everything new inside it (notifications and new badges).
-  const moreBadge = moreItems.reduce((total, item) => total + (item.badge ?? 0), 0) || unseen;
-  const entries = [...items.map((item) => ({ ...item, more: false })), ...(moreItems.length ? [{ to: '', label: t('More'), icon: Ellipsis, badge: moreBadge, more: true }] : [])];
-  const activeIndex = entries.findIndex((entry) => (entry.more ? moreActive : entry.to === activePath));
+  const activeIndex = entries.findIndex((entry) => entry.to === activePath);
   // Tapping the item for the page already open scrolls it to the top instead.
   const here = pathKey(useLocation().pathname);
 
@@ -157,38 +150,17 @@ export function SocialBottomNav({ items, moreItems, activePath, unseen, accessor
         <span aria-hidden="true" className={cn('absolute top-1 start-1 rounded-full bg-accent transition-[transform,width,height,opacity]', MOTION)} style={highlightStyle} />
         {entries.map((entry, index) => {
           const active = index === activeIndex;
-          const style = { width: widthOf(index), height: size };
-          if (!entry.more) {
-            return (
-              <Link key={entry.to} to={entry.href ?? entry.to} aria-current={active ? 'page' : undefined} title={entry.label}
-                onClick={(event) => {
-                  if (entry.to !== here) return;
-                  event.preventDefault();
-                  scrollPageToTop();
-                }}
-                aria-label={entry.badge ? tf('{label} ({n} new)', { label: entry.label, n: entry.badge }) : entry.label} className={itemClass(active)} style={style}>
-                {body(entry, index, active)}
-              </Link>
-            );
-          }
           return (
-            <DropdownMenu key="more">
-              <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={moreBadge ? tf('More ({n} new)', { n: moreBadge }) : t('More')} className={itemClass(active)} style={style}>
-                  {body(entry, index, active)}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" sideOffset={12} className="min-w-48 motion-reduce:animate-none">
-                {moreItems.map((item) => (
-                  <DropdownMenuItem key={item.to} asChild>
-                    <Link to={item.href ?? item.to} aria-current={item.to === activePath ? 'page' : undefined} className="min-h-11 aria-[current=page]:font-bold">
-                      <item.icon aria-hidden="true" />{item.label}
-                      {!!item.badge && <span className="ms-auto rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{item.badge}<span className="sr-only">{t(' new')}</span></span>}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Link key={entry.to} to={entry.href ?? entry.to} aria-current={active ? 'page' : undefined} title={entry.label}
+              onClick={(event) => {
+                if (entry.to !== here) return;
+                event.preventDefault();
+                scrollPageToTop();
+              }}
+              aria-label={entry.badge ? tf('{label} ({n} new)', { label: entry.label, n: entry.badge }) : entry.label}
+              className={itemClass(active)} style={{ width: widthOf(index), height: size }}>
+              {body(entry, index, active)}
+            </Link>
           );
         })}
       </nav>
