@@ -93,9 +93,6 @@ export function lnurlOf(metadata: NostrMetadata | undefined): string | undefined
 
 export const canZap = (metadata: NostrMetadata | undefined): boolean => lnurlOf(metadata) !== undefined;
 
-/** The amounts offered with one tap when zapping, in sats. */
-export const ZAP_PRESETS = [21, 100, 500, 1000, 5000, 21000] as const;
-
 function receiptIssuer(value: unknown): string | undefined {
   if (typeof value !== 'string' || !/^[0-9a-f]{64}$/i.test(value)) return;
   try {

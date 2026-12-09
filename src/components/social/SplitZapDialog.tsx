@@ -1,17 +1,20 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Check, Clock, Loader2, Split, Wallet, Zap } from 'lucide-react';
+import { AlertCircle, Check, Clock, Loader2, MessageSquareText, Split, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { boxOf, playEffect, warmEffects } from '@/components/buzz/effects/load';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ZapTierPicker } from '@/components/social/ZapTierPicker';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useWallet } from '@/hooks/useWallet';
@@ -23,7 +26,8 @@ import { signInteraction } from '@/lib/social/signInteraction';
 import { type ZapShare, parseZapSplits, splitSats, withShares } from '@/lib/social/zapSplits';
 import { cn } from '@/lib/utils';
 import { alreadyPaid, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
-import { type LnurlPay, ZAP_PRESETS, fetchLnurlPay, fetchZapInvoice, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { type LnurlPay, fetchLnurlPay, fetchZapInvoice, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
 interface Recipient extends ZapShare {
   lnurl?: string;
@@ -90,7 +94,16 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   const recipients = useRecipients(event, splits);
   const [sats, setSats] = useState(1000);
   const [custom, setCustom] = useState('');
-  const [comment, setComment] = useState('');
+  const [comment, setComment] = useState(() => zapTier(1000)?.message ?? '');
+  /** The person wrote the message themselves: picking a ready zap keeps it. */
+  const [ownMessage, setOwnMessage] = useState(false);
+  const pick = (tier: ZapTier) => {
+    setSats(tier.sats);
+    setCustom('');
+    if (ownMessage && comment.trim() && !isTierMessage(comment)) return;
+    setComment(tier.message);
+    setOwnMessage(false);
+  };
   const [phase, setPhase] = useState<'amount' | 'paying' | 'done'>('amount');
   const [outcomes, setOutcomes] = useState<Map<string, Outcome>>(new Map());
   const [paid, setPaid] = useState<Part[]>([]);
@@ -169,6 +182,18 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   const sent = paid.filter(part => outcomes.get(part.pubkey)?.status === 'done' || outcomes.get(part.pubkey)?.status === 'pending');
   const failed = paid.filter(part => outcomes.get(part.pubkey)?.status === 'failed');
   const sentSats = sent.reduce((sum, part) => sum + part.sats, 0);
+
+  // Sent: lightning strikes the bolt in the title (in 3D, where the device can).
+  const bolt = useRef<SVGSVGElement>(null);
+  const { settings } = useChatSettings();
+  const struck = phase === 'done' ? sentSats : 0;
+  const strike = useEffectEvent((total: number) => {
+    playEffect('zap', { outgoing: true, start: performance.now(), shake: settings.buzzShake, power: zapPower(total), anchor: boxOf(bolt.current) });
+  });
+  useEffect(() => {
+    if (struck > 0) strike(struck);
+  }, [struck]);
+  useEffect(() => warmEffects(), []);
   const rows: (Recipient & { sats?: number })[] = phase === 'amount'
     ? (recipients.data ?? []).map(item => ({ ...item, sats: parts.find(part => part.pubkey === item.pubkey)?.sats }))
     : paid;
@@ -178,7 +203,7 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
       <DialogContent className="sm:max-w-sm" showCloseButton={phase !== 'paying'}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Zap aria-hidden="true" className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+            <Zap ref={bolt} aria-hidden="true" className="size-5 shrink-0 fill-amber-400 text-amber-500" />
             {phase !== 'done' ? t('Split zap')
               : failed.length ? tf('Sent to {done} of {total}', { done: number(sent.length), total: number(paid.length) })
               : t('Zapped')}
@@ -193,20 +218,20 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
         <DialogBody className="space-y-4">
           {phase === 'amount' && (
             <div className="min-w-0 space-y-3">
-              <div role="group" aria-label={t('Amount')} className="grid grid-cols-3 gap-2">
-                {ZAP_PRESETS.map(preset => (
-                  <button key={preset} type="button" aria-pressed={!custom && sats === preset}
-                    onClick={() => { setSats(preset); setCustom(''); }}
-                    className={cn('rounded-xl border px-2 py-2.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                      !custom && sats === preset ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'hover:bg-accent')}>
-                    ⚡ {number(preset)}
-                  </button>
-                ))}
+              <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />
+              <div className="relative">
+                <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
+                <Input inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
+                  className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
+                  onChange={change => setCustom(change.target.value.replace(/\D/g, '').slice(0, 9))} />
+                {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
               </div>
-              <Input inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
-                onChange={change => setCustom(change.target.value.replace(/\D/g, '').slice(0, 9))} />
-              <Input placeholder={t('Public zap message (optional)')} aria-label={t('Public zap message')} maxLength={140} dir="auto"
-                value={comment} onChange={change => setComment(change.target.value)} />
+              <div className="relative">
+                <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input placeholder={t('Public zap message (optional)')} aria-label={t('Public zap message')} maxLength={140} dir="auto"
+                  className="h-11 rounded-xl ps-10"
+                  value={comment} onChange={change => { setComment(change.target.value); setOwnMessage(true); }} />
+              </div>
             </div>
           )}
 

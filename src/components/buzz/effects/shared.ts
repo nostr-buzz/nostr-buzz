@@ -31,6 +31,8 @@ export interface EffectOptions {
   emoji?: string;
   /** The message it was sent on, when that is on screen: the effect comes out of it. */
   anchor?: ScreenBox;
+  /** How big a zap is, 0..1 (zap only): bigger strikes harder and throws more coins. */
+  power?: number;
 }
 
 /**
