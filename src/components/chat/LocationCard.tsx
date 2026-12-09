@@ -1,10 +1,34 @@
-import { ArrowUpRight, MapPin } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
+import { useChatSettings } from '@/hooks/useChatSettings';
 import type { LatLon } from '@/lib/geohash';
 import { locale, t, tf } from '@/lib/i18n';
-import { formatCoordinates } from '@/lib/location';
+import { formatCoordinates, tilesAround } from '@/lib/location';
 import { cn } from '@/lib/utils';
+
+/** Map size in the card, in CSS px (fixed, so tiles line up whatever the text size). */
+const WIDTH = 256;
+const HEIGHT = 144;
+const CARD_ZOOM = 15;
+
+/**
+ * The pin that marks a place: its tip is the exact spot. Place it in a zero-size box at that spot.
+ * `lifted` raises it while the map under it moves.
+ */
+export function PlacePin({ lifted = false }: { lifted?: boolean }) {
+  return (
+    <span aria-hidden="true" className="pointer-events-none relative block size-0">
+      <span className={cn('absolute -top-1 -left-2 block h-2 w-4 rounded-[50%] bg-black/40 blur-[1px] transition duration-150 motion-reduce:transition-none',
+        lifted && 'scale-75 opacity-50')} />
+      <svg viewBox="0 0 36 46" className={cn('absolute -top-[45px] -left-[18px] h-[46px] w-9 drop-shadow-md transition-transform duration-150 motion-reduce:transition-none',
+        lifted && '-translate-y-2')}>
+        <path d="M18 45S34 28.5 34 17A16 16 0 1 0 2 17c0 11.5 16 28 16 28Z" fill="#fbbf24" stroke="#1c1917" strokeOpacity=".3" strokeWidth="1.5" />
+        <circle cx="18" cy="17" r="6" fill="#ffffff" />
+      </svg>
+    </span>
+  );
+}
 
 /** A small repeatable random source, so each place always gets the same little map. */
 function seeded(seed: number) {
@@ -18,10 +42,7 @@ function seeded(seed: number) {
   };
 }
 
-/**
- * A drawn map: streets, a river and parks, different for every place. No map tiles are fetched,
- * so seeing a location tells no map server where anyone is.
- */
+/** A drawn map, for when map pictures are off or can't load: nothing is fetched. */
 function MapSketch({ place }: { place: LatLon }) {
   const shapes = useMemo(() => {
     const random = seeded(Math.round((place.lat + 90) * 1e4) * 31 + Math.round((place.lon + 180) * 1e4));
@@ -55,29 +76,37 @@ function MapSketch({ place }: { place: LatLon }) {
   );
 }
 
-/** A shared location: a drawn map with a pin, the coordinates, and a link that opens the map. */
-export function LocationCard({ place, url, accuracy, className }: { place: LatLon; url: string; accuracy?: number; className?: string }) {
+/** The real map around a place: OpenStreetMap tiles, loaded like a link preview. */
+function TileMap({ place, onFail }: { place: LatLon; onFail(): void }) {
+  const tiles = tilesAround(place, CARD_ZOOM, WIDTH, HEIGHT);
+  return (
+    <span aria-hidden="true" className="map-tiles absolute top-1/2 left-1/2 block -translate-x-1/2 -translate-y-1/2" style={{ width: WIDTH, height: HEIGHT }}>
+      {tiles.map((tile) => (
+        <img key={tile.key} src={tile.src} alt="" draggable={false} loading="lazy" decoding="async" referrerPolicy="strict-origin-when-cross-origin"
+          onError={onFail} className="absolute max-w-none select-none" style={{ left: tile.left, top: tile.top, width: 256, height: 256 }} />
+      ))}
+    </span>
+  );
+}
+
+/** A shared location: a map with a pin, the coordinates, and a link that opens the map. */
+export function LocationCard({ place, url, className }: { place: LatLon; url: string; className?: string }) {
+  const { settings } = useChatSettings();
+  const [failed, setFailed] = useState(false);
   const coordinates = formatCoordinates(place, locale());
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tf('Location: {place}. Open map', { place: coordinates })}
       className={cn('block w-64 max-w-full overflow-hidden rounded-xl border bg-card text-start text-card-foreground transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      <span className="relative block aspect-[16/9] overflow-hidden">
-        <MapSketch place={place} />
-        <span aria-hidden="true" className="absolute top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center">
-          <span className="absolute size-10 rounded-full bg-amber-400/40 motion-safe:animate-ping" />
-          <span className="relative grid size-9 place-items-center rounded-full bg-amber-400 text-stone-900 shadow-md ring-4 ring-white/80 dark:ring-black/40">
-            <MapPin className="size-5" />
-          </span>
-        </span>
+      <span className="relative block aspect-[16/9] overflow-hidden bg-muted">
+        {settings.linkPreviews && !failed ? <TileMap place={place} onFail={() => setFailed(true)} /> : <MapSketch place={place} />}
+        <span className="absolute top-1/2 left-1/2"><PlacePin /></span>
       </span>
       <span className="flex items-center gap-2 px-3 py-2">
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{t('Location')}</span>
-          <span dir="ltr" className="block truncate text-xs text-muted-foreground tabular-nums">
-            {coordinates}{accuracy !== undefined && ` · ±${new Intl.NumberFormat(locale()).format(Math.round(accuracy))} m`}
-          </span>
+          <span className="block truncate text-xs text-muted-foreground tabular-nums"><bdi dir="ltr">{coordinates}</bdi></span>
         </span>
-        <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 opacity-60" />
+        <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:-scale-x-100" />
       </span>
     </a>
   );

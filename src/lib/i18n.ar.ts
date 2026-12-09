@@ -2769,4 +2769,12 @@ export const ar: Record<string, string> = {
   "Location isn't available here.": "الموقع غير متاح هنا.",
   "Finding you…": "جارٍ تحديد موقعك…",
   "📍 Location": "📍 الموقع",
+  "Selected location": "الموقع المحدد",
+  "Your location": "موقعك",
+  "My location": "موقعي",
+  "Search places": "البحث عن مكان",
+  "No places found.": "لم يُعثر على أماكن.",
+  "Couldn't search right now.": "تعذّر البحث الآن.",
+  "Places": "الأماكن",
+  "Move the map to choose.": "حرّك الخريطة للاختيار.",
 };

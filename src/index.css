@@ -865,6 +865,22 @@ body[data-scroll-locked] > .os-scrollbar,
   color: hsl(30 20% 8%);
 }
 
+/* Maps (shared locations): the theme's color while tiles load, and OpenStreetMap darkened in dark mode */
+.location-map.leaflet-container {
+  background: var(--muted);
+  font: inherit;
+}
+/* A dialog's opening flip leaves a 3D transform, which draws map tiles with seams between them.
+ * Once open, it stays flat; a sheet being dragged down (translate3d) is left alone. */
+[data-slot="dialog-content"][data-flat]:not([style*="translate3d"]) {
+  transform: none !important;
+  filter: none !important;
+}
+
+.dark .map-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.6);
+}
+
 /* A buzz bubble shakes once when it lands */
 .buzz-bubble-fresh {
   animation: buzz-shake-soft 0.45s ease-in-out 3;

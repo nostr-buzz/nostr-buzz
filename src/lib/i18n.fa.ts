@@ -2769,4 +2769,12 @@ export const fa: Record<string, string> = {
   "Location isn't available here.": "موقعیت اینجا در دسترس نیست.",
   "Finding you…": "در حال پیدا کردن موقعیت…",
   "📍 Location": "📍 موقعیت",
+  "Selected location": "موقعیت انتخاب‌شده",
+  "Your location": "موقعیت شما",
+  "My location": "موقعیت من",
+  "Search places": "جستجوی مکان",
+  "No places found.": "مکانی پیدا نشد.",
+  "Couldn't search right now.": "الان جستجو انجام نشد.",
+  "Places": "مکان‌ها",
+  "Move the map to choose.": "برای انتخاب، نقشه را جابه‌جا کن.",
 };
