@@ -14,7 +14,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { recoverFromMissingChunks } from '@/lib/appUpdate';
 import { setupHaptics } from '@/lib/haptics';
 import { watchInstallPrompt } from '@/lib/install';
-import { registerServiceWorker } from '@/lib/push/client';
+import { isIOS, isStandalone, registerServiceWorker } from '@/lib/push/client';
 import App from './App.tsx';
 import './index.css';
 
@@ -36,6 +36,15 @@ const attachPageScrollbars = () => {
 };
 if (document.readyState === 'complete') attachPageScrollbars();
 else window.addEventListener('load', attachPageScrollbars, { once: true });
+
+// iPhone and iPad: paint the launch screen a home screen app opens on, well after the first screen.
+if (isIOS() && !isStandalone()) {
+  const paintLaunchScreens = () => window.setTimeout(() => {
+    void import('@/lib/launchScreen').then(({ addLaunchScreens }) => addLaunchScreens()).catch(() => undefined);
+  }, 2500);
+  if (document.readyState === 'complete') paintLaunchScreens();
+  else window.addEventListener('load', paintLaunchScreens, { once: true });
+}
 if (import.meta.hot) import.meta.hot.dispose(() => detachPageScrollbars?.());
 
 createRoot(document.getElementById("root")!).render(

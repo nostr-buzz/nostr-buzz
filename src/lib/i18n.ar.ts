@@ -2902,4 +2902,9 @@ export const ar: Record<string, string> = {
   "Your secret key": "مفتاحك السري",
   "or": "أو",
   "On the quoted message": "على الرسالة المقتبسة",
+  "Tap {share} in the address bar.": "اضغط على {share} في شريط العنوان.",
+  "Open the menu and tap {share}.": "افتح القائمة واضغط على {share}.",
+  "Tap {more}, then {share}.": "اضغط على {more} ثم {share}.",
+  "Scroll down if you don't see it.": "مرّر للأسفل إن لم تجده.",
+  "Can't find it? Open this page in Safari.": "لم تجده؟ افتح هذه الصفحة في Safari.",
 };

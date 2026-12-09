@@ -2902,4 +2902,9 @@ export const fa: Record<string, string> = {
   "Your secret key": "کلید خصوصی شما",
   "or": "یا",
   "On the quoted message": "روی پیام نقل‌شده",
+  "Tap {share} in the address bar.": "روی {share} در نوار آدرس بزنید.",
+  "Open the menu and tap {share}.": "منو را باز کنید و {share} را بزنید.",
+  "Tap {more}, then {share}.": "روی {more} و بعد {share} بزنید.",
+  "Scroll down if you don't see it.": "اگر نمی‌بینید، پایین بروید.",
+  "Can't find it? Open this page in Safari.": "پیدا نمی‌کنید؟ این صفحه را در Safari باز کنید.",
 };
