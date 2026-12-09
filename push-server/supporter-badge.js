@@ -4,7 +4,7 @@ import { SUPPORTER_OWNER } from './supporters.js';
 /** The NIP-58 badge for people who zapped nostr.buzz at least BADGE_SATS. It unlocks bombs in the app. */
 export const BADGE_ID = 'nostr-buzz-supporter';
 export const BADGE_SATS = 200;
-/** Fixed, so republishing the definition always sends the same event. Bump it to change the badge. */
+/** Fixed, so republishing the definition and profile always sends the same events. Bump it to change either. */
 const DEFINITION_AT = 1796774400;
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -25,6 +25,22 @@ export function openSupporterBadges(db, zapKey) {
   return {
     issuer,
     coordinate,
+    /** A name and picture for the issuer, so apps show the badge (and zap receipts) as from nostr.buzz. */
+    profile() {
+      return finalizeEvent({
+        kind: 0,
+        created_at: DEFINITION_AT,
+        content: JSON.stringify({
+          name: 'nostr.buzz',
+          display_name: 'nostr.buzz',
+          about: 'The nostr.buzz server. It signs zap receipts and supporter badges for nostr.buzz.',
+          picture: 'https://nostr.buzz/bee.png',
+          website: 'https://nostr.buzz',
+          bot: true,
+        }),
+        tags: [],
+      }, zapKey);
+    },
     definition() {
       return finalizeEvent({
         kind: 30009,

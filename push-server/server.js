@@ -115,6 +115,29 @@ function writeJsonAtomic(file, value, mode) {
   fs.renameSync(tmp, file);
 }
 
+/**
+ * A run that never reached shutdown() crashed or was killed. Docker restarts it within
+ * seconds, so /health lists those restarts for the health check workflow to report.
+ */
+const RUN_FILE = path.join(DATA_DIR, 'run-state.json');
+const STARTED_AT = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+const crashes = (() => {
+  const previous = readJson(RUN_FILE);
+  const kept = (Array.isArray(previous?.crashes) ? previous.crashes : [])
+    .filter(at => typeof at === 'string' && Date.now() - Date.parse(at) < 30 * 24 * 60 * 60_000);
+  if (previous?.running === true) kept.push(STARTED_AT);
+  return kept.slice(-10);
+})();
+function saveRunState(running) {
+  try {
+    writeJsonAtomic(RUN_FILE, { running, crashes }, 0o600);
+  } catch (error) {
+    log('Could not save the run state', error);
+  }
+}
+saveRunState(true);
+if (crashes.at(-1) === STARTED_AT) log('The last run crashed or was killed: its error is above in this log.');
+
 function loadVapid() {
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     return { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
@@ -776,7 +799,7 @@ function requireSub(body) {
 }
 
 const routes = {
-  'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats() }),
+  'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats(), started: STARTED_AT, crashes }),
 
   'GET /vapid': () => ({ key: vapid.publicKey }),
 
@@ -1342,8 +1365,12 @@ setInterval(importSupporters, 24 * 60 * 60_000).unref();
 function publishBadgeEvent(event) {
   publishZap(event, ZAP_RELAYS, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a supporter badge event.'));
 }
-// The definition is a fixed event: sending it again on every start costs relays nothing.
-setTimeout(() => { if (supporterWalletActive()) publishBadgeEvent(received.badges.definition()); }, 3000).unref();
+// The issuer's profile and the definition are fixed events: sending them on every start costs relays nothing.
+setTimeout(() => {
+  if (!supporterWalletActive()) return;
+  publishBadgeEvent(received.badges.profile());
+  publishBadgeEvent(received.badges.definition());
+}, 3000).unref();
 
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
 const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log, dmReads.hasRead);
@@ -1953,6 +1980,7 @@ function shutdown() {
   } catch (error) {
     log('Could not save subscriptions', error);
   }
+  saveRunState(false);
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
