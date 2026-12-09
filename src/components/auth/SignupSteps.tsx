@@ -294,7 +294,7 @@ export function KeyStep({ secret, profile, onDone }: {
             dir="ltr"
             translate="no"
             aria-hidden={!revealed}
-            className={cn('px-4 py-3.5 pe-11 font-mono text-sm leading-relaxed break-all select-all motion-safe:transition-[filter]', !revealed && 'blur-sm select-none')}
+            className={cn('py-3.5 pr-11 pl-4 font-mono text-sm leading-relaxed break-all select-all motion-safe:transition-[filter] rtl:pr-4 rtl:pl-11', !revealed && 'blur-sm select-none')}
           >
             {nsec}
           </p>

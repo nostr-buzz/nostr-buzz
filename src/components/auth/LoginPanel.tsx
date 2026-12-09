@@ -261,7 +261,8 @@ function KeyLogin({ onDone }: { onDone(): void }) {
       <DialogBody className="space-y-3">
         <div className="space-y-1.5">
           <Label htmlFor="login-key">{t('Your secret key')}</Label>
-          <div dir="ltr" className="relative">
+          {/* The key reads left to right (see index.css); its buttons sit at the end of the line. */}
+          <div className="relative">
             <Input
               id="login-key"
               name="password"
@@ -276,9 +277,9 @@ function KeyLogin({ onDone }: { onDone(): void }) {
               placeholder="nsec1…"
               aria-invalid={!!error}
               aria-describedby="login-key-hint"
-              className={cn('h-12 rounded-xl font-mono text-base', canPaste && !value ? 'pr-22' : 'pr-12')}
+              className={cn('h-12 rounded-xl font-mono text-base', canPaste && !value ? 'pr-22 rtl:pr-3 rtl:pl-22' : 'pr-12 rtl:pr-3 rtl:pl-12')}
             />
-            <div className="absolute inset-y-0 right-1 flex items-center">
+            <div className="absolute inset-y-0 right-1 flex items-center rtl:right-auto rtl:left-1">
               {canPaste && !value && (
                 <Button type="button" variant="ghost" size="icon" onClick={() => void paste()} aria-label={t('Paste')} title={t('Paste')} className="rounded-lg text-muted-foreground">
                   <ClipboardPaste />
@@ -536,7 +537,7 @@ function SignerLogin({ open, onDone }: { open: boolean; onDone(): void }) {
         className="space-y-2"
       >
         <Label htmlFor="login-bunker">{t('Have a bunker link?')}</Label>
-        <div dir="ltr" className="flex gap-2">
+        <div className="flex gap-2">
           <Input
             id="login-bunker"
             value={bunker}
