@@ -8,9 +8,10 @@ import { FireworksEffect } from './fireworksEffect';
 import { HeartsEffect } from './heartsEffect';
 import { bakePuffAtlas } from './materials';
 import { RainEffect } from './rainEffect';
+import { ZapEffect } from './zapEffect';
 import type { Effect, EffectKit, EffectOptions, EffectView } from './shared';
 
-export type EffectKind = 'bomb' | 'buzz' | 'fireworks' | 'hearts' | 'rain';
+export type EffectKind = 'bomb' | 'buzz' | 'fireworks' | 'hearts' | 'rain' | 'zap';
 
 const FOV = 30;
 
@@ -111,6 +112,7 @@ export class EffectsStage {
       fireworks: new FireworksEffect(this.kit),
       hearts: new HeartsEffect(this.kit),
       rain: new RainEffect(this.kit),
+      zap: new ZapEffect(this.kit),
     };
     for (const effect of Object.values(this.effects)) this.scene.add(effect.root);
     this.camera.position.copy(this.home);

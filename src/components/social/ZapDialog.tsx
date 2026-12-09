@@ -1,17 +1,21 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Loader2, Nut, Wallet, Zap } from 'lucide-react';
+import { Copy, Loader2, MessageSquareText, Nut, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { boxOf, playEffect, warmEffects } from '@/components/buzz/effects/load';
+import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SplitZapDialog } from '@/components/social/SplitZapDialog';
+import { ZapTierMark, ZapTierPicker } from '@/components/social/ZapTierPicker';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCashuEngine, useNutzapTarget } from '@/hooks/useCashu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
@@ -28,13 +32,14 @@ import { LIVE_EVENT, parseLiveStream } from '@/lib/social/live';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
-import { cn } from '@/lib/utils';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
-import { ZAP_PRESETS, fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
 import { t, tf } from '@/lib/i18n';
-const PRESETS: readonly number[] = ZAP_PRESETS;
+/** The amount picked when the dialog opens without one. */
+const DEFAULT_SATS = 1000;
 
 type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
 type Step = { name: 'amount' } | { name: 'working' }
@@ -94,9 +99,10 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
   const { toast } = useToast();
   const wallet = useWallet();
   const queryClient = useQueryClient();
-  const [sats, setSats] = useState(initialSats ?? 1000);
-  const [custom, setCustom] = useState(initialSats && !PRESETS.includes(initialSats) ? String(initialSats) : '');
-  const [draft, setDraft] = useState({ audience: '', text: '' });
+  const [sats, setSats] = useState(initialSats ?? DEFAULT_SATS);
+  const [custom, setCustom] = useState(initialSats && !zapTier(initialSats) ? String(initialSats) : '');
+  // A ready zap writes its own message (`auto`); one the person typed belongs to the place it was written for.
+  const [draft, setDraft] = useState(() => ({ audience: '', text: initialSats === undefined ? zapTier(DEFAULT_SATS)?.message ?? '' : '', auto: true }));
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
@@ -117,7 +123,13 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
   const pay = publicLightningAddress && !descriptor.data?.allowsNostr ? undefined : descriptor.data;
   const delivery = pay?.allowsNostr ? 'zap' : pay?.commentAllowed ? 'comment' : 'local';
   const audience = JSON.stringify([lnurl, pay?.callback, delivery]);
-  const comment = draft.audience === audience ? draft.text : '';
+  const comment = draft.auto || draft.audience === audience ? draft.text : '';
+  const pick = (tier: ZapTier) => {
+    setSats(tier.sats);
+    setCustom('');
+    // Its message, unless the person wrote their own.
+    if (draft.auto || !comment.trim() || isTierMessage(comment)) setDraft({ audience, text: tier.message, auto: true });
+  };
   const noteLabel = delivery === 'zap' ? t('Public zap message') : delivery === 'comment' ? t('Comment to recipient') : t('Private history note');
   const active = useRef<AbortController | null>(null);
   const [openingKind] = useState(wallet.configured);
@@ -263,6 +275,18 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
     if (paidSats > 0) reportPaid(paidSats);
   }, [paidSats]);
 
+  // A paid zap: lightning strikes its symbol (in 3D, where the device can).
+  const mark = useRef<HTMLSpanElement>(null);
+  const { settings } = useChatSettings();
+  const struck = step.name === 'done' && !step.pending && !step.alreadyPaid ? step.sats : 0;
+  const strike = useEffectEvent((sats: number) => {
+    playEffect('zap', { outgoing: true, start: performance.now(), shake: settings.buzzShake, power: zapPower(sats), anchor: boxOf(mark.current) });
+  });
+  useEffect(() => {
+    if (struck > 0) strike(struck);
+  }, [struck]);
+  useEffect(() => warmEffects(), []);
+
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -276,9 +300,16 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-sm" showCloseButton={step.name !== 'working'}
         onTouchStartCapture={e => { if (active.current) e.stopPropagation(); }}>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+        <DialogHeader className="items-center text-center sm:text-center">
+          {publicLightningAddress ? <ZapTierMark className="size-14 rounded-[18px]" iconClassName="size-7" /> : (
+            <span className="relative">
+              <UserAvatar pubkey={pubkey} className="size-14" />
+              <span aria-hidden="true" className="absolute -end-1 -bottom-1 flex size-6 items-center justify-center rounded-full bg-amber-400 ring-2 ring-background">
+                <Zap className="size-3.5 fill-stone-950 text-stone-950" />
+              </span>
+            </span>
+          )}
+          <DialogTitle className="flex max-w-full min-w-0 items-center justify-center gap-1.5 font-display text-xl">
             <span className="shrink-0 whitespace-nowrap">{t('Zap')}</span>
             <bdi dir="auto" title={name} className="min-w-0 truncate">{name}</bdi>
           </DialogTitle>
@@ -292,35 +323,26 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
             <DialogBody>
               <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
                 {publicLightningAddress && <p className="text-sm text-muted-foreground">{t('Your profile, amount and zap message may appear on the supporters list.')}</p>}
-                <div className="grid grid-cols-3 gap-2">
-                  {PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
-                        setSats(preset);
-                        setCustom('');
-                      }}
-                      className={cn(
-                        'rounded-xl border px-2 py-2.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                        !custom && sats === preset ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'hover:bg-accent',
-                      )}
-                    >
-                      ⚡ {preset.toLocaleString()}
-                    </button>
-                  ))}
+                <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />
+                <div className="relative">
+                  <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
+                  <Input
+                    inputMode="numeric"
+                    placeholder={t('Other amount (sats)')}
+                    aria-label={t('Other amount in sats')}
+                    className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
+                    value={custom}
+                    onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
+                  />
+                  {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
                 </div>
-                <Input
-                  inputMode="numeric"
-                  placeholder={t('Other amount (sats)')}
-                  aria-label={t('Other amount in sats')}
-                  value={custom}
-                  onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
-                />
                 {pay && (delivery !== 'local' || wallet.configured) && (
                   <div className="space-y-1">
-                    <Input placeholder={delivery === 'zap' ? t('Public zap message (optional)') : delivery === 'comment' ? t('Comment to recipient (optional)') : t('Private history note (optional)')} aria-label={noteLabel} aria-describedby="zap-message-help"
-                      maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value })} />
+                    <div className="relative">
+                      <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input placeholder={delivery === 'zap' ? t('Public zap message (optional)') : delivery === 'comment' ? t('Comment to recipient (optional)') : t('Private history note (optional)')} aria-label={noteLabel} aria-describedby="zap-message-help"
+                        className="h-11 rounded-xl ps-10" maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value, auto: false })} />
+                    </div>
                     <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? t('Your signed message can appear in the public zap receipt.')
                       : delivery === 'comment' ? tf('Shared with the recipient’s wallet. Up to {n} characters.', { n: pay.commentAllowed })
                       : t('This recipient doesn’t accept comments. Your note stays in your wallet history on this device.')}
@@ -384,9 +406,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
         {step.name === 'done' && (
           <>
             <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
-              <span className="flex size-14 items-center justify-center rounded-full bg-amber-400 text-stone-950">
-                <Check className="size-7" />
-              </span>
+              <ZapTierMark ref={mark} live={!step.pending} sats={step.sats} className="size-16 rounded-[20px] motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:spin-in-6 duration-500" iconClassName="size-8" />
               <p className="font-display text-lg font-bold">{step.alreadyPaid ? t('Invoice already paid') : `${step.pending ? t('Sending') : t('Zapped')} ${step.sats.toLocaleString()} sats`}</p>
               {step.pending && <p className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}

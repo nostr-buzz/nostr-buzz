@@ -575,6 +575,68 @@ export class SparkPool {
   }
 }
 
+export interface BoltUniforms {
+  [uniform: string]: THREE.IUniform;
+  uWidth: THREE.IUniform<number>;
+  uSharp: THREE.IUniform<number>;
+  uReveal: THREE.IUniform<number>;
+  uAlpha: THREE.IUniform<number>;
+  uColor: THREE.IUniform<THREE.Color>;
+}
+
+/**
+ * A lightning bolt: ribbons along jagged lines, white-hot in the middle, drawn from the top
+ * down as `uReveal` grows. Per vertex: position (on the line), aNormal (xy, across the line),
+ * aSide (-1 or 1), aAlong (0 at the top, 1 at the strike) and aWeight (1 for the main bolt).
+ */
+export function boltMaterial(color: string, width: number, sharp: number): THREE.ShaderMaterial & { uniforms: BoltUniforms } {
+  const uniforms: BoltUniforms = {
+    uWidth: { value: width },
+    uSharp: { value: sharp },
+    uReveal: { value: 0 },
+    uAlpha: { value: 0 },
+    uColor: { value: new THREE.Color(color) },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      attribute vec2 aNormal;
+      attribute float aSide;
+      attribute float aAlong;
+      attribute float aWeight;
+      uniform float uWidth;
+      varying float vSide;
+      varying float vAlong;
+      varying float vWeight;
+      void main() {
+        vSide = aSide;
+        vAlong = aAlong;
+        vWeight = aWeight;
+        vec3 p = position + vec3(aNormal * aSide * uWidth * aWeight, 0.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uSharp;
+      uniform float uReveal;
+      uniform float uAlpha;
+      uniform vec3 uColor;
+      varying float vSide;
+      varying float vAlong;
+      varying float vWeight;
+      void main() {
+        float core = exp(-vSide * vSide * uSharp);
+        float lit = 1.0 - smoothstep(uReveal - 0.04, uReveal, vAlong);
+        float i = core * lit * uAlpha * mix(0.5, 1.0, vWeight);
+        vec3 color = mix(uColor, vec3(1.0, 0.99, 0.94), core * core);
+        gl_FragColor = vec4(color * i * 1.4, i * 0.5);
+      }
+    `,
+  });
+  return premultiplied(material, false) as THREE.ShaderMaterial & { uniforms: BoltUniforms };
+}
+
 /* ------------------------------------------------------------------ */
 /*                    rings, glows and screen fills                   */
 /* ------------------------------------------------------------------ */

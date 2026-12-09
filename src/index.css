@@ -1402,3 +1402,86 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
     bottom: calc(var(--safe-bottom) + 5.5rem);
   }
 }
+
+/* Ready zaps: the chosen symbol comes alive once, with a sweep of light across its tile. */
+.zap-tier-shine {
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.55) 47%, rgb(255 255 255 / 0.12) 56%, transparent 70%);
+  translate: -130% 0;
+  pointer-events: none;
+}
+
+.zap-tier-icon {
+  transform-origin: 50% 70%;
+}
+
+@keyframes zap-tier-shine {
+  from { translate: -130% 0; }
+  to { translate: 130% 0; }
+}
+
+@keyframes zap-tier-shine-loop {
+  0%, 55% { translate: -130% 0; }
+  100% { translate: 130% 0; }
+}
+
+@keyframes zap-icon-beat {
+  0%, 100% { scale: 1; }
+  20% { scale: 1.28; }
+  40% { scale: 0.94; }
+  60% { scale: 1.14; }
+  80% { scale: 0.98; }
+}
+
+@keyframes zap-icon-tilt {
+  0%, 100% { rotate: 0deg; }
+  20% { rotate: -16deg; }
+  45% { rotate: 12deg; }
+  70% { rotate: -5deg; }
+}
+
+@keyframes zap-icon-flicker {
+  0%, 100% { scale: 1 1; }
+  20% { scale: 0.88 1.22; }
+  40% { scale: 1.08 0.92; }
+  60% { scale: 0.94 1.12; }
+  80% { scale: 1.02 0.98; }
+}
+
+@keyframes zap-icon-lift {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  35% { translate: 3px -5px; rotate: 6deg; }
+  65% { translate: -1px 1px; rotate: -2deg; }
+}
+
+@keyframes zap-icon-turn {
+  from { rotate: y 0turn; }
+  to { rotate: y 1turn; }
+}
+
+@keyframes zap-icon-crown {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  25% { translate: 0 -5px; rotate: -10deg; }
+  50% { translate: 0 0; rotate: 8deg; }
+  75% { rotate: -3deg; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .zap-tier[aria-pressed='true'] .zap-tier-shine {
+    animation: zap-tier-shine 0.85s cubic-bezier(0.3, 0, 0.2, 1) 0.1s both;
+  }
+
+  .zap-tier-live .zap-tier-shine {
+    animation: zap-tier-shine-loop 2.8s cubic-bezier(0.3, 0, 0.2, 1) 0.4s infinite;
+  }
+
+  .zap-tier[aria-pressed='true'] .zap-tier-icon,
+  .zap-tier-live .zap-tier-icon {
+    animation: var(--zap-motion) 0.8s ease-in-out 0.05s both;
+  }
+
+  @media (hover: hover) {
+    .zap-tier:hover:not([aria-pressed='true']) .zap-tier-shine {
+      animation: zap-tier-shine 0.9s cubic-bezier(0.3, 0, 0.2, 1) both;
+    }
+  }
+}

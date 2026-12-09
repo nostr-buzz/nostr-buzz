@@ -1,5 +1,5 @@
 import type { EffectsStage, EffectKind } from './stage';
-import type { EffectOptions } from './shared';
+import type { EffectOptions, ScreenBox } from './shared';
 
 /**
  * The 3D buzz and bomb effects load on their own, after the app has settled, so three.js is
@@ -36,6 +36,13 @@ export function warmEffects(): void {
     .finally(() => {
       loading = undefined;
     });
+}
+
+/** Where an element shows on screen, for an effect that comes out of it. */
+export function boxOf(element: Element | null | undefined): ScreenBox | undefined {
+  const rect = element?.getBoundingClientRect();
+  if (!rect?.width || !rect.height) return undefined;
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height };
 }
 
 /** Plays an effect in 3D; false when it can't right now, so the caller shows the CSS one. */
