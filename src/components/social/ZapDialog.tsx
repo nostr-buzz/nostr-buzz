@@ -3,7 +3,7 @@ import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Loader2, Nut, Wallet, Zap } from 'lucide-react';
 import { makeZapRequest } from 'nostr-tools/nip57';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SplitZapDialog } from '@/components/social/SplitZapDialog';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,8 @@ interface ZapDialogProps {
   event?: NostrEvent;
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Called once a payment is confirmed (not while it may still be in flight). */
+  onPaid?: (sats: number) => void;
 }
 
 /** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
@@ -84,7 +86,7 @@ export function ZapDialog(props: ZapDialogProps) {
   return <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.publicLightningAddress, props.event?.id])} {...props} user={user} />;
 }
 
-function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, onChoosePlainPayment, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
+function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, onChoosePlainPayment, onPaid, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
   const { nostr } = useNostr();
   const { config } = useAppContext();
   const discovery = useDiscoveryRelays();
@@ -253,6 +255,13 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
     })();
     return () => controller.abort();
   }, [invoice, invoiceSats, issuer, requestId, pubkey, nostr, relays]);
+
+  // A payment that may still be in flight is not reported: it could yet fail.
+  const paidSats = step.name === 'done' && !step.pending ? step.sats : 0;
+  const reportPaid = useEffectEvent((sats: number) => onPaid?.(sats));
+  useEffect(() => {
+    if (paidSats > 0) reportPaid(paidSats);
+  }, [paidSats]);
 
   const copy = async (value: string) => {
     try {

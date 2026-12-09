@@ -13,6 +13,8 @@ const HEX64 = /^[0-9a-f]{64}$/;
 export const MAX_GROUP_PARTICIPANTS = 10;
 
 export const BUZZ_TAG = 'buzz';
+/** A bomb is a louder buzz: it carries both tags, so older apps still feel a buzz. */
+export const BOMB_TAG = 'bomb';
 
 /** Window event (detail = message id) asking the open chat to scroll to a message. */
 export const JUMP_TO_MESSAGE_EVENT = 'nostr-buzz:jump-to-message';
@@ -29,6 +31,7 @@ export function jumpToMessage(id: string) {
   });
 }
 export const BUZZ_CONTENT = 'BUZZ!!! 🐝';
+export const BOMB_CONTENT = 'BOOM!!! 💣';
 
 /** Everyone in a NIP-17 room: the author plus every `p` tag. */
 export function getParticipants(rumor: Pick<Rumor, 'pubkey' | 'tags'>): string[] {
@@ -82,10 +85,16 @@ export function conversationIdFromRoute(param: string | undefined, me: string): 
   return id;
 }
 
+/** A buzz or a bomb (every bomb is also a buzz). */
 export function isBuzz(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
   // Legacy NIP-04 chats carry the same tag on the kind 4 event (see NIP.md).
   if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return false;
-  return message.tags.some(([name, value]) => name === 't' && value === BUZZ_TAG);
+  return message.tags.some(([name, value]) => name === 't' && (value === BUZZ_TAG || value === BOMB_TAG));
+}
+
+export function isBomb(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
+  if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return false;
+  return message.tags.some(([name, value]) => name === 't' && value === BOMB_TAG);
 }
 
 /** The id of the message this one replies to (first `e` tag), if any. */
@@ -106,6 +115,7 @@ export function getTagValue(message: Pick<Rumor, 'tags'>, name: string): string 
 /** A short, human preview of a message for chat lists and notifications. */
 export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>): string {
   if (message.kind === DM_KIND.call) return isVideoCall(message) ? '📹 Video call' : '📞 Voice call';
+  if (isBomb(message)) return '💣 BOOM!!!';
   if (isBuzz(message)) return '🐝 BUZZ!!!';
   if (isGroupInvite(message)) return '📨 Group invite';
   if (isGroupJoin(message)) return GROUP_JOIN_CONTENT;

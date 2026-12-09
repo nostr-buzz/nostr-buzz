@@ -44,17 +44,21 @@ import {
 } from '@/lib/calls/protocol';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
 import { resendsByItself } from '@/lib/dm/outbox';
+import { BOMB_COOLDOWN_MS } from '@/lib/bomb';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
 import {
+  BOMB_CONTENT,
+  BOMB_TAG,
   BUZZ_CONTENT,
   BUZZ_TAG,
   conversationIdFromParticipants,
   conversationRoute,
   getParticipants,
   getSubject,
+  isBomb,
   isBuzz,
   MAX_GROUP_PARTICIPANTS,
   messagePreview,
@@ -617,7 +621,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const compressVideos = settings.compressVideos;
   const defaultTimer = settings.defaultTimer;
   const pack = useCustomEmoji();
-  const { triggerBuzz } = useBuzz();
+  const { triggerBuzz, triggerBomb } = useBuzz();
   const discoveryRelays = useDiscoveryRelays();
   const follows = useFollows(me);
   const blocked = useBlockedSet();
@@ -655,6 +659,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const seenCallPhases = useRef(new Set<string>());
   const seenBuzzes = useRef(new Set<string>());
   const lastBuzzAt = useRef(new Map<string, number>());
+  const lastBombAt = useRef(new Map<string, number>());
   const startedAt = useRef(0);
 
   useEffect(() => {
@@ -881,9 +886,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (seenBuzzes.current.has(message.id)) return;
       seenBuzzes.current.add(message.id);
       if (!isKnown && !settings.buzzFromStrangers) return;
-      triggerBuzz({ from: message.pubkey, conversationId: message.conversationId });
+      const bomb = isBomb(message);
+      (bomb ? triggerBomb : triggerBuzz)({ from: message.pubkey, conversationId: message.conversationId });
       if (!attending && settings.notifications) {
-        void showLocalNotification(`🐝 ${name}`, 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef);
+        void showLocalNotification(bomb ? `💣 ${name}` : `🐝 ${name}`, bomb ? 'BOOM!!!' : 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef);
       }
       return;
     }
@@ -1430,9 +1436,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, store, relaysFor, writeRelays, nostr, assertProtocol],
   );
 
-  /** Only the recipient, reply reference and BUZZ marker belong outside a basic DM. */
+  /** Only the recipient, reply reference and BUZZ or bomb markers belong outside a basic DM. */
   const sendLegacy = useCallback(
-    async (other: string, content: string, reference?: ['e' | 't', string], emojiTags: string[][] = []) => {
+    async (other: string, content: string, references: ['e' | 't', string][] = [], emojiTags: string[][] = []) => {
       if (!user || !me) throw new Error(t('You need to be logged in.'));
       assertProtocol(other, 'nip04');
       const signer = user.signer;
@@ -1444,7 +1450,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const event = await signer.signEvent({
         kind: DM_KIND.legacy,
         content: ciphertext,
-        tags: reference ? [['p', other], reference] : [['p', other]],
+        tags: [['p', other], ...references],
         created_at: nowSeconds(),
       });
       assertProtocol(other, 'nip04');
@@ -1574,7 +1580,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!text) return;
       const replyTag: ['e', string] | undefined = opts?.replyTo && ['e', opts.replyTo.id];
       if (usesBasicSecurity(conversationId)) {
-        await sendLegacy(conversationId, text, replyTag, emojiTags);
+        await sendLegacy(conversationId, text, replyTag ? [replyTag] : [], emojiTags);
         return;
       }
       const tags: string[][] = replyTag ? [replyTag] : [];
@@ -1603,12 +1609,31 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       lastBuzzAt.current.set(conversationId, now);
       triggerBuzz({ outgoing: true });
       if (basic) {
-        await sendLegacy(conversationId, BUZZ_CONTENT, ['t', BUZZ_TAG]);
+        await sendLegacy(conversationId, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
         return;
       }
       await sendRumor(conversationId, DM_KIND.chat, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
     },
     [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
+  );
+
+  /** A bomb also carries the buzz tag, so apps that don't know bombs still buzz. */
+  const sendBomb = useCallback(
+    async (conversationId: string) => {
+      const now = Date.now();
+      if (now - (lastBombAt.current.get(conversationId) ?? 0) < BOMB_COOLDOWN_MS) return;
+      const basic = usesBasicSecurity(conversationId);
+      assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
+      lastBombAt.current.set(conversationId, now);
+      triggerBomb({ outgoing: true });
+      const tags: ['t', string][] = [['t', BUZZ_TAG], ['t', BOMB_TAG]];
+      if (basic) {
+        await sendLegacy(conversationId, BOMB_CONTENT, tags);
+        return;
+      }
+      await sendRumor(conversationId, DM_KIND.chat, BOMB_CONTENT, tags);
+    },
+    [triggerBomb, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
   );
 
   /**
@@ -2394,6 +2419,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       sendTyping,
       sendText,
       sendBuzz,
+      sendBomb,
       sendFile,
       toggleReaction,
       deleteMessage,
@@ -2447,6 +2473,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     sendTyping,
     sendText,
     sendBuzz,
+    sendBomb,
     sendFile,
     toggleReaction,
     deleteMessage,

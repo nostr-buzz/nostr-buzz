@@ -15,6 +15,8 @@ export interface BuzzEffectOptions {
 export interface BuzzContextValue {
   /** Shake the app, play the buzz sound and vibrate, honoring user settings. */
   triggerBuzz(options: BuzzEffectOptions): void;
+  /** A bomb: a lit fuse, then an explosion over the app with a boom, shaking and vibration. */
+  triggerBomb(options: BuzzEffectOptions): void;
 }
 
 export const BuzzContext = createContext<BuzzContextValue | undefined>(undefined);

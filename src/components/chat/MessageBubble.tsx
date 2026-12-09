@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark } from '@/components/brand/Brand';
+import { BombMark } from '@/components/buzz/BombMark';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { EmojiReactionButton } from '@/components/EmojiReactionButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -51,7 +52,7 @@ import { useSwipe } from '@/hooks/useSwipe';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
-import { conversationRoute, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { conversationRoute, isBomb, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
@@ -472,6 +473,25 @@ export function MessageBubble(props: MessageBubbleProps) {
               {t('Open')}
             </Link>
           )}
+        </div>
+      </CenteredEvent>
+    );
+  }
+
+  /* --------------------------------- BOMB --------------------------------- */
+  if (isBomb(message)) {
+    const fresh = nowSeconds() - message.created_at < 20;
+    const [before, after] = t('{name} dropped a bomb 💣').split('{name}');
+    return (
+      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+        <div className={cn(
+          'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-orange-300/80 bg-orange-50 px-3 py-1.5 text-sm font-semibold text-orange-950 shadow-sm dark:border-orange-400/30 dark:bg-orange-500/15 dark:text-orange-100',
+          fresh && 'buzz-bubble-fresh',
+        )}>
+          <BombMark className="size-7" lit={fresh} />
+          <span dir="auto" className="wrap-anywhere">
+            {mine ? t('You dropped a bomb 💣') : <>{before}<AuthorName pubkey={message.pubkey} />{after}</>}
+          </span>
         </div>
       </CenteredEvent>
     );
