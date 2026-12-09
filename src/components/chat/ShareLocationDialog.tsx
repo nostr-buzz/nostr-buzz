@@ -1,5 +1,5 @@
 import { Loader2, Locate, LocateFixed, MapPin, Minus, Plus, Search, SendHorizontal, X } from 'lucide-react';
-import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type FormEvent, lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { PlacePin } from '@/components/chat/LocationCard';
 import type { LocationMapHandle } from '@/components/chat/LocationMap';
@@ -35,32 +35,6 @@ const remember = (place: LatLon) => {
 
 const supported = () => typeof navigator !== 'undefined' && 'geolocation' in navigator;
 
-/** The upright end of the dialog's opening flip: flat to the eye, but still a 3D transform. */
-const UPRIGHT = /^perspective\(\d+px\) rotate[XY]\(0deg\) scale\(1\)$/;
-
-/**
- * Once the dialog has opened, drop its leftover 3D transform. Under one, map tiles are drawn
- * one by one and leave hairline seams between them.
- */
-function useFlatOnceOpen(inside: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    let frame = 0;
-    let tries = 0;
-    const check = () => {
-      // The portal mounts the dialog a moment after this effect runs.
-      const element = inside.current?.closest<HTMLElement>('[data-slot="dialog-content"]');
-      // Motion writes its styles again on every render, so a stylesheet rule keeps it flat (index.css).
-      if (element && UPRIGHT.test(element.style.transform) && !element.getAnimations().some((animation) => animation.playState === 'running')) {
-        element.setAttribute('data-flat', '');
-      } else if (tries++ < 240) {
-        frame = requestAnimationFrame(check);
-      }
-    };
-    frame = requestAnimationFrame(check);
-    return () => cancelAnimationFrame(frame);
-  }, [inside]);
-}
-
 function failure(error: GeolocationPositionError): string {
   if (error.code === error.PERMISSION_DENIED) return t('Location access is off.');
   if (error.code === error.TIMEOUT) return t('Finding you took too long.');
@@ -77,9 +51,7 @@ const floating = 'border bg-background/95 shadow-md backdrop-blur';
 export function ShareLocationDialog({ conversationId, onClose }: { conversationId: string; onClose(): void }) {
   const { sendText } = useDM();
   const map = useRef<LocationMapHandle>(null);
-  const mapBox = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
-  useFlatOnceOpen(mapBox);
   const [start] = useState(() => (lastPlace ? { place: lastPlace, zoom: STREET_ZOOM } : WORLD));
   const [ready, setReady] = useState(false);
   const [gps, setGps] = useState<Gps>(() => (supported() ? { status: 'locating' } : { status: 'failed', message: t("Location isn't available here.") }));
@@ -214,7 +186,7 @@ export function ShareLocationDialog({ conversationId, onClose }: { conversationI
       onEscapeKeyDown={(event) => { if (showingResults) { event.preventDefault(); clearSearch(); } }}>
       <DialogHeader><DialogTitle>{t('Share location')}</DialogTitle></DialogHeader>
       <DialogBody className="space-y-3">
-        <div ref={mapBox} className="relative isolate h-[min(55dvh,26rem)] overflow-hidden rounded-xl border bg-muted">
+        <div className="relative isolate h-[min(55dvh,26rem)] overflow-hidden rounded-xl border bg-muted">
           <Suspense fallback={<Skeleton className="size-full rounded-none" />}>
             <LocationMap ref={map} start={start} fix={fix} label={t('Map')} onReady={() => setReady(true)}
               onMove={(next, isMoving) => { setCenter(next); setMoving(isMoving); }}

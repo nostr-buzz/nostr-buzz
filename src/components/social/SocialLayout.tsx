@@ -1,9 +1,7 @@
 import { Ellipsis, Feather, Library } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Children, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Children, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
-
-import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -48,6 +46,37 @@ function Badge({ count }: { count?: number }) {
   );
 }
 
+/**
+ * Moves a highlight under the current link of a list (the one with aria-current="page") and
+ * slides it there with CSS on later moves. With no current link it fades out.
+ */
+function useSlidingMark(list: RefObject<HTMLElement | null>, current: string, shown: boolean) {
+  const mark = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const box = list.current;
+    const marker = mark.current;
+    if (!box || !marker) return;
+    const place = () => {
+      const link = box.querySelector<HTMLElement>('[aria-current="page"]');
+      marker.style.opacity = link ? '1' : '0';
+      if (!link) return;
+      marker.style.translate = `0 ${link.offsetTop}px`;
+      marker.style.height = `${link.offsetHeight}px`;
+    };
+    place();
+    // The first placement just appears; moves after it slide.
+    const frame = requestAnimationFrame(() => marker.setAttribute('data-ready', ''));
+    // Links change size with the rail (icons only, or with labels) and the font.
+    const observer = new ResizeObserver(place);
+    observer.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [list, current, shown]);
+  return mark;
+}
+
 function SocialNavLink({ item, active, here }: { item: SocialNavItem; active: boolean; here: boolean }) {
   return (
     <Link
@@ -61,7 +90,7 @@ function SocialNavLink({ item, active, here }: { item: SocialNavItem; active: bo
       aria-label={item.badge ? tf('{label} ({n} new)', { label: item.label, n: item.badge }) : item.label}
       title={item.label}
       className={cn(
-        'flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors xl:justify-start',
+        'relative flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-muted motion-safe:transition-colors xl:justify-start',
         // The sliding highlight behind the links marks the current one.
         active ? 'font-semibold text-accent-foreground hover:bg-transparent' : 'text-muted-foreground hover:text-foreground',
       )}
@@ -129,6 +158,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     if (link.top < box.top + 24) list.scrollTop -= box.top + 24 - link.top;
     else if (link.bottom > box.bottom - 24) list.scrollTop += link.bottom - (box.bottom - 24);
   }, [activePath]);
+  const navMark = useSlidingMark(navList, activePath, showRail);
 
   // The phone bar has room for a few pages; More opens a page that lists the rest.
   const moreItems = items.filter((item) => item.inMore);
@@ -179,16 +209,13 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           <AppSwitcher current="social" collapsible className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
           <ScrollArea asChild className="overlay-rail flex-1">
             <nav ref={navList} aria-label={t('Social')} className="scroll-fade-y overscroll-y-contain px-3 xl:px-4">
-              {/* One highlight that slides to the current section, in place of a background per link. */}
-              <Highlight mode="parent" controlledItems hover={false} click={false}
-                value={items.some((item) => item.to === activePath) ? activePath : null}
-                className="rounded-xl bg-accent" containerClassName="flex flex-col gap-1">
+              <div className="relative flex flex-col gap-1">
+                {/* One highlight that slides to the current section, in place of a background per link. */}
+                <span ref={navMark} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 rounded-xl bg-accent opacity-0 data-ready:motion-safe:transition-[translate,height,opacity] data-ready:motion-safe:duration-300 data-ready:motion-safe:ease-out" />
                 {items.map((item) => (
-                  <HighlightItem key={item.to} value={item.to} className="relative z-10">
-                    <SocialNavLink item={item} active={item.to === activePath} here={item.to === here} />
-                  </HighlightItem>
+                  <SocialNavLink key={item.to} item={item} active={item.to === activePath} here={item.to === here} />
                 ))}
-              </Highlight>
+              </div>
             </nav>
           </ScrollArea>
           <div className="flex shrink-0 flex-col gap-4 px-3 pt-4 xl:px-4">

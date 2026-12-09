@@ -1,6 +1,5 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
-import { MotionGlobalConfig } from 'motion/react';
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
@@ -42,8 +41,7 @@ global.ResizeObserver = vi.fn(class {
   disconnect = vi.fn();
 });
 
-// jsdom has no Web Animations API; the animated menus and dialogs call element.animate().
-// A stand-in that ends at once lets them open and close in tests.
+// jsdom has no Web Animations API. A stand-in for element.animate() that ends at once.
 if (!Element.prototype.animate) {
   Element.prototype.animate = function animate(this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
     // Land on the last keyframe at once, as a finished animation with fill would.
@@ -74,9 +72,5 @@ if (!Element.prototype.animate) {
     return animation as unknown as Animation;
   };
 }
-
-// Animations do not advance in jsdom, which would leave menus at their starting opacity.
-// Jump every motion animation straight to its end state.
-MotionGlobalConfig.skipAnimations = true;
 
 if (!Element.prototype.getAnimations) Element.prototype.getAnimations = () => [];
