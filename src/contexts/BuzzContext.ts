@@ -12,6 +12,8 @@ export interface BuzzEffectOptions {
   conversationId?: string;
   /** True when the current user sent the buzz (gentler feedback, no toast). */
   outgoing?: boolean;
+  /** The message an effect was sent on: when it is on screen, the effect comes out of it. */
+  messageId?: string;
 }
 
 export interface BuzzContextValue {

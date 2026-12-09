@@ -2901,4 +2901,5 @@ export const fa: Record<string, string> = {
   "Your profile is public. Change it anytime.": "پروفایلتان عمومی است. هر وقت خواستید تغییرش دهید.",
   "Your secret key": "کلید خصوصی شما",
   "or": "یا",
+  "On the quoted message": "روی پیام نقل‌شده",
 };

@@ -12,6 +12,14 @@ export interface EffectView {
   pxPerUnit: number;
 }
 
+/** A box on screen in CSS pixels from the top left (the effects canvas covers the viewport). */
+export interface ScreenBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface EffectOptions {
   /** This device sent it: a lighter version. */
   outgoing: boolean;
@@ -21,6 +29,24 @@ export interface EffectOptions {
   shake: boolean;
   /** The emoji that rains (rain only), already checked to be one emoji. */
   emoji?: string;
+  /** The message it was sent on, when that is on screen: the effect comes out of it. */
+  anchor?: ScreenBox;
+}
+
+/**
+ * A screen box in an effect's root (drawn at `scale`, at depth 0): its middle, kept `margin`
+ * inside the edges so what is centred there stays in view, and half its width.
+ */
+export function anchorIn(box: ScreenBox, view: EffectView, scale: number, margin = 0) {
+  const w = view.halfW / scale;
+  const h = view.halfH / scale;
+  const x = (box.x / view.pxPerUnit - view.halfW) / scale;
+  const y = (view.halfH - box.y / view.pxPerUnit) / scale;
+  return {
+    x: Math.min(w - margin, Math.max(margin - w, x)),
+    y: Math.min(h - margin, Math.max(margin - h, y)),
+    halfWidth: box.width / 2 / view.pxPerUnit / scale,
+  };
 }
 
 /** What the stage shares with its effects. */

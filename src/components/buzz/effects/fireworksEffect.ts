@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { FIREWORKS_BURSTS, FIREWORKS_RISE, FIREWORKS_SENT_BURSTS } from '@/lib/sounds';
 
 import { burstMaterial, glowMaterial, glowPointMaterial, instancedQuads, screenMaterial, SparkPool } from './materials';
-import { type Effect, type EffectKit, type EffectOptions, type EffectView, effectScale, random, randomDirection, smooth } from './shared';
+import { anchorIn, type Effect, type EffectKit, type EffectOptions, type EffectView, effectScale, random, randomDirection, smooth } from './shared';
 
 /** Shell colours, as shown on screen. */
 const PALETTE = ['#ff3b5c', '#ffd23f', '#3bd4ff', '#b46bff', '#4dff88', '#ff8a3d', '#ff5cc8'];
@@ -31,8 +31,9 @@ interface Launch {
 
 /**
  * Fireworks: rockets climb on spark trails and burst into shells (a peony, a ring, two colours,
- * a heart, glitter and a golden willow) while the screen dims to night. Every spark of the
- * show is one GPU particle in a single draw call; only the rocket trails move on the CPU.
+ * a heart, glitter and a golden willow) while the screen dims to night. Sent on a message, the
+ * rockets launch from that message. Every spark of the show is one GPU particle in a single
+ * draw call; only the rocket trails move on the CPU.
  */
 export class FireworksEffect implements Effect {
   readonly root = new THREE.Group();
@@ -93,11 +94,23 @@ export class FireworksEffect implements Effect {
     const shells = options.outgoing ? FIREWORKS_SENT_BURSTS : SHOW.length;
     const columns = Array.from({ length: shells }, (_, i) => ((i + 0.5) / shells) * 2 - 1).sort(() => Math.random() - 0.5);
     const colors = [...PALETTE].sort(() => Math.random() - 0.5);
+    const pad = options.anchor ? anchorIn(options.anchor, view, scale, 0.1) : undefined;
+    // Room above the message for the bursts; near the top they burst beside it instead.
+    const room = pad ? Math.min(1.1, h * 0.8 - pad.y) : 0;
     this.launches = columns.map((column, i) => {
-      const x = column * Math.min(w * 0.62, 1.5) + random(-0.08, 0.08);
-      const y = options.outgoing ? random(0.3, 0.6) * h : random(0.15, 0.62) * Math.min(h, 1.8);
+      let x: number;
+      let y: number;
+      if (pad) {
+        x = Math.min(w * 0.8, Math.max(-w * 0.8, pad.x + column * Math.min(w * 0.6, 1.1) + random(-0.06, 0.06)));
+        y = pad.y + (room > 0.45 ? random(0.4, 1) * room : random(-0.4, 0.1));
+      } else {
+        x = column * Math.min(w * 0.62, 1.5) + random(-0.08, 0.08);
+        y = options.outgoing ? random(0.3, 0.6) * h : random(0.15, 0.62) * Math.min(h, 1.8);
+      }
       const to = new THREE.Vector3(x, y, random(-0.3, 0.2));
-      const from = new THREE.Vector3(x + random(-0.25, 0.25), -h - 0.15, to.z);
+      const from = pad
+        ? new THREE.Vector3(pad.x + random(-0.5, 0.5) * pad.halfWidth, pad.y, to.z)
+        : new THREE.Vector3(x + random(-0.25, 0.25), -h - 0.15, to.z);
       return { from, to, at: FIREWORKS_BURSTS[i], color: SHOW[i] === 'heart' ? PINK : SHOW[i] === 'willow' ? GOLD : colors[i % colors.length], debt: 0 };
     });
     this.flashes.forEach((flash, i) => {

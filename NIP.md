@@ -266,6 +266,25 @@ Rain names its emoji in a `rain` tag:
 - The `rain` value must be exactly one emoji (one grapheme with an emoji code point, at most 16 UTF-16 code units).
   A rain without a valid emoji is shown as a buzz.
 
+#### On a message
+
+Any effect may be sent on a message: it then replies to it with an `e` tag holding that message's id, like a
+[NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md) text reply (for NIP-04, on the kind `4` event).
+
+```jsonc
+"tags": [
+  ["p", "<recipient>"],
+  ["t", "buzz"],
+  ["t", "hearts"],
+  ["proof", "<the sender's supporter award>"],
+  ["e", "<id of the message it was sent on>"]
+]
+```
+
+- When that message is on screen, nostr.buzz plays the effect out of it: the big heart pops on it, rockets launch
+  from it, the emoji float up out of it. Otherwise, and for a bomb, the effect plays over the whole app as usual.
+- The chat shows the effect with that message quoted. Apps that don't know effects show a reply to it.
+
 #### Supporter badge
 
 A [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md) badge that unlocks bombs and the other effects. The nostr.buzz push

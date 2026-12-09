@@ -2901,4 +2901,5 @@ export const ar: Record<string, string> = {
   "Your profile is public. Change it anytime.": "ملفك الشخصي عام. غيّره متى شئت.",
   "Your secret key": "مفتاحك السري",
   "or": "أو",
+  "On the quoted message": "على الرسالة المقتبسة",
 };

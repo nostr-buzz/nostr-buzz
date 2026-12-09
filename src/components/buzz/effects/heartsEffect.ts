@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { HEART_BEATS, HEARTS_BURST } from '@/lib/sounds';
 
 import { glowMaterial, glowPointMaterial, ringMaterial, screenMaterial, SparkPool } from './materials';
-import { type Effect, type EffectKit, type EffectOptions, type EffectView, effectScale, random, randomDirection, smooth } from './shared';
+import { anchorIn, type Effect, type EffectKit, type EffectOptions, type EffectView, effectScale, random, randomDirection, smooth } from './shared';
 
 const HEART_COLORS = ['#ff2d55', '#ff5c8a', '#e11d48', '#ff7aa2', '#ff3b6b', '#d6246e'];
 /** The big heart's width on screen, in view units. */
 const BIG = 0.85;
 const BIG_Y = 0.08;
+/** On a message the big heart is smaller, so the message still shows around it. */
+const BIG_ON_MESSAGE = 0.52;
 
 const scratch = new THREE.Vector3();
 const dummy = new THREE.Object3D();
@@ -54,7 +56,8 @@ function bump(x: number): number {
 /**
  * Hearts: a big glossy heart pops in and beats twice (lub-dub, lub-dub, with the sound), then
  * bursts into small hearts that spin and float up, with sparkles and a pink ring. The sender
- * sees small hearts rise from the bottom and fly away.
+ * sees small hearts rise from the bottom and fly away. Sent on a message, all of it comes out
+ * of that message instead.
  */
 export class HeartsEffect implements Effect {
   readonly root = new THREE.Group();
@@ -78,6 +81,9 @@ export class HeartsEffect implements Effect {
   private end = 0;
   private last = 0;
   private outgoing = false;
+  /** Rising from the bottom edge (sent, not on a message) rather than bursting out of a point. */
+  private rising = false;
+  private bigSize = BIG;
   private burst = false;
   private sparkleDebt = 0;
 
@@ -143,6 +149,8 @@ export class HeartsEffect implements Effect {
     this.dim.material.uniforms.uAspect.value = view.halfW / view.halfH;
     this.startAt = options.start;
     this.outgoing = options.outgoing;
+    this.rising = options.outgoing && !options.anchor;
+    this.bigSize = options.anchor ? BIG_ON_MESSAGE : BIG;
     this.burst = false;
     this.sparkleDebt = 0;
     this.last = 0;
@@ -150,10 +158,14 @@ export class HeartsEffect implements Effect {
 
     const w = view.halfW / scale;
     const h = view.halfH / scale;
+    const focus = options.anchor ? anchorIn(options.anchor, view, scale, 0.45) : { x: 0, y: BIG_Y };
+    this.big.position.set(focus.x, focus.y, 0);
+    this.glow.position.set(focus.x, focus.y, -0.4);
+    this.ring.position.set(focus.x, focus.y, -0.2);
     this.end = 0;
     for (let i = 0; i < this.count; i++) {
       const v = i * 3;
-      if (options.outgoing) {
+      if (this.rising) {
         // Up from the bottom edge and off the top.
         this.born[i] = random(0, 0.55);
         this.position.set([random(-0.75, 0.75) * Math.min(w, 1.6), -h - 0.25, random(-0.4, 0.3)], v);
@@ -161,11 +173,11 @@ export class HeartsEffect implements Effect {
         this.life[i] = random(1.7, 2.1);
         this.size[i] = random(0.12, 0.2);
       } else {
-        // Out of the big heart as it bursts, then up.
+        // Out of the big heart as it bursts (or, sent on a message, out of the message at once), then up.
         randomDirection(scratch, 0.45).normalize();
-        const speed = random(1.3, 2.8);
-        this.born[i] = HEARTS_BURST + random(0, 0.04);
-        this.position.set([scratch.x * 0.15, BIG_Y + scratch.y * 0.15, scratch.z * 0.15], v);
+        const speed = options.outgoing ? random(1.1, 2.3) : random(1.3, 2.8);
+        this.born[i] = options.outgoing ? random(0, 0.35) : HEARTS_BURST + random(0, 0.04);
+        this.position.set([focus.x + scratch.x * 0.15, focus.y + scratch.y * 0.15, scratch.z * 0.15], v);
         this.velocity.set([scratch.x * speed, scratch.y * speed + 0.6, scratch.z * speed], v);
         this.life[i] = random(1.6, 2.4);
         this.size[i] = random(0.09, 0.18);
@@ -174,6 +186,13 @@ export class HeartsEffect implements Effect {
       this.end = Math.max(this.end, this.born[i] + this.life[i]);
     }
     this.end += 0.1;
+    if (options.outgoing && options.anchor) {
+      // A puff of sparkles as the hearts leave the message.
+      for (let i = 0; i < this.sparkles.capacity / 5; i++) {
+        randomDirection(scratch, 0.5).normalize().multiplyScalar(random(0.5, 1.6));
+        this.sparkles.emit(this.big.position, scratch.x, scratch.y, scratch.z, random(0.4, 0.9), random(0.02, 0.04));
+      }
+    }
     this.prepare();
     this.ring.visible = false;
     this.big.visible = !options.outgoing;
@@ -217,7 +236,7 @@ export class HeartsEffect implements Effect {
     const appear = elastic(t / 0.4);
     const squeeze = 1 - 0.1 * smooth(HEARTS_BURST - 0.25, HEARTS_BURST - 0.02, t);
     const pop = since < 0 ? 1 : 1.15 * (1 - smooth(0, 0.1, since));
-    const s = BIG * appear * (1 + pulse) * squeeze * pop;
+    const s = this.bigSize * appear * (1 + pulse) * squeeze * pop;
     this.big.visible = s > 0.001;
     this.big.scale.setScalar(Math.max(s, 0.0001));
     this.big.rotation.set(Math.sin(t * 1.9) * 0.08, Math.sin(t * 2.2) * 0.3, Math.sin(t * 1.7) * 0.05);
@@ -226,13 +245,13 @@ export class HeartsEffect implements Effect {
     const glow = since < 0 ? (0.3 + 3 * pulse) * Math.min(1, t / 0.3) : 1.8 * Math.exp(-since * 5);
     this.glow.material.uniforms.uIntensity.value = glow;
     this.glow.visible = glow > 0.01;
-    this.glow.scale.setScalar(since < 0 ? 1 + pulse : 1 + since * 1.5);
+    this.glow.scale.setScalar((since < 0 ? 1 + pulse : 1 + since * 1.5) * (this.bigSize / BIG));
 
     const k = since / 0.9;
     this.ring.visible = k >= 0 && k < 1;
     if (this.ring.visible) {
       const uniforms = this.ring.material.uniforms;
-      uniforms.uRadius.value = 0.8 * (1 - Math.exp(-k * 4));
+      uniforms.uRadius.value = 0.8 * (this.bigSize / BIG) * (1 - Math.exp(-k * 4));
       uniforms.uWidth.value = 0.025;
       uniforms.uFill.value = 0.08;
       uniforms.uAlpha.value = 0.85 * (1 - smooth(0.2, 1, k));
@@ -250,8 +269,8 @@ export class HeartsEffect implements Effect {
   }
 
   private updateHearts(t: number, step: number) {
-    const slow = Math.exp(-(this.outgoing ? 0.6 : 1.8) * step);
-    const lift = (this.outgoing ? 0.3 : 1.1) * step;
+    const slow = Math.exp(-(this.rising ? 0.6 : 1.8) * step);
+    const lift = (this.rising ? 0.3 : 1.1) * step;
     let alive = 0;
     for (let i = 0; i < this.count; i++) {
       const age = t - this.born[i];
