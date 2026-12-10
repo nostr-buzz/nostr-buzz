@@ -1,0 +1,61 @@
+# media.nostr.buzz. Every setting, explained: config.example.yml in the server's repository.
+# Installed in /opt/nostr-buzz/media/ by server-update.py, and mounted read-only.
+
+port: 3000
+host: 0.0.0.0
+publicDomain: "media.nostr.buzz"
+
+database:
+  path: data/sqlite.db
+
+storage:
+  backend: local
+  local:
+    dir: ./data/blobs
+  # Only people with a nostr.buzz name may upload. The app also uploads every file to other
+  # Blossom servers (src/lib/appBlossom.ts), so everyone else is still served.
+  rules:
+    - type: "*"
+      expiration: 2 years
+      nip05Domains: ["nostr.buzz"]
+      note: "nostr.buzz names; kept 2 years after the last view"
+  nip05:
+    refreshIntervalMs: 600000
+    timeoutMs: 5000
+
+upload:
+  enabled: true
+  requireAuth: true
+  # The app's own limit for a file (src/components/dm/DMProvider.tsx). Caddy allows the same.
+  maxSize: 104857600
+  workers: 4
+  requirePubkeyInRule: true
+
+# The app does not use these.
+mirror:
+  enabled: false
+list:
+  enabled: false
+media:
+  enabled: false
+  requirePubkeyInRule: true
+
+delete:
+  requireAuth: true
+
+report:
+  enabled: true
+
+landing:
+  enabled: true
+  title: "nostr.buzz media"
+  showStats: false
+
+# Caddy reaches the container through Docker's network and sets X-Real-IP.
+network:
+  trustedProxies: ["172.16.0.0/12"]
+  clientIpHeader: x-real-ip
+
+dashboard:
+  enabled: true
+  bootstrapHashFile: /run/secrets/media-admin.sha256

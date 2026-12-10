@@ -24,9 +24,12 @@ export function parseBlossomServerList(event: NostrEvent): string[] {
 /**
  * App default Blossom servers used as a fallback when the user has no kind 10063
  * server list, and optionally merged with user servers via `useAppBlossomServers`.
+ * Uploads go to all of them at once. media.nostr.buzz (ours) takes people with a
+ * nostr.buzz name; everyone else's files land on the others.
  */
 export const APP_BLOSSOM_SERVERS: BlossomServerMetadata = {
   servers: [
+    "https://media.nostr.buzz/",
     "https://blossom.ditto.pub/",
     "https://blossom.dreamith.to/",
     "https://blossom.primal.net/",

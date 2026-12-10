@@ -1,7 +1,7 @@
 # nostr.buzz server
 
 Everything nostr.buzz runs lives on one Ubuntu 24.04 host: the website, the push server, the
-wallet host, calls, meetings and TURN. Cloudflare only holds DNS, with every record set to
+wallet host, calls, meetings, TURN, and our own relay and media server. Cloudflare only holds DNS, with every record set to
 **DNS only** (no proxy, no Workers).
 
 - IPv4 `77.216.240.98`, IPv6 `2a02:c207:2383:3432::1`
@@ -19,6 +19,8 @@ wallet host, calls, meetings and TURN. Cloudflare only holds DNS, with every rec
 | `sfu` (LiveKit, calls) | 127.0.0.1:7880, media 7881/tcp 7882/udp | `/rtc` |
 | `meeting-sfu` (LiveKit, meetings and rooms) | 127.0.0.1:7890, media 7891/tcp 7892/udp | `/meeting-sfu/rtc` |
 | `turn` (coturn) | 3478 UDP and TCP, relays 49160 to 49360/udp | `turn.nostr.buzz`: 3478, and TURN over TLS on 443 |
+| `relay` (nostr-buzz/relay) | 127.0.0.1:13131 | `wss://relay.nostr.buzz` |
+| `media` (nostr-buzz/media, Blossom) | 127.0.0.1:8790 | `https://media.nostr.buzz` |
 
 Port 443 is shared: Caddy's layer4 listener sends connections for `turn.nostr.buzz` to coturn
 (TLS ends in Caddy, coturn gets plain TURN over TCP) and everything else to the web server.
@@ -31,8 +33,10 @@ snapshot built into the website.
 /opt/nostr-buzz/
   compose.yaml  Caddyfile  .env (MEDIA_IP)
   edge/ push/ calls/ wallet-host/source/   build contexts
-  secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key (never in git)
-  data/         push/ wallet-host/ calls/ caddy/ caddy-config/ site.git/ server.git/
+  relay/ media/ the relay's and the media server's config (mounted read-only)
+  secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key,
+                relay-admin.key, media-admin.key (never in git)
+  data/         push/ wallet-host/ calls/ relay/ media/ caddy/ caddy-config/ site.git/ server.git/ sources/
   bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh, backup-serve.sh
   backups/      one folder per night, 14 kept
   offsite/      the same nights, encrypted, for the off-server copy
@@ -51,7 +55,7 @@ defaults would be an open relay.
 | Name | Records |
 | --- | --- |
 | `nostr.buzz`, `www.nostr.buzz`, `push.nostr.buzz` | A `77.216.240.98`, AAAA `2a02:c207:2383:3432::1` |
-| `turn.nostr.buzz` | A `77.216.240.98` |
+| `turn.nostr.buzz`, `relay.nostr.buzz`, `media.nostr.buzz` | A `77.216.240.98` |
 
 ## Website releases
 
@@ -82,6 +86,7 @@ what runs here. Only parts that differ are touched:
 | `scripts` | `deploy/server/*.sh`, `*.py` | copied to `bin/`; `bootstrap.sh` runs again if it changed |
 | `compose` | `deploy/server/compose.yaml` | checked with `docker compose config`, then every service follows it |
 | `edge`, `push`, `broker`, `wallet-host` | `deploy/server/edge/`, `push-server/`, `deploy/calls/`, the wallet files | new image built beside the running one, swapped in, kept once healthy |
+| `relay`, `media` | `deploy/relay/`, `deploy/media/` | built from their own repository when `source` names a new commit; restarted on any change (see "Relay and media") |
 | `sfu`, `meeting-sfu`, `turn` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf` | restarted with the new config |
 | `caddy` | `deploy/server/Caddyfile` | validated, then reloaded without dropping connections |
 
@@ -110,12 +115,33 @@ notifications for a few seconds, so pick a quiet moment.
   signaling websockets get 30 minutes to move over.
 - Health: `curl https://push.nostr.buzz/health`; the push-health workflow checks it on GitHub.
 
+## Relay and media
+
+`relay.nostr.buzz` runs [nostr-buzz/relay](https://github.com/nostr-buzz/relay) and
+`media.nostr.buzz` runs [nostr-buzz/media](https://github.com/nostr-buzz/media), a Blossom server.
+For the commit named in `deploy/relay/source` or `deploy/media/source`, `server-update.py` pulls
+the image that repository's CI published (`ghcr.io/nostr-buzz/relay:<commit>`, seconds), or else
+builds that commit here (about 12 minutes for the relay). Both are public, so no token is needed.
+To update one, put a newer commit there.
+
+- Relay: anyone may write, up to 120 events a minute per key (`deploy/relay/policy.json`, set
+  through the relay's admin API after every start, so it wins over changes made in the admin
+  page). Direct messages (kinds 4 and 1059) are read only by their sender and recipients, after
+  NIP-42 sign-in. Commands: `docker compose exec relay nostr-buzz-relay check`.
+- Media: only names in `nostr.buzz/.well-known/nostr.json` may upload (the list refreshes every
+  10 minutes), up to 100 MB a file. A file is kept 2 years after its last view. Files are served
+  with a sandboxing Content-Security-Policy, so an uploaded page never runs.
+- Admin pages: `https://relay.nostr.buzz/admin` and `https://media.nostr.buzz/admin`. Each signs
+  in with the key in `secrets/relay-admin.key` or `secrets/media-admin.key` (read it on the
+  server; it is a password). The services only get its SHA-256.
+
 ## Backups
 
 `nostr-buzz-backup.timer` runs `bin/backup.sh` at 03:30 UTC. Each service pauses for a moment
-while its folder is archived, so SQLite files are consistent. One folder per night holds
-`push`, `wallet-host`, `calls`, `caddy` and `config` (compose file, Caddyfile and secrets);
-14 nights are kept.
+while its folder is archived, so SQLite and LMDB files are consistent. One folder per night holds
+`push`, `wallet-host`, `calls`, `relay`, `media` (its database, not the files: the app uploads
+each file to other Blossom servers too), `caddy` and `config` (compose file, Caddyfile, the relay's
+and media server's config, and secrets); 14 nights are kept.
 
 The wallet host's data and `wallet.key` together control hosted Spark wallets, so the backups
 are as private as the keys.
@@ -153,10 +179,17 @@ Restore a service: `docker compose stop <service>`, unpack its archive over `dat
 - Every service listens on 127.0.0.1 behind Caddy, except media and TURN.
 - Containers drop all capabilities, run with `no-new-privileges` and, where they can, a read-only
   filesystem and a fixed user.
-- Caddy keeps no access logs. It strips cookies and sets `X-Real-IP` toward every service, and
-  sends HSTS, `nosniff` and `frame-ancestors 'self'`.
+- Caddy keeps no access logs. It sets `X-Real-IP` toward every service and strips cookies, except
+  toward the relay and the media server, whose admin pages sign in with one. It sends HSTS,
+  `nosniff` and, for the website, `frame-ancestors 'self'`.
 - Security updates install themselves (unattended-upgrades). Docker updates are left for a
   planned moment.
+- SSH takes keys only (`/etc/ssh/sshd_config.d/00-nostr-buzz.conf`), once root has a key in
+  `authorized_keys`. The host saw about 3,500 password guesses a day before this.
+- fail2ban blocks an address after 5 failed sign-ins in 10 minutes: an hour at first, up to a week
+  when it keeps coming back. `fail2ban-client status sshd` lists who is blocked, and
+  `fail2ban-client set sshd unbanip <ip>` lets one back in. Locked out of SSH altogether: the
+  hosting provider's web console still works.
 
 ## Fresh install
 

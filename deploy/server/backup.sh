@@ -16,23 +16,27 @@ DEST="$ROOT/backups/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$DEST"
 cd "$ROOT"
 
-snapshot() { # <service> <folder under data/>
-  local id
-  id=$(docker compose ps -q "$1" 2> /dev/null || true)
+snapshot() { # <service> <folder under data/> [tar options]
+  local id service=$1 dir=$2
+  shift 2
+  id=$(docker compose ps -q "$service" 2> /dev/null || true)
   if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Status}}' "$id")" = running ]; then
     docker pause "$id" > /dev/null
-    tar -C "$ROOT/data" -czf "$DEST/$2.tar.gz" "$2" || { docker unpause "$id" > /dev/null; return 1; }
+    tar -C "$ROOT/data" -czf "$DEST/$dir.tar.gz" "$@" "$dir" || { docker unpause "$id" > /dev/null; return 1; }
     docker unpause "$id" > /dev/null
   else
-    tar -C "$ROOT/data" -czf "$DEST/$2.tar.gz" "$2"
+    tar -C "$ROOT/data" -czf "$DEST/$dir.tar.gz" "$@" "$dir"
   fi
 }
 
 snapshot push push
 snapshot wallet-host wallet-host
 snapshot broker calls
+snapshot relay relay
+# The files themselves are not copied: the app uploads each one to other Blossom servers too.
+snapshot media media --exclude=media/blobs
 tar -C "$ROOT/data" -czf "$DEST/caddy.tar.gz" caddy
-tar -C "$ROOT" -czf "$DEST/config.tar.gz" secrets compose.yaml Caddyfile .env
+tar -C "$ROOT" -czf "$DEST/config.tar.gz" secrets compose.yaml Caddyfile .env relay media
 
 for archive in "$DEST"/*.tar.gz; do
   tar -tzf "$archive" > /dev/null

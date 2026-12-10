@@ -10,6 +10,8 @@ updates each part whose files differ from what runs here:
   compose       checked, then installed; services follow
   images        built beside the running one, swapped in, and kept only once healthy;
                 otherwise the previous image and files come back
+  relay, media  the same, for the commit in their `source` file: the image their repository
+                publishes for it, or else built from that commit; restarted when their config changes
   LiveKit, TURN restarted with the new config, and put back if unhealthy
   Caddyfile     validated, then reloaded without dropping connections
 
@@ -24,6 +26,7 @@ Usage: server-update.py [--dry-run] [--force] [--commit SHA]
   --commit   install this commit (full id) instead of the newest tested one
 """
 import argparse, datetime, fcntl, fnmatch, glob, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, traceback
+import urllib.error, urllib.request
 
 # The environment overrides are for trying the updater on a copy, away from the live server.
 REPO = os.environ.get("SERVER_REPO", "https://github.com/nostr-buzz/nostr-buzz.git")
@@ -35,7 +38,7 @@ LOCK = f"{ROOT}/data/.deploy.lock"  # backup.sh waits on it too
 RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"  # parts the previous version already updated
 EXPORT = ["deploy", "push-server", "wallet-host", "scripts/build-spark-host.mjs", "src/lib/wallet",
           "package.json", "package-lock.json"]
-SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn"]
+SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn", "relay", "media"]
 
 # Each part: the files it owns (globs under `src` in the repo, `dest` on the server) and how it updates.
 # Order matters: scripts and compose first, Caddy last so new routes find their services running.
@@ -55,6 +58,10 @@ PARTS = [
          files=["package.json", "package-lock.json", "scripts/build-spark-host.mjs", "src/lib/wallet/*.ts",
                 "wallet-host/*.mjs", "wallet-host/Dockerfile", "wallet-host/Dockerfile.dockerignore"],
          exclude=["*.test.ts"], image="nostr-buzz-wallet-host", service="wallet-host"),
+    dict(name="relay", kind="external", src="deploy/relay", dest="relay",
+         files=["source", "nostr-buzz-relay.toml", "policy.json"], image="nostr-buzz-relay", service="relay"),
+    dict(name="media", kind="external", src="deploy/media", dest="media",
+         files=["source", "config.yml"], image="nostr-buzz-media", service="media"),
     dict(name="sfu", kind="config", src="deploy/calls", dest="calls", files=["livekit.yaml"], service="sfu"),
     dict(name="meeting-sfu", kind="config", src="deploy/calls", dest="calls", files=["meetings-livekit.yaml"],
          service="meeting-sfu"),
@@ -276,6 +283,104 @@ def apply_image(part, files, old, export):
     raise DeployError(f"{name}: the new version was not healthy; the previous one runs again")
 
 
+SOURCE = re.compile(r"(https://github\.com/[\w.-]+/[\w.-]+\.git) ([0-9a-f]{40})")
+
+
+def source_of(part, files):
+    """(repository, commit) from the part's `source` file: one line, besides # comments."""
+    lines = [line.strip() for line in files["source"].decode().splitlines()
+             if line.strip() and not line.lstrip().startswith("#")]
+    match = SOURCE.fullmatch(lines[0]) if len(lines) == 1 else None
+    if not match:
+        raise DeployError(f"{part['name']}: source must be one line: https://github.com/<owner>/<repo>.git <commit>")
+    return match.groups()
+
+
+def fetch_source(part, url, sha, folder):
+    """Unpacks the commit into folder, fetched like this repository: public, no token."""
+    git_dir = f"{ROOT}/data/sources/{part['name']}.git"
+    if not os.path.exists(os.path.join(git_dir, "HEAD")):
+        os.makedirs(git_dir, exist_ok=True)
+        run("git", "init", "-q", "--bare", git_dir)
+    run("git", "--git-dir", git_dir, "fetch", "-q", "--depth", "1", url, sha, timeout=600)
+    unpack(git_dir, sha, folder)
+
+
+def relay_policy(text):
+    """Who may write to the relay, and how much (relay/policy.json), set through its admin API with
+    a one-minute token made with the bootstrap key (README.md, "Relay and media")."""
+    policy = json.loads(text)
+    with open(f"{ROOT}/secrets/relay-admin.key") as f:
+        bootstrap = f.read().strip()
+
+    def call(method, path, token, body):
+        request = urllib.request.Request(f"http://127.0.0.1:13131/api/v1/admin{path}", method=method,
+                                         data=json.dumps(body).encode(),
+                                         headers={"Authorization": f"Bearer {token}",
+                                                  "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                data = response.read()
+            return json.loads(data) if data else None
+        except urllib.error.HTTPError as e:
+            raise DeployError(f"relay: {method} {path} answered {e.code}") from None
+        except (OSError, ValueError) as e:
+            raise DeployError(f"relay: {method} {path} failed: {e}") from None
+
+    made = call("POST", "/api-tokens", bootstrap,
+                {"label": "server-update.py", "scopes": ["settings:write"], "ttl_seconds": 60})
+    if not isinstance(made, dict) or not isinstance(made.get("token"), str):
+        raise DeployError("relay: no token in the admin API's answer")
+    call("PUT", "/settings", made["token"], policy["settings"])
+    call("PUT", "/rate-limits", made["token"], policy["rate_limits"])
+
+
+def apply_external(part, files, old, export):
+    """A service built from another repository at the commit in its `source` file, run with our
+    config files: rebuilt when the commit changes, restarted on any change, kept only once it works."""
+    name, service = part["name"], part["service"]
+    live, candidate, previous = (f"{part['image']}:{tag}" for tag in ("local", "candidate", "previous"))
+    before = image_id(live)
+    swapped = False
+    if files["source"] != old.get("source") or not before:
+        url, sha = source_of(part, files)
+        # The repository's CI publishes an image per commit (.github/workflows/image.yml there):
+        # pulling it takes seconds, building the relay here takes minutes.
+        published = f"ghcr.io/{url.removeprefix('https://github.com/').removesuffix('.git').lower()}:{sha}"
+        if run("docker", "pull", "-q", published, check=False, timeout=900).returncode == 0:
+            run("docker", "tag", published, candidate)
+            run("docker", "image", "rm", published, check=False)  # the image stays, as candidate
+            log(f"{name}: pulled {published}")
+        else:
+            with tempfile.TemporaryDirectory(prefix=".export-", dir=f"{ROOT}/data") as context:
+                fetch_source(part, url, sha, context)
+                log(f"{name}: no published image, building {sha[:12]}")
+                run("docker", "build", "--pull", "-q", "-t", candidate, context, timeout=3600)
+        if image_id(candidate) != before:
+            if before:
+                run("docker", "tag", live, previous)
+            run("docker", "tag", candidate, live)
+            swapped = True
+    write_files(part, files, old)
+    if started(lambda: compose("up", "-d", "--no-build", "--force-recreate", service), [service]):
+        try:
+            if name == "relay":
+                relay_policy(files["policy.json"])
+            log(f"{name}: live")
+            return
+        except (DeployError, OSError, ValueError, KeyError) as e:
+            log(f"{name}: {e}")
+    log(f"{name}: not working, putting the previous version back")
+    if swapped and before:
+        run("docker", "tag", previous, live)
+    write_files(part, old, files)
+    if old:
+        compose("up", "-d", "--no-build", "--force-recreate", service, check=False)
+    else:
+        compose("rm", "-sf", service, check=False)
+    raise DeployError(f"{name}: the new version did not work; the previous one runs again")
+
+
 def apply_config(part, files, old, export):
     name, service = part["name"], part["service"]
     write_files(part, files, old)
@@ -328,7 +433,7 @@ def apply_scripts(part, files, old, export):
         raise Restart()
 
 
-APPLY = {"image": apply_image, "config": apply_config, "caddy": apply_caddy,
+APPLY = {"image": apply_image, "external": apply_external, "config": apply_config, "caddy": apply_caddy,
          "compose": apply_compose, "scripts": apply_scripts}
 
 
@@ -342,13 +447,17 @@ def fetch(sha):
     git("update-ref", "refs/heads/deployed", sha)
 
 
-def export_to(sha, folder):
-    archive = subprocess.Popen(["git", "--git-dir", GIT_DIR, "archive", "--format=tar", sha, *EXPORT],
+def unpack(git_dir, sha, folder, *paths):
+    archive = subprocess.Popen(["git", "--git-dir", git_dir, "archive", "--format=tar", sha, *paths],
                                stdout=subprocess.PIPE)
     untar = subprocess.run(["tar", "-x", "-C", folder, "--no-same-owner"], stdin=archive.stdout)
     archive.stdout.close()
     if archive.wait() != 0 or untar.returncode != 0:
-        raise DeployError("could not unpack the commit")
+        raise DeployError(f"could not unpack {sha[:12]}")
+
+
+def export_to(sha, folder):
+    unpack(GIT_DIR, sha, folder, *EXPORT)
 
 
 def plan_for(export):
@@ -407,7 +516,8 @@ def deploy(sha, dry_run):
 
 def tidy():
     """Keeps one fetched commit, one previous image per part, and two weeks of build cache."""
-    for cmd in (("git", "--git-dir", GIT_DIR, "gc", "-q", "--prune=now"),
+    sources = [("git", "--git-dir", d, "gc", "-q", "--prune=now") for d in glob.glob(f"{ROOT}/data/sources/*.git")]
+    for cmd in (("git", "--git-dir", GIT_DIR, "gc", "-q", "--prune=now"), *sources,
                 ("docker", "image", "prune", "-f"),
                 ("docker", "builder", "prune", "-f", "--filter", "until=336h")):
         run(*cmd, check=False)
