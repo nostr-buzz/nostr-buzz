@@ -25,11 +25,12 @@ Usage: server-update.py [--dry-run] [--force] [--commit SHA]
 """
 import argparse, datetime, fcntl, fnmatch, glob, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time
 
+# The environment overrides are for trying the updater on a copy, away from the live server.
 REPO = os.environ.get("SERVER_REPO", "https://github.com/nostr-buzz/nostr-buzz.git")
-ROOT = "/opt/nostr-buzz"
+ROOT = os.environ.get("SERVER_ROOT", "/opt/nostr-buzz")
 GIT_DIR = f"{ROOT}/data/server.git"
 SITE_GIT = f"{ROOT}/data/site.git"
-STATUS = "/srv/nostr-buzz/site/deploy.json"
+STATUS = os.environ.get("SERVER_STATUS", "/srv/nostr-buzz/site/deploy.json")
 LOCK = f"{ROOT}/data/.deploy.lock"  # backup.sh waits on it too
 RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"
 EXPORT = ["deploy", "push-server", "wallet-host", "scripts/build-spark-host.mjs", "src/lib/wallet",
@@ -173,38 +174,61 @@ PROBES = {
 }
 
 
-def is_up(service):
-    cid = compose("ps", "-q", service, check=False).stdout.strip()
-    if not cid:
-        return False
-    state = run("docker", "inspect", "-f", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
-                cid, check=False).stdout.split()
-    if state[:1] != ["running"]:
-        return False
-    if len(state) > 1:
-        return state[1] == "healthy"
-    return PROBES[service]()
+def containers(service):
+    return compose("ps", "-aq", service, check=False).stdout.split()
 
 
-def healthy(services, wait=180):
-    """True once every service is up, and still up a few seconds later (no crash loop)."""
-    deadline = time.time() + wait
-    while time.time() < deadline:
-        if all(is_up(s) for s in services):
-            time.sleep(8)
-            if all(is_up(s) for s in services):
-                return True
-        time.sleep(4)
-    return False
+def restart_counts(services):
+    """{container id: restarts so far}, to tell a new crash from an old one."""
+    counts = {}
+    for service in services:
+        for cid in containers(service):
+            out = run("docker", "inspect", "-f", "{{.Id}} {{.RestartCount}}", cid, check=False).stdout.split()
+            if len(out) == 2:
+                counts[out[0]] = int(out[1])
+    return counts
 
 
-def started(start, service):
-    """Runs start() and waits for the service; False if either fails."""
+def state(service, before):
+    """'up', 'starting', or 'down' once it has crashed or been found unhealthy."""
+    cids = containers(service)
+    out = run("docker", "inspect", "-f",
+              "{{.Id}} {{.State.Status}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
+              cids[0], check=False).stdout.split() if cids else []
+    if len(out) < 3:
+        return "starting"
+    cid, status, restarts, *health = out
+    if status in ("exited", "dead", "restarting") or int(restarts) > before.get(cid, 0) or health == ["unhealthy"]:
+        return "down"
+    if status != "running":
+        return "starting"
+    if health:
+        return "up" if health == ["healthy"] else "starting"
+    return "up" if PROBES[service]() else "starting"
+
+
+def started(start, services, wait=180):
+    """Runs start(), then True once every service is up and still up a few seconds later.
+    False at the first crash, failed health check, or after `wait` seconds."""
+    before = restart_counts(services)
     try:
         start()
     except (DeployError, subprocess.SubprocessError):
         return False
-    return healthy([service])
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        states = [state(s, before) for s in services]
+        if "down" in states:
+            return False
+        if all(s == "up" for s in states):
+            time.sleep(8)
+            states = [state(s, before) for s in services]
+            if all(s == "up" for s in states):
+                return True
+            if "down" in states:
+                return False
+        time.sleep(3)
+    return False
 
 
 # Parts
@@ -230,7 +254,7 @@ def apply_image(part, files, old, export):
         run("docker", "tag", live, previous)
     run("docker", "tag", candidate, live)
     write_files(part, files, old)
-    if started(lambda: compose("up", "-d", "--no-build", "--force-recreate", service), service):
+    if started(lambda: compose("up", "-d", "--no-build", "--force-recreate", service), [service]):
         log(f"{name}: live")
         return
     log(f"{name}: not healthy, putting the previous version back")
@@ -244,11 +268,11 @@ def apply_image(part, files, old, export):
 def apply_config(part, files, old, export):
     name, service = part["name"], part["service"]
     write_files(part, files, old)
-    if started(lambda: compose("restart", service), service):
+    if started(lambda: compose("up", "-d", "--no-build", "--force-recreate", service), [service]):
         log(f"{name}: restarted with the new config")
         return
     write_files(part, old, files)
-    compose("restart", service, check=False)
+    compose("up", "-d", "--no-build", "--force-recreate", service, check=False)
     raise DeployError(f"{name}: not healthy with the new config; the previous one runs again")
 
 
@@ -355,19 +379,14 @@ def deploy(sha, dry_run):
                 if part["kind"] in ("scripts", "compose"):
                     break  # what follows may depend on them
 
-        if "compose" in updated:
-            # Services whose settings changed and no part above recreated.
-            try:
-                compose("up", "-d", timeout=3600)
-                if not healthy(SERVICES):
-                    raise DeployError("not every service is healthy with the new compose.yaml")
-            except (DeployError, subprocess.SubprocessError) as e:
-                log(f"compose: FAILED: {e}; putting the previous compose.yaml back")
-                part, files, old, _ = next(p for p in plan if p[0]["name"] == "compose")
-                write_files(part, old, files)
-                compose("up", "-d", check=False, timeout=3600)
-                updated.remove("compose")
-                failed.append("compose")
+        # Services whose settings changed and that no part above recreated.
+        if "compose" in updated and not started(lambda: compose("up", "-d", timeout=3600), SERVICES):
+            log("compose: FAILED: not every service is healthy with it; putting the previous one back")
+            part, files, old, _ = next(p for p in plan if p[0]["name"] == "compose")
+            write_files(part, old, files)
+            compose("up", "-d", check=False, timeout=3600)
+            updated.remove("compose")
+            failed.append("compose")
     return updated, failed
 
 
