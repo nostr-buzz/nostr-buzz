@@ -3133,4 +3133,13 @@ export const fa: Record<string, string> = {
   "{n} sats each, from {people} people": "نفری {n} ساتوشی، از {people} نفر",
   "Enter the total": "مجموع را وارد کنید",
   "Couldn't send it": "ارسال نشد",
+  "Question": "پرسش",
+  "Answers": "پاسخ‌ها",
+  "Choose one": "یکی را انتخاب کنید",
+  "Choose any": "هر چند تا را انتخاب کنید",
+  "New poll": "نظرسنجی تازه",
+  "Add answer": "افزودن پاسخ",
+  "Answer {n}": "پاسخ {n}",
+  "Remove answer {n}": "حذف پاسخ {n}",
+  "Allow more than one answer": "بیش از یک پاسخ مجاز باشد",
 };

@@ -389,6 +389,15 @@ paid when its author is a listed member, the invoice is for exactly the share an
 to its payment hash. The requester can send `Split marked paid` + newline +
 `buzz-split-mark-v1:<split message id>:<member pubkey>`; only the requester's mark counts.
 
+## Chat polls
+
+In any chat or group, a poll is an encrypted text message that other apps show as a readable list:
+the first line is `📊 <question>`, then one line per answer starting with its keycap
+(`1️⃣ ` to `🔟 `, two to ten answers in order), and the last line is `buzz-poll-v1:single` or
+`buzz-poll-v1:multi`. A vote is the chat's own encrypted reaction to the poll with the answer's keycap,
+so voting adds no messages. With `single`, only a voter's latest keycap counts, and clients remove the
+voter's earlier keycap reaction when they change their vote. With `multi`, each keycap counts.
+
 ## Badges
 
 No new event kinds. Badges follow [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md).

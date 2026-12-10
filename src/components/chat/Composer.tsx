@@ -3,7 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { CalendarClock, ChartBar, Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -12,6 +12,7 @@ import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
 import { SplitBillDialog } from '@/components/chat/SplitBillDialog';
+import { ChatPollDialog } from '@/components/chat/ChatPollDialog';
 import { ScheduledMessagesButton } from '@/components/chat/ScheduledMessages';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
@@ -141,6 +142,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   }, [draftId, editing, pickedEmoji, text]);
   const [requestingPayment, setRequestingPayment] = useState(false);
   const [splittingBill, setSplittingBill] = useState(false);
+  const [makingPoll, setMakingPoll] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -423,6 +425,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         {splittingBill && <SplitBillDialog conversation={conversation} onClose={() => setSplittingBill(false)} />}
+        {makingPoll && <ChatPollDialog conversationId={conversation.id} onClose={() => setMakingPoll(false)} />}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
         {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
           onOpenChange={setScheduling} onChange={(at) => at !== undefined && schedule(at)} />}
@@ -505,6 +508,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
                 {conversation.isGroup && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
+                {!basic && !conversation.isSelf && <DropdownMenuItem onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
                 <DropdownMenuItem disabled={!canSchedule} onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>}

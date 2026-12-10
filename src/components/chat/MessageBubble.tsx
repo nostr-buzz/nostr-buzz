@@ -16,9 +16,11 @@ import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
+import { ChatPollCard } from '@/components/chat/ChatPollCard';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
+import { isPollKey, parseChatPoll } from '@/lib/dm/chatPoll';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -160,7 +162,7 @@ function reminderText(message: ChatMessage): string {
 }
 
 export function MessageBubble(props: MessageBubbleProps) {
-  const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump, tile = false } = props;
+  const { message, mine, conversation, first, last, replyTarget, reactions: allReactions, edited, onReply, onEdit, onJump, tile = false } = props;
   const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
   const { settings } = useChatSettings();
   const starred = isStarred(message.id);
@@ -183,13 +185,16 @@ export function MessageBubble(props: MessageBubbleProps) {
   const split = useMemo(() => groupText ? parseBillSplit(message.content) : undefined, [groupText, message.content]);
   const splitUpdate = useMemo(() => groupText ? parseSplitUpdate(message.content) : undefined, [groupText, message.content]);
   const receipt = (privateText && chatReceipt(message.content)) || !!splitUpdate;
+  const poll = useMemo(() => message.kind === DM_KIND.chat && !conversation.isSelf ? parseChatPoll(message.content) : undefined, [message.kind, message.content, conversation.isSelf]);
+  // A poll's votes are keycap reactions: counted on the poll, not shown again as reactions.
+  const reactions = useMemo(() => poll ? allReactions?.filter((group) => !isPollKey(group.emoji)) : allReactions, [poll, allReactions]);
   const isLocal = message.id.startsWith('local-');
   // Unsent while offline: it goes out by itself once the network returns, so it isn't an error.
   const waiting = mine && message.status === 'failed' && !online && resendsByItself(message);
   // A local message is an upload that has not been sent yet: its file is still in memory.
   const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
-  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !split && !receipt && !isBuzz(message) && message.status !== 'sending';
+  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !split && !poll && !receipt && !isBuzz(message) && message.status !== 'sending';
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
@@ -219,7 +224,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
-  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !receipt ? message.content : undefined);
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
   const translate = async () => {
     if (translation) return setTranslation(undefined);
@@ -810,6 +815,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <ChatPaymentCard key={invoice.paymentHash} message={message} terms={invoice} viewer={props.viewer} conversation={conversation} />
                 ) : split ? (
                   <BillSplitCard message={message} split={split} viewer={props.viewer} conversation={conversation} />
+                ) : poll ? (
+                  <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !message.status} />
                 ) : splitUpdate ? (
                   <span className="py-1 text-sm">{splitUpdate.type === 'paid' ? t('Paid their share') : t('Marked a share paid')}</span>
                 ) : receipt ? (

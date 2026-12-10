@@ -3133,4 +3133,13 @@ export const ar: Record<string, string> = {
   "{n} sats each, from {people} people": "{n} ساتوشي لكل شخص، من {people} أشخاص",
   "Enter the total": "أدخل المجموع",
   "Couldn't send it": "تعذّر الإرسال",
+  "Question": "السؤال",
+  "Answers": "الإجابات",
+  "Choose one": "اختر واحدًا",
+  "Choose any": "اختر ما تشاء",
+  "New poll": "استطلاع جديد",
+  "Add answer": "إضافة إجابة",
+  "Answer {n}": "الإجابة {n}",
+  "Remove answer {n}": "إزالة الإجابة {n}",
+  "Allow more than one answer": "السماح بأكثر من إجابة",
 };
