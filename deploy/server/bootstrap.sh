@@ -8,7 +8,7 @@ ROOT=/opt/nostr-buzz
 SITE=/srv/nostr-buzz/site
 
 apt-get update -q
-apt-get install -yq ca-certificates curl git ufw brotli sqlite3 jq python3 unattended-upgrades age
+apt-get install -yq ca-certificates curl git ufw brotli sqlite3 jq python3 unattended-upgrades age fail2ban python3-systemd
 
 # Docker Engine from Docker's own repository.
 if ! command -v docker > /dev/null; then
@@ -54,6 +54,41 @@ for rule in 22/tcp 80/tcp 443/tcp 443/udp 3478/tcp 3478/udp 49160:49360/udp; do
   ufw allow "$rule" > /dev/null
 done
 ufw --force enable > /dev/null
+
+# SSH takes keys only, once root has one (a fresh host may still be reached by password).
+# Password guessing starts within minutes of a server going online. sshd keeps the first value
+# it reads, and this file is read before 50-cloud-init.conf, which allows passwords.
+ssh_policy='# nostr.buzz (bootstrap.sh): sign in with a key only.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password'
+if [ -s /root/.ssh/authorized_keys ] && [ "$(cat /etc/ssh/sshd_config.d/00-nostr-buzz.conf 2> /dev/null)" != "$ssh_policy" ]; then
+  echo "$ssh_policy" > /etc/ssh/sshd_config.d/00-nostr-buzz.conf
+  if ! sshd -t; then
+    rm -f /etc/ssh/sshd_config.d/00-nostr-buzz.conf
+    echo "sshd refused the key-only settings; left SSH as it was." >&2
+    exit 1
+  fi
+  systemctl try-reload-or-restart ssh
+fi
+
+# Addresses that keep failing to sign in are blocked: an hour at first, longer each time they return.
+# Ubuntu names the service ssh.service, not the sshd.service fail2ban looks for by default.
+jail='[sshd]
+enabled = true
+backend = systemd
+journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd
+mode = aggressive
+maxretry = 5
+findtime = 10m
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w'
+if [ "$(cat /etc/fail2ban/jail.d/nostr-buzz.conf 2> /dev/null)" != "$jail" ]; then
+  echo "$jail" > /etc/fail2ban/jail.d/nostr-buzz.conf
+  systemctl enable fail2ban > /dev/null 2>&1
+  systemctl restart fail2ban
+fi
 
 # Folders. Data folders belong to the user each container runs as.
 install -d -m 0755 "$ROOT" "$ROOT/bin" "$ROOT/edge" "$SITE" "$SITE/releases"

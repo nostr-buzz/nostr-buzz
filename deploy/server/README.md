@@ -157,6 +157,12 @@ Restore a service: `docker compose stop <service>`, unpack its archive over `dat
   sends HSTS, `nosniff` and `frame-ancestors 'self'`.
 - Security updates install themselves (unattended-upgrades). Docker updates are left for a
   planned moment.
+- SSH takes keys only (`/etc/ssh/sshd_config.d/00-nostr-buzz.conf`), once root has a key in
+  `authorized_keys`. The host saw about 3,500 password guesses a day before this.
+- fail2ban blocks an address after 5 failed sign-ins in 10 minutes: an hour at first, up to a week
+  when it keeps coming back. `fail2ban-client status sshd` lists who is blocked, and
+  `fail2ban-client set sshd unbanip <ip>` lets one back in. Locked out of SSH altogether: the
+  hosting provider's web console still works.
 
 ## Fresh install
 
