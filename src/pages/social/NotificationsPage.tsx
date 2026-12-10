@@ -13,6 +13,7 @@ import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { SpamFold } from '@/components/social/SpamFold';
+import { ZapTierMark } from '@/components/social/ZapTierPicker';
 import { Button } from '@/components/ui/button';
 import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -247,7 +248,9 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
 
   return (
     <div ref={item.type === 'like' ? likeRowRef : undefined} className="relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30">
-      <action.icon className={`mt-1 size-7 shrink-0 ${action.className}`} aria-hidden="true" />
+      {item.type === 'zap'
+        ? <ZapTierMark sats={item.sats} className="mt-0.5 size-8 rounded-[10px] shadow-md" iconClassName="size-4" />
+        : <action.icon className={`mt-1 size-7 shrink-0 ${action.className}`} aria-hidden="true" />}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           {item.anonymous ? (
