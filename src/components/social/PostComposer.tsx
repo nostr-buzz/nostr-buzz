@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -79,6 +79,8 @@ const fromDraft = (media: readonly DraftMedia[]): Attachment[] =>
 
 interface PostComposerProps {
   initialText?: string;
+  /** Photos or videos attached as the composer opens, as if chosen (a picture made in the app). */
+  initialFiles?: readonly File[];
   replyTo?: NostrEvent;
   quote?: NostrEvent;
   onDone?: () => void;
@@ -94,7 +96,7 @@ interface PostComposerProps {
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community }: PostComposerProps) {
+export function PostComposer({ initialText = '', initialFiles, replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community }: PostComposerProps) {
   const { user } = useCurrentUser();
   const owner = user?.pubkey;
   // New posts can be saved and scheduled. The home composer also keeps what is typed.
@@ -174,34 +176,6 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
     element.style.height = `${Math.min(element.scrollHeight, 320)}px`;
   }, [text, preview]);
 
-  if (!user) {
-    return (
-      <div className={cn('flex items-center justify-between gap-4 border-b px-4 py-4', className)}>
-        <p className="text-sm text-muted-foreground">{t('Join to post, reply and like.')}</p>
-        <LoginArea className="max-w-40" />
-      </div>
-    );
-  }
-
-  const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
-  const hasContent = text.trim().length > 0 || attachments.length > 0;
-  const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
-  const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
-  const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading;
-
-  const insertText = (value: string, hashtag = false) => {
-    const element = textareaRef.current;
-    if (!element || busy) return;
-    const { selectionStart: start, selectionEnd: end } = element;
-    const prefix = hashtag && start > 0 && !/\s/.test(text[start - 1]) ? ' ' : '';
-    const inserted = prefix + value + (hashtag ? text.slice(start, end) : '');
-    setText(text.slice(0, start) + inserted + text.slice(end));
-    requestAnimationFrame(() => {
-      element.focus();
-      element.setSelectionRange(start + inserted.length, start + inserted.length);
-    });
-  };
-
   const addFiles = async (files: File[]) => {
     if (busy || uploadLock.current || !files.length) return;
     const media = files.filter(file => file.type.startsWith('image/') || safeMediaType(file.type, 'video') !== 'application/octet-stream');
@@ -259,6 +233,43 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
       uploadLock.current = false;
       setUploading(false);
     }
+  };
+
+  // Files handed in go in once, as soon as there is someone to upload them.
+  const filesStarted = useRef(false);
+  const attachInitialFiles = useEffectEvent(() => {
+    if (filesStarted.current || !owner || !initialFiles?.length) return;
+    filesStarted.current = true;
+    void addFiles([...initialFiles]);
+  });
+  useEffect(() => attachInitialFiles(), [owner]);
+
+  if (!user) {
+    return (
+      <div className={cn('flex items-center justify-between gap-4 border-b px-4 py-4', className)}>
+        <p className="text-sm text-muted-foreground">{t('Join to post, reply and like.')}</p>
+        <LoginArea className="max-w-40" />
+      </div>
+    );
+  }
+
+  const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
+  const hasContent = text.trim().length > 0 || attachments.length > 0;
+  const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
+  const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
+  const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading;
+
+  const insertText = (value: string, hashtag = false) => {
+    const element = textareaRef.current;
+    if (!element || busy) return;
+    const { selectionStart: start, selectionEnd: end } = element;
+    const prefix = hashtag && start > 0 && !/\s/.test(text[start - 1]) ? ' ' : '';
+    const inserted = prefix + value + (hashtag ? text.slice(start, end) : '');
+    setText(text.slice(0, start) + inserted + text.slice(end));
+    requestAnimationFrame(() => {
+      element.focus();
+      element.setSelectionRange(start + inserted.length, start + inserted.length);
+    });
   };
 
   const submit = async () => {
@@ -611,12 +622,14 @@ export function ComposeDialog({
   open,
   onOpenChange,
   initialText,
+  initialFiles,
   replyTo,
   quote,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialText?: string;
+  initialFiles?: readonly File[];
   replyTo?: NostrEvent;
   quote?: NostrEvent;
 }) {
@@ -654,7 +667,7 @@ export function ComposeDialog({
             <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
             <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>
           </DialogHeader>
-          <PostComposer inDialog initialText={initialText} replyTo={replyTo} quote={quote} onDirty={onDirty} onDone={close} draftRef={draft} autoFocus />
+          <PostComposer inDialog initialText={initialText} initialFiles={initialFiles} replyTo={replyTo} quote={quote} onDirty={onDirty} onDone={close} draftRef={draft} autoFocus />
         </DialogContent>
       </Dialog>
       <AlertDialog open={asking} onOpenChange={setAsking}>

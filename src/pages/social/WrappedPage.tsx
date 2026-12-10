@@ -1,12 +1,13 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
-import { Download, Loader2, Pause, Play, RotateCcw, Share2, X } from 'lucide-react';
+import { Download, Feather, Loader2, Pause, Play, RotateCcw, Share2, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BeeMark } from '@/components/brand/Brand';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { ZapTierMark } from '@/components/social/ZapTierPicker';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@ import { useWrapped } from '@/hooks/useWrapped';
 import { displayName } from '@/lib/format';
 import { direction, locale, t, tf } from '@/lib/i18n';
 import { saveBlobUrl } from '@/lib/media/blobs';
+import { usePageShown } from '@/lib/pageShown';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { type WrappedStats, wrappedSeason } from '@/lib/social/wrapped';
 import { drawWrapped } from '@/lib/social/wrappedImage';
@@ -93,6 +95,7 @@ export default function WrappedPage() {
 /** The story of one person's year, over the page. */
 export function WrappedStory({ pubkey, year, onClose }: { pubkey: string; year: number; onClose: () => void }) {
   const wrapped = useWrapped(pubkey, year);
+  const shown = usePageShown();
   const stats = wrapped.data;
   const slides = useMemo<SlideKey[]>(() => {
     if (!stats) return ['intro'];
@@ -107,6 +110,8 @@ export function WrappedStory({ pubkey, year, onClose }: { pubkey: string; year: 
   }, [stats]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  /** The picture on its way into a new post, written in the post dialog first. */
+  const [posting, setPosting] = useState<readonly File[] | null>(null);
   const [held, setHeld] = useState(false);
   const press = useRef<{ at: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -143,7 +148,11 @@ export function WrappedStory({ pubkey, year, onClose }: { pubkey: string; year: 
     event.preventDefault();
   };
 
+  // The story is drawn over the whole window, outside its page, so hiding the page leaves it
+  // on screen; and a hidden page runs no effects, so the dialog could not close itself either.
+  if (!shown) return null;
   return (
+    <>
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm" />
@@ -207,12 +216,16 @@ export function WrappedStory({ pubkey, year, onClose }: { pubkey: string; year: 
               {current === 'zaps' && stats && <ZapsSlide stats={stats} />}
               {current === 'friends' && stats && <FriendsSlide friends={stats.friends} />}
               {current === 'emoji' && stats?.emoji && <EmojiSlide emoji={stats.emoji.emoji} count={stats.emoji.count} />}
-              {current === 'share' && stats && <ShareSlide stats={stats} pubkey={pubkey} onReplay={() => setIndex(0)} />}
+              {current === 'share' && stats && <ShareSlide stats={stats} pubkey={pubkey} onReplay={() => setIndex(0)} onPost={(file) => setPosting([file])} />}
             </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+    {/* Beside the story, not inside it: typing and taps in the post stay out of the story's
+        keys and taps. Back on the last slide once posted or closed. */}
+    {posting && <ComposeDialog open initialFiles={posting} onOpenChange={(open) => !open && setPosting(null)} />}
+    </>
   );
 }
 
@@ -318,7 +331,7 @@ function EmojiSlide({ emoji, count }: { emoji: string; count: number }) {
   );
 }
 
-function ShareSlide({ stats, pubkey, onReplay }: { stats: WrappedStats; pubkey: string; onReplay: () => void }) {
+function ShareSlide({ stats, pubkey, onReplay, onPost }: { stats: WrappedStats; pubkey: string; onReplay: () => void; onPost: (file: File) => void }) {
   const { toast } = useToast();
   // Fixed calls for at most five people, so their names and photos are known before drawing.
   const me = useAuthor(pubkey);
@@ -351,9 +364,10 @@ function ShareSlide({ stats, pubkey, onReplay }: { stats: WrappedStats; pubkey: 
     };
   }, [ready, stats, pubkey, metadata]);
 
+  const picture = () => image && new File([image.blob], file, { type: 'image/png' });
   const share = async () => {
-    if (!image) return;
-    const shared = new File([image.blob], file, { type: 'image/png' });
+    const shared = picture();
+    if (!image || !shared) return;
     try {
       if (navigator.canShare?.({ files: [shared] })) await navigator.share({ files: [shared], text: alt });
       else saveBlobUrl(image.url, file);
@@ -371,10 +385,16 @@ function ShareSlide({ stats, pubkey, onReplay }: { stats: WrappedStats; pubkey: 
           : <span className="grid size-full place-items-center" role="status" aria-label={t('Making your picture')}><Loader2 className="size-8 motion-safe:animate-spin" /></span>}
       </div>
       <div className="flex w-full max-w-[19rem] gap-2">
-        <Button type="button" className="h-12 flex-1 rounded-full bg-amber-400 font-bold text-stone-950 hover:bg-amber-300" disabled={!image} onClick={() => void share()}>
+        <Button type="button" className="h-12 flex-1 rounded-full bg-amber-400 font-bold text-stone-950 hover:bg-amber-300" disabled={!image} onClick={() => {
+          const posted = picture();
+          if (posted) onPost(posted);
+        }}>
+          <Feather />{t('Post')}
+        </Button>
+        <Button type="button" variant="secondary" className="h-12 flex-1 rounded-full font-bold" disabled={!image} onClick={() => void share()}>
           <Share2 />{t('Share')}
         </Button>
-        <Button type="button" variant="secondary" className="h-12 rounded-full px-5" disabled={!image} onClick={() => image && saveBlobUrl(image.url, file)} aria-label={t('Save picture')}>
+        <Button type="button" variant="secondary" className="size-12 shrink-0 rounded-full px-0" disabled={!image} onClick={() => image && saveBlobUrl(image.url, file)} aria-label={t('Save picture')} title={t('Save picture')}>
           <Download />
         </Button>
       </div>
