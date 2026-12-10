@@ -86,6 +86,31 @@ AccuracySec=5s
 WantedBy=timers.target
 EOF
 
+# The services follow each tested commit (server-update.py), checked every minute.
+cat > /etc/systemd/system/nostr-buzz-server.service << EOF
+[Unit]
+Description=Update nostr.buzz's services from GitHub
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90min
+ExecStart=/usr/bin/python3 $ROOT/bin/server-update.py
+EOF
+cat > /etc/systemd/system/nostr-buzz-server.timer << 'EOF'
+[Unit]
+Description=Check for a new nostr.buzz commit every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+EOF
+
 # Nightly backups.
 cat > /etc/systemd/system/nostr-buzz-backup.service << EOF
 [Unit]
@@ -108,5 +133,10 @@ RandomizedDelaySec=10m
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
+
+# Updates and backups start once the server has its secrets (README.md, "Fresh install").
+if [ -f "$ROOT/secrets/push.env" ]; then
+  systemctl enable --now nostr-buzz-site.timer nostr-buzz-server.timer nostr-buzz-backup.timer 2> /dev/null
+fi
 
 echo "Host ready: $(docker --version), firewall $(ufw status | head -1 | cut -d' ' -f2)"
