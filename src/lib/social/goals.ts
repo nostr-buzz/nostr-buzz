@@ -88,3 +88,17 @@ export function linkedGoal(event: NostrEvent): { id: string; relay?: string } | 
 export const GOAL_TARGETS = [21_000, 100_000, 500_000, 1_000_000] as const;
 /** How long a new goal can stay open, in days (0: no end). */
 export const GOAL_DAYS = [0, 7, 30, 90] as const;
+/** The most a new goal can ask for, in sats (1 bitcoin). */
+export const MAX_NEW_GOAL_SATS = 100_000_000;
+
+/** A goal being written in the composer: the text above it says what it is for. */
+export interface GoalDraft {
+  sats: number;
+  /** How long it stays open; `0` means no end. */
+  days: number;
+}
+
+export const NEW_GOAL: GoalDraft = { sats: GOAL_TARGETS[1], days: 30 };
+
+/** Whether a goal no longer takes zaps (unix seconds). */
+export const goalClosed = (goal: Pick<ZapGoal, 'closedAt'>, now: number) => !!goal.closedAt && goal.closedAt <= now;

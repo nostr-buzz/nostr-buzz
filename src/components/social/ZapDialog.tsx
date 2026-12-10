@@ -19,12 +19,14 @@ import { useCashuEngine, useNutzapTarget } from '@/hooks/useCashu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { refreshGoal } from '@/hooks/useGoals';
 import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { displayName } from '@/lib/format';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { ARTICLE_KIND } from '@/lib/social/articles';
+import { ZAP_GOAL } from '@/lib/social/goals';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
@@ -246,7 +248,10 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
 
   // A payment that may still be in flight is not reported: it could yet fail.
   const paidSats = step.name === 'done' && !step.pending ? step.sats : 0;
-  const reportPaid = useEffectEvent((sats: number) => onPaid?.(sats));
+  const reportPaid = useEffectEvent((sats: number) => {
+    if (event?.kind === ZAP_GOAL) refreshGoal(queryClient, event.id);
+    onPaid?.(sats);
+  });
   useEffect(() => {
     if (paidSats > 0) reportPaid(paidSats);
   }, [paidSats]);
@@ -291,7 +296,8 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
           </DialogTitle>
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
             ? t('No fee') : event?.kind === EMOJI_PACK_KIND ? t('Send sats for this emoji pack.')
-            : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
+            : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event?.kind === ZAP_GOAL ? t('Send sats towards this goal.')
+            : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (

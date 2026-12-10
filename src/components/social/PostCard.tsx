@@ -42,8 +42,10 @@ import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
+import { ZAP_GOAL } from '@/lib/social/goals';
 import { mediaPostText, VIDEO_KINDS } from '@/lib/social/media';
 import { PollView } from '@/components/social/Poll';
+import { GoalView } from '@/components/social/Goal';
 import { PostTranslation } from '@/components/social/PostTranslation';
 import { useCommunity } from '@/hooks/useCommunities';
 import { communityRoute, parseCommunityAddress, postCommunity } from '@/lib/social/communities';
@@ -267,6 +269,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           )}
           {(!warning || revealed) && <PostTranslation text={event.content} />}
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
+          {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
 
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
@@ -397,7 +400,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         }}
       />
 
-      {event.kind === NOTE || event.kind === POLL ? <DropdownMenu>
+      {event.kind === NOTE || event.kind === POLL || event.kind === ZAP_GOAL ? <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}>
             <Share className="size-[18px]" />
@@ -538,6 +541,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
       <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}
     </div>
   );
 }

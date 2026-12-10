@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, Split, X } from 'lucide-react';
+import { CalendarClock, Check, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -30,8 +30,10 @@ import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
 import { DraftsDialog, ScheduleChip, ScheduleDialog } from '@/components/social/PostDrafts';
+import { GoalEditor } from '@/components/social/Goal';
 import { PollEditor } from '@/components/social/Poll';
 import { ZapSplitChip, ZapSplitEditor } from '@/components/social/ZapSplitEditor';
+import { type GoalDraft, MAX_NEW_GOAL_SATS, NEW_GOAL } from '@/lib/social/goals';
 import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
 import { type SplitDraft, zapSplitTags } from '@/lib/social/zapSplits';
 import type { Community } from '@/lib/social/communities';
@@ -118,6 +120,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   const [scheduling, setScheduling] = useState(false);
   /** A poll being added to a new post. Polls go out at once, without photos. */
   const [poll, setPoll] = useState<PollDraft | null>(null);
+  /** A zap goal (NIP-75) being made of a new post: the text says what it is for, a photo is its picture. */
+  const [goal, setGoal] = useState<GoalDraft | null>(null);
   /** People who share this post's zaps (NIP-57 zap splits); unset sends them all to the author. */
   const [splits, setSplits] = useState<SplitDraft | null>(null);
   const [splitting, setSplitting] = useState(false);
@@ -135,7 +139,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0 || poll !== null;
+  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0 || poll !== null || goal !== null;
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -182,7 +186,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
   const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
   const hasContent = text.trim().length > 0 || attachments.length > 0;
   const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
-  const canPost = hasContent && pollReady && uploads.length === attachments.length && !busy && !uploading;
+  const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
+  const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading;
 
   const insertText = (value: string, hashtag = false) => {
     const element = textareaRef.current;
@@ -267,6 +272,12 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
       if (poll && allowDrafts) {
         const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
         await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
+      } else if (goal && allowDrafts) {
+        const closedAt = goal.days ? Math.floor(Date.now() / 1000) + goal.days * 86_400 : undefined;
+        // The first photo is the goal's picture; anything else stays in the text.
+        const cover = uploads.find(item => item.tags.some(([name, value]) => name === 'm' && value?.startsWith('image/')));
+        const description = [text.trim(), ...uploads.filter(item => item !== cover).map(item => item.url)].filter(Boolean).join('\n');
+        await actions.goal(description, { title: text, sats: goal.sats, closedAt, image: cover?.url }, tags);
       } else if (scheduleAt !== undefined && allowDrafts) {
         if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
         const draft = snapshot();
@@ -286,6 +297,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
       setDraftId(undefined);
       setScheduleAt(undefined);
       setPoll(null);
+      setGoal(null);
       setSplits(null);
       onDone?.();
     } catch (error) {
@@ -365,7 +377,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
               }}
               rows={2}
               dir="auto"
-              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : t('What is happening?')}
+              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
               aria-label={replyTo ? t('Reply') : t('Post')}
               className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
@@ -424,6 +436,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
             })()}
 
             {poll && <PollEditor value={poll} onChange={setPoll} onRemove={() => setPoll(null)} disabled={busy} />}
+            {goal && <GoalEditor value={goal} onChange={setGoal} onRemove={() => setGoal(null)} disabled={busy} />}
 
             {scheduleAt !== undefined && (
               <div className="mt-2">
@@ -454,7 +467,7 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
           className={toolClass}
           title={t('Add photos or videos')}
           aria-label={t('Add photos or videos')}
-          disabled={attachments.length >= MAX_ATTACHMENTS || uploading || busy || poll !== null}
+          disabled={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || uploading || busy || poll !== null}
           onClick={() => fileRef.current?.click()}
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
@@ -497,13 +510,27 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
             aria-label={poll ? t('Remove poll') : t('Add poll')}
             title={poll ? t('Remove poll') : t('Add poll')}
             aria-pressed={poll !== null}
-            disabled={busy || attachments.length > 0 || scheduleAt !== undefined}
+            disabled={busy || attachments.length > 0 || scheduleAt !== undefined || goal !== null}
             onClick={() => setPoll(poll ? null : NEW_POLL)}
           >
             <ListChecks />
           </Button>
         )}
-        {allowDrafts && !poll && (
+        {allowDrafts && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, goal && 'bg-amber-500/15')}
+            aria-label={goal ? t('Remove goal') : t('Add zap goal')}
+            title={goal ? t('Remove goal') : t('Add zap goal')}
+            aria-pressed={goal !== null}
+            disabled={busy || attachments.length > 1 || scheduleAt !== undefined || poll !== null}
+            onClick={() => setGoal(goal ? null : NEW_GOAL)}
+          >
+            <Target />
+          </Button>
+        )}
+        {allowDrafts && !poll && !goal && (
           <Button
             variant="ghost"
             size="icon"

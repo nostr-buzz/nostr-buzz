@@ -1516,3 +1516,33 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
     --zap-hold: 1;
   }
 }
+
+/* Zap goals: the bar grows to what has been raised, with a sweep of light; a full bar glows. */
+.goal-bar {
+  min-width: 0;
+}
+
+.goal-bar-shine {
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.5) 47%, rgb(255 255 255 / 0.1) 56%, transparent 70%);
+  translate: -130% 0;
+}
+
+.goal-bar-full {
+  box-shadow: 0 0 12px rgb(245 158 11 / 0.55);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goal-bar {
+    transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @starting-style {
+    .goal-bar {
+      width: 0;
+    }
+  }
+
+  .goal-bar-shine {
+    animation: zap-tier-shine-loop 3.2s cubic-bezier(0.3, 0, 0.2, 1) 1.2s infinite;
+  }
+}

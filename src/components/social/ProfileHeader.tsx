@@ -12,6 +12,7 @@ import { MessageText } from '@/components/chat/MessageText';
 import { ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
+import { GoalView } from '@/components/social/Goal';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { ProfileStoryHighlights } from '@/components/social/StoryHighlights';
@@ -24,6 +25,7 @@ import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
+import { useOpenGoal } from '@/hooks/useGoals';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useToast } from '@/hooks/useToast';
@@ -219,6 +221,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           {page && user && !isMe && !blocked && <Tile icon={Award} label={t('Badge')} onClick={() => setDialog('badge')} />}
           <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />
         </div>
+        {page && !blocked && <ProfileGoal pubkey={pubkey} />}
         {page && !blocked && <ProfileStoryHighlights key={pubkey} pubkey={pubkey} mine={isMe} />}
       </div>
 
@@ -228,6 +231,13 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
       {isMe && <EditProfileDialog open={dialog === 'edit'} onOpenChange={(open) => !open && setDialog(null)} />}
     </div>
   );
+}
+
+/** The person's newest zap goal that is still open. */
+function ProfileGoal({ pubkey }: { pubkey: string }) {
+  const goal = useOpenGoal(pubkey);
+  if (!goal.data) return null;
+  return <div className="mt-4"><GoalView event={goal.data} variant="profile" /></div>;
 }
 
 /** QR code and links for a profile. */

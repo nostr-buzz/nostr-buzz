@@ -6,9 +6,11 @@ import { useCallback } from 'react';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { refreshGoal } from '@/hooks/useGoals';
 import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { t, tf } from '@/lib/i18n';
+import { ZAP_GOAL } from '@/lib/social/goals';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, payInvoiceWithNote, type PaymentNote } from '@/lib/wallet/paymentNotes';
@@ -77,6 +79,7 @@ export function useQuickZap() {
       throw error;
     } finally {
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+      if (event.kind === ZAP_GOAL) refreshGoal(queryClient, event.id);
     }
   }, [user, wallet, nostr, discovery, queryClient, relayList]);
 
