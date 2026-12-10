@@ -15,8 +15,10 @@ import { EncryptedFile } from '@/components/chat/EncryptedFile';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
+import { BillSplitCard } from '@/components/chat/BillSplitCard';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
+import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -177,14 +179,17 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canUseEnhancedActions = !basic && message.protocol === 'nip17';
   const privateText = !conversation.isGroup && !conversation.isSelf && (message.kind === DM_KIND.chat || message.kind === DM_KIND.legacy);
   const invoice = useMemo(() => privateText ? chatInvoice(message.content) : undefined, [privateText, message.content]);
-  const receipt = privateText && chatReceipt(message.content);
+  const groupText = conversation.isGroup && message.kind === DM_KIND.chat;
+  const split = useMemo(() => groupText ? parseBillSplit(message.content) : undefined, [groupText, message.content]);
+  const splitUpdate = useMemo(() => groupText ? parseSplitUpdate(message.content) : undefined, [groupText, message.content]);
+  const receipt = (privateText && chatReceipt(message.content)) || !!splitUpdate;
   const isLocal = message.id.startsWith('local-');
   // Unsent while offline: it goes out by itself once the network returns, so it isn't an error.
   const waiting = mine && message.status === 'failed' && !online && resendsByItself(message);
   // A local message is an upload that has not been sent yet: its file is still in memory.
   const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
-  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !receipt && !isBuzz(message) && message.status !== 'sending';
+  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !split && !receipt && !isBuzz(message) && message.status !== 'sending';
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
@@ -193,7 +198,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canPin = canModerate && canUseEnhancedActions && !isLocal && !message.status;
   const canReply = !isLocal && message.status !== 'failed';
   // Text and files can be forwarded (not calls, buzzes or group invites).
-  const canForward = !isLocal && !message.status && !invoice && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
+  const canForward = !isLocal && !message.status && !invoice && !split && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
   const [forwarding, setForwarding] = useState(false);
   const [reminding, setReminding] = useState(false);
   const reminder = useReminder(props.viewer, message.id);
@@ -214,7 +219,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
-  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !receipt ? message.content : undefined);
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
   const translate = async () => {
     if (translation) return setTranslation(undefined);
@@ -803,6 +808,10 @@ export function MessageBubble(props: MessageBubbleProps) {
               <div className="flex min-w-0 flex-col gap-1">
                 {invoice ? (
                   <ChatPaymentCard key={invoice.paymentHash} message={message} terms={invoice} viewer={props.viewer} conversation={conversation} />
+                ) : split ? (
+                  <BillSplitCard message={message} split={split} viewer={props.viewer} conversation={conversation} />
+                ) : splitUpdate ? (
+                  <span className="py-1 text-sm">{splitUpdate.type === 'paid' ? t('Paid their share') : t('Marked a share paid')}</span>
                 ) : receipt ? (
                   <span className="py-1 text-sm">{t('Payment update')}</span>
                 ) : message.kind === DM_KIND.file ? (

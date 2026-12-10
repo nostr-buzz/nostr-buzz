@@ -378,6 +378,17 @@ by a newline and `buzz-payment-v1:<request event id>:<payment hash>:<preimage>`.
 Both forms stay inside the encrypted chat. Clients match the original request and payment hash,
 verify the author's identity for an acknowledgement, and verify the preimage for a proof.
 
+### Split bills
+
+In a group chat, a split is an encrypted text message whose first line is readable by other apps
+(`Split bill: <share> sats each`), an optional second line is the note, and the last line is
+`buzz-split-v1:<share sats>:<total sats>:<member pubkey>,<member pubkey>,...`. Members pay their
+share to the requester's Lightning address (LNURL-pay from the requester's kind 0 profile) and send
+`Split paid` + newline + `buzz-split-paid-v1:<split message id>:<bolt11>:<preimage>`. A share counts as
+paid when its author is a listed member, the invoice is for exactly the share and the preimage hashes
+to its payment hash. The requester can send `Split marked paid` + newline +
+`buzz-split-mark-v1:<split message id>:<member pubkey>`; only the requester's mark counts.
+
 ## Badges
 
 No new event kinds. Badges follow [NIP-58](https://github.com/nostr-protocol/nips/blob/master/58.md).

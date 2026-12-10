@@ -191,6 +191,8 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (isGroupJoin(message)) return GROUP_JOIN_CONTENT;
   if (/^lightning:lnbc[0-9]/i.test(message.content)) return 'Payment request';
   if (/^Payment (received|proof)\nbuzz-payment-v1:/.test(message.content)) return 'Payment update';
+  if (/^Split bill:.*\n(?:.*\n)?buzz-split-v1:/.test(message.content)) return '🧾 Split bill';
+  if (/^Split (paid|marked paid)\nbuzz-split-(paid|mark)-v1:/.test(message.content)) return 'Payment update';
   if (message.kind === DM_KIND.file) {
     const type = getTagValue(message, 'file-type') ?? '';
     if (type.startsWith('image/')) return '📷 Photo';
