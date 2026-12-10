@@ -1,4 +1,4 @@
-import { Award, Bell, Bookmark, BookOpen, CalendarDays, Compass, Home, Images, List, type LucideIcon, MessageCircle, MessagesSquare, Package, Radio, Settings, Sticker, Store, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, Compass, Home, Images, List, type LucideIcon, MessageCircle, MessagesSquare, Package, Radio, Settings, Sticker, Store, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -43,6 +43,7 @@ export function useSocialNav(): SocialNavItem[] {
     { to: '/social/groups', label: t('Groups'), icon: MessagesSquare, inMore: true },
     { to: '/social/media', label: t('Media'), icon: Images, inMore: true },
     { to: '/social/live', label: t('Live'), icon: Radio, inMore: true },
+    { to: '/social/rooms', label: t('Audio rooms'), icon: AudioLines, inMore: true },
     { to: '/social/events', label: t('Events'), icon: CalendarDays, inMore: true },
     { to: '/social/market', label: t('Market'), icon: Store, inMore: true },
     ...(user ? [{ to: '/social/notifications', label: t('Notifications'), icon: Bell, badge: unseen, inMore: true }] : []),

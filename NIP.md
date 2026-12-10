@@ -422,3 +422,19 @@ does (their kind `3` list has a `p` tag for them). Only the people on screen are
 request names up to 20 of them in `#p`, with your follows as `authors`. Answers are kept on the
 device. Replies, mentions and message requests from people outside are folded away and can be
 shown. With fewer than 5 follows the filter is off.
+
+## Audio rooms
+
+No new event kinds. An audio room is listed as a [NIP-53](https://github.com/nostr-protocol/nips/blob/master/53.md)
+meeting space (kind `30312`) with `d` = the room's slug, `room` = its topic, `status` = `open` (or `closed`
+once it ends), `service` = `https://nostr.buzz/rooms/<slug>`, a `["p", <host>, "", "Host"]` tag and an `alt`
+tag. The host's app republishes the listing every 20 minutes while the room runs; a listing older than an
+hour is treated as over. A listing is only a pointer: before showing it, the app asks the meeting service
+whether the room runs, is an audio room and belongs to the listing's author, and takes the topic from there.
+
+Sound goes through the meeting service (LiveKit). The service, not the client, decides who may speak:
+listeners join without permission to publish, and the host moves people on and off stage. Each person's
+role travels in their LiveKit metadata as `{"host":bool,"speaker":bool,"pubkey":"<hex>"}`, where `pubkey`
+is present only when the join was signed by that key (NIP-98). A raised hand is a reliable LiveKit data
+message on topic `hand` with the JSON body `{"up":true}` or `{"up":false}`; people resend it when someone
+new joins.

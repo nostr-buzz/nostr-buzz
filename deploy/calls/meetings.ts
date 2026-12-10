@@ -28,6 +28,8 @@ interface Meeting {
   entryLocked: number;
   startsAt: number | null;
   reminderMinutes: number | null;
+  /** An audio room: the host speaks, others listen until the host lets them speak. */
+  audio: number;
 }
 
 interface Admission {
@@ -68,9 +70,28 @@ function optionalPassword(value: unknown) {
   return value;
 }
 
-function publicMeeting({ slug, title, owner, hash, waitingRoom, entryLocked, startsAt, reminderMinutes }: Meeting) {
-  return { slug, title, owner, locked: hash !== null, waitingRoom: !!waitingRoom, entryLocked: !!entryLocked,
+function publicMeeting({ slug, title, owner, hash, waitingRoom, entryLocked, startsAt, reminderMinutes, audio }: Meeting) {
+  return { slug, title, owner, locked: hash !== null, waitingRoom: !!waitingRoom, entryLocked: !!entryLocked, audio: !!audio,
     ...(startsAt === null ? {} : { schedule: { startsAt, reminderMinutes } }) };
+}
+
+/** Participant metadata in an audio room. `pubkey` is the account that signed the join, when one did. */
+function audioRole(host: boolean, speaker: boolean, pubkey?: string) {
+  return JSON.stringify({ host, speaker, ...(pubkey ? { pubkey } : {}) });
+}
+
+/** The broker's own metadata on a participant, or undefined when it is not ours. */
+function participantRole(metadata: string | undefined) {
+  try {
+    const value: unknown = JSON.parse(metadata ?? '');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+    const role = value as Record<string, unknown>;
+    if (typeof role.host !== 'boolean') return;
+    const pubkey = typeof role.pubkey === 'string' && /^[0-9a-f]{64}$/.test(role.pubkey) ? role.pubkey : undefined;
+    return { host: role.host, speaker: role.speaker === true, pubkey };
+  } catch {
+    return;
+  }
 }
 
 function scheduleOf(value: unknown) {
@@ -196,7 +217,7 @@ export function createMeetingsHandler(config: Config) {
       CREATE INDEX IF NOT EXISTS meeting_observer_expiry ON meeting_observers(expires);
     `);
     const columns = db.prepare('PRAGMA table_info(meetings)').all();
-    for (const flag of ['waitingRoom', 'entryLocked']) {
+    for (const flag of ['waitingRoom', 'entryLocked', 'audio']) {
       if (!columns.some(c => c.name === flag)) db.exec(`ALTER TABLE meetings ADD COLUMN ${flag} INTEGER NOT NULL DEFAULT 0`);
     }
     for (const field of ['startsAt', 'reminderMinutes']) {
@@ -207,7 +228,7 @@ export function createMeetingsHandler(config: Config) {
   });
   const lookup = db.prepare('SELECT * FROM meetings WHERE slug = ?');
   const get = (slug: string) => lookup.get(slug) as unknown as Meeting | undefined;
-  const insert = db.prepare('INSERT INTO meetings (slug,title,owner,room,salt,hash,waitingRoom,startsAt,reminderMinutes,scheduleKey) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO meetings (slug,title,owner,room,salt,hash,waitingRoom,startsAt,reminderMinutes,scheduleKey,audio) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
   const byScheduleKey = db.prepare('SELECT * FROM meetings WHERE scheduleKey = ?');
   const schedules = db.prepare(`SELECT * FROM meetings WHERE owner = ? AND ending = 0 AND startsAt IS NOT NULL
     ORDER BY startsAt < ?, CASE WHEN startsAt < ? THEN -startsAt ELSE startsAt END, slug`);
@@ -309,13 +330,18 @@ export function createMeetingsHandler(config: Config) {
   retryClosures();
   setInterval(retryClosures, 10_000).unref();
 
-  async function grantFor(meeting: Meeting, name: string, host: boolean) {
+  async function grantFor(meeting: Meeting, name: string, host: boolean, pubkey?: string) {
     await openRoom(meeting.room);
     const identity = randomBytes(24).toString('base64url');
+    const audio = !!meeting.audio;
     const grant = new AccessToken(config.apiKey, config.apiSecret, {
-      identity, name, ttl: '5m', metadata: JSON.stringify({ host }),
+      identity, name, ttl: '5m', metadata: audio ? audioRole(host, host, pubkey) : JSON.stringify({ host }),
     });
-    grant.addGrant({
+    // In an audio room only the host speaks at first. Listeners may send data (a raised hand).
+    grant.addGrant(audio ? {
+      room: meeting.room, roomJoin: true, canSubscribe: true, canPublish: host,
+      canPublishSources: [TrackSource.MICROPHONE], canPublishData: true, canUpdateOwnMetadata: false,
+    } : {
       room: meeting.room, roomJoin: true, canSubscribe: true, canPublish: true,
       canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
       canPublishData: true, canUpdateOwnMetadata: false,
@@ -400,12 +426,22 @@ export function createMeetingsHandler(config: Config) {
     return res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(json);
   }
 
-  async function moderateParticipant(room: string, identity: string, action: 'mute' | 'remove') {
+  async function moderateParticipant(room: string, identity: string, action: 'mute' | 'remove' | 'speak' | 'listen') {
     try {
       const participant = await sfu.getParticipant(room, identity);
       // Only the broker sets this metadata. Treat missing or unrecognized roles as protected.
-      if (participant.identity !== identity || participant.metadata !== JSON.stringify({ host: false })) {
+      const role = participantRole(participant.metadata);
+      if (participant.identity !== identity || role?.host !== false) {
         throw new MeetingError(403, 'protected_participant');
+      }
+      if (action === 'speak' || action === 'listen') {
+        // Taking the right away also takes down a track already published.
+        const speaker = action === 'speak';
+        await sfu.updateParticipant(room, identity, {
+          metadata: audioRole(false, speaker, role.pubkey),
+          permission: { canSubscribe: true, canPublish: speaker, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE] },
+        });
+        return;
       }
       if (action === 'remove') {
         await sfu.removeParticipant(room, identity);
@@ -422,7 +458,9 @@ export function createMeetingsHandler(config: Config) {
 
   async function moderate(meeting: Meeting, signer: string, body: Record<string, unknown>) {
     const action = body.action;
-    if (signer !== meeting.owner && !(action === 'list' && observerActive(meeting.room, signer))) {
+    // The host's session key may also move people on and off an audio room's stage.
+    const delegated = action === 'list' || (!!meeting.audio && (action === 'speak' || action === 'listen' || action === 'mute'));
+    if (signer !== meeting.owner && !(delegated && observerActive(meeting.room, signer))) {
       throw new MeetingError(403, 'owner_required');
     }
     switch (action) {
@@ -445,6 +483,12 @@ export function createMeetingsHandler(config: Config) {
         break;
       case 'mute':
       case 'remove':
+        knownFields(body, ['action', 'identity']);
+        await moderateParticipant(meeting.room, opaqueId(body.identity, 'identity'), action);
+        break;
+      case 'speak':
+      case 'listen':
+        if (!meeting.audio) throw new MeetingError(400, 'invalid_action');
         knownFields(body, ['action', 'identity']);
         await moderateParticipant(meeting.room, opaqueId(body.identity, 'identity'), action);
         break;
@@ -538,8 +582,13 @@ export function createMeetingsHandler(config: Config) {
     }
     if (action === 'create') {
       const schedule = scheduleOf(body.schedule);
-      knownFields(body, [schedule ? 'schedule' : 'slug', 'title', 'password', 'waitingRoom']);
+      knownFields(body, [schedule ? 'schedule' : 'slug', 'title', 'password', 'waitingRoom', 'audio']);
       if (body.waitingRoom !== undefined && typeof body.waitingRoom !== 'boolean') throw new MeetingError(400, 'invalid_waiting_room');
+      if (body.audio !== undefined && typeof body.audio !== 'boolean') throw new MeetingError(400, 'invalid_audio_room');
+      // Audio rooms are open rooms that start now: anyone with the link listens.
+      if (body.audio === true && (schedule || body.password !== undefined || body.waitingRoom === true)) {
+        throw new MeetingError(400, 'invalid_audio_room');
+      }
       const key = schedule ? 's-' + randomBytes(16).toString('hex') : slugOf(body.slug);
       // A retired scheduled invitation must never point to a new custom room.
       if (!schedule && /^s-[0-9a-f]{32}$/.test(key)) throw new MeetingError(400, 'reserved_slug');
@@ -569,7 +618,7 @@ export function createMeetingsHandler(config: Config) {
       }
       const room = 'meeting-' + randomBytes(24).toString('hex');
       insert.run(key, title, signer!, room, salt, hash, Number(body.waitingRoom === true),
-        schedule?.startsAt ?? null, schedule?.reminderMinutes ?? null, scheduleKey);
+        schedule?.startsAt ?? null, schedule?.reminderMinutes ?? null, scheduleKey, Number(body.audio === true));
       return reply(res, 201, publicMeeting(get(key)!));
     }
 
@@ -611,7 +660,8 @@ export function createMeetingsHandler(config: Config) {
     };
     checkEntry();
     if (!host && meeting.waitingRoom) return reply(res, 202, enqueue(meeting, signer!, name));
-    const grant = await grantFor(meeting, name, host);
+    // In an audio room a signed join shows who is listening: the account goes in the metadata.
+    const grant = await grantFor(meeting, name, host, meeting.audio ? signer : undefined);
     checkEntry();
     if (typeof observer === 'string') delegate(meeting.room, observer);
     return reply(res, 200, grant);

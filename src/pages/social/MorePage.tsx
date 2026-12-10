@@ -60,6 +60,7 @@ function catalog(): Record<string, Entry> {
     '/social/explore': { group: 'discover', hint: t('Trending'), tone: TONE.sky },
     '/social/media': { group: 'discover', hint: t('Photos and videos'), tone: TONE.pink },
     '/social/live': { group: 'discover', hint: t('Live streams'), tone: TONE.red },
+    '/social/rooms': { group: 'discover', hint: t('Listen and talk live'), tone: TONE.orange },
     '/social/events': { group: 'discover', hint: t('Meetups'), tone: TONE.violet },
     '/social/market': { group: 'discover', hint: t('Buy and sell'), tone: TONE.emerald },
     '/social/people': { group: 'people', hint: t('Find people'), tone: TONE.blue },
