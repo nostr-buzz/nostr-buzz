@@ -2,6 +2,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { makeZapRequest } from 'nostr-tools/nip57';
 
 import { parseEmojiPackAddress } from '@/lib/customEmoji';
+import { GAME_KIND, parseStart } from '@/lib/games/combs';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
 import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
@@ -11,6 +12,7 @@ import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 /** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
 export function zapsGoTo(event: NostrEvent, pubkey: string): boolean {
+  if (event.kind === GAME_KIND) return !!parseStart(event)?.players.includes(pubkey);
   return event.pubkey === pubkey || (event.kind === LIVE_EVENT && parseLiveStream(event)?.host === pubkey);
 }
 
@@ -30,6 +32,12 @@ export function zapRequestRelays(event: NostrEvent | undefined, write: readonly 
 /** The unsigned zap request (kind 9734) for `amount` millisats to `pubkey`, on `event` if any. */
 export function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
   if (event && !zapsGoTo(event, pubkey)) throw new Error(t('The payment recipient and event author differ.'));
+  // A game: the zap goes to a player (usually the winner), not to whoever started it.
+  if (event?.kind === GAME_KIND) {
+    const request = makeZapRequest({ pubkey, amount, comment, relays });
+    request.tags.push(['e', event.id], ['k', String(GAME_KIND)]);
+    return request;
+  }
   if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND && event.kind !== LIVE_EVENT)) {
     return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
   }

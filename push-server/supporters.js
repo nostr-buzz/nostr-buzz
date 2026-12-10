@@ -116,7 +116,7 @@ export function openSupporterBoard(db, issuer) {
  * On a connect timeout nostr-tools closes the socket and then drops its onerror handler, so the
  * error ws emits for the aborted handshake had no listener and crashed the process.
  */
-class QuietWebSocket extends WebSocket {
+export class QuietWebSocket extends WebSocket {
   constructor(...args) {
     super(...args);
     this.on('error', () => {});

@@ -1,0 +1,244 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+import { useQuery } from '@tanstack/react-query';
+import { Hexagon, Loader2, LogOut, SkipForward, Trophy, Zap } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { CombsBoard } from '@/components/games/CombsBoard';
+import { ZapDialog } from '@/components/social/ZapDialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useAuthor } from '@/hooks/useAuthor';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useGame } from '@/hooks/useGame';
+import { useToast } from '@/hooks/useToast';
+import { type GameAction, type GameState, PLAYER_COLORS, TIMEOUT_SECONDS } from '@/lib/games/combs';
+import { fetchGameAwards } from '@/lib/games/points';
+import { t, tf } from '@/lib/i18n';
+import { PUSH_SERVER } from '@/lib/push/client';
+import { cn } from '@/lib/utils';
+
+/** A sentence with a person's name in it: `template` holds `{name}`. */
+function NameLine({ template, pubkey }: { template: string; pubkey: string }) {
+  const [before, after] = template.split('{name}');
+  return <>{before}<AuthorName pubkey={pubkey} className="font-semibold" />{after}</>;
+}
+
+/** The game window: players, the board, and at the end the winner, points and a zap. */
+export default function GameDialog({ gameId, onClose }: { gameId: string; onClose: () => void }) {
+  const { user } = useCurrentUser();
+  const me = user?.pubkey ?? '';
+  const { start, state, loading, act } = useGame(gameId, { live: true });
+  const { toast } = useToast();
+  const [pick, setPick] = useState<{ wall: number; after: string }>();
+  const [leaving, setLeaving] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const myIndex = state ? state.setup.players.indexOf(me) : -1;
+  const playing = !!state && myIndex !== -1 && state.active[myIndex];
+  const inPlay = !!state && state.started && !state.finished;
+  const myTurn = inPlay && playing && state.turn === myIndex;
+  // A pick belongs to the position it was made in: a new move clears it.
+  const selected = state && pick?.after === state.last.id ? pick.wall : undefined;
+  const stalled = inPlay && playing && !myTurn && now / 1000 - state.last.at >= TIMEOUT_SECONDS;
+
+  const run = (action: GameAction) => act.mutate(action, {
+    onError: (error) => toast({ title: t('Could not send the move'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+  });
+  const onPick = (wall: number) => {
+    if (!myTurn || act.isPending || !state) return;
+    if (selected === wall) {
+      setPick(undefined);
+      run({ type: 'edge', edge: wall });
+    } else setPick({ wall, after: state.last.id });
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 font-display text-xl">
+            <Hexagon className="size-5 text-amber-500" aria-hidden="true" /> {t('Combs')}
+          </DialogTitle>
+          <DialogDescription>{t('Close a cell to fill it and go again.')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          {loading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="mx-auto aspect-square w-full max-w-sm rounded-3xl" />
+            </div>
+          ) : !state ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">{t('Game not found')}</p>
+          ) : (
+            <>
+              <Players state={state} me={me} />
+              <p className="min-h-6 text-center font-medium" role="status" aria-live="polite">
+                {!state.started ? (
+                  myIndex !== -1 && !state.joined.includes(me)
+                    ? t('Join to start')
+                    : tf('Waiting for {n} to join', { n: state.setup.players.length - state.joined.length })
+                ) : state.finished ? (
+                  state.winners.includes(me) ? t('You won!')
+                    : state.winners.length > 1 ? t('A tie')
+                    : <NameLine template={t('{name} won')} pubkey={state.winners[0]} />
+                ) : myTurn ? (
+                  selected !== undefined ? t('Tap again to draw') : t('Your turn')
+                ) : (
+                  <NameLine template={t("{name}'s turn")} pubkey={state.setup.players[state.turn]} />
+                )}
+              </p>
+              <CombsBoard state={state} myIndex={myIndex} canPlay={myTurn && !act.isPending} selected={selected} onPick={onPick}
+                className={cn('mx-auto max-w-sm', state.setup.radius === 2 && 'max-w-md')} />
+              {state.finished && start && myIndex !== -1 && <GameEnd state={state} me={me} start={start} />}
+            </>
+          )}
+        </DialogBody>
+        <DialogFooter className="gap-2">
+          {state && !state.started && myIndex !== -1 && !state.joined.includes(me) && (
+            <Button className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'join' })}>
+              {act.isPending && <Loader2 className="animate-spin" />} {t('Join')}
+            </Button>
+          )}
+          {stalled && (
+            <Button variant="outline" className="rounded-full" disabled={act.isPending}
+              onClick={() => run({ type: 'timeout', player: state.setup.players[state.turn] })}>
+              <SkipForward /> {t('Skip (no move for a day)')}
+            </Button>
+          )}
+          {state && state.started && !state.finished && playing && (
+            <Button variant="ghost" className="rounded-full text-destructive hover:text-destructive" onClick={() => setLeaving(true)}>
+              <LogOut /> {t('Leave game')}
+            </Button>
+          )}
+          <Button variant="ghost" className="rounded-full" onClick={onClose}>{t('Close')}</Button>
+        </DialogFooter>
+      </DialogContent>
+
+      <AlertDialog open={leaving} onOpenChange={setLeaving}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Leave this game?')}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t("You can't come back to it.")}</AlertDialogDescription>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => run({ type: 'resign' })}>
+              {t('Leave')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Dialog>
+  );
+}
+
+function Players({ state, me }: { state: GameState; me: string }) {
+  const inPlay = state.started && !state.finished;
+  return (
+    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {state.setup.players.map((pubkey, index) => (
+        <li key={pubkey}
+          className={cn('flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-colors',
+            inPlay && state.turn === index && 'border-amber-500 bg-amber-50 dark:bg-amber-400/10',
+            !state.active[index] && 'opacity-50')}
+          aria-current={inPlay && state.turn === index ? 'step' : undefined}>
+          <span className="relative shrink-0">
+            <UserAvatar pubkey={pubkey} className="size-8" />
+            <span className="absolute -end-1 -bottom-1 flex size-4 items-center justify-center rounded-full text-[0.625rem] font-bold text-stone-900 ring-2 ring-background"
+              style={{ background: PLAYER_COLORS[index] }} aria-hidden="true">
+              {index + 1}
+            </span>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">
+              <AuthorName pubkey={pubkey} />{pubkey === me && <span className="text-muted-foreground"> {t('(you)')}</span>}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {!state.joined.includes(pubkey) ? t('Invited') : !state.active[index] ? t('Left') : tf('{n} cells', { n: state.scores[index] })}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Points for this game, and for those who lost, the winner's wallet. */
+function GameEnd({ state, me, start }: { state: GameState; me: string; start: NostrEvent }) {
+  const gameId = state.setup.id;
+  const awards = useQuery({
+    queryKey: ['game-awards', gameId],
+    queryFn: ({ signal }) => fetchGameAwards(gameId, signal),
+    enabled: !!PUSH_SERVER,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  // A zap receipt reaches the relays a few seconds after the payment: check again then.
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
+  const recheck = () => {
+    for (const delay of [5000, 20_000]) timers.current.push(window.setTimeout(() => void awards.refetch(), delay));
+  };
+
+  const mine = awards.data?.awards.filter((award) => award.pubkey === me) ?? [];
+  const total = awards.data?.totals[me];
+  const lost = state.setup.players.includes(me) && !state.winners.includes(me);
+
+  return (
+    <section className="space-y-3 rounded-2xl bg-amber-50 p-4 dark:bg-amber-400/10" aria-label={t('Points')}>
+      <div className="flex items-center gap-2 text-sm">
+        <Trophy className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+        {awards.isLoading ? <Skeleton className="h-4 w-40" /> : (
+          <span>
+            {[
+              ...mine.map((award) => award.reason === 'win' ? tf('+{n} for the win', { n: award.points }) : tf('+{n} for your zap', { n: award.points })),
+              ...(mine.length === 0 ? [t('No points from this game')] : []),
+              ...(total ? [tf('{n} points in all', { n: total.points })] : []),
+            ].join(' · ')}
+          </span>
+        )}
+      </div>
+      {lost && state.winners.map((winner) => <ZapWinner key={winner} winner={winner} start={start} onPaid={recheck} />)}
+    </section>
+  );
+}
+
+function ZapWinner({ winner, start, onPaid }: { winner: string; start: NostrEvent; onPaid: () => void }) {
+  const author = useAuthor(winner);
+  const [zapping, setZapping] = useState(false);
+  const wallet = author.data?.metadata?.lud16 || author.data?.metadata?.lud06;
+  return (
+    <div className="flex items-center gap-3">
+      <UserAvatar pubkey={winner} className="size-10" />
+      <div className="min-w-0 flex-1">
+        <AuthorName pubkey={winner} className="block truncate font-medium" />
+        <p className="truncate text-xs text-muted-foreground">{wallet ? t('Zap 21 sats or more for points') : author.isLoading ? '' : t('No lightning address')}</p>
+      </div>
+      {wallet && (
+        <Button size="sm" className="shrink-0 rounded-full" onClick={() => setZapping(true)}>
+          <Zap /> {t('Zap')}
+        </Button>
+      )}
+      <ZapDialog open={zapping} onOpenChange={setZapping} pubkey={winner} event={start} initialSats={21} onPaid={onPaid} />
+    </div>
+  );
+}

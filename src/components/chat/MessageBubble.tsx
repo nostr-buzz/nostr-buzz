@@ -17,10 +17,12 @@ import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
 import { ChatPollCard } from '@/components/chat/ChatPollCard';
+import { GameCard } from '@/components/chat/GameCard';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { isPollKey, parseChatPoll } from '@/lib/dm/chatPoll';
+import { parseGameInvite } from '@/lib/games/combs';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -186,6 +188,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const splitUpdate = useMemo(() => groupText ? parseSplitUpdate(message.content) : undefined, [groupText, message.content]);
   const receipt = (privateText && chatReceipt(message.content)) || !!splitUpdate;
   const poll = useMemo(() => message.kind === DM_KIND.chat && !conversation.isSelf ? parseChatPoll(message.content) : undefined, [message.kind, message.content, conversation.isSelf]);
+  const game = useMemo(() => message.kind === DM_KIND.chat ? parseGameInvite(message.content) : undefined, [message.kind, message.content]);
   // A poll's votes are keycap reactions: counted on the poll, not shown again as reactions.
   const reactions = useMemo(() => poll ? allReactions?.filter((group) => !isPollKey(group.emoji)) : allReactions, [poll, allReactions]);
   const isLocal = message.id.startsWith('local-');
@@ -194,7 +197,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   // A local message is an upload that has not been sent yet: its file is still in memory.
   const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
-  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !split && !poll && !receipt && !isBuzz(message) && message.status !== 'sending';
+  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !split && !poll && !game && !receipt && !isBuzz(message) && message.status !== 'sending';
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
@@ -224,7 +227,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
-  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !receipt ? message.content : undefined);
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !game && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
   const translate = async () => {
     if (translation) return setTranslation(undefined);
@@ -815,6 +818,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <ChatPaymentCard key={invoice.paymentHash} message={message} terms={invoice} viewer={props.viewer} conversation={conversation} />
                 ) : split ? (
                   <BillSplitCard message={message} split={split} viewer={props.viewer} conversation={conversation} />
+                ) : game ? (
+                  <GameCard gameId={game} />
                 ) : poll ? (
                   <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !message.status} />
                 ) : splitUpdate ? (

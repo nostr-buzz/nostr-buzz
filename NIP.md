@@ -484,3 +484,39 @@ decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the
 `muted`, `pinned`, `archived` (chat ids) and `starred` (message id to unix seconds). Each device
 takes a part when its `at` is newer than its own, so changes to different parts on different
 devices all survive. Only the author's own event is read (`authors` = the user).
+
+## Combs (game)
+
+A free game for 2 to 4 people, started from a chat. Every step is a public, signed kind `8193` event
+(regular), so anyone can replay a game and check who won. All events carry an `alt` tag and are
+published to `wss://relay.damus.io`, `wss://nos.lol`, `wss://relay.primal.net` and `wss://relay.ditto.pub`.
+
+The board is a hexagon of hexagonal cells in axial coordinates: radius `1` (7 cells, 30 walls) for two
+players and radius `2` (19 cells, 72 walls) for three or four. Cells are listed row by row (`r` from
+`-radius`, then `q`), and walls are numbered in the order they are first met going through the cells
+and their six directions `(1,0) (1,-1) (0,-1) (-1,0) (-1,1) (0,1)`. Players take turns drawing one wall;
+whoever draws the last wall of a cell owns it and goes again. When every wall is drawn, the most cells
+among the players still in the game wins (ties share the win).
+
+| Event | Tags |
+| --- | --- |
+| Start (signed by the first player) | `["game","combs-v1"]`, `["size","1"\|"2"]`, one `p` per player in turn order (2 to 4, the author first) |
+| Join | `["e",<start id>]`, `["action","join"]`. The game starts once every player has joined. |
+| Move | `["e",<start id>]`, `["action","edge"]`, `["edge",<wall>]`, `["prev",<previous step id or the start id>]`, `["n",<step number from 1>]` |
+| Leave | as a move, with `["action","resign"]`; any player still in the game, at any time |
+| Skip | as a move, with `["action","timeout"]` and `["p",<stuck player>]`; another player, when the one whose turn it is has not moved for 24 hours. The stuck player leaves. |
+
+Steps form a chain through `prev` and `n`. Clients replay the longest valid chain from the start (ties go
+to the lower event id at the first fork) and ignore anything that is not signed by a player or breaks the
+rules. When one player is left, they win.
+
+The chat gets an ordinary text message: a readable line, then `buzz-game-v1:<start id>` as its last line.
+
+**Points.** The nostr.buzz server (`POST https://push.nostr.buzz/games/award` with `{"game":<start id>}`)
+replays a finished game and awards each winner 10 points, and each loser who zapped a winner (a NIP-57
+zap with `["e",<start id>]` and `p` = the winner, receipt signed by the winner's own Lightning service)
+1 point per 21 sats, up to 10. Points need the other side to have a trust rank of at least 10 (NIP-85,
+Brainstorm), at least 4 walls drawn when a game ended by leaving, and count at most 3 times a day for the
+same two people. Totals are published as [NIP-85](https://github.com/nostr-protocol/nips/blob/master/85.md)
+kind `30382` assertions (`d` = player, `game_points`, `game_wins`) by the server's games key, which
+signs a kind `0` named "nostr.buzz games".

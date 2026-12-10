@@ -25,7 +25,9 @@ import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
-import { SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
+import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
+import { BRAINSTORM, GAME_KIND, GAME_RELAYS, MAX_GAME_EVENTS, openGames, parseStart, rankOf, replayGame } from './games.js';
+import { SimplePool } from 'nostr-tools/pool';
 import { publishZap } from './zap-delivery.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
 import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminders.js';
@@ -1920,6 +1922,92 @@ function corsHeaders(request) {
   };
 }
 
+/* ----------------------------------- games ---------------------------------- */
+
+const games = openGames(path.join(DATA_DIR, 'received.sqlite'), zapKey);
+const gamePool = new SimplePool({ maxWaitForConnection: 5000, websocketImplementation: QuietWebSocket });
+/** game id -> the check in progress or just done, so a burst of requests replays a game once. */
+const gameChecks = new Map();
+const publishGameEvent = event => publishZap(event, ZAP_RELAYS, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a game event.'));
+setTimeout(() => publishGameEvent(games.profile()), 4000).unref();
+
+/** The nostrPubkey of the Lightning service behind a person's lightning address (NIP-57), if any. */
+async function lightningIssuer(pubkey) {
+  try {
+    const profiles = await gamePool.querySync(GAME_RELAYS, { kinds: [0], authors: [pubkey] }, { maxWait: 5000 });
+    const profile = profiles.filter(event => event.pubkey === pubkey && verifyEvent(event)).sort((a, b) => b.created_at - a.created_at)[0];
+    const address = String(JSON.parse(profile?.content ?? '{}').lud16 ?? '').trim().toLowerCase();
+    const match = /^([a-z0-9._+-]{1,64})@([a-z0-9.-]{1,253})$/.exec(address);
+    if (!match) return undefined;
+    const { status, body } = await fetchPublic(`https://${match[2]}/.well-known/lnurlp/${match[1]}`, { maxBytes: 16_384, accept: 'application/json' });
+    if (status !== 200) return undefined;
+    const data = JSON.parse(body.toString('utf8'));
+    return data?.allowsNostr === true && HEX64.test(data.nostrPubkey ?? '') ? data.nostrPubkey : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Replay a game from the relays and award what it earned. */
+async function checkGame(id) {
+  const [found, moves, receipts] = await Promise.all([
+    gamePool.querySync(GAME_RELAYS, { ids: [id] }, { maxWait: 6000 }),
+    gamePool.querySync(GAME_RELAYS, { kinds: [GAME_KIND], '#e': [id], limit: MAX_GAME_EVENTS }, { maxWait: 6000 }),
+    gamePool.querySync([...new Set([...GAME_RELAYS, ...ZAP_RELAYS])], { kinds: [9735], '#e': [id], limit: 100 }, { maxWait: 6000 }),
+  ]);
+  const start = found.find(event => event.id === id && verifyEvent(event));
+  const setup = start && parseStart(start);
+  if (!setup) throw new HttpError(404, 'Game not found');
+  const state = replayGame(setup, moves, verifyEvent);
+  const result = () => ({
+    finished: state.finished,
+    winners: state.winners,
+    awards: games.awards(id),
+    points: Object.fromEntries(setup.players.map(player => [player, games.totals(player)])),
+  });
+  if (!state.finished) return result();
+  const ranks = new Map();
+  for (const event of await gamePool.querySync([BRAINSTORM.relay], { kinds: [30382], authors: [BRAINSTORM.pubkey], '#d': setup.players }, { maxWait: 6000 })) {
+    const subject = event.tags.find(([name]) => name === 'd')?.[1];
+    if (subject && setup.players.includes(subject) && verifyEvent(event)) ranks.set(subject, Math.max(ranks.get(subject) ?? 0, rankOf(event)));
+  }
+  const issuers = new Map();
+  if (receipts.length) {
+    for (const winner of state.winners) {
+      const issuer = await lightningIssuer(winner);
+      if (issuer) issuers.set(winner, issuer);
+    }
+  }
+  for (const player of games.settle(state, receipts, ranks, issuers, verifyEvent)) publishGameEvent(games.assertion(player));
+  return result();
+}
+
+async function handleGames(request, pathname, searchParams, headers, send) {
+  if (request.method === 'GET' && pathname === '/games/points') {
+    headers['Access-Control-Allow-Origin'] = '*';
+    const pubkey = String(searchParams.get('pubkey') ?? '');
+    if (!HEX64.test(pubkey)) throw new HttpError(400, 'Invalid pubkey.');
+    send(200, { issuer: games.pubkey, ...games.totals(pubkey) });
+    return true;
+  }
+  if (request.method === 'POST' && pathname === '/games/award') {
+    const { game } = await readBody(request);
+    if (typeof game !== 'string' || !HEX64.test(game)) throw new HttpError(400, 'Invalid game.');
+    const now = Date.now();
+    for (const [id, check] of gameChecks) if (now - check.at > 20_000) gameChecks.delete(id);
+    let check = gameChecks.get(game);
+    if (!check) {
+      if (gameChecks.size >= 64) throw new HttpError(503, 'Busy');
+      check = { at: now, result: checkGame(game) };
+      gameChecks.set(game, check);
+      check.result.catch(() => gameChecks.delete(game));
+    }
+    send(200, { issuer: games.pubkey, ...(await check.result) });
+    return true;
+  }
+  return false;
+}
+
 const server = http.createServer(async (request, response) => {
   const headers = { ...corsHeaders(request), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
   const send = (status, value) => {
@@ -1951,6 +2039,7 @@ const server = http.createServer(async (request, response) => {
     }
     if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
     if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
+    if (await handleGames(request, pathname, searchParams, headers, send)) return;
     if (request.method === 'GET' && pathname === '/preview') {
       const preview = await linkPreview(searchParams.get('url'));
       headers['Cache-Control'] = 'public, max-age=3600';
