@@ -8,6 +8,7 @@ import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
 import { PostComposer } from '@/components/social/PostComposer';
+import { WrappedCard } from '@/components/social/WrappedCard';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -120,6 +121,7 @@ export default function SocialHome() {
 
       {user && <div className="border-b pt-3 empty:hidden"><KeyBackupBanner /></div>}
       {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
+      {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {
         if (value === 'following' || value === 'global' || value === 'topics') {
