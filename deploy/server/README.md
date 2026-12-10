@@ -119,9 +119,10 @@ notifications for a few seconds, so pick a quiet moment.
 
 `relay.nostr.buzz` runs [nostr-buzz/relay](https://github.com/nostr-buzz/relay) and
 `media.nostr.buzz` runs [nostr-buzz/media](https://github.com/nostr-buzz/media), a Blossom server.
-`server-update.py` builds each one here from the commit named in `deploy/relay/source` or
-`deploy/media/source` (public repositories, fetched without a token); to update one, put a newer
-commit there.
+For the commit named in `deploy/relay/source` or `deploy/media/source`, `server-update.py` pulls
+the image that repository's CI published (`ghcr.io/nostr-buzz/relay:<commit>`, seconds), or else
+builds that commit here (about 12 minutes for the relay). Both are public, so no token is needed.
+To update one, put a newer commit there.
 
 - Relay: anyone may write, up to 120 events a minute per key (`deploy/relay/policy.json`, set
   through the relay's admin API after every start, so it wins over changes made in the admin

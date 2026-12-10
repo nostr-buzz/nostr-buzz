@@ -10,8 +10,8 @@ updates each part whose files differ from what runs here:
   compose       checked, then installed; services follow
   images        built beside the running one, swapped in, and kept only once healthy;
                 otherwise the previous image and files come back
-  relay, media  the same, built from their own repositories at the commit in their `source` file,
-                and restarted when their config changes
+  relay, media  the same, for the commit in their `source` file: the image their repository
+                publishes for it, or else built from that commit; restarted when their config changes
   LiveKit, TURN restarted with the new config, and put back if unhealthy
   Caddyfile     validated, then reloaded without dropping connections
 
@@ -344,10 +344,18 @@ def apply_external(part, files, old, export):
     swapped = False
     if files["source"] != old.get("source") or not before:
         url, sha = source_of(part, files)
-        with tempfile.TemporaryDirectory(prefix=".export-", dir=f"{ROOT}/data") as context:
-            fetch_source(part, url, sha, context)
-            log(f"{name}: building {sha[:12]}")
-            run("docker", "build", "--pull", "-q", "-t", candidate, context, timeout=3600)
+        # The repository's CI publishes an image per commit (.github/workflows/image.yml there):
+        # pulling it takes seconds, building the relay here takes minutes.
+        published = f"ghcr.io/{url.removeprefix('https://github.com/').removesuffix('.git').lower()}:{sha}"
+        if run("docker", "pull", "-q", published, check=False, timeout=900).returncode == 0:
+            run("docker", "tag", published, candidate)
+            run("docker", "image", "rm", published, check=False)  # the image stays, as candidate
+            log(f"{name}: pulled {published}")
+        else:
+            with tempfile.TemporaryDirectory(prefix=".export-", dir=f"{ROOT}/data") as context:
+                fetch_source(part, url, sha, context)
+                log(f"{name}: no published image, building {sha[:12]}")
+                run("docker", "build", "--pull", "-q", "-t", candidate, context, timeout=3600)
         if image_id(candidate) != before:
             if before:
                 run("docker", "tag", live, previous)
