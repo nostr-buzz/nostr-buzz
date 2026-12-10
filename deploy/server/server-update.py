@@ -41,7 +41,7 @@ SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn
 # Order matters: scripts and compose first, Caddy last so new routes find their services running.
 PARTS = [
     dict(name="scripts", kind="scripts", src="deploy/server", dest="bin",
-         files=["bootstrap.sh", "backup.sh", "site-update.py", "server-update.py"]),
+         files=["bootstrap.sh", "backup.sh", "backup-serve.sh", "site-update.py", "server-update.py"]),
     dict(name="compose", kind="compose", src="deploy/server", dest=".", files=["compose.yaml"]),
     dict(name="edge", kind="image", src="deploy/server/edge", dest="edge", files=["Dockerfile"],
          image="nostr-buzz-edge", service="edge"),

@@ -33,8 +33,10 @@ snapshot built into the website.
   edge/ push/ calls/ wallet-host/source/   build contexts
   secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key (never in git)
   data/         push/ wallet-host/ calls/ caddy/ caddy-config/ site.git/ server.git/
-  bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh
+  bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh, backup-serve.sh
   backups/      one folder per night, 14 kept
+  offsite/      the same nights, encrypted, for the off-server copy
+  archive/      old-host-20261210.tar.gz: everything the previous host had (stale keys included)
 /srv/nostr-buzz/site/
   releases/<release>-<commit>/   current -> releases/...
 ```
@@ -113,8 +115,31 @@ while its folder is archived, so SQLite files are consistent. One folder per nig
 `push`, `wallet-host`, `calls`, `caddy` and `config` (compose file, Caddyfile and secrets);
 14 nights are kept.
 
-The wallet host's data and `wallet.key` together control hosted Spark wallets. Copy the backups
-off the server as well, and keep them as private as the keys.
+The wallet host's data and `wallet.key` together control hosted Spark wallets, so the backups
+are as private as the keys.
+
+### Off-server copies
+
+Each night `backup.sh` also writes `offsite/<time>.tar.age`: that night's folder, encrypted with
+[age](https://age-encryption.org) for the public keys in `secrets/backup-recipients.txt`. The
+private key stays on the Mac that keeps the copies, so neither the server nor anyone who reaches
+the files can open them. The Mac fetches them as the user `buzz-backup`, whose SSH key can only
+run `bin/backup-serve.sh` (list and fetch those files, nothing else).
+
+On the Mac (`deploy/server/backup-pull.sh`):
+
+1. `bash backup-pull.sh --keys` makes the Mac's keys and prints two lines. Add the first to
+   `secrets/backup-recipients.txt` and the second to `/var/lib/buzz-backup/.ssh/authorized_keys`
+   (owned by buzz-backup, mode 0600).
+2. `bash backup-pull.sh --install` runs it every 4 hours and at login. Each new night lands in
+   `~/Backups/nostr-buzz/`, is opened once to check it, and is kept 30 days. A notification shows
+   if a copy fails or the newest one is more than two days old. Log: `~/Library/Logs/nostr-buzz-backup.log`.
+
+Keep a second copy of `~/.config/nostr-buzz-backup/age-key.txt` somewhere safe, such as a
+password manager: no copy opens without it.
+
+Restore from the Mac: `age -d -i ~/.config/nostr-buzz-backup/age-key.txt <file> | tar -xf -`
+gives that night's folder; copy the archive you need to the server and restore it as below.
 
 Restore a service: `docker compose stop <service>`, unpack its archive over `data/`, then
 `docker compose start <service>`.
