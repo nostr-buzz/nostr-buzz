@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
 import { Languages, Loader2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
-import { language, t, tf } from '@/lib/i18n';
-import { canTranslateOnDevice, languageName, needsTranslation, translatableText, translateOnDevice, webTranslateUrl } from '@/lib/translate';
+import { useTranslator } from '@/hooks/useTranslator';
+import { t, tf } from '@/lib/i18n';
+import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 
 type State =
   | { status: 'idle' | 'busy' | 'same' | 'web' }
@@ -13,18 +13,8 @@ const link = 'inline-flex min-h-8 items-center gap-1.5 rounded text-sm font-medi
 
 /** "Translate" under a post in another language; the translation shows under the original. */
 export function PostTranslation({ text }: { text: string }) {
-  const target = language();
-  const source = useMemo(() => translatableText(text), [text]);
-  const offered = useMemo(() => needsTranslation(source, target), [source, target]);
+  const { offered, onDevice, source, target } = useTranslator(text);
   const [state, setState] = useState<State>({ status: 'idle' });
-  // Asked once for the whole app, and only when a post needs it.
-  const { data: onDevice = false } = useQuery({
-    queryKey: ['translate-on-device', target],
-    queryFn: () => canTranslateOnDevice(target),
-    enabled: offered,
-    staleTime: Infinity,
-    gcTime: Infinity,
-  });
   if (!offered || state.status === 'same') return null;
 
   // Without on-device translation, a plain link: the text goes to Google only if it's followed.

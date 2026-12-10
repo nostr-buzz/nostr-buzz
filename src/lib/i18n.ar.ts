@@ -2949,4 +2949,8 @@ export const ar: Record<string, string> = {
   "What is it for?": "لأجل ماذا؟",
   "Add zap goal": "إضافة هدف زاب",
   "Be the first to zap": "كن أول من يرسل زابًا",
+  "Already in your language": "مكتوب بلغتك بالفعل",
+  "Could not translate": "تعذّرت الترجمة",
+  "Show original": "عرض الأصل",
+  "Translate with Google": "الترجمة عبر Google",
 };

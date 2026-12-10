@@ -2949,4 +2949,8 @@ export const fa: Record<string, string> = {
   "What is it for?": "برای چیست؟",
   "Add zap goal": "افزودن هدف زپ",
   "Be the first to zap": "اولین زپ را بزنید",
+  "Already in your language": "همین حالا به زبان شماست",
+  "Could not translate": "ترجمه نشد",
+  "Show original": "نمایش متن اصلی",
+  "Translate with Google": "ترجمه با گوگل",
 };

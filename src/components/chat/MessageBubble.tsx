@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Clock, Copy, Forward, Link2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
+import { Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -49,12 +49,14 @@ import { useCalls } from '@/hooks/useCalls';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
 import { useSwipe } from '@/hooks/useSwipe';
+import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
+import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -198,6 +200,22 @@ export function MessageBubble(props: MessageBubbleProps) {
   const swipeArmed = useRef(false);
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isBuzz(message);
+  // A message in another language: translated on the device where the browser can, shown under it.
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !receipt ? message.content : undefined);
+  const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
+  const translate = async () => {
+    if (translation) return setTranslation(undefined);
+    setTranslation({ status: 'busy' });
+    try {
+      const result = await translateOnDevice(translator.source, translator.target);
+      if (result && result.from !== translator.target) return setTranslation({ status: 'done', ...result });
+      setTranslation(undefined);
+      toast({ title: result ? t('Already in your language') : t('Could not translate') });
+    } catch {
+      setTranslation(undefined);
+      toast({ title: t('Could not translate'), variant: 'destructive' });
+    }
+  };
   const resetSwipe = () => {
     const bubble = contextTrigger.current;
     if (bubble) {
@@ -331,6 +349,16 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Copy /> {t('Copy text')}
           </Item>
         )}
+        {translator.offered && (translator.onDevice ? (
+          <Item onSelect={() => void translate()}>
+            <Languages /> {translation ? t('Show original') : t('Translate')}
+          </Item>
+        ) : (
+          // Only where the browser can't translate: the text then goes to Google, so it says so.
+          <Item onSelect={() => window.open(webTranslateUrl(translator.source, translator.target), '_blank', 'noopener,noreferrer')}>
+            <Languages /> {t('Translate with Google')}
+          </Item>
+        ))}
         {link && (
           <Item onSelect={() => void copy(link)}>
             <Link2 /> {t('Copy link')}
@@ -677,6 +705,17 @@ export function MessageBubble(props: MessageBubbleProps) {
                 ) : (
                   <MessageText content={message.content} emojiTags={emojiTags} previews={!conversation.isRequest} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug"
                     renderShared={reference => <SharedPostCard reference={reference} preview={settings.linkPreviews && !conversation.isRequest} />} />
+                )}
+                {translation?.status === 'busy' && (
+                  <span role="status" className="flex items-center gap-1.5 text-sm opacity-70">
+                    <Loader2 aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />{t('Translating…')}
+                  </span>
+                )}
+                {translation?.status === 'done' && (
+                  <div className="border-s-2 border-current/25 ps-2">
+                    <p dir="auto" className="text-base leading-snug break-words whitespace-pre-wrap">{translation.text}</p>
+                    <p className="mt-0.5 text-xs opacity-70">{tf('Translated from {language}', { language: languageName(translation.from) })}</p>
+                  </div>
                 )}
                 {meta}
               </div>
