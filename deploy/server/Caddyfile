@@ -173,6 +173,32 @@ push.nostr.buzz {
 	}
 }
 
+# Our relay (relay/relay.toml). Its admin page signs in with a cookie, which only this host receives.
+relay.nostr.buzz {
+	import headers
+	reverse_proxy 127.0.0.1:13131 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# Blossom media (media/config.yml): files by their SHA-256, uploads up to the app's 100 MB.
+media.nostr.buzz {
+	import headers
+	request_body {
+		max_size 100MiB
+	}
+	# An uploaded file never runs as a page here, whatever its type says.
+	@blob path_regexp ^/[0-9a-f]{64}(\.[0-9A-Za-z]+)?$
+	header @blob {
+		Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'"
+		defer
+	}
+	reverse_proxy 127.0.0.1:8790 {
+		header_up X-Real-IP {remote_host}
+		flush_interval -1
+	}
+}
+
 # Only for its certificate: connections on 443 with this name go to TURN above.
 turn.nostr.buzz {
 	tls {

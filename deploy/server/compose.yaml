@@ -126,3 +126,51 @@ services:
       nofile: 65536
     volumes:
       - ./secrets/turnserver.conf:/etc/coturn/turnserver.conf:ro
+
+  # relay.nostr.buzz: sbc-nostr-relay, built from the commit in relay/source (server-update.py).
+  relay:
+    <<: *hardened
+    image: nostr-buzz-relay:local
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    stop_grace_period: 30s
+    ulimits:
+      nofile: 65536
+    ports: ["127.0.0.1:13131:13131"]
+    volumes:
+      # Folders, not files: a missing file would be made a folder by Docker.
+      - ./relay:/etc/sbc-nostr-relay:ro
+      - ./secrets/relay-admin.sha256:/run/secrets/relay-admin.sha256:ro
+      - ./data/relay:/var/lib/sbc-nostr-relay
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "-H", "Accept: application/nostr+json", "http://127.0.0.1:13131/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # media.nostr.buzz: sbc-blossom-server, built from the commit in media/source (server-update.py).
+  media:
+    <<: *hardened
+    image: nostr-buzz-media:local
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    stop_grace_period: 30s
+    command: ["/etc/nostr-buzz/config.yml"]
+    environment:
+      # Never start on open defaults if the config is missing.
+      BLOSSOM_REQUIRE_CONFIG: "1"
+    ports: ["127.0.0.1:8790:3000"]
+    volumes:
+      - ./media:/etc/nostr-buzz:ro
+      - ./secrets/media-admin.sha256:/run/secrets/media-admin.sha256:ro
+      - ./data/media:/app/data
+    healthcheck:
+      # The image has no curl: Deno asks, and anything but a 5xx is healthy.
+      test: ["CMD", "deno", "eval", "--no-config", "const r = await fetch('http://127.0.0.1:3000/'); Deno.exit(r.status < 500 ? 0 : 1);"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s

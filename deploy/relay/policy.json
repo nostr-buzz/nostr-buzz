@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "mode": "public",
+    "registration_open": false
+  },
+  "rate_limits": {
+    "events_per_minute": 120,
+    "events_per_hour": 1200,
+    "events_per_day": 10000,
+    "max_event_bytes": null,
+    "requests_per_minute": null,
+    "connections_per_ip": null
+  }
+}

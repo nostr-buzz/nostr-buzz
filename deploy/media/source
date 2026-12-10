@@ -1,0 +1,3 @@
+# media.nostr.buzz runs sbc-blossom-server, built on the server from this commit (v6.6.3).
+# To update, put a newer commit of the repository here: server-update.py builds and swaps it in.
+git@github.com:sbc-apps/sbc-blossom-server.git c58eb5bfa26fafa6ef34920519d9441b4844f75e

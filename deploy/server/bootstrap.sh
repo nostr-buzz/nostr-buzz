@@ -95,7 +95,31 @@ install -d -m 0755 "$ROOT" "$ROOT/bin" "$ROOT/edge" "$SITE" "$SITE/releases"
 install -d -m 0700 "$ROOT/secrets" "$ROOT/backups" "$ROOT/data"
 install -d -m 0700 "$ROOT/data/caddy" "$ROOT/data/caddy-config"
 install -d -m 0700 -o 1000 -g 1000 "$ROOT/data/push" "$ROOT/data/wallet-host"
-install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls"
+install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls" "$ROOT/data/relay" "$ROOT/data/media"
+install -d -m 0755 "$ROOT/relay" "$ROOT/media"
+
+# The relay and the media server are built from private repositories (server-update.py), each read
+# with its own read-only deploy key. A new key is printed once: add it to its repository (README.md).
+install -d -m 0700 "$ROOT/secrets/deploy-keys"
+echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+  > "$ROOT/secrets/deploy-keys/known_hosts"
+for name in relay media; do
+  key="$ROOT/secrets/deploy-keys/$name"
+  if [ ! -f "$key" ]; then
+    ssh-keygen -q -t ed25519 -N '' -C "nostr.buzz server: $name" -f "$key"
+    echo "New deploy key for $name; add it, read-only, to its repository: $(cat "$key.pub")"
+  fi
+done
+
+# Sign-in keys for the relay's and the media server's admin pages. The key stays here, for root;
+# the service only gets its SHA-256.
+for name in relay media; do
+  key="$ROOT/secrets/$name-admin.key"
+  [ -s "$key" ] || (umask 077 && openssl rand -hex 32 | tr -d '\n' > "$key")
+  printf %s "$(tr -d '\n' < "$key" | sha256sum | cut -d' ' -f1)" > "$ROOT/secrets/$name-admin.sha256"
+  chown root:10001 "$ROOT/secrets/$name-admin.sha256"
+  chmod 0440 "$ROOT/secrets/$name-admin.sha256"
+done
 
 # Off-server copies: a user that can only fetch the encrypted backups (bin/backup-serve.sh is
 # forced for its key). Its authorized_keys line comes from backup-pull.sh --keys on the Mac.

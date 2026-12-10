@@ -1,0 +1,21 @@
+# relay.nostr.buzz. Every setting, with its default: sbc-nostr-relay.example.toml in the relay's repository.
+# Installed in /opt/nostr-buzz/relay/ by server-update.py; who may write is in policy.json.
+
+url = "wss://relay.nostr.buzz/"
+public_url = "https://relay.nostr.buzz/"
+# Caddy is in front (Caddyfile) and sets X-Real-IP.
+bind = "0.0.0.0:13131"
+real_ip_header = "x-real-ip"
+metrics_bind = ""
+data_dir = "/var/lib/sbc-nostr-relay"
+admin_bootstrap_hash_file = "/run/secrets/relay-admin.sha256"
+
+name = "nostr.buzz"
+description = "The relay of nostr.buzz."
+contact = "https://nostr.buzz"
+
+# Large follow lists fit; nothing much bigger is a real event.
+max_message_size = 1000000
+
+# Direct messages are read only by their sender and recipients, once signed in (NIP-42).
+auth_kinds = [4, 1059]
