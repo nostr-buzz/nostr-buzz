@@ -115,6 +115,7 @@ import {
   signGroupState,
 } from '@/lib/groups/groups';
 import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, PUSH_REPLY_EVENT, quietWraps, showLocalNotification, takePendingReplies } from '@/lib/push/client';
+import type { SyncedChatPrefs } from '@/lib/settingsSync';
 import { playMessageSound } from '@/lib/sounds';
 
 import { t, tf } from '@/lib/i18n';
@@ -2357,6 +2358,17 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }));
   }, []);
 
+  const syncedPrefs = useMemo<SyncedChatPrefs>(() => ({
+    muted: prefs.muted,
+    pinned: prefs.pinned,
+    archived: prefs.archived ?? [],
+    starred: prefs.starred ?? {},
+  }), [prefs.muted, prefs.pinned, prefs.archived, prefs.starred]);
+
+  const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
+    setPrefs((current) => ({ ...current, ...next }));
+  }, []);
+
   const clearLocalCache = useCallback(async () => {
     if (!me) return;
     await clearCachedMessages(me);
@@ -2455,6 +2467,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleArchive,
       isStarred: (id) => !!prefs.starred?.[id],
       toggleStar,
+      syncedPrefs,
+      applySyncedPrefs,
       clearLocalCache,
       createGroup,
       updateGroup,
@@ -2505,6 +2519,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     togglePin,
     toggleArchive,
     toggleStar,
+    syncedPrefs,
+    applySyncedPrefs,
     clearLocalCache,
     createGroup,
     updateGroup,

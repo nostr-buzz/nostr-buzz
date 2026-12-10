@@ -27,6 +27,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   spamFilter: true,
   trustScores: true,
   trustThreshold: 50,
+  syncSettings: true,
   quickZap: true,
   quickZapSats: 21,
 };

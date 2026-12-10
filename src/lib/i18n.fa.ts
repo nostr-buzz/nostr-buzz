@@ -3106,4 +3106,6 @@ export const fa: Record<string, string> = {
   "Encrypt": "رمزگذاری",
   "Let in by trust score": "ورود با امتیاز اعتماد",
   "Shows people outside your network with this score or more": "افراد بیرون از شبکه‌تان با این امتیاز یا بیشتر نشان داده می‌شوند",
+  "Sync settings": "همگام‌سازی تنظیمات",
+  "Across your devices, encrypted": "بین دستگاه‌هایتان، رمزگذاری‌شده",
 };

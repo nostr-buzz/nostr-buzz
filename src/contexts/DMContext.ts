@@ -6,6 +6,7 @@ import type { CustomEmoji } from '@/lib/customEmoji';
 import type { ChatEffect } from '@/lib/dm/conversation';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
+import type { SyncedChatPrefs } from '@/lib/settingsSync';
 
 export type DMStatus = 'idle' | 'loading' | 'ready';
 
@@ -80,6 +81,10 @@ export interface DMContextValue {
   toggleArchive(conversationId: string): void;
   isStarred(messageId: string): boolean;
   toggleStar(message: ChatMessage): void;
+  /** Muted, pinned, archived and starred chats: the part kept in step across devices. */
+  syncedPrefs: SyncedChatPrefs;
+  /** Takes those from another device (Settings sync). */
+  applySyncedPrefs(prefs: Partial<SyncedChatPrefs>): void;
   /** Forget decrypted messages cached on this device and reload them from relays. */
   clearLocalCache(): Promise<void>;
 

@@ -449,3 +449,15 @@ Scores are kind `30382` events with `authors` = the service key and `#d` = the s
 of up to 100; the `rank` tag (an integer 0 to 100) is shown, with `followers`, `reporters`, `muters` and
 `hops` as details. A rank is that provider's point of view, not a fact about the person, and nothing is
 shown when there is no valid assertion.
+
+## Settings sync
+
+No new event kinds. The app keeps the account's chat settings (sounds, receipts, typing, spam filter,
+trust scores, quick zap and the like, never device permissions) and its muted, pinned, archived and
+starred chats in one [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md) event: kind
+`30078`, `d` = `nostr.buzz/settings`, an `alt` tag, and `content` encrypted with
+[NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) to the author's own key. The
+decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the parts `settings`,
+`muted`, `pinned`, `archived` (chat ids) and `starred` (message id to unix seconds). Each device
+takes a part when its `at` is newer than its own, so changes to different parts on different
+devices all survive. Only the author's own event is read (`authors` = the user).

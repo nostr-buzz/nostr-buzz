@@ -3106,4 +3106,6 @@ export const ar: Record<string, string> = {
   "Encrypt": "تشفير",
   "Let in by trust score": "السماح حسب درجة الثقة",
   "Shows people outside your network with this score or more": "يُظهر من هم خارج شبكتك بهذه الدرجة أو أكثر",
+  "Sync settings": "مزامنة الإعدادات",
+  "Across your devices, encrypted": "بين أجهزتك، مشفّرة",
 };

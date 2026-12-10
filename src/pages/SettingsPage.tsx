@@ -969,9 +969,16 @@ function StorageSection() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const backup = useKeyBackup();
   const [backingUp, setBackingUp] = useState(false);
+  const [syncSettings, setSyncSettings] = useSetting('syncSettings');
 
   return (
     <Section title={t('Account & storage')}>
+      <SettingSwitch
+        label={t('Sync settings')}
+        description={t('Across your devices, encrypted')}
+        checked={syncSettings}
+        onCheckedChange={setSyncSettings}
+      />
       {backup.nsec && (
         <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
           <SettingInline label={t('Secret key')} description={backup.needed

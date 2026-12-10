@@ -1,0 +1,164 @@
+/**
+ * Settings that follow the account to every device: kept in one NIP-78 event (kind 30078),
+ * encrypted to the user's own key (NIP-44), so relays see only that something was saved.
+ *
+ * Each part carries the time it last changed, and on a merge the newer part wins, so changing
+ * the sound on the phone and pinning a chat on the laptop both survive.
+ */
+import type { ChatSettings } from '@/contexts/AppContext';
+import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
+
+export const SYNC_KIND = 30078;
+export const SYNC_D = 'nostr.buzz/settings';
+
+/** Chat settings that are about the person, not about this device (permissions, screen, data use). */
+export const SYNCED_SETTINGS = [
+  'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
+  'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'defaultTimer',
+  'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats',
+] as const satisfies readonly (keyof ChatSettings)[];
+
+type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
+
+/** Muted, pinned, archived and starred chats. */
+export interface SyncedChatPrefs {
+  muted: string[];
+  pinned: string[];
+  archived: string[];
+  starred: Record<string, number>;
+}
+
+export interface SyncValues extends SyncedChatPrefs {
+  settings: SyncedSettings;
+}
+
+export const SYNC_FIELDS = ['settings', 'muted', 'pinned', 'archived', 'starred'] as const;
+export type SyncField = (typeof SYNC_FIELDS)[number];
+
+export type SyncBlob = {
+  v: 1;
+  fields: { [F in SyncField]?: { at: number; value: SyncValues[F] } };
+};
+
+/** What this device last knew of each part: when it changed and what it was. */
+export interface SyncMeta {
+  fields: { [F in SyncField]?: { at: number; hash: string } };
+  /** The newest synced event this device has applied or published. */
+  eventId?: string;
+}
+
+const TONES = ['pop', 'chime', 'ding', 'drop'];
+const LIMITS: Partial<Record<keyof ChatSettings, [number, number]>> = {
+  defaultTimer: [0, 365 * 24 * 60 * 60],
+  quickZapSats: [1, 1_000_000],
+  trustThreshold: [0, 100],
+};
+
+export function pickSettings(settings: ChatSettings): SyncedSettings {
+  const picked: Record<string, unknown> = {};
+  for (const key of SYNCED_SETTINGS) picked[key] = settings[key];
+  return picked as SyncedSettings;
+}
+
+/** Only known settings, of the right type and range; anything else from the event is dropped. */
+function cleanSettings(value: unknown): SyncedSettings | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const source = value as Record<string, unknown>;
+  const clean: Record<string, unknown> = {};
+  for (const key of SYNCED_SETTINGS) {
+    const item = source[key];
+    if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;
+    if (key === 'messageTone' && !TONES.includes(item as string)) continue;
+    const range = LIMITS[key];
+    if (typeof item === 'number' && (!Number.isInteger(item) || (range && (item < range[0] || item > range[1])))) continue;
+    clean[key] = item;
+  }
+  return clean as SyncedSettings;
+}
+
+/** A chat id: the other people's pubkeys joined by commas (or a group's pubkey). */
+const CHAT_ID = /^[0-9a-f]{64}(?:,[0-9a-f]{64}){0,99}$/;
+const ids = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.length <= 5000 && value.every((id) => typeof id === 'string' && CHAT_ID.test(id)) ? [...new Set(value as string[])] : undefined;
+
+function stars(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 5000) return undefined;
+  const clean: Record<string, number> = {};
+  for (const [id, at] of entries) if (/^[0-9a-f]{64}$/.test(id) && typeof at === 'number' && Number.isFinite(at)) clean[id] = at;
+  return clean;
+}
+
+/** The decrypted event content, checked part by part. */
+export function parseBlob(text: string): SyncBlob | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!raw || typeof raw !== 'object' || (raw as { v?: unknown }).v !== 1) return undefined;
+  const source = (raw as { fields?: Record<string, { at?: unknown; value?: unknown } | undefined> }).fields ?? {};
+  const blob: SyncBlob = { v: 1, fields: {} };
+  const take = <F extends SyncField>(field: F, value: SyncValues[F] | undefined) => {
+    const at = source[field]?.at;
+    if (value !== undefined && typeof at === 'number' && Number.isFinite(at) && at > 0) blob.fields[field] = { at, value } as SyncBlob['fields'][F];
+  };
+  take('settings', cleanSettings(source.settings?.value));
+  take('muted', ids(source.muted?.value));
+  take('pinned', ids(source.pinned?.value));
+  take('archived', ids(source.archived?.value));
+  take('starred', stars(source.starred?.value));
+  return blob;
+}
+
+/** A stable text for comparing a part with what was last synced. */
+export function hashOf(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : item);
+}
+
+/** Parts of the remote blob newer than what this device knows. */
+export function newerRemote(meta: SyncMeta, blob: SyncBlob): SyncField[] {
+  return SYNC_FIELDS.filter((field) => {
+    const remote = blob.fields[field];
+    return !!remote && remote.at > (meta.fields[field]?.at ?? 0);
+  });
+}
+
+/** Parts changed here since they were last synced (their value no longer matches). */
+export function changedHere(meta: SyncMeta, values: SyncValues): SyncField[] {
+  return SYNC_FIELDS.filter((field) => meta.fields[field]?.hash !== hashOf(values[field]));
+}
+
+export function blobOf(meta: SyncMeta, values: SyncValues): SyncBlob {
+  const fields: Partial<Record<SyncField, { at: number; value: unknown }>> = {};
+  for (const field of SYNC_FIELDS) {
+    const at = meta.fields[field]?.at ?? 0;
+    if (at > 0) fields[field] = { at, value: values[field] };
+  }
+  return { v: 1, fields: fields as SyncBlob['fields'] };
+}
+
+const metaKey = (pubkey: string) => `nostr-buzz:sync:${pubkey}`;
+
+export function loadMeta(pubkey: string): SyncMeta | undefined {
+  try {
+    const raw = localStorage.getItem(metaKey(pubkey));
+    const value = raw ? JSON.parse(raw) as SyncMeta : undefined;
+    return value && typeof value.fields === 'object' && value.fields ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveMeta(pubkey: string, meta: SyncMeta): void {
+  try {
+    localStorage.setItem(metaKey(pubkey), JSON.stringify(meta));
+  } catch {
+    // Storage full: syncing goes on from memory.
+  }
+}
