@@ -12,6 +12,7 @@ import { DesktopUpdate } from "./components/DesktopUpdate";
 import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
+import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
@@ -255,6 +256,8 @@ export function AppRouter() {
             {/* In the desktop app: its own new versions, downloaded and installed from here. */}
             <DesktopUpdate />
             <ScheduledPostsRunner />
+            {/* Chat messages set to send later, for the logged-in account. */}
+            <ScheduledMessagesRunner />
             <IncomingZaps />
             {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
             <NutzapReceiver />

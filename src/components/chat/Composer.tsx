@@ -3,14 +3,16 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { CalendarClock, Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
+import { ScheduledMessagesButton } from '@/components/chat/ScheduledMessages';
+import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MessageEditor } from '@/components/chat/MessageEditor';
@@ -26,6 +28,7 @@ import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
 import { messagePreview } from '@/lib/dm/conversation';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
+import { putScheduledMessage } from '@/lib/dm/scheduledMessages';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, formatBytes, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
@@ -34,6 +37,7 @@ import { decodeWaveform } from '@/lib/media/waveform';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
+import { formatPostTime } from '@/lib/social/postQueue';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
@@ -49,6 +53,8 @@ const MAX_VIDEO_SOURCE = 500 * 1024 * 1024;
 const BUZZ_GUARD_MS = 4000;
 /** Keeps a private reply's send button disabled across its remount (a double tap). */
 const PRIVATE_GUARD_MS = 700;
+/** Holding Send this long offers to send later. */
+const LONG_PRESS_MS = 500;
 
 export interface ComposerHandle {
   focus(): void;
@@ -94,14 +100,15 @@ export function Composer(props: ComposerProps) {
     timer.current = window.setTimeout(() => setJustSent(undefined), socialReply ? PRIVATE_GUARD_MS : BUZZ_GUARD_MS);
   };
   return <ChatComposer key={`${owner}:${draftId}:${socialReply?.uri ?? ''}`} {...props}
-    draftId={draftId} socialReply={socialReply} clearSocialReply={() => setSocialReplyDraft(owner, recipient, '')}
+    owner={owner} draftId={draftId} socialReply={socialReply} clearSocialReply={() => setSocialReplyDraft(owner, recipient, '')}
     restoreSocialReply={(text, emojis) => {
       if (socialReply) restoreSocialReplyDraft(owner, recipient, socialReply.uri, text, emojis);
     }}
     justSent={justSent} onSendStart={onSendStart} />;
 }
 
-function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, subject, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
+function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, subject, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
+  owner: string;
   draftId: string;
   socialReply?: ChatReference;
   clearSocialReply: () => void;
@@ -133,6 +140,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   }, [draftId, editing, pickedEmoji, text]);
   const [requestingPayment, setRequestingPayment] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -371,11 +379,51 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const context = editing ?? replyTo;
   const hasText = text.trim().length > 0;
 
+  // Send later: text only, encrypted and sent by the app when the time comes.
+  const canSchedule = !!owner && hasText && canEncrypt && !editing && !socialReply && !offered && justSent !== 'private';
+  const schedule = (at: number) => {
+    const value = encodeMentions((field.current?.state.doc.toString() ?? text).trim(), mentions);
+    if (!value || !owner) return;
+    putScheduledMessage(owner, {
+      id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, subject, at,
+    });
+    setText('');
+    saveDraft(draftId, '');
+    setPickedEmoji([]);
+    setMentions([]);
+    setMentionAt(undefined);
+    if (replyTo) onCancelReply();
+    toast({ title: tf('Sends {when}', { when: formatPostTime(at) }) });
+  };
+
+  // Hold Send (or right-click it) to pick a time. The click that ends a hold doesn't send.
+  const pressTimer = useRef<number>(undefined);
+  const pressing = useRef(false);
+  const held = useRef(false);
+  useEffect(() => () => window.clearTimeout(pressTimer.current), []);
+  const startPress = (event: PointerEvent<HTMLButtonElement>) => {
+    held.current = false;
+    if (!canSchedule || event.button !== 0) return;
+    pressing.current = true;
+    window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      held.current = true;
+      setScheduling(true);
+    }, LONG_PRESS_MS);
+  };
+  const endPress = () => {
+    pressing.current = false;
+    window.clearTimeout(pressTimer.current);
+  };
+
   return (
     <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
+        {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
+          onOpenChange={setScheduling} onChange={(at) => at !== undefined && schedule(at)} />}
+        {owner && !editing && <ScheduledMessagesButton owner={owner} conversationId={conversation.id} />}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
           <div className="min-w-0 flex-1"><SharedPostCard reference={socialReply} /></div>
@@ -453,6 +501,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
+                <DropdownMenuItem disabled={!canSchedule} onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>}
             {!editing && !socialReply && !basic ? (
@@ -493,7 +542,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
             <Button
               type="button"
               size="icon"
-              className={cn('size-11 shrink-0 rounded-full transition-transform active:scale-95', !hasText && !offered && 'opacity-60')}
+              className={cn('size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-95', !hasText && !offered && 'opacity-60')}
               aria-label={editing ? t('Save changes') : t('Send message')}
               disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
               // Keep the keyboard and selection through the tap. Click handles activation,
@@ -501,7 +550,25 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
               onMouseDown={event => {
                 if (event.button === 0 && field.current?.hasFocus) event.preventDefault();
               }}
-              onClick={submit}
+              onPointerDown={startPress}
+              onPointerUp={endPress}
+              onPointerLeave={endPress}
+              onPointerCancel={endPress}
+              onContextMenu={(event) => {
+                if (!canSchedule) return;
+                event.preventDefault();
+                // A touch hold also lifts with a click: let it go unanswered.
+                if (pressing.current) held.current = true;
+                endPress();
+                setScheduling(true);
+              }}
+              onClick={() => {
+                if (held.current) {
+                  held.current = false;
+                  return;
+                }
+                submit();
+              }}
             >
               {editing ? <Check className="size-5" /> : <SendHorizontal className="size-5" />}
             </Button>
