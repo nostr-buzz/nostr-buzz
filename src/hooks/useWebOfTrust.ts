@@ -4,6 +4,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
+import { useTrustScores } from '@/hooks/useTrustScore';
 import { type Verdict, WebOfTrust } from '@/lib/social/webOfTrust';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
@@ -24,6 +25,7 @@ function storeFor(pool: Pool, owner: string): WebOfTrust {
 const unsubscribed = () => () => {};
 const noVersion = () => 0;
 const EMPTY: ReadonlySet<string> = new Set();
+const NONE: readonly string[] = [];
 
 export interface Outsiders {
   /** People to fold away: outside your network, or not checked yet. */
@@ -54,7 +56,8 @@ function judge(store: WebOfTrust, _version: number, pubkeys: readonly string[], 
  * Which of `pubkeys` are outside your network (not you, not followed by you or by anyone you
  * follow), while the spam filter is on. Someone not checked yet counts as outside until the
  * answer comes, so spam doesn't flash up first; when the relays can't be asked, they count as
- * inside, so nothing is hidden because of a bad connection.
+ * inside, so nothing is hidden because of a bad connection. Someone outside with a trust score
+ * at or above the chosen threshold (NIP-85) is let in.
  */
 export function useOutsiders(pubkeys: readonly string[]): Outsiders {
   const { nostr } = useNostr();
@@ -81,5 +84,15 @@ export function useOutsiders(pubkeys: readonly string[]): Outsiders {
     if (store && ask.length) store.request(ask);
   }, [store, ask]);
 
-  return { outside, checking: ask.length > 0, active };
+  const threshold = settings.trustScores ? settings.trustThreshold : 0;
+  const strangers = useMemo(() => (threshold > 0 && outside.size ? [...outside] : NONE), [threshold, outside]);
+  const scores = useTrustScores(strangers);
+  const kept = useMemo(() => {
+    if (!threshold || !scores.size) return outside;
+    const next = new Set(outside);
+    for (const [pubkey, score] of scores) if (score.rank >= threshold) next.delete(pubkey);
+    return next;
+  }, [outside, scores, threshold]);
+
+  return { outside: kept, checking: ask.length > 0, active };
 }

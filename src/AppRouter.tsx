@@ -14,6 +14,7 @@ import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
 import { RemindersRunner } from "./components/RemindersRunner";
+import { SettingsSync } from "./components/SettingsSync";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
@@ -270,6 +271,8 @@ export function AppRouter() {
             <ScheduledMessagesRunner />
             {/* "Remind me" on messages and posts, when their time comes with the app open. */}
             <RemindersRunner />
+            {/* Chat settings and muted, pinned, archived and starred chats, the same on every device. */}
+            <SettingsSync />
             <IncomingZaps />
             {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
             <NutzapReceiver />

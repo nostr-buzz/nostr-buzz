@@ -321,7 +321,7 @@ A kind `30078` (NIP-78) event signed by the identity key:
   "pubkey": "<group identity pubkey>",
   "tags": [["d", "nostr-buzz-group"], ["alt", "Encrypted nostr.buzz group info"]],
   // NIP-44, conversation key between the identity key and the current epoch key
-  "content": "<encrypted {name, about?, picture?, members[], admins[], epoch, updatedAt}>"
+  "content": "<encrypted {name, about?, picture?, members[], admins[], muted?, pinned?, channel?, epoch, updatedAt}>"
 }
 ```
 
@@ -334,6 +334,9 @@ the client holds, the user was removed.
 - `pinned`: message (rumor) ids pinned by admins, newest first.
 - `muted`: `{ <pubkey>: <unix seconds> }`. Clients hide messages from a muted member sent at or after that
   time, and disable sending for them.
+- `channel`: unix seconds. The group is a channel from that time: only admins post. Clients hide anything else
+  a non-admin sends at or after it, except reactions (kind `7`) and deletions of their own events (kind `5`),
+  and show non-admins a mute switch in place of the message box. Removing the field makes it a group again.
 
 ### Messages
 
@@ -377,6 +380,26 @@ The requester can acknowledge settlement with `Payment received` followed by a n
 by a newline and `buzz-payment-v1:<request event id>:<payment hash>:<preimage>`.
 Both forms stay inside the encrypted chat. Clients match the original request and payment hash,
 verify the author's identity for an acknowledgement, and verify the preimage for a proof.
+
+### Split bills
+
+In a group chat, a split is an encrypted text message whose first line is readable by other apps
+(`Split bill: <share> sats each`), an optional second line is the note, and the last line is
+`buzz-split-v1:<share sats>:<total sats>:<member pubkey>,<member pubkey>,...`. Members pay their
+share to the requester's Lightning address (LNURL-pay from the requester's kind 0 profile) and send
+`Split paid` + newline + `buzz-split-paid-v1:<split message id>:<bolt11>:<preimage>`. A share counts as
+paid when its author is a listed member, the invoice is for exactly the share and the preimage hashes
+to its payment hash. The requester can send `Split marked paid` + newline +
+`buzz-split-mark-v1:<split message id>:<member pubkey>`; only the requester's mark counts.
+
+## Chat polls
+
+In any chat or group, a poll is an encrypted text message that other apps show as a readable list:
+the first line is `📊 <question>`, then one line per answer starting with its keycap
+(`1️⃣ ` to `🔟 `, two to ten answers in order), and the last line is `buzz-poll-v1:single` or
+`buzz-poll-v1:multi`. A vote is the chat's own encrypted reaction to the poll with the answer's keycap,
+so voting adds no messages. With `single`, only a voter's latest keycap counts, and clients remove the
+voter's earlier keycap reaction when they change their vote. With `multi`, each keycap counts.
 
 ## Badges
 
@@ -449,3 +472,51 @@ Scores are kind `30382` events with `authors` = the service key and `#d` = the s
 of up to 100; the `rank` tag (an integer 0 to 100) is shown, with `followers`, `reporters`, `muters` and
 `hops` as details. A rank is that provider's point of view, not a fact about the person, and nothing is
 shown when there is no valid assertion.
+
+## Settings sync
+
+No new event kinds. The app keeps the account's chat settings (sounds, receipts, typing, spam filter,
+trust scores, quick zap and the like, never device permissions) and its muted, pinned, archived and
+starred chats in one [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md) event: kind
+`30078`, `d` = `nostr.buzz/settings`, an `alt` tag, and `content` encrypted with
+[NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) to the author's own key. The
+decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the parts `settings`,
+`muted`, `pinned`, `archived` (chat ids) and `starred` (message id to unix seconds). Each device
+takes a part when its `at` is newer than its own, so changes to different parts on different
+devices all survive. Only the author's own event is read (`authors` = the user).
+
+## Combs (game)
+
+A free game for 2 to 4 people, started from a chat. Every step is a public, signed kind `8193` event
+(regular), so anyone can replay a game and check who won. All events carry an `alt` tag and are
+published to `wss://relay.damus.io`, `wss://nos.lol`, `wss://relay.primal.net` and `wss://relay.ditto.pub`.
+
+The board is a hexagon of hexagonal cells in axial coordinates: radius `1` (7 cells, 30 walls) for two
+players and radius `2` (19 cells, 72 walls) for three or four. Cells are listed row by row (`r` from
+`-radius`, then `q`), and walls are numbered in the order they are first met going through the cells
+and their six directions `(1,0) (1,-1) (0,-1) (-1,0) (-1,1) (0,1)`. Players take turns drawing one wall;
+whoever draws the last wall of a cell owns it and goes again. When every wall is drawn, the most cells
+among the players still in the game wins (ties share the win).
+
+| Event | Tags |
+| --- | --- |
+| Start (signed by the first player) | `["game","combs-v1"]`, `["size","1"\|"2"]`, one `p` per player in turn order (2 to 4, the author first) |
+| Join | `["e",<start id>]`, `["action","join"]`. The game starts once every player has joined. |
+| Move | `["e",<start id>]`, `["action","edge"]`, `["edge",<wall>]`, `["prev",<previous step id or the start id>]`, `["n",<step number from 1>]` |
+| Leave | as a move, with `["action","resign"]`; any player still in the game, at any time |
+| Skip | as a move, with `["action","timeout"]` and `["p",<stuck player>]`; another player, when the one whose turn it is has not moved for 24 hours. The stuck player leaves. |
+
+Steps form a chain through `prev` and `n`. Clients replay the longest valid chain from the start (ties go
+to the lower event id at the first fork) and ignore anything that is not signed by a player or breaks the
+rules. When one player is left, they win.
+
+The chat gets an ordinary text message: a readable line, then `buzz-game-v1:<start id>` as its last line.
+
+**Points.** The nostr.buzz server (`POST https://push.nostr.buzz/games/award` with `{"game":<start id>}`)
+replays a finished game and awards each winner 10 points, and each loser who zapped a winner (a NIP-57
+zap with `["e",<start id>]` and `p` = the winner, receipt signed by the winner's own Lightning service)
+1 point per 21 sats, up to 10. Points need the other side to have a trust rank of at least 10 (NIP-85,
+Brainstorm), at least 4 walls drawn when a game ended by leaving, and count at most 3 times a day for the
+same two people. Totals are published as [NIP-85](https://github.com/nostr-protocol/nips/blob/master/85.md)
+kind `30382` assertions (`d` = player, `game_points`, `game_wins`) by the server's games key, which
+signs a kind `0` named "nostr.buzz games".

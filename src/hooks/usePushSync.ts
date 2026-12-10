@@ -144,9 +144,11 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
 
       const groupKeys: PushState['groups'] = {};
       const groupMuted: PushState['groupMuted'] = {};
+      const groupChannels: NonNullable<PushState['groupChannels']> = {};
       for (const [groupId, { keys, view }] of groups) {
         names[groupId] = { name: view.name, picture: view.picture };
         groupMuted[groupId] = view.muted;
+        if (view.channel !== undefined) groupChannels[groupId] = { since: view.channel, admins: view.admins };
         for (const [epoch, value] of Object.entries(keys.epochs)) {
           groupKeys[epoch] = { secret: value.secret, groupId, retiredAt: value.retiredAt };
         }
@@ -170,6 +172,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         names,
         groups: groupKeys,
         groupMuted,
+        groupChannels,
       });
     };
     // Switch accounts, trust lists and privacy settings immediately. Coalesce chat updates.

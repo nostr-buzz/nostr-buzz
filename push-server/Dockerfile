@@ -2,7 +2,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev --no-audit --no-fund
-COPY server.js web-push-delivery.js declarative-push.js spark-invoices.js received-messages.js supporters.js supporter-badge.js zap-delivery.js dm-reads.js social-push.js reminders.js ./
+COPY server.js web-push-delivery.js declarative-push.js spark-invoices.js received-messages.js supporters.js supporter-badge.js zap-delivery.js dm-reads.js social-push.js reminders.js games.js ./
 ENV NODE_ENV=production PORT=8787 DATA_DIR=/data
 RUN mkdir /data && chown node:node /data
 VOLUME /data

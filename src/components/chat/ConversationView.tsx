@@ -72,7 +72,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const pendingSubject = !conversation.subject && conversation.isGroup && subjectParam ? subjectParam : undefined;
   const displayed = pendingSubject ? { ...conversation, subject: pendingSubject } : conversation;
   const basic = usesBasicSecurity(conversationId);
-  const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.removed && !conversation.group?.isMuted;
+  const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.readOnly;
   if (basic && editing) setEditing(null);
 
   const onDrop = (event: DragEvent) => {

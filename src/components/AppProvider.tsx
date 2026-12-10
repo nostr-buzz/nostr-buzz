@@ -52,6 +52,8 @@ const ChatSettingsSchema = z.partial(z.object({
   defaultTimer: z.int().check(z.gte(0), z.lte(365 * 24 * 60 * 60)),
   spamFilter: z.boolean(),
   trustScores: z.boolean(),
+  trustThreshold: z.int().check(z.gte(0), z.lte(100)),
+  syncSettings: z.boolean(),
   quickZap: z.boolean(),
   quickZapSats: z.int().check(z.gte(1), z.lte(1_000_000)),
 })) satisfies z.ZodMiniType<Partial<ChatSettings>>;

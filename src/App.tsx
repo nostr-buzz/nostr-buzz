@@ -18,6 +18,8 @@ import { AppProvider } from '@/components/AppProvider';
 import { AppConfig } from '@/contexts/AppContext';
 import { APP_RELAYS } from '@/lib/appRelays';
 import { AppEntry } from './AppEntry';
+import { KeyVaultLockScreen } from '@/components/AppLock';
+import { keyVault, LOGIN_KEY } from '@/lib/keyVault';
 
 const head = createHead({
   plugins: [
@@ -56,7 +58,8 @@ export function App() {
     <UnheadProvider head={head}>
       <AppProvider storageKey="nostr:app-config" defaultConfig={defaultConfig}>
         <QueryClientProvider client={queryClient}>
-          <NostrLoginProvider storageKey='nostr:login'>
+          {/* Saved logins are encrypted while the app lock is on: the lock screen waits in front until they open. */}
+          <NostrLoginProvider storageKey={LOGIN_KEY} storage={keyVault.storage} fallback={<KeyVaultLockScreen />}>
             <NostrProvider>
               <NostrSync />
               <TooltipProvider>

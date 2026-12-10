@@ -1,13 +1,16 @@
 /**
  * App lock: a PIN (and, where the device has it, the face or fingerprint) before the app shows.
  *
- * It keeps out someone holding your unlocked phone; it is not encryption. The PIN is never
- * stored, only a salted hash of it (PBKDF2), and the face or fingerprint is checked by the
- * device itself through a passkey made for this (WebAuthn, user verification required).
+ * It keeps out someone holding your unlocked phone. The PIN is never stored, only a salted hash
+ * of it (PBKDF2), and the face or fingerprint is checked by the device itself through a passkey
+ * made for this (WebAuthn, user verification required). While it is on, the keys saved here are
+ * encrypted with the PIN, and with the passkey where it can give a secret (see keyVault.ts).
  *
  * The app locks when it starts, and when it comes back after being away longer than the
  * chosen time. A reload (an update, say) right after use does not lock it again.
  */
+
+import { keyVault } from '@/lib/keyVault';
 
 /** Seconds the app may be away before it locks again. */
 export const LOCK_AFTER = [0, 60, 300, 3600] as const;
@@ -172,10 +175,24 @@ export async function checkPin(pin: string): Promise<boolean> {
   return same(hash, config.pin.hash);
 }
 
+/** Opens the saved keys with the PIN, or encrypts them with it when the lock predates that. */
+async function openKeys(pin: string): Promise<boolean> {
+  if (!keyVault.isOn()) {
+    try {
+      await keyVault.turnOn(pin);
+    } catch {
+      // Not encrypted this time; the next PIN tries again.
+    }
+    return true;
+  }
+  return keyVault.openWithPin(pin);
+}
+
 /** Unlocks when the PIN is right. A wrong one counts toward a wait. */
 export async function unlockWithPin(pin: string): Promise<boolean> {
   if (!config || pinWait() > 0) return false;
   if (await checkPin(pin)) {
+    if (!await openKeys(pin)) return false;
     unlock();
     return true;
   }
@@ -197,8 +214,22 @@ export async function biometricsAvailable(): Promise<boolean> {
   }
 }
 
+/** The passkey's PRF output, when the device gave one. */
+function prfOutput(credential: PublicKeyCredential): Uint8Array<ArrayBuffer> | undefined {
+  const first = credential.getClientExtensionResults().prf?.results?.first;
+  if (!first) return undefined;
+  const bytes = first instanceof ArrayBuffer ? new Uint8Array(first) : new Uint8Array(first.buffer, first.byteOffset, first.byteLength);
+  return bytes.byteLength >= 32 ? new Uint8Array(bytes) : undefined;
+}
+
+/** Asks the passkey for a secret tied to the key vault, where the device supports it. */
+function prfInput(): AuthenticationExtensionsClientInputs {
+  const salt = keyVault.prfSalt();
+  return salt ? { prf: { eval: { first: salt } } } : {};
+}
+
 /** Makes the passkey that stands for the face or fingerprint. Throws when the person cancels. */
-async function createCredential(): Promise<string> {
+async function createCredential(): Promise<{ id: string; prf?: Uint8Array<ArrayBuffer> }> {
   const credential = await navigator.credentials.create({
     publicKey: {
       challenge: randomBytes(32),
@@ -208,14 +239,15 @@ async function createCredential(): Promise<string> {
       authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
       attestation: 'none',
       timeout: 60_000,
+      extensions: prfInput(),
     },
   });
   if (!(credential instanceof PublicKeyCredential)) throw new Error('No credential');
-  return bytesToBase64(new Uint8Array(credential.rawId));
+  return { id: bytesToBase64(new Uint8Array(credential.rawId)), prf: prfOutput(credential) };
 }
 
-/** Asks the device for the face or fingerprint. True only when it checked the person. */
-async function verifyCredential(id: string): Promise<boolean> {
+/** Asks the device for the face or fingerprint. `ok` only when it checked the person. */
+async function verifyCredential(id: string): Promise<{ ok: boolean; prf?: Uint8Array<ArrayBuffer> }> {
   try {
     const credential = await navigator.credentials.get({
       publicKey: {
@@ -223,14 +255,16 @@ async function verifyCredential(id: string): Promise<boolean> {
         allowCredentials: [{ type: 'public-key', id: base64ToBytes(id), transports: ['internal'] }],
         userVerification: 'required',
         timeout: 60_000,
+        extensions: prfInput(),
       },
     });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse)) return false;
+    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse)) return { ok: false };
     // The "user verified" flag: the device saw the face or finger, not just a tap.
     const flags = new Uint8Array(credential.response.authenticatorData)[32] ?? 0;
-    return (flags & 0x04) !== 0 && bytesToBase64(new Uint8Array(credential.rawId)) === id;
+    const ok = (flags & 0x04) !== 0 && bytesToBase64(new Uint8Array(credential.rawId)) === id;
+    return ok ? { ok, prf: prfOutput(credential) } : { ok: false };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
@@ -241,7 +275,14 @@ export async function unlockWithBiometrics(): Promise<boolean> {
   if (!config?.credential || verifying) return false;
   verifying = true;
   try {
-    if (!await verifyCredential(config.credential)) return false;
+    const { ok, prf } = await verifyCredential(config.credential);
+    if (!ok) return false;
+    if (keyVault.isSealed()) {
+      // Sealed keys need the passkey's secret; without one, only the PIN opens them.
+      if (!prf || !await keyVault.openWithPasskey(prf)) return false;
+    } else if (prf && keyVault.isOn() && !keyVault.hasPasskey()) {
+      await keyVault.addPasskey(prf).catch(() => undefined);
+    }
   } finally {
     verifying = false;
   }
@@ -268,7 +309,10 @@ export async function setPin(pin: string, digits: PinLength): Promise<void> {
   const salt = randomBytes(16);
   const pinHash: PinHash = { salt: bytesToBase64(salt), hash: await hashPin(pin, salt, ITERATIONS), iterations: ITERATIONS };
   save({ v: 1, after: config?.after ?? 60, credential: config?.credential, pin: pinHash, digits });
+  if (keyVault.isOn()) await keyVault.changePin(pin);
+  else await keyVault.turnOn(pin).catch(() => undefined);
 }
+
 
 export function setLockAfter(after: LockAfter) {
   if (config) save({ ...config, after });
@@ -277,10 +321,15 @@ export function setLockAfter(after: LockAfter) {
 /** Turns face or fingerprint unlock on (making its passkey) or off. Throws when cancelled. */
 export async function setBiometrics(on: boolean): Promise<void> {
   if (!config) return;
-  const credential = on ? await createCredential() : undefined;
-  if (config) save({ ...config, credential });
+  const made = on ? await createCredential() : undefined;
+  // A new passkey gives a new secret: the old one's wrap would never open the keys again.
+  keyVault.removePasskey();
+  if (made?.prf) await keyVault.addPasskey(made.prf).catch(() => undefined);
+  if (config) save({ ...config, credential: made?.id });
 }
 
+/** Turns the lock off; the keys saved here go back to how they were before it. */
 export function turnOffLock() {
+  keyVault.turnOff();
   save(undefined);
 }

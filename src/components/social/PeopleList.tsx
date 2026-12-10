@@ -8,6 +8,7 @@ import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlockedSet } from '@/hooks/useBlockList';
@@ -90,6 +91,7 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
                   </span>
                   {preview && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />}
                 </Link>
+                {!preview && <TrustBadge pubkey={pubkey} />}
                 {!preview && <FollowButton pubkey={pubkey} icon={false} className="h-9 min-w-20 shrink-0 px-3" />}
                 <SocialBlockMenu pubkey={pubkey} />
               </li>

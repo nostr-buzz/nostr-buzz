@@ -65,6 +65,10 @@ export interface ChatSettings {
   spamFilter: boolean;
   /** Show a NIP-85 trust score by people's names (from the user's chosen provider or Brainstorm). */
   trustScores: boolean;
+  /** Spam filter: people outside one's network with at least this trust score still show (0 = none). */
+  trustThreshold: number;
+  /** Keep chat settings and muted, pinned, archived and starred chats the same on every device (NIP-78, encrypted). */
+  syncSettings: boolean;
   /** Press and hold the zap button on a post to send `quickZapSats` at once (with a connected wallet). */
   quickZap: boolean;
   /** The amount a quick zap sends, in sats (its ready zap's message goes with it). */

@@ -1,9 +1,11 @@
 import { useNostr } from '@nostrify/react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
 
+import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useSocialRelays } from '@/hooks/useSocial';
+import { uniqueRelays } from '@/lib/dm/relays';
 import { queryRelays } from '@/lib/social/queryRelays';
 import {
   DEFAULT_TRUST_PROVIDER,
@@ -37,11 +39,26 @@ function batcherFor(nostr: Pool, provider: TrustProvider): TrustBatcher {
   return batcher;
 }
 
+/** Where a user's own lists are likely kept: their relays and a few big ones. */
+const LIST_RELAYS = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/'];
+
+function trustQuery(nostr: Pool, provider: TrustProvider, pubkey: string, enabled: boolean) {
+  return queryOptions({
+    queryKey: ['trust', provider.pubkey, provider.relay, pubkey],
+    enabled,
+    staleTime: 6 * 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: false,
+    queryFn: () => batcherFor(nostr, provider).load(pubkey),
+  });
+}
+
 /** The user's own NIP-85 provider for user ranks (kind 10040), or Brainstorm when they name none. */
 export function useTrustProvider(): { provider: TrustProvider; ready: boolean } {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
-  const relays = useSocialRelays(true);
+  const { config } = useAppContext();
+  const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.map((relay) => relay.url), ...LIST_RELAYS]), [config.relayMetadata]);
   const owner = user?.pubkey;
   const query = useQuery({
     queryKey: ['trust-provider', owner ?? ''],
@@ -68,13 +85,26 @@ export function useTrustScore(pubkey: string | undefined): { score: TrustScore |
   const { nostr } = useNostr();
   const { settings } = useChatSettings();
   const { provider, ready } = useTrustProvider();
-  const query = useQuery({
-    queryKey: ['trust', provider.pubkey, provider.relay, pubkey ?? ''],
-    enabled: settings.trustScores && Boolean(pubkey) && ready,
-    staleTime: 6 * 60 * 60 * 1000,
-    gcTime: 24 * 60 * 60 * 1000,
-    retry: false,
-    queryFn: () => (pubkey ? batcherFor(nostr, provider).load(pubkey) : Promise.resolve(null)),
-  });
-  return { score: settings.trustScores ? query.data ?? undefined : undefined, provider };
+  const query = useQuery(trustQuery(nostr, provider, pubkey ?? '', settings.trustScores && Boolean(pubkey) && ready));
+  return { score: settings.trustScores && pubkey ? query.data ?? undefined : undefined, provider };
+}
+
+const NO_SCORES: ReadonlyMap<string, TrustScore> = new Map();
+
+/** Ranks for many people at once (asked in batches), keyed by pubkey; empty while off. */
+export function useTrustScores(pubkeys: readonly string[]): ReadonlyMap<string, TrustScore> {
+  const { nostr } = useNostr();
+  const { settings } = useChatSettings();
+  const { provider, ready } = useTrustProvider();
+  const on = settings.trustScores && ready;
+  const combine = useCallback((results: UseQueryResult<TrustScore | null>[]) => {
+    const scores = new Map<string, TrustScore>();
+    results.forEach((result, index) => {
+      const pubkey = pubkeys[index];
+      if (pubkey && result.data) scores.set(pubkey, result.data);
+    });
+    return scores;
+  }, [pubkeys]);
+  const scores = useQueries({ queries: pubkeys.map((pubkey) => trustQuery(nostr, provider, pubkey, on)), combine });
+  return settings.trustScores ? scores : NO_SCORES;
 }

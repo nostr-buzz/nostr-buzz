@@ -1,5 +1,5 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
-import { Bookmark, UserIcon, Users } from 'lucide-react';
+import { Bookmark, Megaphone, UserIcon, Users } from 'lucide-react';
 import { Fragment } from 'react';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -61,7 +61,7 @@ export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
 }
 
 /** A named group's picture, from memory (blob:); the group icon until it loads or when there is none. */
-function GroupAvatar({ picture, className }: { picture?: string; className?: string }) {
+function GroupAvatar({ picture, channel, className }: { picture?: string; channel?: boolean; className?: string }) {
   const media = useBlobUrl(picture, 'image');
   if (media.src) return <img src={media.src} alt="" className={cn('size-10 shrink-0 rounded-full object-cover', className)} />;
   return (
@@ -72,7 +72,7 @@ function GroupAvatar({ picture, className }: { picture?: string; className?: str
         className,
       )}
     >
-      <Users className="size-[45%]" />
+      {channel ? <Megaphone className="size-[45%]" /> : <Users className="size-[45%]" />}
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function ConversationAvatar({ conversation, className }: { conversation: 
     );
   }
 
-  if (conversation.group) return <GroupAvatar picture={sanitizeUrl(conversation.group.picture)} className={className} />;
+  if (conversation.group) return <GroupAvatar picture={sanitizeUrl(conversation.group.picture)} channel={conversation.group.channel !== undefined} className={className} />;
 
   if (conversation.isGroup && conversation.participants.length > 1) {
     const [first, second] = conversation.participants;

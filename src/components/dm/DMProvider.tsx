@@ -91,6 +91,7 @@ import { type ChatMessage, type ChatSecurityMode, type Conversation, DM_KIND, ty
 import { displayName } from '@/lib/format';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import {
+  channelHides,
   decryptGroupState,
   fromHex,
   GROUP_STATE_D,
@@ -115,6 +116,7 @@ import {
   signGroupState,
 } from '@/lib/groups/groups';
 import { acknowledgeForegroundMessage, closeNotifications, fitsInlinePush, getDelivery, ignoreOwnWraps, notifyPush, PUSH_REPLY_EVENT, quietWraps, showLocalNotification, takePendingReplies } from '@/lib/push/client';
+import type { SyncedChatPrefs } from '@/lib/settingsSync';
 import { playMessageSound } from '@/lib/sounds';
 
 import { t, tf } from '@/lib/i18n';
@@ -504,6 +506,8 @@ function buildConversations(
       // Muted members can't post: hide anything they sent after being muted.
       const mutedAt = group.view.muted[message.pubkey];
       if (mutedAt !== undefined && message.created_at >= mutedAt) continue;
+      // Channels: only admins post.
+      if (channelHides({ since: group.view.channel, admins: group.view.admins }, message.pubkey, message.kind, message.created_at)) continue;
     }
     let list = buckets.get(message.conversationId);
     if (!list) buckets.set(message.conversationId, (list = []));
@@ -715,6 +719,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           // Admin = holds the group key and is still listed as an admin.
           isAdmin: !!keys.identitySecret && (!current || (!!me && current.admins.includes(me))),
           isMuted: !!me && muted[me] !== undefined,
+          channel: current?.channel,
+          readOnly: state === 'removed' || (!!me && muted[me] !== undefined) ||
+            (current?.channel !== undefined && !(!!me && current.admins.includes(me))),
           removed: state === 'removed',
           loaded: state !== undefined,
         },
@@ -871,6 +878,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const conversation = conversationMap.get(message.conversationId);
     const mutedAt = conversation?.group?.muted[message.pubkey];
     if (mutedAt !== undefined && message.created_at >= mutedAt) return;
+    const group = conversation?.group;
+    if (group && channelHides({ since: group.channel, admins: group.admins }, message.pubkey, message.kind, message.created_at)) return;
     const isKnown =
       followSet.has(message.pubkey) || (conversation ? !conversation.isRequest : false);
     const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', message.pubkey]);
@@ -2048,12 +2057,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const createGroup = useCallback(
-    async (input: { name: string; members: string[]; about?: string; picture?: string }) => {
+    async (input: { name: string; members: string[]; about?: string; picture?: string; channel?: boolean }) => {
       if (!me) throw new Error(t('You need to be logged in.'));
       const identity = newKeypair();
       const epoch = newKeypair();
       const now = nowSeconds();
-      const name = input.name.trim().slice(0, 80) || 'New group';
+      const name = input.name.trim().slice(0, 80) || (input.channel ? 'New channel' : 'New group');
       const keys: GroupKeys = {
         id: identity.pubkey,
         identitySecret: identity.secret,
@@ -2071,6 +2080,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         picture: input.picture,
         members,
         admins: [me],
+        ...(input.channel && { channel: now }),
         epoch: epoch.pubkey,
         updatedAt: now,
       });
@@ -2084,14 +2094,18 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const updateGroup = useCallback(
-    async (groupId: string, patch: { name?: string; about?: string; picture?: string }) => {
+    async (groupId: string, { channel: makeChannel, ...patch }: { name?: string; about?: string; picture?: string; channel?: boolean }) => {
       const { keys, state } = requireAdmin(groupId);
       const name = patch.name !== undefined ? patch.name.trim().slice(0, 80) || state.name : state.name;
+      const updatedAt = Math.max(nowSeconds(), state.updatedAt + 1);
+      // Turning a channel on keeps the time it started, so earlier member messages stay visible.
+      const channel = makeChannel === undefined ? state.channel : makeChannel ? (state.channel ?? updatedAt) : undefined;
       await publishGroupState(keys, {
         ...state,
         ...patch,
         name,
-        updatedAt: Math.max(nowSeconds(), state.updatedAt + 1),
+        channel,
+        updatedAt,
       });
       setKeyring((current) => (current[groupId] ? { ...current, [groupId]: { ...current[groupId], name } } : current));
     },
@@ -2192,7 +2206,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     for (const [groupId, group] of groupContexts) {
       const state = groupStates.get(groupId);
       if (!group.view.isAdmin || !state || state === 'removed') continue;
-      const missing = group.view.members.filter((p) => !state.members.includes(p)).sort();
+      // The encrypted list holds at most 200; people past that still count as joiners.
+      const missing = group.view.members.filter((p) => !state.members.includes(p)).sort().slice(0, Math.max(0, 200 - state.members.length));
       if (missing.length === 0) continue;
       const key = `${groupId}:${state.updatedAt}:${missing.join(',')}`;
       if (acceptedJoins.current.has(key)) continue;
@@ -2357,6 +2372,17 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }));
   }, []);
 
+  const syncedPrefs = useMemo<SyncedChatPrefs>(() => ({
+    muted: prefs.muted,
+    pinned: prefs.pinned,
+    archived: prefs.archived ?? [],
+    starred: prefs.starred ?? {},
+  }), [prefs.muted, prefs.pinned, prefs.archived, prefs.starred]);
+
+  const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
+    setPrefs((current) => ({ ...current, ...next }));
+  }, []);
+
   const clearLocalCache = useCallback(async () => {
     if (!me) return;
     await clearCachedMessages(me);
@@ -2455,6 +2481,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleArchive,
       isStarred: (id) => !!prefs.starred?.[id],
       toggleStar,
+      syncedPrefs,
+      applySyncedPrefs,
       clearLocalCache,
       createGroup,
       updateGroup,
@@ -2505,6 +2533,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     togglePin,
     toggleArchive,
     toggleStar,
+    syncedPrefs,
+    applySyncedPrefs,
     clearLocalCache,
     createGroup,
     updateGroup,

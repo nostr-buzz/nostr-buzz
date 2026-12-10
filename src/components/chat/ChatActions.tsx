@@ -62,8 +62,8 @@ export function ChatTools({ conversation, onClose, onJump }: {
   const other = otherPerson(conversation);
   const blocked = useIsBlocked(other);
   const basic = usesBasicSecurity(conversation.id);
-  const canSetTimer = !basic && canEncrypt && !conversation.group?.removed && !conversation.group?.isMuted;
-  const canPost = !!user && !conversation.isSelf && !blocked && !conversation.group?.removed && !conversation.group?.isMuted &&
+  const canSetTimer = !basic && canEncrypt && !conversation.group?.readOnly;
+  const canPost = !!user && !conversation.isSelf && !blocked && !conversation.group?.readOnly &&
     (basic ? canSendBasic : canEncrypt);
 
   // A new room with a link nobody can guess; the link goes into this chat, then the room opens.

@@ -1,0 +1,94 @@
+import type { NostrEvent } from '@nostrify/nostrify';
+import { useNostr } from '@nostrify/react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Hexagon, Loader2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDM } from '@/hooks/useDM';
+import { publishGame } from '@/hooks/useGame';
+import type { Conversation } from '@/lib/dm/types';
+import { gameInviteText, MAX_PLAYERS, startTemplate } from '@/lib/games/combs';
+import { t, tf } from '@/lib/i18n';
+
+/** Start a game of Combs with people from this chat. The game goes to the chat as a card. */
+export function NewGameDialog({ conversation, onClose }: { conversation: Conversation; onClose(): void }) {
+  const { user } = useCurrentUser();
+  const me = user?.pubkey ?? '';
+  const { nostr } = useNostr();
+  const queryClient = useQueryClient();
+  const { sendText } = useDM();
+  const everyone = useMemo(
+    () => (conversation.group?.members ?? conversation.participants).filter((pubkey) => pubkey !== me),
+    [conversation.group?.members, conversation.participants, me],
+  );
+  const oneToOne = !conversation.isGroup && everyone.length === 1;
+  const [picked, setPicked] = useState<string[]>(() => (oneToOne ? everyone : []));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const toggle = (pubkey: string, on: boolean) =>
+    setPicked((current) => (on ? (current.length < MAX_PLAYERS - 1 ? [...current, pubkey] : current) : current.filter((p) => p !== pubkey)));
+
+  async function start() {
+    if (!user || busy || picked.length === 0) return;
+    setBusy(true);
+    setError('');
+    try {
+      const event: NostrEvent = await user.signer.signEvent(startTemplate(me, picked));
+      await publishGame(nostr, queryClient, event.id, event);
+      await sendText(conversation.id, gameInviteText(event.id));
+      onClose();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("Couldn't send it"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Hexagon className="size-5 text-amber-500" aria-hidden="true" /> {t('Play Combs')}</DialogTitle>
+          <DialogDescription>{t('Close a cell to fill it and go again.')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          {oneToOne ? (
+            <div className="flex items-center gap-3 rounded-xl border p-3">
+              <UserAvatar pubkey={everyone[0]} className="size-10" />
+              <AuthorName pubkey={everyone[0]} className="min-w-0 flex-1 truncate font-medium" />
+            </div>
+          ) : (
+            <fieldset className="space-y-1">
+              <legend className="mb-1 text-sm font-medium">{tf('Pick up to {n} players', { n: MAX_PLAYERS - 1 })}</legend>
+              <ul className="max-h-64 space-y-1 overflow-y-auto">
+                {everyone.map((pubkey) => (
+                  <li key={pubkey}>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent/60">
+                      <Checkbox checked={picked.includes(pubkey)} disabled={!picked.includes(pubkey) && picked.length >= MAX_PLAYERS - 1}
+                        onCheckedChange={(on) => toggle(pubkey, on === true)} />
+                      <UserAvatar pubkey={pubkey} className="size-8" />
+                      <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate" />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          )}
+          <p className="text-sm text-muted-foreground">{t('Free. Wins and zaps to the winner earn points.')}</p>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        </DialogBody>
+        <DialogFooter>
+          <Button disabled={busy || picked.length === 0} onClick={() => void start()}>
+            {busy && <Loader2 className="animate-spin" />} {t('Start game')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

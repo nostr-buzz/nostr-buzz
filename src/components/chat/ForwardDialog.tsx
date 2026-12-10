@@ -24,7 +24,7 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
-    const list = conversations.filter((c) => !c.isRequest && !c.group?.removed && !c.group?.isMuted &&
+    const list = conversations.filter((c) => !c.isRequest && !c.group?.readOnly &&
       (usesBasicSecurity(c.id) ? canSendBasic && message.kind !== DM_KIND.file : canEncrypt));
     const needle = foldText(query.trim());
     if (!needle) return list;

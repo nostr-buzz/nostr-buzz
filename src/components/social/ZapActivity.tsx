@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import { ZapTierMark } from '@/components/social/ZapTierPicker';
 import type { PostZap } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
                   <AuthorName pubkey={zap.actor} />
                 </Link>
               )}
+              {!zap.anonymous && <TrustBadge pubkey={zap.actor} className="self-center" />}
               <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {t('sats')}</span>
               {!zap.verified && (
                 <span className="text-xs text-muted-foreground" title={t('This signed public receipt could not be confirmed with the recipient’s current wallet.')}>

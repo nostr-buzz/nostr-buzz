@@ -1,6 +1,6 @@
 import { NIP05, type NostrMetadata } from '@nostrify/nostrify';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, Check, Loader2, ScanLine, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Loader2, Megaphone, ScanLine, Search, Users, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -96,7 +96,10 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
   const follows = useFollows(user?.pubkey);
   const contacts = useContactProfiles(follows.data?.slice(0, 600));
 
-  const [mode, setMode] = useState<'direct' | 'group'>(pick ? 'group' : 'direct');
+  const [mode, setMode] = useState<'direct' | 'group' | 'channel'>(pick ? 'group' : 'direct');
+  /** Picking people: for a group, a channel or the caller. */
+  const picking = mode !== 'direct';
+  const channel = mode === 'channel' && !pick;
   const [input, setInput] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [groupName, setGroupName] = useState('');
@@ -156,7 +159,8 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
   };
 
   const confirm = async () => {
-    if (selected.length === 0 || busy) return;
+    // A channel can start empty and grow by link.
+    if ((selected.length === 0 && !channel) || busy) return;
     setBusy(true);
     try {
       if (pick) {
@@ -164,12 +168,12 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
         onDone();
         return;
       }
-      const groupId = await createNostrGroup({ name: groupName, members: selected });
+      const groupId = await createNostrGroup({ name: groupName, members: selected, channel });
       navigate(conversationRoute(groupId));
       onDone();
     } catch (error) {
       toast({
-        title: pick ? t('Could not add members') : t('Could not create group'),
+        title: pick ? t('Could not add members') : channel ? t('Could not create channel') : t('Could not create group'),
         description: error instanceof Error ? error.message : undefined,
         variant: 'destructive',
       });
@@ -185,16 +189,16 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
     <>
       <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
         <div className="flex items-center gap-2">
-          {mode === 'group' && !pick && (
+          {picking && !pick && (
             <Button variant="ghost" size="icon-sm" aria-label={t('Back')} onClick={() => setMode('direct')}>
               <ArrowLeft />
             </Button>
           )}
           <DialogTitle className="font-display text-xl">
-            {pick ? pick.title : mode === 'group' ? t('New group') : t('New chat')}
+            {pick ? pick.title : channel ? t('New channel') : mode === 'group' ? t('New group') : t('New chat')}
           </DialogTitle>
         </div>
-        <DialogDescription>{mode === 'group' ? t('Pick people.') : t('Name, npub or NIP-05.')}</DialogDescription>
+        <DialogDescription>{channel ? t('Only admins post') : picking ? t('Pick people.') : t('Name, npub or NIP-05.')}</DialogDescription>
       </DialogHeader>
       <DialogBody className="px-2 py-2">
         <div className="px-3 pb-2">
@@ -211,14 +215,14 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
             />
             {searching && <Loader2 className="absolute top-1/2 end-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
           </div>
-          {mode === 'group' && (
+          {picking && (
             <>
               {!pick && (
                 <Input
                   value={groupName}
                   onChange={(event) => setGroupName(event.target.value)}
-                  placeholder={t('Group name')}
-                  aria-label={t('Group name')}
+                  placeholder={channel ? t('Channel name') : t('Group name')}
+                  aria-label={channel ? t('Channel name') : t('Group name')}
                   dir="auto"
                   maxLength={80}
                   className="mt-2 h-11 rounded-xl"
@@ -237,6 +241,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
         {mode === 'direct' && !term && (
           <div className="mb-1 space-y-0.5">
             <ActionRow icon={<Users className="size-5" />} label={t('New group')} onClick={() => setMode('group')} />
+            <ActionRow icon={<Megaphone className="size-5" />} label={t('New channel')} onClick={() => setMode('channel')} />
             {onScan && (
               <ActionRow
                 icon={<ScanLine className="size-5" />}
@@ -266,9 +271,9 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
                 <li key={candidate.pubkey}>
                   <PersonRow
                     candidate={candidate}
-                    selectable={mode === 'group'}
+                    selectable={picking}
                     selected={selected.includes(candidate.pubkey)}
-                    onClick={() => (mode === 'group' ? toggle(candidate.pubkey) : openChat(candidate.pubkey))}
+                    onClick={() => (picking ? toggle(candidate.pubkey) : openChat(candidate.pubkey))}
                   />
                 </li>
               ))}
@@ -297,11 +302,11 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
         )}
       </DialogBody>
 
-      {mode === 'group' && (
+      {picking && (
         <DialogFooter className="border-t p-4">
-          <Button className="h-11 w-full rounded-xl" disabled={selected.length === 0 || busy} onClick={() => void confirm()}>
-            {busy ? <Loader2 className="animate-spin" /> : <Users />}
-            {pick ? pick.confirmLabel : t('Create group')}
+          <Button className="h-11 w-full rounded-xl" disabled={(selected.length === 0 && !channel) || (channel && !groupName.trim()) || busy} onClick={() => void confirm()}>
+            {busy ? <Loader2 className="animate-spin" /> : channel ? <Megaphone /> : <Users />}
+            {pick ? pick.confirmLabel : channel ? t('Create channel') : t('Create group')}
             {selected.length > 0 ? ` · ${selected.length}` : ''}
           </Button>
         </DialogFooter>

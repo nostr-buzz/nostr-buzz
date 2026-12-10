@@ -27,7 +27,7 @@ import { isExpired } from '@/lib/dm/disappearing';
 import { unwrapGiftWrap } from '@/lib/dm/nip17';
 import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
-import { fromHex, isGroupJoin } from '@/lib/groups/groups';
+import { channelHides, fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
@@ -714,6 +714,8 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
     if (group.retiredAt !== undefined && rumor.created_at > group.retiredAt + 60) return undefined;
     const mutedAt = state.groupMuted[group.groupId]?.[rumor.pubkey];
     if (mutedAt !== undefined && rumor.created_at >= mutedAt) return undefined;
+    const channel = state.groupChannels?.[group.groupId];
+    if (channel && channelHides(channel, rumor.pubkey, rumor.kind, rumor.created_at)) return undefined;
     return rumorAlert(rumor, group.groupId, state, true);
   }
 

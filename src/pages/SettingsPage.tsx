@@ -595,16 +595,40 @@ function NotificationsSection() {
 }
 
 /** NIP-85 ranks by people's names, from the user's own provider (kind 10040) or Brainstorm. */
+const TRUST_THRESHOLDS = [0, 25, 50, 75] as const;
+
 function TrustScoreSetting() {
   const [trustScores, setTrustScores] = useSetting('trustScores');
+  const [threshold, setThreshold] = useSetting('trustThreshold');
+  const [spamFilter] = useSetting('spamFilter');
   const { provider } = useTrustProvider();
   return (
-    <SettingSwitch
-      label={t('Trust scores')}
-      description={provider.own ? t('From your NIP-85 provider') : t('From Brainstorm (NIP-85)')}
-      checked={trustScores}
-      onCheckedChange={setTrustScores}
-    />
+    <>
+      <SettingSwitch
+        label={t('Trust scores')}
+        description={provider.own ? t('From your NIP-85 provider') : t('From Brainstorm (NIP-85)')}
+        checked={trustScores}
+        onCheckedChange={setTrustScores}
+      />
+      {trustScores && spamFilter && (
+        <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5 last:border-b-0">
+          <span className="min-w-0">
+            <span className="block font-medium">{t('Let in by trust score')}</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">{t('Shows people outside your network with this score or more')}</span>
+          </span>
+          <Select value={String(threshold)} onValueChange={(value) => setThreshold(Number(value))}>
+            <SelectTrigger className="min-w-24 shrink-0 rounded-full" aria-label={t('Let in by trust score')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {TRUST_THRESHOLDS.map((value) => (
+                <SelectItem key={value} value={String(value)}>{value ? `${value}+` : t('Off')}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -945,9 +969,16 @@ function StorageSection() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const backup = useKeyBackup();
   const [backingUp, setBackingUp] = useState(false);
+  const [syncSettings, setSyncSettings] = useSetting('syncSettings');
 
   return (
     <Section title={t('Account & storage')}>
+      <SettingSwitch
+        label={t('Sync settings')}
+        description={t('Across your devices, encrypted')}
+        checked={syncSettings}
+        onCheckedChange={setSyncSettings}
+      />
       {backup.nsec && (
         <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
           <SettingInline label={t('Secret key')} description={backup.needed
