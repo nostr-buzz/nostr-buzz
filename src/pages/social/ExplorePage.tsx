@@ -10,6 +10,7 @@ import { FollowButton } from '@/components/social/FollowButton';
 import { PacksEntry } from '@/components/social/FollowPacks';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { TopicHeader, TrendingTopics } from '@/components/social/Topics';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -29,6 +30,7 @@ function PeopleResults({ people }: { people: ContactProfile[] }) {
   return <ul className="divide-y">{people.map(person =>
     <li key={person.pubkey} className="flex items-center gap-3 px-4 py-3 sm:px-6">
       <ProfileSearchLink {...person} />
+      <TrustBadge pubkey={person.pubkey} />
       <FollowButton pubkey={person.pubkey} icon={false} className="h-9" />
     </li>)}</ul>;
 }

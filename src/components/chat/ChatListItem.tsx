@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
 import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -235,6 +236,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}
                     <ConversationTitle conversation={conversation} className="block truncate text-start font-semibold" />
                   </Link>
+                  {conversation.isRequest && !conversation.isGroup && <TrustBadge pubkey={conversation.participants[0]} className="relative z-10" />}
                   {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label={t('Muted')} />}
                   {mine && last && !buzz && (
                     <DeliveryIcon status={last.status} read={last.created_at <= conversation.peerReadUntil} className="text-amber-600 dark:text-amber-400" />

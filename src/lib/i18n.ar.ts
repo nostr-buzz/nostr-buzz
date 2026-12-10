@@ -3104,4 +3104,6 @@ export const ar: Record<string, string> = {
   "With your PIN or face or fingerprint": "برمز PIN أو الوجه أو البصمة",
   "With your PIN": "برمز PIN الخاص بك",
   "Encrypt": "تشفير",
+  "Let in by trust score": "السماح حسب درجة الثقة",
+  "Shows people outside your network with this score or more": "يُظهر من هم خارج شبكتك بهذه الدرجة أو أكثر",
 };

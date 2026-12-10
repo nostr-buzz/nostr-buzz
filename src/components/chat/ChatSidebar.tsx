@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useDM } from '@/hooks/useDM';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
+import { useTrustScores } from '@/hooks/useTrustScore';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
@@ -68,6 +69,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   // on the Requests tab, and wait below the others until opened.
   const requesters = useMemo(() => [...new Set(conversations.flatMap(c => c.isRequest ? c.participants : []))], [conversations]);
   const strangers = useOutsiders(requesters);
+  // Requests from the most trusted people come first (NIP-85 ranks; newest first among equals).
+  const requesterScores = useTrustScores(requesters);
   const [showStrangers, setShowStrangers] = useState(false);
   const fromStranger = useMemo(() => {
     const { outside } = strangers;
@@ -79,14 +82,15 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   const requestCount = useRequestNotifications(owner, sidebarVisible && activeTab === 'requests' && !query.trim(), requestPreviews);
   const requestsLabel = requestCount ? tf('Requests · {n}', { n: requestCount }) : t('Requests');
 
-  const tabList = useMemo(
-    () =>
-      conversations.filter((c) =>
-        activeTab === 'archived' ? isArchived(c.id)
-          : !isArchived(c.id) && (activeTab === 'requests' ? c.isRequest && (showStrangers || !fromStranger(c)) : !c.isRequest),
-      ),
-    [conversations, activeTab, isArchived, showStrangers, fromStranger],
-  );
+  const tabList = useMemo(() => {
+    const list = conversations.filter((c) =>
+      activeTab === 'archived' ? isArchived(c.id)
+        : !isArchived(c.id) && (activeTab === 'requests' ? c.isRequest && (showStrangers || !fromStranger(c)) : !c.isRequest),
+    );
+    if (activeTab !== 'requests' || !requesterScores.size) return list;
+    const rank = (c: Conversation) => Math.max(-1, ...c.participants.map((p) => requesterScores.get(p)?.rank ?? -1));
+    return [...list].sort((a, b) => rank(b) - rank(a));
+  }, [conversations, activeTab, isArchived, showStrangers, fromStranger, requesterScores]);
   const strangerCount = useMemo(
     () => activeTab === 'requests' ? conversations.filter(c => !isArchived(c.id) && fromStranger(c)).length : 0,
     [conversations, activeTab, isArchived, fromStranger],
