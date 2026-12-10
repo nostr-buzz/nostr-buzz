@@ -27,6 +27,7 @@ import { type ZapShare, parseZapSplits, splitSats, withShares } from '@/lib/soci
 import { cn } from '@/lib/utils';
 import { alreadyPaid, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { type LnurlPay, fetchLnurlPay, fetchZapInvoice, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { zapRequestRelays } from '@/lib/zapRequest';
 import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
 interface Recipient extends ZapShare {
@@ -111,8 +112,9 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   useLayoutEffect(() => () => active.current?.abort(), []);
 
   const amount = custom ? Math.floor(Number(custom)) : sats;
-  const relays = useMemo(() => uniqueRelays([...config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url), ...discovery]).slice(0, 5),
-    [config.relayMetadata.relays, discovery]);
+  // A goal's zaps are tallied on the goal's own relays (NIP-75).
+  const relays = useMemo(() => zapRequestRelays(event, config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url), discovery),
+    [config.relayMetadata.relays, discovery, event]);
   // Only people whose wallet answered share the amount.
   const ready = useMemo(() => withShares((recipients.data ?? []).filter(item => item.pay)), [recipients.data]);
   const parts: Part[] = useMemo(() => splitSats(amount, ready), [amount, ready]);

@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound, Zap } from 'lucide-react';
+import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { BookmarkMenuItem } from '@/components/social/Lists';
 import { ZapActivity } from '@/components/social/ZapActivity';
+import { ZapButton } from '@/components/social/ZapButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
   DropdownMenu,
@@ -51,6 +52,7 @@ import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
+import { zapTier } from '@/lib/zapTiers';
 
 import { t, tf } from '@/lib/i18n';
 interface PostMedia {
@@ -289,6 +291,8 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
   const [liked, setLiked] = useState<boolean | undefined>(undefined);
   const [reposted, setReposted] = useState(false);
   const [dialog, setDialog] = useState<'reply' | 'quote' | 'zap' | null>(null);
+  /** The amount the zap window opens with (a held zap button without a wallet). */
+  const [zapSats, setZapSats] = useState<number>();
   const [forward, setForward] = useState<{ reference: string; viewer: string }>();
 
   const isLiked = liked ?? !!stats.myLike;
@@ -381,15 +385,17 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
       <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions}
         onNeedLogin={needLogin} className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400')} />
 
-      <button
-        type="button"
-        aria-label={t('Send a zap')}
+      <ZapButton
+        event={event}
         disabled={!canZapAuthor}
-        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 dark:hover:text-amber-400', zapped && 'text-amber-600 dark:text-amber-400')}
-        onClick={() => !needLogin() && setDialog('zap')}
-      >
-        <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
-      </button>
+        zapped={zapped}
+        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 dark:hover:text-amber-400')}
+        needLogin={needLogin}
+        onOpen={(sats) => {
+          setZapSats(sats);
+          setDialog('zap');
+        }}
+      />
 
       {event.kind === NOTE || event.kind === POLL ? <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -418,7 +424,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
           {...(dialog === 'reply' ? { replyTo: event } : { quote: event })}
         />
       )}
-      {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} open onOpenChange={(value) => !value && setDialog(null)} />}
+      {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} initialSats={zapSats} initialMessage={zapSats ? zapTier(zapSats)?.message : undefined} open onOpenChange={(value) => !value && setDialog(null)} />}
       <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={event.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
     </>
   );

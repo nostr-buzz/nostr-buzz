@@ -25,6 +25,8 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   compressVideos: true,
   defaultTimer: 0,
   spamFilter: true,
+  quickZap: true,
+  quickZapSats: 21,
 };
 
 /** Chat preferences merged with defaults, plus a partial updater. */

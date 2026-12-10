@@ -1485,3 +1485,34 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
     }
   }
 }
+
+/* Quick zap: a ring fills around the bolt while the zap button is held. */
+@property --zap-hold {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.zap-hold {
+  opacity: 0;
+  background: conic-gradient(from 0deg, var(--color-amber-500) calc(var(--zap-hold) * 1turn), transparent 0);
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  transition: opacity 0.15s;
+}
+
+.zap-hold-on {
+  opacity: 1;
+  animation: zap-hold 0.55s linear forwards;
+}
+
+@keyframes zap-hold {
+  to { --zap-hold: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zap-hold-on {
+    animation: none;
+    --zap-hold: 1;
+  }
+}
