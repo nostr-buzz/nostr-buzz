@@ -141,8 +141,11 @@ EOF
 systemctl daemon-reload
 
 # Updates and backups start once the server has its secrets (README.md, "Fresh install").
+# A timer that is already enabled is left as it is, so one stopped on purpose stays stopped.
 if [ -f "$ROOT/secrets/push.env" ]; then
-  systemctl enable --now nostr-buzz-site.timer nostr-buzz-server.timer nostr-buzz-backup.timer 2> /dev/null
+  for timer in nostr-buzz-site.timer nostr-buzz-server.timer nostr-buzz-backup.timer; do
+    systemctl is-enabled --quiet "$timer" || systemctl enable --now "$timer" 2> /dev/null
+  done
 fi
 
 echo "Host ready: $(docker --version), firewall $(ufw status | head -1 | cut -d' ' -f2)"
