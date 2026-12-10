@@ -32,7 +32,7 @@ GIT_DIR = f"{ROOT}/data/server.git"
 SITE_GIT = f"{ROOT}/data/site.git"
 STATUS = os.environ.get("SERVER_STATUS", "/srv/nostr-buzz/site/deploy.json")
 LOCK = f"{ROOT}/data/.deploy.lock"  # backup.sh waits on it too
-RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"
+RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"  # parts the previous version already updated
 EXPORT = ["deploy", "push-server", "wallet-host", "scripts/build-spark-host.mjs", "src/lib/wallet",
           "package.json", "package-lock.json"]
 SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn"]
@@ -69,6 +69,7 @@ class DeployError(Exception):
 
 class Restart(Exception):
     """server-update.py itself changed: the new version finishes the job."""
+    updated = ()
 
 
 def log(message):
@@ -366,12 +367,14 @@ def deploy(sha, dry_run):
         if dry_run:
             return [p["name"] for p, _, _, _ in plan], []
 
-        updated, failed = [], []
+        updated = [p for p in os.environ.get(RESTARTED, "").split(",") if p]
+        failed = []
         for part, files, old, _ in plan:
             try:
                 APPLY[part["kind"]](part, files, old, export)
                 updated.append(part["name"])
-            except Restart:
+            except Restart as restart:
+                restart.updated = updated + [part["name"]]
                 raise
             except (DeployError, OSError, subprocess.SubprocessError) as e:
                 log(f"{part['name']}: FAILED: {e}")
@@ -433,7 +436,7 @@ def main():
     if args.commit and not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         parser.error("--commit takes a full 40-character commit id")
 
-    restart = False
+    restart = None
     with open(LOCK, "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -448,12 +451,12 @@ def main():
         log(f"{'checking' if args.dry_run else 'installing'} {sha[:12]}")
         try:
             updated, failed = deploy(sha, args.dry_run)
-        except Restart:
-            restart = True
+        except Restart as e:
+            restart = e.updated
         except (DeployError, OSError, subprocess.SubprocessError) as e:
             log(f"could not read {sha[:12]}: {e}; trying again next run")
             sys.exit(1)
-        if not restart and not args.dry_run:
+        if restart is None and not args.dry_run:
             at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             write_status({"commit": sha, "result": "failed" if failed else "ok", "at": at,
                           "updated": updated, "failed": failed})
@@ -463,9 +466,9 @@ def main():
             if failed:
                 sys.exit(1)
 
-    if restart:
+    if restart is not None:
         log("server-update.py changed: continuing with the new version")
-        os.environ[RESTARTED] = "1"
+        os.environ[RESTARTED] = ",".join(restart)
         os.execv(sys.executable, [sys.executable, os.path.join(ROOT, "bin", "server-update.py"), *sys.argv[1:]])
 
 
