@@ -437,6 +437,9 @@ async function onPush(event: PushEvent): Promise<void> {
     return;
   }
 
+  // A reminder the user set: always shown, it was asked for.
+  if (payload.t === 'm') return showReminder(payload.i);
+
   const state = await pushGet('state');
   if (!state?.enabled) return;
   if (payload.t === 's') return deliverSocial(payload, state);
@@ -461,6 +464,29 @@ async function onPush(event: PushEvent): Promise<void> {
 }
 
 /** A visible window can still be starting up. Fall back to a system notification until it can handle calls. */
+/**
+ * Shows a reminder with the words the app saved for it, and takes it off the list. An id
+ * this device no longer has (removed while offline) shows nothing.
+ */
+async function showReminder(id: unknown): Promise<void> {
+  const list = await pushGet('reminders') ?? [];
+  const reminder = typeof id === 'string' ? list.find(item => item.id === id) : undefined;
+  if (!reminder) return showNothing();
+  await pushSet('reminders', list.length > 1 ? list.filter(item => item.id !== reminder.id) : undefined);
+  const state = await pushGet('state');
+  await self.registration.showNotification(reminder.title, {
+    // "Hide message text" also hides what a reminder is about.
+    body: state?.previews === false ? '' : reminder.body,
+    ...await pictures(undefined, 0),
+    tag: `reminder:${reminder.id}`,
+    silent: state?.sound === false,
+    data: { url: safeNotificationPath(reminder.url) ?? '/', lines: [] } satisfies NotificationData,
+  });
+  for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+    client.postMessage({ type: 'reminder-shown', id: reminder.id } satisfies WorkerMessage);
+  }
+}
+
 function passCallToWindow(client: WindowClient, owner: string, envelope: NostrEvent): Promise<boolean> {
   return new Promise(resolve => {
     const channel = new MessageChannel();

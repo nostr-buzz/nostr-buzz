@@ -437,7 +437,10 @@
   padding-inline: var(--modal-inset, 0px);
 }
 
-[data-modal-scroll]:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
+/* A body whose content has its own side padding (.overlay-rail on DialogBody) lets the rail sit
+ * over it. Making room instead would narrow the content as it starts to scroll: a full-width
+ * picture then gets shorter, stops overflowing, the rail goes, and it flickers between the two. */
+[data-modal-scroll]:not(:has(> .overlay-rail)):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
   padding-inline: max(var(--modal-inset, 0px), calc(var(--scrollbar-rail) + 4px));
 }
 
@@ -1483,5 +1486,66 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
     .zap-tier:hover:not([aria-pressed='true']) .zap-tier-shine {
       animation: zap-tier-shine 0.9s cubic-bezier(0.3, 0, 0.2, 1) both;
     }
+  }
+}
+
+/* Quick zap: a ring fills around the bolt while the zap button is held. */
+@property --zap-hold {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.zap-hold {
+  opacity: 0;
+  background: conic-gradient(from 0deg, var(--color-amber-500) calc(var(--zap-hold) * 1turn), transparent 0);
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  transition: opacity 0.15s;
+}
+
+.zap-hold-on {
+  opacity: 1;
+  animation: zap-hold 0.55s linear forwards;
+}
+
+@keyframes zap-hold {
+  to { --zap-hold: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zap-hold-on {
+    animation: none;
+    --zap-hold: 1;
+  }
+}
+
+/* Zap goals: the bar grows to what has been raised, with a sweep of light; a full bar glows. */
+.goal-bar {
+  min-width: 0;
+}
+
+.goal-bar-shine {
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.5) 47%, rgb(255 255 255 / 0.1) 56%, transparent 70%);
+  translate: -130% 0;
+}
+
+.goal-bar-full {
+  box-shadow: 0 0 12px rgb(245 158 11 / 0.55);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goal-bar {
+    transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @starting-style {
+    .goal-bar {
+      width: 0;
+    }
+  }
+
+  .goal-bar-shine {
+    animation: zap-tier-shine-loop 3.2s cubic-bezier(0.3, 0, 0.2, 1) 1.2s infinite;
   }
 }

@@ -12,6 +12,8 @@ const schedule = z.object({
 const roomInfo = z.object({
   slug: z.string().refine(validSlug), title: z.string(), locked: z.boolean(), owner: z.string().regex(/^[a-f0-9]{64}$/),
   entryLocked: z.boolean().default(false), waitingRoom: z.boolean().default(false),
+  /** An audio room: the host speaks, the others listen until invited to speak. */
+  audio: z.boolean().default(false),
   schedule: schedule.optional(),
 });
 export type MeetingInfo = z.infer<typeof roomInfo>;
@@ -31,7 +33,9 @@ const moderation = z.object({
 });
 export type MeetingAction = { action: 'list' | 'lock' | 'unlock' }
   | { action: 'approve' | 'deny'; ticket: string }
-  | { action: 'mute' | 'remove'; identity: string };
+  | { action: 'mute' | 'remove'; identity: string }
+  /** Audio rooms: give a listener the microphone, or take it back. */
+  | { action: 'speak' | 'listen'; identity: string };
 
 /** Only the broker sets participant metadata on meeting grants. */
 export function hasHostRole(metadata?: string) {
@@ -41,6 +45,19 @@ export function hasHostRole(metadata?: string) {
     return !!value && typeof value === 'object' && 'host' in value && value.host === true;
   } catch {
     return false;
+  }
+}
+
+/** Someone's place in an audio room, as the broker wrote it in their metadata. */
+export function audioRoleOf(metadata?: string): { host: boolean; speaker: boolean; pubkey?: string } {
+  try {
+    const value: unknown = JSON.parse(metadata ?? '');
+    if (!value || typeof value !== 'object') return { host: false, speaker: false };
+    const role = value as Record<string, unknown>;
+    const pubkey = typeof role.pubkey === 'string' && /^[0-9a-f]{64}$/.test(role.pubkey) ? role.pubkey : undefined;
+    return { host: role.host === true, speaker: role.host === true || role.speaker === true, pubkey };
+  } catch {
+    return { host: false, speaker: false };
   }
 }
 
@@ -146,9 +163,9 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
   return response;
 }
 
-export async function createMeeting(slug: string, title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false) {
+export async function createMeeting(slug: string, title: string, password: string, author: MeetingAuthor, signal: AbortSignal, waitingRoom = false, audio = false) {
   const response = await request('', signal, { slug, title,
-    ...(password ? { password } : {}), ...(waitingRoom ? { waitingRoom } : {}) }, author);
+    ...(password ? { password } : {}), ...(waitingRoom ? { waitingRoom } : {}), ...(audio ? { audio } : {}) }, author);
   return roomInfo.parse(await response.json());
 }
 

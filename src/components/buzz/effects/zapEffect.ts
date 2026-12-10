@@ -114,6 +114,8 @@ export class ZapEffect implements Effect {
   private startAt = 0;
   private end = 0;
   private power = 0.5;
+  /** A zap someone sent this person: a shorter, lighter strike. */
+  private incoming = false;
   private used = 0;
   private bottom = -2;
 
@@ -185,7 +187,8 @@ export class ZapEffect implements Effect {
     this.root.scale.setScalar(scale);
     this.tint.material.uniforms.uAspect.value = view.halfW / view.halfH;
     this.startAt = options.start;
-    this.power = Math.min(1, Math.max(0, options.power ?? 0.5));
+    this.incoming = !options.outgoing;
+    this.power = Math.min(1, Math.max(0, options.power ?? 0.5)) * (this.incoming ? 0.75 : 1);
     const w = view.halfW / scale;
     const h = view.halfH / scale;
     this.bottom = -h - 0.3;
@@ -240,7 +243,7 @@ export class ZapEffect implements Effect {
     this.flash.material.uniforms.uAngle.value += dt * 0.6;
     this.flash.scale.setScalar(0.7 + 0.5 * p + hit * 0.6);
     this.halo.material.uniforms.uIntensity.value = struck * (0.14 + 0.18 * p) * Math.exp(-hit * 2.5);
-    this.tint.material.uniforms.uAlpha.value = struck * (0.06 + 0.1 * p) * Math.exp(-hit * 4);
+    this.tint.material.uniforms.uAlpha.value = this.incoming ? 0 : struck * (0.06 + 0.1 * p) * Math.exp(-hit * 4);
 
     this.rings.forEach((ring, i) => {
       const age = hit - i * 0.12;
@@ -357,7 +360,7 @@ export class ZapEffect implements Effect {
 
   /** Coins jump out of the strike, spinning, and fall away off the bottom of the screen. */
   private launchCoins() {
-    this.used = Math.min(this.coins.count, Math.round(3 + (this.coins.count - 3) * this.power ** 1.3));
+    this.used = Math.min(this.coins.count, this.incoming ? 10 : this.coins.count, Math.round(3 + (this.coins.count - 3) * this.power ** 1.3));
     for (let i = 0; i < this.used; i++) {
       const flight = this.flights[i];
       const angle = random(-1.05, 1.05);

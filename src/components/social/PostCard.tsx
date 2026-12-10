@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound, Zap } from 'lucide-react';
+import { Ban, Bell, BellRing, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { BookmarkMenuItem } from '@/components/social/Lists';
 import { ZapActivity } from '@/components/social/ZapActivity';
+import { ZapButton } from '@/components/social/ZapButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
   DropdownMenu,
@@ -41,8 +42,10 @@ import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
+import { ZAP_GOAL } from '@/lib/social/goals';
 import { mediaPostText, VIDEO_KINDS } from '@/lib/social/media';
 import { PollView } from '@/components/social/Poll';
+import { GoalView } from '@/components/social/Goal';
 import { PostTranslation } from '@/components/social/PostTranslation';
 import { useCommunity } from '@/hooks/useCommunities';
 import { communityRoute, parseCommunityAddress, postCommunity } from '@/lib/social/communities';
@@ -51,8 +54,12 @@ import { parseDim, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
+import { zapTier } from '@/lib/zapTiers';
 
 import { t, tf } from '@/lib/i18n';
+import { useReminder } from '@/lib/reminders';
+import { formatPostTime } from '@/lib/social/postQueue';
+import { RemindMeDialog } from '@/components/RemindMeDialog';
 interface PostMedia {
   images: ReadonlySet<string>;
   videos: ReadonlySet<string>;
@@ -265,6 +272,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           )}
           {(!warning || revealed) && <PostTranslation text={event.content} />}
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
+          {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
 
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
@@ -289,6 +297,8 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
   const [liked, setLiked] = useState<boolean | undefined>(undefined);
   const [reposted, setReposted] = useState(false);
   const [dialog, setDialog] = useState<'reply' | 'quote' | 'zap' | null>(null);
+  /** The amount the zap window opens with (a held zap button without a wallet). */
+  const [zapSats, setZapSats] = useState<number>();
   const [forward, setForward] = useState<{ reference: string; viewer: string }>();
 
   const isLiked = liked ?? !!stats.myLike;
@@ -381,17 +391,19 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
       <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions}
         onNeedLogin={needLogin} className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400')} />
 
-      <button
-        type="button"
-        aria-label={t('Send a zap')}
+      <ZapButton
+        event={event}
         disabled={!canZapAuthor}
-        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 dark:hover:text-amber-400', zapped && 'text-amber-600 dark:text-amber-400')}
-        onClick={() => !needLogin() && setDialog('zap')}
-      >
-        <Zap className={cn('size-[18px]', zapped && 'fill-current')} />
-      </button>
+        zapped={zapped}
+        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 dark:hover:text-amber-400')}
+        needLogin={needLogin}
+        onOpen={(sats) => {
+          setZapSats(sats);
+          setDialog('zap');
+        }}
+      />
 
-      {event.kind === NOTE || event.kind === POLL ? <DropdownMenu>
+      {event.kind === NOTE || event.kind === POLL || event.kind === ZAP_GOAL ? <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}>
             <Share className="size-[18px]" />
@@ -418,7 +430,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
           {...(dialog === 'reply' ? { replyTo: event } : { quote: event })}
         />
       )}
-      {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} open onOpenChange={(value) => !value && setDialog(null)} />}
+      {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} initialSats={zapSats} initialMessage={zapSats ? zapTier(zapSats)?.message : undefined} open onOpenChange={(value) => !value && setDialog(null)} />}
       <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={event.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
     </>
   );
@@ -430,6 +442,8 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const { toast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const reminder = useReminder(user?.pubkey, event.id);
   const mine = user?.pubkey === event.pubkey;
 
   const copy = async (value: string, copied: string) => {
@@ -461,6 +475,11 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
             <Link2 /> {t('Copy link')}
           </DropdownMenuItem>
           {user && (event.kind === NOTE || event.kind === POLL) && <BookmarkMenuItem event={event} />}
+          {user && (
+            <DropdownMenuItem onSelect={() => setReminding(true)}>
+              {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
+            </DropdownMenuItem>
+          )}
           {user && !mine && (
             <DropdownMenuItem onSelect={() => navigate(conversationRoute(event.pubkey))}>
               <MessageSquare /> {t('Message')}
@@ -484,6 +503,10 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
       </DropdownMenu>
 
       {confirmDelete && <DeletePostDialog targets={[event]} relayHints={relayHints} onClose={() => setConfirmDelete(false)} />}
+      {reminding && user && (
+        <RemindMeDialog owner={user.pubkey} target={event.id} body={event.content} url={postRoute(event)}
+          onClose={() => setReminding(false)} />
+      )}
       {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );
@@ -532,6 +555,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
       <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}
     </div>
   );
 }

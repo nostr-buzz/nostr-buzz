@@ -23,6 +23,7 @@ import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, NOTE, RE
 import { assignFeedBlocks, groupFeedBlocks } from '@/lib/social/feedBlocks';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { POLL } from '@/lib/social/polls';
+import { ZAP_GOAL } from '@/lib/social/goals';
 
 import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
@@ -128,7 +129,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   const blocked = useBlockedSet();
   const notes = useRepostedNotes(events, visited);
   const ids = events.flatMap(event => {
-    if (event.kind === NOTE || event.kind === POLL) return [event.id];
+    if (event.kind === NOTE || event.kind === POLL || event.kind === ZAP_GOAL) return [event.id];
     const id = event.kind === REPOST && repostedId(event);
     return id ? [id] : [];
   });
@@ -137,7 +138,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   return (
     <div ref={element}>
       {events.map(event => {
-        if (event.kind === NOTE || event.kind === POLL) return <PostCard key={event.id} event={event} stats={stats} />;
+        if (event.kind === NOTE || event.kind === POLL || event.kind === ZAP_GOAL) return <PostCard key={event.id} event={event} stats={stats} />;
         if (event.kind === EMOJI_PACK_KIND) {
           const pack = !blocked.has(event.pubkey) && feedPack(event);
           return pack ? <EmojiPackFeedCard key={pack.address} pack={pack} /> : null;

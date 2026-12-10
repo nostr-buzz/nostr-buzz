@@ -1,5 +1,7 @@
 import { ArrowDown, Lock, MessagesSquare } from 'lucide-react';
+import { nip19 } from 'nostr-tools';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -9,9 +11,11 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { MessageThread, ReplyCount } from '@/components/chat/MessageThread';
-import { AuthorName, ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
+import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { ALBUM_MAX, albumOf } from '@/lib/dm/album';
+import { AlbumContext } from '@/lib/dm/albumContext';
 import { getReplyTarget, isBuzz, JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { dayKey } from '@/lib/format';
@@ -36,6 +40,89 @@ interface MessageListProps {
   jumpToId?: string;
   /** Whether the newest message is in view: only then do messages count as read. */
   onAtBottomChange?: (atBottom: boolean) => void;
+}
+
+/** One message, or photos of one album sent one after another (drawn as a grid). */
+interface Row {
+  album?: string;
+  messages: ChatMessage[];
+  /** Positions of its first and last message in the visible list. */
+  first: number;
+  last: number;
+}
+
+/** Photos per row of an album's grid: one wide on top of an odd few, then twos and threes. */
+function albumRows(count: number): number[] {
+  if (count <= 2) return [count];
+  if (count === 3) return [1, 2];
+  if (count === 4) return [2, 2];
+  const threes = Array.from({ length: Math.floor(count / 3) - (count % 3 === 1 ? 1 : 0) }, () => 3);
+  return [...(count % 3 === 1 ? [2, 2] : count % 3 === 2 ? [2] : []), ...threes];
+}
+
+/** Columns a photo takes in the six column grid, by how many share its row. */
+const ALBUM_SPAN: Record<number, string> = { 1: 'col-span-6 aspect-[4/3]', 2: 'col-span-3 aspect-square', 3: 'col-span-2 aspect-square' };
+
+/** Photos sent together, as one grid. Each keeps its own menu, reactions and state. */
+function AlbumGroup({ messages, viewer, conversation, first, last, byId, onReply, onEdit, onJump }: {
+  messages: ChatMessage[];
+  viewer: string;
+  conversation: Conversation;
+  first: boolean;
+  last: boolean;
+  byId: ReadonlyMap<string, ChatMessage>;
+  onReply: (message: ChatMessage) => void;
+  onEdit: (message: ChatMessage) => void;
+  onJump: (id: string) => void;
+}) {
+  const sender = messages[0].pubkey;
+  const mine = sender === viewer;
+  const showAvatar = conversation.isGroup && !mine;
+  const spans = albumRows(messages.length).flatMap((size) => Array.from({ length: size }, () => ALBUM_SPAN[size]));
+  const replyId = getReplyTarget(messages[0]);
+  const replyTarget = replyId ? byId.get(replyId) : undefined;
+  return (
+    <div className={cn('flex items-end gap-2 px-2 md:px-4', mine ? 'justify-end' : 'justify-start', first ? 'mt-2' : 'mt-0.5')}>
+      {showAvatar && (last ? (
+        <Link to={`/${nip19.npubEncode(sender)}`} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
+          <UserAvatar pubkey={sender} className="size-8" />
+        </Link>
+      ) : <span className="w-8 shrink-0" aria-hidden="true" />)}
+      <div className={cn('flex w-[min(20rem,78vw)] min-w-0 flex-col gap-1', mine ? 'items-end' : 'items-start')}>
+        {showAvatar && first && <AuthorName pubkey={sender} className="max-w-full truncate px-1 text-sm font-semibold text-amber-700 dark:text-amber-400" />}
+        {replyTarget && (
+          <button type="button" onClick={() => onJump(replyTarget.id)}
+            className="flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-xs shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="shrink-0 font-semibold text-amber-800 dark:text-amber-300">{t('Reply to')} <AuthorName pubkey={replyTarget.pubkey} /></span>
+            <span className="min-w-0 truncate text-muted-foreground" dir="auto"><PreviewText text={messagePreview(replyTarget)} tags={conversation.isRequest ? undefined : replyTarget.tags} /></span>
+          </button>
+        )}
+        <AlbumContext value={messages}>
+          <div role="group" aria-label={tf('Album of {n} photos', { n: messages.length })}
+            className={cn('grid w-full grid-cols-6 gap-0.5 overflow-hidden rounded-2xl shadow-sm', mine ? 'bg-bubble-out' : 'bg-bubble-in', last && (mine ? 'rounded-ee-md' : 'rounded-es-md'))}>
+            {messages.map((message, index) => (
+              <div key={message.id} className={cn('min-w-0', spans[index])}>
+                <MessageBubble
+                  tile
+                  message={message}
+                  viewer={viewer}
+                  mine={mine}
+                  conversation={conversation}
+                  first={index === 0}
+                  last={index === messages.length - 1}
+                  reactions={conversation.reactions.get(message.id)}
+                  edited={conversation.editedIds.has(message.id)}
+                  onReply={onReply}
+                  onEdit={onEdit}
+                  onJump={onJump}
+                />
+              </div>
+            ))}
+          </div>
+        </AlbumContext>
+      </div>
+    </div>
+  );
 }
 
 interface UnreadMark {
@@ -132,14 +219,25 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
   };
   const reportBottom = useEffectEvent(notifyBottom);
 
-  // Day by day, so each day's label can stick to the top while its messages scroll by.
+  // Day by day, so each day's label can stick to the top while its messages scroll by. Photos
+  // of one album that follow each other make one row, drawn as a grid.
   const days = useMemo(() => {
-    const result: { key: number; messages: { message: ChatMessage; index: number }[] }[] = [];
+    const result: { key: number; rows: Row[] }[] = [];
     visible.forEach((message, index) => {
       const key = dayKey(message.created_at);
-      const day = result.at(-1);
-      if (day && day.key === key) day.messages.push({ message, index });
-      else result.push({ key, messages: [{ message, index }] });
+      let day = result.at(-1);
+      if (!day || day.key !== key) {
+        day = { key, rows: [] };
+        result.push(day);
+      }
+      const album = albumOf(message);
+      const row = day.rows.at(-1);
+      if (album && row?.album === album && row.messages[0].pubkey === message.pubkey && row.messages.length < ALBUM_MAX) {
+        row.messages.push(message);
+        row.last = index;
+      } else {
+        day.rows.push({ album, messages: [message], first: index, last: index });
+      }
     });
     return result;
   }, [visible]);
@@ -294,47 +392,66 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
             ) : (
               days.map((day) => (
                 <div key={day.key}>
-                  <DaySeparator seconds={day.messages[0].message.created_at} />
-                  {day.messages.map(({ message, index }) => {
-                    const previous = visible[index - 1];
-                    const next = visible[index + 1];
-                    const newDay = index === day.messages[0].index;
+                  <DaySeparator seconds={day.rows[0].messages[0].created_at} />
+                  {day.rows.map((row) => {
+                    const message = row.messages[0];
+                    const previous = visible[row.first - 1];
+                    const next = visible[row.last + 1];
+                    const newDay = row.first === day.rows[0].first;
                     const replyId = getReplyTarget(message);
-                    const replies = repliesByParent.get(message.id);
-                    const replyCount = replies?.length ?? 0;
                     // One to one, a reply just below already quotes this message: no thread button.
-                    const at = position.get(message.id) ?? 0;
-                    const showThread = replyCount > 0 && (conversation.isGroup || !!replies?.some((reply) => (position.get(reply.id) ?? 0) - at > NEAR_REPLY));
+                    const threadOf = (item: ChatMessage) => {
+                      const replies = repliesByParent.get(item.id);
+                      const at = position.get(item.id) ?? 0;
+                      return !!replies?.length && (conversation.isGroup || replies.some((reply) => (position.get(reply.id) ?? 0) - at > NEAR_REPLY));
+                    };
+                    // In an album, the first photo with a thread shows the button under the grid.
+                    const threadMessage = row.messages.find(threadOf);
+                    const replyCount = threadMessage ? repliesByParent.get(threadMessage.id)?.length ?? 0 : 0;
                     return (
                       <Fragment key={message.id}>
-                        {message.id === unreadFrom?.id && (
+                        {row.messages.some((item) => item.id === unreadFrom?.id) && (
                           <p data-unread-divider="" className="my-2 flex items-center gap-3 px-4 text-xs font-semibold text-amber-800 dark:text-amber-300">
                             <span aria-hidden="true" className="h-px flex-1 bg-amber-600/30 dark:bg-amber-400/30" />
                             <span className="rounded-full bg-background/90 px-3 py-1 shadow-sm backdrop-blur">{t('Unread messages')}</span>
                             <span aria-hidden="true" className="h-px flex-1 bg-amber-600/30 dark:bg-amber-400/30" />
                           </p>
                         )}
-                        <MessageBubble
-                          message={message}
-                          viewer={me}
-                          mine={message.pubkey === me}
-                          conversation={conversation}
-                          first={!groupsWith(previous, message) || newDay}
-                          last={!groupsWith(message, next)}
-                          replyTarget={replyId ? byId.get(replyId) : undefined}
-                          reactions={conversation.reactions.get(message.id)}
-                          edited={conversation.editedIds.has(message.id)}
-                          onReply={onReply}
-                          onEdit={onEdit}
-                          onJump={jumpTo}
-                        />
-                        {showThread && (
+                        {row.messages.length > 1 ? (
+                          <AlbumGroup
+                            messages={row.messages}
+                            viewer={me}
+                            conversation={conversation}
+                            first={!groupsWith(previous, message) || newDay}
+                            last={!groupsWith(row.messages.at(-1), next)}
+                            byId={byId}
+                            onReply={onReply}
+                            onEdit={onEdit}
+                            onJump={jumpTo}
+                          />
+                        ) : (
+                          <MessageBubble
+                            message={message}
+                            viewer={me}
+                            mine={message.pubkey === me}
+                            conversation={conversation}
+                            first={!groupsWith(previous, message) || newDay}
+                            last={!groupsWith(message, next)}
+                            replyTarget={replyId ? byId.get(replyId) : undefined}
+                            reactions={conversation.reactions.get(message.id)}
+                            edited={conversation.editedIds.has(message.id)}
+                            onReply={onReply}
+                            onEdit={onEdit}
+                            onJump={jumpTo}
+                          />
+                        )}
+                        {threadMessage && (
                           <div className={cn('flex px-2 md:px-4', message.pubkey === me ? 'justify-end' : conversation.isGroup && 'ps-12 md:ps-14')}>
                             <button
                               type="button"
                               aria-haspopup="dialog"
-                              aria-expanded={thread?.id === message.id}
-                              onClick={(event) => setThread({ id: message.id, opener: event.currentTarget })}
+                              aria-expanded={thread?.id === threadMessage.id}
+                              onClick={(event) => setThread({ id: threadMessage.id, opener: event.currentTarget })}
                               className="my-0.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-background/90 px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring md:pointer-fine:min-h-8"
                             >
                               <MessagesSquare aria-hidden="true" className="size-4" />

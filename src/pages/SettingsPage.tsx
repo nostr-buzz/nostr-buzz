@@ -19,6 +19,7 @@ import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
+import { ZapTierPicker } from '@/components/social/ZapTierPicker';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,6 +54,7 @@ import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
 import { useTheme } from '@/hooks/useTheme';
+import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/hooks/useToast';
 import { APP_BUILT_AT, APP_RELEASE, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
 import { checkDesktopUpdate, showDesktopUpdate } from '@/lib/desktopUpdate';
@@ -98,6 +100,7 @@ export default function SettingsPage() {
             <SetupCard />
             <AppearanceSection />
             <SafetySection />
+            <ZapsSection />
           </Group>
           <Group title={t('Messenger')} description={t('Private chats')}>
             <BuzzSection />
@@ -365,6 +368,26 @@ function BuzzSection() {
 }
 
 /** Title with its description underneath, taking the room left of a row's button. */
+function ZapsSection() {
+  const [quickZap, setQuickZap] = useSetting('quickZap');
+  const [quickZapSats, setQuickZapSats] = useSetting('quickZapSats');
+  const wallet = useWallet();
+  return (
+    <Section id="zaps" title={t('Zaps')}>
+      <SettingSwitch label={t('Quick zap')} description={t('Press and hold ⚡ on a post to send at once.')} checked={quickZap} onCheckedChange={setQuickZap} />
+      {quickZap && (
+        <div className="space-y-3 px-4 py-3.5">
+          <SettingInline
+            label={t('Quick zap amount')}
+            description={wallet.configured ? t('Its message goes with it.') : t('Without a connected wallet, holding opens the zap window.')}
+          />
+          <ZapTierPicker selected={quickZapSats} onPick={(tier) => setQuickZapSats(tier.sats)} />
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function SettingInline({ label, description }: { label: string; description: ReactNode }) {
   return (
     <div className="min-w-0 flex-1">

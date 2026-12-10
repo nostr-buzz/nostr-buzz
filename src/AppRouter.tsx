@@ -12,6 +12,8 @@ import { DesktopUpdate } from "./components/DesktopUpdate";
 import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
+import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
+import { RemindersRunner } from "./components/RemindersRunner";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
@@ -22,6 +24,7 @@ import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { MeetingDock } from "./components/meeting/MeetingDock";
+import { AudioRoomDock } from "./components/audio/AudioRoomDock";
 import { PageLoading } from "./components/PageLoading";
 import { Kept, type Place } from "./components/KeepAlive";
 import { useCurrentUser } from "./hooks/useCurrentUser";
@@ -53,10 +56,13 @@ const pages = {
   groups: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupsPage })),
   group: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupPage })),
   live: () => import("./pages/social/LivePage").then(module => ({ default: module.LivePage })),
+  rooms: () => import("./pages/social/AudioRoomsPage").then(module => ({ default: module.AudioRoomsPage })),
   media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
   events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
   more: () => import("./pages/social/MorePage").then(module => ({ default: module.MorePage })),
+  wrapped: () => import("./pages/social/WrappedPage"),
+  insights: () => import("./pages/social/InsightsPage").then(module => ({ default: module.InsightsPage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const ChatPage = lazy(pages.chat);
@@ -80,14 +86,17 @@ const CommunitiesPage = lazy(pages.communities);
 const GroupsPage = lazy(pages.groups);
 const GroupPage = lazy(pages.group);
 const LivePage = lazy(pages.live);
+const AudioRoomsPage = lazy(pages.rooms);
 const MediaPage = lazy(pages.media);
 const EventsPage = lazy(pages.events);
 const MarketPage = lazy(pages.market);
 const MorePage = lazy(pages.more);
+const WrappedPage = lazy(pages.wrapped);
+const InsightsPage = lazy(pages.insights);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -139,10 +148,13 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/groups" element={loading(<GroupsPage />)} />
           <Route path="/social/groups/:relay/:id" element={loading(<GroupPage />)} />
           <Route path="/social/live" element={loading(<LivePage />)} />
+          <Route path="/social/rooms" element={loading(<AudioRoomsPage />)} />
           <Route path="/social/media" element={loading(<MediaPage />)} />
           <Route path="/social/events" element={loading(<EventsPage />)} />
           <Route path="/social/market" element={loading(<MarketPage />)} />
           <Route path="/social/more" element={loading(<MorePage />)} />
+          <Route path="/social/wrapped" element={loading(<WrappedPage />)} />
+          <Route path="/social/insights" element={loading(<InsightsPage />)} />
           <Route path="/social/notifications" element={loading(<NotificationsPage />)} />
         </Route>
         <Route path="*" element={<NotFound />} />
@@ -165,6 +177,8 @@ const OTHER_PAGES = (
     </Route>
     {/* The page itself is drawn by MeetingDock below, so a meeting outlives its page. */}
     <Route path="/meeting/:slug" element={null} />
+    {/* Drawn by AudioRoomDock below, so a room plays on away from its page. */}
+    <Route path="/rooms/:slug" element={null} />
     {/* Group invite links: /join/<group npub>#k=… */}
     <Route path="/join/:npub" element={loading(<JoinPage />)} />
     {/* Nostr links from other apps: clicked (nostr:, web+nostr:) or shared to the installed app. */}
@@ -252,6 +266,10 @@ export function AppRouter() {
             {/* In the desktop app: its own new versions, downloaded and installed from here. */}
             <DesktopUpdate />
             <ScheduledPostsRunner />
+            {/* Chat messages set to send later, for the logged-in account. */}
+            <ScheduledMessagesRunner />
+            {/* "Remind me" on messages and posts, when their time comes with the app open. */}
+            <RemindersRunner />
             <IncomingZaps />
             {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
             <NutzapReceiver />
@@ -262,6 +280,8 @@ export function AppRouter() {
             <Sections />
             {/* A meeting under way: its page, or a small window over the others. */}
             <MeetingDock />
+            {/* An audio room this device is in: its page, or a small player over the others. */}
+            <AudioRoomDock />
             {/* A PIN (or face or fingerprint) before anything shows, when the app lock is on. */}
             <AppLockScreen />
           </MediaViewerProvider>

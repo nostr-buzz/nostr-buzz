@@ -25,6 +25,7 @@ import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { withClientTag } from '@/lib/clientTag';
 import { POLL } from '@/lib/social/polls';
+import { newGoalTags, ZAP_GOAL } from '@/lib/social/goals';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   engagementTarget,
@@ -155,7 +156,7 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, REPOST, EMOJI_PACK_KIND] },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, REPOST, EMOJI_PACK_KIND] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS },
   ]);
 }
@@ -273,7 +274,7 @@ export function useTopicsFeed(tags: string[]) {
     enabled: key.length > 0,
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
-      const filters: NostrFilter[] = [{ kinds: [NOTE, POLL], '#t': key.split(','), limit: PAGE_SIZE * 2, ...(until ? { until } : {}) }];
+      const filters: NostrFilter[] = [{ kinds: [NOTE, POLL, ZAP_GOAL], '#t': key.split(','), limit: PAGE_SIZE * 2, ...(until ? { until } : {}) }];
       const events = await queryRelays(nostr, sources, filters, signal);
       return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), PAGE_SIZE * 2);
     },
@@ -667,6 +668,20 @@ export function useSocialActions() {
       void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
       return event;
     },
+    /**
+     * A zap goal (NIP-75): the text says what it is for. Its zaps are tallied on the author's
+     * write relays (or the app's, if none).
+     */
+    async goal(description: string, goal: { title: string; sats: number; closedAt?: number; image?: string }, extraTags: string[][] = []) {
+      const write = config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url);
+      const relays = uniqueRelays([...write, ...SOCIAL_RELAYS]).slice(0, 4);
+      const tags = [...contentTags(description), ...newGoalTags({ ...goal, relays }), ...extraTags];
+      const event = await publish({ kind: ZAP_GOAL, content: description.trim(), tags });
+      refreshFeed();
+      void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-goal', event.pubkey] });
+      return event;
+    },
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
       if (!user) throw new Error(t('You need to be logged in.'));
       const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey));
@@ -704,7 +719,7 @@ export function useSocialActions() {
       return event;
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
-      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, ZAP_GOAL, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
         throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);

@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Clock, Copy, Forward, Link2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video } from 'lucide-react';
+import { Bell, BellRing, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { MessageText } from '@/components/chat/MessageText';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
+import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -49,12 +50,14 @@ import { useCalls } from '@/hooks/useCalls';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
 import { useSwipe } from '@/hooks/useSwipe';
+import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
+import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -66,6 +69,8 @@ import { cn } from '@/lib/utils';
 
 import { watchTimeLeft } from '@/lib/relativeTime';
 import { t, tf } from '@/lib/i18n';
+import { useReminder } from '@/lib/reminders';
+import { formatPostTime } from '@/lib/social/postQueue';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Horizontal travel beyond the gesture dead zone needed to quote a message. */
 const REPLY_SWIPE = 56;
@@ -104,6 +109,8 @@ interface MessageBubbleProps {
   onReply: (message: ChatMessage) => void;
   onEdit: (message: ChatMessage) => void;
   onJump: (id: string) => void;
+  /** A photo drawn as one cell of its album's grid: the photo, its own menu and its state. */
+  tile?: boolean;
 }
 
 interface MenuKit {
@@ -144,8 +151,14 @@ function effectWords(effect: ChatEffect): { mine: string; theirs: string } {
   }
 }
 
+/** A message in words for its reminder: its text, or what it is (a photo, a call) in the app's language. */
+function reminderText(message: ChatMessage): string {
+  const preview = messagePreview(message);
+  return preview === message.content.replace(/\s+/g, ' ').trim() ? preview : t(preview);
+}
+
 export function MessageBubble(props: MessageBubbleProps) {
-  const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump } = props;
+  const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump, tile = false } = props;
   const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
   const { settings } = useChatSettings();
   const starred = isStarred(message.id);
@@ -182,6 +195,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = !isLocal && !message.status && !invoice && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
   const [forwarding, setForwarding] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const reminder = useReminder(props.viewer, message.id);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
   // A stranger's custom emoji would load pictures from their server: show the :code: instead.
@@ -198,6 +213,22 @@ export function MessageBubble(props: MessageBubbleProps) {
   const swipeArmed = useRef(false);
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isBuzz(message);
+  // A message in another language: translated on the device where the browser can, shown under it.
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !receipt ? message.content : undefined);
+  const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
+  const translate = async () => {
+    if (translation) return setTranslation(undefined);
+    setTranslation({ status: 'busy' });
+    try {
+      const result = await translateOnDevice(translator.source, translator.target);
+      if (result && result.from !== translator.target) return setTranslation({ status: 'done', ...result });
+      setTranslation(undefined);
+      toast({ title: result ? t('Already in your language') : t('Could not translate') });
+    } catch {
+      setTranslation(undefined);
+      toast({ title: t('Could not translate'), variant: 'destructive' });
+    }
+  };
   const resetSwipe = () => {
     const bubble = contextTrigger.current;
     if (bubble) {
@@ -232,7 +263,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       resetSwipe();
       if (Math.abs(dx) >= REPLY_SWIPE) onReply(message);
     },
-  }, canReply && regularBubble);
+  }, canReply && regularBubble && !tile);
 
   const react = (emoji: string, custom?: CustomEmoji) => {
     toggleReaction(message, emoji, custom).catch((error: unknown) =>
@@ -315,6 +346,11 @@ export function MessageBubble(props: MessageBubbleProps) {
             {starred ? <StarOff /> : <Star />} {starred ? t('Unstar') : t('Star')}
           </Item>
         )}
+        {!isLocal && !message.status && (
+          <Item onSelect={() => setReminding(true)}>
+            {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
+          </Item>
+        )}
         {canPin && groupId && (
           <Item
             onSelect={() =>
@@ -331,6 +367,16 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Copy /> {t('Copy text')}
           </Item>
         )}
+        {translator.offered && (translator.onDevice ? (
+          <Item onSelect={() => void translate()}>
+            <Languages /> {translation ? t('Show original') : t('Translate')}
+          </Item>
+        ) : (
+          // Only where the browser can't translate: the text then goes to Google, so it says so.
+          <Item onSelect={() => window.open(webTranslateUrl(translator.source, translator.target), '_blank', 'noopener,noreferrer')}>
+            <Languages /> {t('Translate with Google')}
+          </Item>
+        ))}
         {link && (
           <Item onSelect={() => void copy(link)}>
             <Link2 /> {t('Copy link')}
@@ -376,6 +422,10 @@ export function MessageBubble(props: MessageBubbleProps) {
         </EmojiPicker>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
+      {reminding && (
+        <RemindMeDialog owner={props.viewer} target={message.id} url={`${conversationRoute(conversation.id)}?m=${message.id}`}
+          body={reminderText(message)} onClose={() => setReminding(false)} />
+      )}
       {/* Who reacted, by emoji. Mounted only while open. */}
       {reactionsOpen && (
         <Dialog open onOpenChange={setReactionsOpen}>
@@ -560,6 +610,93 @@ export function MessageBubble(props: MessageBubbleProps) {
     );
   }
 
+  /* -------------------------------- album tile -------------------------------- */
+  if (tile) {
+    return (
+      <div id={`msg-${message.id}`} className="group relative size-full">
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div
+              ref={contextTrigger}
+              data-bubble=""
+              tabIndex={-1}
+              className="message-in size-full select-none"
+              onPointerDown={(event) => { pointerType.current = event.pointerType; }}
+              onDoubleClick={() => {
+                if (!canReact || pointerType.current === 'mouse') return;
+                hapticTick();
+                if (!reactions?.some(group => group.emoji === '❤️' && group.mine)) react('❤️');
+              }}
+            >
+              <EncryptedFile message={message} tile />
+            </div>
+          </ContextMenuTrigger>
+          <ContextMenuContent className="min-w-56" onCloseAutoFocus={e => onMenuCloseAutoFocus(e, contextTrigger.current)}>
+            {menu(CONTEXT_KIT)}
+          </ContextMenuContent>
+        </ContextMenu>
+
+        <span className="absolute end-1 top-1">
+          <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}
+            className="mb-0 bg-black/45 text-white backdrop-blur-sm hover:bg-black/60">
+            {menu(DROPDOWN_KIT)}
+          </ActionsButton>
+        </span>
+
+        {isLocal && message.status === 'sending' && (
+          <button type="button" aria-label={t('Cancel')} onClick={() => discardMessage(message)}
+            className="absolute start-1 top-1 grid size-8 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/70 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none pointer-coarse:size-11">
+            <X className="size-4" />
+          </button>
+        )}
+
+        {message.status === 'failed' && (
+          <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/45">
+            {canRetry && !waiting && (
+              <button type="button" aria-label={t('Retry')} onClick={() => void retryMessage(message)}
+                className="grid size-11 place-items-center rounded-full bg-white/90 text-stone-950 hover:bg-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+                <RotateCw className="size-5" />
+              </button>
+            )}
+            <button type="button" aria-label={t('Discard')} onClick={() => discardMessage(message)}
+              className="grid size-11 place-items-center rounded-full bg-black/60 text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+              {waiting ? <Clock className="size-5" aria-label={t('Sends when online')} /> : <Trash2 className="size-5" />}
+            </button>
+          </span>
+        )}
+
+        {reactions && reactions.length > 0 && (
+          <span className="absolute start-1 bottom-1 flex max-w-[calc(100%-0.5rem)] flex-wrap gap-1">
+            {reactions.map((group) => (
+              <EmojiReactionButton
+                key={group.key}
+                emoji={group.emoji}
+                tags={group.custom && emojiTags ? [['emoji', group.custom.shortcode, group.custom.url]] : undefined}
+                count={group.pubkeys.length}
+                readOwner={props.viewer}
+                readIds={group.readIds}
+                selected={!!group.mine}
+                onClick={() => react(group.emoji, group.custom)}
+                disabled={!canReact}
+              />
+            ))}
+          </span>
+        )}
+
+        {last && (
+          <span className="pointer-events-none absolute end-1 bottom-1 flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[11px] leading-none whitespace-nowrap text-white backdrop-blur-sm select-none">
+            {expiresAt !== undefined && <TimeLeft expiresAt={expiresAt} />}
+            {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
+            {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
+            <RelativeTime seconds={message.created_at} clock />
+            {mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}
+          </span>
+        )}
+        {overlays}
+      </div>
+    );
+  }
+
   /* ------------------------------ regular bubble ----------------------------- */
   const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content, emojiTags ?? []);
   const floatingEmoji = emojiOnly && !replyTarget;
@@ -678,6 +815,17 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <MessageText content={message.content} emojiTags={emojiTags} previews={!conversation.isRequest} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug"
                     renderShared={reference => <SharedPostCard reference={reference} preview={settings.linkPreviews && !conversation.isRequest} />} />
                 )}
+                {translation?.status === 'busy' && (
+                  <span role="status" className="flex items-center gap-1.5 text-sm opacity-70">
+                    <Loader2 aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />{t('Translating…')}
+                  </span>
+                )}
+                {translation?.status === 'done' && (
+                  <div className="border-s-2 border-current/25 ps-2">
+                    <p dir="auto" className="text-base leading-snug break-words whitespace-pre-wrap">{translation.text}</p>
+                    <p className="mt-0.5 text-xs opacity-70">{tf('Translated from {language}', { language: languageName(translation.from) })}</p>
+                  </div>
+                )}
                 {meta}
               </div>
             </div>
@@ -752,10 +900,11 @@ function TimeLeft({ expiresAt }: { expiresAt: number }) {
   );
 }
 
-function ActionsButton({ children, ref, onCloseAutoFocus }: {
+function ActionsButton({ children, ref, onCloseAutoFocus, className }: {
   children: ReactNode;
   ref: Ref<HTMLButtonElement>;
   onCloseAutoFocus(event: Event): void;
+  className?: string;
 }) {
   return (
     <DropdownMenu>
@@ -764,7 +913,7 @@ function ActionsButton({ children, ref, onCloseAutoFocus }: {
           ref={ref}
           type="button"
           aria-label={t('Message actions')}
-          className="mb-1 hidden size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 md:flex pointer-coarse:opacity-100"
+          className={cn('mb-1 hidden size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:opacity-100 md:flex pointer-coarse:opacity-100', className)}
         >
           <MoreHorizontal className="size-4" />
         </button>

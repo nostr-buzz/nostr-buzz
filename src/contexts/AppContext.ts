@@ -63,6 +63,10 @@ export interface ChatSettings {
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */
   spamFilter: boolean;
+  /** Press and hold the zap button on a post to send `quickZapSats` at once (with a connected wallet). */
+  quickZap: boolean;
+  /** The amount a quick zap sends, in sats (its ready zap's message goes with it). */
+  quickZapSats: number;
 }
 
 export interface AppConfig {

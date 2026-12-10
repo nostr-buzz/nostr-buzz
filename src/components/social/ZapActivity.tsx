@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { ZapTierMark } from '@/components/social/ZapTierPicker';
 import type { PostZap } from '@/hooks/useSocial';
 import { cn } from '@/lib/utils';
 
@@ -27,7 +28,9 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
       </div>
       <ul className="mt-1 space-y-1.5">
         {visible.map(zap => (
-          <li key={zap.paymentHash} className="min-w-0">
+          <li key={zap.paymentHash} className="flex min-w-0 gap-2">
+            <ZapTierMark sats={zap.sats} className="mt-px size-5 rounded-md shadow-sm" iconClassName="size-3" />
+            <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               {zap.anonymous ? <span>{t('Anonymous')}</span> : (
                 <Link to={`/${nip19.npubEncode(zap.actor)}`} className="max-w-full truncate font-medium hover:underline" dir="auto">
@@ -43,6 +46,7 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
               {!zap.anonymous && <SocialBlockMenu pubkey={zap.actor} />}
             </div>
             {!zap.anonymous && zap.comment && <p dir="auto" className={cn('whitespace-pre-wrap wrap-anywhere text-muted-foreground', !focus && 'line-clamp-2')}>{zap.comment}</p>}
+            </div>
           </li>
         ))}
       </ul>

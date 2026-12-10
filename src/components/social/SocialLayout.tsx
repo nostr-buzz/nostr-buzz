@@ -27,8 +27,8 @@ import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 
-/** Social pages kept mounted when the reader moves on. The article editor starts fresh. */
-const keepSocialPage = (path: string) => path !== '/social/reads/write';
+/** Social pages kept mounted when the reader moves on. The article editor and Wrapped start fresh. */
+const keepSocialPage = (path: string) => path !== '/social/reads/write' && path !== '/social/wrapped';
 
 function addressKind(identifier: string): number | undefined {
   try {

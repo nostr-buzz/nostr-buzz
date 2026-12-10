@@ -2,7 +2,6 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Loader2, MessageSquareText, Nut, Wallet, Zap } from 'lucide-react';
-import { makeZapRequest } from 'nostr-tools/nip57';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { boxOf, playEffect, warmEffects } from '@/components/buzz/effects/load';
@@ -20,24 +19,26 @@ import { useCashuEngine, useNutzapTarget } from '@/hooks/useCashu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
+import { refreshGoal } from '@/hooks/useGoals';
 import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { nowSeconds } from '@/lib/dm/nip17';
-import { uniqueRelays } from '@/lib/dm/relays';
-import { parseEmojiPackAddress } from '@/lib/customEmoji';
 import { displayName } from '@/lib/format';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
-import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
-import { LIVE_EVENT, parseLiveStream } from '@/lib/social/live';
+import { ARTICLE_KIND } from '@/lib/social/articles';
+import { ZAP_GOAL } from '@/lib/social/goals';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
+import { zapRequestRelays, zapTemplate } from '@/lib/zapRequest';
 import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
-import { t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
+import { NOTE } from '@/lib/social/notes';
+import { POLL } from '@/lib/social/polls';
 /** The amount picked when the dialog opens without one. */
 const DEFAULT_SATS = 1000;
 
@@ -51,34 +52,13 @@ interface ZapDialogProps {
   publicLightningAddress?: string;
   onChoosePlainPayment?: (sats: number) => void;
   initialSats?: number;
+  /** The message the window opens with (a ready zap's own one goes with no amount given). */
+  initialMessage?: string;
   event?: NostrEvent;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** Called once a payment is confirmed (not while it may still be in flight). */
   onPaid?: (sats: number) => void;
-}
-
-/** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
-function zapsGoTo(event: NostrEvent, pubkey: string): boolean {
-  return event.pubkey === pubkey || (event.kind === LIVE_EVENT && parseLiveStream(event)?.host === pubkey);
-}
-
-function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
-  if (event && !zapsGoTo(event, pubkey)) throw new Error(t('The payment recipient and event author differ.'));
-  if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND && event.kind !== LIVE_EVENT)) {
-    return makeZapRequest(event ? { event, amount, comment, relays } : { pubkey, amount, comment, relays });
-  }
-  // The first d tag defines the coordinate, including when its value is empty.
-  const identifier = event.tags.find(([name]) => name === 'd')?.[1];
-  const coordinate = identifier === undefined ? undefined : addressableCoordinate({ event, identifier });
-  if (event.kind === ARTICLE_KIND && !parseArticle(event)) throw new Error(t('This article has an invalid address.'));
-  if (event.kind === LIVE_EVENT && coordinate === undefined) throw new Error(t('This stream has an invalid address.'));
-  if (coordinate === undefined || (event.kind === EMOJI_PACK_KIND && !parseEmojiPackAddress(coordinate))) {
-    throw new Error(t('This emoji pack has an invalid address.'));
-  }
-  const request = makeZapRequest({ pubkey, amount, comment, relays });
-  request.tags.push(['e', event.id], ['a', coordinate], ['k', String(event.kind)]);
-  return request;
 }
 
 /** A new recipient or account starts with an empty draft. A post that shares its zaps is split. */
@@ -91,7 +71,7 @@ export function ZapDialog(props: ZapDialogProps) {
   return <OpenZapDialog key={JSON.stringify([user?.pubkey, props.pubkey, props.publicLightningAddress, props.event?.id])} {...props} user={user} />;
 }
 
-function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, open, onOpenChange, onChoosePlainPayment, onPaid, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
+function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMessage, event, open, onOpenChange, onChoosePlainPayment, onPaid, user }: ZapDialogProps & Pick<ReturnType<typeof useCurrentUser>, 'user'>) {
   const { nostr } = useNostr();
   const { config } = useAppContext();
   const discovery = useDiscoveryRelays();
@@ -102,15 +82,13 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
   const [sats, setSats] = useState(initialSats ?? DEFAULT_SATS);
   const [custom, setCustom] = useState(initialSats && !zapTier(initialSats) ? String(initialSats) : '');
   // A ready zap writes its own message (`auto`); one the person typed belongs to the place it was written for.
-  const [draft, setDraft] = useState(() => ({ audience: '', text: initialSats === undefined ? zapTier(DEFAULT_SATS)?.message ?? '' : '', auto: true }));
+  const [draft, setDraft] = useState(() => ({ audience: '', text: initialMessage ?? (initialSats === undefined ? zapTier(DEFAULT_SATS)?.message ?? '' : ''), auto: true }));
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
   const amount = custom ? Math.floor(Number(custom)) : sats;
   // A stream's receipts also go to its own relays, where its chat shows them.
-  const relays = useMemo(() => uniqueRelays([
-    ...(event?.kind === LIVE_EVENT ? parseLiveStream(event)?.relays.slice(0, 2) ?? [] : []),
-    ...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery,
-  ]).slice(0, 6), [config.relayMetadata.relays, discovery, event]);
+  const relays = useMemo(() => zapRequestRelays(event, config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), discovery),
+    [config.relayMetadata.relays, discovery, event]);
 
   const lnurl = useMemo(() => publicLightningAddress ? lnurlOf({ lud16: publicLightningAddress }) : signedProfileUrl(author.data?.event, pubkey), [publicLightningAddress, author.data?.event, pubkey]);
   const descriptor = useQuery({
@@ -270,7 +248,10 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
 
   // A payment that may still be in flight is not reported: it could yet fail.
   const paidSats = step.name === 'done' && !step.pending ? step.sats : 0;
-  const reportPaid = useEffectEvent((sats: number) => onPaid?.(sats));
+  const reportPaid = useEffectEvent((sats: number) => {
+    if (event?.kind === ZAP_GOAL) refreshGoal(queryClient, event.id);
+    onPaid?.(sats);
+  });
   useEffect(() => {
     if (paidSats > 0) reportPaid(paidSats);
   }, [paidSats]);
@@ -315,7 +296,8 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
           </DialogTitle>
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
             ? t('No fee') : event?.kind === EMOJI_PACK_KIND ? t('Send sats for this emoji pack.')
-            : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
+            : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event?.kind === ZAP_GOAL ? t('Send sats towards this goal.')
+            : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
@@ -356,6 +338,11 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, event, ope
                     <p>{descriptor.error.message}</p>
                     <Button variant="outline" onClick={() => void descriptor.refetch()}>{t('Retry wallet lookup')}</Button>
                   </div>
+                )}
+                {settings.quickZap && (event?.kind === NOTE || event?.kind === POLL) && (
+                  <p className="text-center text-xs text-muted-foreground">
+                    {tf('Tip: press and hold ⚡ on a post to send {sats} sats at once.', { sats: settings.quickZapSats.toLocaleString(locale()) })}
+                  </p>
                 )}
               </fieldset>
             </DialogBody>

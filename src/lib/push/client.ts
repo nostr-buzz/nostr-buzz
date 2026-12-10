@@ -25,6 +25,8 @@ export const PUSH_SERVER = ((value: string) => (value === 'off' ? '' : value.rep
 export const PUSH_NAVIGATE_EVENT = 'nostr-buzz:navigate';
 /** A focused page may claim and present this receipt after checking its active account and settings. */
 export const PUSH_ZAP_EVENT = 'nostr-buzz:zap';
+/** Window event (detail = reminder id) fired when the worker showed a reminder. */
+export const REMINDER_SHOWN_EVENT = 'nostr-buzz:reminder-shown';
 
 const TOKEN_KEY = 'nostr-buzz:push-token';
 const SYNCED_KEY = 'nostr-buzz:push-synced';
@@ -115,6 +117,8 @@ export function registerServiceWorker(): void {
       window.dispatchEvent(new CustomEvent(PUSH_REPLY_EVENT));
     } else if (data?.type === 'zap') {
       window.dispatchEvent(new CustomEvent(PUSH_ZAP_EVENT, { detail: { owner: data.owner, receipt: data.receipt } }));
+    } else if (data?.type === 'reminder-shown') {
+      window.dispatchEvent(new CustomEvent(REMINDER_SHOWN_EVENT, { detail: data.id }));
     }
   });
   // A new worker took this page over (an update): it did not see the page load either.
@@ -305,6 +309,38 @@ async function removePush(): Promise<void> {
   const registration = await navigator.serviceWorker.getRegistration('/').catch(() => undefined);
   const subscription = await registration?.pushManager.getSubscription().catch(() => null);
   await subscription?.unsubscribe().catch(() => false);
+}
+
+/**
+ * Ask the push server to wake this device at `at` (ms) for a reminder. Only the id and the
+ * time leave the device. False when closed-app push is off here or the server said no.
+ */
+export async function remindRemotely(id: string, at: number): Promise<boolean> {
+  if (delivery !== 'push' || !PUSH_SERVER) return false;
+  return api('/remind', { token: getToken(), id, at }, 5000).then(() => true, () => false);
+}
+
+export async function cancelRemoteReminder(id: string): Promise<void> {
+  if (!PUSH_SERVER) return;
+  await api('/remind', { token: getToken(), id, cancel: true }, 5000).catch(() => undefined);
+}
+
+/** Show a reminder as a system notification from the page (its time came while the app was open). */
+export async function showReminderNotification(reminder: { id: string; title: string; body: string; url: string }): Promise<boolean> {
+  if (notificationPermission() !== 'granted') return false;
+  const options = { body: reminder.body, tag: `reminder:${reminder.id}`, icon: ICON, badge: BADGE,
+    data: { url: safeNotificationPath(reminder.url) ?? '/', lines: [] } };
+  try {
+    const registration = await getRegistration();
+    if (registration) await registration.showNotification(reminder.title, options);
+    else new Notification(reminder.title, options).onclick = () => {
+      window.focus();
+      window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: options.data.url }));
+    };
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
