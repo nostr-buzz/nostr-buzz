@@ -22,7 +22,7 @@ export function SendToChatDialog({ text, onClose }: { text: string; onClose: () 
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
-    const list = conversations.filter(c => !c.isRequest && !c.group?.removed && !c.group?.isMuted &&
+    const list = conversations.filter(c => !c.isRequest && !c.group?.readOnly &&
       (usesBasicSecurity(c.id) ? canSendBasic : canEncrypt));
     const needle = foldText(query.trim());
     if (!needle) return list;

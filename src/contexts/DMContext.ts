@@ -88,10 +88,10 @@ export interface DMContextValue {
   /** Forget decrypted messages cached on this device and reload them from relays. */
   clearLocalCache(): Promise<void>;
 
-  /** Create a group with its own npub. Resolves to the group's pubkey. */
-  createGroup(input: { name: string; members: string[]; about?: string; picture?: string }): Promise<string>;
-  /** Admins only: change the group's name, description or photo. */
-  updateGroup(groupId: string, patch: { name?: string; about?: string; picture?: string }): Promise<void>;
+  /** Create a group with its own npub (`channel`: only admins post). Resolves to the group's pubkey. */
+  createGroup(input: { name: string; members: string[]; about?: string; picture?: string; channel?: boolean }): Promise<string>;
+  /** Admins only: change the group's name, description or photo, or make it a channel (only admins post). */
+  updateGroup(groupId: string, patch: { name?: string; about?: string; picture?: string; channel?: boolean }): Promise<void>;
   /** Admins only. */
   addGroupMembers(groupId: string, pubkeys: string[]): Promise<void>;
   /** Admins only. Rotates the group key so the removed member can't read new messages. */

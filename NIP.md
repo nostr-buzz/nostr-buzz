@@ -321,7 +321,7 @@ A kind `30078` (NIP-78) event signed by the identity key:
   "pubkey": "<group identity pubkey>",
   "tags": [["d", "nostr-buzz-group"], ["alt", "Encrypted nostr.buzz group info"]],
   // NIP-44, conversation key between the identity key and the current epoch key
-  "content": "<encrypted {name, about?, picture?, members[], admins[], epoch, updatedAt}>"
+  "content": "<encrypted {name, about?, picture?, members[], admins[], muted?, pinned?, channel?, epoch, updatedAt}>"
 }
 ```
 
@@ -334,6 +334,9 @@ the client holds, the user was removed.
 - `pinned`: message (rumor) ids pinned by admins, newest first.
 - `muted`: `{ <pubkey>: <unix seconds> }`. Clients hide messages from a muted member sent at or after that
   time, and disable sending for them.
+- `channel`: unix seconds. The group is a channel from that time: only admins post. Clients hide anything else
+  a non-admin sends at or after it, except reactions (kind `7`) and deletions of their own events (kind `5`),
+  and show non-admins a mute switch in place of the message box. Removing the field makes it a group again.
 
 ### Messages
 

@@ -262,7 +262,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                     ) : (
                       <>
                         {last && mine && <span className="text-foreground/80">{t('You:')}{' '}</span>}
-                        {last && !mine && conversation.isGroup && (
+                        {last && !mine && conversation.isGroup && conversation.group?.channel === undefined && (
                           <span className="text-foreground/80">
                             <AuthorName pubkey={last.pubkey} />:{' '}
                           </span>

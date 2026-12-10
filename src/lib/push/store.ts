@@ -55,6 +55,8 @@ export interface PushState {
   groups: Record<string, { secret: string; groupId: string; retiredAt?: number }>;
   /** group id -> members that admins muted (pubkey -> unix seconds). */
   groupMuted: Record<string, Record<string, number>>;
+  /** group id -> channel start and its admins: after that only admins post. Absent on older devices. */
+  groupChannels?: Record<string, { since: number; admins: string[] }>;
 }
 
 /** Enough to register this device again from the service worker. */

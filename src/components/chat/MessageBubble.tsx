@@ -201,7 +201,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const isPinned = !!conversation.group?.pinned.includes(message.id);
   const groupId = conversation.group?.id;
   const canPin = canModerate && canUseEnhancedActions && !isLocal && !message.status;
-  const canReply = !isLocal && message.status !== 'failed';
+  const canReply = !isLocal && message.status !== 'failed' && !conversation.group?.readOnly;
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = !isLocal && !message.status && !invoice && !split && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
   const [forwarding, setForwarding] = useState(false);

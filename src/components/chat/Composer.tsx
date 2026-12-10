@@ -3,7 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, ChartBar, Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, ChartBar, Check, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -101,6 +101,8 @@ export function Composer(props: ComposerProps) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setJustSent(undefined), socialReply ? PRIVATE_GUARD_MS : BUZZ_GUARD_MS);
   };
+  const group = props.conversation.group;
+  if (group?.channel !== undefined && group.readOnly && !group.removed && !group.isMuted) return <ChannelFooter conversationId={props.conversation.id} />;
   return <ChatComposer key={`${owner}:${draftId}:${socialReply?.uri ?? ''}`} {...props}
     owner={owner} draftId={draftId} socialReply={socialReply} clearSocialReply={() => setSocialReplyDraft(owner, recipient, '')}
     restoreSocialReply={(text, emojis) => {
@@ -123,7 +125,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const removed = !!conversation.group?.removed;
   const mutedHere = !!conversation.group?.isMuted;
   const basic = usesBasicSecurity(conversation.id);
-  const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !removed && !mutedHere;
+  const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !conversation.group?.readOnly;
   const { settings } = useChatSettings();
   const { toast } = useToast();
   const [text, setText] = useState(() => (editing ? editText ?? editing.content : loadDraft(draftId)));
@@ -507,7 +509,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
-                {conversation.isGroup && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
+                {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
                 {!basic && !conversation.isSelf && <DropdownMenuItem onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
                 <DropdownMenuItem disabled={!canSchedule} onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>
               </DropdownMenuContent>
@@ -597,6 +599,23 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
 }
 
 /** Photos sent together go out as albums of up to ten; a lone photo and other files stay single. */
+/** In a channel only admins post; everyone else gets a mute switch where the message box would be. */
+function ChannelFooter({ conversationId }: { conversationId: string }) {
+  const { isMuted, toggleMute } = useDM();
+  const muted = isMuted(conversationId);
+  return (
+    <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
+      <div className="mx-auto flex max-w-4xl flex-col items-center gap-1">
+        <Button variant="ghost" className="h-11 w-full max-w-sm rounded-full font-semibold text-amber-700 dark:text-amber-400"
+          onClick={() => toggleMute(conversationId)}>
+          {muted ? <Bell /> : <BellOff />} {muted ? t('Unmute') : t('Mute')}
+        </Button>
+        <p className="text-xs text-muted-foreground">{t('Only admins post')}</p>
+      </div>
+    </div>
+  );
+}
+
 function albumsFor(files: File[]): Map<File, string> {
   const albums = new Map<File, string>();
   const photos = files.filter(isPreviewable);

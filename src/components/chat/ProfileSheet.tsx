@@ -263,6 +263,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
   const me = user?.pubkey ?? '';
   const npub = nip19.npubEncode(group.id);
   const canEdit = group.isAdmin && !group.removed && group.loaded;
+  const channel = group.channel !== undefined;
 
   const copyId = async () => {
     try {
@@ -287,7 +288,10 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
         <SheetTitle className="truncate font-display text-xl" dir="auto">
           {group.name}
         </SheetTitle>
-        <SheetDescription>{tf('{n} members', { n: group.members.length })}</SheetDescription>
+        <SheetDescription>
+          {group.channel !== undefined && <>{t('Channel')} · </>}
+          {tf('{n} members', { n: group.members.length })}
+        </SheetDescription>
       </SheetHeader>
       <SheetBody className="space-y-6 px-6 py-6">
         <div className="flex flex-col items-center gap-2 text-center">
@@ -297,12 +301,12 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
               {group.about}
             </p>
           )}
-          {!group.removed && !group.isMuted && (
+          {!group.readOnly && (
             <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
           )}
           {canEdit && (
             <Button variant="outline" className="mt-2 h-11 w-full rounded-xl" onClick={() => setEditOpen(true)}>
-              <Pencil /> {t('Edit group')}
+              <Pencil /> {channel ? t('Edit channel') : t('Edit group')}
             </Button>
           )}
         </div>
@@ -313,7 +317,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
         {!group.removed && <InviteLinkSection group={group} />}
 
         <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Group ID')}</h3>
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{channel ? t('Channel ID') : t('Group ID')}</h3>
           <button
             type="button"
             onClick={() => void copyId()}
@@ -394,7 +398,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
       </SheetBody>
       <SheetFooter className="border-t">
         <Button variant="ghost" className="w-full rounded-xl text-destructive hover:text-destructive" onClick={() => setConfirmLeave(true)}>
-          <LogOut /> {t('Leave group')}
+          <LogOut /> {channel ? t('Leave channel') : t('Leave group')}
         </Button>
       </SheetFooter>
 
@@ -435,7 +439,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
       <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('Leave group?')}</AlertDialogTitle>
+            <AlertDialogTitle>{channel ? t('Leave channel?') : t('Leave group?')}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
             <AlertDialogDescription>{t('You can be invited again.')}</AlertDialogDescription>
@@ -475,6 +479,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
   const [name, setName] = useState(group.name);
   const [about, setAbout] = useState(group.about ?? '');
   const [picture, setPicture] = useState(group.picture ?? '');
+  const [channel, setChannel] = useState(group.channel !== undefined);
   const [saving, setSaving] = useState(false);
   const preview = sanitizeUrl(picture);
 
@@ -497,8 +502,9 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
         name,
         about: about.trim() || undefined,
         picture: sanitizeUrl(picture.trim()),
+        channel,
       });
-      toast({ title: t('Group updated') });
+      toast({ title: t('Saved') });
       onDone();
     } catch (error) {
       toast({ title: t('Could not save'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -510,7 +516,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="font-display text-xl">{t('Edit group')}</DialogTitle>
+        <DialogTitle className="font-display text-xl">{group.channel !== undefined ? t('Edit channel') : t('Edit group')}</DialogTitle>
         <DialogDescription>{t('Only members can see this.')}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
@@ -541,6 +547,13 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
         <div className="grid gap-1.5">
           <Label htmlFor="group-about">{t('Description')}</Label>
           <Textarea id="group-about" value={about} onChange={(event) => setAbout(event.target.value)} dir="auto" rows={3} maxLength={500} />
+        </div>
+        <div className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
+          <div className="min-w-0">
+            <Label htmlFor="group-channel">{t('Only admins post')}</Label>
+            <p className="text-xs text-muted-foreground">{t('Others read and react')}</p>
+          </div>
+          <Switch id="group-channel" checked={channel} onCheckedChange={setChannel} />
         </div>
       </DialogBody>
 

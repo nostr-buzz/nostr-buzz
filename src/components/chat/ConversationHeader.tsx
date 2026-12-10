@@ -87,7 +87,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
     : conversation.group?.removed
       ? t('Not a member')
       : conversation.isGroup
-      ? `${conversation.participants.length + 1} ${t('members')}`
+      ? `${conversation.group?.channel !== undefined ? `${t('Channel')} · ` : ''}${conversation.participants.length + 1} ${t('members')}`
       : basic
         ? t('Enhanced security off')
         : author.data?.metadata?.nip05 || t('End-to-end encrypted');
@@ -161,7 +161,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             className="w-60 max-w-(--radix-dropdown-menu-content-available-width) whitespace-nowrap"
           >
             <DropdownMenuItem onSelect={onOpenInfo}>
-              <Info /> {conversation.isGroup ? t('Group info') : t('View profile')}
+              <Info /> {conversation.group?.channel !== undefined ? t('Channel info') : conversation.isGroup ? t('Group info') : t('View profile')}
             </DropdownMenuItem>
             {/* Wider screens have these as buttons in the bar. */}
             <DropdownMenuItem className="md:hidden" onSelect={onSearch}>

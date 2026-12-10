@@ -3,6 +3,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, nip19, nip44 } from 'no
 import { z } from 'zod';
 
 import { uniqueRelays } from '@/lib/dm/relays';
+import { DM_KIND } from '@/lib/dm/types';
 
 /**
  * nostr.buzz groups with their own npub.
@@ -244,6 +245,8 @@ export interface GroupState {
   muted?: Record<string, number>;
   /** Pinned message (rumor) ids, newest first. */
   pinned?: string[];
+  /** A channel since this time (unix seconds): only admins post, members read and react. */
+  channel?: number;
   epoch: string;
   updatedAt: number;
 }
@@ -256,6 +259,7 @@ const stateSchema = z.object({
   admins: z.array(z.string().regex(HEX64)),
   muted: z.record(z.string().regex(HEX64), z.number()).optional(),
   pinned: z.array(z.string().regex(HEX64)).max(20).optional(),
+  channel: z.number().int().nonnegative().optional(),
   epoch: z.string().regex(HEX64),
   updatedAt: z.number(),
 });
@@ -309,8 +313,18 @@ export interface GroupView {
   isAdmin: boolean;
   /** The current user can't send messages here. */
   isMuted: boolean;
+  /** A channel since then (unix seconds): only admins post, everyone else reads and reacts. */
+  channel?: number;
+  /** The current user can't post here: removed, muted, or a channel they don't run. */
+  readOnly: boolean;
   /** The current state is encrypted for a newer key: we were removed. */
   removed: boolean;
   /** The state has been fetched at least once. */
   loaded: boolean;
+}
+
+/** In a channel, everything a non-admin sends after it became one is hidden, except reactions and taking them back. */
+export function channelHides(channel: { since?: number; admins: readonly string[] }, pubkey: string, kind: number, createdAt: number): boolean {
+  if (channel.since === undefined || createdAt < channel.since || channel.admins.includes(pubkey)) return false;
+  return kind !== DM_KIND.reaction && kind !== DM_KIND.deletion;
 }
