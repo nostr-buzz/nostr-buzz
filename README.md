@@ -88,6 +88,20 @@ A closed PWA uses Web Push. Lock-screen sound and available notification buttons
 the browser, notification permissions, and the phone’s sound and Focus settings. Call history
 is available in the messenger’s Calls tab.
 
+### GIFs
+
+Chats (the + menu) and posts (the GIF button) search GIFs through [KLIPY](https://klipy.com). Create
+an app key in KLIPY's Partner Panel (partner.klipy.com, API Keys), then add it as the repository
+variable `KLIPY_APP_KEY` (Settings → Secrets and variables → Actions → Variables) or as the Vite build
+variable `VITE_KLIPY_APP_KEY`. Without it, GIF search is hidden. The key ships in the app, so it is a
+variable, not a secret.
+
+KLIPY's rules decide how it works ([integration requirements](https://docs.klipy.com/integration-requirements)):
+the app asks KLIPY directly, never through our servers; a sent GIF is KLIPY's own link, never a copy;
+results keep KLIPY's order; and the search field says "Search KLIPY". So KLIPY sees the searches
+and each viewer's device loads the GIF from KLIPY. A new key allows 100 searches an hour until it is
+moved to production in the Partner Panel.
+
 ### Built-in wallet (Spark)
 
 The Wallet page can create a self-custodial Bitcoin wallet that runs in the browser with Spark's own
