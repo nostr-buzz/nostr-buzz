@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellRing, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -57,6 +57,9 @@ import { canZap, fetchLnurlPay } from '@/lib/zap';
 import { zapTier } from '@/lib/zapTiers';
 
 import { t, tf } from '@/lib/i18n';
+import { useReminder } from '@/lib/reminders';
+import { formatPostTime } from '@/lib/social/postQueue';
+import { RemindMeDialog } from '@/components/RemindMeDialog';
 interface PostMedia {
   images: ReadonlySet<string>;
   videos: ReadonlySet<string>;
@@ -439,6 +442,8 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const { toast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const reminder = useReminder(user?.pubkey, event.id);
   const mine = user?.pubkey === event.pubkey;
 
   const copy = async (value: string, copied: string) => {
@@ -470,6 +475,11 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
             <Link2 /> {t('Copy link')}
           </DropdownMenuItem>
           {user && (event.kind === NOTE || event.kind === POLL) && <BookmarkMenuItem event={event} />}
+          {user && (
+            <DropdownMenuItem onSelect={() => setReminding(true)}>
+              {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
+            </DropdownMenuItem>
+          )}
           {user && !mine && (
             <DropdownMenuItem onSelect={() => navigate(conversationRoute(event.pubkey))}>
               <MessageSquare /> {t('Message')}
@@ -493,6 +503,10 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
       </DropdownMenu>
 
       {confirmDelete && <DeletePostDialog targets={[event]} relayHints={relayHints} onClose={() => setConfirmDelete(false)} />}
+      {reminding && user && (
+        <RemindMeDialog owner={user.pubkey} target={event.id} body={event.content} url={postRoute(event)}
+          onClose={() => setReminding(false)} />
+      )}
       {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );

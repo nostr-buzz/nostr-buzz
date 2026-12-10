@@ -3006,4 +3006,13 @@ export const ar: Record<string, string> = {
   "Sends {when}": "يُرسل {when}",
   "Scheduled message sent": "أُرسلت الرسالة المجدولة",
   "Not sent yet": "لم تُرسل بعد",
+  "Remind me": "ذكّرني",
+  "Reminder": "تذكير",
+  "Reminder {when}": "تذكير {when}",
+  "Reminder set for {when}": "ضُبط التذكير على {when}",
+  "Keep nostr.buzz open, or it reminds you when you next open it.": "أبقِ nostr.buzz مفتوحًا، وإلا فسيذكّرك عند فتحه في المرة القادمة.",
+  "Could not set reminder": "تعذّر ضبط التذكير",
+  "Get a notification at this time.": "ستصلك إشعارًا في هذا الوقت.",
+  "Remove reminder": "إزالة التذكير",
+  "Reminder removed": "أُزيل التذكير",
 };

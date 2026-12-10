@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
+import { Bell, BellRing, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { MessageText } from '@/components/chat/MessageText';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
+import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -68,6 +69,8 @@ import { cn } from '@/lib/utils';
 
 import { watchTimeLeft } from '@/lib/relativeTime';
 import { t, tf } from '@/lib/i18n';
+import { useReminder } from '@/lib/reminders';
+import { formatPostTime } from '@/lib/social/postQueue';
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Horizontal travel beyond the gesture dead zone needed to quote a message. */
 const REPLY_SWIPE = 56;
@@ -148,6 +151,12 @@ function effectWords(effect: ChatEffect): { mine: string; theirs: string } {
   }
 }
 
+/** A message in words for its reminder: its text, or what it is (a photo, a call) in the app's language. */
+function reminderText(message: ChatMessage): string {
+  const preview = messagePreview(message);
+  return preview === message.content.replace(/\s+/g, ' ').trim() ? preview : t(preview);
+}
+
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions, edited, onReply, onEdit, onJump, tile = false } = props;
   const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
@@ -186,6 +195,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = !isLocal && !message.status && !invoice && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
   const [forwarding, setForwarding] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const reminder = useReminder(props.viewer, message.id);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const read = mine && message.created_at <= conversation.peerReadUntil;
   // A stranger's custom emoji would load pictures from their server: show the :code: instead.
@@ -335,6 +346,11 @@ export function MessageBubble(props: MessageBubbleProps) {
             {starred ? <StarOff /> : <Star />} {starred ? t('Unstar') : t('Star')}
           </Item>
         )}
+        {!isLocal && !message.status && (
+          <Item onSelect={() => setReminding(true)}>
+            {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
+          </Item>
+        )}
         {canPin && groupId && (
           <Item
             onSelect={() =>
@@ -406,6 +422,10 @@ export function MessageBubble(props: MessageBubbleProps) {
         </EmojiPicker>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
+      {reminding && (
+        <RemindMeDialog owner={props.viewer} target={message.id} url={`${conversationRoute(conversation.id)}?m=${message.id}`}
+          body={reminderText(message)} onClose={() => setReminding(false)} />
+      )}
       {/* Who reacted, by emoji. Mounted only while open. */}
       {reactionsOpen && (
         <Dialog open onOpenChange={setReactionsOpen}>

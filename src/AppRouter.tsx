@@ -13,6 +13,7 @@ import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
+import { RemindersRunner } from "./components/RemindersRunner";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
@@ -258,6 +259,8 @@ export function AppRouter() {
             <ScheduledPostsRunner />
             {/* Chat messages set to send later, for the logged-in account. */}
             <ScheduledMessagesRunner />
+            {/* "Remind me" on messages and posts, when their time comes with the app open. */}
+            <RemindersRunner />
             <IncomingZaps />
             {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
             <NutzapReceiver />

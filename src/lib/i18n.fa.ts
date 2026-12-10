@@ -3006,4 +3006,13 @@ export const fa: Record<string, string> = {
   "Sends {when}": "ارسال در {when}",
   "Scheduled message sent": "پیام زمان‌بندی‌شده ارسال شد",
   "Not sent yet": "هنوز ارسال نشده",
+  "Remind me": "یادم بنداز",
+  "Reminder": "یادآوری",
+  "Reminder {when}": "یادآوری {when}",
+  "Reminder set for {when}": "یادآوری برای {when} تنظیم شد",
+  "Keep nostr.buzz open, or it reminds you when you next open it.": "nostr.buzz را باز نگه دارید، وگرنه دفعه بعد که بازش کنید یادآوری می‌کند.",
+  "Could not set reminder": "یادآوری تنظیم نشد",
+  "Get a notification at this time.": "در این زمان اعلان می‌گیرید.",
+  "Remove reminder": "حذف یادآوری",
+  "Reminder removed": "یادآوری حذف شد",
 };

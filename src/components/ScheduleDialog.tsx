@@ -37,7 +37,7 @@ function presets(now: number): { label: string; at: number }[] {
  * Choose when a post (or a chat message, with its own title and description) goes out. Mount it
  * only while open, so it starts from the current time.
  */
-export function ScheduleDialog({ onOpenChange, value, onChange, title, description, clearable = true }: {
+export function ScheduleDialog({ onOpenChange, value, onChange, title, description, clearable = true, clearLabel }: {
   onOpenChange: (open: boolean) => void;
   /** The chosen time in milliseconds, if any. */
   value?: number;
@@ -46,6 +46,8 @@ export function ScheduleDialog({ onOpenChange, value, onChange, title, descripti
   description?: string;
   /** Offer "Don't schedule" when a time is already set. */
   clearable?: boolean;
+  /** The words of that button. */
+  clearLabel?: string;
 }) {
   const inputId = useId();
   const [now] = useState(() => Date.now());
@@ -84,7 +86,7 @@ export function ScheduleDialog({ onOpenChange, value, onChange, title, descripti
         </DialogBody>
         <DialogFooter>
           {value !== undefined && clearable && (
-            <Button variant="ghost" onClick={() => { onChange(undefined); onOpenChange(false); }}>{t('Don\'t schedule')}</Button>
+            <Button variant="ghost" onClick={() => { onChange(undefined); onOpenChange(false); }}>{clearLabel ?? t('Don\'t schedule')}</Button>
           )}
           <Button disabled={!valid} onClick={() => choose(picked)}>{t('Set time')}</Button>
         </DialogFooter>

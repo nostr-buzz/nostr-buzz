@@ -28,6 +28,7 @@ import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
 import { publishZap } from './zap-delivery.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
+import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminders.js';
 
 /* --------------------------------- settings -------------------------------- */
 
@@ -868,6 +869,8 @@ const routes = {
         zapIssuers, zapRelays: [...zapRelays],
         recentZaps: prior?.owner === owner && prior.endpoint === endpoint ? prior.recentZaps : undefined,
       } : {}),
+      // Reminders belong to the device, whatever else it watches now.
+      ...(prior?.reminders?.length ? { reminders: prior.reminders } : {}),
       seenAt: Date.now(),
     });
     const handled = prior?.owner === owner && prior.endpoint === endpoint && foregroundHandled.get(prior);
@@ -920,6 +923,26 @@ const routes = {
     if (!event || typeof event !== 'object' || event.kind !== 1059) throw new HttpError(400, 'Invalid event');
     if (typeof event.content !== 'string' || event.content.length > 64 * 1024) throw new HttpError(400, 'Invalid event');
     return { ok: true, forwarded: forwardEvent(event, relayHints, undefined, body.call === 'offer' ? 'call-offer' : undefined) };
+  },
+
+  /**
+   * Wake this device at `at` (ms) for a reminder it keeps itself. Only the random id and
+   * the time come here; the push then names the id and the device shows its own text.
+   */
+  'POST /remind': (body) => {
+    const sub = requireSub(body);
+    if (body.cancel === true) {
+      if (typeof body.id !== 'string') throw new HttpError(400, 'Invalid reminder id');
+      if (cancelReminder(sub, body.id)) saveSubs();
+      return { ok: true };
+    }
+    try {
+      addReminder(sub, body.id, body.at);
+    } catch (error) {
+      throw new HttpError(400, error.message);
+    }
+    saveSubs();
+    return { ok: true };
   },
 
   'POST /test': async (body) => {
@@ -1973,6 +1996,14 @@ setInterval(() => {
     scheduleRefresh();
   }
 }, 60_000).unref();
+
+/** Reminders whose time came. Each push lives six hours, for a phone that is off. */
+setInterval(() => {
+  const due = takeDue(subs.values());
+  if (!due.length) return;
+  saveSubs();
+  for (const { sub, id } of due) void deliver(sub, reminderPayload(id), 6 * 60 * 60);
+}, 15_000).unref();
 
 function shutdown() {
   try {

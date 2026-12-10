@@ -88,6 +88,26 @@ interface Schema {
   testArrived: number;
   /** Replies typed into a notification, waiting for the app to send them. */
   pendingReplies: PendingReply[];
+  /** "Remind me" on messages and posts. The worker shows one when its push comes. */
+  reminders: Reminder[];
+}
+
+/** A reminder the user set. Its text stays on the device: the push server only knows id and time. */
+export interface Reminder {
+  /** 32 random hex characters, also the push server's id for it. */
+  id: string;
+  /** The account that set it. */
+  owner: string;
+  /** The message or event id it is about, so its menu can show it. */
+  target: string;
+  /** When to remind, in milliseconds. */
+  at: number;
+  title: string;
+  body: string;
+  /** The app path to open. */
+  url: string;
+  /** The push server took it, so it comes even with the app closed. */
+  remote?: boolean;
 }
 
 /** A reply written in a notification. The service worker cannot sign or send it, so the app does. */
@@ -404,7 +424,9 @@ export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; o
   /** A test notification reached this device (`call` when it was the call-style test). */
   | { type: 'test-arrived'; call: boolean }
   /** A reply typed into a notification is waiting in `pendingReplies`. */
-  | { type: 'reply-waiting' };
+  | { type: 'reply-waiting' }
+  /** The worker showed this reminder and took it off the list. */
+  | { type: 'reminder-shown'; id: string };
 
 /** Body of a push message from the nostr.buzz push server. */
 export type PushPayload =
@@ -412,7 +434,9 @@ export type PushPayload =
   | SocialPush
   | { t: 'e'; e: unknown }
   | { t: 'r'; id: string; r: string[] }
-  | { t: 't'; c?: 1 };
+  | { t: 't'; c?: 1 }
+  /** A reminder's time came: the worker shows the one with this id. */
+  | { t: 'm'; i: string };
 
 /**
  * Declarative Web Push (Safari): a ready-made notification the system shows by itself if
