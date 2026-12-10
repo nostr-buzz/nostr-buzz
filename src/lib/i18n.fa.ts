@@ -2993,4 +2993,6 @@ export const fa: Record<string, string> = {
   "Your people show up here": "آدم‌های شما اینجا می‌آیند",
   "sats in 1 zap": "ساتوشی در ۱ زپ",
   "sats in {n} zaps": "ساتوشی در {n} زپ",
+  "Add a caption": "افزودن توضیح",
+  "Files to send": "فایل‌های آماده ارسال",
 };

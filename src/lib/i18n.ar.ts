@@ -2993,4 +2993,6 @@ export const ar: Record<string, string> = {
   "Your people show up here": "سيظهر أشخاصك هنا",
   "sats in 1 zap": "ساتوشي في زاب واحد",
   "sats in {n} zaps": "ساتوشي في {n} زابات",
+  "Add a caption": "أضف تعليقًا",
+  "Files to send": "ملفات للإرسال",
 };

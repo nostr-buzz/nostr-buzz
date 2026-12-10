@@ -17,7 +17,6 @@ import { MessageEditor } from '@/components/chat/MessageEditor';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
@@ -52,7 +51,7 @@ const PRIVATE_GUARD_MS = 700;
 
 export interface ComposerHandle {
   focus(): void;
-  /** Files dropped on the chat: ask before sending them. */
+  /** Files dropped on the chat: they wait above the box, for a caption and Send. */
   offerFiles(files: File[]): void;
 }
 
@@ -119,7 +118,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const { toast } = useToast();
   const [text, setText] = useState(() => (editing ? editText ?? editing.content : loadDraft(draftId)));
   const field = useRef<EditorView | null>(null);
-  /** Pasted or dropped files waiting for "Send". */
+  /** Pasted, dropped or picked files waiting above the box for Send; the text goes with them as a caption. */
   const [offered, setOffered] = useState<File[]>();
   const pack = useCustomEmoji();
   const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(draftId));
@@ -193,7 +192,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (!view) return;
     const raw = view.state.doc.toString();
     const value = encodeMentions(raw.trim(), mentions);
-    if (!value || !canEncrypt || justSent === 'private') return;
+    const files = editing ? [] : offered ?? [];
+    if ((!value && !files.length) || !canEncrypt || justSent === 'private') return;
     setText('');
     onSendStart();
     const emojis = pickedEmoji;
@@ -214,25 +214,45 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     }
 
     saveDraft(draftId, '');
+    setOffered(undefined);
     const reply = replyTo ?? undefined;
     onCancelReply();
     const content = socialReply ? `${value}\n${socialReply.uri}` : value;
     if (socialReply) clearSocialReply();
-    sendText(conversation.id, content, { replyTo: reply, subject, emojis }).catch((error: unknown) => {
-      fail(t('Message failed'))(error);
-      // A rejected send never left (Basic security asks the signer first): put the text
-      // back, unless something new was typed meanwhile.
+    // A rejected send never left (Basic security asks the signer first), nor does a caption
+    // whose files failed: put the text back, unless something new was typed meanwhile.
+    const restore = () => {
       if (socialReply) {
         restoreSocialReply(raw, emojis);
         return;
       }
-      if (loadDraft(draftId).trim()) return;
+      if (!raw.trim() || loadDraft(draftId).trim()) return;
       saveDraft(draftId, raw);
       if (emojis.length) saveDraftEmoji(draftId, raw, emojis);
       setText(raw);
       setMentions(sentMentions);
       setPickedEmoji(emojis);
-    });
+    };
+    const sendCaption = () => {
+      if (!content) return;
+      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, subject, emojis }).catch((error: unknown) => {
+        fail(t('Message failed'))(error);
+        restore();
+      });
+    };
+    if (files.length) {
+      // Each file is a message of its own. A file is dated when its upload ends, so the caption
+      // waits for them and shows under the pictures.
+      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, subject }))).then((results) => {
+        const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+        if (!failed) {
+          sendCaption();
+          return;
+        }
+        fail(t('Upload failed'))(failed.reason);
+        restore();
+      });
+    } else sendCaption();
     field.current?.focus();
   };
 
@@ -251,19 +271,14 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     });
   };
 
-  const sendFiles = (files: File[]) => {
+  // Pasted, dropped and picked files wait above the box: none goes by mistake, and each batch
+  // can have a caption. Not while editing a message, which stays text.
+  const offerFiles = (files: File[]) => {
+    if (editing) return;
     const ready = sendable(files);
     if (!ready.length) return;
-    for (const file of ready) {
-      sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject }).catch(fail(t('Upload failed')));
-    }
-    if (replyTo) onCancelReply();
-  };
-
-  // Pasted and dropped files are easy to send by mistake: show them first.
-  const offerFiles = (files: File[]) => {
-    const ready = sendable(files);
-    if (ready.length) setOffered(ready);
+    setOffered((current) => [...(current ?? []), ...ready]);
+    if (!window.matchMedia?.('(pointer: coarse)').matches) field.current?.focus();
   };
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus(), offerFiles }));
 
@@ -300,7 +315,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       }
     }
     if (event.key === 'Escape') {
-      if (editing) {
+      if (offered) setOffered(undefined);
+      else if (editing) {
         setText('');
         onCancelEdit();
       } else if (replyTo) onCancelReply();
@@ -358,16 +374,6 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
-        {offered && (
-          <SendFilesDialog
-            files={offered}
-            onClose={() => setOffered(undefined)}
-            onSend={() => {
-              setOffered(undefined);
-              sendFiles(offered);
-            }}
-          />
-        )}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
           <div className="min-w-0 flex-1"><SharedPostCard reference={socialReply} /></div>
@@ -401,6 +407,13 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
           </div>
         )}
 
+        {offered && (
+          <PendingFiles files={offered} onRemove={(index) => setOffered((current) => {
+            const rest = current?.filter((_, position) => position !== index);
+            return rest?.length ? rest : undefined;
+          })} />
+        )}
+
         {voice.phase === 'review' && voice.review ? (
           <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
         ) : voice.phase !== 'idle' ? (
@@ -428,7 +441,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
                 activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
                 onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
-                hint={canEncrypt ? t('Message') : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
+                hint={canEncrypt ? (offered ? t('Add a caption') : t('Message')) : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
 
             {!editing && !socialReply && !conversation.isSelf && <DropdownMenu>
@@ -454,11 +467,11 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                   className="hidden"
                   tabIndex={-1}
                   onChange={(event) => {
-                    sendFiles([...(event.target.files ?? [])]);
+                    offerFiles([...(event.target.files ?? [])]);
                     event.target.value = '';
                   }}
                 />
-                {canRecord && !hasText && (
+                {canRecord && !hasText && !offered && (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -474,13 +487,13 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
             ) : <span className="w-3 shrink-0" aria-hidden="true" />}
           </div>
 
-          {hasText || justSent || editing || socialReply || conversation.isSelf || !canEncrypt ? (
+          {hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt ? (
             <Button
               type="button"
               size="icon"
-              className={cn('size-11 shrink-0 rounded-full transition-transform active:scale-95', !hasText && 'opacity-60')}
+              className={cn('size-11 shrink-0 rounded-full transition-transform active:scale-95', !hasText && !offered && 'opacity-60')}
               aria-label={editing ? t('Save changes') : t('Send message')}
-              disabled={!hasText || !canEncrypt || justSent === 'private'}
+              disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
               // Keep the keyboard and selection through the tap. Click handles activation,
               // including keyboard and assistive technology, once the gesture completes.
               onMouseDown={event => {
@@ -522,55 +535,31 @@ function LocalPicture({ file, className }: { file: File; className?: string }) {
   return <img ref={attach} alt={file.name} draggable={false} className={className} />;
 }
 
-/** Pasted or dropped files, shown before they go out. */
-function SendFilesDialog({ files, onSend, onClose }: { files: File[]; onSend: () => void; onClose: () => void }) {
-  const sendButton = useRef<HTMLButtonElement>(null);
-  const pictures = files.filter(isPreviewable);
-  const others = files.filter((file) => !isPreviewable(file));
-  const single = files.length === 1 ? files[0] : undefined;
-  const title = !single ? tf('Send {n} files?', { n: files.length }) : pictures.length ? t('Send photo?') : t('Send file?');
-
+/** Pasted, dropped or picked files above the box, each with its own remove button, until Send. */
+function PendingFiles({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
+  const single = files.length === 1;
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="sm:max-w-sm"
-        // Enter sends at once; on a phone no keyboard opens.
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          sendButton.current?.focus();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="max-h-[55dvh] space-y-2">
-          {single && pictures.length === 1 ? (
-            <LocalPicture file={single} className="max-h-[45dvh] w-full rounded-xl bg-muted object-contain" />
-          ) : pictures.length > 0 && (
-            <div className="grid grid-cols-3 gap-1.5">
-              {pictures.map((file, index) => (
-                <LocalPicture key={`${file.name}-${index}`} file={file} className="aspect-square w-full rounded-lg bg-muted object-cover" />
-              ))}
+    <ul aria-label={t('Files to send')} className="mb-1 flex gap-2 overflow-x-auto px-2 pt-2 pb-1">
+      {files.map((file, index) => (
+        <li key={`${index}-${file.name}-${file.size}`} className="relative shrink-0">
+          {isPreviewable(file) ? (
+            <LocalPicture file={file} className={cn('rounded-xl border bg-muted object-cover', single ? 'h-32 w-auto max-w-60' : 'size-20')} />
+          ) : (
+            <div className="flex h-20 w-48 items-center gap-2.5 rounded-xl border bg-muted px-3">
+              <FileIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="min-w-0 text-start">
+                <p className="truncate text-sm font-medium" dir="auto">{file.name}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">{formatBytes(file.size)}</p>
+              </div>
             </div>
           )}
-          {(others.length > 0 || single) && (
-            <ul className="space-y-1.5">
-              {(single ? [single] : others).map((file, index) => (
-                <li key={`${file.name}-${index}`} className="flex min-w-0 items-center gap-3 rounded-xl bg-muted px-3 py-2 text-sm">
-                  <FileIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{file.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-          <Button ref={sendButton} onClick={onSend}>{t('Send')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <button type="button" onClick={() => onRemove(index)} aria-label={tf('Remove {name}', { name: file.name })}
+            className="absolute -end-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background shadow-sm ring-2 ring-background before:absolute before:-inset-2.5 before:content-[''] focus-visible:ring-ring focus-visible:outline-none">
+            <X className="size-3.5" />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
