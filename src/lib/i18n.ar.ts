@@ -2995,4 +2995,5 @@ export const ar: Record<string, string> = {
   "sats in {n} zaps": "ساتوشي في {n} زابات",
   "Add a caption": "أضف تعليقًا",
   "Files to send": "ملفات للإرسال",
+  "Album of {n} photos": "ألبوم من {n} صور",
 };

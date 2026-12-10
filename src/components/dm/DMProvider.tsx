@@ -145,8 +145,12 @@ const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
   'duration',
 ]);
 /** A voice message's shape and length (the `waveform` and `duration` fields of NIP-A0). */
-function voiceTags(opts?: SendOptions): string[][] {
-  return opts?.voice ? [['duration', String(opts.voice.duration)], ['waveform', opts.voice.waveform]] : [];
+/** A file's own tags from how it was sent: a voice message's shape, a photo's album. */
+function fileTags(opts?: SendOptions): string[][] {
+  return [
+    ...(opts?.voice ? [['duration', String(opts.voice.duration)], ['waveform', opts.voice.waveform]] : []),
+    ...(opts?.album ? [['album', opts.album]] : []),
+  ];
 }
 const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.reaction, DM_KIND.deletion, DM_KIND.call, DM_KIND.read]);
 
@@ -1707,7 +1711,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           ['size', String(encrypted.size)],
         ];
         if (encrypted.dim) tags.push(['dim', encrypted.dim]);
-        tags.push(...voiceTags(opts));
+        tags.push(...fileTags(opts));
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
         if (opts?.subject) tags.push(['subject', opts.subject]);
         assertProtocol(conversationId, 'nip17');
@@ -1732,7 +1736,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
-      void keepPendingUpload({ id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id });
+      void keepPendingUpload({ id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id, album: opts?.album });
       store.upsert(
         [
           {
@@ -1743,7 +1747,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             tags: [
               ['file-type', file.type || 'application/octet-stream'],
               ['size', String(file.size)],
-              ...voiceTags(opts),
+              ...fileTags(opts),
             ],
             content: '',
             protocol: 'nip17',
@@ -1768,13 +1772,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void loadPendingUploads(me).then((pending) => {
       if (cancelled) return;
       const restored: ChatMessage[] = [];
-      for (const { id, file, conversationId, created, subject, replyId } of pending) {
+      for (const { id, file, conversationId, created, subject, replyId, album } of pending) {
         if (uploads.current.has(id)) continue;
         const previewUrl = URL.createObjectURL(file);
-        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined } });
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined, album } });
         restored.push({
           id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
-          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)]],
+          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album })],
           localPreviewUrl: previewUrl, localPreviewType: file.type,
         });
       }

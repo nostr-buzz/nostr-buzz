@@ -16,6 +16,8 @@ export interface SendOptions {
   subject?: string;
   /** A voice message's shape and length, sent with it so players can draw it before downloading. */
   voice?: { waveform: string; duration: number };
+  /** Photos sent together share this id (an `album` tag), so the chat shows them as one grid. */
+  album?: string;
 }
 
 export interface DMContextValue {

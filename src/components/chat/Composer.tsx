@@ -23,6 +23,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { LIVE_BARS, MAX_VOICE_SECONDS, useVoiceRecorder, type VoiceRecording, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
+import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
 import { messagePreview } from '@/lib/dm/conversation';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
@@ -243,7 +244,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (files.length) {
       // Each file is a message of its own. A file is dated when its upload ends, so the caption
       // waits for them and shows under the pictures.
-      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, subject }))).then((results) => {
+      const albums = albumsFor(files);
+      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, subject, album: albums.get(file) }))).then((results) => {
         const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
         if (!failed) {
           sendCaption();
@@ -517,6 +519,19 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       </div>
     </div>
   );
+}
+
+/** Photos sent together go out as albums of up to ten; a lone photo and other files stay single. */
+function albumsFor(files: File[]): Map<File, string> {
+  const albums = new Map<File, string>();
+  const photos = files.filter(isPreviewable);
+  for (let start = 0; start < photos.length; start += ALBUM_MAX) {
+    const chunk = photos.slice(start, start + ALBUM_MAX);
+    if (chunk.length < 2) break;
+    const id = newAlbumId();
+    for (const photo of chunk) albums.set(photo, id);
+  }
+  return albums;
 }
 
 /** A picture that can be shown safely from memory (not SVG and the like). */

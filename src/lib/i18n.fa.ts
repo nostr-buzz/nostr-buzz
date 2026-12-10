@@ -2995,4 +2995,5 @@ export const fa: Record<string, string> = {
   "sats in {n} zaps": "ساتوشی در {n} زپ",
   "Add a caption": "افزودن توضیح",
   "Files to send": "فایل‌های آماده ارسال",
+  "Album of {n} photos": "آلبوم {n} عکس",
 };

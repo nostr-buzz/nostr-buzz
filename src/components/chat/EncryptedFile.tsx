@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2 } from 'lucide-react';
-import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2, RotateCcw } from 'lucide-react';
+import { useContext, useState } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { getTagValue } from '@/lib/dm/conversation';
+import { AlbumContext } from '@/lib/dm/albumContext';
 import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
@@ -38,18 +39,23 @@ function mediaBox(dim: { width: number; height: number } | undefined): { width: 
   };
 }
 
-/** NIP-17 kind 15 attachment: downloads the ciphertext, decrypts it on-device and renders it. */
-export function EncryptedFile({ message }: { message: ChatMessage }) {
+/**
+ * NIP-17 kind 15 attachment: downloads the ciphertext, decrypts it on-device and renders it.
+ * `tile`: a photo of an album, filling its cell of the album's grid.
+ */
+export function EncryptedFile({ message, tile = false }: { message: ChatMessage; tile?: boolean }) {
   const { mimeType, kind, algorithm, size, remoteUrl, encrypted, supported } = attachmentInfo(message);
   const dim = parseDim(getTagValue(message, 'dim'));
 
   const viewer = useMediaViewer();
+  const queryClient = useQueryClient();
+  const album = useContext(AlbumContext);
   const name = fileNameFor('', mimeType, message.id.slice(0, 8));
   const [manual, setManual] = useState(false);
   /** Real size of a picture that came without a `dim` tag, known once it has loaded. */
   const [loadedDim, setLoadedDim] = useState<{ width: number; height: number }>();
   const box = mediaBox(dim ?? loadedDim);
-  const boxStyle = { width: box.width, aspectRatio: `${box.width} / ${box.height}` };
+  const boxStyle = tile ? undefined : { width: box.width, aspectRatio: `${box.width} / ${box.height}` };
   const autoDownload = !size || size <= MAX_AUTO_DOWNLOAD;
 
   const query = useQuery({
@@ -70,6 +76,15 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
   const durationTag = getTagValue(message, 'duration');
   const voice = isAudio ? decodeWaveform(waveformTag, durationTag) : undefined;
 
+  // A photo of an album opens with the album's other photos (those already here) to page through.
+  const open = (current: string) => {
+    const photos = (tile && album ? album : [message]).flatMap((photo) => {
+      const url = photo.id === message.id ? current : photo.localPreviewUrl ?? queryClient.getQueryData<string>(decryptedFileQuery(photo).queryKey);
+      return url ? [{ id: photo.id, item: { kind: 'image' as const, src: url, name: fileNameFor('', mimeType, photo.id.slice(0, 8)) } }] : [];
+    });
+    viewer.open(photos.map(({ item }) => item), Math.max(0, photos.findIndex(({ id }) => id === message.id)));
+  };
+
   if (!remoteUrl && !message.localPreviewUrl) {
     return <FileNotice icon={<AlertTriangle className="size-4" />} text={t('Invalid file link.')} />;
   }
@@ -79,6 +94,16 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
 
   if (!src) {
     if (query.isError || plain.error) {
+      if (tile) {
+        return (
+          <span className="grid size-full place-items-center bg-black/10 dark:bg-white/5">
+            <Button size="icon" variant="secondary" className="rounded-full" aria-label={t('Couldn\'t load file.') + ' ' + t('Retry')}
+              onClick={() => (encrypted ? void query.refetch() : plain.retry())}>
+              <RotateCcw />
+            </Button>
+          </span>
+        );
+      }
       return (
         <div className="flex items-center gap-2 rounded-lg bg-black/5 p-3 text-sm dark:bg-white/5">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
@@ -90,6 +115,15 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       );
     }
     if (!autoDownload && !manual) {
+      if (tile) {
+        return (
+          <span className="grid size-full place-items-center bg-black/10 dark:bg-white/5">
+            <Button size="icon" variant="secondary" className="rounded-full" aria-label={`${t('Download file')} · ${formatBytes(size)}`} onClick={() => setManual(true)}>
+              <Download />
+            </Button>
+          </span>
+        );
+      }
       return (
         <button
           type="button"
@@ -109,7 +143,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
     if (isAudio) return <AudioPlayer loading waveform={voice} seed={message.id} />;
     return (
       <Skeleton
-        className={cn('max-w-full', isImage || isVideo ? 'rounded-xl' : 'w-64 rounded-lg')}
+        className={cn('max-w-full', tile ? 'size-full rounded-none' : isImage || isVideo ? 'rounded-xl' : 'w-64 rounded-lg')}
         style={isImage || isVideo ? boxStyle : { height: 56 }}
       />
     );
@@ -120,8 +154,9 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
       <>
         <button
           type="button"
-          onClick={() => viewer.open([{ kind: 'image', src, name }])}
-          className="relative block max-w-full overflow-hidden rounded-xl bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5"
+          onClick={() => open(src)}
+          className={cn('relative block max-w-full overflow-hidden bg-black/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-white/5',
+            tile ? 'size-full focus-visible:ring-inset' : 'rounded-xl')}
           style={boxStyle}
           aria-label={t('Open photo')}
         >
@@ -135,7 +170,7 @@ export function EncryptedFile({ message }: { message: ChatMessage }) {
             }}
             // Without a known size the box takes the picture's shape once it has loaded:
             // until then only the placeholder shows, never a wrongly cropped picture.
-            className={cn('size-full object-cover', uploading ? 'opacity-60' : !dim && !loadedDim && 'opacity-0')}
+            className={cn('size-full object-cover', uploading ? 'opacity-60' : !tile && !dim && !loadedDim && 'opacity-0')}
           />
           {uploading && (
             <span className="absolute inset-0 flex items-center justify-center">
