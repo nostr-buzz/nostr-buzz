@@ -150,7 +150,6 @@ export default defineConfig(() => ({
       '**/dist/**',
       '**/{vite,eslint}.config.*',
       '.agents/**',
-      'edge-directory/directory.test.mjs', // Runs with node:test in npm test.
     ],
     onConsoleLog(log) {
       return !log.includes("React Router Future Flag Warning");

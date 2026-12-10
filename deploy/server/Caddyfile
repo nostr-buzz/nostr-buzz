@@ -49,7 +49,7 @@ nostr.buzz {
 	handle @directory {
 		@write not method GET HEAD OPTIONS
 		respond @write 405
-		# As the Worker did: the push server builds Lightning callback URLs from this host,
+		# The push server builds Lightning callback URLs from this host,
 		# and callbacks are only served on push.nostr.buzz.
 		reverse_proxy 127.0.0.1:8787 {
 			import upstream
