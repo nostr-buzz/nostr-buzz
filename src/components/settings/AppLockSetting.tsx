@@ -1,5 +1,5 @@
-import { Fingerprint } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { Fingerprint, ShieldCheck } from 'lucide-react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 
 import { PinPad } from '@/components/AppLock';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
   biometricsAvailable, checkPin, LOCK_AFTER, type LockAfter, type PinLength, setBiometrics, setLockAfter, setPin, turnOffLock,
 } from '@/lib/appLock';
 import { t, tf } from '@/lib/i18n';
+import { keyVault } from '@/lib/keyVault';
 
 const AFTER_LABELS: Record<LockAfter, string> = {
   0: 'Immediately',
@@ -20,8 +21,8 @@ const AFTER_LABELS: Record<LockAfter, string> = {
   3600: 'After 1 hour',
 };
 
-/** What the PIN dialog is for: turning the lock on, changing the PIN, or turning it off. */
-type Mode = 'on' | 'change' | 'off';
+/** What the PIN dialog is for: turning the lock on, changing the PIN, turning it off, or encrypting keys. */
+type Mode = 'on' | 'change' | 'off' | 'encrypt';
 type Step = 'current' | 'new' | 'again' | 'biometrics';
 
 function useBiometricsAvailable() {
@@ -53,7 +54,7 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
     biometrics: t('Face or fingerprint'),
   };
   const description: Record<Step, string> = {
-    current: mode === 'off' ? t('To turn off the lock') : t('To change it'),
+    current: mode === 'off' ? t('To turn off the lock') : mode === 'encrypt' ? t('To encrypt your keys') : t('To change it'),
     new: t('Asked when you open the app'),
     again: t('To make sure'),
     biometrics: t('Unlock without typing the PIN'),
@@ -72,6 +73,13 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
     if (mode === 'off') {
       turnOffLock();
       finish(t('App lock is off'));
+    } else if (mode === 'encrypt') {
+      try {
+        await keyVault.turnOn(pin);
+        finish(t('Keys encrypted'));
+      } catch {
+        setMessage(t('Couldn\'t encrypt them'));
+      }
     } else {
       setStep('new');
     }
@@ -149,6 +157,8 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
  */
 export function AppLockSetting() {
   const { config } = useAppLock();
+  useSyncExternalStore(keyVault.subscribe, keyVault.version, keyVault.version);
+  const encrypted = keyVault.isOn();
   const [mode, setMode] = useState<Mode>();
   const canBiometrics = useBiometricsAvailable();
   const { toast } = useToast();
@@ -200,6 +210,18 @@ export function AppLockSetting() {
               <Switch id={faceId} checked={!!config.credential} onCheckedChange={(on) => void toggleBiometrics(on)} />
             </div>
           )}
+          <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+            <span className="min-w-0">
+              <span className="block font-medium">{t('Encrypted keys')}</span>
+              <span className="mt-0.5 block text-sm text-muted-foreground">
+                {!encrypted ? t('Keys here are not encrypted yet')
+                  : keyVault.hasPasskey() ? t('With your PIN or face or fingerprint') : t('With your PIN')}
+              </span>
+            </span>
+            {encrypted
+              ? <ShieldCheck className="size-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+              : <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setMode('encrypt')}>{t('Encrypt')}</Button>}
+          </div>
           <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
             <span className="min-w-0">
               <span className="block font-medium">{t('PIN')}</span>

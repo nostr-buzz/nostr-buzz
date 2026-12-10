@@ -3096,4 +3096,12 @@ export const ar: Record<string, string> = {
   "From your NIP-85 provider": "من مزوّد NIP-85 الخاص بك",
   "From Brainstorm (NIP-85)": "من Brainstorm (NIP-85)",
   "Trust score {rank} of 100": "درجة الثقة {rank} من 100",
+  "To encrypt your keys": "لتشفير مفاتيحك",
+  "Keys encrypted": "تم تشفير المفاتيح",
+  "Couldn't encrypt them": "تعذّر التشفير",
+  "Encrypted keys": "مفاتيح مشفّرة",
+  "Keys here are not encrypted yet": "المفاتيح هنا غير مشفّرة بعد",
+  "With your PIN or face or fingerprint": "برمز PIN أو الوجه أو البصمة",
+  "With your PIN": "برمز PIN الخاص بك",
+  "Encrypt": "تشفير",
 };

@@ -1,6 +1,6 @@
 import { useNostrLogin } from '@nostrify/react/login';
 import { Delete, Fingerprint } from 'lucide-react';
-import { type ReactNode, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BeeMark } from '@/components/brand/Brand';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useAppLock } from '@/hooks/useAppLock';
 import { type LockConfig, type PinLength, pinWait, turnOffLock, unlockWithBiometrics, unlockWithPin } from '@/lib/appLock';
 import { hapticBuzz } from '@/lib/haptics';
+import { keyVault } from '@/lib/keyVault';
 import { locale, t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -162,28 +163,44 @@ function ForgotPin({ titleId, onBack }: { titleId: string; onBack: () => void })
     window.location.replace('/');
   }, [leaving, logins.length]);
 
+  return <ForgotPinView titleId={titleId} onBack={onBack} leaving={leaving} onLogout={() => { setLeaving(true); clearLogins(); }} />;
+}
+
+/** The same, before the keys are opened: the sealed logins are simply removed. */
+function ForgotSealedPin({ titleId, onBack }: { titleId: string; onBack?: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const logout = () => {
+    setLeaving(true);
+    keyVault.forget();
+    turnOffLock();
+    window.location.replace('/');
+  };
+  return <ForgotPinView titleId={titleId} onBack={onBack} leaving={leaving} onLogout={logout} />;
+}
+
+function ForgotPinView({ titleId, onBack, leaving, onLogout }: { titleId: string; onBack?: () => void; leaving: boolean; onLogout: () => void }) {
   return (
     <div className="flex w-full max-w-sm flex-col items-center text-center">
       <h1 id={titleId} className="font-display text-2xl font-extrabold">{t('Forgot your PIN?')}</h1>
       <p className="mt-3 text-pretty text-muted-foreground">{t('Log out here to remove the lock. To log back in, you need your secret key.')}</p>
       <div className="mt-8 flex w-full flex-col gap-3">
-        <Button variant="destructive" className="h-12 rounded-full text-base" disabled={leaving}
-          onClick={() => { setLeaving(true); clearLogins(); }}>
+        <Button variant="destructive" className="h-12 rounded-full text-base" disabled={leaving} onClick={onLogout}>
           {t('Log out')}
         </Button>
-        <Button variant="ghost" className="h-12 rounded-full text-base" disabled={leaving} onClick={onBack}>{t('Back')}</Button>
+        {onBack && <Button variant="ghost" className="h-12 rounded-full text-base" disabled={leaving} onClick={onBack}>{t('Back')}</Button>}
       </div>
     </div>
   );
 }
 
-function LockScreen({ config }: { config: LockConfig }) {
+/** `sealed`: the keys saved here are still encrypted, so only the PIN or a passkey's secret opens them. */
+function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [forgot, setForgot] = useState(false);
   const [message, setMessage] = useState<string>();
   const [wait, setWait] = useState(pinWait);
-  const biometric = !!config.credential;
+  const biometric = !!config.credential && (!sealed || keyVault.hasPasskey());
 
   // Everything behind the lock is out of reach: not focusable, not clickable, not read out.
   useEffect(() => {
@@ -251,7 +268,7 @@ function LockScreen({ config }: { config: LockConfig }) {
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-200/50 to-transparent dark:from-amber-500/10" />
       <div className="relative my-auto flex w-full flex-col items-center py-4">
         <BeeMark className="mb-5 size-16" />
-        {forgot ? <ForgotPin titleId={titleId} onBack={() => setForgot(false)} /> : (
+        {forgot ? (sealed ? <ForgotSealedPin titleId={titleId} onBack={() => setForgot(false)} /> : <ForgotPin titleId={titleId} onBack={() => setForgot(false)} />) : (
           <>
             <h1 id={titleId} className="mb-6 font-display text-2xl font-extrabold">{t('Enter PIN')}</h1>
             <PinPad
@@ -289,4 +306,27 @@ export function AppLockScreen() {
   const { locked, config } = useAppLock();
   if (!locked || !config) return null;
   return createPortal(<LockScreen config={config} />, document.body);
+}
+
+/**
+ * While the keys saved here are encrypted and not yet opened, the app can't start: this shows
+ * in its place (as the login provider's fallback) until the PIN or face or fingerprint opens them.
+ */
+export function KeyVaultLockScreen() {
+  const { config } = useAppLock();
+  useSyncExternalStore(keyVault.subscribe, keyVault.version, keyVault.version);
+  const titleId = useId();
+  if (!keyVault.isSealed()) return null;
+  if (!config) {
+    // The lock was removed elsewhere while the keys stayed sealed: logging out is the way on.
+    return createPortal(
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId}
+        className="fixed inset-0 z-[1000] flex flex-col items-center justify-center bg-background px-6">
+        <BeeMark className="mb-5 size-16" />
+        <ForgotSealedPin titleId={titleId} />
+      </div>,
+      document.body,
+    );
+  }
+  return createPortal(<LockScreen config={config} sealed />, document.body);
 }

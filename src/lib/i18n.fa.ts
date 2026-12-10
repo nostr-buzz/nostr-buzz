@@ -3096,4 +3096,12 @@ export const fa: Record<string, string> = {
   "From your NIP-85 provider": "از ارائه‌دهنده NIP-85 شما",
   "From Brainstorm (NIP-85)": "از Brainstorm (NIP-85)",
   "Trust score {rank} of 100": "امتیاز اعتماد {rank} از ۱۰۰",
+  "To encrypt your keys": "برای رمزگذاری کلیدهایتان",
+  "Keys encrypted": "کلیدها رمزگذاری شدند",
+  "Couldn't encrypt them": "رمزگذاری نشد",
+  "Encrypted keys": "کلیدهای رمزگذاری‌شده",
+  "Keys here are not encrypted yet": "کلیدهای این دستگاه هنوز رمزگذاری نشده‌اند",
+  "With your PIN or face or fingerprint": "با PIN یا چهره یا اثر انگشت",
+  "With your PIN": "با PIN شما",
+  "Encrypt": "رمزگذاری",
 };
