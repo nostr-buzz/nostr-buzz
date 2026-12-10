@@ -19,8 +19,8 @@ wallet host, calls, meetings, TURN, and our own relay and media server. Cloudfla
 | `sfu` (LiveKit, calls) | 127.0.0.1:7880, media 7881/tcp 7882/udp | `/rtc` |
 | `meeting-sfu` (LiveKit, meetings and rooms) | 127.0.0.1:7890, media 7891/tcp 7892/udp | `/meeting-sfu/rtc` |
 | `turn` (coturn) | 3478 UDP and TCP, relays 49160 to 49360/udp | `turn.nostr.buzz`: 3478, and TURN over TLS on 443 |
-| `relay` (sbc-nostr-relay) | 127.0.0.1:13131 | `wss://relay.nostr.buzz` |
-| `media` (sbc-blossom-server) | 127.0.0.1:8790 | `https://media.nostr.buzz` |
+| `relay` (nostr-buzz/relay) | 127.0.0.1:13131 | `wss://relay.nostr.buzz` |
+| `media` (nostr-buzz/media, Blossom) | 127.0.0.1:8790 | `https://media.nostr.buzz` |
 
 Port 443 is shared: Caddy's layer4 listener sends connections for `turn.nostr.buzz` to coturn
 (TLS ends in Caddy, coturn gets plain TURN over TCP) and everything else to the web server.
@@ -35,7 +35,7 @@ snapshot built into the website.
   edge/ push/ calls/ wallet-host/source/   build contexts
   relay/ media/ the relay's and the media server's config (mounted read-only)
   secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key,
-                relay-admin.key, media-admin.key, deploy-keys/ (never in git)
+                relay-admin.key, media-admin.key (never in git)
   data/         push/ wallet-host/ calls/ relay/ media/ caddy/ caddy-config/ site.git/ server.git/ sources/
   bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh, backup-serve.sh
   backups/      one folder per night, 14 kept
@@ -117,19 +117,16 @@ notifications for a few seconds, so pick a quiet moment.
 
 ## Relay and media
 
-`relay.nostr.buzz` runs [sbc-nostr-relay](https://github.com/sbc-apps/sbc-nostr-relay) and
-`media.nostr.buzz` runs [sbc-blossom-server](https://github.com/sbc-apps/sbc-blossom-server).
-Both repositories are private. `server-update.py` builds each one here from the commit named in
-`deploy/relay/source` or `deploy/media/source`; to update one, put a newer commit there.
+`relay.nostr.buzz` runs [nostr-buzz/relay](https://github.com/nostr-buzz/relay) and
+`media.nostr.buzz` runs [nostr-buzz/media](https://github.com/nostr-buzz/media), a Blossom server.
+`server-update.py` builds each one here from the commit named in `deploy/relay/source` or
+`deploy/media/source` (public repositories, fetched without a token); to update one, put a newer
+commit there.
 
-- Each repository is read with its own read-only deploy key, `secrets/deploy-keys/relay` and
-  `secrets/deploy-keys/media`. `bootstrap.sh` makes a missing one and prints its public half once:
-  add it in the repository's Settings, Deploy keys, without write access. GitHub's host key is
-  pinned in `secrets/deploy-keys/known_hosts`.
 - Relay: anyone may write, up to 120 events a minute per key (`deploy/relay/policy.json`, set
   through the relay's admin API after every start, so it wins over changes made in the admin
   page). Direct messages (kinds 4 and 1059) are read only by their sender and recipients, after
-  NIP-42 sign-in. Commands: `docker compose exec relay sbc-nostr-relay check`.
+  NIP-42 sign-in. Commands: `docker compose exec relay nostr-buzz-relay check`.
 - Media: only names in `nostr.buzz/.well-known/nostr.json` may upload (the list refreshes every
   10 minutes), up to 100 MB a file. A file is kept 2 years after its last view. Files are served
   with a sandboxing Content-Security-Policy, so an uploaded page never runs.
@@ -199,7 +196,6 @@ Restore a service: `docker compose stop <service>`, unpack its archive over `dat
 2. Copy `compose.yaml`, `Caddyfile`, `edge/Dockerfile`, the scripts into `bin/` and the build
    contexts into place, and write `.env` with `MEDIA_IP=<public IPv4>`.
 3. Put the secrets in `secrets/` with the owners above. `turnserver.conf` is this folder's file
-   plus a `static-auth-secret=` line. Add the two deploy keys `bootstrap.sh` printed to their
-   repositories (see "Relay and media").
+   plus a `static-auth-secret=` line.
 4. `docker compose up -d --build`, then `bash bin/bootstrap.sh` again: with the secrets in place it
    starts the timers for the website, the services and the backups.

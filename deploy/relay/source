@@ -1,3 +1,3 @@
-# relay.nostr.buzz runs sbc-nostr-relay, built on the server from this commit (v2.6.3).
+# relay.nostr.buzz runs nostr-buzz-relay, built on the server from this commit (v2.6.3).
 # To update, put a newer commit of the repository here: server-update.py builds and swaps it in.
-git@github.com:sbc-apps/sbc-nostr-relay.git 00ecd6e6604688b3ee6a60df32b18ebdb176f6c5
+https://github.com/nostr-buzz/relay.git 545dd26d45ceccf5d4472d0835aef3e939dac0aa

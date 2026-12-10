@@ -59,7 +59,7 @@ PARTS = [
                 "wallet-host/*.mjs", "wallet-host/Dockerfile", "wallet-host/Dockerfile.dockerignore"],
          exclude=["*.test.ts"], image="nostr-buzz-wallet-host", service="wallet-host"),
     dict(name="relay", kind="external", src="deploy/relay", dest="relay",
-         files=["source", "sbc-nostr-relay.toml", "policy.json"], image="nostr-buzz-relay", service="relay"),
+         files=["source", "nostr-buzz-relay.toml", "policy.json"], image="nostr-buzz-relay", service="relay"),
     dict(name="media", kind="external", src="deploy/media", dest="media",
          files=["source", "config.yml"], image="nostr-buzz-media", service="media"),
     dict(name="sfu", kind="config", src="deploy/calls", dest="calls", files=["livekit.yaml"], service="sfu"),
@@ -83,9 +83,9 @@ def log(message):
     print(message, flush=True)
 
 
-def run(*cmd, stdin=None, check=True, timeout=1800, env=None):
+def run(*cmd, stdin=None, check=True, timeout=1800):
     """Runs a command in ROOT. Its output goes to the journal only when it fails."""
-    result = subprocess.run(cmd, cwd=ROOT, text=True, input=stdin, timeout=timeout, env=env,
+    result = subprocess.run(cmd, cwd=ROOT, text=True, input=stdin, timeout=timeout,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if check and result.returncode != 0:
         log(result.stdout.rstrip()[-4000:])
@@ -283,7 +283,7 @@ def apply_image(part, files, old, export):
     raise DeployError(f"{name}: the new version was not healthy; the previous one runs again")
 
 
-SOURCE = re.compile(r"(git@github\.com:[\w.-]+/[\w.-]+\.git) ([0-9a-f]{40})")
+SOURCE = re.compile(r"(https://github\.com/[\w.-]+/[\w.-]+\.git) ([0-9a-f]{40})")
 
 
 def source_of(part, files):
@@ -292,22 +292,17 @@ def source_of(part, files):
              if line.strip() and not line.lstrip().startswith("#")]
     match = SOURCE.fullmatch(lines[0]) if len(lines) == 1 else None
     if not match:
-        raise DeployError(f"{part['name']}: source must be one line: git@github.com:<owner>/<repo>.git <commit>")
+        raise DeployError(f"{part['name']}: source must be one line: https://github.com/<owner>/<repo>.git <commit>")
     return match.groups()
 
 
 def fetch_source(part, url, sha, folder):
-    """Unpacks the commit into folder. The repositories are private: each is read with its own
-    read-only deploy key, which bootstrap.sh makes (README.md, "Relay and media")."""
-    keys = f"{ROOT}/secrets/deploy-keys"
-    ssh = (f"ssh -i {keys}/{part['name']} -o IdentitiesOnly=yes -o BatchMode=yes"
-           f" -o StrictHostKeyChecking=yes -o UserKnownHostsFile={keys}/known_hosts")
+    """Unpacks the commit into folder, fetched like this repository: public, no token."""
     git_dir = f"{ROOT}/data/sources/{part['name']}.git"
     if not os.path.exists(os.path.join(git_dir, "HEAD")):
         os.makedirs(git_dir, exist_ok=True)
         run("git", "init", "-q", "--bare", git_dir)
-    run("git", "--git-dir", git_dir, "fetch", "-q", "--depth", "1", url, sha, timeout=600,
-        env={**os.environ, "GIT_SSH_COMMAND": ssh})
+    run("git", "--git-dir", git_dir, "fetch", "-q", "--depth", "1", url, sha, timeout=600)
     unpack(git_dir, sha, folder)
 
 

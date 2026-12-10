@@ -1,4 +1,4 @@
-# relay.nostr.buzz. Every setting, with its default: sbc-nostr-relay.example.toml in the relay's repository.
+# relay.nostr.buzz. Every setting, with its default: nostr-buzz-relay.example.toml in the relay's repository.
 # Installed in /opt/nostr-buzz/relay/ by server-update.py; who may write is in policy.json.
 
 url = "wss://relay.nostr.buzz/"
@@ -7,7 +7,7 @@ public_url = "https://relay.nostr.buzz/"
 bind = "0.0.0.0:13131"
 real_ip_header = "x-real-ip"
 metrics_bind = ""
-data_dir = "/var/lib/sbc-nostr-relay"
+data_dir = "/var/lib/nostr-buzz-relay"
 admin_bootstrap_hash_file = "/run/secrets/relay-admin.sha256"
 
 name = "nostr.buzz"

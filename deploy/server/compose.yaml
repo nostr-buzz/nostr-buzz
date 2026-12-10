@@ -127,7 +127,7 @@ services:
     volumes:
       - ./secrets/turnserver.conf:/etc/coturn/turnserver.conf:ro
 
-  # relay.nostr.buzz: sbc-nostr-relay, built from the commit in relay/source (server-update.py).
+  # relay.nostr.buzz: github.com/nostr-buzz/relay, built from the commit in relay/source (server-update.py).
   relay:
     <<: *hardened
     image: nostr-buzz-relay:local
@@ -140,9 +140,9 @@ services:
     ports: ["127.0.0.1:13131:13131"]
     volumes:
       # Folders, not files: a missing file would be made a folder by Docker.
-      - ./relay:/etc/sbc-nostr-relay:ro
+      - ./relay:/etc/nostr-buzz-relay:ro
       - ./secrets/relay-admin.sha256:/run/secrets/relay-admin.sha256:ro
-      - ./data/relay:/var/lib/sbc-nostr-relay
+      - ./data/relay:/var/lib/nostr-buzz-relay
     healthcheck:
       test: ["CMD", "curl", "-sf", "-o", "/dev/null", "-H", "Accept: application/nostr+json", "http://127.0.0.1:13131/"]
       interval: 30s
@@ -150,7 +150,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # media.nostr.buzz: sbc-blossom-server, built from the commit in media/source (server-update.py).
+  # media.nostr.buzz: github.com/nostr-buzz/media (Blossom), built from the commit in media/source (server-update.py).
   media:
     <<: *hardened
     image: nostr-buzz-media:local
