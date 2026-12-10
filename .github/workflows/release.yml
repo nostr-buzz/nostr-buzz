@@ -332,21 +332,34 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
+          # GitHub's API sometimes fails for a few minutes (HTTP 500). Each part below can be
+          # repeated safely, so it is tried again after a pause instead of failing the release.
+          again() {
+            for pause in 20 60 120 0; do
+              "$@" && return 0
+              [ "$pause" = 0 ] && return 1
+              echo "GitHub did not take it; trying again in ${pause}s." >&2
+              sleep "$pause"
+            done
+          }
+          publish() {
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              # Made by an earlier try: complete it.
+              gh release upload "$TAG" release/* --clobber && gh release edit "$TAG" --draft=false --latest="$latest"
+            else
+              gh release create "$TAG" release/* --verify-tag --latest="$latest" --title "nostr.buzz $VERSION" \
+                --notes "$(cat desktop/release-notes.md)" --generate-notes
+            fi
+          }
           desktop/release-manifest.sh "$TAG" release
           # A release finished late (by a re-run, say) never takes "latest" from a newer one: the
-          # installed apps and the download links follow "latest".
-          newest=$(gh release list --exclude-drafts --limit 30 --json tagName --jq '.[].tagName' \
-            | sed -E 's/^(desktop-)?v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          # installed apps and the download links follow "latest". No list, no release: guessing
+          # could hand "latest" to an older version.
+          tags=$(again gh release list --exclude-drafts --limit 30 --json tagName --jq '.[].tagName')
+          newest=$(printf '%s\n' "$tags" | sed -E 's/^(desktop-)?v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
           latest=true
           if [ -n "$newest" ] && [ "$(printf '%s\n' "$newest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
             echo "::warning::$newest is newer, so $TAG is published without becoming the latest."
             latest=false
           fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            # Made by an earlier try of this step: complete it.
-            gh release upload "$TAG" release/* --clobber
-            gh release edit "$TAG" --draft=false --latest="$latest"
-          else
-            gh release create "$TAG" release/* --verify-tag --latest="$latest" --title "nostr.buzz $VERSION" \
-              --notes "$(cat desktop/release-notes.md)" --generate-notes
-          fi
+          again publish
