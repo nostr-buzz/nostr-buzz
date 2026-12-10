@@ -2,6 +2,7 @@ import { Ban, ShieldCheck } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -121,6 +122,7 @@ export function RequestNotice({ pubkey }: { pubkey: string }) {
         <p className="min-w-0 flex-1 text-sm">
           {notContact[0]}<AuthorName pubkey={pubkey} className="font-semibold" />{notContact[1]}
         </p>
+        <TrustBadge pubkey={pubkey} />
         <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-destructive hover:text-destructive" onClick={() => setConfirm(true)}>
           <Ban /> {t('Block')}
         </Button>

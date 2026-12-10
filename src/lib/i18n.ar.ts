@@ -3088,4 +3088,12 @@ export const ar: Record<string, string> = {
   "{count} days": "{count} يومًا",
   "{count} replies": "{count} ردًا",
   "{count} zaps": "{count} زاب",
+  "Trust score": "درجة الثقة",
+  "Trust scores": "درجات الثقة",
+  "Reported by": "أبلغ عنه",
+  "Muted by": "كتمه",
+  "Follow distance": "مسافة المتابعة",
+  "From your NIP-85 provider": "من مزوّد NIP-85 الخاص بك",
+  "From Brainstorm (NIP-85)": "من Brainstorm (NIP-85)",
+  "Trust score {rank} of 100": "درجة الثقة {rank} من 100",
 };

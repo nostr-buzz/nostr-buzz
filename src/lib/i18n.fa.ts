@@ -3088,4 +3088,12 @@ export const fa: Record<string, string> = {
   "{count} days": "{count} روز",
   "{count} replies": "{count} پاسخ",
   "{count} zaps": "{count} زپ",
+  "Trust score": "امتیاز اعتماد",
+  "Trust scores": "امتیاز اعتماد",
+  "Reported by": "گزارش‌شده توسط",
+  "Muted by": "بی‌صداشده توسط",
+  "Follow distance": "فاصله دنبال‌کردن",
+  "From your NIP-85 provider": "از ارائه‌دهنده NIP-85 شما",
+  "From Brainstorm (NIP-85)": "از Brainstorm (NIP-85)",
+  "Trust score {rank} of 100": "امتیاز اعتماد {rank} از ۱۰۰",
 };

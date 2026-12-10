@@ -438,3 +438,14 @@ role travels in their LiveKit metadata as `{"host":bool,"speaker":bool,"pubkey":
 is present only when the join was signed by that key (NIP-98). A raised hand is a reliable LiveKit data
 message on topic `hand` with the JSON body `{"up":true}` or `{"up":false}`; people resend it when someone
 new joins.
+
+## Trust scores
+
+No new event kinds; the app only reads [NIP-85](https://github.com/nostr-protocol/nips/blob/master/85.md)
+assertions. It takes the first `["30382:rank", <service key>, <relay>]` tag in the user's kind `10040` list
+(public tags only; a `wss://` relay is required). Without one it uses NosFabrica's Brainstorm assistant,
+`78ed0837eba0ba244384195ce41d2a21575476a8e99e43f02d6e9729860e29e6` on `wss://nip85.brainstorm.world/`.
+Scores are kind `30382` events with `authors` = the service key and `#d` = the subject, asked for in batches
+of up to 100; the `rank` tag (an integer 0 to 100) is shown, with `followers`, `reporters`, `muters` and
+`hops` as details. A rank is that provider's point of view, not a fact about the person, and nothing is
+shown when there is no valid assertion.
