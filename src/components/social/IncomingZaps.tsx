@@ -4,6 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { boxOf, playEffect } from '@/components/buzz/effects/load';
+import { UserAvatar } from '@/components/chat/UserAvatar';
+import { ZapTierMark } from '@/components/social/ZapTierPicker';
 import { ToastAction } from '@/components/ui/toast';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -15,6 +18,7 @@ import { getDelivery, notificationPermission, PUSH_ZAP_EVENT, showLocalNotificat
 import { claimZapAlert, formatZapAlert } from '@/lib/push/store';
 import { ZAP_RECEIPT } from '@/lib/social/notes';
 import { parseSocialZapReceipt, parseZapNotification, type ZapNotification } from '@/lib/social/zapNotification';
+import { zapPower } from '@/lib/zapTiers';
 
 import { t } from '@/lib/i18n';
 const HISTORY_LIMIT = 100;
@@ -35,6 +39,14 @@ export function IncomingZaps() {
   const client = useQueryClient();
   const navigate = useNavigate();
 
+  // Once the toast has slid in, lightning strikes its symbol (a lighter strike than sending one).
+  const celebrate = (zap: ZapNotification) => {
+    window.setTimeout(() => {
+      const mark = document.querySelector(`[data-zap-toast="${CSS.escape(zap.paymentHash)}"]`);
+      if (mark) playEffect('zap', { outgoing: false, start: performance.now(), shake: false, power: zapPower(zap.sats), anchor: boxOf(mark) });
+    }, 450);
+  };
+
   // Read the current privacy settings and route after the cross-tab display claim commits.
   const present = useEffectEvent(async (zap: ZapNotification) => {
     if (!owner || !settings.notifications || excluded.has(zap.actor)) return;
@@ -43,10 +55,22 @@ export function IncomingZaps() {
     if (focused()) {
       if (window.location.pathname === '/social/notifications') return;
       toast({
-        title: alert.title,
-        description: <span dir="auto" className="line-clamp-3 break-words">{alert.body}</span>,
+        description: (
+          <span className="flex items-center gap-3">
+            {/* The zap's symbol, with the sender on its corner: the lightning strikes it once the toast is in. */}
+            <span data-zap-toast={zap.paymentHash} className="relative shrink-0">
+              <ZapTierMark sats={zap.sats} live className="size-10 rounded-xl" iconClassName="size-5" />
+              {!zap.anonymous && <UserAvatar pubkey={zap.actor} className="absolute -end-1.5 -bottom-1.5 size-5 ring-2 ring-background" />}
+            </span>
+            <span className="min-w-0">
+              <span dir="auto" className="block font-semibold text-foreground">{alert.title}</span>
+              <span dir="auto" className="line-clamp-3 break-words">{alert.body}</span>
+            </span>
+          </span>
+        ),
         action: <ToastAction altText={t('View zap')} onClick={() => navigate(alert.url)}>{t('View')}</ToastAction>,
       });
+      celebrate(zap);
     } else {
       const picture = settings.notificationPreviews && !zap.anonymous ? author?.picture : undefined;
       await showLocalNotification(alert.title, alert.body, 'zap:' + owner + ':' + zap.paymentHash, alert.url, !settings.notificationSound, undefined, picture);
