@@ -11,7 +11,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nos
 import { readSparkSettlement } from '../spark-invoices.js';
 import { openDmReads } from '../dm-reads.js';
 import { openReceivedMessages } from '../received-messages.js';
-import { openSocialPush } from '../social-push.js';
+import { noteText, openSocialPush } from '../social-push.js';
 import { SUPPORTER_OWNER } from '../supporters.js';
 
 test('closed-wallet settlement updates public supporter totals once and reorders an open board', async t => {
@@ -379,4 +379,15 @@ test('public reaction handoff checks the exact account acknowledgment before and
     reads.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a reply or mention notice carries the start of its public note, never what hides behind a warning', () => {
+  const note = (content, tags = []) => ({ content, tags });
+  assert.equal(noteText(note('  nice photo!  ')), 'nice photo!');
+  assert.equal(noteText(note('spoiler', [['content-warning', 'film']])), undefined);
+  assert.equal(noteText(note('   ')), undefined);
+  assert.equal([...noteText(note('🐝'.repeat(1000)))].length, 400);
+  // Characters that JSON escapes six times over still fit in the push payload, or are left out.
+  assert.equal(noteText(note('\u0001'.repeat(400))), undefined);
+  assert.equal(noteText(note('\u0001'.repeat(300))), '\u0001'.repeat(300));
 });

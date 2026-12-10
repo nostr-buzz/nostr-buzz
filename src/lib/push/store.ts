@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 import { shortNpub } from '@/lib/format';
+import { readableMentions } from '@/lib/mentions';
 import { advanceRead, covers } from '../dm/readCursor';
 import type { ReadSession } from './dmReads';
 import { type PushLanguage, say } from './words';
@@ -303,15 +304,75 @@ export function completeMessageRefs(data?: { lines?: string[]; messageRefs?: { a
   return refs;
 }
 
-/** Older follow banners had no type, but were the only social banners linking to an npub. */
-export function followNotificationId(notice: Pick<Notification, 'tag' | 'data'>, owner: string): string | undefined {
+/**
+ * The follow events a banner shows: several in one grouped banner, one in older banners.
+ * Older follow banners had no type, but were the only social banners linking to an npub.
+ */
+export function followNotificationIds(notice: Pick<Notification, 'tag' | 'data'>, owner: string): string[] {
   const { data, tag } = notice;
   const prefix = `social:${owner}:`;
-  if (data?.owner !== owner || !tag?.startsWith(prefix)) return;
+  if (data?.owner !== owner || !tag?.startsWith(prefix)) return [];
+  if (tag === socialGroupTag({ type: 'follow', owner, id: '' })) {
+    return data.socialType === 'follow' ? socialItems(data).map(item => item.id) : [];
+  }
   const id = tag.slice(prefix.length);
-  if (!isReceiptId(id)) return;
-  if (data.socialType === 'follow') return id;
-  if (data.socialType === undefined && typeof data.url === 'string' && data.url.startsWith('/') && nip19.NostrTypeGuard.isNPub(data.url.slice(1))) return id;
+  if (!isReceiptId(id)) return [];
+  if (data.socialType === 'follow') return [id];
+  if (data.socialType === undefined && typeof data.url === 'string' && data.url.startsWith('/') && nip19.NostrTypeGuard.isNPub(data.url.slice(1))) return [id];
+  return [];
+}
+
+/** One like, repost or follow in a grouped notification. */
+export interface SocialItem {
+  id: string;
+  actor: string;
+}
+
+/** How many events one grouped notification remembers. */
+const SOCIAL_GROUP_LIMIT = 64;
+
+/**
+ * Likes and reposts of one note share a notification, and so do new followers, the way
+ * social apps say "Ali and 4 others liked your note". Mentions and replies stay one each.
+ */
+export function socialGroupTag(event: Pick<SocialPush, 'type' | 'owner' | 'id' | 'target'>): string {
+  if (event.type === 'follow') return `social:${event.owner}:follow`;
+  if ((event.type === 'like' || event.type === 'repost') && event.target) return `social:${event.owner}:${event.type}:${event.target}`;
+  return `social:${event.owner}:${event.id}`;
+}
+
+function socialItems(data: { socialItems?: unknown } | undefined): SocialItem[] {
+  if (!Array.isArray(data?.socialItems)) return [];
+  return data.socialItems.filter((item): item is SocialItem => isReceiptId(item?.id) && isReceiptId(item?.actor));
+}
+
+/**
+ * What a grouped notification shows after `item` arrives: newest first, with what the
+ * earlier notification of this tag showed. Events already read drop out of the group.
+ */
+export function mergeSocialGroup(prior: unknown, owner: string, type: SocialPush['type'], item: SocialItem, read: ReadonlySet<string>): SocialItem[] {
+  const data = prior as { owner?: unknown; socialType?: unknown; socialItems?: unknown } | undefined;
+  const items = [item];
+  if (data?.owner !== owner || data.socialType !== type) return items;
+  for (const earlier of socialItems(data)) {
+    if (items.length >= SOCIAL_GROUP_LIMIT) break;
+    if (!read.has(earlier.id) && !items.some(shown => shown.id === earlier.id)) items.push({ id: earlier.id, actor: earlier.actor });
+  }
+  return items;
+}
+
+const NOTE_LINK = /nostr:(?:note|nevent|naddr)1[02-9ac-hj-np-z]+/g;
+const MEDIA_LINK = /https:\/\/[^\s?#]+\.(?:(png|jpe?g|gif|webp|avif)|mp4|webm|mov|m4v)(?:[?#]\S*)?(?=\s|$)/gi;
+
+/** A public note as one short line for a notification: names for mentions, marks for pictures and videos. */
+export function notePreview(text: string, nameOf: (pubkey: string) => string, max = 160): string {
+  const line = readableMentions(text.slice(0, 2000), nameOf)
+    .replace(NOTE_LINK, ' ')
+    .replace(MEDIA_LINK, (_link, image?: string) => image ? ' 📷 ' : ' 🎬 ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = [...line];
+  return chars.length > max ? chars.slice(0, max - 1).join('').trimEnd() + '…' : line;
 }
 
 /** Only close notifications whose whole displayed content belongs to an exact read. */
@@ -325,8 +386,8 @@ export async function closeExactNotifications(registration: ServiceWorkerRegistr
       if (refs.length && refs.every(ref => ids.has(ref.envelope))) notification.close();
       continue;
     }
-    const followId = followNotificationId(notification, owner);
-    if ((followId && ids.has(followId)) || ids.has(data.envelope) || (Array.isArray(data.receiptIds) && data.receiptIds.some((id: string) => ids.has(id)))) {
+    if (followNotificationIds(notification, owner).some(id => ids.has(id)) || ids.has(data.envelope) ||
+        (Array.isArray(data.receiptIds) && data.receiptIds.some((id: string) => ids.has(id)))) {
       notification.close();
     }
   }
@@ -458,6 +519,8 @@ export interface SocialPush {
   id: string;
   at: number;
   target?: string;
+  /** The start of a reply or mention (public text), when the server sent it. */
+  text?: string;
 }
 
 /** Standard base64url -> bytes, for the VAPID application server key. */

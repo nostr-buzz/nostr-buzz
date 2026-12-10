@@ -17,11 +17,25 @@ const REACTION_GRACE_MS = 1500;
 const REACTION_RETRY_MS = [2000, 10_000, 30_000];
 const MAX_PENDING = 4096;
 const MAX_PENDING_REACTIONS = 2048;
+/** Enough of a note for a notification (mentions are long until the phone turns them into names). */
+const NOTE_TEXT_CHARS = 400;
+/** A push payload is capped near 4 KB; the rest of the notice needs well under 1 KB. */
+const NOTE_TEXT_BYTES = 2000;
 
 function signed(event) {
   return event && validKey(event.pubkey) && validKey(event.id) && typeof event.sig === 'string' && event.sig.length === 128 &&
     Number.isSafeInteger(event.created_at) && event.created_at >= 0 && event.created_at <= seconds() + 60 &&
     Array.isArray(event.tags) && event.tags.length <= 12_000 && verifyEvent(event);
+}
+
+/**
+ * The start of a public note, so a reply or mention notification can show what was said.
+ * Nothing for a note behind a content warning (NIP-36). Kept well inside a push payload.
+ */
+export function noteText(event) {
+  if (typeof event.content !== 'string' || event.tags.some(tag => tag?.[0] === 'content-warning')) return undefined;
+  const text = [...event.content.trim()].slice(0, NOTE_TEXT_CHARS).join('');
+  return text && Buffer.byteLength(JSON.stringify(text)) <= NOTE_TEXT_BYTES ? text : undefined;
 }
 
 function remember(map, key, value, limit) {
@@ -456,8 +470,9 @@ class SocialChannel {
     }
     if (!owners.size || !signed(event)) return;
     const type = event.tags.some(tag => tag?.[0] === 'e' && validKey(tag[1])) ? 'reply' : 'mention';
+    const text = noteText(event);
     for (const owner of owners) {
-      this.state.notify(this.url, { t: 's', type, owner, actor: event.pubkey, id: event.id, at: event.created_at });
+      this.state.notify(this.url, { t: 's', type, owner, actor: event.pubkey, id: event.id, at: event.created_at, ...(text && { text }) });
     }
   }
 

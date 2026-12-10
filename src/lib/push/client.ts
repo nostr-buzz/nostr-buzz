@@ -8,7 +8,7 @@ import { sanitizeUrl } from '../sanitize';
 import { type PushLanguage, say } from './words';
 import { alreadyRead, exactIds, flushVisibleMessageReads, type MessageAlertRef, queueMessageReads, type ReadSession, roomReference, storedReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
 import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
-import { base64UrlToBytes, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, followNotificationId, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
+import { base64UrlToBytes, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, followNotificationIds, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
 
 /** The project's own push server, used unless a build overrides it. */
 const DEFAULT_PUSH_SERVER = 'https://push.nostr.buzz';
@@ -532,10 +532,10 @@ export async function reconcileReadNotifications(session: ReadSession, offset: n
   if (!registration) return offset;
   const notices = await registration.getNotifications();
   const candidates = notices.filter(n => n.data?.owner === session.owner && !n.data.callId &&
-    (Array.isArray(n.data.receiptIds) || n.tag === 'nostr-buzz-message' || completeMessageRefs(n.data).length || followNotificationId(n, session.owner)));
+    (Array.isArray(n.data.receiptIds) || n.tag === 'nostr-buzz-message' || completeMessageRefs(n.data).length || followNotificationIds(n, session.owner).length));
   const ids = [...new Set<string>(candidates.flatMap(n => {
     const data = n.data;
-    return [followNotificationId(n, session.owner), data.envelope, ...completeMessageRefs(data).map(ref => ref.envelope),
+    return [...followNotificationIds(n, session.owner), data.envelope, ...completeMessageRefs(data).map(ref => ref.envelope),
       ...(Array.isArray(data.receiptIds) ? data.receiptIds.slice(0, 5) : [])].filter(isReceiptId);
   }))];
   if (!ids.length) return 0;
@@ -551,7 +551,7 @@ export async function reconcileReadNotifications(session: ReadSession, offset: n
     signal.throwIfAborted();
     for (const id of remote) seen.add(id);
     await closeExactNotifications(registration, session.owner, seen);
-    const socialIds = new Set(candidates.flatMap(n => [followNotificationId(n, session.owner), ...(n.data.receiptIds ?? [])]));
+    const socialIds = new Set(candidates.flatMap(n => [...followNotificationIds(n, session.owner), ...(n.data.receiptIds ?? [])]));
     await cacheConfirmedReactionReads(session.owner, remote.filter(id => socialIds.has(id)));
   }
   return (offset + batch.length) % ids.length;

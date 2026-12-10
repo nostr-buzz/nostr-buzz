@@ -5,7 +5,7 @@ import { useUnseenFollowIds } from '@/hooks/useSocialSeen';
 import { advanceRead, covers, type ReadCursors } from '@/lib/dm/readCursor';
 import type { ChatMessage } from '@/lib/dm/types';
 import { recordVisibleEvents } from '@/lib/push/reactionReads';
-import { followNotificationId, type WorkerMessage } from '@/lib/push/store';
+import { followNotificationIds, type WorkerMessage } from '@/lib/push/store';
 
 function subscribeForeground(notify: () => void) {
   document.addEventListener('visibilitychange', notify);
@@ -56,8 +56,8 @@ export function useRequestNotifications(owner: string, open: boolean, requests: 
       const notices = await registration.getNotifications();
       if (!active || !isForeground()) return;
       for (const notice of notices) {
-        const id = followNotificationId(notice, owner);
-        if (id) { notice.close(); ids.push(id); }
+        const found = followNotificationIds(notice, owner);
+        if (found.length) { notice.close(); ids.push(...found); }
       }
       await recordVisibleEvents(owner, ids);
     }).catch(() => {});

@@ -33,7 +33,7 @@ import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { exactIds, flushExactReads, queueMessageReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
-import { base64UrlToBytes, claimZapAlert, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, EXACT_READ_TTL, updateCallWake, formatZapAlert, markNotificationRead, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, EXACT_READ_TTL, updateCallWake, formatZapAlert, markNotificationRead, mergeSocialGroup, notePreview, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, socialGroupTag, type SocialItem, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { type PushLanguage, say } from '@/lib/push/words';
@@ -103,6 +103,23 @@ interface NotificationData {
   encryptedInvite?: NostrEvent;
   /** Set on "incoming call" notifications, so a later hang-up can find them. */
   callId?: string;
+  /** Likes of one note, reposts of one note, or new followers shown together, newest first. */
+  socialItems?: SocialItem[];
+  /** When a social notification last made a sound (ms). */
+  alertedAt?: number;
+  /** Messages counted in the plain "New message" notification. */
+  count?: number;
+}
+
+/** Without the key on this device, messages share one plain notification that counts them. */
+const PLAIN_MESSAGE_TAG = 'nostr-buzz-message';
+
+let turn: Promise<unknown> = Promise.resolve();
+/** Run `work` after the work queued before it, one at a time. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const run = turn.then(work, work);
+  turn = run.catch(() => undefined);
+  return run;
 }
 
 interface MessageLine {
@@ -506,14 +523,19 @@ function verifiedZap(receipt: NostrEvent, owner: string, state: PushState | unde
   return parseZapNotification(receipt, owner, state.zapIssuers, new Set([...(state.blocked ?? []), owner]));
 }
 
-/** Notification titles by kind of social activity: with the person's name, and without. */
-const SOCIAL_TITLES: Record<SocialPush['type'], [string, string]> = {
-  like: ['Liked by {name}', 'New like'],
-  follow: ['Followed by {name}', 'New follower'],
+/**
+ * Notification titles by kind of social activity: with the person's name, and without;
+ * then, for kinds that group, with several people.
+ */
+const SOCIAL_TITLES: Record<SocialPush['type'], readonly [string, string, string?, string?]> = {
+  like: ['Liked by {name}', 'New like', 'Liked by {name} and {count} more', '{count} new likes'],
+  follow: ['Followed by {name}', 'New follower', 'Followed by {name} and {count} more', '{count} new followers'],
   mention: ['Mentioned by {name}', 'New mention'],
   reply: ['Reply from {name}', 'New reply'],
-  repost: ['Reposted by {name}', 'New repost'],
+  repost: ['Reposted by {name}', 'New repost', 'Reposted by {name} and {count} more', '{count} new reposts'],
 };
+/** A grouped notification sounds again after this long. Sooner, news only updates it quietly. */
+const SOCIAL_REALERT_MS = 15 * 60_000;
 
 async function deliverSocial(event: SocialPush, state: PushState): Promise<void> {
   const like = event.type === 'like';
@@ -540,14 +562,36 @@ async function deliverSocial(event: SocialPush, state: PushState): Promise<void>
 async function showSocial(event: SocialPush, tracksReads: boolean, actor: Awaited<ReturnType<typeof publicActor>> | undefined, ref: MessageAlertRef): Promise<void> {
   const latest = await pushGet('state');
   if (!latest || !socialAlertAllowed(latest, event)) return;
-  const [named, plain] = SOCIAL_TITLES[event.type];
-  const title = latest.previews && actor ? say(latest.language, named, { name: actor.name }) : say(latest.language, plain);
-  const url = event.type === 'follow' ? '/' + nip19.npubEncode(event.actor)
-    : '/' + nip19.noteEncode(event.type === 'mention' || event.type === 'reply' ? event.id : event.target ?? event.id);
-  await self.registration.showNotification(title, {
-    ...await pictures(latest.previews ? actor?.picture : undefined, PICTURE_MS), silent: !latest.sound,
-    tag: `social:${event.owner}:${event.id}`, data: { url, lines: [], owner: event.owner, socialType: event.type,
-      ...(tracksReads && { receiptIds: [event.id] }) } satisfies NotificationData,
+  const picture = pictures(latest.previews ? actor?.picture : undefined, PICTURE_MS);
+  const [named, plain, namedMany, plainMany] = SOCIAL_TITLES[event.type];
+  const tag = socialGroupTag(event);
+  // Read what is on screen and replace it in one turn, so two likes at once both count.
+  await inTurn(async () => {
+    const prior = namedMany ? (await self.registration.getNotifications({ tag }))
+      .map(shown => shown.data as NotificationData | undefined).find(data => data?.owner === event.owner) : undefined;
+    const read = prior && tracksReads ? new Set((await exactReads(event.owner).catch(() => [])).map(row => row.id)) : new Set<string>();
+    const items = mergeSocialGroup(prior, event.owner, event.type, { id: event.id, actor: event.actor }, read);
+    const others = new Set(items.map(item => item.actor)).size - 1;
+    const title = latest.previews && actor
+      ? say(latest.language, others > 0 && namedMany ? namedMany : named, { name: actor.name, count: String(others) })
+      : say(latest.language, others > 0 && plainMany ? plainMany : plain, { count: String(others + 1) });
+    const text = latest.previews && typeof event.text === 'string' ? notePreview(event.text, pubkey => nameOf(latest, pubkey)) : '';
+    const url = event.type === 'follow' ? (others > 0 ? '/social/notifications' : '/' + nip19.npubEncode(event.actor))
+      : '/' + nip19.noteEncode(event.type === 'mention' || event.type === 'reply' ? event.id : event.target ?? event.id);
+    const alertedAt = typeof prior?.alertedAt === 'number' ? prior.alertedAt : 0;
+    const quiet = Date.now() - alertedAt < SOCIAL_REALERT_MS;
+    const options: RichNotificationOptions = {
+      ...(text && { body: text }),
+      ...await picture,
+      tag,
+      renotify: !quiet,
+      silent: quiet || !latest.sound,
+      timestamp: event.at * 1000,
+      data: { url, lines: [], owner: event.owner, socialType: event.type, alertedAt: quiet ? alertedAt : Date.now(),
+        ...(namedMany && { socialItems: items }),
+        ...(tracksReads && { receiptIds: items.map(item => item.id) }) } satisfies NotificationData,
+    };
+    await self.registration.showNotification(title, options);
   });
   if (tracksReads && await suppressReadNotification(self.registration, ref, true)) return;
   if (event.type === 'follow') {
@@ -787,7 +831,7 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
 }
 
 function genericAlert(state: PushState): Alert {
-  return { tag: 'nostr-buzz-message', title: say(state.language, 'New message'), url: '/' };
+  return { tag: PLAIN_MESSAGE_TAG, title: say(state.language, 'New message'), url: '/' };
 }
 
 function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzzGroup: boolean): Alert | undefined {
@@ -971,6 +1015,16 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
   const lines = alert.line ? [...previous.map(m => m.line), alert.line.slice(0, 240)] : [];
   const messageRefs = checkRead && ref.room && ref.at && alert.line
     ? [...previous.map(({ at, envelope }) => ({ at, envelope })), { at: ref.at, envelope: ref.envelope }] : [];
+  // The plain notification counts the messages it stands for while it stays on screen.
+  let count: number | undefined;
+  if (alert.tag === PLAIN_MESSAGE_TAG) {
+    const [shown] = await self.registration.getNotifications({ tag: PLAIN_MESSAGE_TAG });
+    const prior = shown?.data as NotificationData | undefined;
+    const before = prior?.owner !== ref.owner ? 0
+      : typeof prior.count === 'number' && Number.isSafeInteger(prior.count) && prior.count > 0 ? prior.count : 1;
+    count = Math.min(999, before + 1);
+  }
+  const title = count && count > 1 ? say(latest.language, '{count} new messages', { count: String(count) }) : alert.title;
 
   const options: RichNotificationOptions = {
     ...(lines.length > 0 && { body: lines.join('\n') }),
@@ -983,6 +1037,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     timestamp: (alert.at ?? nowSeconds()) * 1000,
     data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
       ...(ref.room && { messageRefs }),
+      ...(count && { count }),
       ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
       ...(alert.ringUntil && alert.encryptedInvite && { encryptedInvite: alert.encryptedInvite }) } satisfies NotificationData,
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : alert.bomb ? BOMB_VIBRATION : BUZZ_VIBRATION } : {}),
@@ -995,7 +1050,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     });
   };
   const present = async () => {
-    await self.registration.showNotification(alert.title, options);
+    await self.registration.showNotification(title, options);
     if (checkRead && await suppressReadNotification(self.registration, ref, true)) return false;
     // A sibling can answer during either initial presentation or a repeat.
     if (alert.ringUntil && alert.callId && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) {
