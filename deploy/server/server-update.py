@@ -23,7 +23,7 @@ Usage: server-update.py [--dry-run] [--force] [--commit SHA]
   --force    install the commit again even if it was the last one tried
   --commit   install this commit (full id) instead of the newest tested one
 """
-import argparse, datetime, fcntl, fnmatch, glob, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time
+import argparse, datetime, fcntl, fnmatch, glob, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, traceback
 
 # The environment overrides are for trying the updater on a copy, away from the live server.
 REPO = os.environ.get("SERVER_REPO", "https://github.com/nostr-buzz/nostr-buzz.git")
@@ -176,35 +176,45 @@ PROBES = {
 
 
 def containers(service):
-    return compose("ps", "-aq", service, check=False).stdout.split()
+    out = subprocess.run(["docker", "compose", "ps", "-aq", service], cwd=ROOT, text=True,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+    return [cid for cid in out.split() if re.fullmatch(r"[0-9a-f]{12,64}", cid)]
+
+
+def inspect(cid):
+    """A container's details as JSON (Docker's templates fail on fields a container lacks), or None."""
+    out = subprocess.run(["docker", "container", "inspect", cid], text=True,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+    try:
+        return json.loads(out)[0]
+    except (ValueError, IndexError, TypeError):
+        return None
 
 
 def restart_counts(services):
     """{container id: restarts so far}, to tell a new crash from an old one."""
     counts = {}
     for service in services:
-        for cid in containers(service):
-            out = run("docker", "inspect", "-f", "{{.Id}} {{.RestartCount}}", cid, check=False).stdout.split()
-            if len(out) == 2:
-                counts[out[0]] = int(out[1])
+        for info in filter(None, map(inspect, containers(service))):
+            counts[info["Id"]] = info.get("RestartCount", 0)
     return counts
 
 
 def state(service, before):
     """'up', 'starting', or 'down' once it has crashed or been found unhealthy."""
     cids = containers(service)
-    out = run("docker", "inspect", "-f",
-              "{{.Id}} {{.State.Status}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
-              cids[0], check=False).stdout.split() if cids else []
-    if len(out) < 3:
+    info = inspect(cids[0]) if cids else None
+    if not info:
         return "starting"
-    cid, status, restarts, *health = out
-    if status in ("exited", "dead", "restarting") or int(restarts) > before.get(cid, 0) or health == ["unhealthy"]:
+    status = info.get("State", {}).get("Status")
+    health = (info.get("State", {}).get("Health") or {}).get("Status")
+    if status in ("exited", "dead", "restarting") or info.get("RestartCount", 0) > before.get(info["Id"], 0) \
+            or health == "unhealthy":
         return "down"
     if status != "running":
         return "starting"
     if health:
-        return "up" if health == ["healthy"] else "starting"
+        return "up" if health == "healthy" else "starting"
     return "up" if PROBES[service]() else "starting"
 
 
@@ -376,7 +386,9 @@ def deploy(sha, dry_run):
             except Restart as restart:
                 restart.updated = updated + [part["name"]]
                 raise
-            except (DeployError, OSError, subprocess.SubprocessError) as e:
+            except Exception as e:  # noqa: BLE001 - a failed part must never stop the report
+                if not isinstance(e, (DeployError, OSError, subprocess.SubprocessError)):
+                    log(traceback.format_exc())
                 log(f"{part['name']}: FAILED: {e}")
                 failed.append(part["name"])
                 if part["kind"] in ("scripts", "compose"):
