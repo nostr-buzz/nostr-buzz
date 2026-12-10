@@ -470,6 +470,7 @@ def main():
             sys.exit(1)
         if restart is None and not args.dry_run:
             at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            updated = list(dict.fromkeys(updated))  # a part may update again after a self-restart
             write_status({"commit": sha, "result": "failed" if failed else "ok", "at": at,
                           "updated": updated, "failed": failed})
             log(f"{'FAILED' if failed else 'done'} {sha[:12]}: updated {', '.join(updated) or 'nothing'}"

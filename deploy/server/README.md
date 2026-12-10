@@ -97,6 +97,8 @@ tried once; the next commit, or `--force`, tries again. Backups and updates neve
   `python3 /opt/nostr-buzz/bin/server-update.py --commit <older full commit id>`. Start the timer
   again once main has the fix.
 - Files edited by hand on the server are replaced by the repository's version at the next commit.
+- Try a branch before merging: `systemctl stop nostr-buzz-server.timer`, then
+  `server-update.py --commit <full commit id>`. Starting the timer again puts main back within a minute.
 
 ## Everyday work
 
