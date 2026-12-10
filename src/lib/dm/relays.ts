@@ -3,10 +3,11 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { normalizeSecureRelayUrl } from '@/lib/sanitize';
 
 /**
- * Suggested NIP-17 inbox relays (kind 10050). auth.nostr1.com requires NIP-42
- * AUTH and only serves gift wraps to their recipients, which is ideal for DMs.
+ * Suggested NIP-17 inbox relays (kind 10050). relay.nostr.buzz (ours) and auth.nostr1.com
+ * require NIP-42 AUTH and only serve gift wraps to their recipients, which is ideal for DMs.
  */
 export const DEFAULT_INBOX_RELAYS = [
+  'wss://relay.nostr.buzz/',
   'wss://relay.ditto.pub/',
   'wss://auth.nostr1.com/',
   'wss://nos.lol/',
