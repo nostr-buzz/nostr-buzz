@@ -174,3 +174,20 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+
+  # status.nostr.buzz: Gatus checks every service (status/config.yaml) and sends phone alerts
+  # through ntfy (secrets/status.env holds the topic). The image has no shell: server-update.py
+  # probes /health from outside.
+  status:
+    <<: *hardened
+    image: ghcr.io/twin/gatus:v5.38.0
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: ./secrets/status.env
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+    ports: ["127.0.0.1:8791:8080"]
+    volumes:
+      - ./status:/config:ro
+      - ./data/status:/data

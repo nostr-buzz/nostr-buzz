@@ -59,3 +59,21 @@ jobs:
             exit 1
           fi
           echo "No crashes since $since."
+
+  # status.nostr.buzz sends the phone alerts for everything else. If it stops, only this email says so.
+  status-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the status page whether it runs
+        run: |
+          for attempt in 1 2 3; do
+            if curl --silent --fail --max-time 15 https://status.nostr.buzz/health > /dev/null; then
+              echo "The status page is up."
+              exit 0
+            fi
+            echo "Attempt $attempt: no answer from https://status.nostr.buzz/health"
+            [ "$attempt" -lt 3 ] && sleep 60
+          done
+          echo "::error::The status page does not answer, so no phone alerts are sent. On the server: docker compose ps status"
+          exit 1

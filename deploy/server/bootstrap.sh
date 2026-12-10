@@ -95,8 +95,11 @@ install -d -m 0755 "$ROOT" "$ROOT/bin" "$ROOT/edge" "$SITE" "$SITE/releases"
 install -d -m 0700 "$ROOT/secrets" "$ROOT/backups" "$ROOT/data"
 install -d -m 0700 "$ROOT/data/caddy" "$ROOT/data/caddy-config"
 install -d -m 0700 -o 1000 -g 1000 "$ROOT/data/push" "$ROOT/data/wallet-host"
-install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls" "$ROOT/data/relay" "$ROOT/data/media"
-install -d -m 0755 "$ROOT/relay" "$ROOT/media"
+install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls" "$ROOT/data/relay" "$ROOT/data/media" "$ROOT/data/status"
+install -d -m 0755 "$ROOT/relay" "$ROOT/media" "$ROOT/status"
+
+# Where the status page sends phone alerts: an ntfy.sh topic nobody can guess (README.md, "Status page").
+[ -s "$ROOT/secrets/status.env" ] || (umask 077 && echo "NTFY_TOPIC=nostr-buzz-$(openssl rand -hex 12)" > "$ROOT/secrets/status.env")
 
 # Sign-in keys for the relay's and the media server's admin pages. The key stays here, for root;
 # the service only gets its SHA-256.

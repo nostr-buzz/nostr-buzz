@@ -1,7 +1,7 @@
 # nostr.buzz server
 
 Everything nostr.buzz runs lives on one Ubuntu 24.04 host: the website, the push server, the
-wallet host, calls, meetings, TURN, and our own relay and media server. Cloudflare only holds DNS, with every record set to
+wallet host, calls, meetings, TURN, our own relay and media server, and a status page. Cloudflare only holds DNS, with every record set to
 **DNS only** (no proxy, no Workers).
 
 - IPv4 `77.216.240.98`, IPv6 `2a02:c207:2383:3432::1`
@@ -21,6 +21,7 @@ wallet host, calls, meetings, TURN, and our own relay and media server. Cloudfla
 | `turn` (coturn) | 3478 UDP and TCP, relays 49160 to 49360/udp | `turn.nostr.buzz`: 3478, and TURN over TLS on 443 |
 | `relay` (nostr-buzz/relay) | 127.0.0.1:13131 | `wss://relay.nostr.buzz` |
 | `media` (nostr-buzz/media, Blossom) | 127.0.0.1:8790 | `https://media.nostr.buzz` |
+| `status` (Gatus) | 127.0.0.1:8791 | `https://status.nostr.buzz` |
 
 Port 443 is shared: Caddy's layer4 listener sends connections for `turn.nostr.buzz` to coturn
 (TLS ends in Caddy, coturn gets plain TURN over TCP) and everything else to the web server.
@@ -33,10 +34,10 @@ snapshot built into the website.
 /opt/nostr-buzz/
   compose.yaml  Caddyfile  .env (MEDIA_IP)
   edge/ push/ calls/ wallet-host/source/   build contexts
-  relay/ media/ the relay's and the media server's config (mounted read-only)
+  relay/ media/ status/   config of the relay, the media server and the status page (read-only)
   secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key,
-                relay-admin.key, media-admin.key (never in git)
-  data/         push/ wallet-host/ calls/ relay/ media/ caddy/ caddy-config/ site.git/ server.git/ sources/
+                relay-admin.key, media-admin.key, status.env (never in git)
+  data/         push/ wallet-host/ calls/ relay/ media/ status/ caddy/ caddy-config/ site.git/ server.git/ sources/
   bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh, backup-serve.sh
   backups/      one folder per night, 14 kept
   offsite/      the same nights, encrypted, for the off-server copy
@@ -55,7 +56,7 @@ defaults would be an open relay.
 | Name | Records |
 | --- | --- |
 | `nostr.buzz`, `www.nostr.buzz`, `push.nostr.buzz` | A `77.216.240.98`, AAAA `2a02:c207:2383:3432::1` |
-| `turn.nostr.buzz`, `relay.nostr.buzz`, `media.nostr.buzz` | A `77.216.240.98` |
+| `turn.nostr.buzz`, `relay.nostr.buzz`, `media.nostr.buzz`, `status.nostr.buzz` | A `77.216.240.98` |
 
 ## Website releases
 
@@ -87,7 +88,7 @@ what runs here. Only parts that differ are touched:
 | `compose` | `deploy/server/compose.yaml` | checked with `docker compose config`, then every service follows it |
 | `edge`, `push`, `broker`, `wallet-host` | `deploy/server/edge/`, `push-server/`, `deploy/calls/`, the wallet files | new image built beside the running one, swapped in, kept once healthy |
 | `relay`, `media` | `deploy/relay/`, `deploy/media/` | built from their own repository when `source` names a new commit; restarted on any change (see "Relay and media") |
-| `sfu`, `meeting-sfu`, `turn` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf` | restarted with the new config |
+| `sfu`, `meeting-sfu`, `turn`, `status` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf`, `deploy/status/config.yaml` | restarted with the new config |
 | `caddy` | `deploy/server/Caddyfile` | validated, then reloaded without dropping connections |
 
 A part that is not healthy within three minutes gets its previous image and files back; the
@@ -113,7 +114,8 @@ notifications for a few seconds, so pick a quiet moment.
 - Status: `docker compose ps`; logs: `docker compose logs -f --tail 50 <service>`
 - Changes go through a commit on main (see "Service updates"). Caddy reloads keep connections;
   signaling websockets get 30 minutes to move over.
-- Health: `curl https://push.nostr.buzz/health`; the push-health workflow checks it on GitHub.
+- Health: `https://status.nostr.buzz` shows every service; `curl https://push.nostr.buzz/health`
+  for the push server alone. The push-health workflow checks both on GitHub.
 
 ## Relay and media
 
@@ -135,13 +137,33 @@ To update one, put a newer commit there.
   in with the key in `secrets/relay-admin.key` or `secrets/media-admin.key` (read it on the
   server; it is a password). The services only get its SHA-256.
 
+## Status page
+
+`https://status.nostr.buzz` runs [Gatus](https://github.com/TwiN/gatus) and checks every service
+once a minute from the server itself: the website, names, push, the relay (NIP-11 and a real
+websocket query), media, calls, both SFUs, TURN on 3478 and 443, the wallet host, and whether the
+last update worked. Certificates must have 10 days left. The checks are in
+`deploy/status/config.yaml`; their history is in `data/status`.
+
+Phone alerts go through [ntfy](https://ntfy.sh): after 3 failed checks in a row, and again once it
+is back. `bootstrap.sh` makes a topic nobody can guess in `secrets/status.env`. To get them:
+
+1. Read the topic on the server: `cat /opt/nostr-buzz/secrets/status.env`.
+2. Install the ntfy app (iOS or Android), tap +, and subscribe to that topic on `ntfy.sh`.
+
+Anyone who knows the topic can read the alerts and send to it, so keep it out of chats and
+issues. To change it, write a new one there and `docker compose up -d status`.
+
+The status page cannot report itself down, so the push-health workflow on GitHub checks
+`https://status.nostr.buzz/health` too.
+
 ## Backups
 
 `nostr-buzz-backup.timer` runs `bin/backup.sh` at 03:30 UTC. Each service pauses for a moment
 while its folder is archived, so SQLite and LMDB files are consistent. One folder per night holds
 `push`, `wallet-host`, `calls`, `relay`, `media` (its database, not the files: the app uploads
-each file to other Blossom servers too), `caddy` and `config` (compose file, Caddyfile, the relay's
-and media server's config, and secrets); 14 nights are kept.
+each file to other Blossom servers too), `caddy` and `config` (compose file, Caddyfile, the config
+of the relay, the media server and the status page, and secrets); 14 nights are kept.
 
 The wallet host's data and `wallet.key` together control hosted Spark wallets, so the backups
 are as private as the keys.

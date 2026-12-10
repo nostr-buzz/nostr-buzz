@@ -1,0 +1,147 @@
+# status.nostr.buzz: Gatus (github.com/TwiN/gatus) checks every public part of nostr.buzz each minute.
+# Installed in /opt/nostr-buzz/status/ by server-update.py. A part that fails 3 checks in a row sends
+# a phone alert through ntfy, and another once it is back (README.md, "Status page").
+
+storage:
+  type: sqlite
+  path: /data/data.db
+
+ui:
+  title: nostr.buzz status
+  description: Live status of nostr.buzz.
+  header: nostr.buzz
+  logo: https://nostr.buzz/bee.png
+  link: https://nostr.buzz
+  dashboard-heading: Status
+  dashboard-subheading: Checked every minute.
+  favicon:
+    default: https://nostr.buzz/favicon.png
+    size16x16: https://nostr.buzz/favicon.png
+    size32x32: https://nostr.buzz/favicon.png
+  default-sort-by: group
+
+alerting:
+  ntfy:
+    topic: "${NTFY_TOPIC}"
+    priority: 4
+    click: https://status.nostr.buzz
+    default-alert:
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  - name: Website
+    group: App
+    url: https://nostr.buzz/version.json
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts: &alert
+      - type: ntfy
+
+  - name: Names
+    group: App
+    url: https://nostr.buzz/.well-known/nostr.json
+    conditions:
+      - "[STATUS] == 200"
+    alerts: *alert
+
+  - name: Push
+    group: Messages
+    url: https://push.nostr.buzz/health
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[BODY].relays > 0"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts: *alert
+
+  - name: Relay
+    group: Messages
+    url: https://relay.nostr.buzz/
+    headers:
+      Accept: application/nostr+json
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].name == nostr.buzz"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts: *alert
+
+  # A request that matches nothing: the relay answers with EOSE.
+  - name: Relay connections
+    group: Messages
+    url: wss://relay.nostr.buzz/
+    body: '["REQ","status",{"ids":["0000000000000000000000000000000000000000000000000000000000000000"]}]'
+    conditions:
+      - "[CONNECTED] == true"
+      - "[BODY] == pat(*EOSE*)"
+    alerts: *alert
+
+  - name: Media
+    group: Media
+    url: https://media.nostr.buzz/
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts: *alert
+
+  - name: Calls
+    group: Calls
+    url: https://push.nostr.buzz/.well-known/concord/av
+    conditions:
+      - "[STATUS] == 204"
+    alerts: *alert
+
+  - name: Call server
+    group: Calls
+    url: http://sfu:7880/
+    conditions:
+      - "[STATUS] == 200"
+    ui:
+      hide-hostname: true
+      hide-url: true
+    alerts: *alert
+
+  - name: Meeting server
+    group: Calls
+    url: http://meeting-sfu:7880/
+    conditions:
+      - "[STATUS] == 200"
+    ui:
+      hide-hostname: true
+      hide-url: true
+    alerts: *alert
+
+  - name: TURN
+    group: Calls
+    url: tcp://turn.nostr.buzz:3478
+    conditions:
+      - "[CONNECTED] == true"
+    alerts: *alert
+
+  - name: TURN over TLS
+    group: Calls
+    url: tls://turn.nostr.buzz:443
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts: *alert
+
+  - name: Wallet host
+    group: Wallet
+    url: https://push.nostr.buzz/wallet-host/health
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+    alerts: *alert
+
+  # The server runs the newest tested commit (server-update.py).
+  - name: Updates
+    group: Server
+    url: https://push.nostr.buzz/deploy.json
+    interval: 5m
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].result == ok"
+    alerts: *alert

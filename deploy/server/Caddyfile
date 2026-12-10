@@ -199,6 +199,14 @@ media.nostr.buzz {
 	}
 }
 
+# Status page (status/config.yaml).
+status.nostr.buzz {
+	import headers
+	reverse_proxy 127.0.0.1:8791 {
+		import upstream
+	}
+}
+
 # Only for its certificate: connections on 443 with this name go to TURN above.
 turn.nostr.buzz {
 	tls {
