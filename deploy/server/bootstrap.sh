@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Prepares a fresh Ubuntu 24.04 host for nostr.buzz. Safe to run again.
+# Usage (as root): bash bootstrap.sh
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+ROOT=/opt/nostr-buzz
+SITE=/srv/nostr-buzz/site
+
+apt-get update -q
+apt-get install -yq ca-certificates curl git ufw brotli sqlite3 jq python3 unattended-upgrades
+
+# Docker Engine from Docker's own repository.
+if ! command -v docker > /dev/null; then
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  . /etc/os-release
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+    > /etc/apt/sources.list.d/docker.list
+  apt-get update -q
+  apt-get install -yq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+
+# Rotated logs, and containers that keep running while dockerd restarts.
+daemon='{
+  "log-driver": "local",
+  "log-opts": { "max-size": "20m", "max-file": "5" },
+  "live-restore": true
+}'
+if [ "$(cat /etc/docker/daemon.json 2> /dev/null)" != "$daemon" ]; then
+  echo "$daemon" > /etc/docker/daemon.json
+  systemctl restart docker
+fi
+
+# Security updates install themselves. Docker's packages are left to planned updates.
+cat > /etc/apt/apt.conf.d/20auto-upgrades << 'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+
+# Room for bursts of media packets (LiveKit and coturn).
+cat > /etc/sysctl.d/60-nostr-buzz.conf << 'EOF'
+net.core.rmem_max = 5000000
+net.core.wmem_max = 5000000
+EOF
+sysctl --system > /dev/null
+
+# Firewall for what listens on the host itself: SSH, the web edge and TURN.
+# LiveKit's published media ports are opened by Docker's own rules.
+ufw default deny incoming > /dev/null
+ufw default allow outgoing > /dev/null
+for rule in 22/tcp 80/tcp 443/tcp 443/udp 3478/tcp 3478/udp 49160:49360/udp; do
+  ufw allow "$rule" > /dev/null
+done
+ufw --force enable > /dev/null
+
+# Folders. Data folders belong to the user each container runs as.
+install -d -m 0755 "$ROOT" "$ROOT/bin" "$ROOT/edge" "$SITE" "$SITE/releases"
+install -d -m 0700 "$ROOT/secrets" "$ROOT/backups" "$ROOT/data"
+install -d -m 0700 "$ROOT/data/caddy" "$ROOT/data/caddy-config"
+install -d -m 0700 -o 1000 -g 1000 "$ROOT/data/push" "$ROOT/data/wallet-host"
+install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls"
+
+# Website updates from GitHub, every minute.
+cat > /etc/systemd/system/nostr-buzz-site.service << EOF
+[Unit]
+Description=Update the nostr.buzz website from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 $ROOT/bin/site-update.py
+EOF
+cat > /etc/systemd/system/nostr-buzz-site.timer << 'EOF'
+[Unit]
+Description=Check for a new nostr.buzz website every minute
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+EOF
+
+# Nightly backups.
+cat > /etc/systemd/system/nostr-buzz-backup.service << EOF
+[Unit]
+Description=Back up nostr.buzz data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash $ROOT/bin/backup.sh
+EOF
+cat > /etc/systemd/system/nostr-buzz-backup.timer << 'EOF'
+[Unit]
+Description=Back up nostr.buzz data every night
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+
+echo "Host ready: $(docker --version), firewall $(ufw status | head -1 | cut -d' ' -f2)"

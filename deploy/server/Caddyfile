@@ -1,0 +1,172 @@
+# nostr.buzz edge: the only thing on ports 80 and 443. Every service listens on 127.0.0.1.
+{
+	servers :443 {
+		listener_wrappers {
+			layer4 {
+				# TURN over TLS shares port 443: TLS ends here and coturn gets plain TURN over TCP.
+				@turn tls sni turn.nostr.buzz
+				route @turn {
+					tls
+					proxy tcp/127.0.0.1:3478
+				}
+			}
+			tls
+		}
+		protocols h1 h2 h3
+	}
+}
+
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# Services see the real client address and never a browser cookie.
+(upstream) {
+	header_up X-Real-IP {remote_host}
+	header_up -Cookie
+}
+
+# LiveKit signaling: open to the app from any origin, never cached, and kept open across reloads.
+(signaling) {
+	import upstream
+	header_down -Access-Control-Allow-Credentials
+	header_down Access-Control-Allow-Origin "*"
+	header_down Cache-Control "no-store"
+	stream_close_delay 30m
+}
+
+nostr.buzz {
+	import headers
+	header Content-Security-Policy "frame-ancestors 'self'"
+
+	# NIP-05 names and Lightning addresses, answered by the push server.
+	@directory path /.well-known/nostr.json /.well-known/lnurlp/*
+	handle @directory {
+		@write not method GET HEAD OPTIONS
+		respond @write 405
+		reverse_proxy 127.0.0.1:8787 {
+			import upstream
+			header_up -Authorization
+		}
+	}
+
+	handle {
+		root * /srv/nostr-buzz/site/current
+		encode zstd gzip
+		route {
+			# App routes load the app. A missing file under /assets stays a 404.
+			@app {
+				not path /assets/*
+				not file
+			}
+			rewrite @app /index.html
+			header Cache-Control "no-cache"
+			@asset {
+				path /assets/*
+				file
+			}
+			header @asset Cache-Control "public, max-age=31536000, immutable"
+			@media path /icons/* /sounds/* /bee.png /favicon.png
+			header @media Cache-Control "public, max-age=604800"
+			file_server {
+				precompressed br gzip
+			}
+		}
+	}
+
+	# If the push server is down, names and Lightning addresses come from the snapshot built into the site.
+	handle_errors 502 503 504 {
+		@snapshot path /.well-known/nostr.json /.well-known/lnurlp/*
+		handle @snapshot {
+			root * /srv/nostr-buzz/site/current
+			header Content-Type "application/json; charset=utf-8"
+			header Access-Control-Allow-Origin "*"
+			header Cache-Control "no-store"
+			file_server {
+				status 200
+			}
+		}
+	}
+}
+
+www.nostr.buzz {
+	redir https://nostr.buzz{uri} permanent
+}
+
+push.nostr.buzz {
+	import headers
+	request_body {
+		max_size 1MB
+	}
+
+	handle /wallet-host/* {
+		reverse_proxy 127.0.0.1:8788 {
+			import upstream
+		}
+	}
+
+	handle /.well-known/concord/av* {
+		@other not method GET HEAD OPTIONS
+		respond @other 405
+		reverse_proxy 127.0.0.1:8789 {
+			import upstream
+		}
+	}
+
+	# NIP-98 signs the exact path and body, so both pass through unchanged.
+	handle /api/meetings* {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy 127.0.0.1:8789 {
+			import upstream
+		}
+	}
+
+	@meetingRtc path_regexp ^/meeting-sfu/rtc(/v1)?(/validate)?$
+	handle @meetingRtc {
+		@other not method GET
+		respond @other 405
+		uri strip_prefix /meeting-sfu
+		reverse_proxy 127.0.0.1:7890 {
+			import signaling
+		}
+	}
+
+	@rtc path_regexp ^/rtc(/v1)?(/validate)?$
+	handle @rtc {
+		@other not method GET
+		respond @other 405
+		reverse_proxy 127.0.0.1:7880 {
+			import signaling
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8787 {
+			import upstream
+		}
+	}
+
+	handle_errors 413 {
+		header Access-Control-Allow-Origin "*"
+		header Cache-Control "no-store"
+		header Content-Type "application/json"
+		respond `{"error":"body_too_large"}` 413
+	}
+}
+
+# Only for its certificate: connections on 443 with this name go to TURN above.
+turn.nostr.buzz {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	respond 404
+}

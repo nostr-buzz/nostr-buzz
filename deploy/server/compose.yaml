@@ -1,0 +1,128 @@
+# nostr.buzz on its own server. See README.md in this folder.
+# Lives in /opt/nostr-buzz; .env there sets MEDIA_IP, secrets/ and data/ stay on the server.
+name: nostr-buzz
+
+x-hardened: &hardened
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  edge:
+    <<: *hardened
+    build: ./edge
+    image: nostr-buzz-edge:local
+    network_mode: host
+    cap_add: [NET_BIND_SERVICE]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config
+      - /srv/nostr-buzz/site:/srv/nostr-buzz/site:ro
+
+  push:
+    <<: *hardened
+    build: ./push
+    image: nostr-buzz-push:local
+    env_file: ./secrets/push.env
+    stop_grace_period: 15s
+    ports: ["127.0.0.1:8787:8787"]
+    volumes: ["./data/push:/data"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  wallet-host:
+    <<: *hardened
+    build:
+      context: ./wallet-host/source
+      dockerfile: wallet-host/Dockerfile
+    image: nostr-buzz-wallet-host:local
+    init: true
+    user: "1000:1000"
+    read_only: true
+    stop_grace_period: 60s
+    environment:
+      PORT: "8788"
+      DATA_DIR: /data
+      MAX_WALLETS: "32"
+      MASTER_KEY_FILE: /run/secrets/wallet.key
+      PUBLIC_ORIGIN: https://push.nostr.buzz
+      BROWSER_ORIGIN: https://nostr.buzz
+      HOST_HISTORY_URL: https://push.nostr.buzz/lnaddr/messages/host
+    ports: ["127.0.0.1:8788:8788"]
+    volumes:
+      - ./data/wallet-host:/data
+      - ./secrets/wallet.key:/run/secrets/wallet.key:ro
+
+  broker:
+    <<: *hardened
+    build: ./calls
+    image: nostr-buzz-calls-broker:local
+    user: "10001:10001"
+    read_only: true
+    environment:
+      PUBLIC_ORIGIN: https://push.nostr.buzz
+      MEETING_KEY_FILE: /run/calls/meetings.keys
+    ports: ["127.0.0.1:8789:8788"]
+    volumes:
+      - ./secrets/livekit.keys:/run/calls/livekit.keys:ro
+      - ./secrets/meetings.keys:/run/calls/meetings.keys:ro
+      - ./data/calls:/state
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/.well-known/concord/av').then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+    networks:
+      default:
+        aliases: [buzz-call-broker]
+
+  # One-to-one calls.
+  sfu:
+    <<: *hardened
+    image: livekit/livekit-server:v1.13.11
+    user: "10001:10001"
+    read_only: true
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${MEDIA_IP:?Set MEDIA_IP in .env}"]
+    ports: ["127.0.0.1:7880:7880", "7881:7881/tcp", "7882:7882/udp"]
+    volumes:
+      - ./calls/livekit.yaml:/etc/livekit.yaml:ro
+      - ./secrets/livekit.keys:/run/calls/livekit.keys:ro
+    networks:
+      default:
+        aliases: [buzz-call-sfu]
+
+  # Meetings and audio rooms.
+  meeting-sfu:
+    <<: *hardened
+    image: livekit/livekit-server:v1.13.11
+    user: "10001:10001"
+    read_only: true
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${MEDIA_IP:?Set MEDIA_IP in .env}"]
+    ports: ["127.0.0.1:7890:7880", "7891:7891/tcp", "7892:7892/udp"]
+    volumes:
+      - ./calls/meetings-livekit.yaml:/etc/livekit.yaml:ro
+      - ./secrets/meetings.keys:/run/calls/meetings.keys:ro
+    networks:
+      default:
+        aliases: [buzz-meeting-sfu]
+
+  turn:
+    <<: *hardened
+    image: coturn/coturn:4.6-alpine
+    network_mode: host
+    cap_add: [NET_BIND_SERVICE]
+    # Never start without the config: coturn's defaults would be an open relay.
+    # The image runs as nobody:nogroup (65534:65533), so the file is root:65533, mode 0640.
+    entrypoint: ["sh", "-c", "test -r /etc/coturn/turnserver.conf && exec turnserver -c /etc/coturn/turnserver.conf; echo 'turnserver.conf is not readable' >&2; exit 1"]
+    ulimits:
+      nofile: 65536
+    volumes:
+      - ./secrets/turnserver.conf:/etc/coturn/turnserver.conf:ro

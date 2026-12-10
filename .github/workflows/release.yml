@@ -59,6 +59,8 @@ jobs:
     name: Website
     needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       SITE_URL: https://nostr.buzz
       PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
@@ -105,6 +107,21 @@ jobs:
           # notifications only work while the app is open.
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
           VITE_CALL_BROKER_URL: ${{ vars.CALL_BROKER_URL }}
+
+      # nostr.buzz's own server installs each build from the site branch within a minute
+      # (deploy/server/site-update.py). One commit, replaced every time, so the branch stays small.
+      - name: Publish the build for the server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          git init -q -b site
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Website $VERSION"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
+          rm -rf .git
 
       - uses: actions/configure-pages@v5
 

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Nightly backup of nostr.buzz state, run by nostr-buzz-backup.timer.
+# Each service pauses for a moment while its folder is copied, so its SQLite files are consistent.
+# Restore: stop the service, unpack the archive over /opt/nostr-buzz/data, start it again.
+set -euo pipefail
+umask 077
+
+ROOT=/opt/nostr-buzz
+KEEP_DAYS=14
+DEST="$ROOT/backups/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$DEST"
+cd "$ROOT"
+
+snapshot() { # <service> <folder under data/>
+  local id
+  id=$(docker compose ps -q "$1" 2> /dev/null || true)
+  if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Status}}' "$id")" = running ]; then
+    docker pause "$id" > /dev/null
+    tar -C "$ROOT/data" -czf "$DEST/$2.tar.gz" "$2" || { docker unpause "$id" > /dev/null; return 1; }
+    docker unpause "$id" > /dev/null
+  else
+    tar -C "$ROOT/data" -czf "$DEST/$2.tar.gz" "$2"
+  fi
+}
+
+snapshot push push
+snapshot wallet-host wallet-host
+snapshot broker calls
+tar -C "$ROOT/data" -czf "$DEST/caddy.tar.gz" caddy
+tar -C "$ROOT" -czf "$DEST/config.tar.gz" secrets compose.yaml Caddyfile .env
+
+for archive in "$DEST"/*.tar.gz; do
+  tar -tzf "$archive" > /dev/null
+done
+find "$ROOT/backups" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} +
+echo "backup: $DEST ($(du -sh "$DEST" | cut -f1))"
