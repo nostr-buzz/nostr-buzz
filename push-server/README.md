@@ -262,9 +262,9 @@ Claiming and releasing are signed with the user's key (NIP-98), so nobody else c
 | `POST /nip05/register` | `{ name }` + NIP-98 `Authorization` | Claim a name (replaces the key's old one) |
 | `POST /nip05/release` | `{}` + NIP-98 `Authorization` | Give the name back |
 
-The directory Worker serves the NIP-05 and Lightning Address lookups directly on
-`nostr.buzz`. It queries these public endpoints on `push.nostr.buzz` for each
-lookup. See the [Worker configuration and rollback procedure](../edge-directory/README.md).
+On `nostr.buzz`, `/.well-known/nostr.json` and `/.well-known/lnurlp/*` are proxied to
+this server ([deploy/server/Caddyfile](../deploy/server/Caddyfile)). While it is down, the
+snapshot built into the website answers instead.
 
 The app shows the "Get a free name" panel only once this address answers.
 
@@ -376,9 +376,9 @@ the same signed event. After the deadline the service logs the failure and retai
 encrypted receipt with its outstanding destinations in the backup. Operators can count these
 with `SELECT count(*) FROM zap_outbox WHERE due IS NULL` in the receipt database.
 
-Pages packages `/names/snapshot` on push-to-main and manual deployments for
-static rollback. Registered names and Lightning address changes are available
-through the Worker as soon as the backend applies them.
+Each website build packages `/names/snapshot`, which the site serves while this server is
+down. Registered names and Lightning address changes are live as soon as the backend
+applies them.
 
 ### Protect the HTTPS callback on nginx-proxy
 

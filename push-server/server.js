@@ -1317,8 +1317,8 @@ function verifyHttpAuth(request, pathname, method, raw, exactUrl) {
  * the sats never pass through this server; its own Spark wallet only asks for the invoices and
  * holds nothing. Zaps (NIP-57) get a receipt signed by this server's zap key once paid.
  *
- * The directory Worker fetches descriptors here. Each descriptor points to this server
- * for invoice creation.
+ * nostr.buzz/.well-known/lnurlp/<name> is proxied here (deploy/server/Caddyfile). Each
+ * descriptor points to this server for invoice creation.
  */
 const LIGHTNING_FILE = path.join(DATA_DIR, 'lightning.json');
 const SPARK_ID = /^0[23][0-9a-f]{64}$/;
