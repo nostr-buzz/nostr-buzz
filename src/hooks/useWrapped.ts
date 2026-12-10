@@ -16,7 +16,7 @@ type Pool = ReturnType<typeof useNostr>['nostr'];
 const PAGE = 300;
 
 /** Everything matching `filter` in its time window, newest first, a page at a time, up to `max`. */
-async function collect(nostr: Pool, relays: string[], filter: NostrFilter & { since: number; until: number }, signal: AbortSignal, max: number) {
+export async function collect(nostr: Pool, relays: string[], filter: NostrFilter & { since: number; until: number }, signal: AbortSignal, max: number) {
   const found = new Map<string, NostrEvent>();
   let until = filter.until;
   for (let page = 0; page < 20 && found.size < max; page++) {

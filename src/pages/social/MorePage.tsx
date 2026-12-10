@@ -71,6 +71,7 @@ function catalog(): Record<string, Entry> {
     '/social/bookmarks': { group: 'personal', hint: t('Saved posts'), tone: TONE.yellow },
     '/social/lists': { group: 'personal', hint: t('People lists'), tone: TONE.slate },
     '/social/badges': { group: 'personal', hint: t('Your badges'), tone: TONE.amber },
+    '/social/insights': { group: 'personal', hint: t('How your posts do'), tone: TONE.sky },
     '/social/emojis': { group: 'personal', hint: t('Custom emoji'), tone: TONE.fuchsia },
     '/': { group: 'apps', hint: t('Private chats'), tone: TONE.green },
     '/meeting': { group: 'apps', hint: t('Video calls'), tone: TONE.cyan },

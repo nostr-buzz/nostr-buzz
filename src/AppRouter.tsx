@@ -62,6 +62,7 @@ const pages = {
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
   more: () => import("./pages/social/MorePage").then(module => ({ default: module.MorePage })),
   wrapped: () => import("./pages/social/WrappedPage"),
+  insights: () => import("./pages/social/InsightsPage").then(module => ({ default: module.InsightsPage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const ChatPage = lazy(pages.chat);
@@ -91,6 +92,7 @@ const EventsPage = lazy(pages.events);
 const MarketPage = lazy(pages.market);
 const MorePage = lazy(pages.more);
 const WrappedPage = lazy(pages.wrapped);
+const InsightsPage = lazy(pages.insights);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
@@ -152,6 +154,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/market" element={loading(<MarketPage />)} />
           <Route path="/social/more" element={loading(<MorePage />)} />
           <Route path="/social/wrapped" element={loading(<WrappedPage />)} />
+          <Route path="/social/insights" element={loading(<InsightsPage />)} />
           <Route path="/social/notifications" element={loading(<NotificationsPage />)} />
         </Route>
         <Route path="*" element={<NotFound />} />
