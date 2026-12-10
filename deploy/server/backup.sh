@@ -37,5 +37,17 @@ tar -C "$ROOT" -czf "$DEST/config.tar.gz" secrets compose.yaml Caddyfile .env
 for archive in "$DEST"/*.tar.gz; do
   tar -tzf "$archive" > /dev/null
 done
-find "$ROOT/backups" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} +
+
+# An encrypted copy for off the server (README.md, "Off-server copies"): only the keys listed in
+# backup-recipients.txt open it, and none of them is on this server.
+if [ -s "$ROOT/secrets/backup-recipients.txt" ]; then
+  name="$(basename "$DEST").tar.age"
+  tar -C "$ROOT/backups" -cf - "$(basename "$DEST")" \
+    | age -R "$ROOT/secrets/backup-recipients.txt" -o "$ROOT/offsite/.$name"
+  chgrp buzz-backup "$ROOT/offsite/.$name"
+  chmod 0640 "$ROOT/offsite/.$name"
+  mv "$ROOT/offsite/.$name" "$ROOT/offsite/$name"
+fi
+
+find "$ROOT/backups" "$ROOT/offsite" -mindepth 1 -maxdepth 1 -mtime +"$KEEP_DAYS" -exec rm -rf {} +
 echo "backup: $DEST ($(du -sh "$DEST" | cut -f1))"

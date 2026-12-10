@@ -8,7 +8,7 @@ ROOT=/opt/nostr-buzz
 SITE=/srv/nostr-buzz/site
 
 apt-get update -q
-apt-get install -yq ca-certificates curl git ufw brotli sqlite3 jq python3 unattended-upgrades
+apt-get install -yq ca-certificates curl git ufw brotli sqlite3 jq python3 unattended-upgrades age
 
 # Docker Engine from Docker's own repository.
 if ! command -v docker > /dev/null; then
@@ -61,6 +61,12 @@ install -d -m 0700 "$ROOT/secrets" "$ROOT/backups" "$ROOT/data"
 install -d -m 0700 "$ROOT/data/caddy" "$ROOT/data/caddy-config"
 install -d -m 0700 -o 1000 -g 1000 "$ROOT/data/push" "$ROOT/data/wallet-host"
 install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls"
+
+# Off-server copies: a user that can only fetch the encrypted backups (bin/backup-serve.sh is
+# forced for its key). Its authorized_keys line comes from backup-pull.sh --keys on the Mac.
+id buzz-backup > /dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/buzz-backup --shell /bin/sh buzz-backup
+install -d -m 0700 -o buzz-backup -g buzz-backup /var/lib/buzz-backup/.ssh
+install -d -m 0750 -o root -g buzz-backup "$ROOT/offsite"
 
 # Website updates from GitHub, every minute.
 cat > /etc/systemd/system/nostr-buzz-site.service << EOF
@@ -135,8 +141,11 @@ EOF
 systemctl daemon-reload
 
 # Updates and backups start once the server has its secrets (README.md, "Fresh install").
+# A timer that is already enabled is left as it is, so one stopped on purpose stays stopped.
 if [ -f "$ROOT/secrets/push.env" ]; then
-  systemctl enable --now nostr-buzz-site.timer nostr-buzz-server.timer nostr-buzz-backup.timer 2> /dev/null
+  for timer in nostr-buzz-site.timer nostr-buzz-server.timer nostr-buzz-backup.timer; do
+    systemctl is-enabled --quiet "$timer" || systemctl enable --now "$timer" 2> /dev/null
+  done
 fi
 
 echo "Host ready: $(docker --version), firewall $(ufw status | head -1 | cut -d' ' -f2)"
