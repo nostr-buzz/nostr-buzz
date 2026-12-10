@@ -437,7 +437,10 @@
   padding-inline: var(--modal-inset, 0px);
 }
 
-[data-modal-scroll]:has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
+/* A body whose content has its own side padding (.overlay-rail on DialogBody) lets the rail sit
+ * over it. Making room instead would narrow the content as it starts to scroll: a full-width
+ * picture then gets shorter, stops overflowing, the rail goes, and it flickers between the two. */
+[data-modal-scroll]:not(:has(> .overlay-rail)):has(> .os-scrollbar-vertical.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
   padding-inline: max(var(--modal-inset, 0px), calc(var(--scrollbar-rail) + 4px));
 }
 

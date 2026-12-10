@@ -341,7 +341,8 @@ export function PostComposer({ initialText = '', replyTo, quote, onDone, onDirty
         void addFiles([...event.dataTransfer.files]);
       }}
     >
-      <Body>
+      {/* In the dialog the rail sits over the body's own side padding (see .overlay-rail). */}
+      <Body className={inDialog ? 'overlay-rail' : undefined}>
         {inDialog && replyTo && (
           <div className="flex gap-3 px-4 pt-3">
             <UserAvatar pubkey={replyTo.pubkey} className="size-10 shrink-0" />
