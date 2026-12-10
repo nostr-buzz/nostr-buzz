@@ -54,6 +54,7 @@ import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
 import { useTheme } from '@/hooks/useTheme';
+import { useTrustProvider } from '@/hooks/useTrustScore';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/hooks/useToast';
 import { APP_BUILT_AT, APP_RELEASE, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
@@ -593,6 +594,20 @@ function NotificationsSection() {
   );
 }
 
+/** NIP-85 ranks by people's names, from the user's own provider (kind 10040) or Brainstorm. */
+function TrustScoreSetting() {
+  const [trustScores, setTrustScores] = useSetting('trustScores');
+  const { provider } = useTrustProvider();
+  return (
+    <SettingSwitch
+      label={t('Trust scores')}
+      description={provider.own ? t('From your NIP-85 provider') : t('From Brainstorm (NIP-85)')}
+      checked={trustScores}
+      onCheckedChange={setTrustScores}
+    />
+  );
+}
+
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
@@ -614,6 +629,7 @@ function SafetySection() {
         checked={spamFilter}
         onCheckedChange={setSpamFilter}
       />
+      <TrustScoreSetting />
       <SettingSwitch
         label={t('Link previews')}
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}

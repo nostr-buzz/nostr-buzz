@@ -13,6 +13,7 @@ import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { SpamFold } from '@/components/social/SpamFold';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import { ZapTierMark } from '@/components/social/ZapTierPicker';
 import { Button } from '@/components/ui/button';
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -273,6 +274,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
             : selfZap ? t(pack ? 'zapped your own emoji pack' : item.addressTarget ? 'zapped your own article' : item.targetId ? 'zapped your own post' : 'zapped yourself')
             : reaction ? <>{t('reacted with')} <CustomEmojiText text={reaction} tags={item.event.tags} /> {t(pack ? 'to your emoji pack' : item.addressTarget ? 'to your article' : 'to your post')}</>
             : t(actionText)}
+          {item.type === 'follow' && <TrustBadge pubkey={item.actor} className="relative z-10 ms-1.5 align-middle" />}
           {item.sats !== undefined && <span className="font-bold text-amber-700 dark:text-amber-400"> · {item.sats.toLocaleString()} {item.sats === 1 ? t('sat') : t('sats')}</span>}
         </p>
         {item.comment && (item.type === 'reply'

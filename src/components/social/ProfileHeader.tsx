@@ -15,6 +15,7 @@ import { FollowButton } from '@/components/social/FollowButton';
 import { GoalView } from '@/components/social/Goal';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
+import { TrustBadge } from '@/components/social/TrustBadge';
 import { ProfileStoryHighlights } from '@/components/social/StoryHighlights';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
@@ -162,6 +163,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
                 <Copy className="size-3.5 shrink-0 opacity-60" />
               </button>
               {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{t('Follows you')}</span>}
+              {!blocked && <TrustBadge pubkey={pubkey} />}
             </div>
           </div>
           {primary && <div className="shrink-0 pt-0.5">{primary}</div>}

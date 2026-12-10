@@ -63,6 +63,8 @@ export interface ChatSettings {
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */
   spamFilter: boolean;
+  /** Show a NIP-85 trust score by people's names (from the user's chosen provider or Brainstorm). */
+  trustScores: boolean;
   /** Press and hold the zap button on a post to send `quickZapSats` at once (with a connected wallet). */
   quickZap: boolean;
   /** The amount a quick zap sends, in sats (its ready zap's message goes with it). */
