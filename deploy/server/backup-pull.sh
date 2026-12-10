@@ -17,6 +17,7 @@ LABEL=buzz.nostr.backup
 KEEP_DAYS=30
 NAME='^[0-9]{8}T[0-9]{6}Z\.tar\.age$'
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+umask 077
 
 notify() {
   osascript -e "display notification \"$1\" with title \"nostr.buzz backup\"" 2> /dev/null || true
