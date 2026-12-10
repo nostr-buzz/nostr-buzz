@@ -49,9 +49,13 @@ nostr.buzz {
 	handle @directory {
 		@write not method GET HEAD OPTIONS
 		respond @write 405
+		# As the Worker did: the push server builds Lightning callback URLs from this host,
+		# and callbacks are only served on push.nostr.buzz.
 		reverse_proxy 127.0.0.1:8787 {
 			import upstream
 			header_up -Authorization
+			header_up Host push.nostr.buzz
+			header_up X-Forwarded-Host push.nostr.buzz
 		}
 	}
 
@@ -59,9 +63,9 @@ nostr.buzz {
 		root * /srv/nostr-buzz/site/current
 		encode zstd gzip
 		route {
-			# App routes load the app. A missing file under /assets stays a 404.
+			# App routes load the app. A missing file under /assets or /.well-known stays a 404.
 			@app {
-				not path /assets/*
+				not path /assets/* /.well-known/*
 				not file
 			}
 			rewrite @app /index.html
@@ -102,6 +106,14 @@ push.nostr.buzz {
 	import headers
 	request_body {
 		max_size 1MB
+	}
+
+	# Which commit the services run: server-update.py writes it, the Release workflow reads it.
+	handle /deploy.json {
+		root * /srv/nostr-buzz/site
+		header Cache-Control "no-store"
+		header Access-Control-Allow-Origin "*"
+		file_server
 	}
 
 	handle /wallet-host/* {

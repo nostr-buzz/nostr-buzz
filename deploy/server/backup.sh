@@ -7,6 +7,11 @@ umask 077
 
 ROOT=/opt/nostr-buzz
 KEEP_DAYS=14
+
+# Never during an update: server-update.py holds this lock while it works.
+exec 9> "$ROOT/data/.deploy.lock"
+flock 9
+
 DEST="$ROOT/backups/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$DEST"
 cd "$ROOT"

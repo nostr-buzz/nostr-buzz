@@ -75,7 +75,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Refresh the static directory used when the Worker routes are detached.
+      # The site's own copy of the name directory, served while the push server is down.
       - name: Free names (NIP-05 and Lightning addresses)
         run: |
           mkdir -p public/.well-known/lnurlp
@@ -108,8 +108,13 @@ jobs:
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
           VITE_CALL_BROKER_URL: ${{ vars.CALL_BROKER_URL }}
 
+      # The wallet host's tests: the server builds it from this commit too.
+      - name: Test the wallet host
+        run: node scripts/build-spark-host.mjs && node --test wallet-host/test/receiving.mjs
+
       # nostr.buzz's own server installs each build from the site branch within a minute
       # (deploy/server/site-update.py). One commit, replaced every time, so the branch stays small.
+      # Its "Source:" line tells the server which tested commit to run (deploy/server/server-update.py).
       - name: Publish the build for the server
         env:
           GH_TOKEN: ${{ github.token }}
@@ -119,7 +124,7 @@ jobs:
           git init -q -b site
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qm "Website $VERSION"
+            commit -qm "Website $VERSION" -m "Source: $GITHUB_SHA"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
           rm -rf .git
 
@@ -142,6 +147,31 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  server:
+    name: Server live
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The server installs the services this commit changed, checks they are healthy and
+      # keeps the previous version of any that is not (deploy/server/server-update.py).
+      - name: Wait for nostr.buzz's server
+        run: |
+          for _ in $(seq 1 140); do
+            status=$(curl -fsS --max-time 10 https://push.nostr.buzz/deploy.json || true)
+            if [ "$(jq -r '.commit? // empty' <<< "$status" 2> /dev/null)" = "$GITHUB_SHA" ]; then
+              if [ "$(jq -r .result <<< "$status")" = ok ]; then
+                echo "Live. Updated: $(jq -r '.updated | join(", ") | if . == "" then "nothing" else . end' <<< "$status")"
+                exit 0
+              fi
+              echo "::error::The server kept the previous version of: $(jq -r '.failed | join(", ")' <<< "$status"). See journalctl -u nostr-buzz-server there."
+              exit 1
+            fi
+            sleep 15
+          done
+          echo "::error::The server did not take this commit within 35 minutes."
+          exit 1
 
   apps:
     name: ${{ matrix.name }}

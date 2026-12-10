@@ -32,8 +32,8 @@ snapshot built into the website.
   compose.yaml  Caddyfile  .env (MEDIA_IP)
   edge/ push/ calls/ wallet-host/source/   build contexts
   secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key (never in git)
-  data/         push/ wallet-host/ calls/ caddy/ caddy-config/ site.git/
-  bin/          bootstrap.sh, site-update.py, backup.sh
+  data/         push/ wallet-host/ calls/ caddy/ caddy-config/ site.git/ server.git/
+  bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh
   backups/      one folder per night, 14 kept
 /srv/nostr-buzz/site/
   releases/<release>-<commit>/   current -> releases/...
@@ -68,16 +68,42 @@ the hashed `/assets` files of the last 3 builds so open tabs still load their ch
   ```
   Start the timer again once main has the fix.
 
+## Service updates
+
+Every commit on main updates the server once its tests pass; nothing is copied by hand. The
+website commit on `site` carries a `Source: <commit>` line, and `nostr-buzz-server.timer` runs
+`bin/server-update.py` every minute: it fetches that commit and compares each part's files with
+what runs here. Only parts that differ are touched:
+
+| Part | Files in the repository | What happens |
+| --- | --- | --- |
+| `scripts` | `deploy/server/*.sh`, `*.py` | copied to `bin/`; `bootstrap.sh` runs again if it changed |
+| `compose` | `deploy/server/compose.yaml` | checked with `docker compose config`, then every service follows it |
+| `edge`, `push`, `broker`, `wallet-host` | `deploy/server/edge/`, `push-server/`, `deploy/calls/`, the wallet files | new image built beside the running one, swapped in, kept once healthy |
+| `sfu`, `meeting-sfu`, `turn` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf` | restarted with the new config |
+| `caddy` | `deploy/server/Caddyfile` | validated, then reloaded without dropping connections |
+
+A part that is not healthy within three minutes gets its previous image and files back; the
+other parts still update. The result is at `https://push.nostr.buzz/deploy.json`, and the
+Release workflow's "Server live" job fails if the server kept a previous version. A commit is
+tried once; the next commit, or `--force`, tries again. Backups and updates never overlap.
+
+- Watch: `journalctl -u nostr-buzz-server -n 50`
+- See what the newest commit would change: `python3 /opt/nostr-buzz/bin/server-update.py --dry-run`
+- Try the last commit again: `python3 /opt/nostr-buzz/bin/server-update.py --force`
+- Roll back: `systemctl stop nostr-buzz-server.timer`, then
+  `python3 /opt/nostr-buzz/bin/server-update.py --commit <older full commit id>`. Start the timer
+  again once main has the fix.
+- Files edited by hand on the server are replaced by the repository's version at the next commit.
+
 ## Everyday work
 
 Run these in `/opt/nostr-buzz`. Restarting `push`, `broker` or an SFU drops live calls and delays
 notifications for a few seconds, so pick a quiet moment.
 
 - Status: `docker compose ps`; logs: `docker compose logs -f --tail 50 <service>`
-- Update the push server: copy `push-server/` (Dockerfile, package files, `*.js`) into `push/`, then
-  `docker compose up -d --build push`. The same applies to `calls/` (broker) and `wallet-host/source/`.
-- Change the Caddyfile: `docker compose exec edge caddy reload --config /etc/caddy/Caddyfile`
-  (no dropped connections; signaling websockets get 30 minutes to move over).
+- Changes go through a commit on main (see "Service updates"). Caddy reloads keep connections;
+  signaling websockets get 30 minutes to move over.
 - Health: `curl https://push.nostr.buzz/health`; the push-health workflow checks it on GitHub.
 
 ## Backups
@@ -108,8 +134,9 @@ Restore a service: `docker compose stop <service>`, unpack its archive over `dat
 ## Fresh install
 
 1. `bash bootstrap.sh` as root: Docker, firewall, folders, timers.
-2. Copy `compose.yaml`, `Caddyfile`, `edge/Dockerfile`, `site-update.py`, `backup.sh` and the
-   build contexts into place, and write `.env` with `MEDIA_IP=<public IPv4>`.
+2. Copy `compose.yaml`, `Caddyfile`, `edge/Dockerfile`, the scripts into `bin/` and the build
+   contexts into place, and write `.env` with `MEDIA_IP=<public IPv4>`.
 3. Put the secrets in `secrets/` with the owners above. `turnserver.conf` is this folder's file
    plus a `static-auth-secret=` line.
-4. `docker compose up -d --build`, then `systemctl enable --now nostr-buzz-site.timer nostr-buzz-backup.timer`.
+4. `docker compose up -d --build`, then `bash bin/bootstrap.sh` again: with the secrets in place it
+   starts the timers for the website, the services and the backups.
