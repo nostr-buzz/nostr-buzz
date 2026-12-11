@@ -181,6 +181,11 @@ export function getTagValue(message: Pick<Rumor, 'tags'>, name: string): string 
   return message.tags.find(([n]) => n === name)?.[1];
 }
 
+/** A round video message: a kind 15 video with a `video-note` tag (NIP.md). */
+export function isVideoNote(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
+  return message.kind === DM_KIND.file && getTagValue(message, 'video-note') === '1' && (getTagValue(message, 'file-type') ?? '').startsWith('video/');
+}
+
 /** A short, human preview of a message for chat lists and notifications. */
 export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'> & Partial<Pick<Rumor, 'pubkey'>>): string {
   if (message.kind === DM_KIND.call) return isVideoCall(message) ? '📹 Video call' : '📞 Voice call';
@@ -198,6 +203,7 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (message.kind === DM_KIND.file) {
     const type = getTagValue(message, 'file-type') ?? '';
     if (type.startsWith('image/')) return '📷 Photo';
+    if (isVideoNote(message)) return '📹 Video message';
     if (type.startsWith('video/')) return '🎬 Video';
     if (type.startsWith('audio/')) return '🎵 Audio';
     return '📎 File';

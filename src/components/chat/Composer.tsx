@@ -3,13 +3,14 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { GifPicker } from '@/components/chat/GifPicker';
+import { VideoNoteRecorder } from '@/components/chat/VideoNoteRecorder';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
 import { SplitBillDialog } from '@/components/chat/SplitBillDialog';
@@ -28,6 +29,7 @@ import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { LIVE_BARS, MAX_VOICE_SECONDS, useVoiceRecorder, type VoiceRecording, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
 import { messagePreview } from '@/lib/dm/conversation';
@@ -313,6 +315,15 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (replyTo) onCancelReply();
   });
 
+  // Round video messages: recorded in their own window, sent like any other encrypted file.
+  const [canRecordVideo] = useState(videoNoteSupported);
+  const [recordingVideo, setRecordingVideo] = useState(false);
+  const sendVideoNote = ({ file, duration }: VideoNoteRecording) => {
+    if (!sendable([file]).length) return;
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject, videoNote: { duration } }).catch(fail(t('Upload failed')));
+    if (replyTo) onCancelReply();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || field.current?.composing) return;
     if (suggestions.length > 0) {
@@ -446,6 +457,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
         {startingGame && <NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} />}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
         {choosingGif && <GifPicker onPick={sendGif} onClose={() => setChoosingGif(false)} />}
+        {recordingVideo && <VideoNoteRecorder onSend={sendVideoNote} onClose={() => setRecordingVideo(false)} />}
         {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
           onOpenChange={setScheduling} onChange={(at) => at !== undefined && schedule(at)} />}
         {owner && !editing && <ScheduledMessagesButton owner={owner} conversationId={conversation.id} />}
@@ -524,6 +536,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top">
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
+                {!basic && canRecordVideo && <DropdownMenuItem onSelect={() => setRecordingVideo(true)}><Video />{t('Video message')}</DropdownMenuItem>}
                 {gifSearchAvailable && <DropdownMenuItem onSelect={() => setChoosingGif(true)}><ImagePlay />{t('GIF')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}

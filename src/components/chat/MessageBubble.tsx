@@ -60,7 +60,7 @@ import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
-import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, isVideoNote, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { searchableText } from '@/lib/search';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
@@ -713,6 +713,9 @@ export function MessageBubble(props: MessageBubbleProps) {
   /* ------------------------------ regular bubble ----------------------------- */
   const emojiOnly = message.kind !== DM_KIND.file && isEmojiOnly(message.content, emojiTags ?? []);
   const floatingEmoji = emojiOnly && !replyTarget;
+  // A round video message stands on its own too, unless it quotes the message it replies to.
+  const roundVideo = isVideoNote(message) && !replyTarget;
+  const bare = floatingEmoji || roundVideo;
   const isPhoto = message.kind === DM_KIND.file && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
   const mediaLayout = message.kind === DM_KIND.file || emojiOnly ? { hasMedia: false, onlyMedia: false } : mediaLayoutOf(message.content);
   const showAuthor = conversation.isGroup && !mine && first;
@@ -722,8 +725,8 @@ export function MessageBubble(props: MessageBubbleProps) {
     <span
       className={cn(
         'flex items-center gap-1 self-end text-[11px] leading-none whitespace-nowrap select-none',
-        floatingEmoji ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
-        (message.kind === DM_KIND.file || mediaLayout.onlyMedia) && 'px-1.5 pb-0.5',
+        bare ? 'rounded-full bg-background/80 px-2 py-1 text-muted-foreground shadow-sm' : 'text-bubble-meta',
+        !bare && (message.kind === DM_KIND.file || mediaLayout.onlyMedia) && 'px-1.5 pb-0.5',
       )}
     >
       {expiresAt !== undefined && <TimeLeft expiresAt={expiresAt} />}
@@ -775,12 +778,12 @@ export function MessageBubble(props: MessageBubbleProps) {
                 'message-in relative max-w-full select-none md:select-text',
                 canReply && 'touch-pan-y touch-pinch-zoom transition-[translate] duration-200 ease-out data-[swiping]:select-none! data-[swiping]:transition-none motion-reduce:transition-none',
                 replyTarget && 'min-w-[min(11rem,54vw)]',
-                !floatingEmoji && [
+                !bare && [
                   'rounded-2xl px-3 py-1.5 shadow-sm',
                   mine ? 'bg-bubble-out text-bubble-out-foreground' : 'bg-bubble-in text-bubble-in-foreground',
                   last && (mine ? 'rounded-ee-md' : 'rounded-es-md'),
                 ],
-                message.kind === DM_KIND.file && (isPhoto ? 'p-1' : 'p-1.5'),
+                message.kind === DM_KIND.file && !roundVideo && (isPhoto ? 'p-1' : 'p-1.5'),
                 // A message that is only a picture, video, audio or file gets a thin frame.
                 message.kind !== DM_KIND.file && mediaLayout.onlyMedia && 'p-1'
               )}

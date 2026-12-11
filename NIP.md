@@ -17,6 +17,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | Files & photos | NIP-17 kind `15` rumors. Files are encrypted on-device with AES-GCM before being uploaded to Blossom; `decryption-key` and `decryption-nonce` are hex encoded. |
 | Photo albums | Photos sent together are separate kind `15` rumors that share an `album` tag (`["album", "<8 to 32 hex chars>"]`, up to 10 photos each). nostr.buzz draws photos of one album that follow each other as one grid; each keeps its own reactions, replies and deletion. Other clients ignore the tag and show the photos one by one. |
 | Voice messages | Kind `15` rumors with an audio `file-type`, plus `duration` (seconds) and `waveform` (space-separated whole numbers from 0 to 100, about 100 of them), the field names of NIP-A0. Players draw the shape before the file is downloaded. |
+| Video messages | Kind `15` rumors with a video `file-type`, plus `["video-note", "1"]` and `duration` (seconds). nostr.buzz records them square (about 480 px, up to a minute) and draws them as a circle that plays muted in a loop while on screen; a tap plays one from the start with sound. Other clients show an ordinary video. |
 | Reactions | NIP-25 kind `7` rumors inside the same gift wraps, `e` = target, `p` tags = the room's members. |
 | Delete for everyone | Kind `5` rumors inside gift wraps (`e` = target, `k` = target kind). Only deletions by the original author are honored. |
 | Edits | Delete + republish with the same `created_at` (as suggested by NIP-17). |

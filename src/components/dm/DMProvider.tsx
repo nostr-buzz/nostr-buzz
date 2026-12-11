@@ -145,12 +145,16 @@ const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
   'alt',
   'waveform',
   'duration',
+  'video-note',
 ]);
-/** A voice message's shape and length (the `waveform` and `duration` fields of NIP-A0). */
-/** A file's own tags from how it was sent: a voice message's shape, a photo's album. */
+/**
+ * A file's own tags from how it was sent: a voice message's shape and length (the `waveform` and
+ * `duration` fields of NIP-A0), a round video message's length, a photo's album.
+ */
 function fileTags(opts?: SendOptions): string[][] {
   return [
     ...(opts?.voice ? [['duration', String(opts.voice.duration)], ['waveform', opts.voice.waveform]] : []),
+    ...(opts?.videoNote ? [['duration', String(opts.videoNote.duration)], ['video-note', '1']] : []),
     ...(opts?.album ? [['album', opts.album]] : []),
   ];
 }
@@ -1688,7 +1692,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         // encryption. Kept for retries. A long video's compression doesn't count toward the timeout.
         let shown = -1;
         const file = await prepareUpload(upload.file, {
-          videos: compressVideos,
+          // A video message is recorded small already.
+          videos: compressVideos && !opts?.videoNote,
           signal: controller.signal,
           onProgress: (fraction) => {
             const percent = Math.floor(fraction * 100);
@@ -1745,7 +1750,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
-      void keepPendingUpload({ id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id, album: opts?.album });
+      void keepPendingUpload({
+        id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id, album: opts?.album,
+        videoNote: opts?.videoNote?.duration,
+      });
       store.upsert(
         [
           {
@@ -1781,13 +1789,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void loadPendingUploads(me).then((pending) => {
       if (cancelled) return;
       const restored: ChatMessage[] = [];
-      for (const { id, file, conversationId, created, subject, replyId, album } of pending) {
+      for (const { id, file, conversationId, created, subject, replyId, album, videoNote } of pending) {
         if (uploads.current.has(id)) continue;
         const previewUrl = URL.createObjectURL(file);
-        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined, album } });
+        const note = videoNote ? { duration: videoNote } : undefined;
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined, album, videoNote: note } });
         restored.push({
           id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
-          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album })],
+          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note })],
           localPreviewUrl: previewUrl, localPreviewType: file.type,
         });
       }
