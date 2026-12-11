@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Pencil, Smile, Split, Target, X } from 'lucide-react';
+import { CalendarClock, Check, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Lock, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -25,6 +25,10 @@ import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useSocialActions } from '@/hooks/useSocial';
+import { useDeliverSubscriberPost, useSubscribers, useTiers } from '@/hooks/useSubscriptions';
+import { contentTags } from '@/lib/social/notes';
+import { isActive, OWN_TIER_D } from '@/lib/social/subscriptions';
+import { nowSeconds } from '@/lib/dm/nip17';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
@@ -138,6 +142,11 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
+  /** Only the account's paying subscribers get this post, each their own encrypted copy. */
+  const [exclusive, setExclusive] = useState(false);
+  const { tiers } = useTiers(allowDrafts ? owner : undefined);
+  const subscribers = useSubscribers(exclusive);
+  const deliverExclusive = useDeliverSubscriberPost();
   const uploadLock = useRef(false);
   /** Stops a video's compression when it is removed before it is ready. */
   const preparing = useRef(new Map<string, AbortController>());
@@ -271,7 +280,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const hasContent = text.trim().length > 0 || attachments.length > 0;
   const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
   const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
-  const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading;
+  const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading && (!exclusive || !!subscribers.data);
+  const paying = exclusive ? (subscribers.data ?? []).filter(member => isActive(member, nowSeconds())).length : 0;
 
   const insertText = (value: string, hashtag = false) => {
     const element = textareaRef.current;
@@ -294,7 +304,15 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     const split = splits && allowDrafts ? zapSplitTags(splits, splitRelay) : [];
     const tags = [...imeta, ...emoji.tags(text), ...split];
     try {
-      if (poll && allowDrafts) {
+      if (exclusive && allowDrafts) {
+        const now = nowSeconds();
+        const recipients = (subscribers.data ?? []).filter(member => isActive(member, now)).map(member => member.subscriber);
+        const tier = tiers.find(item => item.d === OWN_TIER_D) ?? tiers[0];
+        if (!tier) throw new Error(t('Offer a subscription first.'));
+        const { sent, total } = await deliverExclusive(content, [...contentTags(content), ...imeta, ...emoji.tags(text)], { address: tier.address, recipients });
+        if (sent === 0) throw new Error(t('It did not go out. Check your connection and try again.'));
+        toast(sent < total ? { title: t('Sent to subscribers'), description: tf('{n} copies did not go out.', { n: total - sent }) } : { title: t('Sent to subscribers') });
+      } else if (poll && allowDrafts) {
         const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
         await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
       } else if (goal && allowDrafts) {
@@ -313,7 +331,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       else if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) await actions.reply(replyTo, content, tags);
       else await actions.post(content, tags);
-      if (scheduleAt === undefined) toast({ title: replyTo ? t('Replied') : t('Posted') });
+      if (scheduleAt === undefined && !exclusive) toast({ title: replyTo ? t('Replied') : t('Posted') });
       if (draftId) removeDraft(user.pubkey, draftId);
       setPreview(false);
       setText('');
@@ -324,6 +342,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       setPoll(null);
       setGoal(null);
       setSplits(null);
+      setExclusive(false);
       onDone?.();
     } catch (error) {
       toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -478,6 +497,15 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
               </div>
             )}
 
+            {exclusive && allowDrafts && (
+              <p role="status" className="mt-2 flex items-center gap-1.5 rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+                <Lock aria-hidden="true" className="size-4 shrink-0" />
+                {!subscribers.data ? t('Finding your subscribers…')
+                  : paying ? tf('Only your {n} subscribers see this.', { n: paying.toLocaleString(locale()) })
+                  : t('No subscribers yet. Only you will see it.')}
+              </p>
+            )}
+
             {quote && (
               <div className="mt-2 rounded-xl border px-3 py-2 text-sm">
                 <AuthorName pubkey={quote.pubkey} className="font-bold" />
@@ -551,7 +579,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             aria-label={poll ? t('Remove poll') : t('Add poll')}
             title={poll ? t('Remove poll') : t('Add poll')}
             aria-pressed={poll !== null}
-            disabled={busy || attachments.length > 0 || scheduleAt !== undefined || goal !== null}
+            disabled={busy || attachments.length > 0 || scheduleAt !== undefined || goal !== null || exclusive}
             onClick={() => setPoll(poll ? null : NEW_POLL)}
           >
             <ListChecks />
@@ -565,7 +593,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             aria-label={goal ? t('Remove goal') : t('Add zap goal')}
             title={goal ? t('Remove goal') : t('Add zap goal')}
             aria-pressed={goal !== null}
-            disabled={busy || attachments.length > 1 || scheduleAt !== undefined || poll !== null}
+            disabled={busy || attachments.length > 1 || scheduleAt !== undefined || poll !== null || exclusive}
             onClick={() => setGoal(goal ? null : NEW_GOAL)}
           >
             <Target />
@@ -579,7 +607,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             aria-label={t('Schedule post')}
             title={t('Schedule post')}
             aria-pressed={scheduleAt !== undefined}
-            disabled={busy}
+            disabled={busy || exclusive}
             onClick={() => setScheduling(true)}
           >
             <CalendarClock />
@@ -593,10 +621,24 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             aria-label={t('Split zaps')}
             title={t('Split zaps')}
             aria-pressed={splits !== null}
-            disabled={busy}
+            disabled={busy || exclusive}
             onClick={() => setSplitting(true)}
           >
             <Split />
+          </Button>
+        )}
+        {allowDrafts && tiers.length > 0 && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(toolClass, exclusive && 'bg-amber-500/15')}
+            aria-label={t('Subscribers only')}
+            title={t('Subscribers only')}
+            aria-pressed={exclusive}
+            disabled={busy || poll !== null || goal !== null || scheduleAt !== undefined || splits !== null}
+            onClick={() => setExclusive(!exclusive)}
+          >
+            <Lock />
           </Button>
         )}
         {allowDrafts && savedCount > 0 && (

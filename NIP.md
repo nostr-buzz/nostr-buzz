@@ -492,10 +492,45 @@ and shows the `["e", <id>]` entries of the result's JSON content in order: notes
 articles, at most 200, with the usual blocks, mutes and spam filter. The feeds a person adds (at most 8,
 each its address `31990:<pubkey>:<d>` and name) are kept with the synced settings below.
 
+## Creator subscriptions
+
+No new event kinds. Monthly subscriptions follow the draft "recurring subscriptions" NIP-88
+([nostr-protocol/nips#866](https://github.com/nostr-protocol/nips/pull/866)), whose kinds other apps
+already publish:
+
+- A creator's tier is kind `37001` (addressable): `["d", "nostr.buzz-monthly"]`, an optional `title`,
+  `["amount", "<msats>", "msats", "monthly"]`, a `perk` tag per perk, an `alt` tag, and the description
+  in `content`. Tiers from other apps are read too when their price is monthly in msats or sats (also
+  `["amount", "<sats>", "monthly"]`); other currencies and schedules are left out. Turning a tier off is
+  a [NIP-09](https://github.com/nostr-protocol/nips/blob/master/09.md) deletion with its `e` and `a`.
+- A subscription is kind `7001` from the subscriber: `["p", <creator>]`, `["e", <tier id>]`,
+  `["a", <tier address>]`, `["event", <the tier event as JSON>]`, the same `amount` tag and an `alt`.
+- Each month is paid with a [NIP-57](https://github.com/nostr-protocol/nips/blob/master/57.md) zap to
+  the creator whose request has `["e", <subscription id>]` and `["k", "7001"]`. A receipt counts only
+  from the creator's own zap service (its `nostrPubkey`), with the invoice committed to the request and
+  at least the subscription's price. The price is the one in the creator's signed tier copy, and never
+  less than the tier's current price unless the tier changed after the subscription started.
+- Each counted payment adds 30 days, from when it was paid or when the paid time before it ends,
+  whichever is later. Stopping is kind `7002` from the subscriber with `p`, `e` (the subscription) and
+  `a`; the paid time stays until it ends.
+
+The app renews a subscription itself a day before its paid time ends, from the connected wallet while
+the app is open, when "Renew automatically" is on (synced below). One unpaid for over a week waits for
+the person.
+
+Posts for subscribers are kind `1` rumors with `["a", <tier address>]`, sealed and gift wrapped
+([NIP-59](https://github.com/nostr-protocol/nips/blob/master/59.md)) to each paid-up subscriber and to
+the creator, at most 500, each sent to that person's
+[NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md) inbox relays. The wrap has a
+`["k", "1"]` hint so chat inboxes and the push server skip it. A post only opens if the seal's signer
+wrote it and it names one of their own tiers. Nothing in them is shared, replied to or reposted
+publicly.
+
 ## Settings sync
 
 No new event kinds. The app keeps the account's chat settings (sounds, receipts, typing, spam filter,
-trust scores, quick zap, the custom feeds on Home and the like, never device permissions) and its
+trust scores, quick zap, the custom feeds on Home, automatic renewal of subscriptions and the like,
+never device permissions) and its
 muted, pinned, archived and starred chats in one [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md) event: kind
 `30078`, `d` = `nostr.buzz/settings`, an `alt` tag, and `content` encrypted with
 [NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) to the author's own key. The

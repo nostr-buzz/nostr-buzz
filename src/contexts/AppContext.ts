@@ -79,6 +79,8 @@ export interface ChatSettings {
   quickZapSats: number;
   /** Custom feeds (NIP-90 feed services) shown as tabs on Home, in order. */
   savedFeeds: SavedFeed[];
+  /** Pay monthly subscriptions from the connected wallet when they come due, while the app is open. */
+  autoRenew: boolean;
 }
 
 export interface AppConfig {

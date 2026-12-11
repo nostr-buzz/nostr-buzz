@@ -59,6 +59,7 @@ const ChatSettingsSchema = z.partial(z.object({
   quickZap: z.boolean(),
   quickZapSats: z.int().check(z.gte(1), z.lte(1_000_000)),
   savedFeeds: z.array(z.custom<SavedFeed>(isSavedFeed)).check(z.maxLength(MAX_SAVED_FEEDS)),
+  autoRenew: z.boolean(),
 })) satisfies z.ZodMiniType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation

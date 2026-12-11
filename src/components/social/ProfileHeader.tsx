@@ -17,6 +17,7 @@ import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { TrustBadge } from '@/components/social/TrustBadge';
 import { ProfileStoryHighlights } from '@/components/social/StoryHighlights';
+import { ProfileSubscription } from '@/components/social/Subscriptions';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -223,6 +224,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           {page && user && !isMe && !blocked && <Tile icon={Award} label={t('Badge')} onClick={() => setDialog('badge')} />}
           <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />
         </div>
+        {page && !blocked && <ProfileSubscription pubkey={pubkey} mine={isMe} />}
         {page && !blocked && <ProfileGoal pubkey={pubkey} />}
         {page && !blocked && <ProfileStoryHighlights key={pubkey} pubkey={pubkey} mine={isMe} />}
       </div>

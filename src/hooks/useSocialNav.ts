@@ -1,4 +1,4 @@
-import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, Home, Images, List, type LucideIcon, MessageCircle, MessagesSquare, Package, Radio, Settings, Sticker, Store, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, HeartHandshake, Home, Images, List, type LucideIcon, MessageCircle, MessagesSquare, Package, Radio, Settings, Sticker, Store, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -51,6 +51,7 @@ export function useSocialNav(): SocialNavItem[] {
     ...(user ? [{ to: '/social/lists', label: t('Lists'), icon: List, inMore: true }] : []),
     ...(user ? [{ to: '/social/badges', label: t('Badges'), icon: Award, badge: newBadges, inMore: true }] : []),
     ...(user ? [{ to: '/social/insights', label: t('Insights'), icon: ChartColumn, inMore: true }] : []),
+    ...(user ? [{ to: '/social/subscriptions', label: t('Subscriptions'), icon: HeartHandshake, inMore: true }] : []),
     { to: '/', href: sectionHref('messenger'), label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
     { to: '/meeting', label: t('Meeting'), icon: Video, inMore: true },
     { to: '/wallet', label: t('Wallet'), icon: Wallet, inMore: true },

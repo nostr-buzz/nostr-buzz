@@ -79,6 +79,7 @@ import {
   createLimiter,
   createRumor,
   isStoryGiftWrap,
+  isSubscriberPostWrap,
   NIP44_UNSUPPORTED,
   nowSeconds,
   sealRumor,
@@ -1051,7 +1052,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       try {
         let message: ChatMessage | undefined;
         if (live || event.kind === 1059) {
-          if (isStoryGiftWrap(event)) return;
+          if (isStoryGiftWrap(event) || isSubscriberPostWrap(event)) return;
           if (!event.tags.some(([name, value]) => name === 'p' && value === me) || isExpired(event, nowSeconds())) return;
           const rumor = await limit(() => unwrapGiftWrap(signer, event));
           if (signal.aborted) return;
@@ -1230,7 +1231,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
       if (event.kind !== 1059 || knownIds.current.has(event.id)) return;
       knownIds.current.add(event.id);
-      if (isStoryGiftWrap(event)) return;
+      if (isStoryGiftWrap(event) || isSubscriberPostWrap(event)) return;
       const epoch = event.tags.find(([name, value]) => name === 'p' && value && epochs.has(value))?.[1];
       const target = epoch ? epochs.get(epoch) : undefined;
       if (!epoch || !target) return;

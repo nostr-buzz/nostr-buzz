@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { AtSign, Award, Check, CheckCheck, Heart, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
+import { AtSign, Award, Check, CheckCheck, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -25,12 +25,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type NotificationType, type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
 import { useMarkAllNotificationsRead, useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
+import { useMySubscriptions } from '@/hooks/useSubscriptions';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
 import { conversationRoute } from '@/lib/dm/conversation';
+import { nowSeconds } from '@/lib/dm/nip17';
 import { badgeRoute } from '@/lib/social/badges';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { postRoute } from '@/lib/social/notes';
+import { formatDay, isDue, RENEW_AHEAD } from '@/lib/social/subscriptions';
 import { cn } from '@/lib/utils';
 
 import { locale, t, tf } from '@/lib/i18n';
@@ -161,8 +164,28 @@ interface Entry { key: string; time: number; node: ReactNode }
 function useElsewhere(owner: string | undefined): Entry[] {
   const { conversations, isMuted, isArchived } = useDM();
   const { pending } = usePersonBadges(owner);
+  const subscriptions = useMySubscriptions(!!owner);
   return useMemo(() => {
     if (!owner) return [];
+    const now = nowSeconds();
+    // A subscription that needs paying (the wallet renews it on its own when it can).
+    const renewals = (subscriptions.data ?? [])
+      .filter(member => member.offered && member.paidUntil > 0 && isDue(member, now) && now - member.paidUntil < 30 * 86_400)
+      .map((member): Entry => {
+        const time = Math.min(now, member.paidUntil - RENEW_AHEAD);
+        return {
+          key: `subscription:${member.subscription.id}:${member.paidUntil}`,
+          time,
+          node: (
+            <ElsewhereRow icon={HeartHandshake} iconClassName="text-amber-500" to={`/${nip19.npubEncode(member.creator)}`} time={time}
+              avatar={<UserAvatar pubkey={member.creator} className="size-8" />}>
+              <AuthorName pubkey={member.creator} className="font-bold" />{': '}
+              {member.paidUntil > now ? tf('subscription ends {date}', { date: formatDay(member.paidUntil) }) : t('subscription ended')}
+              <span className="mt-1 block text-sm text-muted-foreground">{tf('Pay {sats} sats to renew', { sats: member.subscription.sats.toLocaleString(locale()) })}</span>
+            </ElsewhereRow>
+          ),
+        };
+      });
     const chats = conversations
       .filter(c => c.unreadCount > 0 && !c.isRequest && !isMuted(c.id) && !isArchived(c.id))
       .map((conversation): Entry => {
@@ -192,8 +215,8 @@ function useElsewhere(owner: string | undefined): Entry[] {
         </ElsewhereRow>
       ),
     }));
-    return [...chats, ...badges];
-  }, [owner, conversations, isMuted, isArchived, pending]);
+    return [...chats, ...badges, ...renewals];
+  }, [owner, conversations, isMuted, isArchived, pending, subscriptions.data]);
 }
 
 function ElsewhereRow({ icon: Icon, iconClassName, to, time, avatar, children }: {
