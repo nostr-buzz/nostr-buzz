@@ -4,6 +4,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Focus rings for the keyboard only. Browsers ring a control that code focuses after a click or a
+ * tap (a dialog's first field, the button a menu gives focus back to, a select just picked from),
+ * and the ring stayed until the next click. lib/inputModality marks the root with how the last move
+ * was made; after a pointer, every focus-visible style waits for the keyboard, except on text fields,
+ * where the typing goes. */
+@custom-variant focus-visible (&:focus-visible:where(:root:not([data-input="pointer"]) *, input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="image"]), textarea, [contenteditable]:not([contenteditable="false"])));
+
 @theme {
   --font-sans: "Inter Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Poppins", "Vazirmatn Variable", ui-sans-serif, system-ui, sans-serif;
@@ -250,6 +257,11 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The browser's own ring, on anything without a ring of its own, also waits for the keyboard. */
+  :root[data-input="pointer"] :focus-visible:not(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="image"]), textarea, [contenteditable]:not([contenteditable="false"])) {
+    outline-style: none;
   }
 
   body {

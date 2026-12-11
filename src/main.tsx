@@ -13,6 +13,7 @@ import '@fontsource/poppins/800.css';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { recoverFromMissingChunks } from '@/lib/appUpdate';
 import { setupHaptics } from '@/lib/haptics';
+import { watchInputModality } from '@/lib/inputModality';
 import { watchInstallPrompt } from '@/lib/install';
 import { isIOS, isStandalone, registerServiceWorker } from '@/lib/push/client';
 import App from './App.tsx';
@@ -26,6 +27,8 @@ recoverFromMissingChunks();
 watchInstallPrompt();
 // iPhone has no web vibration API: get ready to use the system haptic instead.
 setupHaptics();
+// Focus rings for the keyboard only: a click or a tap leaves none behind (index.css).
+watchInputModality();
 
 // The page's own scrollbar comes once the page has loaded: the first screen doesn't need it.
 let detachPageScrollbars: (() => void) | undefined;
