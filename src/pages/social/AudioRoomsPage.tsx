@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAudioRooms } from '@/hooks/useAudioRooms';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { joinAudioRoom, useAudioRoom } from '@/lib/audioRoomSession';
 import { type AudioRoomListing, audioRoomPath } from '@/lib/audioRooms';
@@ -94,6 +95,7 @@ function RoomLine({ room, here }: { room: AudioRoomListing; here: boolean }) {
 
 function StartRoomDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const { user, metadata } = useCurrentUser();
+  const { settings: { noiseRemoval } } = useChatSettings();
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,7 +110,7 @@ function StartRoomDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
     setError('');
     try {
       const info = await createMeeting(newSlug(name), name, '', user, AbortSignal.timeout(20_000), false, true);
-      void joinAudioRoom({ slug: info.slug, title: info.title, name: displayName(user.pubkey, metadata).slice(0, 60), author: user, host: true });
+      void joinAudioRoom({ slug: info.slug, title: info.title, name: displayName(user.pubkey, metadata).slice(0, 60), author: user, host: true, noiseRemoval });
       onOpenChange(false);
       void navigate(audioRoomPath(info.slug));
     } catch (reason) {

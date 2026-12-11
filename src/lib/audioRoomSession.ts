@@ -120,7 +120,7 @@ function sendHand(current: Session, up: boolean) {
  * Join a room: the host with their account (and a session key for moving people on stage),
  * anyone else signed in so the room shows who they are, or as an anonymous guest.
  */
-export async function joinAudioRoom(options: { slug: string; title: string; name: string; author?: MeetingAuthor; host: boolean }) {
+export async function joinAudioRoom(options: { slug: string; title: string; name: string; author?: MeetingAuthor; host: boolean; noiseRemoval?: boolean }) {
   if (session?.slug === options.slug && state.phase === 'live') return;
   leaveAudioRoom();
   const controller = new AbortController();
@@ -132,9 +132,13 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
   try {
     const grant = await joinMeeting(options.slug, options.name, '', controller.signal, options.author, observer?.pubkey);
     if ('waiting' in grant) throw new Error(t('This room asks to wait for the host.'));
-    const { DisconnectReason, Room: LiveRoom, RoomEvent, Track } = await import('livekit-client');
+    const [{ DisconnectReason, Room: LiveRoom, RoomEvent, Track }, { filterRoomMicrophone }] = await Promise.all([
+      import('livekit-client'), import('@/lib/calls/noiseFilter'),
+    ]);
     controller.signal.throwIfAborted();
     room = new LiveRoom({ adaptiveStream: false, dynacast: false });
+    // On stage, only the speaker's voice: no keyboard, fan or street behind it.
+    filterRoomMicrophone(room, () => !!options.noiseRemoval);
     const sounds = document.createElement('div');
     sounds.hidden = true;
     document.body.append(sounds);

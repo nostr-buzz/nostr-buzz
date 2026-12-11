@@ -6,6 +6,14 @@ import { t, tf } from '@/lib/i18n';
 type Kind = 'audioinput' | 'videoinput' | 'audiooutput';
 type OutputPicker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
 
+/** An on/off choice under the devices, such as the data saver. */
+export interface DeviceToggle {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
 /** The device in use, and how to move to another one. */
 export interface DeviceRoute {
   /** The device's id, or '' for the system's default. */
@@ -31,12 +39,12 @@ function unnamed(kind: Kind, n: number) {
 
 const canRouteAudio = typeof HTMLMediaElement !== 'undefined' && typeof HTMLMediaElement.prototype.setSinkId === 'function';
 
-/** Microphone, camera and speaker pickers for a call or meeting under way, plus its data saver. */
-export function DeviceSettings({ microphone, camera, speaker, dataSaver }: {
+/** Microphone, camera and speaker pickers for a call or meeting under way, and its on/off choices. */
+export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
   microphone?: DeviceRoute;
   camera?: DeviceRoute;
   speaker?: DeviceRoute;
-  dataSaver?: { checked: boolean; onChange: (checked: boolean) => void };
+  toggles?: DeviceToggle[];
 }) {
   const media: OutputPicker | undefined = navigator.mediaDevices;
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -46,7 +54,7 @@ export function DeviceSettings({ microphone, camera, speaker, dataSaver }: {
   const [picked, setPicked] = useState<MediaDeviceInfo>();
   const [pending, setPending] = useState<Kind>();
   const [error, setError] = useState('');
-  const saverId = useId();
+  const toggleId = useId();
 
   useEffect(() => {
     if (!media?.enumerateDevices) return;
@@ -125,13 +133,17 @@ export function DeviceSettings({ microphone, camera, speaker, dataSaver }: {
       {speaker && !canRouteAudio && (
         <p className="text-sm text-muted-foreground">{t('This browser uses your system audio route. Check your device’s sound controls for available outputs.')}</p>
       )}
-      {dataSaver && (
-        <div className={rows.length || speaker ? 'flex items-center justify-between gap-4 border-t pt-4' : 'flex items-center justify-between gap-4'}>
-          <label htmlFor={saverId} className="grid gap-0.5">
-            <span className="text-sm font-medium">{t('Use less data')}</span>
-            <span className="text-xs text-muted-foreground">{t('Video at 360p')}</span>
-          </label>
-          <Switch id={saverId} checked={dataSaver.checked} onCheckedChange={dataSaver.onChange} />
+      {toggles.length > 0 && (
+        <div className={rows.length || speaker ? 'grid gap-4 border-t pt-4' : 'grid gap-4'}>
+          {toggles.map(({ label, description, checked, onChange }, i) => (
+            <div key={label} className="flex items-center justify-between gap-4">
+              <label htmlFor={`${toggleId}-${i}`} className="grid gap-0.5">
+                <span className="text-sm font-medium">{label}</span>
+                <span className="text-xs text-muted-foreground">{description}</span>
+              </label>
+              <Switch id={`${toggleId}-${i}`} checked={checked} onCheckedChange={onChange} />
+            </div>
+          ))}
         </div>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

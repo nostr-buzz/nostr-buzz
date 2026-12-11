@@ -2,28 +2,28 @@ import { Settings2 } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import type { InputKind } from '@/lib/calls/mediaRoom';
-import { DeviceSettings } from './DeviceSettings';
+import { DeviceSettings, type DeviceToggle } from './DeviceSettings';
 
 import { t } from '@/lib/i18n';
 
-/** Microphone, camera and speaker for the call under way, and its data saver. */
-export function CallSettings({ audioRef, localStream, video, visible, onOpenChange, onChooseInput, dataSaver }: {
+/** Microphone, camera and speaker for the call under way, and its data saver and noise removal. */
+export function CallSettings({ audioRef, inputDevice, video, visible, onOpenChange, onChooseInput, toggles }: {
   audioRef: RefObject<HTMLAudioElement | null>;
-  localStream: MediaStream | null;
+  /** The microphone or camera in use. */
+  inputDevice: (kind: InputKind) => string;
   /** The call has a camera to choose. */
   video: boolean;
   visible: boolean;
   onOpenChange: (open: boolean) => void;
   onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
-  dataSaver?: { checked: boolean; onChange: (checked: boolean) => void };
+  toggles: DeviceToggle[];
 }) {
   const [open, setOpen] = useState(false);
-  // Read when the panel opens: the speaker can change under it (unplugged, or another app).
-  const [speaker, setSpeaker] = useState('');
+  // Read when the panel opens: devices can change under it (unplugged, or another app).
+  const [inUse, setInUse] = useState({ microphone: '', camera: '', speaker: '' });
   useSpeakerFallback(audioRef);
-  const inUse = (track?: MediaStreamTrack) => track?.getSettings().deviceId ?? '';
   const change = (next: boolean) => {
-    if (next) setSpeaker(audioRef.current?.sinkId ?? '');
+    if (next) setInUse({ microphone: inputDevice('audioinput'), camera: inputDevice('videoinput'), speaker: audioRef.current?.sinkId ?? '' });
     setOpen(next);
     onOpenChange(next);
   };
@@ -39,17 +39,17 @@ export function CallSettings({ audioRef, localStream, video, visible, onOpenChan
         className="z-[110] max-h-[65dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
         <PopoverTitle className="mb-3">{t('Call settings')}</PopoverTitle>
         <DeviceSettings
-          microphone={{ current: inUse(localStream?.getAudioTracks()[0]), choose: id => onChooseInput('audioinput', id) }}
-          camera={video ? { current: inUse(localStream?.getVideoTracks()[0]), choose: id => onChooseInput('videoinput', id) } : undefined}
+          microphone={{ current: inUse.microphone, choose: id => onChooseInput('audioinput', id) }}
+          camera={video ? { current: inUse.camera, choose: id => onChooseInput('videoinput', id) } : undefined}
           speaker={{
-            current: speaker,
+            current: inUse.speaker,
             choose: async id => {
               const audio = audioRef.current;
               if (!audio) throw new Error('No call audio');
               await audio.setSinkId(id);
             },
           }}
-          dataSaver={dataSaver}
+          toggles={toggles}
         />
       </PopoverContent>
     </Popover>

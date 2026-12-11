@@ -6,6 +6,7 @@ import {
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallSettings } from './CallSettings';
+import type { DeviceToggle } from './DeviceSettings';
 import { PipButton, PipOverlay } from './PipTile';
 import { SystemPip } from './SystemPip';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -20,6 +21,7 @@ import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
+import { supportsNoiseFilter } from '@/lib/calls/support';
 import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
@@ -122,9 +124,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
-  const { settings: { callDataSaver }, updateSettings } = useChatSettings();
+  const { settings: { callDataSaver, noiseRemoval }, updateSettings } = useChatSettings();
   /** Read when a call joins; later changes go to the room under way. */
   const dataSaver = useRef(callDataSaver);
+  const noiseFilter = useRef(noiseRemoval);
 
   const [session, setSession] = useState<Session | null>(null);
   const activeSession = useRef<Session | null>(null);
@@ -309,7 +312,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         onQuality: measured => { if (current()) setQuality(measured); },
         onPeerState: state => { if (current()) setPeer(state); },
         onEnded: () => end(t('Call ended')),
-      }, { dataSaver: dataSaver.current });
+      }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current });
       if (current()) {
         room.current = connected;
         setRoomReady(true);
@@ -567,6 +570,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
     dataSaver.current = callDataSaver;
     if (roomReady) room.current?.setDataSaver(callDataSaver).catch(() => setControlError(t('Could not change the camera')));
   }, [roomReady, callDataSaver]);
+  useEffect(() => {
+    noiseFilter.current = noiseRemoval;
+    if (roomReady) room.current?.setNoiseFilter(noiseRemoval).catch(() => undefined);
+  }, [roomReady, noiseRemoval]);
 
   // A small window needs only a small picture: the bandwidth it saves goes to the sound.
   useEffect(() => {
@@ -755,6 +762,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setLocalStream(new MediaStream(stream.getTracks()));
   };
 
+  const inputDevice = (kind: InputKind) => {
+    if (session?.roomCall) return room.current?.inputDevice(kind) ?? '';
+    const track = kind === 'audioinput' ? localStream?.getAudioTracks()[0] : localStream?.getVideoTracks()[0];
+    return track?.getSettings().deviceId ?? '';
+  };
+  // Older calls run straight between the two devices, without these.
+  const toggles: DeviceToggle[] = !session?.roomCall ? [] : [
+    ...(supportsNoiseFilter() ? [{
+      label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
+      onChange: (on: boolean) => updateSettings({ noiseRemoval: on }),
+    }] : []),
+    { label: t('Use less data'), description: t('Video at 360p'), checked: callDataSaver, onChange: (on: boolean) => updateSettings({ callDataSaver: on }) },
+  ];
+
   const value = useMemo<CallContextValue>(() => ({ supported, phase, startCall }), [supported, phase, startCall]);
 
   return (
@@ -790,7 +811,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onToggleCamera={toggleCamera}
           onFlipCamera={() => void flipCamera()}
           onChooseInput={chooseInput}
-          dataSaver={session.roomCall ? { checked: callDataSaver, onChange: on => updateSettings({ callDataSaver: on }) } : undefined}
+          inputDevice={inputDevice}
+          toggles={toggles}
         />
       )}
     </CallContext.Provider>
@@ -828,7 +850,8 @@ interface CallScreenProps {
   onToggleCamera: () => void;
   onFlipCamera: () => void;
   onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
-  dataSaver?: { checked: boolean; onChange: (checked: boolean) => void };
+  inputDevice: (kind: InputKind) => string;
+  toggles: DeviceToggle[];
 }
 
 function CallScreen(props: CallScreenProps) {
@@ -1213,8 +1236,8 @@ function CallScreen(props: CallScreenProps) {
             </RoundButton>
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
-                <CallSettings audioRef={audioRef} localStream={localStream} video={!!(session.video || session.roomCall)} visible={!collapsed}
-                  onOpenChange={setSettingsOpen} onChooseInput={props.onChooseInput} dataSaver={props.dataSaver} />
+                <CallSettings audioRef={audioRef} inputDevice={props.inputDevice} video={!!(session.video || session.roomCall)} visible={!collapsed}
+                  onOpenChange={setSettingsOpen} onChooseInput={props.onChooseInput} toggles={props.toggles} />
                 <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Settings')}</span>
               </div>
             )}

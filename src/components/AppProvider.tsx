@@ -52,6 +52,7 @@ const ChatSettingsSchema = z.partial(z.object({
   smallPictures: z.boolean(),
   compressVideos: z.boolean(),
   callDataSaver: z.boolean(),
+  noiseRemoval: z.boolean(),
   defaultTimer: z.int().check(z.gte(0), z.lte(365 * 24 * 60 * 60)),
   spamFilter: z.boolean(),
   trustScores: z.boolean(),

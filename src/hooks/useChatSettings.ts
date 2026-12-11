@@ -25,6 +25,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   smallPictures: true,
   compressVideos: true,
   callDataSaver: false,
+  noiseRemoval: true,
   defaultTimer: 0,
   spamFilter: true,
   trustScores: true,

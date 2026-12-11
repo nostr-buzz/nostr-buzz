@@ -72,6 +72,7 @@ import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { formatDistanceToNow } from 'date-fns';
 
 import { pushGet } from '@/lib/push/store';
+import { supportsNoiseFilter } from '@/lib/calls/support';
 import { cn } from '@/lib/utils';
 
 import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
@@ -712,6 +713,7 @@ function ChatsSection() {
   const [receipts, setReceipts] = useSetting('readReceipts');
   const [compressVideos, setCompressVideos] = useSetting('compressVideos');
   const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
+  const [noiseRemoval, setNoiseRemoval] = useSetting('noiseRemoval');
 
   return (
     <Section title={t('Chats')}>
@@ -740,6 +742,14 @@ function ChatsSection() {
         checked={callDataSaver}
         onCheckedChange={setCallDataSaver}
       />
+      {supportsNoiseFilter() && (
+        <SettingSwitch
+          label={t('Noise removal')}
+          description={t('Keeps only your voice in calls, meetings and rooms')}
+          checked={noiseRemoval}
+          onCheckedChange={setNoiseRemoval}
+        />
+      )}
       <SettingSwitch
         label={t('Buzzes from strangers')}
         description={t('From people you don\'t follow')}

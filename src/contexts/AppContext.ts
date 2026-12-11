@@ -65,6 +65,8 @@ export interface ChatSettings {
   compressVideos: boolean;
   /** Calls and meetings send and receive video at 360p, and voice at 24 kbps (this device only). */
   callDataSaver: boolean;
+  /** Take background noise out of the microphone in calls, meetings and audio rooms (this device only). */
+  noiseRemoval: boolean;
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */

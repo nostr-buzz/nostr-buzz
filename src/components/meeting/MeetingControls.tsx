@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom';
 import { ConnectionState, MediaDeviceFailure, Track, type Room } from 'livekit-client';
 import { Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { DeviceSettings } from '@/components/calls/DeviceSettings';
+import { useChatSettings } from '@/hooks/useChatSettings';
+import { supportsNoiseFilter } from '@/lib/calls/support';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -44,6 +46,7 @@ type DeviceKind = 'audioinput' | 'videoinput' | 'audiooutput';
 /** Microphone, camera and speaker, changed while the meeting goes on. */
 function MeetingDevices({ room }: { room: Room }) {
   const [open, setOpen] = useState(false);
+  const { settings: { noiseRemoval }, updateSettings } = useChatSettings();
   const local = room.localParticipant;
   const inUse = (kind: DeviceKind) => {
     const source = kind === 'audioinput' ? Track.Source.Microphone : Track.Source.Camera;
@@ -67,7 +70,11 @@ function MeetingDevices({ room }: { room: Room }) {
       </PopoverTrigger>
       <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Devices')} className="max-h-[65dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
         <PopoverTitle className="mb-3">{t('Devices')}</PopoverTitle>
-        {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} speaker={route('audiooutput')} />}
+        {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} speaker={route('audiooutput')}
+          toggles={supportsNoiseFilter() ? [{
+            label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
+            onChange: on => updateSettings({ noiseRemoval: on }),
+          }] : []} />}
       </PopoverContent>
     </Popover>
   );

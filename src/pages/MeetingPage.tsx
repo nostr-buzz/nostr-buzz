@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Link2, LockKeyhole, Video } from 'lucide-react';
-import { AudioPresets, DisconnectReason, Room, RoomEvent, VideoPresets } from 'livekit-client';
+import { AudioPresets, DisconnectReason, Room, RoomEvent, Track, VideoPresets } from 'livekit-client';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -21,6 +21,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
 import { iceServers, mediaRelay } from '@/lib/calls/ice';
+import { filterMicrophone, filterRoomMicrophone, warmNoiseFilter } from '@/lib/calls/noiseFilter';
 import { patientReconnect } from '@/lib/calls/reconnect';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
@@ -65,7 +66,9 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
 } & Omit<MeetingPageProps, 'slug' | 'hash'>) {
   const { user, metadata } = useCurrentUser();
   const { phase } = useCalls();
-  const { settings: { callDataSaver } } = useChatSettings();
+  const { settings: { callDataSaver, noiseRemoval } } = useChatSettings();
+  // Read by the room's events, which outlive the render that set them up.
+  const noiseFilter = useRef(noiseRemoval);
   const navigate = useNavigate();
   const lookup = async (signal: AbortSignal) => {
     const found = await getMeeting(slug, signal);
@@ -100,6 +103,11 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   useEffect(() => { shrunk.current = minimized; }, [minimized]);
   const reportLive = useEffectEvent(onLive);
   useEffect(() => { reportLive(!!active); }, [active]);
+  // Switched in the meeting's Devices panel or in Settings: the microphone follows at once.
+  useEffect(() => {
+    noiseFilter.current = noiseRemoval;
+    if (active) void filterMicrophone(active.localParticipant.getTrackPublication(Track.Source.Microphone)?.track, noiseRemoval).catch(() => undefined);
+  }, [active, noiseRemoval]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,6 +135,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     setError('');
     setConnecting(true);
     void iceServers();
+    if (noiseRemoval) warmNoiseFilter();
     let room: Room | undefined;
     let pendingTicket: string | undefined;
     const guest = host ? sessionAuthor : temporaryMeetingIdentity();
@@ -164,6 +173,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       });
       session.current = room;
       const joined = room;
+      filterRoomMicrophone(room, () => noiseFilter.current);
       room.on(RoomEvent.Disconnected, reason => {
         if (session.current !== joined) return;
         session.current = null;

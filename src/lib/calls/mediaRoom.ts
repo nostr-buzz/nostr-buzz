@@ -7,6 +7,7 @@ import {
 import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
 import { finalizeEvent } from 'nostr-tools';
 import { iceServers, mediaRelay } from './ice';
+import { filterMicrophone, warmNoiseFilter } from './noiseFilter';
 import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
 
@@ -43,6 +44,8 @@ export type InputKind = 'audioinput' | 'videoinput';
 export interface MediaRoomOptions {
   /** Video at 360p both ways and the lighter voice stream, for metered or slow connections. */
   dataSaver?: boolean;
+  /** Take background noise out of the microphone (RNNoise on this device). */
+  noiseFilter?: boolean;
 }
 
 type Facing = 'user' | 'environment';
@@ -73,6 +76,9 @@ export interface MediaRoomHandle {
   /** Move the microphone or camera to another device, mid-call. */
   setInput(kind: InputKind, deviceId: string): Promise<void>;
   setDataSaver(enabled: boolean): Promise<void>;
+  setNoiseFilter(enabled: boolean): Promise<void>;
+  /** The microphone or camera in use, as the device list names it. */
+  inputDevice(kind: InputKind): string;
   close(): void;
 }
 
@@ -155,8 +161,9 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   capture.catch(() => undefined);
   // The relay's credentials come with the access grant, not after it.
   void iceServers();
+  if (options.noiseFilter) warmNoiseFilter();
   try {
-    return await joinWithCapture(invite, signal, callbacks, capture, !!options.dataSaver);
+    return await joinWithCapture(invite, signal, callbacks, capture, options);
   } catch (error) {
     releaseCapture();
     throw error;
@@ -164,7 +171,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
 }
 
 async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callbacks: MediaRoomCallbacks,
-  capture: Promise<LocalTrack[]>, saving: boolean): Promise<MediaRoomHandle> {
+  capture: Promise<LocalTrack[]>, options: MediaRoomOptions): Promise<MediaRoomHandle> {
   const { roomKey, mediaKey, callId } = deriveCallKeys(invite.secret);
   const keyProvider = new ExternalE2EEKeyProvider({ keySize: 256 });
   let grant: Awaited<ReturnType<typeof brokerGrant>>;
@@ -218,7 +225,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let joined = false;
   let presence: 'waiting' | 'connected' | 'reconnecting' = 'waiting';
   let facing: Facing = 'user';
-  let dataSaver = saving;
+  let dataSaver = !!options.dataSaver;
+  let noiseFilter = !!options.noiseFilter;
   /** A camera picked by name; flipping between front and back goes back to choosing by side. */
   let cameraDevice: string | undefined;
   let camera: LocalTrack | undefined;
@@ -541,6 +549,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     syncPeer();
     tuneAudio();
     active.throwIfAborted();
+    // The voice goes out at once; the filter joins it as soon as it has loaded.
+    if (noiseFilter) void change(() => filterMicrophone(mic, true)).catch(() => undefined);
     return {
       close: () => close(),
       setMuted: muted => change(async () => {
@@ -578,6 +588,11 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         }
         if (kind === 'videoinput') cameraDevice = deviceId;
       }),
+      setNoiseFilter: enabled => change(async () => {
+        noiseFilter = enabled;
+        await filterMicrophone(mic, enabled);
+      }),
+      inputDevice: kind => (kind === 'audioinput' ? mic : camera)?.mediaStream?.getTracks()[0]?.getSettings().deviceId ?? '',
       setDataSaver: enabled => change(async () => {
         if (enabled === dataSaver) return;
         dataSaver = enabled;
