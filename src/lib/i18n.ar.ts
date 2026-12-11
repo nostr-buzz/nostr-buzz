@@ -4,6 +4,7 @@ export const ar: Record<string, string> = {
   "Blur": "ضبابي",
   "Call settings": "إعدادات المكالمة",
   "Camera {n}": "الكاميرا {n}",
+  "Cancel send later": "إلغاء الإرسال لاحقًا",
   "Clown": "مهرج",
   "Cool": "بارد",
   "Crown": "تاج",

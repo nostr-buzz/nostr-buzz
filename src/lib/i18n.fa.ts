@@ -4,6 +4,7 @@ export const fa: Record<string, string> = {
   "Blur": "محو",
   "Call settings": "تنظیمات تماس",
   "Camera {n}": "دوربین {n}",
+  "Cancel send later": "لغو ارسال بعداً",
   "Clown": "دلقک",
   "Cool": "سرد",
   "Crown": "تاج",
