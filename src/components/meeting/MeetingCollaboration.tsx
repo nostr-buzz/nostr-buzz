@@ -77,7 +77,7 @@ function CollaborationPanel({ session, onActivity, audience }: { session: Meetin
       <PageTabsList aria-label={t('Meeting tools')}>
         {([
           ['chat', t('Chat'), MessageSquare, false], ['files', fileCount ? tf('Files ({n})', { n: fileCount }) : t('Files'), Folder, false],
-          ['board', t('Whiteboard'), Pencil, false], ['polls', t('Polls'), Vote, unseen.polls], ['ask', t('Q&A'), MessageCircleQuestion, unseen.ask],
+          ['board', t('Board'), Pencil, false], ['polls', t('Polls'), Vote, unseen.polls], ['ask', t('Q&A'), MessageCircleQuestion, unseen.ask],
         ] as const).map(([value, label, Icon, fresh]) => (
           <PageTabsTrigger key={value} value={value}>
             <Icon aria-hidden="true" className="hidden size-4 shrink-0 @[32rem]:block" />{label}
