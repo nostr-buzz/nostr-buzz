@@ -4,6 +4,7 @@ import * as React from "react"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "@animate-ui/react/primitives/radix-ui/dialog"
 
+import { focusRoom } from "@/components/ui/focusRoom"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -162,7 +163,7 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
     <ScrollArea asChild data-modal-scroll="" className="flex-auto">
       <div
         data-slot="dialog-body"
-        className={cn("relative overscroll-contain scroll-py-2", className)}
+        className={cn("relative overscroll-contain scroll-py-2", focusRoom(className), className)}
         {...props}
       />
     </ScrollArea>
