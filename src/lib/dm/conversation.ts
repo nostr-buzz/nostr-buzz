@@ -203,7 +203,9 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
     return '📎 File';
   }
   const text = message.content.replace(/\s+/g, ' ').trim();
-  if (/^https:\/\/\S+\.(?:png|jpe?g|gif|webp|avif)(?:\?\S*)?$/i.test(text)) return '📷 Photo';
+  // GIFs from the picker live on KLIPY's hosts (src/lib/gifs.ts).
+  if (/^https:\/\/(?:static\d?\.klipy\.com\/\S+|\S+\.gif(?:\?\S*)?)$/i.test(text)) return '🎞️ GIF';
+  if (/^https:\/\/\S+\.(?:png|jpe?g|webp|avif)(?:\?\S*)?$/i.test(text)) return '📷 Photo';
   if (isLocationMessage(text)) return '📍 Location';
   return text;
 }

@@ -3,12 +3,13 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, X } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import { GifPicker } from '@/components/chat/GifPicker';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
 import { SplitBillDialog } from '@/components/chat/SplitBillDialog';
@@ -43,6 +44,8 @@ import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { formatPostTime } from '@/lib/social/postQueue';
 import { cn } from '@/lib/utils';
 
+import { type Gif, gifSearchAvailable } from '@/lib/gifs';
+import { rememberMediaSize } from '@/lib/media/dimensions';
 import { t, tf } from '@/lib/i18n';
 const MAX_SUGGESTIONS = 6;
 
@@ -148,6 +151,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const [makingPoll, setMakingPoll] = useState(false);
   const [startingGame, setStartingGame] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
+  const [choosingGif, setChoosingGif] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -372,6 +376,15 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     offerFiles(files);
   };
 
+  // A GIF goes out at once, as a message of its own: KLIPY's link, which Nostr apps show as a picture.
+  const sendGif = (gif: Gif) => {
+    if (!canEncrypt) return;
+    rememberMediaSize(gif.full.url, { width: gif.full.width, height: gif.full.height });
+    const reply = replyTo ?? undefined;
+    if (replyTo) onCancelReply();
+    sendText(conversation.id, gif.full.url, { replyTo: reply, subject }).catch(fail(t('Message failed')));
+  };
+
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
     const view = field.current;
     if (!view || !canEncrypt) return;
@@ -432,6 +445,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
         {makingPoll && <ChatPollDialog conversationId={conversation.id} onClose={() => setMakingPoll(false)} />}
         {startingGame && <NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} />}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
+        {choosingGif && <GifPicker onPick={sendGif} onClose={() => setChoosingGif(false)} />}
         {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
           onOpenChange={setScheduling} onChange={(at) => at !== undefined && schedule(at)} />}
         {owner && !editing && <ScheduledMessagesButton owner={owner} conversationId={conversation.id} />}
@@ -510,6 +524,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top">
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
+                {gifSearchAvailable && <DropdownMenuItem onSelect={() => setChoosingGif(true)}><ImagePlay />{t('GIF')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
                 {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}

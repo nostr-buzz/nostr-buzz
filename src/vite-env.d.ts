@@ -14,6 +14,8 @@ interface ImportMetaEnv {
   readonly VITE_CALL_BROKER_URL?: string;
   /** Domain for free name@domain addresses (NIP-05). Defaults to nostr.buzz. */
   readonly VITE_NIP05_DOMAIN?: string;
+  /** KLIPY app key for GIF search (src/lib/gifs.ts). Public; without it GIF search is hidden. */
+  readonly VITE_KLIPY_APP_KEY?: string;
 }
 
 interface ImportMeta {

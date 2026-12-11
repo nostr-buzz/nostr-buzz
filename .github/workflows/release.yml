@@ -107,6 +107,9 @@ jobs:
           # notifications only work while the app is open.
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
           VITE_CALL_BROKER_URL: ${{ vars.CALL_BROKER_URL }}
+          # Optional: KLIPY app key for GIF search (src/lib/gifs.ts). Public, so a variable, not a
+          # secret. Without it, GIF search is hidden.
+          VITE_KLIPY_APP_KEY: ${{ vars.KLIPY_APP_KEY }}
 
       # The wallet host's tests: the server builds it from this commit too.
       - name: Test the wallet host
