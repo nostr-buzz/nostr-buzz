@@ -1,25 +1,25 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ConnectionState, type Room } from 'livekit-client';
-import { Download, Folder, MessageSquare, Paperclip, Pencil, Send, X } from 'lucide-react';
+import { Download, Folder, MessageCircleQuestion, MessageSquare, Paperclip, Pencil, Send, Vote, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { CHAT_LENGTH, MeetingCollaborationSession } from './meetingCollaborationSession';
-import type { CollaborationAuthor } from './collaborationAuthor';
+import { authorLabel as senderLabel } from './collaborationAuthor';
+import { PollsPanel, QuestionsPanel } from './MeetingAsk';
 import { MeetingWhiteboard } from './MeetingWhiteboard';
 
 import { t, tf } from '@/lib/i18n';
-function senderLabel(sender: CollaborationAuthor, room: Room) {
-  return sender.identity === room.localParticipant.identity ? tf('{name} (you)', { name: sender.name }) : sender.name;
-}
 
 /** `onActivity` reports chat lines and files from other people, and whether the panel was on screen. */
 type ActivityHandler = (count: number, visible: boolean) => void;
 
-function CollaborationPanel({ session, onActivity }: { session: MeetingCollaborationSession; onActivity?: ActivityHandler }) {
+function CollaborationPanel({ session, onActivity, audience }: { session: MeetingCollaborationSession; onActivity?: ActivityHandler; audience?: string[] }) {
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   useEffect(() => session.listen(), [session]);
+  const audienceKey = audience?.join('\n');
+  useEffect(() => session.setAudience(audienceKey === undefined ? undefined : audienceKey.split('\n').filter(Boolean)), [session, audienceKey]);
   const panel = useRef<HTMLElement>(null);
   const known = useRef(new Set<string>());
   const [tab, setTab] = useState('chat');
@@ -37,14 +37,32 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
 
   useEffect(() => {
     let fresh = 0;
-    for (const item of [...state.messages, ...state.files]) {
+    for (const item of [...state.messages, ...state.files, ...state.polls.map(p => ({ id: p.id, sender: p.by })), ...state.questions.map(q => ({ id: q.id, sender: q.by }))]) {
       if (known.current.has(item.id)) continue;
       known.current.add(item.id);
       if (item.sender.identity !== room.localParticipant.identity) fresh++;
     }
     // offsetParent is null while an ancestor is display: none (collapsed, focus or fullscreen).
     if (fresh) onActivity?.(fresh, !!panel.current?.offsetParent);
-  }, [state.messages, state.files, room, onActivity]);
+  }, [state.messages, state.files, state.polls, state.questions, room, onActivity]);
+
+  // Polls and questions this person has not looked at yet get a dot on their tab.
+  const [seen, setSeen] = useState({ polls: new Set<string>(), ask: new Set<string>() });
+  const me = room.localParticipant.identity;
+  const unseen = {
+    polls: tab !== 'polls' && state.polls.some(poll => poll.by.identity !== me && !seen.polls.has(poll.id)),
+    ask: tab !== 'ask' && state.questions.some(question => question.by.identity !== me && !seen.ask.has(question.id)),
+  };
+  function switchTab(next: string) {
+    nearBottom.current = true;
+    if ([tab, next].some(value => value === 'polls' || value === 'ask')) {
+      setSeen(previous => ({
+        polls: tab === 'polls' || next === 'polls' ? new Set(state.polls.map(poll => poll.id)) : previous.polls,
+        ask: tab === 'ask' || next === 'ask' ? new Set(state.questions.map(question => question.id)) : previous.ask,
+      }));
+    }
+    setTab(next);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,14 +73,15 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
   const fileCount = state.files.length;
 
   return <section ref={panel} aria-label={t('Meeting collaboration')} className="@container flex min-h-0 w-full min-w-0 flex-col rounded-xl border bg-card p-3 text-card-foreground lg:flex-1">
-    <Tabs value={tab} onValueChange={value => { nearBottom.current = true; setTab(value); }} className="min-h-0 min-w-0 flex-1 gap-3">
+    <Tabs value={tab} onValueChange={switchTab} className="min-h-0 min-w-0 flex-1 gap-3">
       <PageTabsList aria-label={t('Meeting tools')}>
         {([
-          ['chat', t('Chat'), MessageSquare], ['files', fileCount ? tf('Files ({n})', { n: fileCount }) : t('Files'), Folder],
-          ['board', t('Whiteboard'), Pencil],
-        ] as const).map(([value, label, Icon]) => (
+          ['chat', t('Chat'), MessageSquare, false], ['files', fileCount ? tf('Files ({n})', { n: fileCount }) : t('Files'), Folder, false],
+          ['board', t('Whiteboard'), Pencil, false], ['polls', t('Polls'), Vote, unseen.polls], ['ask', t('Q&A'), MessageCircleQuestion, unseen.ask],
+        ] as const).map(([value, label, Icon, fresh]) => (
           <PageTabsTrigger key={value} value={value}>
-            <Icon aria-hidden="true" className="hidden size-4 shrink-0 @[20rem]:block" />{label}
+            <Icon aria-hidden="true" className="hidden size-4 shrink-0 @[32rem]:block" />{label}
+            {fresh && <span className="size-2 shrink-0 rounded-full bg-primary"><span className="sr-only">{t('New')}</span></span>}
           </PageTabsTrigger>
         ))}
       </PageTabsList>
@@ -84,6 +103,7 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
             </div>)}
           </div>
         </ScrollArea>
+        {state.roomOnly && <p className="shrink-0 text-sm text-muted-foreground">{t('Chat goes to your breakout room only.')}</p>}
         <form onSubmit={submit} className="flex shrink-0 items-end gap-2">
           <Textarea value={draft} onChange={e => setDraft(e.target.value)} aria-label={t('Message everyone in the room')}
             placeholder={t('Message everyone…')} maxLength={CHAT_LENGTH} rows={2} disabled={!connected}
@@ -130,6 +150,16 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
           </ul>
         </ScrollArea>
       </TabsContent>
+      <TabsContent value="polls" className="flex min-h-0 min-w-0 flex-col">
+        <ScrollArea className="max-h-[60dvh] lg:max-h-none lg:flex-1" viewportClassName="overscroll-contain">
+          <PollsPanel session={session} state={state} connected={connected} room={room} />
+        </ScrollArea>
+      </TabsContent>
+      <TabsContent value="ask" className="flex min-h-0 min-w-0 flex-col">
+        <ScrollArea className="max-h-[60dvh] lg:max-h-none lg:flex-1" viewportClassName="overscroll-contain">
+          <QuestionsPanel session={session} state={state} connected={connected} room={room} />
+        </ScrollArea>
+      </TabsContent>
       <TabsContent value="board" className="flex min-h-0 min-w-0 flex-col">
         <ScrollArea className="lg:flex-1">
           <MeetingWhiteboard key={state.connection} strokes={state.strokes} connected={connected}
@@ -140,7 +170,11 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
   </section>;
 }
 
-export function MeetingCollaboration({ room, onActivity }: { room: Room; onActivity?: ActivityHandler }) {
+export function MeetingCollaboration({ room, onActivity, audience }: {
+  room: Room; onActivity?: ActivityHandler;
+  /** In a breakout room, the people chat reaches. */
+  audience?: string[];
+}) {
   const session = useMemo(() => new MeetingCollaborationSession(room), [room]);
-  return <CollaborationPanel key={session.key} session={session} onActivity={onActivity} />;
+  return <CollaborationPanel key={session.key} session={session} onActivity={onActivity} audience={audience} />;
 }

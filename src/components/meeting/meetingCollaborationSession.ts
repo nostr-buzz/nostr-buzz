@@ -1,5 +1,6 @@
 import { t } from '@/lib/i18n';
 import { ConnectionState, RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client';
+import { askMemory, openAsk, type AskRequest, type Poll, type Question } from './askProtocol';
 import { collaborationAuthor, type CollaborationAuthor } from './collaborationAuthor';
 import { RoomFiles, type SharedFile } from './meetingFiles';
 import { mergeStrokes, openWhiteboard, type Stroke } from './whiteboardProtocol';
@@ -20,9 +21,21 @@ interface Snapshot {
   messages: ChatLine[];
   files: SharedFile[];
   strokes: Stroke[];
+  polls: Poll[];
+  questions: Question[];
+  /** The host who keeps polls and questions, if one is here. */
+  keeper?: string;
+  /** This person's own choice in each poll they answered. */
+  voted: Record<string, number>;
+  /** The questions this person raised. */
+  upvoted: string[];
   sendingChat: boolean;
+  /** In a breakout room: chat reaches that room only. */
+  roomOnly: boolean;
   error: string;
 }
+
+const NO_ASK = { polls: [], questions: [], voted: {}, upvoted: [] };
 
 function chatText(value: string) {
   // Keep tabs and line breaks, strip other controls including bidi overrides.
@@ -32,11 +45,15 @@ function chatText(value: string) {
 export class MeetingCollaborationSession {
   readonly key = crypto.randomUUID();
   private state: Snapshot = {
-    connection: ConnectionState.Disconnected, messages: [], files: [], strokes: [], sendingChat: false, error: '',
+    connection: ConnectionState.Disconnected, messages: [], files: [], strokes: [], ...NO_ASK, sendingChat: false, roomOnly: false, error: '',
   };
   private listeners = new Set<() => void>();
   private connection?: AbortController;
   private board?: ReturnType<typeof openWhiteboard>;
+  private asking?: ReturnType<typeof openAsk>;
+  private askMemory = askMemory();
+  /** Who gets chat lines, in a breakout room; everyone when unset. */
+  private audience?: string[];
   private files: RoomFiles;
   constructor(readonly room: Room) {
     this.files = new RoomFiles(room, files => this.update({ files }), this.report);
@@ -67,13 +84,20 @@ export class MeetingCollaborationSession {
     if (text) this.append(sender, text);
   };
 
+  setAudience(audience?: string[]) {
+    this.audience = audience;
+    if (this.state.roomOnly !== !!audience) this.update({ roomOnly: !!audience });
+  }
+
   async sendChat(draft: string) {
     const signal = this.connection?.signal;
     const text = chatText(draft);
     if (!signal || this.state.sendingChat || !text || draft.length > CHAT_LENGTH) return false;
     this.update({ sendingChat: true });
     try {
-      await this.room.localParticipant.publishData(encoder.encode(text), { topic: CHAT_TOPIC, reliable: true });
+      const to = this.audience;
+      // Nobody else in the room: no destination would mean everyone, so nothing is sent.
+      if (!to || to.length) await this.room.localParticipant.publishData(encoder.encode(text), { topic: CHAT_TOPIC, reliable: true, destinationIdentities: to });
       if (signal.aborted) return false;
       this.append(this.room.localParticipant, text);
       return true;
@@ -90,6 +114,22 @@ export class MeetingCollaborationSession {
   draw(stroke: Stroke) { return this.board?.draw(stroke); }
   sync() { this.board?.sync(); }
 
+  /** A poll, a vote, a question and the like, through the host who keeps them. */
+  async ask(request: AskRequest) {
+    if (!this.asking) return false;
+    // A vote or a raised hand shows at once; the counts follow from the keeper.
+    if (request.k === 'vote') this.update({ voted: { ...this.state.voted, [request.poll]: request.choice } });
+    if (request.k === 'up') this.update({ upvoted: [...this.state.upvoted, request.question] });
+    const sent = await this.asking.send(request);
+    if (!sent && request.k === 'vote') {
+      const voted = { ...this.state.voted };
+      delete voted[request.poll];
+      this.update({ voted });
+    }
+    if (!sent && request.k === 'up') this.update({ upvoted: this.state.upvoted.filter(id => id !== request.question) });
+    return sent;
+  }
+
   listen = () => {
     const change = (connection: ConnectionState) => {
       if (connection === ConnectionState.Connected && this.connection) return;
@@ -97,10 +137,12 @@ export class MeetingCollaborationSession {
       this.connection?.abort();
       this.connection = undefined;
       this.board = undefined;
+      this.asking = undefined;
       this.room.off(RoomEvent.DataReceived, this.receiveChat);
       if (connection === ConnectionState.Disconnected) {
         this.files.clear();
-        this.update({ messages: [], strokes: [], error: '' });
+        this.askMemory = askMemory();
+        this.update({ messages: [], strokes: [], ...NO_ASK, keeper: undefined, error: '' });
       } else if (interrupted) {
         this.report(t('A transfer or message was interrupted. Try sending it again after reconnecting.'));
       }
@@ -115,6 +157,8 @@ export class MeetingCollaborationSession {
         const strokes = mergeStrokes(this.state.strokes, batch);
         if (strokes !== this.state.strokes) this.update({ strokes });
       }, this.report);
+      this.asking = openAsk(this.room, signal, this.askMemory, () => this.state, ({ polls, questions }) => this.update({ polls, questions }),
+        keeper => this.update({ keeper }), this.report);
     };
     this.room.on(RoomEvent.ConnectionStateChanged, change);
     change(this.room.state);

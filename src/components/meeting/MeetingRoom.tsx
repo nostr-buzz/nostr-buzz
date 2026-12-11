@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { ConnectionState, type Room } from 'livekit-client';
+import { ConnectionState, Track, type Room } from 'livekit-client';
 import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, PictureInPicture2, Users } from 'lucide-react';
 import { BeeMark } from '@/components/brand/Brand';
 import { PipButton } from '@/components/calls/PipTile';
@@ -20,10 +20,14 @@ import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
 import { MeetingPip, MeetingPipView } from './MeetingPip';
+import { BreakoutBadge, BreakoutButton, BreakoutNotices } from './MeetingBreakout';
 import { RecordButton, RecordingBadge, RecordingReady } from './MeetingRecording';
+import { SaveTranscript, TranscriptButton } from './MeetingTranscript';
+import { roomOf, useBreakoutRooms } from './useBreakoutRooms';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
 import { useMeetingRecording } from './useMeetingRecording';
+import { useMeetingTranscript } from './useMeetingTranscript';
 
 import { t, tf } from '@/lib/i18n';
 const connectionLabels: Record<ConnectionState, string> = {
@@ -34,7 +38,11 @@ const connectionLabels: Record<ConnectionState, string> = {
   [ConnectionState.Disconnected]: t('Disconnected'),
 };
 
-function ConfirmExit({ end = false, trigger, onConfirm }: { end?: boolean; trigger?: ReactNode; onConfirm: () => void | Promise<void> }) {
+function ConfirmExit({ end = false, trigger, extra, onConfirm }: {
+  end?: boolean; trigger?: ReactNode; onConfirm: () => void | Promise<void>;
+  /** One more thing to do before going, such as saving the transcript. */
+  extra?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -77,6 +85,7 @@ function ConfirmExit({ end = false, trigger, onConfirm }: { end?: boolean; trigg
         </AlertDialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <AlertDialogFooter>
+          {extra && <div className="flex sm:me-auto">{extra}</div>}
           <AlertDialogCancel disabled={pending}>{t('Stay in meeting')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={pending} onClick={event => {
             event.preventDefault();
@@ -131,7 +140,13 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   onExpand: () => void;
 }) {
   const media = useMeetingMedia(room);
-  const people = [media.local, ...media.remotes];
+  const everyone = [media.local, ...media.remotes];
+  const { rooms: breakouts, plan } = useBreakoutRooms(room);
+  // In a breakout room, only its people are on the stage, in the small window and in chat.
+  const myRoom = roomOf(plan, media.local.identity);
+  const shown = plan.rooms ? { ...media, remotes: media.remotes.filter(person => roomOf(plan, person.identity) === myRoom) } : media;
+  const people = [shown.local, ...shown.remotes];
+  const audience = plan.rooms ? shown.remotes.map(person => person.identity) : undefined;
   const [focused, setFocused] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   // Chat lines and files that arrived while the collaboration panel was not on screen.
@@ -150,13 +165,18 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const recording = useMeetingRecording(room, name);
   const recorded = recording.status === 'recording' || recording.others.length > 0;
   const pipStatus = media.connection === ConnectionState.Connected ? recorded ? t('Recording') : undefined : connectionLabels[media.connection];
-  const { settings: { liveCaptions, captionLanguage: spoken, callDataSaver } } = useChatSettings();
+  const { settings: { liveCaptions, captionLanguage: spoken, captionTranslate, callDataSaver } } = useChatSettings();
+  const { transcript, add: write } = useMeetingTranscript(link, name);
+  // Your own voice too, so the transcript has both sides of the talk.
+  const mic = media.local.micEnabled ? room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack : undefined;
   const captions = useLiveCaptions({
     // Shrunk, nobody reads them: the model rests until the meeting is opened again.
     enabled: liveCaptions && supportsLiveCaptions() && !minimized && media.connection !== ConnectionState.Disconnected,
-    language: captionLanguage(spoken), gpu: !callDataSaver, tracks: media.audio.map(({ track }) => track.mediaStreamTrack),
-    speaking: media.remotes.find(person => person.speaking)?.name,
+    language: captionLanguage(spoken), translate: captionTranslate, gpu: !callDataSaver,
+    tracks: [...(mic ? [mic] : []), ...media.audio.map(({ track }) => track.mediaStreamTrack)],
+    speaking: people.find(person => person.speaking)?.name, onFinal: write,
   });
+  const keep = transcript && <SaveTranscript transcript={transcript} className="w-full sm:w-auto" />;
   return (<>
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
@@ -188,16 +208,19 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
                   {connectionLabels[media.connection]}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Users className="size-4" aria-hidden="true" /> {people.length === 1 ? t('1 participant') : tf('{n} participants', { n: people.length })}
+                  <Users className="size-4" aria-hidden="true" /> {everyone.length === 1 ? t('1 participant') : tf('{n} participants', { n: everyone.length })}
                 </span>
               </div>
             </div>
           </div>
           <div role="group" aria-label={t('Meeting actions')} className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <CopyInvite key={link} link={link} />
-            {isHost && <RecordButton recording={recording} />}
+            {transcript && <TranscriptButton transcript={transcript} />}
+            {isHost && <BreakoutButton rooms={breakouts} plan={plan} room={room} everyone={everyone}
+              blocked={recording.status !== 'idle' || recording.others.length > 0} />}
+            {isHost && <RecordButton recording={recording} blocked={plan.rooms > 0} />}
             {isHost && hostControls}
-            {isHost && <ConfirmExit end onConfirm={onEnd} />}
+            {isHost && <ConfirmExit end onConfirm={onEnd} extra={keep} />}
           </div>
         </header>
 
@@ -206,10 +229,11 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           <section aria-label={t('Meeting stage')} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
             display.fullscreen && 'rounded-none border-0')}>
             <RecordingBadge recording={recording} />
+            <BreakoutBadge rooms={breakouts} plan={plan} room={room} />
             <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display}>
               <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
             </MeetingGallery>
-            <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
+            <MeetingControls room={room} media={shown} leave={<ConfirmExit onConfirm={onLeave} extra={keep} />} />
           </section>
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
             aria-label={unseen ? tf('Collaboration, {n} new', { n: unseen }) : undefined}
@@ -220,7 +244,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           </Button>}
           <aside id={panelId} aria-label={t('Collaboration panel')} className={cn('min-h-0 min-w-0 flex-col',
             stageOnly ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex')}>
-            <MeetingCollaboration room={room} onActivity={countActivity} />
+            <MeetingCollaboration room={room} onActivity={countActivity} audience={audience} />
           </aside>
         </div>
       </div>
@@ -229,12 +253,13 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
       // Its own window is showing it: the small one in the app steps aside. Like Google
       // Meet's, it leaves at once: a confirmation would open back in the app, out of sight.
       <SystemPip window={pip.window} label={name}>
-        <MeetingPipView room={room} media={media} title={name} status={pipStatus}
+        <MeetingPipView room={room} media={shown} title={name} status={pipStatus}
           onExpand={() => { pip.close(); if (minimized) onExpand(); window.focus(); }}
           leave={<PipButton label={t('Leave meeting')} tone="danger" onClick={onLeave}><PhoneOff /></PipButton>} />
       </SystemPip>
-    ) : minimized && <MeetingPip room={room} media={media} title={name} onExpand={onExpand} status={pipStatus}
-      leave={<ConfirmExit onConfirm={onLeave} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
+    ) : minimized && <MeetingPip room={room} media={shown} title={name} onExpand={onExpand} status={pipStatus}
+      leave={<ConfirmExit onConfirm={onLeave} extra={keep} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
     <RecordingReady recording={recording} />
+    <BreakoutNotices rooms={breakouts} />
   </>);
 }

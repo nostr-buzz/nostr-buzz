@@ -10,6 +10,7 @@ import { MeetingRoom } from '@/components/meeting/MeetingRoom';
 import { MeetingHostControls } from '@/components/meeting/MeetingHostControls';
 import { MeetingPreflight } from '@/components/meeting/MeetingPreflight';
 import { MeetingTitle } from '@/components/meeting/MeetingTitle';
+import { KeptTranscript } from '@/components/meeting/MeetingTranscript';
 import { PlannedMeeting, type ActivatedPlan } from '@/components/meeting/PlannedMeeting';
 import { publishMeetingDevices, type MeetingDeviceChoice } from '@/components/meeting/meetingPreflightMedia';
 import { Button } from '@/components/ui/button';
@@ -261,6 +262,8 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       <MeetingTitle title={title} />
       <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
+        {/* After the host ends the meeting or the connection drops, what captions wrote can still be saved. */}
+        <KeptTranscript meeting={link} />
         {!validSlug(slug) || info.isError ? (
           <section className="mx-auto mt-6 max-w-xl space-y-4 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm sm:mt-12 sm:p-8">
             <h1 className="font-display text-2xl font-bold">{t('Meeting unavailable')}</h1>

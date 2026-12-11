@@ -29,9 +29,20 @@ function Dot({ className }: { className?: string }) {
 }
 
 /** The host's Record button in the meeting's header. */
-export function RecordButton({ recording }: { recording: MeetingRecording }) {
+export function RecordButton({ recording, blocked = false }: {
+  recording: MeetingRecording;
+  /** While breakout rooms are open: a recording would need to see every room. */
+  blocked?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   if (!supportsMeetingRecording()) return null;
+  if (blocked && recording.status === 'idle') {
+    return (
+      <Button type="button" variant="outline" className="h-11 rounded-xl" disabled title={t('Close breakout rooms to record')}>
+        <Dot className="motion-safe:animate-none" /> {t('Record')}
+      </Button>
+    );
+  }
   if (recording.status === 'recording') {
     return (
       <Button type="button" variant="outline" className="h-11 rounded-xl border-red-600/40 text-red-700 dark:text-red-300"

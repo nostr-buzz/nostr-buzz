@@ -1,26 +1,35 @@
 import gpuWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import cpuWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import { CAPTION_LANGUAGE_CODES } from './codes';
 import { SAMPLE_RATE } from './features';
 import { CPU_MODEL, GPU_MODEL, modelFiles } from './models';
 import { Whisper, type GenerationConfig, type Transcript } from './whisper';
 
 /**
- * Live captions, off the page's thread: takes the call's incoming sound, finds where people speak,
- * and writes down each sentence with Whisper as it is said (often, on the graphics chip) and once
- * more when it ends. Nothing leaves the device; the models come from nostr.buzz and stay cached.
+ * Speech to text off the page's thread, for live captions and for recordings such as voice messages.
+ * Live: takes the call's incoming sound, finds where people speak, and writes down each sentence with
+ * Whisper as it is said (often, on the graphics chip) and once more when it ends. A recording is
+ * written down piece by piece. Nothing leaves the device; the models come from nostr.buzz and stay cached.
  */
 
+/** A language code, or 'auto' to find out which one is spoken. */
+type Spoken = string;
+
 export type CaptionsRequest =
-  | { type: 'start'; language: string; sampleRate: number; audio: MessagePort; gpu: boolean }
-  | { type: 'language'; language: string };
+  | { type: 'start'; language: Spoken; sampleRate: number; audio: MessagePort; gpu: boolean }
+  | { type: 'language'; language: Spoken }
+  /** 16 kHz mono sound, written down once. */
+  | { type: 'file'; id: number; audio: Float32Array; language: Spoken; gpu: boolean };
 
 export type CaptionsEvent =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'ready'; gpu: boolean }
   /** Someone started speaking: what follows with this id is what they say. */
   | { type: 'speech'; id: number }
-  | { type: 'text'; id: number; text: string; final: boolean }
-  | { type: 'failed' };
+  | { type: 'text'; id: number; text: string; final: boolean; language: string }
+  | { type: 'failed' }
+  /** A recording written down; `text` is null when it could not be. */
+  | { type: 'file'; id: number; text: string | null; language: string };
 
 interface WorkerScope {
   postMessage(message: CaptionsEvent): void;
@@ -272,11 +281,38 @@ function worth(result: Transcript) {
   return !(FILLER.test(text) && (result.noSpeech > 0.2 || result.confidence < -0.6));
 }
 
-let whisper: Whisper | undefined;
-let gpu = false;
-let language = 'en';
-let busy = false;
+// The engine, loaded once for whatever asks first.
+let engine: Promise<{ whisper: Whisper; gpu: boolean }> | undefined;
 let cost = 0;
+
+function ensure(wanted: boolean) {
+  engine ??= (async () => {
+    let gpu = wanted && (await supportsGpu());
+    let whisper: Whisper;
+    try {
+      whisper = await load(gpu);
+    } catch (error) {
+      if (!gpu) throw error;
+      gpu = false;
+      whisper = await load(false);
+    }
+    // The first run prepares the engine (on the graphics chip it builds its programs): now, not on the first words.
+    const started = performance.now();
+    await whisper.transcribe(new Float32Array(SAMPLE_RATE), { language: 'en' });
+    cost = performance.now() - started;
+    return { whisper, gpu };
+  })();
+  engine.catch(() => { engine = undefined; });
+  return engine;
+}
+
+const options = (spoken: Spoken) => ({ language: spoken === 'auto' ? undefined : spoken, languages: CAPTION_LANGUAGE_CODES });
+
+// Live
+
+let whisper: Whisper | undefined;
+let language: Spoken = 'en';
+let busy = false;
 let lastPartial = 0;
 let failures = 0;
 let resampler: Resampler | undefined;
@@ -289,7 +325,7 @@ const speech = new Speech(
   (id, audio) => {
     finals.push({ id, audio });
     // A device that falls behind skips old sentences rather than showing them late.
-    while (finals.length > 3) post({ type: 'text', id: finals.shift()!.id, text: '', final: true });
+    while (finals.length > 3) post({ type: 'text', id: finals.shift()!.id, text: '', final: true, language: '' });
     void pump();
   },
 );
@@ -298,7 +334,7 @@ async function pump() {
   if (busy || !whisper) return;
   let job = finals.shift();
   if (job && !job.audio) {
-    post({ type: 'text', id: job.id, text: '', final: true });
+    post({ type: 'text', id: job.id, text: '', final: true, language: '' });
     void pump();
     return;
   }
@@ -315,13 +351,13 @@ async function pump() {
   busy = true;
   const started = performance.now();
   try {
-    const result = await whisper.transcribe(job.audio!, language);
+    const result = await whisper.transcribe(job.audio!, options(language));
     cost = performance.now() - started;
     failures = 0;
     const text = worth(result) ? result.text : '';
-    if (final || text) post({ type: 'text', id: job.id, text, final });
+    if (final || text) post({ type: 'text', id: job.id, text, final, language: result.language });
   } catch {
-    if (final) post({ type: 'text', id: job.id, text: '', final: true });
+    if (final) post({ type: 'text', id: job.id, text: '', final: true, language: '' });
     if (++failures >= 3) {
       whisper = undefined;
       post({ type: 'failed' });
@@ -332,11 +368,7 @@ async function pump() {
   }
 }
 
-scope.onmessage = async ({ data }) => {
-  if (data.type === 'language') {
-    language = data.language;
-    return;
-  }
+async function live(data: Extract<CaptionsRequest, { type: 'start' }>) {
   language = data.language;
   resampler = new Resampler(data.sampleRate);
   data.audio.onmessage = ({ data: samples }: MessageEvent<Float32Array>) => {
@@ -345,21 +377,71 @@ scope.onmessage = async ({ data }) => {
     void pump();
   };
   try {
-    gpu = data.gpu && (await supportsGpu());
-    try {
-      whisper = await load(gpu);
-    } catch (error) {
-      if (!gpu) throw error;
-      gpu = false;
-      whisper = await load(false);
-    }
-    // The first run prepares the engine (on the graphics chip it builds its programs): now, not on the first words.
-    const started = performance.now();
-    await whisper.transcribe(new Float32Array(SAMPLE_RATE), language);
-    cost = performance.now() - started;
-    post({ type: 'ready', gpu });
+    const ready = await ensure(data.gpu);
+    whisper = ready.whisper;
+    post({ type: 'ready', gpu: ready.gpu });
   } catch {
     whisper = undefined;
     post({ type: 'failed' });
+  }
+}
+
+// A recording
+
+const loudness = (audio: Float32Array, from = 0, to = audio.length) => {
+  let energy = 0;
+  for (let i = from; i < to; i++) energy += audio[i] * audio[i];
+  return Math.sqrt(energy / Math.max(1, to - from));
+};
+
+/** Pieces of at most 29 seconds, cut at the quietest moment of their last six. */
+function pieces(audio: Float32Array): Float32Array[] {
+  const longest = SAMPLE_RATE * 29;
+  const out: Float32Array[] = [];
+  let at = 0;
+  while (audio.length - at > longest) {
+    let cut = at + longest;
+    let quietest = Infinity;
+    for (let frame = at + longest - SAMPLE_RATE * 6; frame + FRAME <= at + longest; frame += FRAME) {
+      const level = loudness(audio, frame, frame + FRAME);
+      if (level < quietest) {
+        quietest = level;
+        cut = frame + FRAME / 2;
+      }
+    }
+    out.push(audio.subarray(at, cut));
+    at = cut;
+  }
+  out.push(audio.subarray(at));
+  return out;
+}
+
+async function file({ id, audio, language: wanted, gpu }: Extract<CaptionsRequest, { type: 'file' }>) {
+  try {
+    const { whisper } = await ensure(gpu);
+    let spoken = wanted;
+    const said: string[] = [];
+    for (const piece of pieces(audio)) {
+      if (piece.length < SAMPLE_RATE / 2 || loudness(piece) < 0.002) continue;
+      const result = await whisper.transcribe(piece, options(spoken));
+      // The rest is taken to be in the language the first piece was in.
+      if (spoken === 'auto') spoken = result.language;
+      if (worth(result)) said.push(result.text.trim());
+    }
+    post({ type: 'file', id, text: said.join(' '), language: spoken === 'auto' ? '' : spoken });
+  } catch {
+    post({ type: 'file', id, text: null, language: '' });
+  }
+}
+
+let files = Promise.resolve();
+
+scope.onmessage = ({ data }) => {
+  if (data.type === 'language') {
+    language = data.language;
+  } else if (data.type === 'start') {
+    void live(data);
+  } else {
+    files = files.then(() => file(data));
   }
 };

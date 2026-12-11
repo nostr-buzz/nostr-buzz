@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ConnectionState, MediaDeviceFailure, Track, type Room } from 'livekit-client';
 import { Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Sparkles, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
-import { CaptionLanguagePicker } from '@/components/calls/CaptionsOverlay';
+import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
 import { DeviceSettings, type DeviceToggle } from '@/components/calls/DeviceSettings';
 import { EffectsPanel } from '@/components/calls/EffectsPanel';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -50,7 +50,7 @@ type DeviceKind = 'audioinput' | 'videoinput' | 'audiooutput';
 /** Microphone, camera and speaker, changed while the meeting goes on. */
 function MeetingDevices({ room }: { room: Room }) {
   const [open, setOpen] = useState(false);
-  const { settings: { noiseRemoval, liveCaptions, captionLanguage }, updateSettings } = useChatSettings();
+  const { settings: { noiseRemoval, liveCaptions }, updateSettings } = useChatSettings();
   const local = room.localParticipant;
   const inUse = (kind: DeviceKind) => {
     const source = kind === 'audioinput' ? Track.Source.Microphone : Track.Source.Camera;
@@ -71,7 +71,7 @@ function MeetingDevices({ room }: { room: Room }) {
     ...(supportsLiveCaptions() ? [{
       label: t('Live captions'), description: t('Written on this device'), checked: liveCaptions,
       onChange: (on: boolean) => updateSettings({ liveCaptions: on }),
-      detail: <CaptionLanguagePicker value={captionLanguage} onChange={language => updateSettings({ captionLanguage: language })} />,
+      detail: <CaptionChoices />,
     }] : []),
   ];
   return (
