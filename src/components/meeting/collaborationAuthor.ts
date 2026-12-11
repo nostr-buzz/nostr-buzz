@@ -12,3 +12,8 @@ export function collaborationAuthor({ identity, name }: Pick<Participant, 'ident
   const fallback = identity.length > 24 ? tf('Guest · {id}', { id: `${identity.slice(0, 6)}…${identity.slice(-4)}` }) : identity;
   return { identity, name: displayName || fallback || t('Guest') };
 }
+
+/** Their name, marked when it is this person's own. */
+export function authorLabel(author: CollaborationAuthor, room: { localParticipant: { identity: string } }) {
+  return author.identity === room.localParticipant.identity ? tf('{name} (you)', { name: author.name }) : author.name;
+}
