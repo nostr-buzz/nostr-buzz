@@ -4,6 +4,7 @@ import { AudioLines, Mic, MicOff, Monitor, Pin, PinOff, UserRound } from 'lucide
 import { Button } from '@/components/ui/button';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { cn } from '@/lib/utils';
+import { TileHand, TileReactions } from './MeetingReactions';
 import type { MeetingParticipant } from './useMeetingMedia';
 
 import { t, tf } from '@/lib/i18n';
@@ -53,6 +54,7 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
           {person.name === 'You' ? <UserRound className="size-1/2" /> : initials}
         </div>
       )}
+      <TileReactions identity={person.identity} compact={compact} />
       <figcaption className={cn('absolute inset-x-0 bottom-0 flex min-w-0 items-end justify-between gap-2 bg-linear-to-t from-black/85 to-transparent px-3 pt-6 pb-2 sm:px-4 sm:pb-3',
         compact && 'items-center px-2 pt-1 pb-1 sm:px-2 sm:pb-1')}>
         <span className="min-w-0 flex-1">
@@ -62,6 +64,7 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
             <span className="block text-xs text-stone-200">{person.cameraPaused ? t('Video paused') : t('Waiting for video')}</span>
           )}
         </span>
+        <TileHand identity={person.identity} compact={compact} />
         <TilePin label={label} pinned={pinned} onPin={onPin} />
         <span role="img" aria-label={micLabel} title={micLabel}
           className={cn('shrink-0 rounded-full bg-black/65 p-2', compact && 'p-1', person.speaking && person.micEnabled && 'bg-honey text-honey-foreground')}>

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Focus, Maximize, Minimize } from 'lucide-rea
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
+import { OffStageReactions } from './MeetingReactions';
 import { ParticipantTile, ScreenTile } from './MeetingTracks';
 import type { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import type { MeetingParticipant } from './useMeetingMedia';
@@ -69,6 +70,7 @@ export function MeetingGallery({ people, focused, onFocusChange, display, childr
         {visible.map(person => <ParticipantTile key={person.identity} person={person} compact={presenting}
           solo={!presenting && people.length === 1} pinned={false} onPin={() => pin('camera:' + person.identity)} />)}
       </div>}
+      <OffStageReactions people={people} onStage={new Set([...(mainPerson ? [mainPerson.identity] : []), ...(showPeople ? visible.map(person => person.identity) : [])])} />
       {children}
     </div>
     <div role="group" aria-label={t('Stage view')} className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t px-2 py-1">
