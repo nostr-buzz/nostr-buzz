@@ -260,8 +260,9 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* The browser's own ring, on anything without a ring of its own, also waits for the keyboard. */
-  :root:not([data-input="keyboard"]) :focus-visible {
+  /* The browser's own ring, on anything without a ring of its own, also waits for the keyboard
+     (:focus too, as Chrome rings a focused svg, such as the whiteboard, on plain focus). */
+  :root:not([data-input="keyboard"]) :focus {
     outline-style: none;
   }
 

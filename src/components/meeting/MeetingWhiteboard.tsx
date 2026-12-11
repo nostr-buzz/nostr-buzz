@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, Minimize2, RefreshCw } from 'lucide-react';
+import { Eraser, Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { cn } from '@/lib/utils';
-import { BOARD_HEIGHT, BOARD_WIDTH, INKS, MAX_POINTS, MAX_STROKES, newStroke, type Ink, type Stroke } from './whiteboardProtocol';
+import { BOARD_HEIGHT, BOARD_WIDTH, INKS, MAX_POINTS, MAX_STROKES, type Ink, type Stroke } from './whiteboardProtocol';
 
 import { t, tf } from '@/lib/i18n';
 type Point = [number, number];
@@ -46,22 +46,32 @@ function toBoard(svg: SVGSVGElement) {
   };
 }
 
+/** Stable, so it runs once as the element appears, not at every render. */
+const focusOnArrival = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
+
 const PEN_LABEL: Record<Ink, string> = { Ink: t('Ink pen'), Blue: t('Blue pen'), Berry: t('Berry pen'), Green: t('Green pen') };
 
 interface Props {
   strokes: Stroke[];
   connected: boolean;
-  draw: (stroke: Stroke) => void;
+  draw: (ink: Ink, points: number[]) => void;
+  /** Clears the board for everyone. */
+  clear: () => void;
+  /** Who cleared the board, shown while it is still empty. */
+  notice: string;
   sync: () => void;
 }
 
-export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
+export function MeetingWhiteboard({ strokes, connected, draw, clear, notice, sync }: Props) {
   const [ink, setInk] = useState<Ink>('Ink');
   const [preview, setPreview] = useState<Draft>();
   const [cursor, setCursor] = useState<Point>([BOARD_WIDTH / 2, BOARD_HEIGHT / 2]);
   const [keyboard, setKeyboard] = useState(false);
   // The whole screen for the board: on a phone, room enough to write.
   const [expanded, setExpanded] = useState(false);
+  // Clearing takes a second press: it takes everyone's drawings away.
+  const [confirming, setConfirming] = useState(false);
+  const surface = useRef<SVGSVGElement>(null);
   const draft = useRef<Draft>(undefined);
   const overlay = useRef<HTMLDivElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
@@ -101,7 +111,7 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
   function finish() {
     const current = draft.current;
     update();
-    if (current && connected) draw(newStroke(current.ink, current.points));
+    if (current && connected) draw(current.ink, current.points);
   }
   function start(event: PointerEvent<SVGSVGElement>) {
     if (!connected || draft.current || event.button !== 0 || !event.isPrimary) return;
@@ -154,8 +164,15 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
     extend(next);
   }
 
+  function clearAll() {
+    clear();
+    setConfirming(false);
+    surface.current?.focus({ preventScroll: true });
+  }
+
   const expandLabel = expanded ? t('Exit full screen') : t('Full screen');
-  const toolbar = <div className="flex flex-wrap items-center justify-between gap-2">
+  const toolbar = <div className="space-y-2">
+  <div className="flex flex-wrap items-center justify-between gap-2">
     <div className="flex flex-wrap gap-1" role="group" aria-label={t('Pen color')}>
       {(Object.keys(INKS) as Ink[]).map(color =>
         <Button key={color} type="button" size="icon" variant={ink === color ? 'outline' : 'ghost'}
@@ -168,25 +185,44 @@ export function MeetingWhiteboard({ strokes, connected, draw, sync }: Props) {
       <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" disabled={!connected} onClick={sync}>
         <RefreshCw />{t('Sync board')}
       </Button>
+      <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" title={t('Clear board')} aria-expanded={confirming}
+        disabled={!connected || !strokes.length} onClick={() => setConfirming(open => !open)}>
+        <Eraser />{t('Clear')}
+      </Button>
       <Button ref={expandButton} type="button" size="icon" variant="ghost" aria-label={expandLabel} title={expandLabel}
         className="pointer-coarse:size-11" onClick={() => setExpanded(open => !open)}>
         {expanded ? <Minimize2 /> : <Maximize2 />}
       </Button>
     </div>
+  </div>
+  {confirming && connected && strokes.length > 0 && (
+    <div role="group" aria-label={t('Clear board')} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2"
+      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setConfirming(false); } }}>
+      <span className="me-auto text-sm font-medium">{t('Clear the board for everyone?')}</span>
+      <div className="ms-auto flex gap-2">
+        <Button ref={focusOnArrival} type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={() => setConfirming(false)}>{t('Cancel')}</Button>
+        <Button type="button" size="sm" variant="destructive" className="pointer-coarse:h-11" onClick={clearAll}>
+          <Eraser />{t('Clear')}
+        </Button>
+      </div>
+    </div>
+  )}
+  {notice && !strokes.length && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
   </div>;
 
   const board = <div ref={holdTouches} className={cn('overflow-hidden rounded-xl border bg-white select-none [-webkit-touch-callout:none]',
     connected && 'touch-none overscroll-contain',
     // As large as the screen allows at the board's own shape, below the toolbar.
     expanded && 'w-[min(100%,calc((100dvh-6rem)*5/3))] shadow-sm')}>
-    <svg viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`}
+    <svg ref={surface} viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`}
       className={cn('block aspect-[5/3] w-full select-none bg-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700',
         !expanded && 'max-h-[55dvh]', connected && 'touch-none')}
       tabIndex={connected ? 0 : -1} role="application" aria-label={t('Shared drawing surface')} aria-describedby={hint}
       onPointerDown={start} onPointerMove={move}
       onPointerUp={e => { if (draft.current?.pointer === e.pointerId) { move(e); finish(); } }}
-      onLostPointerCapture={e => { if (draft.current?.pointer === e.pointerId) update(); }}
-      onPointerCancel={e => { if (draft.current?.pointer === e.pointerId) update(); }}
+      // The browser took the touch away (a system gesture, the palm, a scroll): keep what was drawn.
+      onLostPointerCapture={e => { if (draft.current?.pointer === e.pointerId) finish(); }}
+      onPointerCancel={e => { if (draft.current?.pointer === e.pointerId) finish(); }}
       onKeyDown={keyDown}
       // The keyboard pen shows for keyboard focus only, not after a finger or mouse lands.
       onFocus={e => setKeyboard(e.currentTarget.matches(':focus-visible'))}
