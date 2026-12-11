@@ -1,0 +1,18 @@
+import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
+import { parseChatPoll } from '@/lib/dm/chatPoll';
+import { isBuzz } from '@/lib/dm/conversation';
+import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
+import { type ChatMessage, type Conversation, DM_KIND } from '@/lib/dm/types';
+import { parseGameInvite } from '@/lib/games/combs';
+
+/**
+ * Whether its sender can edit this message: plain text sent with enhanced security, not a
+ * payment request or receipt, a bill split, a poll, a game invite or a buzz, and not still sending.
+ */
+export function isEditable(message: ChatMessage, conversation: Conversation, basic: boolean): boolean {
+  if (basic || message.protocol !== 'nip17' || message.kind !== DM_KIND.chat || message.status === 'sending' || isBuzz(message)) return false;
+  const text = message.content;
+  if (conversation.isGroup ? parseBillSplit(text) || parseSplitUpdate(text) : !conversation.isSelf && (chatInvoice(text) || chatReceipt(text))) return false;
+  if (!conversation.isSelf && parseChatPoll(text)) return false;
+  return !parseGameInvite(text);
+}

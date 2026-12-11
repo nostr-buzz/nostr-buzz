@@ -23,6 +23,7 @@ import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { isPollKey, parseChatPoll } from '@/lib/dm/chatPoll';
 import { parseGameInvite } from '@/lib/games/combs';
+import { isEditable } from '@/lib/dm/editable';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -197,7 +198,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   // A local message is an upload that has not been sent yet: its file is still in memory.
   const canRetry = isLocal ? !basic : (message.protocol === 'nip04') === basic;
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
-  const canEdit = mine && canUseEnhancedActions && message.kind === DM_KIND.chat && !invoice && !split && !poll && !game && !receipt && !isBuzz(message) && message.status !== 'sending';
+  const canEdit = mine && isEditable(message, conversation, basic);
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';

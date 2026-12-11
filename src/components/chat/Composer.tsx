@@ -32,7 +32,8 @@ import { LIVE_BARS, MAX_VOICE_SECONDS, useVoiceRecorder, type VoiceRecording, vo
 import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
-import { messagePreview } from '@/lib/dm/conversation';
+import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
+import { isEditable } from '@/lib/dm/editable';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import { putScheduledMessage } from '@/lib/dm/scheduledMessages';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
@@ -78,9 +79,12 @@ interface ComposerProps {
   /** Text for the edited message, when an edit failed to send and comes back. */
   editText?: string;
   onCancelReply: () => void;
-  onCancelEdit: () => void;
+  /** Leave the edit. With `keepFocus` (saved, or left with Escape or Down) the empty box that follows keeps the focus, as after sending. */
+  onCancelEdit: (keepFocus?: boolean) => void;
   /** An edit could not be sent: open it again with this text. */
   onEditFailed?: (message: ChatMessage, text: string) => void;
+  /** Edit another of the user's messages, picked with the Up and Down keys. */
+  onEdit?: (message: ChatMessage) => void;
   /** Group name to attach until the room has one. */
   subject?: string;
 }
@@ -117,7 +121,7 @@ export function Composer(props: ComposerProps) {
     justSent={justSent} onSendStart={onSendStart} />;
 }
 
-function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, subject, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
+function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, onEdit, subject, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
   owner: string;
   draftId: string;
   socialReply?: ChatReference;
@@ -194,7 +198,11 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   };
 
   useEffect(() => {
-    if (replyTo || editing || socialReply || justSent === 'private') field.current?.focus();
+    const view = field.current;
+    if (!view || !(replyTo || editing || socialReply || justSent === 'private')) return;
+    // An edit opens with the caret after its text, as in Telegram and WhatsApp.
+    if (editing) view.dispatch({ selection: { anchor: view.state.doc.length } });
+    view.focus();
   }, [replyTo, editing, socialReply, justSent]);
 
   const nextTypingAt = useRef(0);
@@ -233,7 +241,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
 
     if (editing) {
       const target = editing;
-      onCancelEdit();
+      onCancelEdit(true);
       // A rejected edit was never sent: bring it back to the editor.
       editMessage(target, value, emojis).catch((error: unknown) => {
         fail(t('Edit failed'))(error);
@@ -332,6 +340,34 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (replyTo) onCancelReply();
   };
 
+  /**
+   * As in Telegram: Up in an empty box edits the user's last message. While that edit is
+   * unchanged, Up on its first row and Down on its last move to the user's previous or next
+   * message, and Down past the newest leaves the edit for the empty box.
+   */
+  const stepEdit = (step: -1 | 1) => {
+    const view = field.current;
+    if (!view || !onEdit || !canEncrypt || offered) return false;
+    const { doc, selection } = view.state;
+    const caret = selection.main;
+    if (!caret.empty || !onEdgeRow(view, caret.head, step)) return false;
+    if (editing ? doc.toString() !== (editText ?? editing.content) : step > 0 || doc.toString().trim() || replyTo || socialReply) return false;
+    const messages = conversation.messages;
+    const from = editing ? messages.findIndex((message) => message.id === editing.id) : messages.length;
+    if (from === -1) return false;
+    for (let index = from + step; index >= 0 && index < messages.length; index += step) {
+      const message = messages[index];
+      if (message.pubkey !== owner || !isEditable(message, conversation, basic)) continue;
+      onEdit(message);
+      window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE_EVENT, { detail: message.id }));
+      return true;
+    }
+    if (!editing || step < 0) return false;
+    setText('');
+    onCancelEdit(true);
+    return true;
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || field.current?.composing) return;
     if (suggestions.length > 0) {
@@ -359,9 +395,16 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       if (offered) setOffered(undefined);
       else if (editing) {
         setText('');
-        onCancelEdit();
+        onCancelEdit(true);
       } else if (replyTo) onCancelReply();
       else if (socialReply) clearSocialReply();
+      return;
+    }
+    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (stepEdit(event.key === 'ArrowUp' ? -1 : 1)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
     if (event.key !== 'Enter') return;
@@ -676,6 +719,15 @@ function ChannelFooter({ conversationId }: { conversationId: string }) {
       </div>
     </div>
   );
+}
+
+/** Whether the caret is on the box's first row (step -1) or last row (step 1), where Up or Down would leave the text. */
+function onEdgeRow(view: EditorView, head: number, step: -1 | 1) {
+  const here = view.coordsAtPos(head);
+  const edge = view.coordsAtPos(step < 0 ? 0 : view.state.doc.length);
+  if (here && edge) return Math.abs(here.top - edge.top) < 2;
+  const line = view.state.doc.lineAt(head).number;
+  return step < 0 ? line === 1 : line === view.state.doc.lines;
 }
 
 function albumsFor(files: File[]): Map<File, string> {

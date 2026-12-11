@@ -39,6 +39,13 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   /** Text of an edit that failed to send, put back in the editor. */
   const [editText, setEditText] = useState<string>();
+  // The composer is a new one once an edit ends: give it the focus the old one had.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    composer.current?.focus();
+  }, [editing]);
   // Messages count as read only while the newest one is in view.
   const [reading, setReading] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -74,6 +81,11 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const basic = usesBasicSecurity(conversationId);
   const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.readOnly;
   if (basic && editing) setEditing(null);
+  const edit = (message: ChatMessage) => {
+    setReplyTo(null);
+    setEditText(undefined);
+    setEditing(message);
+  };
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -114,11 +126,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           // Focus during the release itself, including another swipe on the same reply.
           composer.current?.focus();
         }}
-        onEdit={(message) => {
-          setReplyTo(null);
-          setEditText(undefined);
-          setEditing(message);
-        }}
+        onEdit={edit}
       />
       <ChatNoticeAnchor />
       {other && blocked ? (
@@ -135,7 +143,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
               editing={editing}
               editText={editText}
               onCancelReply={() => setReplyTo(null)}
-              onCancelEdit={() => {
+              onCancelEdit={(keepFocus) => {
+                refocus.current = !!keepFocus;
                 setEditing(null);
                 setEditText(undefined);
               }}
@@ -144,6 +153,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
                 setEditText(text);
                 setEditing(message);
               }}
+              onEdit={edit}
               subject={pendingSubject}
             />
           </Suspense>
