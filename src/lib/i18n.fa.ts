@@ -10,6 +10,7 @@ export const fa: Record<string, string> = {
   "Ask for help": "درخواست کمک",
   "Background": "پس‌زمینه",
   "Blur": "محو",
+  "Board": "تخته",
   "Breakout rooms": "اتاق‌های گروهی",
   "Breakout rooms closed. Everyone is back.": "اتاق‌های گروهی بسته شد. همه برگشتند.",
   "Call settings": "تنظیمات تماس",

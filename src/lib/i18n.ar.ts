@@ -10,6 +10,7 @@ export const ar: Record<string, string> = {
   "Ask for help": "طلب المساعدة",
   "Background": "الخلفية",
   "Blur": "ضبابي",
+  "Board": "اللوحة",
   "Breakout rooms": "الغرف الفرعية",
   "Breakout rooms closed. Everyone is back.": "أُغلقت الغرف الفرعية. عاد الجميع.",
   "Call settings": "إعدادات المكالمة",
