@@ -3,6 +3,7 @@ import { ReactNode, useEffect } from 'react';
 import * as z from 'zod/mini';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
+import { isSavedFeed, MAX_SAVED_FEEDS, type SavedFeed } from '@/lib/social/dvmFeeds';
 
 interface AppProviderProps {
   children: ReactNode;
@@ -57,6 +58,7 @@ const ChatSettingsSchema = z.partial(z.object({
   syncSettings: z.boolean(),
   quickZap: z.boolean(),
   quickZapSats: z.int().check(z.gte(1), z.lte(1_000_000)),
+  savedFeeds: z.array(z.custom<SavedFeed>(isSavedFeed)).check(z.maxLength(MAX_SAVED_FEEDS)),
 })) satisfies z.ZodMiniType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation

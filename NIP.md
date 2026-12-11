@@ -474,11 +474,29 @@ of up to 100; the `rank` tag (an integer 0 to 100) is shown, with `followers`, `
 `hops` as details. A rank is that provider's point of view, not a fact about the person, and nothing is
 shown when there is no valid assertion.
 
+## Custom feeds
+
+No new event kinds. Home can show feeds made by [NIP-90](https://github.com/nostr-protocol/nips/blob/master/90.md)
+content discovery services. The list of services is the kind `31990`
+([NIP-89](https://github.com/nostr-protocol/nips/blob/master/89.md)) announcements with a `k` tag of `5300`,
+read only from keys that published a kind `6300` result in the last 7 days (anyone can announce; a service
+that answers is alive), and only free ones (the announcement's content has no `amount`, or `free` or `0`).
+The relays are `wss://relay.damus.io`, `wss://nos.lol` and `wss://relay.primal.net`.
+
+To get a feed the app publishes a kind `5300` job request, `content` empty, with `["p", <service>]`,
+`["relays", ...those relays]` and an `alt` tag, signed by a new random key each time, so asking needs no
+login and links nothing to the person. Only a personalized service (`"personalized": true`) also gets
+`["param", "user", <the user's pubkey>]`. The app waits up to 25 seconds for a kind `6300` result or a kind
+`7000` feedback (`payment-required` or `error`) from the service's own key that tags the request with `e`,
+and shows the `["e", <id>]` entries of the result's JSON content in order: notes, polls, zap goals and
+articles, at most 200, with the usual blocks, mutes and spam filter. The feeds a person adds (at most 8,
+each its address `31990:<pubkey>:<d>` and name) are kept with the synced settings below.
+
 ## Settings sync
 
 No new event kinds. The app keeps the account's chat settings (sounds, receipts, typing, spam filter,
-trust scores, quick zap and the like, never device permissions) and its muted, pinned, archived and
-starred chats in one [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md) event: kind
+trust scores, quick zap, the custom feeds on Home and the like, never device permissions) and its
+muted, pinned, archived and starred chats in one [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md) event: kind
 `30078`, `d` = `nostr.buzz/settings`, an `alt` tag, and `content` encrypted with
 [NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) to the author's own key. The
 decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the parts `settings`,

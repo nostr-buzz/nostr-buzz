@@ -1,5 +1,7 @@
 import { createContext } from "react";
 
+import type { SavedFeed } from "@/lib/social/dvmFeeds";
+
 export type Theme = "dark" | "light" | "system";
 
 export interface RelayMetadata {
@@ -75,6 +77,8 @@ export interface ChatSettings {
   quickZap: boolean;
   /** The amount a quick zap sends, in sats (its ready zap's message goes with it). */
   quickZapSats: number;
+  /** Custom feeds (NIP-90 feed services) shown as tabs on Home, in order. */
+  savedFeeds: SavedFeed[];
 }
 
 export interface AppConfig {

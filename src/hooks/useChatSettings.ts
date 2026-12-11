@@ -31,6 +31,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   syncSettings: true,
   quickZap: true,
   quickZapSats: 21,
+  savedFeeds: [],
 };
 
 /** Chat preferences merged with defaults, plus a partial updater. */
