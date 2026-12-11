@@ -59,6 +59,17 @@ nostr.buzz {
 		}
 	}
 
+	# Speech models for live captions, fetched by server-update.py as deploy/models/models.json lists them.
+	# Each sits under the commit it was published as, so it never changes. The weights don't compress.
+	handle_path /models/* {
+		@other not method GET HEAD
+		respond @other 405
+		root * /srv/nostr-buzz/site/models
+		header Cache-Control "public, max-age=31536000, immutable"
+		encode zstd gzip
+		file_server
+	}
+
 	handle {
 		root * /srv/nostr-buzz/site/current
 		encode zstd gzip

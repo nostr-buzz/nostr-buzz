@@ -1,0 +1,192 @@
+import type * as Ort from 'onnxruntime-web';
+import { logMel, SAMPLE_RATE } from './features';
+import { WhisperTokens } from './tokens';
+
+/**
+ * Speech to text with OpenAI's Whisper (MIT), exported to ONNX by Hugging Face's onnx-community, run
+ * with ONNX Runtime Web on the graphics chip (WebGPU) or the processor. The decoder goes one token at
+ * a time with its key/value cache, which stays on the graphics chip there. Greedy, no timestamps.
+ */
+
+type OrtModule = typeof Ort;
+
+/** The parts of the model's generation_config.json used here. */
+export interface GenerationConfig {
+  decoder_start_token_id: number;
+  eos_token_id: number;
+  no_timestamps_token_id: number;
+  lang_to_id: Record<string, number>;
+  task_to_id: Record<string, number>;
+  suppress_tokens: number[];
+  begin_suppress_tokens: number[];
+}
+
+export interface Transcript {
+  text: string;
+  /** How sure the model is that there was no speech at all (0..1). */
+  noSpeech: number;
+  /** The average log-probability of the tokens it chose. */
+  confidence: number;
+}
+
+export interface WhisperFiles {
+  encoder: ArrayBuffer;
+  decoder: ArrayBuffer;
+  generation: GenerationConfig;
+  vocab: Record<string, number>;
+}
+
+/** Returns how many tokens at the end repeat what came just before them, as in a stuck loop. */
+function loop(ids: readonly number[]): number {
+  for (let size = 1; size <= 8; size++) {
+    const times = size === 1 ? 6 : 3;
+    if (ids.length < size * times) continue;
+    let repeated = true;
+    for (let copy = 1; copy < times && repeated; copy++) {
+      for (let j = 0; j < size; j++) {
+        if (ids[ids.length - 1 - j] !== ids[ids.length - 1 - j - copy * size]) {
+          repeated = false;
+          break;
+        }
+      }
+    }
+    if (repeated) return size * (times - 1);
+  }
+  return 0;
+}
+
+function logSoftmaxAt(row: Float32Array, id: number) {
+  let max = -Infinity;
+  for (let i = 0; i < row.length; i++) if (row[i] > max) max = row[i];
+  let sum = 0;
+  for (let i = 0; i < row.length; i++) sum += Math.exp(row[i] - max);
+  return row[id] - max - Math.log(sum);
+}
+
+export class Whisper {
+  private readonly blocked: Uint8Array;
+  private readonly tokens: WhisperTokens;
+  private readonly pastNames: string[];
+  private readonly heads: number;
+  private readonly headSize: number;
+
+  private constructor(
+    private readonly ort: OrtModule,
+    private readonly encoder: Ort.InferenceSession,
+    private readonly decoder: Ort.InferenceSession,
+    private readonly config: GenerationConfig,
+    vocab: Record<string, number>,
+    private readonly vocabSize: number,
+  ) {
+    this.tokens = new WhisperTokens(vocab, config.eos_token_id);
+    // Everything after end-of-text is a control token or a timestamp: never text.
+    this.blocked = new Uint8Array(vocabSize);
+    for (let id = config.eos_token_id + 1; id < vocabSize; id++) this.blocked[id] = 1;
+    for (const id of config.suppress_tokens) this.blocked[id] = 1;
+    this.pastNames = decoder.inputNames.filter(name => name.startsWith('past_key_values.'));
+    const shape = decoder.inputMetadata.find(meta => meta.name === this.pastNames[0]);
+    const dims = shape?.isTensor ? shape.shape : [];
+    this.heads = typeof dims[1] === 'number' ? dims[1] : 0;
+    this.headSize = typeof dims[3] === 'number' ? dims[3] : 0;
+    if (!this.heads || !this.headSize) throw new Error('Unexpected decoder');
+  }
+
+  static async load(ort: OrtModule, files: WhisperFiles, gpu: boolean): Promise<Whisper> {
+    // On the graphics chip, what one step hands the next stays there: only the scores are read back.
+    const options = {
+      graphOptimizationLevel: 'all', executionProviders: [gpu ? 'webgpu' : 'wasm'], preferredOutputLocation: gpu ? 'gpu-buffer' : 'cpu',
+    } as const;
+    const encoder = await ort.InferenceSession.create(new Uint8Array(files.encoder), options);
+    try {
+      const decoder = await ort.InferenceSession.create(new Uint8Array(files.decoder), options);
+      const logits = decoder.outputMetadata.find(meta => meta.name === 'logits');
+      const size = logits?.isTensor ? logits.shape[2] : undefined;
+      return new Whisper(ort, encoder, decoder, files.generation, files.vocab, typeof size === 'number' ? size : Object.keys(files.vocab).length);
+    } catch (error) {
+      await encoder.release();
+      throw error;
+    }
+  }
+
+  /** Whether Whisper knows this language code, such as 'en' or 'fa'. */
+  knows(language: string) {
+    return `<|${language}|>` in this.config.lang_to_id;
+  }
+
+  /** Transcribes up to 30 seconds of 16 kHz mono speech in `language`. */
+  async transcribe(audio: Float32Array, language: string): Promise<Transcript> {
+    const { Tensor } = this.ort;
+    const config = this.config;
+    const encoded = await this.encoder.run({ [this.encoder.inputNames[0]]: new Tensor('float32', logMel(audio), [1, 80, 3000]) });
+    const hidden = encoded[this.encoder.outputNames[0]];
+    const prompt = [
+      config.decoder_start_token_id,
+      config.lang_to_id[`<|${language}|>`] ?? config.lang_to_id['<|en|>'],
+      config.task_to_id.transcribe,
+      config.no_timestamps_token_id,
+    ];
+    const empty = new Float32Array(0);
+    let past: Record<string, Ort.Tensor> = Object.fromEntries(this.pastNames.map(name => [name, new Tensor('float32', empty, [1, this.heads, 0, this.headSize])]));
+    let input = prompt;
+    const chosen: number[] = [];
+    let logSum = 0;
+    let noSpeech = 0;
+    // Speech runs about three words a second: room for twice that, and never a runaway.
+    const limit = Math.min(200, Math.ceil((audio.length / SAMPLE_RATE) * 8) + 12);
+    try {
+      for (let step = 0; step < limit; step++) {
+        const result = await this.decoder.run({
+          input_ids: new Tensor('int64', BigInt64Array.from(input, id => BigInt(id)), [1, input.length]),
+          encoder_hidden_states: hidden,
+          use_cache_branch: new Tensor('bool', new Uint8Array([step > 0 ? 1 : 0]), [1]),
+          ...past,
+        });
+        // The cross-attention cache comes from the first step only: with the cache in use, the merged
+        // decoder's encoder outputs are placeholders. Whatever is replaced is let go at once.
+        const next: Record<string, Ort.Tensor> = {};
+        for (const name of this.pastNames) {
+          const fresh = result[name.replace('past_key_values', 'present')];
+          if (step > 0 && name.includes('.encoder.')) {
+            next[name] = past[name];
+            fresh.dispose();
+          } else {
+            next[name] = fresh;
+            past[name].dispose();
+          }
+        }
+        past = next;
+        const all = (await result.logits.getData(true)) as Float32Array;
+        const width = this.vocabSize;
+        // After the start token the model says either the language or "no speech".
+        if (step === 0) noSpeech = Math.exp(logSoftmaxAt(all.subarray(0, width), config.no_timestamps_token_id - 1));
+        const row = all.subarray((input.length - 1) * width, input.length * width);
+        let best = -1;
+        let bestScore = -Infinity;
+        for (let id = 0; id < width; id++) {
+          const score = row[id];
+          if (score <= bestScore || this.blocked[id]) continue;
+          if (step === 0 && config.begin_suppress_tokens.includes(id)) continue;
+          best = id;
+          bestScore = score;
+        }
+        if (best < 0 || best === config.eos_token_id) break;
+        logSum += logSoftmaxAt(row, best);
+        chosen.push(best);
+        const repeated = loop(chosen);
+        if (repeated) {
+          chosen.length -= repeated;
+          break;
+        }
+        input = [best];
+      }
+    } finally {
+      for (const tensor of Object.values(past)) tensor.dispose();
+      hidden.dispose();
+    }
+    return { text: this.tokens.decode(chosen), noSpeech, confidence: chosen.length ? logSum / chosen.length : -Infinity };
+  }
+
+  async release() {
+    await Promise.allSettled([this.encoder.release(), this.decoder.release()]);
+  }
+}

@@ -15,6 +15,15 @@ const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 
 let videoEffects: boolean | undefined;
 
 /**
+ * Live captions run a speech model in a worker and keep it in the browser's storage.
+ * Not on iPhones and iPads: Safari there has too little memory for the model next to a call.
+ */
+export function supportsLiveCaptions() {
+  return typeof Worker !== 'undefined' && typeof AudioWorkletNode !== 'undefined' && typeof caches !== 'undefined'
+    && typeof WebAssembly !== 'undefined' && WebAssembly.validate(SIMD_PROBE) && !appleMobile();
+}
+
+/**
  * Camera effects draw every frame with WebGL2 and find the person and the face with WebAssembly models.
  * Not on iPhones and iPads for now: Safari there hands frames over rotated and runs out of memory sooner.
  */

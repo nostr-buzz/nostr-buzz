@@ -4,12 +4,17 @@ import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, PictureIn
 import { BeeMark } from '@/components/brand/Brand';
 import { PipButton } from '@/components/calls/PipTile';
 import { SystemPip } from '@/components/calls/SystemPip';
+import { CaptionsOverlay } from '@/components/calls/CaptionsOverlay';
+import { useLiveCaptions } from '@/components/calls/useLiveCaptions';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useSystemPip } from '@/hooks/useSystemPip';
+import { supportsLiveCaptions } from '@/lib/calls/support';
+import { captionLanguage } from '@/lib/captions/languages';
 import { cn } from '@/lib/utils';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
@@ -145,6 +150,13 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const recording = useMeetingRecording(room, name);
   const recorded = recording.status === 'recording' || recording.others.length > 0;
   const pipStatus = media.connection === ConnectionState.Connected ? recorded ? t('Recording') : undefined : connectionLabels[media.connection];
+  const { settings: { liveCaptions, captionLanguage: spoken, callDataSaver } } = useChatSettings();
+  const captions = useLiveCaptions({
+    // Shrunk, nobody reads them: the model rests until the meeting is opened again.
+    enabled: liveCaptions && supportsLiveCaptions() && !minimized && media.connection !== ConnectionState.Disconnected,
+    language: captionLanguage(spoken), gpu: !callDataSaver, tracks: media.audio.map(({ track }) => track.mediaStreamTrack),
+    speaking: media.remotes.find(person => person.speaking)?.name,
+  });
   return (<>
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
@@ -194,7 +206,9 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           <section aria-label={t('Meeting stage')} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
             display.fullscreen && 'rounded-none border-0')}>
             <RecordingBadge recording={recording} />
-            <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display} />
+            <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display}>
+              <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
+            </MeetingGallery>
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
           </section>
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}

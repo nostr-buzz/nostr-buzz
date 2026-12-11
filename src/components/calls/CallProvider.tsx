@@ -6,10 +6,12 @@ import {
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallSettings } from './CallSettings';
+import { CaptionLanguagePicker, CaptionsOverlay } from './CaptionsOverlay';
 import type { DeviceToggle } from './DeviceSettings';
 import { CallEffects } from './EffectsPanel';
 import { PipButton, PipOverlay } from './PipTile';
 import { SystemPip } from './SystemPip';
+import { useLiveCaptions } from './useLiveCaptions';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -22,7 +24,8 @@ import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
-import { supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
+import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
+import { captionLanguage } from '@/lib/captions/languages';
 import type { VideoEffects } from '@/lib/calls/videoEffects';
 import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
 import { mirrorSelfView } from '@/lib/calls/selfView';
@@ -126,7 +129,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
-  const { settings: { callDataSaver, noiseRemoval, videoEffects }, updateSettings } = useChatSettings();
+  const { settings: { callDataSaver, noiseRemoval, videoEffects, liveCaptions, captionLanguage: spoken }, updateSettings } = useChatSettings();
   /** Read when a call joins; later changes go to the room under way. */
   const dataSaver = useRef(callDataSaver);
   const noiseFilter = useRef(noiseRemoval);
@@ -776,13 +779,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const track = kind === 'audioinput' ? localStream?.getAudioTracks()[0] : localStream?.getVideoTracks()[0];
     return track?.getSettings().deviceId ?? '';
   };
-  // Older calls run straight between the two devices, without these.
-  const toggles: DeviceToggle[] = !session?.roomCall ? [] : [
-    ...(supportsNoiseFilter() ? [{
-      label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
-      onChange: (on: boolean) => updateSettings({ noiseRemoval: on }),
+  const toggles: DeviceToggle[] = [
+    // Older calls run straight between the two devices, without these.
+    ...(!session?.roomCall ? [] : [
+      ...(supportsNoiseFilter() ? [{
+        label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
+        onChange: (on: boolean) => updateSettings({ noiseRemoval: on }),
+      }] : []),
+      { label: t('Use less data'), description: t('Video at 360p'), checked: callDataSaver, onChange: (on: boolean) => updateSettings({ callDataSaver: on }) },
+    ]),
+    ...(supportsLiveCaptions() ? [{
+      label: t('Live captions'), description: t('Written on this device'), checked: liveCaptions,
+      onChange: (on: boolean) => updateSettings({ liveCaptions: on }),
+      detail: <CaptionLanguagePicker value={spoken} onChange={language => updateSettings({ captionLanguage: language })} />,
     }] : []),
-    { label: t('Use less data'), description: t('Video at 360p'), checked: callDataSaver, onChange: (on: boolean) => updateSettings({ callDataSaver: on }) },
   ];
 
   const value = useMemo<CallContextValue>(() => ({ supported, phase, startCall }), [supported, phase, startCall]);
@@ -822,6 +832,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onChooseInput={chooseInput}
           inputDevice={inputDevice}
           toggles={toggles}
+          captions={{ enabled: liveCaptions && supportsLiveCaptions(), language: captionLanguage(spoken), gpu: !callDataSaver }}
           videoEffects={videoEffects}
           effectsAvailable={!!session.roomCall && supportsVideoEffects()}
           onVideoEffects={next => updateSettings({ videoEffects: next })}
@@ -864,6 +875,8 @@ interface CallScreenProps {
   onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
   inputDevice: (kind: InputKind) => string;
   toggles: DeviceToggle[];
+  /** Live captions of what the other person says; `gpu` may use the larger model. */
+  captions: { enabled: boolean; language: string; gpu: boolean };
   videoEffects: VideoEffects;
   /** Effects run on calls through our media server, in browsers that can draw them. */
   effectsAvailable: boolean;
@@ -881,6 +894,8 @@ function CallScreen(props: CallScreenProps) {
   const remoteAudio = remoteStream?.getAudioTracks()[0];
   const screenVideo = props.remoteScreen?.getVideoTracks()[0];
   const remoteVideo = screenVideo ?? remoteStream?.getVideoTracks()[0];
+  // Shrunk, nobody reads them: the model rests until the call is opened again.
+  const captions = useLiveCaptions({ ...props.captions, enabled: props.captions.enabled && phase === 'active' && !minimized, tracks: remoteAudio ? [remoteAudio] : [] });
 
   useEffect(() => {
     if (remoteRef.current) remoteRef.current.srcObject = remoteVideo ? new MediaStream([remoteVideo]) : null;
@@ -1234,6 +1249,8 @@ function CallScreen(props: CallScreenProps) {
           </button>
         )}
       </ScrollArea>
+
+      {!collapsed && <CaptionsOverlay {...captions} className="relative z-[5] order-2 shrink-0 px-3" />}
 
       <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
         phase === 'incoming' ? 'justify-around' : 'justify-center',

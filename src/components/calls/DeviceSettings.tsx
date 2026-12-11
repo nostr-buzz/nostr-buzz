@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { Switch } from '@/components/ui/switch';
 
 import { t, tf } from '@/lib/i18n';
@@ -12,6 +12,8 @@ export interface DeviceToggle {
   description: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** More choices, shown while it is on. */
+  detail?: ReactNode;
 }
 
 /** The device in use, and how to move to another one. */
@@ -135,13 +137,16 @@ export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
       )}
       {toggles.length > 0 && (
         <div className={rows.length || speaker ? 'grid gap-4 border-t pt-4' : 'grid gap-4'}>
-          {toggles.map(({ label, description, checked, onChange }, i) => (
-            <div key={label} className="flex items-center justify-between gap-4">
-              <label htmlFor={`${toggleId}-${i}`} className="grid gap-0.5">
-                <span className="text-sm font-medium">{label}</span>
-                <span className="text-xs text-muted-foreground">{description}</span>
-              </label>
-              <Switch id={`${toggleId}-${i}`} checked={checked} onCheckedChange={onChange} />
+          {toggles.map(({ label, description, checked, onChange, detail }, i) => (
+            <div key={label} className="grid gap-3">
+              <div className="flex items-center justify-between gap-4">
+                <label htmlFor={`${toggleId}-${i}`} className="grid gap-0.5">
+                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-xs text-muted-foreground">{description}</span>
+                </label>
+                <Switch id={`${toggleId}-${i}`} checked={checked} onCheckedChange={onChange} />
+              </div>
+              {checked && detail}
             </div>
           ))}
         </div>
