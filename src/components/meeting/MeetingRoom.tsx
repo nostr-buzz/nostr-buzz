@@ -21,11 +21,13 @@ import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
 import { MeetingPip, MeetingPipView } from './MeetingPip';
 import { BreakoutBadge, BreakoutButton, BreakoutNotices } from './MeetingBreakout';
+import { HandsBadge, ReactButton, ReactionNotices } from './MeetingReactions';
 import { RecordButton, RecordingBadge, RecordingReady } from './MeetingRecording';
 import { SaveTranscript, TranscriptButton } from './MeetingTranscript';
 import { roomOf, useBreakoutRooms } from './useBreakoutRooms';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
+import { ReactionsContext, useMeetingReactions } from './useMeetingReactions';
 import { useMeetingRecording } from './useMeetingRecording';
 import { useMeetingTranscript } from './useMeetingTranscript';
 
@@ -147,6 +149,12 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const shown = plan.rooms ? { ...media, remotes: media.remotes.filter(person => roomOf(plan, person.identity) === myRoom) } : media;
   const people = [shown.local, ...shown.remotes];
   const audience = plan.rooms ? shown.remotes.map(person => person.identity) : undefined;
+  const { session: reactions, state: reacted } = useMeetingReactions(room, audience);
+  const here = new Set(people.map(person => person.identity));
+  const onStage = {
+    hands: reacted.hands.filter(hand => here.has(hand.identity)),
+    reactions: reacted.reactions.filter(reaction => here.has(reaction.identity)),
+  };
   const [focused, setFocused] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   // Chat lines and files that arrived while the collaboration panel was not on screen.
@@ -230,10 +238,14 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
             display.fullscreen && 'rounded-none border-0')}>
             <RecordingBadge recording={recording} />
             <BreakoutBadge rooms={breakouts} plan={plan} room={room} />
-            <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display}>
-              <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
-            </MeetingGallery>
-            <MeetingControls room={room} media={shown} leave={<ConfirmExit onConfirm={onLeave} extra={keep} />} />
+            <ReactionsContext value={onStage}>
+              <HandsBadge session={reactions} people={people} />
+              <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display}>
+                <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
+              </MeetingGallery>
+            </ReactionsContext>
+            <MeetingControls room={room} media={shown} react={<ReactButton session={reactions} handUp={reacted.handUp} />}
+              leave={<ConfirmExit onConfirm={onLeave} extra={keep} />} />
           </section>
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
             aria-label={unseen ? tf('Collaboration, {n} new', { n: unseen }) : undefined}
@@ -261,5 +273,6 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
       leave={<ConfirmExit onConfirm={onLeave} extra={keep} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
     <RecordingReady recording={recording} />
     <BreakoutNotices rooms={breakouts} />
+    <ReactionNotices session={reactions} shown={people} />
   </>);
 }

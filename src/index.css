@@ -520,6 +520,20 @@ body[data-scroll-locked] > .os-scrollbar,
   25% { background-color: hsl(43 96% 56% / 0.28); }
 }
 
+/* A meeting reaction rises over the sender's picture (its box is a size container) and fades out. */
+@keyframes reaction-rise {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  10% { transform: translateY(-4cqh) scale(1.15); opacity: 1; }
+  20% { transform: translateY(-10cqh) scale(1); }
+  75% { opacity: 1; }
+  100% { transform: translateY(-75cqh) scale(1); opacity: 0; }
+}
+
+@keyframes reaction-fade {
+  0%, 100% { opacity: 0; }
+  10%, 75% { opacity: 1; }
+}
+
 /* viewport-fit=cover keeps the background edge to edge. In landscape the
  * touchable content still belongs inside the notch and rounded corners. */
 .safe-sides, .buzz-shell, .app-viewport {
@@ -853,6 +867,10 @@ body[data-scroll-locked] > .os-scrollbar,
   animation: highlight-flash 1.4s ease-in-out;
 }
 
+.reaction-rise {
+  animation: reaction-rise 3.1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
 /* Words found by chat search (CSS Custom Highlight API), the current match solid.
  * The build's CSS minifier warns it doesn't know ::highlight but keeps both rules. */
 ::highlight(chat-search) {
@@ -913,6 +931,11 @@ body[data-scroll-locked] > .os-scrollbar,
 
   .buzz-flash {
     animation-duration: 1.8s;
+  }
+
+  /* Reactions still show, in place, without moving. */
+  .reaction-rise {
+    animation: reaction-fade 3.1s linear both;
   }
 }
 

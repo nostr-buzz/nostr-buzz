@@ -113,7 +113,11 @@ function MeetingEffects() {
   );
 }
 
-export function MeetingControls({ room, media, leave }: { room: Room; media: Media; leave: ReactNode }) {
+export function MeetingControls({ room, media, react, leave }: {
+  room: Room; media: Media; leave: ReactNode;
+  /** Reactions and the raised hand. */
+  react?: ReactNode;
+}) {
   const { settings: { videoEffects } } = useChatSettings();
   const [pending, setPending] = useState<Capture>();
   const [error, setError] = useState('');
@@ -182,7 +186,9 @@ export function MeetingControls({ room, media, leave }: { room: Room; media: Med
         </div>
       )}
       {error && <p role="alert" className="mb-2 px-2 text-sm text-destructive">{error}</p>}
-      <div role="group" aria-label={t('Meeting controls')} className="flex items-center justify-center gap-1 sm:gap-2">
+      {/* Up to seven on a narrow phone: tighter, so every label fits under its own button. */}
+      <div role="group" aria-label={t('Meeting controls')}
+        className="flex items-center justify-center gap-1 max-[24rem]:gap-0.5 max-[24rem]:*:text-[0.6875rem] sm:gap-2">
         <Control label={t('Mic')} action={media.local.micEnabled ? t('Mute microphone') : t('Unmute microphone')} active={media.local.micEnabled}
           pending={pending === 'microphone'} disabled={disabled} onClick={() => void toggle('microphone')}>
           {media.local.micEnabled ? <Mic className="size-5" /> : <MicOff className="size-5" />}
@@ -199,6 +205,7 @@ export function MeetingControls({ room, media, leave }: { room: Room; media: Med
             {media.local.sharing ? <ScreenShareOff className="size-5" /> : <MonitorUp className="size-5" />}
           </Control>
         )}
+        {react}
         <Control label={t('Sound')} action={soundPlaying ? t('Mute room sound') : t('Play room sound')} active={soundPlaying}
           disabled={startingPlayback} onClick={() => void playback(true)}>
           {soundPlaying ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
