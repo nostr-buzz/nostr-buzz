@@ -1,9 +1,9 @@
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 import { ConnectionState, RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client';
 import { askMemory, openAsk, type AskRequest, type Poll, type Question } from './askProtocol';
 import { collaborationAuthor, type CollaborationAuthor } from './collaborationAuthor';
 import { RoomFiles, type SharedFile } from './meetingFiles';
-import { mergeStrokes, openWhiteboard, type Stroke } from './whiteboardProtocol';
+import { mergeStrokes, openWhiteboard, type Ink, type Stroke } from './whiteboardProtocol';
 
 const CHAT_TOPIC = 'concord.meeting.chat.v1';
 export const CHAT_LENGTH = 2000;
@@ -21,6 +21,10 @@ interface Snapshot {
   messages: ChatLine[];
   files: SharedFile[];
   strokes: Stroke[];
+  /** The board's last clear ('' for none): strokes from then or before are gone for good. */
+  boardCutoff: string;
+  /** Who cleared the board, said under it while it is still empty. */
+  boardNotice: string;
   polls: Poll[];
   questions: Question[];
   /** The host who keeps polls and questions, if one is here. */
@@ -36,6 +40,7 @@ interface Snapshot {
 }
 
 const NO_ASK = { polls: [], questions: [], voted: {}, upvoted: [] };
+const NO_BOARD = { strokes: [], boardCutoff: '', boardNotice: '' };
 
 function chatText(value: string) {
   // Keep tabs and line breaks, strip other controls including bidi overrides.
@@ -45,7 +50,7 @@ function chatText(value: string) {
 export class MeetingCollaborationSession {
   readonly key = crypto.randomUUID();
   private state: Snapshot = {
-    connection: ConnectionState.Disconnected, messages: [], files: [], strokes: [], ...NO_ASK, sendingChat: false, roomOnly: false, error: '',
+    connection: ConnectionState.Disconnected, messages: [], files: [], ...NO_BOARD, ...NO_ASK, sendingChat: false, roomOnly: false, error: '',
   };
   private listeners = new Set<() => void>();
   private connection?: AbortController;
@@ -111,7 +116,9 @@ export class MeetingCollaborationSession {
 
   sendFile(file: File) { if (this.connection) return this.files.send(file, this.connection.signal); }
   removeFile(id: string) { this.files.remove(id); }
-  draw(stroke: Stroke) { return this.board?.draw(stroke); }
+  draw(ink: Ink, points: number[]) { this.board?.draw(ink, points); }
+  /** Clears the board for everyone in the meeting. */
+  clearBoard() { this.board?.clear(); }
   sync() { this.board?.sync(); }
 
   /** A poll, a vote, a question and the like, through the host who keeps them. */
@@ -142,7 +149,7 @@ export class MeetingCollaborationSession {
       if (connection === ConnectionState.Disconnected) {
         this.files.clear();
         this.askMemory = askMemory();
-        this.update({ messages: [], strokes: [], ...NO_ASK, keeper: undefined, error: '' });
+        this.update({ messages: [], ...NO_BOARD, ...NO_ASK, keeper: undefined, error: '' });
       } else if (interrupted) {
         this.report(t('A transfer or message was interrupted. Try sending it again after reconnecting.'));
       }
@@ -153,9 +160,21 @@ export class MeetingCollaborationSession {
       this.room.on(RoomEvent.DataReceived, this.receiveChat);
       try { this.files.listen(signal); }
       catch { this.report(t('The room file receiver could not start.')); }
-      this.board = openWhiteboard(this.room, signal, () => this.state.strokes, batch => {
-        const strokes = mergeStrokes(this.state.strokes, batch);
-        if (strokes !== this.state.strokes) this.update({ strokes });
+      this.board = openWhiteboard(this.room, signal, {
+        strokes: () => this.state.strokes,
+        cutoff: () => this.state.boardCutoff,
+        merge: (batch, clear) => {
+          const later = clear && clear.cutoff > this.state.boardCutoff ? clear : undefined;
+          const strokes = mergeStrokes(this.state.strokes, batch, later?.cutoff ?? this.state.boardCutoff);
+          const patch: Partial<Snapshot> = strokes === this.state.strokes ? {} : { strokes };
+          if (later) {
+            patch.boardCutoff = later.cutoff;
+            patch.boardNotice = later.source === 'me' ? ''
+              : later.source === 'sync' ? t('The board was cleared.')
+              : tf('{name} cleared the board.', { name: collaborationAuthor(later.source).name });
+          }
+          if (Object.keys(patch).length) this.update(patch);
+        },
       }, this.report);
       this.asking = openAsk(this.room, signal, this.askMemory, () => this.state, ({ polls, questions }) => this.update({ polls, questions }),
         keeper => this.update({ keeper }), this.report);

@@ -162,8 +162,8 @@ function CollaborationPanel({ session, onActivity, audience }: { session: Meetin
       </TabsContent>
       <TabsContent value="board" className="flex min-h-0 min-w-0 flex-col">
         <ScrollArea className="lg:flex-1">
-          <MeetingWhiteboard key={state.connection} strokes={state.strokes} connected={connected}
-            draw={stroke => { void session.draw(stroke); }} sync={() => session.sync()} />
+          <MeetingWhiteboard key={state.connection} strokes={state.strokes} connected={connected} notice={state.boardNotice}
+            draw={(ink, points) => session.draw(ink, points)} clear={() => session.clearBoard()} sync={() => session.sync()} />
         </ScrollArea>
       </TabsContent>
     </Tabs>

@@ -4,12 +4,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Focus rings for the keyboard only. Browsers ring a control that code focuses after a click or a
- * tap (a dialog's first field, the button a menu gives focus back to, a select just picked from),
- * and the ring stayed until the next click. lib/inputModality marks the root with how the last move
- * was made; after a pointer, every focus-visible style waits for the keyboard, except on text fields,
- * where the typing goes. */
-@custom-variant focus-visible (&:focus-visible:where(:root:not([data-input="pointer"]) *, input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="image"]), textarea, [contenteditable]:not([contenteditable="false"])));
+/* Focus borders and rings for keyboard navigation only, text fields included. Browsers ring a
+ * control that code focuses after a click or a tap (a dialog's first field, the button a menu gives
+ * focus back to, a select just picked from), and the ring stayed until the next click. The root gets
+ * data-input="keyboard" at a Tab (lib/inputModality); until then, and after any click or tap, every
+ * focus-visible and focus-within style (group-, peer- and has- ones too) stays hidden. */
+@custom-variant focus-visible (&:focus-visible:where(:root[data-input="keyboard"] *));
+@custom-variant focus-within (&:focus-within:where(:root[data-input="keyboard"] *));
 
 @theme {
   --font-sans: "Inter Variable", "Vazirmatn Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -259,8 +260,9 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* The browser's own ring, on anything without a ring of its own, also waits for the keyboard. */
-  :root[data-input="pointer"] :focus-visible:not(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="image"]), textarea, [contenteditable]:not([contenteditable="false"])) {
+  /* The browser's own ring, on anything without a ring of its own, also waits for the keyboard
+     (:focus too, as Chrome rings a focused svg, such as the whiteboard, on plain focus). */
+  :root:not([data-input="keyboard"]) :focus {
     outline-style: none;
   }
 
