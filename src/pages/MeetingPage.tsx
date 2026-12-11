@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Link2, LockKeyhole, Video } from 'lucide-react';
-import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
+import { AudioPresets, DisconnectReason, Room, RoomEvent, VideoPresets } from 'livekit-client';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCalls } from '@/hooks/useCalls';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
 import { iceServers, mediaRelay } from '@/lib/calls/ice';
@@ -64,6 +65,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
 } & Omit<MeetingPageProps, 'slug' | 'hash'>) {
   const { user, metadata } = useCurrentUser();
   const { phase } = useCalls();
+  const { settings: { callDataSaver } } = useChatSettings();
   const navigate = useNavigate();
   const lookup = async (signal: AbortSignal) => {
     const found = await getMeeting(slug, signal);
@@ -154,8 +156,11 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       controller.signal.throwIfAborted();
       setWaiting(false);
       room = new Room({
-        adaptiveStream: true, dynacast: true, singlePeerConnection: false, reconnectPolicy: patientReconnect,
-        videoCaptureDefaults: { resolution: { width: 1280, height: 720, frameRate: 24 } },
+        // The data saver asks for pictures by their size on screen, not by the screen's pixels (3x on many phones),
+        // and sends 360p video and lighter voice.
+        adaptiveStream: callDataSaver ? { pixelDensity: 1 } : true, dynacast: true, singlePeerConnection: false, reconnectPolicy: patientReconnect,
+        videoCaptureDefaults: { resolution: callDataSaver ? VideoPresets.h360.resolution : { width: 1280, height: 720, frameRate: 24 } },
+        ...(callDataSaver && { publishDefaults: { audioPreset: AudioPresets.speech } }),
       });
       session.current = room;
       const joined = room;

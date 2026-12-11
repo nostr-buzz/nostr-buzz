@@ -38,6 +38,12 @@ export interface MediaRoomCallbacks {
 
 /** How sharp the other person's camera needs to be: full screen, a window of its own, or a small tile. */
 export type RemoteVideoSize = 'large' | 'medium' | 'small';
+export type InputKind = 'audioinput' | 'videoinput';
+
+export interface MediaRoomOptions {
+  /** Video at 360p both ways and the lighter voice stream, for metered or slow connections. */
+  dataSaver?: boolean;
+}
 
 type Facing = 'user' | 'environment';
 // Three layers, so the picture keeps moving when the network can't carry HD instead of stopping:
@@ -54,6 +60,7 @@ const linkQuality: Partial<Record<ConnectionQuality, LinkQuality>> = {
   [ConnectionQuality.Poor]: 'poor', [ConnectionQuality.Lost]: 'lost',
 };
 const weakLink = (quality?: LinkQuality) => quality === 'poor' || quality === 'lost';
+const cameraResolution = (dataSaver: boolean) => (dataSaver ? VideoPresets.h360 : VideoPresets.h720).resolution;
 
 export interface MediaRoomHandle {
   setMuted(muted: boolean): Promise<void>;
@@ -63,6 +70,9 @@ export interface MediaRoomHandle {
   /** Ask only for the sharpness the picture is shown at, so a small window leaves bandwidth to the sound. */
   setRemoteVideoSize(size: RemoteVideoSize): void;
   switchCamera(facing: Facing): Promise<void>;
+  /** Move the microphone or camera to another device, mid-call. */
+  setInput(kind: InputKind, deviceId: string): Promise<void>;
+  setDataSaver(enabled: boolean): Promise<void>;
   close(): void;
 }
 
@@ -104,6 +114,19 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/** Open another microphone or camera in place of this one; a muted microphone moves when it comes back on. */
+async function moveInput(track: LocalTrack, deviceId: string) {
+  const before = track.mediaStreamTrack.getSettings().deviceId;
+  try {
+    if (await track.setDeviceId({ exact: deviceId })) return;
+  } catch {
+    // Taken back below.
+  }
+  // The old device is let go before the new one opens: take it back, so the call keeps its sound and picture.
+  if (before) await track.setDeviceId({ exact: before }).catch(() => undefined);
+  throw new DOMException('That device is unavailable.', 'NotFoundError');
+}
+
 function streamOutput(notify: (stream: MediaStream | null) => void) {
   let previous: MediaStreamTrack[] = [];
   return (tracks: MediaStreamTrack[]) => {
@@ -121,19 +144,19 @@ function hasTransform(endpoint?: RTCRtpSender | RTCRtpReceiver) {
 }
 
 export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: AbortSignal,
-  callbacks: MediaRoomCallbacks): Promise<MediaRoomHandle> {
+  callbacks: MediaRoomCallbacks, options: MediaRoomOptions = {}): Promise<MediaRoomHandle> {
   signal.throwIfAborted();
   if (!isE2EESupported() || !globalThis.crypto?.subtle || typeof Worker === 'undefined') throw unavailable();
   // The person has already tapped Call or Answer. Open the microphone (and camera) now,
   // while the room is being joined, so their start-up time is not added on top of it.
   // Nothing is sent until the tracks are published below, encrypted.
-  const capture = createLocalTracks({ audio: true, video: video && { facingMode: 'user' as const, resolution: VideoPresets.h720.resolution } });
+  const capture = createLocalTracks({ audio: true, video: video && { facingMode: 'user' as const, resolution: cameraResolution(!!options.dataSaver) } });
   const releaseCapture = () => { void capture.then(tracks => { for (const track of tracks) track.stop(); }, () => undefined); };
   capture.catch(() => undefined);
   // The relay's credentials come with the access grant, not after it.
   void iceServers();
   try {
-    return await joinWithCapture(invite, signal, callbacks, capture);
+    return await joinWithCapture(invite, signal, callbacks, capture, !!options.dataSaver);
   } catch (error) {
     releaseCapture();
     throw error;
@@ -141,7 +164,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
 }
 
 async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callbacks: MediaRoomCallbacks,
-  capture: Promise<LocalTrack[]>): Promise<MediaRoomHandle> {
+  capture: Promise<LocalTrack[]>, saving: boolean): Promise<MediaRoomHandle> {
   const { roomKey, mediaKey, callId } = deriveCallKeys(invite.secret);
   const keyProvider = new ExternalE2EEKeyProvider({ keySize: 256 });
   let grant: Awaited<ReturnType<typeof brokerGrant>>;
@@ -189,11 +212,15 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   const owned = new Set<LocalTrack>();
   const encryptedPeers = new WeakSet<RemoteParticipant>();
   let peerTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconnectNotice: ReturnType<typeof setTimeout> | undefined;
   let hadPeer = false;
   let verifiedRoom = false;
   let joined = false;
   let presence: 'waiting' | 'connected' | 'reconnecting' = 'waiting';
   let facing: Facing = 'user';
+  let dataSaver = saving;
+  /** A camera picked by name; flipping between front and back goes back to choosing by side. */
+  let cameraDevice: string | undefined;
   let camera: LocalTrack | undefined;
   let microphone: LocalTrack | undefined;
   let screen: LocalTrack | undefined;
@@ -208,6 +235,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     lifetime.abort(reason);
     signal.removeEventListener('abort', abort);
     clearTimeout(peerTimer);
+    clearTimeout(reconnectNotice);
     for (const track of owned) track.stop();
     owned.clear();
     worker.terminate();
@@ -230,7 +258,12 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     peerTimer = undefined;
     if (joined && presence !== 'reconnecting') {
       presence = 'reconnecting';
-      callbacks.onReconnecting();
+      // The server moves a call to a steadier path by resuming its link, and most drops heal within
+      // a second: the sound goes on meanwhile, so the screen only says so when it takes longer.
+      clearTimeout(reconnectNotice);
+      reconnectNotice = setTimeout(() => {
+        if (presence === 'reconnecting' && !active.aborted) callbacks.onReconnecting();
+      }, 1500);
     }
   }
   function checkPublications() {
@@ -272,6 +305,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     hadPeer = true;
     if (joined && presence !== 'connected') {
       presence = 'connected';
+      clearTimeout(reconnectNotice);
       callbacks.onConnected();
     }
     const tracks: MediaStreamTrack[] = [];
@@ -284,7 +318,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         if (!pub.isDesired) pub.setSubscribed(true);
         if (source !== Track.Source.Microphone && pub.isEnabled !== remoteVideoVisible) pub.setEnabled(remoteVideoVisible);
         // A shared screen stays sharp: its text has to be readable at any size.
-        if (source === Track.Source.Camera && pub.isSubscribed) pub.setVideoQuality(videoQuality[remoteVideoSize]);
+        if (source === Track.Source.Camera && pub.isSubscribed) pub.setVideoQuality(videoQuality[dataSaver && remoteVideoSize === 'large' ? 'medium' : remoteVideoSize]);
         if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
           const output = source === Track.Source.ScreenShare ? screens : tracks;
           output.push(pub.track.mediaStreamTrack);
@@ -298,7 +332,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     remote(tracks);
     remoteScreen(screens);
   }
-  // A weak connection on either side gets the lighter voice stream; it goes back up with the network.
+  // A weak connection on either side, or the data saver, gets the lighter voice stream; it goes back up with the network.
   let tuning = Promise.resolve();
   function tuneAudio() {
     tuning = tuning.then(async () => {
@@ -306,7 +340,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       if (active.aborted || !sender) return;
       const parameters = sender.getParameters();
       const encoding = parameters.encodings?.[0];
-      const target = weakLink(quality.local) || weakLink(quality.remote) ? WEAK_AUDIO_BITRATE : AUDIO_BITRATE;
+      const target = dataSaver || weakLink(quality.local) || weakLink(quality.remote) ? WEAK_AUDIO_BITRATE : AUDIO_BITRATE;
       if (!encoding || encoding.maxBitrate === target) return;
       encoding.maxBitrate = target;
       await sender.setParameters(parameters);
@@ -413,7 +447,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       throw error;
     }
   }
-  const cameraOptions = () => ({ facingMode: facing, resolution: VideoPresets.h720.resolution });
+  const cameraOptions = () => ({ ...(cameraDevice ? { deviceId: { exact: cameraDevice } } : { facingMode: facing }), resolution: cameraResolution(dataSaver) });
   async function setScreenShare(enabled: boolean) {
     active.throwIfAborted();
     if (!enabled) {
@@ -452,7 +486,16 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   async function setCamera(enabled: boolean) {
     if (enabled === !!camera) return;
     if (enabled) {
-      camera = await publish(await createLocalVideoTrack(cameraOptions()));
+      let track: LocalTrack;
+      try {
+        track = await createLocalVideoTrack(cameraOptions());
+      } catch (error) {
+        // The camera picked by name was unplugged: any camera on the chosen side will do.
+        if (!cameraDevice) throw error;
+        cameraDevice = undefined;
+        track = await createLocalVideoTrack(cameraOptions());
+      }
+      camera = await publish(track);
     } else if (camera) {
       const previous = camera;
       camera = undefined;
@@ -516,8 +559,31 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         syncPeer();
       },
       switchCamera: next => change(async () => {
-        if (next === facing) return;
+        if (next === facing && !cameraDevice) return;
         facing = next;
+        cameraDevice = undefined;
+        if (camera) {
+          await setCamera(false);
+          active.throwIfAborted();
+          await setCamera(true);
+        }
+      }),
+      setInput: (kind, deviceId) => change(async () => {
+        const track = kind === 'audioinput' ? mic : camera;
+        try {
+          if (track) await moveInput(track, deviceId);
+        } finally {
+          // The device that now plays, new or taken back.
+          if (!active.aborted) syncLocal();
+        }
+        if (kind === 'videoinput') cameraDevice = deviceId;
+      }),
+      setDataSaver: enabled => change(async () => {
+        if (enabled === dataSaver) return;
+        dataSaver = enabled;
+        syncPeer();
+        tuneAudio();
+        // Sent video is sized when the camera opens: open it again at the new size.
         if (camera) {
           await setCamera(false);
           active.throwIfAborted();

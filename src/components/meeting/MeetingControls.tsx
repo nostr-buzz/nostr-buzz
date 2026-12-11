@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { ConnectionState, MediaDeviceFailure, type Room } from 'livekit-client';
-import { Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { ConnectionState, MediaDeviceFailure, Track, type Room } from 'livekit-client';
+import { Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { DeviceSettings } from '@/components/calls/DeviceSettings';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { MeetingAudio } from './MeetingTracks';
 import type { useMeetingMedia } from './useMeetingMedia';
@@ -34,6 +36,40 @@ function Control({ label, action, active, disabled, pending, onClick, children }
       {pending ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" /> : children}
       {label}
     </Button>
+  );
+}
+
+type DeviceKind = 'audioinput' | 'videoinput' | 'audiooutput';
+
+/** Microphone, camera and speaker, changed while the meeting goes on. */
+function MeetingDevices({ room }: { room: Room }) {
+  const [open, setOpen] = useState(false);
+  const local = room.localParticipant;
+  const inUse = (kind: DeviceKind) => {
+    const source = kind === 'audioinput' ? Track.Source.Microphone : Track.Source.Camera;
+    const track = kind === 'audiooutput' ? undefined : local.getTrackPublication(source)?.track?.mediaStreamTrack;
+    return room.getActiveDevice(kind) || track?.getSettings().deviceId || '';
+  };
+  const route = (kind: DeviceKind) => ({
+    current: inUse(kind),
+    choose: async (deviceId: string) => {
+      if (!await room.switchActiveDevice(kind, deviceId, true)) throw new Error('Device unavailable');
+    },
+  });
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" aria-label={t('Devices')} title={t('Microphone, camera and speaker')}
+          className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl bg-muted px-1 text-xs text-muted-foreground sm:max-w-24">
+          <Settings2 className="size-5" />
+          {t('Devices')}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Devices')} className="max-h-[65dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
+        <PopoverTitle className="mb-3">{t('Devices')}</PopoverTitle>
+        {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} speaker={route('audiooutput')} />}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -118,6 +154,7 @@ export function MeetingControls({ room, media, leave }: { room: Room; media: Med
           disabled={startingPlayback} onClick={() => void playback(true)}>
           {soundPlaying ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
         </Control>
+        <MeetingDevices room={room} />
         {leave}
       </div>
     </div>

@@ -1,8 +1,17 @@
 /** Arabic. Keys are the English text as written in the code; a missing key shows the English. */
 export const ar: Record<string, string> = {
+  "Call settings": "إعدادات المكالمة",
+  "Camera {n}": "الكاميرا {n}",
+  "Devices": "الأجهزة",
   "Mic off": "الميكروفون مغلق",
   "Excellent connection": "اتصال ممتاز",
   "Good connection": "اتصال جيد",
+  "Microphone {n}": "الميكروفون {n}",
+  "Microphone, camera and speaker": "الميكروفون والكاميرا ومكبّر الصوت",
+  "Use less data": "استخدام بيانات أقل",
+  "Use less data for calls": "استخدام بيانات أقل للمكالمات",
+  "Video at 360p": "فيديو بدقة 360p",
+  "Video at 360p in calls and meetings": "فيديو بدقة 360p في المكالمات والاجتماعات",
   "Video paused, weak network": "توقف الفيديو، الشبكة ضعيفة",
   "{name} is muted": "ميكروفون {name} مكتوم",
   "Add a Lightning address that takes zaps to your profile to get paid.": "أضف إلى ملفك عنوان Lightning يقبل الزاب لتستلم المال.",

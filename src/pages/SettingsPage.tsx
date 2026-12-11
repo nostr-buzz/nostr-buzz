@@ -711,6 +711,7 @@ function ChatsSection() {
   const [shareTyping, setShareTyping] = useSetting('shareTyping');
   const [receipts, setReceipts] = useSetting('readReceipts');
   const [compressVideos, setCompressVideos] = useSetting('compressVideos');
+  const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
 
   return (
     <Section title={t('Chats')}>
@@ -732,6 +733,12 @@ function ChatsSection() {
         description={t('Smaller and quicker to send, in chats and posts')}
         checked={compressVideos}
         onCheckedChange={setCompressVideos}
+      />
+      <SettingSwitch
+        label={t('Use less data for calls')}
+        description={t('Video at 360p in calls and meetings')}
+        checked={callDataSaver}
+        onCheckedChange={setCallDataSaver}
       />
       <SettingSwitch
         label={t('Buzzes from strangers')}

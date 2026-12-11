@@ -5,7 +5,7 @@ import {
 } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { CallAudioOutput } from './CallAudioOutput';
+import { CallSettings } from './CallSettings';
 import { PipButton, PipOverlay } from './PipTile';
 import { SystemPip } from './SystemPip';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -15,11 +15,12 @@ import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFloatingTile } from '@/hooks/useFloatingTile';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
-import type { joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
+import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
@@ -121,6 +122,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
+  const { settings: { callDataSaver }, updateSettings } = useChatSettings();
+  /** Read when a call joins; later changes go to the room under way. */
+  const dataSaver = useRef(callDataSaver);
 
   const [session, setSession] = useState<Session | null>(null);
   const activeSession = useRef<Session | null>(null);
@@ -305,7 +309,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         onQuality: measured => { if (current()) setQuality(measured); },
         onPeerState: state => { if (current()) setPeer(state); },
         onEnded: () => end(t('Call ended')),
-      });
+      }, { dataSaver: dataSaver.current });
       if (current()) {
         room.current = connected;
         setRoomReady(true);
@@ -559,6 +563,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', update);
   }, [roomReady, systemPip]);
 
+  useEffect(() => {
+    dataSaver.current = callDataSaver;
+    if (roomReady) room.current?.setDataSaver(callDataSaver).catch(() => setControlError(t('Could not change the camera')));
+  }, [roomReady, callDataSaver]);
+
   // A small window needs only a small picture: the bandwidth it saves goes to the sound.
   useEffect(() => {
     if (roomReady) room.current?.setRemoteVideoSize(systemPip ? 'medium' : minimized ? 'small' : 'large');
@@ -710,6 +719,42 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  /** Move to another microphone or camera; the settings panel shows the error when it can't. */
+  const chooseInput = async (kind: InputKind, deviceId: string) => {
+    const activeRoom = room.current;
+    if (session?.roomCall) {
+      if (!activeRoom) throw new Error('The call is not connected yet.');
+      await activeRoom.setInput(kind, deviceId);
+      if (kind === 'videoinput') setFacing('user');
+      return;
+    }
+    // Older calls: open the device and put it on the one connection in place of the old one.
+    const id = activeId.current;
+    const pc = pcRef.current;
+    const stream = streamRef.current;
+    if (!pc || !stream) throw new Error('The call is not connected yet.');
+    const audio = kind === 'audioinput';
+    const fresh = await navigator.mediaDevices.getUserMedia(audio
+      ? { audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } }
+      : { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const [track] = audio ? fresh.getAudioTracks() : fresh.getVideoTracks();
+    const sender = pc.getSenders().find((item) => item.track?.kind === (audio ? 'audio' : 'video'));
+    if (!track || !sender || pcRef.current !== pc || activeId.current !== id) {
+      for (const item of fresh.getTracks()) item.stop();
+      return;
+    }
+    // A shared screen keeps the video sender: the new camera takes over when sharing stops.
+    if (audio || !legacyScreen.current) await sender.replaceTrack(track);
+    for (const old of audio ? stream.getAudioTracks() : stream.getVideoTracks()) {
+      stream.removeTrack(old);
+      old.stop();
+    }
+    track.enabled = audio ? !muted : !cameraOff;
+    stream.addTrack(track);
+    if (!audio) setFacing('user');
+    setLocalStream(new MediaStream(stream.getTracks()));
+  };
+
   const value = useMemo<CallContextValue>(() => ({ supported, phase, startCall }), [supported, phase, startCall]);
 
   return (
@@ -744,6 +789,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
           onFlipCamera={() => void flipCamera()}
+          onChooseInput={chooseInput}
+          dataSaver={session.roomCall ? { checked: callDataSaver, onChange: on => updateSettings({ callDataSaver: on }) } : undefined}
         />
       )}
     </CallContext.Provider>
@@ -780,6 +827,8 @@ interface CallScreenProps {
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onFlipCamera: () => void;
+  onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
+  dataSaver?: { checked: boolean; onChange: (checked: boolean) => void };
 }
 
 function CallScreen(props: CallScreenProps) {
@@ -931,7 +980,8 @@ function CallScreen(props: CallScreenProps) {
   // Over the other person's picture the controls step aside after a few seconds, like a video
   // player, and a tap brings them back. Anything that needs attention keeps them in view.
   const immersive = phase === 'active' && showRemoteVideo && !collapsed;
-  const holdControls = reconnecting || !!props.controlError || audioBlocked || !!weakSide || props.sharing || peerVideoPaused;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const holdControls = reconnecting || !!props.controlError || audioBlocked || !!weakSide || props.sharing || peerVideoPaused || settingsOpen;
   const [idle, setIdle] = useState(false);
   const [activity, setActivity] = useState(0);
   useEffect(() => {
@@ -949,6 +999,8 @@ function CallScreen(props: CallScreenProps) {
     setActivity((count) => count + 1);
   };
   const onScreenClick = (event: ReactMouseEvent) => {
+    // Clicks in the settings panel reach here through its portal, but aren't on the call screen.
+    if (!(event.target instanceof Node) || !screenRef.current?.contains(event.target)) return;
     if (event.target instanceof Element && event.target.closest('button, a, [data-self-view]')) wake();
     else if (controlsHidden) wake();
     else setIdle(true);
@@ -1161,8 +1213,9 @@ function CallScreen(props: CallScreenProps) {
             </RoundButton>
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
-                <CallAudioOutput audioRef={audioRef} visible={!collapsed} />
-                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Speaker')}</span>
+                <CallSettings audioRef={audioRef} localStream={localStream} video={!!(session.video || session.roomCall)} visible={!collapsed}
+                  onOpenChange={setSettingsOpen} onChooseInput={props.onChooseInput} dataSaver={props.dataSaver} />
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Settings')}</span>
               </div>
             )}
             {(session.video || session.roomCall) && (

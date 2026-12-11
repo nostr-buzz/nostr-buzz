@@ -63,6 +63,8 @@ export interface ChatSettings {
   smallPictures: boolean;
   /** Send videos at 720p, smaller and quicker, in chats and posts. */
   compressVideos: boolean;
+  /** Calls and meetings send and receive video at 360p, and voice at 24 kbps (this device only). */
+  callDataSaver: boolean;
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */
