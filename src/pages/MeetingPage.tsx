@@ -21,6 +21,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
 import { iceServers, mediaRelay } from '@/lib/calls/ice';
+import { applyVideoEffects, followRoomCamera, warmVideoEffects } from '@/lib/calls/effects/attach';
 import { filterMicrophone, filterRoomMicrophone, warmNoiseFilter } from '@/lib/calls/noiseFilter';
 import { patientReconnect } from '@/lib/calls/reconnect';
 import { displayName } from '@/lib/format';
@@ -66,9 +67,10 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
 } & Omit<MeetingPageProps, 'slug' | 'hash'>) {
   const { user, metadata } = useCurrentUser();
   const { phase } = useCalls();
-  const { settings: { callDataSaver, noiseRemoval } } = useChatSettings();
+  const { settings: { callDataSaver, noiseRemoval, videoEffects } } = useChatSettings();
   // Read by the room's events, which outlive the render that set them up.
   const noiseFilter = useRef(noiseRemoval);
+  const cameraEffects = useRef(videoEffects);
   const navigate = useNavigate();
   const lookup = async (signal: AbortSignal) => {
     const found = await getMeeting(slug, signal);
@@ -108,6 +110,14 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     noiseFilter.current = noiseRemoval;
     if (active) void filterMicrophone(active.localParticipant.getTrackPublication(Track.Source.Microphone)?.track, noiseRemoval).catch(() => undefined);
   }, [active, noiseRemoval]);
+  // Effects picked in the meeting's Effects panel go on the camera at once.
+  const { background, touchUp, look, face } = videoEffects;
+  useEffect(() => {
+    const next = { background, touchUp, look, face };
+    cameraEffects.current = next;
+    const camera = active?.localParticipant.getTrackPublication(Track.Source.Camera);
+    if (camera?.track && !camera.isMuted) void applyVideoEffects(camera.track, next).catch(() => undefined);
+  }, [active, background, touchUp, look, face]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,6 +146,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     setConnecting(true);
     void iceServers();
     if (noiseRemoval) warmNoiseFilter();
+    warmVideoEffects(videoEffects);
     let room: Room | undefined;
     let pendingTicket: string | undefined;
     const guest = host ? sessionAuthor : temporaryMeetingIdentity();
@@ -174,6 +185,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       session.current = room;
       const joined = room;
       filterRoomMicrophone(room, () => noiseFilter.current);
+      followRoomCamera(room, () => cameraEffects.current);
       room.on(RoomEvent.Disconnected, reason => {
         if (session.current !== joined) return;
         session.current = null;

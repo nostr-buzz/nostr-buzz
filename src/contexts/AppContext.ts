@@ -1,5 +1,6 @@
 import { createContext } from "react";
 
+import type { VideoEffects } from "@/lib/calls/videoEffects";
 import type { SavedFeed } from "@/lib/social/dvmFeeds";
 
 export type Theme = "dark" | "light" | "system";
@@ -67,6 +68,8 @@ export interface ChatSettings {
   callDataSaver: boolean;
   /** Take background noise out of the microphone in calls, meetings and audio rooms (this device only). */
   noiseRemoval: boolean;
+  /** Camera effects in calls and meetings: background blur, touch up, look and face stickers (this device only). */
+  videoEffects: VideoEffects;
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */

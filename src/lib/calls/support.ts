@@ -9,3 +9,26 @@ const appleMobile = () => typeof navigator !== 'undefined' &&
 export function supportsNoiseFilter() {
   return typeof AudioContext !== 'undefined' && typeof AudioWorkletNode !== 'undefined' && typeof WebAssembly !== 'undefined' && !appleMobile();
 }
+
+// A WebAssembly module that uses one SIMD instruction: the vision models are built for it.
+const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+let videoEffects: boolean | undefined;
+
+/**
+ * Camera effects draw every frame with WebGL2 and find the person and the face with WebAssembly models.
+ * Not on iPhones and iPads for now: Safari there hands frames over rotated and runs out of memory sooner.
+ */
+export function supportsVideoEffects() {
+  if (videoEffects !== undefined) return videoEffects;
+  if (typeof window === 'undefined' || appleMobile() || typeof VideoFrame === 'undefined' || typeof OffscreenCanvas === 'undefined'
+    || typeof WebAssembly === 'undefined' || !WebAssembly.validate(SIMD_PROBE)) return (videoEffects = false);
+  if (typeof MediaStreamTrackProcessor === 'undefined' && !('captureStream' in HTMLCanvasElement.prototype)) return (videoEffects = false);
+  try {
+    const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+    videoEffects = !!gl;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    videoEffects = false;
+  }
+  return videoEffects;
+}

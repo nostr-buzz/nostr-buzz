@@ -7,6 +7,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallSettings } from './CallSettings';
 import type { DeviceToggle } from './DeviceSettings';
+import { CallEffects } from './EffectsPanel';
 import { PipButton, PipOverlay } from './PipTile';
 import { SystemPip } from './SystemPip';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -21,7 +22,8 @@ import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
-import { supportsNoiseFilter } from '@/lib/calls/support';
+import { supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
+import type { VideoEffects } from '@/lib/calls/videoEffects';
 import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
@@ -124,10 +126,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
-  const { settings: { callDataSaver, noiseRemoval }, updateSettings } = useChatSettings();
+  const { settings: { callDataSaver, noiseRemoval, videoEffects }, updateSettings } = useChatSettings();
   /** Read when a call joins; later changes go to the room under way. */
   const dataSaver = useRef(callDataSaver);
   const noiseFilter = useRef(noiseRemoval);
+  const effects = useRef(videoEffects);
 
   const [session, setSession] = useState<Session | null>(null);
   const activeSession = useRef<Session | null>(null);
@@ -312,7 +315,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         onQuality: measured => { if (current()) setQuality(measured); },
         onPeerState: state => { if (current()) setPeer(state); },
         onEnded: () => end(t('Call ended')),
-      }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current });
+      }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current, videoEffects: effects.current });
       if (current()) {
         room.current = connected;
         setRoomReady(true);
@@ -574,6 +577,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     noiseFilter.current = noiseRemoval;
     if (roomReady) room.current?.setNoiseFilter(noiseRemoval).catch(() => undefined);
   }, [roomReady, noiseRemoval]);
+  const { background, touchUp, look, face } = videoEffects;
+  useEffect(() => {
+    const next = { background, touchUp, look, face };
+    effects.current = next;
+    if (roomReady) room.current?.setVideoEffects(next).catch(() => undefined);
+  }, [roomReady, background, touchUp, look, face]);
 
   // A small window needs only a small picture: the bandwidth it saves goes to the sound.
   useEffect(() => {
@@ -813,6 +822,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onChooseInput={chooseInput}
           inputDevice={inputDevice}
           toggles={toggles}
+          videoEffects={videoEffects}
+          effectsAvailable={!!session.roomCall && supportsVideoEffects()}
+          onVideoEffects={next => updateSettings({ videoEffects: next })}
         />
       )}
     </CallContext.Provider>
@@ -852,6 +864,10 @@ interface CallScreenProps {
   onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
   inputDevice: (kind: InputKind) => string;
   toggles: DeviceToggle[];
+  videoEffects: VideoEffects;
+  /** Effects run on calls through our media server, in browsers that can draw them. */
+  effectsAvailable: boolean;
+  onVideoEffects: (next: VideoEffects) => void;
 }
 
 function CallScreen(props: CallScreenProps) {
@@ -1004,7 +1020,9 @@ function CallScreen(props: CallScreenProps) {
   // player, and a tap brings them back. Anything that needs attention keeps them in view.
   const immersive = phase === 'active' && showRemoteVideo && !collapsed;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const holdControls = reconnecting || !!props.controlError || audioBlocked || !!weakSide || props.sharing || peerVideoPaused || settingsOpen;
+  const [effectsOpen, setEffectsOpen] = useState(false);
+  const effectsShown = phase === 'active' && props.effectsAvailable && !cameraOff;
+  const holdControls = reconnecting || !!props.controlError || audioBlocked || !!weakSide || props.sharing || peerVideoPaused || settingsOpen || effectsOpen;
   const [idle, setIdle] = useState(false);
   const [activity, setActivity] = useState(0);
   useEffect(() => {
@@ -1254,7 +1272,14 @@ function CallScreen(props: CallScreenProps) {
                 )}
               </>
             )}
-            {phase === 'active' && (
+            {effectsShown && (
+              <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
+                <CallEffects effects={props.videoEffects} onChange={props.onVideoEffects} visible={!collapsed} onOpenChange={setEffectsOpen} />
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Effects')}</span>
+              </div>
+            )}
+            {/* Phones can't share their screen from a browser: no button that only says so. */}
+            {phase === 'active' && (props.sharing || !!navigator.mediaDevices?.getDisplayMedia) && (
               <RoundButton label={props.sharing ? t('Stop sharing') : t('Share screen')} caption={props.sharing ? t('Stop') : t('Share')} active={props.sharing}
                 disabled={props.sharePending || !props.controlsReady} onClick={props.onToggleShare}>
                 {props.sharing ? <ScreenShareOff className="size-6" /> : <MonitorUp className="size-6" />}

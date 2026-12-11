@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 
 import type { ChatSettings } from '@/contexts/AppContext';
+import { NO_VIDEO_EFFECTS } from '@/lib/calls/videoEffects';
 import { useAppContext } from '@/hooks/useAppContext';
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
@@ -26,6 +27,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   compressVideos: true,
   callDataSaver: false,
   noiseRemoval: true,
+  videoEffects: NO_VIDEO_EFFECTS,
   defaultTimer: 0,
   spamFilter: true,
   trustScores: true,

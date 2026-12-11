@@ -6,10 +6,12 @@ import {
 } from 'livekit-client';
 import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
 import { finalizeEvent } from 'nostr-tools';
+import { applyVideoEffects, warmVideoEffects } from './effects/attach';
 import { iceServers, mediaRelay } from './ice';
 import { filterMicrophone, warmNoiseFilter } from './noiseFilter';
 import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
+import { NO_VIDEO_EFFECTS, type VideoEffects } from './videoEffects';
 
 export { isE2EESupported };
 
@@ -46,6 +48,8 @@ export interface MediaRoomOptions {
   dataSaver?: boolean;
   /** Take background noise out of the microphone (RNNoise on this device). */
   noiseFilter?: boolean;
+  /** Blur, touch up, look and face stickers on the camera, drawn before anything is sent. */
+  videoEffects?: VideoEffects;
 }
 
 type Facing = 'user' | 'environment';
@@ -77,6 +81,7 @@ export interface MediaRoomHandle {
   setInput(kind: InputKind, deviceId: string): Promise<void>;
   setDataSaver(enabled: boolean): Promise<void>;
   setNoiseFilter(enabled: boolean): Promise<void>;
+  setVideoEffects(effects: VideoEffects): Promise<void>;
   /** The microphone or camera in use, as the device list names it. */
   inputDevice(kind: InputKind): string;
   close(): void;
@@ -162,6 +167,7 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   // The relay's credentials come with the access grant, not after it.
   void iceServers();
   if (options.noiseFilter) warmNoiseFilter();
+  if (video) warmVideoEffects(options.videoEffects);
   try {
     return await joinWithCapture(invite, signal, callbacks, capture, options);
   } catch (error) {
@@ -227,6 +233,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let facing: Facing = 'user';
   let dataSaver = !!options.dataSaver;
   let noiseFilter = !!options.noiseFilter;
+  let videoEffects = options.videoEffects ?? NO_VIDEO_EFFECTS;
   /** A camera picked by name; flipping between front and back goes back to choosing by side. */
   let cameraDevice: string | undefined;
   let camera: LocalTrack | undefined;
@@ -433,7 +440,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     try {
       if (!room.isE2EEEnabled) throw unavailable();
       const options: TrackPublishOptions = { source: track.source };
-      const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings();
+      // The camera's own size: a track with effects sends what they draw, at the same size.
+      const { width = 0, height = 0 } = track.getSourceTrackSettings();
       // Smaller cameras use the SDK's lower layers so the same resolution isn't encoded twice.
       if (track.source === Track.Source.Camera && Math.min(width, height) > VideoPresets.h360.height) options.videoSimulcastLayers = cameraLayers;
       if (track.source === Track.Source.ScreenShare) {
@@ -503,6 +511,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         cameraDevice = undefined;
         track = await createLocalVideoTrack(cameraOptions());
       }
+      // The effects go on before the camera is sent, so not one frame leaves without them.
+      await applyVideoEffects(track, videoEffects).catch(() => undefined);
       camera = await publish(track);
     } else if (camera) {
       const previous = camera;
@@ -539,7 +549,10 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     active.throwIfAborted();
     // Receiving has started. The devices were opened while joining: negotiate their
     // encrypted publications in parallel on video calls.
-    const tracks = await untilAborted(capture.then(opened => Promise.all(opened.map(publish))), active);
+    const tracks = await untilAborted(capture.then(opened => Promise.all(opened.map(async track => {
+      if (track.source === Track.Source.Camera) await applyVideoEffects(track, videoEffects).catch(() => undefined);
+      return publish(track);
+    }))), active);
     active.throwIfAborted();
     const mic = tracks.find(track => track.source === Track.Source.Microphone);
     if (!mic) throw new DOMException('No microphone available.', 'NotFoundError');
@@ -591,6 +604,13 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       setNoiseFilter: enabled => change(async () => {
         noiseFilter = enabled;
         await filterMicrophone(mic, enabled);
+      }),
+      setVideoEffects: effects => change(async () => {
+        videoEffects = effects;
+        if (!camera) return;
+        await applyVideoEffects(camera, effects);
+        // The preview shows what is sent: the picture with effects, or the plain one again.
+        if (!active.aborted) syncLocal();
       }),
       inputDevice: kind => (kind === 'audioinput' ? mic : camera)?.mediaStream?.getTracks()[0]?.getSettings().deviceId ?? '',
       setDataSaver: enabled => change(async () => {
