@@ -57,6 +57,8 @@ export interface ChatSettings {
   enterToSend: boolean;
   /** Show a card for links in messages (fetched by the nostr.buzz server, not this device). */
   linkPreviews: boolean;
+  /** Load avatars and photos made smaller by the nostr.buzz server (the original when it can't). */
+  smallPictures: boolean;
   /** Send videos at 720p, smaller and quicker, in chats and posts. */
   compressVideos: boolean;
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */

@@ -14,8 +14,8 @@ import {
 import { ProgressRing } from '@/components/media/BlobMedia';
 import { MediaViewerContext, type ViewerItem } from '@/contexts/MediaViewerContext';
 import { useBackDismiss } from '@/hooks/useBackDismiss';
-import { type BlobMedia, useBlobUrl } from '@/hooks/useBlobUrl';
-import { fileNameFor, saveBlobUrl } from '@/lib/media/blobs';
+import { type BlobMedia, useBlobUrl, usePictureKind } from '@/hooks/useBlobUrl';
+import { fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
 import { useLocation } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
@@ -83,6 +83,8 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
   const count = items.length;
   const item = items[index];
   const media = useBlobUrl(item.src, item.kind);
+  // The smaller copy the feed already showed, on screen while the original loads.
+  const smaller = usePictureKind('photo');
   const name = item.name ?? fileNameFor(item.src);
   const go = useCallback((step: number) => setIndex((current) => clamp(current + step, 0, count - 1)), [count]);
   const canShare = typeof navigator.share === 'function';
@@ -136,7 +138,7 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
 
           <div className="absolute inset-0">
             {item.kind === 'image' ? (
-              <ImageStage key={index} media={media} onSwipe={go} onClose={onClose} onFade={setFade} />
+              <ImageStage key={index} media={media} preview={peekBlobUrl(item.src, smaller)} onSwipe={go} onClose={onClose} onFade={setFade} />
             ) : (
               <VideoStage key={index} media={media} />
             )}
@@ -238,11 +240,14 @@ interface Gesture {
 /** A picture you can zoom (double tap, pinch, wheel), pan, swipe to the next one and pull down to close. */
 function ImageStage({
   media,
+  preview,
   onSwipe,
   onClose,
   onFade,
 }: {
   media: BlobMedia;
+  /** A smaller copy already in memory, shown until the original arrives. */
+  preview?: string;
   onSwipe: (step: number) => void;
   onClose: () => void;
   onFade: (amount: number) => void;
@@ -253,6 +258,12 @@ function ImageStage({
   const [view, setView] = useState<View>(RESET);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [moving, setMoving] = useState(false);
+  /**
+   * How the smaller copy is drawn, once it has loaded: stretched to the stage when our server
+   * shrank it (the original is bigger, and will fill the stage), else at its own size.
+   */
+  const [previewFit, setPreviewFit] = useState<'stretch' | 'natural'>();
+  const shown = media.src ?? preview;
 
   /** Keeps a zoomed picture from being dragged off screen. */
   const bounded = (next: View): View => {
@@ -393,12 +404,19 @@ function ImageStage({
       className="flex size-full touch-none items-center justify-center overflow-hidden select-none"
       style={{ cursor: view.scale > 1 ? (moving ? 'grabbing' : 'grab') : 'zoom-in' }}
     >
-      {media.src ? (
+      {shown ? (
         <img
-          src={media.src}
+          src={shown}
           alt=""
           draggable={false}
-          className="max-h-full max-w-full object-contain will-change-transform"
+          onLoad={(event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            if (!media.src) setPreviewFit(naturalWidth >= 1280 || naturalHeight >= 2560 ? 'stretch' : 'natural');
+          }}
+          className={cn(
+            'max-h-full max-w-full object-contain will-change-transform',
+            !media.src && (previewFit === 'stretch' ? 'size-full' : !previewFit && 'opacity-0'),
+          )}
           style={{
             transform: `translate3d(${view.x + drag.x}px, ${view.y + drag.y}px, 0) scale(${view.scale * shrink})`,
             transition: moving ? 'none' : 'transform 220ms cubic-bezier(0.2, 0, 0, 1)',

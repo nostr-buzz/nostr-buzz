@@ -242,6 +242,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
               <BlobImage
                 key={picture}
                 src={picture}
+                variant="avatar"
                 lazy={false}
                 className="size-full rounded-full"
                 imgClassName="size-full rounded-full object-cover"

@@ -1,5 +1,7 @@
 /** Arabic. Keys are the English text as written in the code; a missing key shows the English. */
 export const ar: Record<string, string> = {
+  "Resized by the nostr.buzz server, so they load faster": "يصغّرها خادم nostr.buzz لتظهر أسرع",
+  "Smaller pictures": "صور أصغر",
   "Allow camera and microphone access to record.": "اسمح بالوصول إلى الكاميرا والميكروفون للتسجيل.",
   "Could not start the camera.": "تعذر تشغيل الكاميرا.",
   "No camera found.": "لم يتم العثور على كاميرا.",

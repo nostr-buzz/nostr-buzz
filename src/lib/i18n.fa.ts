@@ -1,5 +1,7 @@
 /** Persian. Keys are the English text as written in the code; a missing key shows the English. */
 export const fa: Record<string, string> = {
+  "Resized by the nostr.buzz server, so they load faster": "سرور nostr.buzz اندازه‌شان را کم می‌کند تا زودتر باز شوند",
+  "Smaller pictures": "تصاویر کوچک‌تر",
   "Allow camera and microphone access to record.": "برای ضبط، دسترسی دوربین و میکروفون را بدهید.",
   "Could not start the camera.": "دوربین روشن نشد.",
   "No camera found.": "دوربینی پیدا نشد.",

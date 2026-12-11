@@ -107,7 +107,7 @@ export default function JoinPage() {
           ) : (
             <>
               {picture ? (
-                <BlobImage src={picture} lazy={false} className="mx-auto size-24 rounded-full" imgClassName="size-full rounded-full object-cover" />
+                <BlobImage src={picture} variant="avatar" lazy={false} className="mx-auto size-24 rounded-full" imgClassName="size-full rounded-full object-cover" />
               ) : (
                 <div className="mx-auto flex size-24 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900">
                   <Users className="size-10" />

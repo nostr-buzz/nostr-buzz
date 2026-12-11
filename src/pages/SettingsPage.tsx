@@ -635,6 +635,7 @@ function TrustScoreSetting() {
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
+  const [smallPictures, setSmallPictures] = useSetting('smallPictures');
   const [spamFilter, setSpamFilter] = useSetting('spamFilter');
   const [defaultTimer, setDefaultTimer] = useSetting('defaultTimer');
   const blockedCount = useBlockedSet().size;
@@ -659,6 +660,12 @@ function SafetySection() {
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}
         checked={linkPreviews}
         onCheckedChange={setLinkPreviews}
+      />
+      <SettingSwitch
+        label={t('Smaller pictures')}
+        description={t('Resized by the nostr.buzz server, so they load faster')}
+        checked={smallPictures}
+        onCheckedChange={setSmallPictures}
       />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Disappearing messages')} description={t('For new chats you start')} />

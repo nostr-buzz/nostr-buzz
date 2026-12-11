@@ -45,7 +45,7 @@ function GroupGlyph({ className }: { className?: string }) {
 
 function GroupPicture({ group, className }: { group?: Pick<RelayGroup, 'picture'>; className?: string }) {
   return group?.picture ? (
-    <BlobImage src={group.picture} className={cn('size-12 shrink-0 rounded-2xl bg-muted', className)} imgClassName="size-full object-cover"
+    <BlobImage src={group.picture} variant="avatar" className={cn('size-12 shrink-0 rounded-2xl bg-muted', className)} imgClassName="size-full object-cover"
       fallback={<GroupGlyph className="size-full" />} />
   ) : <GroupGlyph className={cn('size-12', className)} />;
 }

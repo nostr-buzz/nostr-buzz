@@ -36,7 +36,7 @@ snapshot relay relay
 # The files themselves are not copied: the app uploads each one to other Blossom servers too.
 snapshot media media --exclude=media/blobs
 tar -C "$ROOT/data" -czf "$DEST/caddy.tar.gz" caddy
-tar -C "$ROOT" -czf "$DEST/config.tar.gz" secrets compose.yaml Caddyfile .env relay media status
+tar -C "$ROOT" -czf "$DEST/config.tar.gz" secrets compose.yaml Caddyfile .env relay media status imgcache
 
 for archive in "$DEST"/*.tar.gz; do
   tar -tzf "$archive" > /dev/null

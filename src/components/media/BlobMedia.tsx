@@ -3,8 +3,8 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AvatarImage } from '@/components/ui/avatar';
-import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
-import { fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
+import { useBlobUrl, useNearViewport, usePictureKind } from '@/hooks/useBlobUrl';
+import { type BlobKind, fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
 import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -50,6 +50,9 @@ export function ProgressRing({ progress, className }: { progress?: number; class
   );
 }
 
+export type PictureVariant = 'photo' | 'avatar' | 'original';
+const VARIANT_KINDS: Record<PictureVariant, BlobKind> = { photo: 'photo', avatar: 'avatar', original: 'image' };
+
 /**
  * A picture shown from memory (blob:), downloaded when it comes near the screen. The original
  * address never reaches the page.
@@ -62,6 +65,7 @@ export function BlobImage({
   lazy = true,
   onLoad,
   fallback,
+  variant = 'photo',
 }: {
   src: string;
   alt?: string;
@@ -71,12 +75,15 @@ export function BlobImage({
   onLoad?: (image: HTMLImageElement) => void;
   /** Shown instead of the retry tile when the picture can't load. */
   fallback?: ReactNode;
+  /** Made smaller by our server (a photo, or a square for small round pictures), or the original. */
+  variant?: PictureVariant;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const near = useNearViewport(box);
+  const kind = usePictureKind(VARIANT_KINDS[variant]);
   // A picture already in memory (shown before, e.g. back on the feed) appears at once.
-  const [cached] = useState(() => !!peekBlobUrl(src, 'image'));
-  const media = useBlobUrl(src, 'image', !lazy || near || cached);
+  const [cached] = useState(() => !!peekBlobUrl(src, kind));
+  const media = useBlobUrl(src, kind, !lazy || near || cached);
   /** The blob: address that finished decoding, or failed to. */
   const [decoded, setDecoded] = useState<string>();
   const [broken, setBroken] = useState<string>();
@@ -172,7 +179,7 @@ export function FramedImage({
 
 /** An avatar picture from memory (blob:); the avatar's fallback shows until it loads. */
 export function BlobAvatarImage({ src, alt = '', className }: { src?: string; alt?: string; className?: string }) {
-  const media = useBlobUrl(sanitizeUrl(src), 'image');
+  const media = useBlobUrl(sanitizeUrl(src), 'avatar');
   return media.src ? <AvatarImage src={media.src} alt={alt} className={className} /> : null;
 }
 

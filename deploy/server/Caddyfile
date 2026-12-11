@@ -122,6 +122,15 @@ push.nostr.buzz {
 		}
 	}
 
+	# Pictures, smaller (README.md, "Pictures"): the cache in front of imgproxy.
+	handle_path /img/* {
+		@other not method GET HEAD
+		respond @other 405
+		reverse_proxy 127.0.0.1:8792 {
+			import upstream
+		}
+	}
+
 	handle /.well-known/concord/av* {
 		@other not method GET HEAD OPTIONS
 		respond @other 405

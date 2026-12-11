@@ -12,7 +12,7 @@ updates each part whose files differ from what runs here:
                 otherwise the previous image and files come back
   relay, media  the same, for the commit in their `source` file: the image their repository
                 publishes for it, or else built from that commit; restarted when their config changes
-  LiveKit, TURN, status   restarted with the new config, and put back if unhealthy
+  LiveKit, TURN, status, picture cache   restarted with the new config, and put back if unhealthy
   Caddyfile     validated, then reloaded without dropping connections
 
 A part that fails keeps its previous version and the others still update. The result goes to
@@ -38,7 +38,8 @@ LOCK = f"{ROOT}/data/.deploy.lock"  # backup.sh waits on it too
 RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"  # parts the previous version already updated
 EXPORT = ["deploy", "push-server", "wallet-host", "scripts/build-spark-host.mjs", "src/lib/wallet",
           "package.json", "package-lock.json"]
-SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn", "relay", "media", "status"]
+SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn", "relay", "media", "status",
+            "imgproxy", "imgcache"]
 
 # Each part: the files it owns (globs under `src` in the repo, `dest` on the server) and how it updates.
 # Order matters: scripts and compose first, Caddy last so new routes find their services running.
@@ -67,6 +68,8 @@ PARTS = [
          service="meeting-sfu"),
     dict(name="turn", kind="config", src="deploy/server", dest="secrets", files=["turnserver.conf"], service="turn"),
     dict(name="status", kind="config", src="deploy/status", dest="status", files=["config.yaml"], service="status"),
+    dict(name="imgcache", kind="config", src="deploy/imgcache", dest="imgcache", files=["nginx.conf"],
+         service="imgcache"),
     dict(name="caddy", kind="caddy", src="deploy/server", dest=".", files=["Caddyfile"]),
 ]
 
@@ -181,6 +184,8 @@ PROBES = {
     "meeting-sfu": lambda: http_ok("http://127.0.0.1:7890/"),
     "turn": stun_ok,
     "status": lambda: http_ok("http://127.0.0.1:8791/health"),
+    # Through the cache to imgproxy, so it checks both.
+    "imgcache": lambda: http_ok("http://127.0.0.1:8792/health"),
 }
 
 

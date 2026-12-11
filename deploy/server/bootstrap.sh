@@ -96,7 +96,9 @@ install -d -m 0700 "$ROOT/secrets" "$ROOT/backups" "$ROOT/data"
 install -d -m 0700 "$ROOT/data/caddy" "$ROOT/data/caddy-config"
 install -d -m 0700 -o 1000 -g 1000 "$ROOT/data/push" "$ROOT/data/wallet-host"
 install -d -m 0700 -o 10001 -g 10001 "$ROOT/data/calls" "$ROOT/data/relay" "$ROOT/data/media" "$ROOT/data/status"
-install -d -m 0755 "$ROOT/relay" "$ROOT/media" "$ROOT/status"
+install -d -m 0755 "$ROOT/relay" "$ROOT/media" "$ROOT/status" "$ROOT/imgcache"
+# The picture cache runs as nginx's own user (compose.yaml, imgcache).
+install -d -m 0700 -o 101 -g 101 "$ROOT/data/imgcache"
 
 # Where the status page sends phone alerts: an ntfy.sh topic nobody can guess (README.md, "Status page").
 [ -s "$ROOT/secrets/status.env" ] || (umask 077 && echo "NTFY_TOPIC=nostr-buzz-$(openssl rand -hex 12)" > "$ROOT/secrets/status.env")

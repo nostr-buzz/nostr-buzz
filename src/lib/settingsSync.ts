@@ -14,8 +14,8 @@ export const SYNC_D = 'nostr.buzz/settings';
 /** Chat settings that are about the person, not about this device (permissions, screen, data use). */
 export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
-  'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'defaultTimer',
-  'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats',
+  'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
+  'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;

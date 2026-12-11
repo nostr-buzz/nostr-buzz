@@ -22,6 +22,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   edgeToEdge: false,
   enterToSend: true,
   linkPreviews: true,
+  smallPictures: true,
   compressVideos: true,
   defaultTimer: 0,
   spamFilter: true,

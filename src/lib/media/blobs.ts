@@ -1,4 +1,5 @@
 import { t, tf } from '@/lib/i18n';
+import { type PictureSize, resizedPictureUrl } from '@/lib/media/pictures';
 import { PUSH_SERVER } from '@/lib/push/client';
 
 /**
@@ -10,8 +11,20 @@ import { PUSH_SERVER } from '@/lib/push/client';
  * becomes a plain download (application/octet-stream).
  */
 export type MediaKind = 'image' | 'video' | 'audio' | 'file';
-/** Emoji downloads have a separate cache namespace and never use the preview server. */
-export type BlobKind = MediaKind | 'emoji' | 'thumbnail';
+/**
+ * Emoji downloads have a separate cache namespace and never use the preview server.
+ * 'avatar' and 'photo' are pictures made smaller by our server first (lib/media/pictures.ts);
+ * 'image' is always the original.
+ */
+export type BlobKind = MediaKind | 'emoji' | 'thumbnail' | PictureSize;
+
+const mediaKindOf = (kind: BlobKind): MediaKind => (kind === 'video' || kind === 'audio' || kind === 'file' ? kind : 'image');
+
+/** A resizable kind for a link our server can't resize is the original, under one cache key. */
+function plainKind(url: string, kind: BlobKind): BlobKind {
+  return (kind === 'avatar' || kind === 'photo') && !resizedPictureUrl(url, kind) ? 'image' : kind;
+}
+
 export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 const SAFE_TYPES: Record<MediaKind, RegExp> = {
@@ -107,14 +120,14 @@ export async function toDisplayImage(blob: Blob, type: string | null | undefined
 /** Downloads a file with progress. Throws on HTTP errors, blocked sites and oversized files. */
 export async function downloadBlob(url: string, kind: BlobKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
   const blob = await downloadRaw(url, kind, signal, onProgress);
-  if (kind !== 'image' && kind !== 'emoji' && kind !== 'thumbnail') return blob;
+  if (mediaKindOf(kind) !== 'image') return blob;
   const image = await toDisplayImage(blob, blob.type, url);
   if (kind === 'emoji' && (!RASTER.test(image.type) || !image.size)) throw new Error(t("This emoji isn't a supported image."));
   return image;
 }
 
 async function downloadRaw(url: string, kind: BlobKind, signal?: AbortSignal, onProgress?: Progress): Promise<Blob> {
-  const mediaKind = kind === 'emoji' || kind === 'thumbnail' ? 'image' : kind;
+  const mediaKind = mediaKindOf(kind);
   const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).catch((error: unknown) => {
     if (kind === 'emoji' && error instanceof TypeError && !signal?.aborted) throw new EmojiNetworkError(error.message);
     throw error;
@@ -216,6 +229,40 @@ export function unwrappedImageUrl(url: string): string | undefined {
   }
 }
 
+/**
+ * One file, with every way there is to get it: a smaller copy from our server, the original,
+ * the real picture behind another site's resizer (emoji), or the original through our server.
+ */
+async function download(url: string, kind: BlobKind, signal: AbortSignal, report: Progress): Promise<Blob> {
+  const resized = kind === 'avatar' || kind === 'photo' ? resizedPictureUrl(url, kind) : undefined;
+  if (resized) {
+    try {
+      return await downloadBlob(resized, kind, signal, report);
+    } catch (error) {
+      // Our server couldn't make it (busy, refused, not a picture): the original, as before.
+      if (signal.aborted) throw error;
+    }
+  }
+  try {
+    const blob = await downloadBlob(url, kind, signal, report);
+    if (kind === 'emoji') void storeEmoji(url, blob);
+    return blob;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // An emoji pack may point at a site's image resizer that has since stopped serving it.
+    const original = kind === 'emoji' ? unwrappedImageUrl(url) : undefined;
+    if (original) {
+      const blob = await downloadBlob(original, kind, signal, report);
+      void storeEmoji(url, blob);
+      return blob;
+    }
+    const picture = kind === 'image' || kind === 'avatar' || kind === 'photo';
+    const fallback = picture && !(error instanceof MediaTooLargeError) ? proxied(url) : undefined;
+    if (!fallback) throw error;
+    return downloadBlob(fallback, kind, signal, report);
+  }
+}
+
 interface Entry {
   promise: Promise<string>;
   objectUrl?: string;
@@ -235,7 +282,7 @@ const keyOf = (url: string, kind: BlobKind) => `${kind} ${url}`;
 /** Already in memory? (Lets a picture show at once, without a loading flash.) */
 export function peekBlobUrl(url: string, kind: BlobKind): string | undefined {
   if (url.startsWith('blob:') || url.startsWith('data:')) return url;
-  return cache.get(keyOf(url, kind))?.objectUrl;
+  return cache.get(keyOf(url, plainKind(url, kind)))?.objectUrl;
 }
 
 function evict(): void {
@@ -253,8 +300,9 @@ function evict(): void {
  * A blob: URL for `url`, downloaded once and shared. Call `releaseBlobUrl` when done with it.
  * `onProgress` gets 0..1 while a large file downloads (when its size is known).
  */
-export function acquireBlobUrl(url: string, kind: BlobKind, onProgress?: (progress: number) => void): Promise<string> {
+export function acquireBlobUrl(url: string, wanted: BlobKind, onProgress?: (progress: number) => void): Promise<string> {
   if (url.startsWith('blob:') || url.startsWith('data:')) return Promise.resolve(url);
+  const kind = plainKind(url, wanted);
   const key = keyOf(url, kind);
   let entry = cache.get(key);
   if (!entry) {
@@ -266,26 +314,7 @@ export function acquireBlobUrl(url: string, kind: BlobKind, onProgress?: (progre
       for (const listener of created.listeners) listener(created.progress);
     };
     created.promise = (async () => {
-      let blob: Blob | undefined = kind === 'emoji' ? await storedEmoji(url) : undefined;
-      if (!blob) try {
-        blob = await downloadBlob(url, kind, controller.signal, report);
-        if (kind === 'emoji') void storeEmoji(url, blob);
-      } catch (error) {
-        // An emoji pack may point at a site's image resizer that has since stopped serving it.
-        const original = kind === 'emoji' && !controller.signal.aborted ? unwrappedImageUrl(url) : undefined;
-        if (original) {
-          blob = await downloadBlob(original, kind, controller.signal, report);
-          void storeEmoji(url, blob);
-          created.objectUrl = URL.createObjectURL(blob);
-          created.bytes = blob.size;
-          cachedBytes += blob.size;
-          evict();
-          return created.objectUrl;
-        }
-        const fallback = kind === 'image' && !(error instanceof MediaTooLargeError) && !controller.signal.aborted ? proxied(url) : undefined;
-        if (!fallback) throw error;
-        blob = await downloadBlob(fallback, kind, controller.signal, report);
-      }
+      const blob = (kind === 'emoji' ? await storedEmoji(url) : undefined) ?? await download(url, kind, controller.signal, report);
       created.objectUrl = URL.createObjectURL(blob);
       created.bytes = blob.size;
       cachedBytes += blob.size;
@@ -308,7 +337,7 @@ export function acquireBlobUrl(url: string, kind: BlobKind, onProgress?: (progre
 }
 
 export function releaseBlobUrl(url: string, kind: BlobKind, onProgress?: (progress: number) => void): void {
-  const key = keyOf(url, kind);
+  const key = keyOf(url, plainKind(url, kind));
   const entry = cache.get(key);
   if (!entry) return;
   if (onProgress) entry.listeners.delete(onProgress);
