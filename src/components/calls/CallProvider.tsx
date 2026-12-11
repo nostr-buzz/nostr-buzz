@@ -1,8 +1,13 @@
-import { ChevronDown, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SignalLow, SwitchCamera, Video, VideoOff } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import {
+  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
+} from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { CallAudioOutput } from './CallAudioOutput';
+import { CallSettings } from './CallSettings';
+import type { DeviceToggle } from './DeviceSettings';
+import { CallEffects } from './EffectsPanel';
 import { PipButton, PipOverlay } from './PipTile';
 import { SystemPip } from './SystemPip';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -12,10 +17,14 @@ import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFloatingTile } from '@/hooks/useFloatingTile';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
-import type { joinMediaRoom } from '@/lib/calls/mediaRoom';
+import { iceServers } from '@/lib/calls/ice';
+import { supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
+import type { VideoEffects } from '@/lib/calls/videoEffects';
+import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
@@ -24,14 +33,17 @@ import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-/** Public STUN servers: enough when at least one side has an ordinary home or office network. */
-const STUN_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 /** Don't wait longer than this for network candidates before sending the offer or answer. */
 const ICE_WAIT_MS = 3000;
 /** How long a dropped call keeps trying to reconnect. */
 const RECONNECT_MS = 30_000;
 /** How long setting up the media path may take after the call was accepted. */
 const CONNECT_MS = 30_000;
+/** Controls over a video call step aside after this long without a touch. */
+const CONTROLS_IDLE_MS = 5000;
+const idlePeer: PeerState = { muted: false, videoPaused: false, speaking: false };
+const weakLink = (quality?: LinkQuality) => quality === 'poor' || quality === 'lost';
+const qualityRank: Record<LinkQuality, number> = { lost: 0, poor: 1, good: 2, excellent: 3 };
 
 interface Session {
   callId: string;
@@ -45,25 +57,6 @@ interface Session {
   connectedAt?: number;
   /** Why the call ended, shown briefly. */
   ended?: string;
-}
-
-let iceCache: { servers: RTCIceServer[]; at: number } | undefined;
-
-/** STUN plus, when the push server offers it, a TURN relay for restrictive networks. */
-async function iceServers(): Promise<RTCIceServer[]> {
-  if (iceCache && Date.now() - iceCache.at < 10 * 60 * 1000) return iceCache.servers;
-  let servers = STUN_SERVERS;
-  if (PUSH_SERVER) {
-    try {
-      const response = await fetch(`${PUSH_SERVER}/ice`, { signal: AbortSignal.timeout(2500) });
-      const data = (await response.json()) as { iceServers?: RTCIceServer[] };
-      if (response.ok && Array.isArray(data.iceServers) && data.iceServers.length > 0) servers = data.iceServers;
-    } catch {
-      // No relay available: STUN only.
-    }
-  }
-  iceCache = { servers, at: Date.now() };
-  return servers;
 }
 
 /** Resolve once the connection has collected its network candidates (or after a short wait). */
@@ -133,6 +126,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
+  const { settings: { callDataSaver, noiseRemoval, videoEffects }, updateSettings } = useChatSettings();
+  /** Read when a call joins; later changes go to the room under way. */
+  const dataSaver = useRef(callDataSaver);
+  const noiseFilter = useRef(noiseRemoval);
+  const effects = useRef(videoEffects);
 
   const [session, setSession] = useState<Session | null>(null);
   const activeSession = useRef<Session | null>(null);
@@ -156,8 +154,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [ringing, setRinging] = useState(false);
   /** The media path dropped and is being re-established. */
   const [reconnecting, setReconnecting] = useState(false);
-  /** Whose connection is poor right now, if anyone's. */
-  const [weakNetwork, setWeakNetwork] = useState<'local' | 'remote'>();
+  /** How well this device's and the other person's connections carry the call. */
+  const [quality, setQuality] = useState<{ local?: LinkQuality; remote?: LinkQuality }>({});
+  /** The other person's microphone, speech and picture, as the call server reports them. */
+  const [peer, setPeer] = useState<PeerState>(idlePeer);
   /** Shrunk to a small floating window so the user can keep using the app. */
   const [minimized, setMinimized] = useState(false);
   /** Shown in its own window over other apps (desktop picture in picture). */
@@ -188,7 +188,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setSharing(false);
     setRemoteScreen(null);
     setRoomReady(false);
-    setWeakNetwork(undefined);
+    setQuality({});
+    setPeer(idlePeer);
     setControlError('');
     window.clearTimeout(timers.current.close);
     window.clearTimeout(timers.current.ring);
@@ -311,9 +312,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
           setSession(previous => previous && { ...previous, connectedAt: previous.connectedAt ?? Date.now() });
         },
         onReconnecting: () => { if (current()) setReconnecting(true); },
-        onWeakNetwork: side => { if (current()) setWeakNetwork(side); },
+        onQuality: measured => { if (current()) setQuality(measured); },
+        onPeerState: state => { if (current()) setPeer(state); },
         onEnded: () => end(t('Call ended')),
-      });
+      }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current, videoEffects: effects.current });
       if (current()) {
         room.current = connected;
         setRoomReady(true);
@@ -346,6 +348,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // The media client is a large download. Fetch it while the invitation goes out
     // instead of making the other phone wait for it before it can ring.
     void import('@/lib/calls/mediaRoom').catch(() => undefined);
+    void iceServers();
     void (async () => {
       try {
         // Ring the other phone while checking that the call service is up, instead of
@@ -485,6 +488,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       // Load our media client while ringing so pickup doesn't wait for the download.
       void import('@/lib/calls/mediaRoom').catch(() => undefined);
       warmCallService(offer.roomCall.broker);
+      // Our own push server: asking it for the relay tells no one else about this device.
+      void iceServers();
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
     timers.current.ring = window.setTimeout(() => finish(t('Missed call')), remaining);
@@ -563,6 +568,26 @@ export function CallProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
   }, [roomReady, systemPip]);
+
+  useEffect(() => {
+    dataSaver.current = callDataSaver;
+    if (roomReady) room.current?.setDataSaver(callDataSaver).catch(() => setControlError(t('Could not change the camera')));
+  }, [roomReady, callDataSaver]);
+  useEffect(() => {
+    noiseFilter.current = noiseRemoval;
+    if (roomReady) room.current?.setNoiseFilter(noiseRemoval).catch(() => undefined);
+  }, [roomReady, noiseRemoval]);
+  const { background, touchUp, look, face } = videoEffects;
+  useEffect(() => {
+    const next = { background, touchUp, look, face };
+    effects.current = next;
+    if (roomReady) room.current?.setVideoEffects(next).catch(() => undefined);
+  }, [roomReady, background, touchUp, look, face]);
+
+  // A small window needs only a small picture: the bandwidth it saves goes to the sound.
+  useEffect(() => {
+    if (roomReady) room.current?.setRemoteVideoSize(systemPip ? 'medium' : minimized ? 'small' : 'large');
+  }, [roomReady, minimized, systemPip]);
 
   // Leaving the page ends the call for the other side too.
   const leave = useEffectEvent(() => {
@@ -710,6 +735,56 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  /** Move to another microphone or camera; the settings panel shows the error when it can't. */
+  const chooseInput = async (kind: InputKind, deviceId: string) => {
+    const activeRoom = room.current;
+    if (session?.roomCall) {
+      if (!activeRoom) throw new Error('The call is not connected yet.');
+      await activeRoom.setInput(kind, deviceId);
+      if (kind === 'videoinput') setFacing('user');
+      return;
+    }
+    // Older calls: open the device and put it on the one connection in place of the old one.
+    const id = activeId.current;
+    const pc = pcRef.current;
+    const stream = streamRef.current;
+    if (!pc || !stream) throw new Error('The call is not connected yet.');
+    const audio = kind === 'audioinput';
+    const fresh = await navigator.mediaDevices.getUserMedia(audio
+      ? { audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } }
+      : { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const [track] = audio ? fresh.getAudioTracks() : fresh.getVideoTracks();
+    const sender = pc.getSenders().find((item) => item.track?.kind === (audio ? 'audio' : 'video'));
+    if (!track || !sender || pcRef.current !== pc || activeId.current !== id) {
+      for (const item of fresh.getTracks()) item.stop();
+      return;
+    }
+    // A shared screen keeps the video sender: the new camera takes over when sharing stops.
+    if (audio || !legacyScreen.current) await sender.replaceTrack(track);
+    for (const old of audio ? stream.getAudioTracks() : stream.getVideoTracks()) {
+      stream.removeTrack(old);
+      old.stop();
+    }
+    track.enabled = audio ? !muted : !cameraOff;
+    stream.addTrack(track);
+    if (!audio) setFacing('user');
+    setLocalStream(new MediaStream(stream.getTracks()));
+  };
+
+  const inputDevice = (kind: InputKind) => {
+    if (session?.roomCall) return room.current?.inputDevice(kind) ?? '';
+    const track = kind === 'audioinput' ? localStream?.getAudioTracks()[0] : localStream?.getVideoTracks()[0];
+    return track?.getSettings().deviceId ?? '';
+  };
+  // Older calls run straight between the two devices, without these.
+  const toggles: DeviceToggle[] = !session?.roomCall ? [] : [
+    ...(supportsNoiseFilter() ? [{
+      label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
+      onChange: (on: boolean) => updateSettings({ noiseRemoval: on }),
+    }] : []),
+    { label: t('Use less data'), description: t('Video at 360p'), checked: callDataSaver, onChange: (on: boolean) => updateSettings({ callDataSaver: on }) },
+  ];
+
   const value = useMemo<CallContextValue>(() => ({ supported, phase, startCall }), [supported, phase, startCall]);
 
   return (
@@ -733,7 +808,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
           mirrored={mirrorSelfView(localStream?.getVideoTracks()[0], facing)}
           ringing={ringing}
           reconnecting={reconnecting}
-          weakNetwork={weakNetwork}
+          quality={quality}
+          peer={peer}
           minimized={minimized}
           onMinimize={setMinimized}
           onSystemPip={setSystemPip}
@@ -743,6 +819,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
           onFlipCamera={() => void flipCamera()}
+          onChooseInput={chooseInput}
+          inputDevice={inputDevice}
+          toggles={toggles}
+          videoEffects={videoEffects}
+          effectsAvailable={!!session.roomCall && supportsVideoEffects()}
+          onVideoEffects={next => updateSettings({ videoEffects: next })}
         />
       )}
     </CallContext.Provider>
@@ -767,7 +849,8 @@ interface CallScreenProps {
   mirrored: boolean;
   ringing: boolean;
   reconnecting: boolean;
-  weakNetwork?: 'local' | 'remote';
+  quality: { local?: LinkQuality; remote?: LinkQuality };
+  peer: PeerState;
   minimized: boolean;
   onMinimize: (minimized: boolean) => void;
   /** Whether the call has a window of its own over other apps. */
@@ -778,6 +861,13 @@ interface CallScreenProps {
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onFlipCamera: () => void;
+  onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
+  inputDevice: (kind: InputKind) => string;
+  toggles: DeviceToggle[];
+  videoEffects: VideoEffects;
+  /** Effects run on calls through our media server, in browsers that can draw them. */
+  effectsAvailable: boolean;
+  onVideoEffects: (next: VideoEffects) => void;
 }
 
 function CallScreen(props: CallScreenProps) {
@@ -787,9 +877,6 @@ function CallScreen(props: CallScreenProps) {
   const remoteRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
-  const attachLocal = useCallback((element: HTMLVideoElement | null) => {
-    if (element) element.srcObject = localStream;
-  }, [localStream]);
   const [now, setNow] = useState(() => Date.now());
   const remoteAudio = remoteStream?.getAudioTracks()[0];
   const screenVideo = props.remoteScreen?.getVideoTracks()[0];
@@ -923,6 +1010,51 @@ function CallScreen(props: CallScreenProps) {
     window.focus();
   };
 
+  // The weaker of the two connections, and whose it is.
+  const weakSide = weakLink(props.quality.local) ? 'local' : weakLink(props.quality.remote) ? 'remote' : undefined;
+  const shownQuality = [props.quality.local, props.quality.remote].reduce<LinkQuality | undefined>(
+    (worst, next) => !next ? worst : !worst || qualityRank[next] < qualityRank[worst] ? next : worst, undefined);
+  const peerVideoPaused = showRemoteVideo && !screenVideo && props.peer.videoPaused;
+
+  // Over the other person's picture the controls step aside after a few seconds, like a video
+  // player, and a tap brings them back. Anything that needs attention keeps them in view.
+  const immersive = phase === 'active' && showRemoteVideo && !collapsed;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [effectsOpen, setEffectsOpen] = useState(false);
+  const effectsShown = phase === 'active' && props.effectsAvailable && !cameraOff;
+  const holdControls = reconnecting || !!props.controlError || audioBlocked || !!weakSide || props.sharing || peerVideoPaused || settingsOpen || effectsOpen;
+  const [idle, setIdle] = useState(false);
+  const [activity, setActivity] = useState(0);
+  useEffect(() => {
+    if (!immersive || holdControls) return;
+    const timer = window.setTimeout(() => setIdle(true), CONTROLS_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [immersive, holdControls, activity]);
+  useEffect(() => {
+    if (!immersive) return;
+    return () => setIdle(false);
+  }, [immersive]);
+  const controlsHidden = immersive && idle && !holdControls;
+  const wake = () => {
+    setIdle(false);
+    setActivity((count) => count + 1);
+  };
+  const onScreenClick = (event: ReactMouseEvent) => {
+    // Clicks in the settings panel reach here through its portal, but aren't on the call screen.
+    if (!(event.target instanceof Node) || !screenRef.current?.contains(event.target)) return;
+    if (event.target instanceof Element && event.target.closest('button, a, [data-self-view]')) wake();
+    else if (controlsHidden) wake();
+    else setIdle(true);
+  };
+  // A moving mouse keeps them up too, counted at most once a second.
+  const lastMove = useRef(0);
+  const onPointerMove = (event: ReactPointerEvent) => {
+    if (event.pointerType !== 'mouse' || (!controlsHidden && event.timeStamp - lastMove.current < 1000)) return;
+    lastMove.current = event.timeStamp;
+    wake();
+  };
+  const fade = cn('transition-opacity duration-300 motion-reduce:transition-none', controlsHidden && 'pointer-events-none opacity-0');
+
   return (
     <div
       ref={screenRef}
@@ -931,6 +1063,10 @@ function CallScreen(props: CallScreenProps) {
       aria-modal={collapsed ? undefined : true}
       aria-label={callLabel}
       onPointerDown={collapsed ? tile.onPointerDown : undefined}
+      onClick={immersive ? onScreenClick : undefined}
+      onPointerMove={immersive ? onPointerMove : undefined}
+      onKeyDown={immersive ? wake : undefined}
+      onFocus={immersive ? wake : undefined}
       className={cn(
         'overflow-hidden text-white outline-none',
         collapsed
@@ -938,6 +1074,7 @@ function CallScreen(props: CallScreenProps) {
           : 'fixed inset-0 z-[95] flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',
         // Its own window is showing it: the small one in the app steps aside, sound and all kept.
         collapsed && away && 'hidden',
+        controlsHidden && 'cursor-none',
       )}
     >
       {pip.window && (
@@ -988,7 +1125,7 @@ function CallScreen(props: CallScreenProps) {
           type="button"
           aria-label={t('Minimize call')}
           onClick={() => props.onMinimize(true)}
-          className="absolute top-[max(0.75rem,env(safe-area-inset-top))] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
+          className={cn('absolute top-[max(0.75rem,env(safe-area-inset-top))] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none', fade)}
         >
           <ChevronDown className="size-6" />
         </button>
@@ -999,7 +1136,7 @@ function CallScreen(props: CallScreenProps) {
           aria-label={t('Picture in picture')}
           title={t('Picture in picture')}
           onClick={popOut}
-          className="absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
+          className={cn('absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none', fade)}
         >
           <PictureInPicture2 className="size-5" />
         </button>
@@ -1017,21 +1154,27 @@ function CallScreen(props: CallScreenProps) {
           !showRemoteVideo && 'hidden')}
       />
       {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
+      {/* The last frame would sit frozen: say why the picture stopped, and that the sound goes on. */}
+      {peerVideoPaused && (
+        <div className="absolute inset-0 grid place-items-center bg-stone-950/75 backdrop-blur-md">
+          <div className="flex flex-col items-center gap-4 px-6 text-center">
+            <UserAvatar pubkey={session.peer} className={cn(collapsed ? 'size-14' : 'size-24', 'ring-4 ring-white/10')} />
+            {!collapsed && (
+              <p role="status" className="flex items-center gap-1.5 rounded-full bg-black/50 px-3 py-1.5 text-sm text-white">
+                <VideoOff aria-hidden="true" className="size-4" />
+                {t('Video paused, weak network')}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {showLocalVideo && !screenVideo && !collapsed && (
-        <video
-          ref={attachLocal}
-          autoPlay
-          playsInline
-          muted
-          aria-label={t('Your camera')}
-          className={cn('absolute top-[max(1rem,env(safe-area-inset-top))] end-4 z-10 aspect-[3/4] w-28 rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 sm:w-36',
-            props.mirrored && '-scale-x-100')}
-        />
+        <SelfView stream={localStream} mirrored={props.mirrored} raised={!controlsHidden} />
       )}
 
       <ScrollArea
-        className={cn('z-[5] flex-1', screenVideo && 'max-h-[35%] flex-none', collapsed && 'hidden')}
+        className={cn('z-[5] flex-1', screenVideo && 'max-h-[35%] flex-none', collapsed && 'hidden', fade)}
         viewportClassName={cn(
           'flex flex-col overscroll-contain px-6',
           // Over live video the name moves to the top left, clear of the self view.
@@ -1041,18 +1184,46 @@ function CallScreen(props: CallScreenProps) {
             : 'items-center pt-[max(4rem,calc(env(safe-area-inset-top)+3rem))] text-center',
         )}
       >
-        {!showRemoteVideo && <UserAvatar pubkey={session.peer} className={cn('size-32 ring-4 ring-white/10 [&_[data-slot=avatar-fallback]]:text-5xl', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />}
+        {!showRemoteVideo && (
+          // A soft glow while they talk: on a quiet line it shows their voice is arriving.
+          <div className={cn('rounded-full transition-shadow duration-300 motion-reduce:transition-none',
+            phase === 'active' && props.peer.speaking && 'shadow-[0_0_0_6px_rgb(52_211_153/0.55),0_0_48px_8px_rgb(52_211_153/0.3)]')}>
+            <UserAvatar pubkey={session.peer} className={cn('size-32 ring-4 ring-white/10 [&_[data-slot=avatar-fallback]]:text-5xl', (phase === 'incoming' || phase === 'outgoing') && 'animate-pulse motion-reduce:animate-none')} />
+          </div>
+        )}
         <h2 className={cn('max-w-full truncate font-display font-bold drop-shadow', showRemoteVideo ? 'text-xl' : 'mt-6 text-3xl')} dir="auto">
           {name}
         </h2>
-        <p role="status" aria-live="polite" className={cn('mt-1 text-white/75 drop-shadow tabular-nums', showRemoteVideo ? 'text-sm' : 'text-lg')}>
-          {status}
-        </p>
-        {phase === 'active' && !reconnecting && props.weakNetwork && (
-          <p role="status" className="mt-2 flex items-center gap-1.5 rounded-full bg-amber-900/80 px-3 py-1 text-sm text-amber-50">
-            <SignalLow aria-hidden="true" className="size-4" />
-            {props.weakNetwork === 'local' ? t('Your network is weak') : t('Their network is weak')}
+        <div className={cn('mt-1 flex items-center gap-2', !showRemoteVideo && 'justify-center')}>
+          <p role="status" aria-live="polite" className={cn('text-white/75 drop-shadow tabular-nums', showRemoteVideo ? 'text-sm' : 'text-lg')}>
+            {status}
           </p>
+          {phase === 'active' && !reconnecting && shownQuality && <SignalBars quality={shownQuality} side={weakSide} />}
+        </div>
+        {session.roomCall && !showRemoteVideo && phase !== 'ended' && (
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-white/60">
+            <Lock aria-hidden="true" className="size-3.5" />
+            {t('End-to-end encrypted')}
+          </p>
+        )}
+        {phase === 'active' && props.peer.muted && (
+          <p role="status" className="mt-2 flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-sm text-white">
+            <MicOff aria-hidden="true" className="size-4" />
+            <span aria-hidden="true">{t('Mic off')}</span>
+            <span className="sr-only">{tf('{name} is muted', { name })}</span>
+          </p>
+        )}
+        {phase === 'active' && !reconnecting && weakSide && (
+          <div role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-amber-900/85 py-1 ps-3 pe-1 text-sm text-amber-50">
+            <span className="py-1">{weakSide === 'local' ? t('Your network is weak') : t('Their network is weak')}</span>
+            {/* Your own picture costs the most of what you send: one tap gives it all to the sound. */}
+            {weakSide === 'local' && showLocalVideo && props.controlsReady && (
+              <button type="button" onClick={props.onToggleCamera}
+                className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-stone-950 hover:bg-amber-50 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none">
+                {t('Turn camera off')}
+              </button>
+            )}
+          </div>
         )}
         {props.controlError && <p role="alert" className="mt-2 text-sm text-amber-100">{props.controlError}</p>}
         {props.sharing && <p role="status" className="mt-2 rounded-full bg-emerald-900 px-3 py-1 text-sm text-white">{t('You’re sharing your screen')}</p>}
@@ -1066,7 +1237,7 @@ function CallScreen(props: CallScreenProps) {
 
       <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
         phase === 'incoming' ? 'justify-around' : 'justify-center',
-        showRemoteVideo && 'max-w-none bg-gradient-to-t from-black/80 via-black/40 to-transparent', collapsed && 'hidden')}>
+        showRemoteVideo && 'max-w-none bg-gradient-to-t from-black/80 via-black/40 to-transparent', collapsed && 'hidden', fade)}>
         {phase === 'incoming' ? (
           <>
             <RoundButton label={t('Decline')} caption={t('Decline')} tone="danger" large onClick={props.onDecline}>
@@ -1083,8 +1254,9 @@ function CallScreen(props: CallScreenProps) {
             </RoundButton>
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
-                <CallAudioOutput audioRef={audioRef} visible={!collapsed} />
-                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Speaker')}</span>
+                <CallSettings audioRef={audioRef} inputDevice={props.inputDevice} video={!!(session.video || session.roomCall)} visible={!collapsed}
+                  onOpenChange={setSettingsOpen} onChooseInput={props.onChooseInput} toggles={props.toggles} />
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Settings')}</span>
               </div>
             )}
             {(session.video || session.roomCall) && (
@@ -1100,7 +1272,14 @@ function CallScreen(props: CallScreenProps) {
                 )}
               </>
             )}
-            {phase === 'active' && (
+            {effectsShown && (
+              <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
+                <CallEffects effects={props.videoEffects} onChange={props.onVideoEffects} visible={!collapsed} onOpenChange={setEffectsOpen} />
+                <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Effects')}</span>
+              </div>
+            )}
+            {/* Phones can't share their screen from a browser: no button that only says so. */}
+            {phase === 'active' && (props.sharing || !!navigator.mediaDevices?.getDisplayMedia) && (
               <RoundButton label={props.sharing ? t('Stop sharing') : t('Share screen')} caption={props.sharing ? t('Stop') : t('Share')} active={props.sharing}
                 disabled={props.sharePending || !props.controlsReady} onClick={props.onToggleShare}>
                 {props.sharing ? <ScreenShareOff className="size-6" /> : <MonitorUp className="size-6" />}
@@ -1113,6 +1292,114 @@ function CallScreen(props: CallScreenProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Four bars for the weaker of the two connections, like a phone's signal. */
+function SignalBars({ quality, side }: { quality: LinkQuality; side?: 'local' | 'remote' }) {
+  const filled = qualityRank[quality] + 1;
+  const label = quality === 'excellent' ? t('Excellent connection') : quality === 'good' ? t('Good connection')
+    : side === 'remote' ? t('Their network is weak') : t('Your network is weak');
+  const tone = quality === 'lost' ? 'bg-red-400' : quality === 'poor' ? 'bg-amber-300' : 'bg-emerald-300';
+  return (
+    <span role="img" aria-label={label} title={label} dir="ltr" className="flex h-3.5 items-end gap-0.5 drop-shadow">
+      {['h-1/4', 'h-2/4', 'h-3/4', 'h-full'].map((height, bar) => (
+        <span key={height} className={cn('w-1 rounded-sm', height, bar < filled ? tone : 'bg-white/30')} />
+      ))}
+    </span>
+  );
+}
+
+type Corner = 'top-end' | 'top-start' | 'bottom-end' | 'bottom-start';
+const cornerClass: Record<Corner, string> = {
+  'top-end': 'top-[max(1rem,env(safe-area-inset-top))] end-4',
+  // Below the buttons that shrink the call.
+  'top-start': 'top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)] start-4',
+  'bottom-end': 'end-4',
+  'bottom-start': 'start-4',
+};
+
+/** Your own camera in a corner. Drag it to any other corner, out of the way of their face. */
+function SelfView({ stream, mirrored, raised }: { stream: MediaStream | null; mirrored: boolean; raised: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [corner, setCorner] = useState<Corner>('top-end');
+  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const dropped = useRef<DOMRect | null>(null);
+
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream;
+  }, [stream]);
+
+  // Glide from where it was let go into its corner.
+  const glide = (from: DOMRect) => {
+    const element = ref.current;
+    if (!element || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = element.getBoundingClientRect();
+    element.style.transition = 'none';
+    element.style.translate = `${from.left - to.left}px ${from.top - to.top}px`;
+    void element.offsetWidth;
+    element.style.transition = 'translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1), bottom 300ms ease';
+    element.style.translate = '';
+  };
+  useLayoutEffect(() => {
+    const from = dropped.current;
+    dropped.current = null;
+    if (from) glide(from);
+  }, [corner]);
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLVideoElement>) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* The pointer already let go. */ }
+    event.currentTarget.style.transition = 'none';
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLVideoElement>) => {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    const dx = event.clientX - state.x;
+    const dy = event.clientY - state.y;
+    if (!state.moved && Math.hypot(dx, dy) < 6) return;
+    state.moved = true;
+    event.currentTarget.style.translate = `${dx}px ${dy}px`;
+  };
+  const onPointerEnd = (event: ReactPointerEvent<HTMLVideoElement>) => {
+    const state = drag.current;
+    const element = event.currentTarget;
+    if (!state || state.id !== event.pointerId) return;
+    drag.current = null;
+    element.style.transition = '';
+    if (!state.moved) return;
+    const rect = element.getBoundingClientRect();
+    const left = rect.left + rect.width / 2 < window.innerWidth / 2;
+    const rtl = getComputedStyle(element).direction === 'rtl';
+    const next: Corner = `${rect.top + rect.height / 2 < window.innerHeight / 2 ? 'top' : 'bottom'}-${left !== rtl ? 'start' : 'end'}`;
+    element.style.translate = '';
+    if (next === corner) glide(rect);
+    else {
+      dropped.current = rect;
+      setCorner(next);
+    }
+  };
+
+  return (
+    <video
+      ref={ref}
+      data-self-view
+      autoPlay
+      playsInline
+      muted
+      aria-label={t('Your camera')}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      className={cn('absolute z-10 aspect-[3/4] w-28 cursor-grab touch-none rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 select-none active:cursor-grabbing sm:w-36',
+        'transition-[bottom] duration-300 motion-reduce:transition-none',
+        cornerClass[corner],
+        corner.startsWith('bottom') && (raised ? 'bottom-[calc(env(safe-area-inset-bottom)+8.5rem)]' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'),
+        mirrored && '-scale-x-100')}
+    />
   );
 }
 

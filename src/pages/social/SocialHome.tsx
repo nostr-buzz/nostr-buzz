@@ -1,25 +1,32 @@
 import { useSeoMeta } from '@unhead/react';
+import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { Tabs } from 'radix-ui';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
+import { FeedsDialog } from '@/components/social/FeedsDialog';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { WrappedCard } from '@/components/social/WrappedCard';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { FeedProblem, useDvmFeed } from '@/hooks/useDvmFeeds';
 import { useFollowedTopics } from '@/hooks/useLists';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
+import type { SavedFeed } from '@/lib/social/dvmFeeds';
 import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
 
-type HomeMode = FeedMode | 'topics';
+/** 'following', 'global', 'topics', or a saved custom feed's address. */
+type HomeMode = string;
 const HOLD_NEW = 'top-[calc(env(safe-area-inset-top)+6.75rem)]';
 
 /** Following or Global. */
@@ -72,20 +79,59 @@ function TopicsTimeline({ tags }: { tags: string[] }) {
   );
 }
 
+/** A custom feed: the posts its service picked, asked for again on Refresh. */
+function DvmTimeline({ feed }: { feed: SavedFeed }) {
+  const result = useDvmFeed(feed);
+  const busy = result.isFetching;
+  const refresh = (
+    <Button type="button" variant="outline" className="rounded-full" disabled={busy} onClick={() => void result.refetch()}>
+      {busy ? <Loader2 className="motion-safe:animate-spin" /> : <RefreshCw />}
+      {result.error ? t('Try again') : t('Refresh')}
+    </Button>
+  );
+  return (
+    <FeedList
+      key={feed.a}
+      events={result.events}
+      loading={result.isLoading}
+      hasMore={false}
+      loadingMore={false}
+      onMore={() => undefined}
+      empty={(
+        <FeedEmpty>
+          <p>{result.error instanceof FeedProblem ? result.error.message : result.error ? t("This feed didn't answer.") : t('This feed is empty right now.')}</p>
+          <div className="mt-4">{refresh}</div>
+        </FeedEmpty>
+      )}
+      end={refresh}
+    />
+  );
+}
+
 export default function SocialHome() {
   const { user } = useCurrentUser();
   const topics = useFollowedTopics();
+  const feeds = useChatSettings().settings.savedFeeds;
+  const [picking, setPicking] = useState(false);
+  const tabList = useRef<HTMLDivElement>(null);
   // The timeline lives in the address, so Back from a post returns to the same one.
   const [params, setParams] = useSearchParams();
   const asked = params.get('feed');
-  const chosen: HomeMode = asked === 'global' || asked === 'topics' ? asked : 'following';
+  const savedFeed = feeds.find((feed) => feed.a === asked);
+  const chosen: HomeMode = (asked === 'global' || asked === 'topics' || savedFeed) && asked ? asked : 'following';
   const setChosen = (next: HomeMode) => setParams((current) => {
     const value = new URLSearchParams(current);
     if (next === 'following') value.delete('feed');
     else value.set('feed', next);
     return value;
   }, { replace: true, preventScrollReset: true });
-  const mode: HomeMode = !user ? 'global' : chosen === 'topics' && !topics.length ? 'following' : chosen;
+  const mode: HomeMode = savedFeed ? chosen : !user ? 'global' : chosen === 'topics' && !topics.length ? 'following' : chosen;
+  const current = feeds.find((feed) => feed.a === mode);
+
+  // Many feeds scroll sideways: keep the open one in view.
+  useEffect(() => {
+    tabList.current?.querySelector<HTMLElement>('[data-state="active"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [mode]);
 
   useSeoMeta({ title: t('Home · nostr.buzz'), description: t('Posts from people you follow on Nostr.') });
 
@@ -93,6 +139,7 @@ export default function SocialHome() {
     ...(user ? [{ key: 'following' as const, label: t('Following') }] : []),
     ...(user && topics.length ? [{ key: 'topics' as const, label: t('Topics') }] : []),
     { key: 'global', label: t('Global') },
+    ...feeds.map((feed) => ({ key: feed.a, label: feed.name })),
   ];
 
   return (
@@ -124,25 +171,50 @@ export default function SocialHome() {
       {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {
-        if (value === 'following' || value === 'global' || value === 'topics') {
+        if (value === 'following' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value)) {
           setChosen(value);
           window.scrollTo({ top: 0 });
         }
       }}>
-        <Tabs.List aria-label={t('Timeline')} className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
-          {tabs.map((tab) => (
-            <Tabs.Trigger key={tab.key} value={tab.key}>
-              {tab.label}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
+        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
+          <Tabs.List
+            ref={tabList}
+            aria-label={t('Timeline')}
+            className={cn(
+              'page-tabs min-w-0 flex-1 pb-2',
+              feeds.length > 0 && 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:flex-none [&>button]:px-3',
+            )}
+          >
+            {tabs.map((tab) => (
+              <Tabs.Trigger key={tab.key} value={tab.key}>
+                <span className={cn(feeds.length > 0 && 'max-w-40 truncate')} dir="auto">{tab.label}</span>
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+          <div className="flex shrink-0 items-center ps-1 pb-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="rounded-full text-muted-foreground"
+              aria-label={t('Feeds')}
+              title={t('Feeds')}
+              onClick={() => setPicking(true)}
+            >
+              <Plus />
+            </Button>
+          </div>
+        </div>
 
         <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          {mode === 'topics'
-            ? <TopicsTimeline tags={topics} />
-            : <Timeline mode={mode} onExplore={() => setChosen('global')} />}
+          {current
+            ? <DvmTimeline feed={current} />
+            : mode === 'topics'
+              ? <TopicsTimeline tags={topics} />
+              : <Timeline mode={mode === 'global' ? 'global' : 'following'} onExplore={() => setChosen('global')} />}
         </Tabs.Content>
       </Tabs.Root>
+      <FeedsDialog open={picking} onOpenChange={setPicking} />
     </>
   );
 }

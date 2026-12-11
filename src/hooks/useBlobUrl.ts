@@ -1,6 +1,8 @@
 import { t } from '@/lib/i18n';
-import { type RefObject, useCallback, useEffect, useState } from 'react';
+import { type RefObject, useCallback, useContext, useEffect, useState } from 'react';
 
+import { AppContext } from '@/contexts/AppContext';
+import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
 import { acquireBlobUrl, type BlobKind, EmojiNetworkError, peekBlobUrl, releaseBlobUrl } from '@/lib/media/blobs';
 
 interface BlobState {
@@ -23,8 +25,15 @@ export interface BlobMedia {
   retry: () => void;
 }
 
+/** 'avatar' and 'photo' load the original instead when smaller pictures are off in Settings. */
+export function usePictureKind(kind: BlobKind): BlobKind {
+  const small = useContext(AppContext)?.config.chat?.smallPictures ?? DEFAULT_CHAT_SETTINGS.smallPictures;
+  return !small && (kind === 'avatar' || kind === 'photo') ? 'image' : kind;
+}
+
 /** Downloads `url` and gives a blob: URL for it, so the page never shows the original address. */
-export function useBlobUrl(url: string | undefined, kind: BlobKind, enabled = true): BlobMedia {
+export function useBlobUrl(url: string | undefined, wanted: BlobKind, enabled = true): BlobMedia {
+  const kind = usePictureKind(wanted);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<BlobState>({});
   const key = url && enabled ? `${kind} ${url} ${attempt}` : undefined;

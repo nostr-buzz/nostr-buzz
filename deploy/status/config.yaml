@@ -86,6 +86,14 @@ endpoints:
       - "[CERTIFICATE_EXPIRATION] > 240h"
     alerts: *alert
 
+  # Through the picture cache to imgproxy.
+  - name: Pictures
+    group: Media
+    url: https://push.nostr.buzz/img/health
+    conditions:
+      - "[STATUS] == 200"
+    alerts: *alert
+
   - name: Calls
     group: Calls
     url: https://push.nostr.buzz/.well-known/concord/av

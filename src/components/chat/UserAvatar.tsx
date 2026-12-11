@@ -38,7 +38,7 @@ export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
   pubkey: string; metadata?: NostrMetadata; emojiTags?: readonly string[][]; className?: string;
 }) {
   // Shown from memory (blob:), so the picture's address isn't on the page.
-  const picture = useBlobUrl(sanitizeUrl(metadata?.picture), 'image');
+  const picture = useBlobUrl(sanitizeUrl(metadata?.picture), 'avatar');
   const src = picture.src;
   const name = metadata?.display_name?.trim() || metadata?.name?.trim();
   // Only show an initial for real names; "npub1…" would make everyone an "N".
@@ -62,7 +62,7 @@ export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
 
 /** A named group's picture, from memory (blob:); the group icon until it loads or when there is none. */
 function GroupAvatar({ picture, channel, className }: { picture?: string; channel?: boolean; className?: string }) {
-  const media = useBlobUrl(picture, 'image');
+  const media = useBlobUrl(picture, 'avatar');
   if (media.src) return <img src={media.src} alt="" className={cn('size-10 shrink-0 rounded-full object-cover', className)} />;
   return (
     <div

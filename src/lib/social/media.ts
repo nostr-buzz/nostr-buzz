@@ -164,3 +164,41 @@ export function videoTags(item: UploadedMedia, title: string, at: number): strin
     ...(item.alt ? [['alt', item.alt]] : []),
   ];
 }
+
+export interface PostMedia {
+  images: ReadonlySet<string>;
+  videos: ReadonlySet<string>;
+  /** A video's cover picture (imeta `image`). */
+  posters: ReadonlyMap<string, string>;
+  /** Pixel sizes (imeta `dim`), so photos and videos get their box before they load. */
+  sizes: ReadonlyMap<string, MediaSize>;
+  /** What photos show (imeta `alt`). */
+  alts: ReadonlyMap<string, string>;
+}
+
+/** Media links of a post, from its NIP-92 imeta tags (Blossom URLs often have no file extension). */
+export function imetaMedia(event: Pick<NostrEvent, 'kind' | 'tags'>): PostMedia {
+  const images = new Set<string>();
+  const videos = new Set<string>();
+  const posters = new Map<string, string>();
+  const sizes = new Map<string, MediaSize>();
+  const alts = new Map<string, string>();
+  for (const tag of event.tags) {
+    if (tag[0] !== 'imeta') continue;
+    const fields = new Map(tag.slice(1).map((field) => [field.slice(0, field.indexOf(' ')), field.slice(field.indexOf(' ') + 1)]));
+    const url = fields.get('url');
+    const mime = fields.get('m');
+    if (!url) continue;
+    const size = parseDim(fields.get('dim'));
+    if (size) sizes.set(url, size);
+    const alt = fields.get('alt')?.trim();
+    if (alt) alts.set(url, alt.slice(0, 2000));
+    // A video post's media is video even when its type is left out.
+    if (mime?.startsWith('video/') || (!mime && VIDEO_KINDS.includes(event.kind))) {
+      videos.add(url);
+      const poster = sanitizeUrl(fields.get('image'));
+      if (poster) posters.set(url, poster);
+    } else if (!mime || mime.startsWith('image/')) images.add(url);
+  }
+  return { images, videos, posters, sizes, alts };
+}

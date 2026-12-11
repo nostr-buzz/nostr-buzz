@@ -1,5 +1,8 @@
 import { createContext } from "react";
 
+import type { VideoEffects } from "@/lib/calls/videoEffects";
+import type { SavedFeed } from "@/lib/social/dvmFeeds";
+
 export type Theme = "dark" | "light" | "system";
 
 export interface RelayMetadata {
@@ -57,8 +60,16 @@ export interface ChatSettings {
   enterToSend: boolean;
   /** Show a card for links in messages (fetched by the nostr.buzz server, not this device). */
   linkPreviews: boolean;
+  /** Load avatars and photos made smaller by the nostr.buzz server (the original when it can't). */
+  smallPictures: boolean;
   /** Send videos at 720p, smaller and quicker, in chats and posts. */
   compressVideos: boolean;
+  /** Calls and meetings send and receive video at 360p, and voice at 24 kbps (this device only). */
+  callDataSaver: boolean;
+  /** Take background noise out of the microphone in calls, meetings and audio rooms (this device only). */
+  noiseRemoval: boolean;
+  /** Camera effects in calls and meetings: background blur, touch up, look and face stickers (this device only). */
+  videoEffects: VideoEffects;
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */
@@ -73,6 +84,10 @@ export interface ChatSettings {
   quickZap: boolean;
   /** The amount a quick zap sends, in sats (its ready zap's message goes with it). */
   quickZapSats: number;
+  /** Custom feeds (NIP-90 feed services) shown as tabs on Home, in order. */
+  savedFeeds: SavedFeed[];
+  /** Pay monthly subscriptions from the connected wallet when they come due, while the app is open. */
+  autoRenew: boolean;
 }
 
 export interface AppConfig {

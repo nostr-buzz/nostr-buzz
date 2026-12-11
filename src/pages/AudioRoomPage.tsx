@@ -19,6 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFloatingTile } from '@/hooks/useFloatingTile';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
@@ -102,6 +103,7 @@ export default function AudioRoomPage({ slug, minimized }: { slug: string; minim
 
 function Lobby({ slug, info, room }: { slug: string; info: UseQueryResult<MeetingInfo>; room?: AudioRoomState }) {
   const { user, metadata } = useCurrentUser();
+  const { settings: { noiseRemoval } } = useChatSettings();
   const navigate = useNavigate();
   const [guestName, setGuestName] = useState('');
   const nameId = useId();
@@ -113,7 +115,7 @@ function Lobby({ slug, info, room }: { slug: string; info: UseQueryResult<Meetin
   const join = () => {
     if (!data || joining) return;
     const name = user ? displayName(user.pubkey, metadata).slice(0, 60) : guestName.trim().slice(0, 60) || t('Guest');
-    void joinAudioRoom({ slug, title: data.title, name, author: user, host: owner });
+    void joinAudioRoom({ slug, title: data.title, name, author: user, host: owner, noiseRemoval });
     // Opened straight from a link: put the room list under it, so Back shrinks the room
     // instead of leaving the app.
     if (backLeavesApp()) {

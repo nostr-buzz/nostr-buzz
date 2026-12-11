@@ -7,6 +7,7 @@
  */
 import type { ChatSettings } from '@/contexts/AppContext';
 import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
+import { isSavedFeed, MAX_SAVED_FEEDS } from '@/lib/social/dvmFeeds';
 
 export const SYNC_KIND = 30078;
 export const SYNC_D = 'nostr.buzz/settings';
@@ -14,8 +15,9 @@ export const SYNC_D = 'nostr.buzz/settings';
 /** Chat settings that are about the person, not about this device (permissions, screen, data use). */
 export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
-  'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'defaultTimer',
-  'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats',
+  'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
+  'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds',
+  'autoRenew',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
@@ -67,6 +69,10 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
   const clean: Record<string, unknown> = {};
   for (const key of SYNCED_SETTINGS) {
     const item = source[key];
+    if (key === 'savedFeeds') {
+      if (Array.isArray(item) && item.length <= MAX_SAVED_FEEDS && item.every(isSavedFeed)) clean[key] = item;
+      continue;
+    }
     if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;
     if (key === 'messageTone' && !TONES.includes(item as string)) continue;
     const range = LIMITS[key];

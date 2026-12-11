@@ -34,6 +34,7 @@ import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 import { zapRequestRelays, zapTemplate } from '@/lib/zapRequest';
+import { SUBSCRIBE_KIND } from '@/lib/social/subscriptions';
 import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
 import { locale, t, tf } from '@/lib/i18n';
@@ -85,7 +86,9 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   const [draft, setDraft] = useState(() => ({ audience: '', text: initialMessage ?? (initialSats === undefined ? zapTier(DEFAULT_SATS)?.message ?? '' : ''), auto: true }));
   const [step, setStep] = useState<Step>({ name: 'amount' });
   const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
-  const amount = custom ? Math.floor(Number(custom)) : sats;
+  // A subscription's payment is its price, with nothing else to choose.
+  const fixed = event?.kind === SUBSCRIBE_KIND;
+  const amount = fixed ? initialSats ?? 0 : custom ? Math.floor(Number(custom)) : sats;
   // A stream's receipts also go to its own relays, where its chat shows them.
   const relays = useMemo(() => zapRequestRelays(event, config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), discovery),
     [config.relayMetadata.relays, discovery, event]);
@@ -126,7 +129,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   };
 
   // Ecash (a nutzap), when they take it at a mint this account holds sats at.
-  const nut = useNutzapTarget(user && user.pubkey !== pubkey && !publicLightningAddress ? pubkey : undefined);
+  const nut = useNutzapTarget(user && user.pubkey !== pubkey && !publicLightningAddress && !fixed ? pubkey : undefined);
   const { run: runCashu } = useCashuEngine();
   const sendEcash = async () => {
     const info = nut.info;
@@ -297,6 +300,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
           <DialogDescription>{wallet.configured === 'spark' && isLocalWalletAddress(lnurl) && step.name !== 'invoice'
             ? t('No fee') : event?.kind === EMOJI_PACK_KIND ? t('Send sats for this emoji pack.')
             : event?.kind === ARTICLE_KIND ? t('Send sats for this article.') : event?.kind === ZAP_GOAL ? t('Send sats towards this goal.')
+            : fixed ? t('One month of your subscription.')
             : event ? t('Send sats for this post.') : t('Send sats with Lightning.')}</DialogDescription>
         </DialogHeader>
 
@@ -305,8 +309,12 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
             <DialogBody>
               <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
                 {publicLightningAddress && <p className="text-sm text-muted-foreground">{t('Your profile, amount and zap message may appear on the supporters list.')}</p>}
-                <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />
-                <div className="relative">
+                {fixed ? (
+                  <p className="text-center font-display text-3xl font-bold tabular-nums">
+                    {amount.toLocaleString(locale())} <span className="text-base font-medium text-muted-foreground">{t('sats')}</span>
+                  </p>
+                ) : <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />}
+                {!fixed && <div className="relative">
                   <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
                   <Input
                     inputMode="numeric"
@@ -317,8 +325,8 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
                     onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
                   />
                   {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
-                </div>
-                {pay && (delivery !== 'local' || wallet.configured) && (
+                </div>}
+                {pay && !fixed && (delivery !== 'local' || wallet.configured) && (
                   <div className="space-y-1">
                     <div className="relative">
                       <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -333,6 +341,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
                 )}
                 {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">{t('This recipient doesn’t accept comments.')}</p>}
                 {publicLightningAddress && descriptor.data && !pay && <p role="alert">{t('This wallet cannot accept public zaps right now.')}</p>}
+                {fixed && pay && !pay.allowsNostr && <p role="alert" className="text-sm">{t('Their wallet can’t take subscriptions.')}</p>}
                 {descriptor.isError && (
                   <div role="alert" className="space-y-1 text-sm">
                     <p>{descriptor.error.message}</p>
@@ -347,7 +356,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
               </fieldset>
             </DialogBody>
             <DialogFooter className={onChoosePlainPayment || nut.info ? 'flex-col sm:flex-col' : undefined}>
-              <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working'} onClick={() => void zap()}>
+              <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working' || (fixed && !pay.allowsNostr)} onClick={() => void zap()}>
                 {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
                 {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}`}
               </Button>

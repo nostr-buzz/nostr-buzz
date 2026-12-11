@@ -7,11 +7,15 @@ import { saveBlobUrl } from '@/lib/media/blobs';
 import { loadWaveform, placeholderPeaks, type Waveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
 
+import { formatClock } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 const RATES = [1, 1.5, 2, 0.75];
 const RATE_KEY = 'nostr-buzz:audio-rate';
-/** Players announce when they start, so only one plays at a time. */
-const PLAY_EVENT = 'nostr-buzz:audio-play';
+/**
+ * Players announce when they start (the detail is their media element), so only one plays at a
+ * time. Video messages playing with sound announce too.
+ */
+export const PLAY_EVENT = 'nostr-buzz:audio-play';
 
 function savedRate(): number {
   try {
@@ -20,15 +24,6 @@ function savedRate(): number {
   } catch {
     return 1;
   }
-}
-
-function clock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const whole = Math.floor(seconds);
-  const hours = Math.floor(whole / 3600);
-  const minutes = Math.floor((whole % 3600) / 60);
-  const rest = String(whole % 60).padStart(2, '0');
-  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 /** iOS ignores the volume property (the hardware buttons set it), and touch screens have no hover. */
@@ -232,7 +227,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
           aria-valuemin={0}
           aria-valuemax={Math.round(total)}
           aria-valuenow={Math.round(time)}
-          aria-valuetext={tf('{time} of {total}', { time: clock(time), total: clock(total) })}
+          aria-valuetext={tf('{time} of {total}', { time: formatClock(time), total: formatClock(total) })}
           aria-disabled={!src}
           onPointerDown={onTrackDown}
           onPointerMove={(event) => seeking && seekTo(fractionAt(event.clientX))}
@@ -260,7 +255,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
 
       <div className="flex items-center gap-1 ps-14 text-xs">
         <span className="tabular-nums opacity-75" aria-live="off">
-          {error ? <span className="text-destructive">{error}</span> : `${clock(playing || time > 0 ? time : total)}${total > 0 && (playing || time > 0) ? ` / ${clock(total)}` : ''}`}
+          {error ? <span className="text-destructive">{error}</span> : `${formatClock(playing || time > 0 ? time : total)}${total > 0 && (playing || time > 0) ? ` / ${formatClock(total)}` : ''}`}
         </span>
         <span className="flex-1" />
         <button

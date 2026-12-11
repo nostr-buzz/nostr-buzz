@@ -3,6 +3,8 @@ import { ReactNode, useEffect } from 'react';
 import * as z from 'zod/mini';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
+import { BACKGROUNDS, FACE_FILTERS, LOOKS, NO_VIDEO_EFFECTS } from '@/lib/calls/videoEffects';
+import { isSavedFeed, MAX_SAVED_FEEDS, type SavedFeed } from '@/lib/social/dvmFeeds';
 
 interface AppProviderProps {
   children: ReactNode;
@@ -48,7 +50,12 @@ const ChatSettingsSchema = z.partial(z.object({
   shareTyping: z.boolean(),
   edgeToEdge: z.boolean(),
   linkPreviews: z.boolean(),
+  smallPictures: z.boolean(),
   compressVideos: z.boolean(),
+  callDataSaver: z.boolean(),
+  noiseRemoval: z.boolean(),
+  // An effect this version doesn't know (saved by a newer one) turns the effects off, not every setting.
+  videoEffects: z.catch(z.object({ background: z.enum(BACKGROUNDS), touchUp: z.boolean(), look: z.enum(LOOKS), face: z.enum(FACE_FILTERS) }), NO_VIDEO_EFFECTS),
   defaultTimer: z.int().check(z.gte(0), z.lte(365 * 24 * 60 * 60)),
   spamFilter: z.boolean(),
   trustScores: z.boolean(),
@@ -56,6 +63,8 @@ const ChatSettingsSchema = z.partial(z.object({
   syncSettings: z.boolean(),
   quickZap: z.boolean(),
   quickZapSats: z.int().check(z.gte(1), z.lte(1_000_000)),
+  savedFeeds: z.array(z.custom<SavedFeed>(isSavedFeed)).check(z.maxLength(MAX_SAVED_FEEDS)),
+  autoRenew: z.boolean(),
 })) satisfies z.ZodMiniType<Partial<ChatSettings>>;
 
 // Zod schema for AppConfig validation

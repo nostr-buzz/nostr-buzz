@@ -8,6 +8,7 @@ import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
+import { SubscriberPosts } from '@/components/social/Subscriptions';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -15,11 +16,12 @@ import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProfileFeed } from '@/hooks/useSocial';
+import { useTiers } from '@/hooks/useSubscriptions';
 import { displayName, shortNpub } from '@/lib/format';
 import { isReply } from '@/lib/social/notes';
 
 import { t, tf } from '@/lib/i18n';
-type Tab = 'posts' | 'replies' | 'reposts';
+type Tab = 'posts' | 'replies' | 'reposts' | 'exclusive';
 
 /** A person's public profile and posts (like X), inside the social layout. */
 export function ProfilePage({ pubkey }: { pubkey: string }) {
@@ -30,7 +32,10 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   // The tab lives in the address, so Back from a post returns to the same tab.
   const [params, setParams] = useSearchParams();
   const chosen = params.get('tab');
-  const tab: Tab = chosen === 'replies' || chosen === 'reposts' ? chosen : 'posts';
+  const tab: Tab = chosen === 'replies' || chosen === 'reposts' || chosen === 'exclusive' ? chosen : 'posts';
+  // Posts for subscribers have their own tab on the page of a creator who offers a subscription.
+  const { tiers } = useTiers(blocked ? undefined : pubkey);
+  const tabs: Tab[] = ['posts', 'replies', 'reposts', ...(tiers.length || tab === 'exclusive' ? ['exclusive' as const] : [])];
   const setTab = (next: Tab) => setParams((current) => {
     const value = new URLSearchParams(current);
     if (next === 'posts') value.delete('tab');
@@ -87,18 +92,18 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
       )}
 
       <Tabs.Root value={tab} onValueChange={(value) => {
-        if (value === 'posts' || value === 'replies' || value === 'reposts') setTab(value);
+        if (value === 'posts' || value === 'replies' || value === 'reposts' || value === 'exclusive') setTab(value);
       }}>
         <Tabs.List aria-label={t('Profile')} className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
-          {(['posts', 'replies', 'reposts'] as const).map((key) => (
+          {tabs.map((key) => (
             <Tabs.Trigger key={key} value={key}>
-              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : t('Reposts')}
+              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : t('Exclusive')}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
 
         <Tabs.Content value={tab} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          <FeedList
+          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} /> : <FeedList
             key={tab}
             events={events}
             loading={feed.isLoading}
@@ -108,7 +113,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
               if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
             }}
             empty={<FeedEmpty>{blocked ? t('You blocked this person.') : tab === 'replies' ? t('No replies yet.') : tab === 'reposts' ? t('No reposts yet.') : t('No posts yet.')}</FeedEmpty>}
-          />
+          />}
         </Tabs.Content>
       </Tabs.Root>
     </SocialLayout>

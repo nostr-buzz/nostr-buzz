@@ -20,6 +20,7 @@ import NotFound from "./pages/NotFound";
 import OpenLinkPage from "./pages/OpenLinkPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
 import { NutzapReceiver } from "./components/wallet/NutzapReceiver";
+import { SubscriptionsRunner } from "./components/social/SubscriptionsRunner";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
@@ -64,6 +65,7 @@ const pages = {
   more: () => import("./pages/social/MorePage").then(module => ({ default: module.MorePage })),
   wrapped: () => import("./pages/social/WrappedPage"),
   insights: () => import("./pages/social/InsightsPage").then(module => ({ default: module.InsightsPage })),
+  subscriptions: () => import("./pages/social/SubscriptionsPage").then(module => ({ default: module.SubscriptionsPage })),
   meeting: () => import("./pages/MeetingHub"),
 };
 const ChatPage = lazy(pages.chat);
@@ -94,6 +96,7 @@ const MarketPage = lazy(pages.market);
 const MorePage = lazy(pages.more);
 const WrappedPage = lazy(pages.wrapped);
 const InsightsPage = lazy(pages.insights);
+const SubscriptionsPage = lazy(pages.subscriptions);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
@@ -156,6 +159,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/more" element={loading(<MorePage />)} />
           <Route path="/social/wrapped" element={loading(<WrappedPage />)} />
           <Route path="/social/insights" element={loading(<InsightsPage />)} />
+          <Route path="/social/subscriptions" element={loading(<SubscriptionsPage />)} />
           <Route path="/social/notifications" element={loading(<NotificationsPage />)} />
         </Route>
         <Route path="*" element={<NotFound />} />
@@ -276,6 +280,8 @@ export function AppRouter() {
             <IncomingZaps />
             {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
             <NutzapReceiver />
+            {/* Monthly subscriptions paid from the wallet when they come due. */}
+            <SubscriptionsRunner />
             {/* Other Nostr apps logged in with this account: answered here (Settings, Connected apps). */}
             <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}

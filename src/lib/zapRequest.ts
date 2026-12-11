@@ -9,10 +9,16 @@ import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/
 import { linkedGoal, parseGoal, ZAP_GOAL } from '@/lib/social/goals';
 import { LIVE_EVENT, parseLiveStream } from '@/lib/social/live';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
+import { SUBSCRIBE_KIND } from '@/lib/social/subscriptions';
 
 /** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
 export function zapsGoTo(event: NostrEvent, pubkey: string): boolean {
   if (event.kind === GAME_KIND) return !!parseStart(event)?.players.includes(pubkey);
+  // A monthly subscription is paid to the creator it names (draft NIP-88).
+  if (event.kind === SUBSCRIBE_KIND) {
+    const named = event.tags.filter(([name]) => name === 'p');
+    return named.length === 1 && named[0][1] === pubkey && event.pubkey !== pubkey;
+  }
   return event.pubkey === pubkey || (event.kind === LIVE_EVENT && parseLiveStream(event)?.host === pubkey);
 }
 
@@ -33,9 +39,10 @@ export function zapRequestRelays(event: NostrEvent | undefined, write: readonly 
 export function zapTemplate(pubkey: string, event: NostrEvent | undefined, amount: number, comment: string, relays: string[]) {
   if (event && !zapsGoTo(event, pubkey)) throw new Error(t('The payment recipient and event author differ.'));
   // A game: the zap goes to a player (usually the winner), not to whoever started it.
-  if (event?.kind === GAME_KIND) {
+  // A subscription: to the creator, on the subscriber's own subscription event.
+  if (event?.kind === GAME_KIND || event?.kind === SUBSCRIBE_KIND) {
     const request = makeZapRequest({ pubkey, amount, comment, relays });
-    request.tags.push(['e', event.id], ['k', String(GAME_KIND)]);
+    request.tags.push(['e', event.id], ['k', String(event.kind)]);
     return request;
   }
   if (!event || (event.kind !== ARTICLE_KIND && event.kind !== EMOJI_PACK_KIND && event.kind !== LIVE_EVENT)) {

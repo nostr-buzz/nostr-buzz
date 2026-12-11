@@ -72,6 +72,7 @@ import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { formatDistanceToNow } from 'date-fns';
 
 import { pushGet } from '@/lib/push/store';
+import { supportsNoiseFilter } from '@/lib/calls/support';
 import { cn } from '@/lib/utils';
 
 import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
@@ -635,6 +636,7 @@ function TrustScoreSetting() {
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
+  const [smallPictures, setSmallPictures] = useSetting('smallPictures');
   const [spamFilter, setSpamFilter] = useSetting('spamFilter');
   const [defaultTimer, setDefaultTimer] = useSetting('defaultTimer');
   const blockedCount = useBlockedSet().size;
@@ -659,6 +661,12 @@ function SafetySection() {
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}
         checked={linkPreviews}
         onCheckedChange={setLinkPreviews}
+      />
+      <SettingSwitch
+        label={t('Smaller pictures')}
+        description={t('Resized by the nostr.buzz server, so they load faster')}
+        checked={smallPictures}
+        onCheckedChange={setSmallPictures}
       />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Disappearing messages')} description={t('For new chats you start')} />
@@ -704,6 +712,8 @@ function ChatsSection() {
   const [shareTyping, setShareTyping] = useSetting('shareTyping');
   const [receipts, setReceipts] = useSetting('readReceipts');
   const [compressVideos, setCompressVideos] = useSetting('compressVideos');
+  const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
+  const [noiseRemoval, setNoiseRemoval] = useSetting('noiseRemoval');
 
   return (
     <Section title={t('Chats')}>
@@ -726,6 +736,20 @@ function ChatsSection() {
         checked={compressVideos}
         onCheckedChange={setCompressVideos}
       />
+      <SettingSwitch
+        label={t('Use less data for calls')}
+        description={t('Video at 360p in calls and meetings')}
+        checked={callDataSaver}
+        onCheckedChange={setCallDataSaver}
+      />
+      {supportsNoiseFilter() && (
+        <SettingSwitch
+          label={t('Noise removal')}
+          description={t('Keeps only your voice in calls, meetings and rooms')}
+          checked={noiseRemoval}
+          onCheckedChange={setNoiseRemoval}
+        />
+      )}
       <SettingSwitch
         label={t('Buzzes from strangers')}
         description={t('From people you don\'t follow')}

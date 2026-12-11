@@ -22,9 +22,13 @@ wallet host, calls, meetings, TURN, our own relay and media server, and a status
 | `relay` (nostr-buzz/relay) | 127.0.0.1:13131 | `wss://relay.nostr.buzz` |
 | `media` (nostr-buzz/media, Blossom) | 127.0.0.1:8790 | `https://media.nostr.buzz` |
 | `status` (Gatus) | 127.0.0.1:8791 | `https://status.nostr.buzz` |
+| `imgcache` (nginx) and `imgproxy` | 127.0.0.1:8792 (imgproxy only on the compose network) | `https://push.nostr.buzz/img/` |
 
 Port 443 is shared: Caddy's layer4 listener sends connections for `turn.nostr.buzz` to coturn
 (TLS ends in Caddy, coturn gets plain TURN over TCP) and everything else to the web server.
+Calls, meetings and audio rooms add that TURN over TLS to their own connection, so they get
+through on networks that only allow web traffic: coturn relays to the SFUs' UDP ports on this
+same address (`allowed-peer-ip` in `turnserver.conf`; every other private or own address stays denied).
 If the push server is down, NIP-05 names and Lightning addresses are answered from the
 snapshot built into the website.
 
@@ -34,10 +38,12 @@ snapshot built into the website.
 /opt/nostr-buzz/
   compose.yaml  Caddyfile  .env (MEDIA_IP)
   edge/ push/ calls/ wallet-host/source/   build contexts
-  relay/ media/ status/   config of the relay, the media server and the status page (read-only)
+  relay/ media/ status/ imgcache/   config of the relay, the media server, the status page and
+                the picture cache (read-only)
   secrets/      push.env, turnserver.conf, livekit.keys, meetings.keys, wallet.key,
                 relay-admin.key, media-admin.key, status.env (never in git)
-  data/         push/ wallet-host/ calls/ relay/ media/ status/ caddy/ caddy-config/ site.git/ server.git/ sources/
+  data/         push/ wallet-host/ calls/ relay/ media/ status/ imgcache/ caddy/ caddy-config/ site.git/
+                server.git/ sources/
   bin/          bootstrap.sh, site-update.py, server-update.py, backup.sh, backup-serve.sh
   backups/      one folder per night, 14 kept
   offsite/      the same nights, encrypted, for the off-server copy
@@ -88,7 +94,7 @@ what runs here. Only parts that differ are touched:
 | `compose` | `deploy/server/compose.yaml` | checked with `docker compose config`, then every service follows it |
 | `edge`, `push`, `broker`, `wallet-host` | `deploy/server/edge/`, `push-server/`, `deploy/calls/`, the wallet files | new image built beside the running one, swapped in, kept once healthy |
 | `relay`, `media` | `deploy/relay/`, `deploy/media/` | built from their own repository when `source` names a new commit; restarted on any change (see "Relay and media") |
-| `sfu`, `meeting-sfu`, `turn`, `status` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf`, `deploy/status/config.yaml` | restarted with the new config |
+| `sfu`, `meeting-sfu`, `turn`, `status`, `imgcache` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf`, `deploy/status/config.yaml`, `deploy/imgcache/nginx.conf` | restarted with the new config |
 | `caddy` | `deploy/server/Caddyfile` | validated, then reloaded without dropping connections |
 
 A part that is not healthy within three minutes gets its previous image and files back; the
@@ -137,12 +143,30 @@ To update one, put a newer commit there.
   in with the key in `secrets/relay-admin.key` or `secrets/media-admin.key` (read it on the
   server; it is a password). The services only get its SHA-256.
 
+## Pictures
+
+`https://push.nostr.buzz/img/` makes pictures small before the app shows them.
+[imgproxy](https://github.com/imgproxy/imgproxy) fetches the original, resizes it and turns it
+into WebP (animated pictures stay animated), and nginx (`imgcache`) keeps each result for 30 days
+in `data/imgcache` (4 GB at most, oldest dropped first). The app asks for
+`/img/unsafe/<preset>/<base64url of the original link>.webp` with one of two presets:
+
+- `avatar`: 256 x 256, cropped to fill.
+- `photo`: fits in 1280 x 2560, never enlarged.
+
+Only these presets work, and only `https://` links to public addresses: private, loopback and
+link-local addresses are refused, as are files over 30 MB or 50 megapixels (all frames of an
+animation together). One address may ask 60 times a second (bursts of 600, since many phones
+share an address). The app never sends KLIPY GIFs here (KLIPY's rules forbid copies), and when a
+picture fails here it loads the original instead. People can turn it off in Settings, "Smaller
+pictures".
+
 ## Status page
 
 `https://status.nostr.buzz` runs [Gatus](https://github.com/TwiN/gatus) and checks every service
 once a minute from the server itself: the website, names, push, the relay (NIP-11 and a real
-websocket query), media, calls, both SFUs, TURN on 3478 and 443, the wallet host, and whether the
-last update worked. Certificates must have 10 days left. The checks are in
+websocket query), media, pictures, calls, both SFUs, TURN on 3478 and 443, the wallet host, and
+whether the last update worked. Certificates must have 10 days left. The checks are in
 `deploy/status/config.yaml`; their history is in `data/status`.
 
 Phone alerts go through [ntfy](https://ntfy.sh): after 3 failed checks in a row, and again once it
@@ -163,7 +187,8 @@ The status page cannot report itself down, so the push-health workflow on GitHub
 while its folder is archived, so SQLite and LMDB files are consistent. One folder per night holds
 `push`, `wallet-host`, `calls`, `relay`, `media` (its database, not the files: the app uploads
 each file to other Blossom servers too), `caddy` and `config` (compose file, Caddyfile, the config
-of the relay, the media server and the status page, and secrets); 14 nights are kept.
+of the relay, the media server, the status page and the picture cache, and secrets); 14 nights
+are kept. The picture cache itself is not backed up: it fills again by itself.
 
 The wallet host's data and `wallet.key` together control hosted Spark wallets, so the backups
 are as private as the keys.

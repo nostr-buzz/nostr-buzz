@@ -33,9 +33,10 @@ export function useQuickZap() {
   const queryClient = useQueryClient();
   const relayList = config.relayMetadata.relays;
 
-  const send = useCallback(async (event: NostrEvent, sats: number, comment: string): Promise<QuickZapResult> => {
+  /** `to`: who gets paid, when it isn't the event's author (a subscription goes to its creator). */
+  const send = useCallback(async (event: NostrEvent, sats: number, comment: string, to = event.pubkey): Promise<QuickZapResult> => {
     if (!user || !wallet.configured) throw new Error(t('Connect a wallet to zap in one press.'));
-    const pubkey = event.pubkey;
+    const pubkey = to;
 
     // The author's signed profile names their wallet: the one already loaded, else ask once.
     let profile = queryClient.getQueryData<{ event?: NostrEvent }>(['nostr', 'author', pubkey])?.event;

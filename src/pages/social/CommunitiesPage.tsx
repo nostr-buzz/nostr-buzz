@@ -51,7 +51,7 @@ function CommunityGlyph({ className }: { className?: string }) {
 
 function CommunityPicture({ community, className }: { community: Pick<Community, 'image'>; className?: string }) {
   return community.image ? (
-    <BlobImage src={community.image} className={cn('size-12 shrink-0 rounded-2xl bg-muted', className)} imgClassName="size-full object-cover"
+    <BlobImage src={community.image} variant="avatar" className={cn('size-12 shrink-0 rounded-2xl bg-muted', className)} imgClassName="size-full object-cover"
       fallback={<CommunityGlyph className="size-full" />} />
   ) : <CommunityGlyph className={cn('size-12', className)} />;
 }

@@ -130,7 +130,7 @@ The app includes Meetings in every web and PWA build. Before publishing a deploy
 - Set the web build's `VITE_CALL_BROKER_URL` to the HTTPS origin when overriding its default. The project's Pages workflow reads `CALL_BROKER_URL` for that setting.
 - Keep the host clock synchronized. Plan a brief call interruption for SFU upgrades.
 
-The existing coturn listener at `push.nostr.buzz:3478` serves peer-to-peer calls. Its peer policy excludes the media host's own public IP and private ranges. The optional meeting relay runs inside `meeting-sfu` and uses that service's signing key. LiveKit gives each admitted participant expiring TURN credentials over signaling. New allocations have a five-minute credential lifetime and a limit of 12 concurrent allocations per participant. Established allocations can refresh during longer meetings. [LiveKit TURN authentication](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/turn.go)
+The coturn listener at `turn.nostr.buzz` (3478, and TLS on 443) serves peer-to-peer calls, and the web client adds its TLS address on 443 to calls and meetings on this host. Its peer policy excludes private ranges and allows the media host's own public IP, so it can relay to the SFUs' UDP ports. The optional meeting relay runs inside `meeting-sfu` and uses that service's signing key. LiveKit gives each admitted participant expiring TURN credentials over signaling. New allocations have a five-minute credential lifetime and a limit of 12 concurrent allocations per participant. Established allocations can refresh during longer meetings. [LiveKit TURN authentication](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/turn.go)
 
 ### Meeting TURN/TLS ingress
 

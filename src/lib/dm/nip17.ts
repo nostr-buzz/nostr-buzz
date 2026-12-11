@@ -58,7 +58,7 @@ export async function sealRumor(signer: NostrSigner, rumor: Rumor, recipient: st
  * Gift wrap a seal for one recipient using a fresh, single-use key.
  * `kind` is 1059 (stored) or 21059 (ephemeral, for real-time signals).
  */
-export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059 = 1059, expiration?: number, createdAt?: number, innerKind?: 19 | 15750): NostrEvent {
+export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059 = 1059, expiration?: number, createdAt?: number, innerKind?: 1 | 19 | 15750): NostrEvent {
   const ephemeralKey = generateSecretKey();
   const conversationKey = nip44.v2.utils.getConversationKey(ephemeralKey, recipient);
   const content = nip44.v2.encrypt(JSON.stringify(seal), conversationKey);
@@ -82,6 +82,11 @@ export function wrapSeal(seal: NostrEvent, recipient: string, kind: 1059 | 21059
 /** Story slides and view receipts have their own inbox, even when they share DM relays. */
 export function isStoryGiftWrap(event: Pick<NostrEvent, 'kind' | 'tags'>): boolean {
   return event.kind === 1059 && event.tags.some(([name, value]) => name === 'k' && (value === '19' || value === '15750'));
+}
+
+/** Posts for a creator's subscribers (a kind 1 inside) have their own inbox too. */
+export function isSubscriberPostWrap(event: Pick<NostrEvent, 'kind' | 'tags'>): boolean {
+  return event.kind === 1059 && event.tags.some(([name, value]) => name === 'k' && value === '1');
 }
 
 const sealSchema = z.object({

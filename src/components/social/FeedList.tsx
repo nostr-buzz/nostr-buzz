@@ -18,7 +18,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { usePostStats, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { uniqueRelays } from '@/lib/dm/relays';
-import { articleRelayHints } from '@/lib/social/articles';
+import { ARTICLE_KIND, articleRelayHints, parseArticle } from '@/lib/social/articles';
 import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, NOTE, REPOST, repostedEvent, repostedId, resolveGenericReposts } from '@/lib/social/notes';
 import { assignFeedBlocks, groupFeedBlocks } from '@/lib/social/feedBlocks';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
@@ -142,6 +142,11 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
         if (event.kind === EMOJI_PACK_KIND) {
           const pack = !blocked.has(event.pubkey) && feedPack(event);
           return pack ? <EmojiPackFeedCard key={pack.address} pack={pack} /> : null;
+        }
+        // Articles themselves come only from custom feeds (others show them as reposts).
+        if (event.kind === ARTICLE_KIND) {
+          const article = !blocked.has(event.pubkey) && parseArticle(event);
+          return article ? <ArticleCard key={event.id} article={article} /> : null;
         }
         if (event.kind !== REPOST && event.kind !== GENERIC_REPOST) return null;
         const article = reposts.articles.get(event.id);

@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2, RotateCcw } from 'lucide-react';
 import { useContext, useState } from 'react';
 
+import { VIDEO_NOTE_SIZE, VideoNote } from '@/components/chat/VideoNote';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
-import { getTagValue } from '@/lib/dm/conversation';
+import { getTagValue, isVideoNote } from '@/lib/dm/conversation';
 import { AlbumContext } from '@/lib/dm/albumContext';
 import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
 import type { ChatMessage } from '@/lib/dm/types';
@@ -75,6 +76,7 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
   const waveformTag = getTagValue(message, 'waveform');
   const durationTag = getTagValue(message, 'duration');
   const voice = isAudio ? decodeWaveform(waveformTag, durationTag) : undefined;
+  const videoNote = isVideo && isVideoNote(message);
 
   // A photo of an album opens with the album's other photos (those already here) to page through.
   const open = (current: string) => {
@@ -141,6 +143,7 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
       );
     }
     if (isAudio) return <AudioPlayer loading waveform={voice} seed={message.id} />;
+    if (videoNote) return <Skeleton className={cn('rounded-full', VIDEO_NOTE_SIZE)} />;
     return (
       <Skeleton
         className={cn('max-w-full', tile ? 'size-full rounded-none' : isImage || isVideo ? 'rounded-xl' : 'w-64 rounded-lg')}
@@ -180,6 +183,11 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
         </button>
       </>
     );
+  }
+
+  if (videoNote) {
+    const seconds = Number(durationTag);
+    return <VideoNote src={src} duration={Number.isFinite(seconds) && seconds > 0 ? seconds : undefined} sending={uploading} />;
   }
 
   if (isVideo) {
