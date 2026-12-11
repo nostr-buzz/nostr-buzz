@@ -1,6 +1,7 @@
 import type { Participant, Room } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
 
+import { iceServers, mediaRelay } from '@/lib/calls/ice';
 import { t } from '@/lib/i18n';
 import {
   audioRoleOf, endMeeting, joinMeeting, type MeetingAuthor, meetingError, moderateMeeting, temporaryMeetingIdentity,
@@ -127,6 +128,7 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
   update({ ...IDLE, slug: options.slug, title: options.title, phase: 'joining' });
   const observer = options.host ? temporaryMeetingIdentity() : undefined;
   let room: Room | undefined;
+  void iceServers();
   try {
     const grant = await joinMeeting(options.slug, options.name, '', controller.signal, options.author, observer?.pubkey);
     if ('waiting' in grant) throw new Error(t('This room asks to wait for the host.'));
@@ -200,7 +202,10 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
     for (const event of [RoomEvent.ActiveSpeakersChanged, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished,
       RoomEvent.LocalTrackUnpublished, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.AudioPlaybackStatusChanged,
       RoomEvent.ParticipantNameChanged, RoomEvent.Reconnected] as const) room.on(event, changed);
-    await room.connect(grant.url, grant.token);
+    // TURN over TLS on 443 as one more way in, for networks that close the media server's own ports.
+    const relay = await mediaRelay(grant.url);
+    controller.signal.throwIfAborted();
+    await room.connect(grant.url, grant.token, relay && { rtcConfig: { iceServers: relay } });
     controller.signal.throwIfAborted();
     update({ phase: 'live' });
     read(current);

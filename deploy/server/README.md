@@ -26,6 +26,9 @@ wallet host, calls, meetings, TURN, our own relay and media server, and a status
 
 Port 443 is shared: Caddy's layer4 listener sends connections for `turn.nostr.buzz` to coturn
 (TLS ends in Caddy, coturn gets plain TURN over TCP) and everything else to the web server.
+Calls, meetings and audio rooms add that TURN over TLS to their own connection, so they get
+through on networks that only allow web traffic: coturn relays to the SFUs' UDP ports on this
+same address (`allowed-peer-ip` in `turnserver.conf`; every other private or own address stays denied).
 If the push server is down, NIP-05 names and Lightning addresses are answered from the
 snapshot built into the website.
 

@@ -1,5 +1,10 @@
 /** Persian. Keys are the English text as written in the code; a missing key shows the English. */
 export const fa: Record<string, string> = {
+  "Mic off": "میکروفون خاموش",
+  "Excellent connection": "اتصال عالی",
+  "Good connection": "اتصال خوب",
+  "Video paused, weak network": "تصویر متوقف شد، شبکه ضعیف است",
+  "{name} is muted": "میکروفون {name} خاموش است",
   "Add a Lightning address that takes zaps to your profile to get paid.": "برای دریافت پول، یک آدرس لایتنینگ که زپ می‌پذیرد به پروفایلتان اضافه کنید.",
   "Connect a wallet to renew on its own.": "برای تمدید خودکار، یک کیف پول وصل کنید.",
   "Could not renew a subscription": "اشتراک تمدید نشد",

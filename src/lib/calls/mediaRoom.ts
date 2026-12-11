@@ -1,15 +1,27 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, VideoPreset, VideoPresets,
-  createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
+  VideoQuality, createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
 import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
 import { finalizeEvent } from 'nostr-tools';
+import { iceServers, mediaRelay } from './ice';
 import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
 
 export { isE2EESupported };
+
+/** How well a connection carries the call, as the media server measures it. */
+export type LinkQuality = 'excellent' | 'good' | 'poor' | 'lost';
+
+export interface PeerState {
+  /** Their microphone is off. */
+  muted: boolean;
+  /** Their camera is on, but the server holds its picture back until the network can carry it. */
+  videoPaused: boolean;
+  speaking: boolean;
+}
 
 export interface MediaRoomCallbacks {
   onLocal(stream: MediaStream | null): void;
@@ -19,18 +31,37 @@ export interface MediaRoomCallbacks {
   onConnected(): void;
   onReconnecting(): void;
   onEnded(): void;
-  /** Whose connection is struggling, if anyone's: this device (`local`) or the other person (`remote`). */
-  onWeakNetwork?(side: 'local' | 'remote' | undefined): void;
+  /** This device's (`local`) and the other person's (`remote`) connection, once measured. */
+  onQuality?(quality: { local?: LinkQuality; remote?: LinkQuality }): void;
+  onPeerState?(state: PeerState): void;
 }
 
+/** How sharp the other person's camera needs to be: full screen, a window of its own, or a small tile. */
+export type RemoteVideoSize = 'large' | 'medium' | 'small';
+
 type Facing = 'user' | 'environment';
-// Keep conversational motion at each layer, including when bandwidth cannot sustain HD.
-const cameraLayers = [new VideoPreset(640, 360, 275_000, 24), new VideoPreset(960, 540, 700_000, 30)];
+// Three layers, so the picture keeps moving when the network can't carry HD instead of stopping:
+// one that needs little more than the sound, one for ordinary mobile data, and HD on top.
+// The server sends each person the best one their connection carries, and moves between them as it changes.
+const cameraLayers = [new VideoPreset(320, 180, 120_000, 15), new VideoPreset(640, 360, 400_000, 24)];
+// Full-band voice while both connections are fine. On a weak one, a lighter stream leaves room
+// for the sound to arrive whole: Opus at 24 kbps still carries clear, natural speech.
+const AUDIO_BITRATE = 48_000;
+const WEAK_AUDIO_BITRATE = 24_000;
+const videoQuality: Record<RemoteVideoSize, VideoQuality> = { large: VideoQuality.HIGH, medium: VideoQuality.MEDIUM, small: VideoQuality.LOW };
+const linkQuality: Partial<Record<ConnectionQuality, LinkQuality>> = {
+  [ConnectionQuality.Excellent]: 'excellent', [ConnectionQuality.Good]: 'good',
+  [ConnectionQuality.Poor]: 'poor', [ConnectionQuality.Lost]: 'lost',
+};
+const weakLink = (quality?: LinkQuality) => quality === 'poor' || quality === 'lost';
+
 export interface MediaRoomHandle {
   setMuted(muted: boolean): Promise<void>;
   setCamera(enabled: boolean): Promise<void>;
   setScreenShare(enabled: boolean): Promise<void>;
   setRemoteVideoVisible(visible: boolean): void;
+  /** Ask only for the sharpness the picture is shown at, so a small window leaves bandwidth to the sound. */
+  setRemoteVideoSize(size: RemoteVideoSize): void;
   switchCamera(facing: Facing): Promise<void>;
   close(): void;
 }
@@ -99,6 +130,8 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   const capture = createLocalTracks({ audio: true, video: video && { facingMode: 'user' as const, resolution: VideoPresets.h720.resolution } });
   const releaseCapture = () => { void capture.then(tracks => { for (const track of tracks) track.stop(); }, () => undefined); };
   capture.catch(() => undefined);
+  // The relay's credentials come with the access grant, not after it.
+  void iceServers();
   try {
     return await joinWithCapture(invite, signal, callbacks, capture);
   } catch (error) {
@@ -162,8 +195,12 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let presence: 'waiting' | 'connected' | 'reconnecting' = 'waiting';
   let facing: Facing = 'user';
   let camera: LocalTrack | undefined;
+  let microphone: LocalTrack | undefined;
   let screen: LocalTrack | undefined;
   let remoteVideoVisible = true;
+  let remoteVideoSize: RemoteVideoSize = 'large';
+  let peerState: PeerState = { muted: false, videoPaused: false, speaking: false };
+  const quality: { local?: LinkQuality; remote?: LinkQuality } = {};
   let work = Promise.resolve();
 
   function close(reason?: Error, ended = false) {
@@ -214,10 +251,16 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     }
     return true;
   }
+  function updatePeerState(next: PeerState) {
+    if (next.muted === peerState.muted && next.videoPaused === peerState.videoPaused && next.speaking === peerState.speaking) return;
+    peerState = next;
+    callbacks.onPeerState?.(next);
+  }
   function syncPeer() {
     if (!checkPublications() || room.state !== ConnectionState.Connected || !verifiedRoom) return;
     const peer = room.remoteParticipants.values().next().value;
     if (!peer) {
+      updatePeerState({ muted: false, videoPaused: false, speaking: false });
       if (hadPeer && !peerTimer) {
         reconnecting();
         peerTimer = setTimeout(() => fail(new Error('The other participant left the call.')), 60_000);
@@ -233,20 +276,41 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     }
     const tracks: MediaStreamTrack[] = [];
     const screens: MediaStreamTrack[] = [];
+    let videoPaused = false;
     if (encryptedPeers.has(peer)) {
       for (const source of [Track.Source.Microphone, Track.Source.Camera, Track.Source.ScreenShare]) {
         const pub = peer.getTrackPublication(source);
         if (!pub) continue;
         if (!pub.isDesired) pub.setSubscribed(true);
         if (source !== Track.Source.Microphone && pub.isEnabled !== remoteVideoVisible) pub.setEnabled(remoteVideoVisible);
+        // A shared screen stays sharp: its text has to be readable at any size.
+        if (source === Track.Source.Camera && pub.isSubscribed) pub.setVideoQuality(videoQuality[remoteVideoSize]);
         if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
           const output = source === Track.Source.ScreenShare ? screens : tracks;
           output.push(pub.track.mediaStreamTrack);
+          // The server stops a picture the connection can't carry, so the sound keeps going.
+          if (source === Track.Source.Camera && remoteVideoVisible && pub.track.streamState === Track.StreamState.Paused) videoPaused = true;
         }
       }
     }
+    const mic = peer.getTrackPublication(Track.Source.Microphone);
+    updatePeerState({ muted: !!mic?.isMuted, videoPaused, speaking: peer.isSpeaking && !mic?.isMuted });
     remote(tracks);
     remoteScreen(screens);
+  }
+  // A weak connection on either side gets the lighter voice stream; it goes back up with the network.
+  let tuning = Promise.resolve();
+  function tuneAudio() {
+    tuning = tuning.then(async () => {
+      const sender = microphone?.sender;
+      if (active.aborted || !sender) return;
+      const parameters = sender.getParameters();
+      const encoding = parameters.encodings?.[0];
+      const target = weakLink(quality.local) || weakLink(quality.remote) ? WEAK_AUDIO_BITRATE : AUDIO_BITRATE;
+      if (!encoding || encoding.maxBitrate === target) return;
+      encoding.maxBitrate = target;
+      await sender.setParameters(parameters);
+    }).catch(() => undefined);
   }
 
   let workerReady!: () => void;
@@ -276,14 +340,15 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       fail(unavailable());
     }
   });
-  // Tell the screen when a connection is poor, so choppy sound has an explanation.
-  const weak = { local: false, remote: false };
-  room.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+  // Show how each connection is doing, so choppy sound has an explanation, and fit the voice stream to it.
+  room.on(RoomEvent.ConnectionQualityChanged, (measured, participant) => {
     if (active.aborted) return;
-    const poor = quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost;
-    weak[participant === room.localParticipant ? 'local' : 'remote'] = poor;
-    callbacks.onWeakNetwork?.(weak.local ? 'local' : weak.remote ? 'remote' : undefined);
+    if (participant !== room.localParticipant && room.remoteParticipants.get(participant.identity) !== participant) return;
+    quality[participant === room.localParticipant ? 'local' : 'remote'] = linkQuality[measured];
+    callbacks.onQuality?.({ ...quality });
+    tuneAudio();
   });
+  room.on(RoomEvent.ActiveSpeakersChanged, syncPeer).on(RoomEvent.TrackStreamStateChanged, syncPeer);
   // A frame that fails to decrypt is dropped, never played in the clear. A few of those
   // can happen around a join or a reconnect, so only a steady run of them ends the call.
   // LiveKit reports them at most once a second per track; anything else is fatal.
@@ -310,6 +375,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     .on(RoomEvent.Reconnected, () => {
       if (!active.aborted) syncLocal();
       syncPeer();
+      // A full reconnect publishes the microphone again at the starting rate.
+      tuneAudio();
     });
   signal.addEventListener('abort', abort, { once: true });
 
@@ -326,7 +393,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       const options: TrackPublishOptions = { source: track.source };
       const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings();
       // Smaller cameras use the SDK's lower layers so the same resolution isn't encoded twice.
-      if (track.source === Track.Source.Camera && Math.min(width, height) > VideoPresets.h540.height) options.videoSimulcastLayers = cameraLayers;
+      if (track.source === Track.Source.Camera && Math.min(width, height) > VideoPresets.h360.height) options.videoSimulcastLayers = cameraLayers;
       if (track.source === Track.Source.ScreenShare) {
         options.degradationPreference = 'maintain-resolution';
         options.screenShareEncoding = ScreenSharePresets.h1080fps15.encoding;
@@ -404,7 +471,10 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
 
   try {
     await untilAborted(room.setE2EEEnabled(true), active);
-    await untilAborted(room.connect(grant.url, grant.token, { autoSubscribe: false }), active);
+    // The relay is one more way in, tried alongside the direct ones: the connection takes
+    // whichever works best, and the relay only on a network that lets nothing else through.
+    const relay = await untilAborted(mediaRelay(grant.url), active);
+    await untilAborted(room.connect(grant.url, grant.token, { autoSubscribe: false, ...(relay && { rtcConfig: { iceServers: relay } }) }), active);
     if (room.name !== callId || room.localParticipant.identity !== grant.identity) throw new Error('Unexpected call room.');
     try {
       await untilAborted(ready, AbortSignal.any([active, AbortSignal.timeout(8_000)]));
@@ -420,22 +490,29 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     // encrypted publications in parallel on video calls.
     const tracks = await untilAborted(capture.then(opened => Promise.all(opened.map(publish))), active);
     active.throwIfAborted();
-    const microphone = tracks.find(track => track.source === Track.Source.Microphone);
-    if (!microphone) throw new DOMException('No microphone available.', 'NotFoundError');
+    const mic = tracks.find(track => track.source === Track.Source.Microphone);
+    if (!mic) throw new DOMException('No microphone available.', 'NotFoundError');
+    microphone = mic;
     camera = tracks.find(track => track.source === Track.Source.Camera);
     joined = true;
     syncPeer();
+    tuneAudio();
     active.throwIfAborted();
     return {
       close: () => close(),
       setMuted: muted => change(async () => {
-        if (muted) await microphone.mute(); else await microphone.unmute();
-        if (active.aborted) microphone.stop(); else syncLocal();
+        if (muted) await mic.mute(); else await mic.unmute();
+        if (active.aborted) mic.stop(); else syncLocal();
       }),
       setCamera: enabled => change(() => setCamera(enabled)),
       setScreenShare,
       setRemoteVideoVisible: visible => {
         remoteVideoVisible = visible;
+        syncPeer();
+      },
+      setRemoteVideoSize: size => {
+        if (size === remoteVideoSize) return;
+        remoteVideoSize = size;
         syncPeer();
       },
       switchCamera: next => change(async () => {

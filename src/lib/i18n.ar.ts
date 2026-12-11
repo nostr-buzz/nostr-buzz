@@ -1,5 +1,10 @@
 /** Arabic. Keys are the English text as written in the code; a missing key shows the English. */
 export const ar: Record<string, string> = {
+  "Mic off": "الميكروفون مغلق",
+  "Excellent connection": "اتصال ممتاز",
+  "Good connection": "اتصال جيد",
+  "Video paused, weak network": "توقف الفيديو، الشبكة ضعيفة",
+  "{name} is muted": "ميكروفون {name} مكتوم",
   "Add a Lightning address that takes zaps to your profile to get paid.": "أضف إلى ملفك عنوان Lightning يقبل الزاب لتستلم المال.",
   "Connect a wallet to renew on its own.": "اربط محفظة ليتجدد تلقائيًا.",
   "Could not renew a subscription": "تعذّر تجديد اشتراك",

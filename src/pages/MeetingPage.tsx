@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
+import { iceServers, mediaRelay } from '@/lib/calls/ice';
 import { patientReconnect } from '@/lib/calls/reconnect';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
@@ -123,6 +124,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     attempt.current = controller;
     setError('');
     setConnecting(true);
+    void iceServers();
     let room: Room | undefined;
     let pendingTicket: string | undefined;
     const guest = host ? sessionAuthor : temporaryMeetingIdentity();
@@ -172,7 +174,10 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
         if (shrunk.current) toast({ title: message });
         void info.refetch();
       });
-      await room.connect(grant.url, grant.token);
+      // TURN over TLS on 443 as one more way in, for networks that close the media server's own ports.
+      const relay = await mediaRelay(grant.url);
+      controller.signal.throwIfAborted();
+      await room.connect(grant.url, grant.token, relay && { rtcConfig: { iceServers: relay } });
       controller.signal.throwIfAborted();
       if (session.current !== room) return;
       setPassword('');
