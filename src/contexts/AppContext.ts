@@ -1,6 +1,7 @@
 import { createContext } from "react";
 
 import type { VideoEffects } from "@/lib/calls/videoEffects";
+import type { CaptionLanguage } from "@/lib/captions/languages";
 import type { SavedFeed } from "@/lib/social/dvmFeeds";
 
 export type Theme = "dark" | "light" | "system";
@@ -70,6 +71,10 @@ export interface ChatSettings {
   noiseRemoval: boolean;
   /** Camera effects in calls and meetings: background blur, touch up, look and face stickers (this device only). */
   videoEffects: VideoEffects;
+  /** Text of what others say in calls and meetings, made on this device (this device only). */
+  liveCaptions: boolean;
+  /** The language they speak, for live captions; '' follows the app's language (this device only). */
+  captionLanguage: CaptionLanguage | '';
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */

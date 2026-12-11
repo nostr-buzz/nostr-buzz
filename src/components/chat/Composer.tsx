@@ -155,6 +155,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const [sharingLocation, setSharingLocation] = useState(false);
   const [choosingGif, setChoosingGif] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  /** Send later picked before typing: the next message waits for this time. */
+  const [sendAt, setSendAt] = useState<number>();
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -217,6 +219,10 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     const value = encodeMentions(raw.trim(), mentions);
     const files = editing ? [] : offered ?? [];
     if ((!value && !files.length) || !canEncrypt || justSent === 'private') return;
+    if (sendAt !== undefined && !editing && !socialReply && !files.length) {
+      schedule(sendAt);
+      return;
+    }
     setText('');
     onSendStart();
     const emojis = pickedEmoji;
@@ -301,6 +307,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (editing) return;
     const ready = sendable(files);
     if (!ready.length) return;
+    // Send later carries text only: files go now.
+    setSendAt(undefined);
     setOffered((current) => [...(current ?? []), ...ready]);
     if (!window.matchMedia?.('(pointer: coarse)').matches) field.current?.focus();
   };
@@ -412,13 +420,16 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const hasText = text.trim().length > 0;
 
   // Send later: text only, encrypted and sent by the app when the time comes.
-  const canSchedule = !!owner && hasText && canEncrypt && !editing && !socialReply && !offered && justSent !== 'private';
+  // From the + menu it works before typing too: the time is picked first, then Send keeps the message for it.
+  const canPickLater = !!owner && canEncrypt && !editing && !socialReply && !offered && justSent !== 'private';
+  const canSchedule = canPickLater && hasText;
   const schedule = (at: number) => {
     const value = encodeMentions((field.current?.state.doc.toString() ?? text).trim(), mentions);
     if (!value || !owner) return;
     putScheduledMessage(owner, {
       id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, subject, at,
     });
+    setSendAt(undefined);
     setText('');
     saveDraft(draftId, '');
     setPickedEmoji([]);
@@ -459,7 +470,12 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
         {choosingGif && <GifPicker onPick={sendGif} onClose={() => setChoosingGif(false)} />}
         {recordingVideo && <VideoNoteRecorder onSend={sendVideoNote} onClose={() => setRecordingVideo(false)} />}
         {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
-          onOpenChange={setScheduling} onChange={(at) => at !== undefined && schedule(at)} />}
+          value={sendAt} onOpenChange={setScheduling} onChange={(at) => {
+            if (at === undefined || !hasText) {
+              setSendAt(at);
+              if (at !== undefined) field.current?.focus();
+            } else schedule(at);
+          }} />}
         {owner && !editing && <ScheduledMessagesButton owner={owner} conversationId={conversation.id} />}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
@@ -489,6 +505,19 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 } else onCancelReply();
               }}
             >
+              <X />
+            </Button>
+          </div>
+        )}
+
+        {sendAt !== undefined && (
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
+            <CalendarClock className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <button type="button" className="min-w-0 flex-1 truncate rounded-md text-start text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onClick={() => setScheduling(true)}>
+              {tf('Sends {when}', { when: formatPostTime(sendAt) })}
+            </button>
+            <Button variant="ghost" size="icon-sm" className="rounded-full pointer-coarse:size-11" aria-label={t('Cancel send later')} onClick={() => setSendAt(undefined)}>
               <X />
             </Button>
           </div>
@@ -543,7 +572,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
                 {!basic && !conversation.isSelf && <DropdownMenuItem onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
                 {!conversation.isSelf && <DropdownMenuItem onSelect={() => setStartingGame(true)}><Hexagon />{t('Play Combs')}</DropdownMenuItem>}
-                <DropdownMenuItem disabled={!canSchedule} onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>
+                {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>}
             {!editing && !socialReply && !basic ? (
@@ -564,7 +593,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                     event.target.value = '';
                   }}
                 />
-                {canRecord && !hasText && !offered && (
+                {/* A voice message goes at once: not while Send later waits for text. */}
+                {canRecord && !hasText && !offered && sendAt === undefined && (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -580,12 +610,12 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
             ) : <span className="w-3 shrink-0" aria-hidden="true" />}
           </div>
 
-          {hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt ? (
+          {hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined ? (
             <Button
               type="button"
               size="icon"
               className={cn('size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-95', !hasText && !offered && 'opacity-60')}
-              aria-label={editing ? t('Save changes') : t('Send message')}
+              aria-label={editing ? t('Save changes') : sendAt !== undefined ? t('Send later') : t('Send message')}
               disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
               // Keep the keyboard and selection through the tap. Click handles activation,
               // including keyboard and assistive technology, once the gesture completes.
@@ -612,7 +642,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 submit();
               }}
             >
-              {editing ? <Check className="size-5" /> : <SendHorizontal className="size-5" />}
+              {editing ? <Check className="size-5" /> : sendAt !== undefined ? <CalendarClock className="size-5" /> : <SendHorizontal className="size-5" />}
             </Button>
           ) : (
             <BuzzButton

@@ -27,6 +27,8 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   compressVideos: true,
   callDataSaver: false,
   noiseRemoval: true,
+  liveCaptions: false,
+  captionLanguage: '',
   videoEffects: NO_VIDEO_EFFECTS,
   defaultTimer: 0,
   spamFilter: true,

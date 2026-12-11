@@ -13,6 +13,8 @@ updates each part whose files differ from what runs here:
   relay, media  the same, for the commit in their `source` file: the image their repository
                 publishes for it, or else built from that commit; restarted when their config changes
   LiveKit, TURN, status, picture cache   restarted with the new config, and put back if unhealthy
+  models        the speech models for live captions, as deploy/models/models.json lists them:
+                downloaded, checked against their SHA-256, served at nostr.buzz/models/
   Caddyfile     validated, then reloaded without dropping connections
 
 A part that fails keeps its previous version and the others still update. The result goes to
@@ -25,7 +27,7 @@ Usage: server-update.py [--dry-run] [--force] [--commit SHA]
   --force    install the commit again even if it was the last one tried
   --commit   install this commit (full id) instead of the newest tested one
 """
-import argparse, datetime, fcntl, fnmatch, glob, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, traceback
+import argparse, datetime, fcntl, fnmatch, glob, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, traceback
 import urllib.error, urllib.request
 
 # The environment overrides are for trying the updater on a copy, away from the live server.
@@ -34,6 +36,7 @@ ROOT = os.environ.get("SERVER_ROOT", "/opt/nostr-buzz")
 GIT_DIR = f"{ROOT}/data/server.git"
 SITE_GIT = f"{ROOT}/data/site.git"
 STATUS = os.environ.get("SERVER_STATUS", "/srv/nostr-buzz/site/deploy.json")
+MODELS = os.environ.get("SERVER_MODELS", "/srv/nostr-buzz/site/models")  # served by Caddy at nostr.buzz/models/
 LOCK = f"{ROOT}/data/.deploy.lock"  # backup.sh waits on it too
 RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"  # parts the previous version already updated
 EXPORT = ["deploy", "push-server", "wallet-host", "scripts/build-spark-host.mjs", "src/lib/wallet",
@@ -70,6 +73,7 @@ PARTS = [
     dict(name="status", kind="config", src="deploy/status", dest="status", files=["config.yaml"], service="status"),
     dict(name="imgcache", kind="config", src="deploy/imgcache", dest="imgcache", files=["nginx.conf"],
          service="imgcache"),
+    dict(name="models", kind="models", src="deploy/models", dest="models", files=["models.json"]),
     dict(name="caddy", kind="caddy", src="deploy/server", dest=".", files=["Caddyfile"]),
 ]
 
@@ -440,8 +444,77 @@ def apply_scripts(part, files, old, export):
         raise Restart()
 
 
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def download(url, path, size, sha256):
+    """Fetches url to path, kept only if it has exactly the size and SHA-256 the manifest gives."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    partial = path + ".part"
+    for attempt in range(3):
+        digest, got = hashlib.sha256(), 0
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "nostr-buzz-server"})
+            with urllib.request.urlopen(request, timeout=60) as response, open(partial, "wb") as f:
+                while chunk := response.read(1 << 20):
+                    got += len(chunk)
+                    if got > size:
+                        break
+                    digest.update(chunk)
+                    f.write(chunk)
+        except (OSError, urllib.error.URLError) as e:
+            if attempt == 2:
+                raise DeployError(f"models: could not download {url}: {e}")
+            time.sleep(5)
+            continue
+        if got == size and digest.hexdigest() == sha256:
+            os.chmod(partial, 0o644)
+            os.replace(partial, path)
+            return
+        os.remove(partial)
+        raise DeployError(f"models: {url} is not the file models.json describes")
+
+
+def apply_models(part, files, old, export):
+    """Downloads what the manifest lists into MODELS, keeps files already there and right,
+    and removes the rest once everything listed is in place."""
+    try:
+        listed = json.loads(files["models.json"])["files"]
+        entries = {e["path"]: (e["url"], int(e["size"]), e["sha256"].lower()) for e in listed}
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise DeployError(f"models: models.json is not valid: {e}")
+    for rel, (url, size, sha256) in entries.items():
+        if not re.fullmatch(r"[\w.-]+(/[\w.-]+)*", rel) or {".", ".."} & set(rel.split("/")) or not url.startswith("https://") \
+                or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            raise DeployError(f"models: bad entry {rel!r}")
+    fetched = 0
+    for rel, (url, size, sha256) in entries.items():
+        path = os.path.join(MODELS, rel)
+        if os.path.isfile(path) and os.path.getsize(path) == size and sha256_of(path) == sha256:
+            continue
+        download(url, path, size, sha256)
+        fetched += 1
+    os.makedirs(MODELS, exist_ok=True)
+    os.chmod(MODELS, 0o755)
+    for folder, _, names in os.walk(MODELS, topdown=False):
+        for name in names:
+            if os.path.relpath(os.path.join(folder, name), MODELS) not in entries:
+                os.remove(os.path.join(folder, name))
+        if folder != MODELS and not os.listdir(folder):
+            os.rmdir(folder)
+        elif folder != MODELS:
+            os.chmod(folder, 0o755)
+    write_files(part, files, old)
+    log(f"models: {len(entries)} files in place, {fetched} downloaded")
+
+
 APPLY = {"image": apply_image, "external": apply_external, "config": apply_config, "caddy": apply_caddy,
-         "compose": apply_compose, "scripts": apply_scripts}
+         "compose": apply_compose, "scripts": apply_scripts, "models": apply_models}
 
 
 # Deploy

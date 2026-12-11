@@ -72,7 +72,8 @@ import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
 import { formatDistanceToNow } from 'date-fns';
 
 import { pushGet } from '@/lib/push/store';
-import { supportsNoiseFilter } from '@/lib/calls/support';
+import { supportsLiveCaptions, supportsNoiseFilter } from '@/lib/calls/support';
+import { CaptionLanguagePicker } from '@/components/calls/CaptionsOverlay';
 import { cn } from '@/lib/utils';
 
 import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
@@ -714,6 +715,8 @@ function ChatsSection() {
   const [compressVideos, setCompressVideos] = useSetting('compressVideos');
   const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
   const [noiseRemoval, setNoiseRemoval] = useSetting('noiseRemoval');
+  const [liveCaptions, setLiveCaptions] = useSetting('liveCaptions');
+  const [spoken, setSpoken] = useSetting('captionLanguage');
 
   return (
     <Section title={t('Chats')}>
@@ -749,6 +752,21 @@ function ChatsSection() {
           checked={noiseRemoval}
           onCheckedChange={setNoiseRemoval}
         />
+      )}
+      {supportsLiveCaptions() && (
+        <>
+          <SettingSwitch
+            label={t('Live captions')}
+            description={t('What others say in calls and meetings, written on this device')}
+            checked={liveCaptions}
+            onCheckedChange={setLiveCaptions}
+          />
+          {liveCaptions && (
+            <div className="border-b px-4 py-3.5 last:border-b-0">
+              <CaptionLanguagePicker value={spoken} onChange={setSpoken} />
+            </div>
+          )}
+        </>
       )}
       <SettingSwitch
         label={t('Buzzes from strangers')}

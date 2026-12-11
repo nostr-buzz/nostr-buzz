@@ -4,19 +4,26 @@ import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, PictureIn
 import { BeeMark } from '@/components/brand/Brand';
 import { PipButton } from '@/components/calls/PipTile';
 import { SystemPip } from '@/components/calls/SystemPip';
+import { CaptionsOverlay } from '@/components/calls/CaptionsOverlay';
+import { useLiveCaptions } from '@/components/calls/useLiveCaptions';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useSystemPip } from '@/hooks/useSystemPip';
+import { supportsLiveCaptions } from '@/lib/calls/support';
+import { captionLanguage } from '@/lib/captions/languages';
 import { cn } from '@/lib/utils';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
 import { MeetingPip, MeetingPipView } from './MeetingPip';
+import { RecordButton, RecordingBadge, RecordingReady } from './MeetingRecording';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { useMeetingMedia } from './useMeetingMedia';
+import { useMeetingRecording } from './useMeetingRecording';
 
 import { t, tf } from '@/lib/i18n';
 const connectionLabels: Record<ConnectionState, string> = {
@@ -140,7 +147,16 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   // On a computer the meeting can also float over other apps, like Google Meet's.
   const name = title || t('Meeting');
   const pip = useSystemPip({ live: true });
-  const pipStatus = media.connection === ConnectionState.Connected ? undefined : connectionLabels[media.connection];
+  const recording = useMeetingRecording(room, name);
+  const recorded = recording.status === 'recording' || recording.others.length > 0;
+  const pipStatus = media.connection === ConnectionState.Connected ? recorded ? t('Recording') : undefined : connectionLabels[media.connection];
+  const { settings: { liveCaptions, captionLanguage: spoken, callDataSaver } } = useChatSettings();
+  const captions = useLiveCaptions({
+    // Shrunk, nobody reads them: the model rests until the meeting is opened again.
+    enabled: liveCaptions && supportsLiveCaptions() && !minimized && media.connection !== ConnectionState.Disconnected,
+    language: captionLanguage(spoken), gpu: !callDataSaver, tracks: media.audio.map(({ track }) => track.mediaStreamTrack),
+    speaking: media.remotes.find(person => person.speaking)?.name,
+  });
   return (<>
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
@@ -179,6 +195,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           </div>
           <div role="group" aria-label={t('Meeting actions')} className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <CopyInvite key={link} link={link} />
+            {isHost && <RecordButton recording={recording} />}
             {isHost && hostControls}
             {isHost && <ConfirmExit end onConfirm={onEnd} />}
           </div>
@@ -186,9 +203,12 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
 
         <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
           !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>
-          <section aria-label={t('Meeting stage')} className={cn('flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
+          <section aria-label={t('Meeting stage')} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
             display.fullscreen && 'rounded-none border-0')}>
-            <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display} />
+            <RecordingBadge recording={recording} />
+            <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display}>
+              <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
+            </MeetingGallery>
             <MeetingControls room={room} media={media} leave={<ConfirmExit onConfirm={onLeave} />} />
           </section>
           {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
@@ -215,5 +235,6 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
       </SystemPip>
     ) : minimized && <MeetingPip room={room} media={media} title={name} onExpand={onExpand} status={pipStatus}
       leave={<ConfirmExit onConfirm={onLeave} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
+    <RecordingReady recording={recording} />
   </>);
 }

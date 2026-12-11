@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Focus, Maximize, Minimize } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -13,9 +13,11 @@ interface GalleryProps {
   focused: boolean;
   onFocusChange: (value: boolean) => void;
   display: ReturnType<typeof useMeetingFocusFullscreen>;
+  /** Laid over the picture, such as live captions. */
+  children?: ReactNode;
 }
 
-export function MeetingGallery({ people, focused, onFocusChange, display }: GalleryProps) {
+export function MeetingGallery({ people, focused, onFocusChange, display, children }: GalleryProps) {
   const [page, setPage] = useState(0);
   const [source, setSource] = useState('auto');
   const picker = useRef<HTMLSelectElement>(null);
@@ -49,7 +51,7 @@ export function MeetingGallery({ people, focused, onFocusChange, display }: Gall
 
   return <>
     <div className={cn(
-      'grid h-[clamp(10rem,62vw,54dvh)] min-h-0 min-w-0 gap-px bg-stone-950 lg:h-auto lg:flex-1',
+      'relative grid h-[clamp(10rem,62vw,54dvh)] min-h-0 min-w-0 gap-px bg-stone-950 lg:h-auto lg:flex-1',
       focused && 'h-[max(14rem,60dvh)]',
       display.fullscreen && 'h-auto flex-1',
       presenting && showPeople ? 'grid-rows-[minmax(0,1fr)_minmax(0,25%)]' : 'grid-rows-[minmax(0,1fr)]',
@@ -67,6 +69,7 @@ export function MeetingGallery({ people, focused, onFocusChange, display }: Gall
         {visible.map(person => <ParticipantTile key={person.identity} person={person} compact={presenting}
           solo={!presenting && people.length === 1} pinned={false} onPin={() => pin('camera:' + person.identity)} />)}
       </div>}
+      {children}
     </div>
     <div role="group" aria-label={t('Stage view')} className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t px-2 py-1">
       <select ref={picker} aria-label={t('Stage source')} title={t('Choose what to pin on your stage')} value={source}

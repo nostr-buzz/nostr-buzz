@@ -50,6 +50,7 @@ snapshot built into the website.
   archive/      old-host-20261210.tar.gz: everything the previous host had (stale keys included)
 /srv/nostr-buzz/site/
   releases/<release>-<commit>/   current -> releases/...
+  models/       speech models for live captions (see "Speech models")
 ```
 
 Owners matter: `data/push` and `data/wallet-host` belong to 1000, `data/calls` and the LiveKit keys
@@ -95,6 +96,7 @@ what runs here. Only parts that differ are touched:
 | `edge`, `push`, `broker`, `wallet-host` | `deploy/server/edge/`, `push-server/`, `deploy/calls/`, the wallet files | new image built beside the running one, swapped in, kept once healthy |
 | `relay`, `media` | `deploy/relay/`, `deploy/media/` | built from their own repository when `source` names a new commit; restarted on any change (see "Relay and media") |
 | `sfu`, `meeting-sfu`, `turn`, `status`, `imgcache` | `deploy/calls/*livekit.yaml`, `deploy/server/turnserver.conf`, `deploy/status/config.yaml`, `deploy/imgcache/nginx.conf` | restarted with the new config |
+| `models` | `deploy/models/models.json` | listed files downloaded and checked against their SHA-256; unlisted ones removed |
 | `caddy` | `deploy/server/Caddyfile` | validated, then reloaded without dropping connections |
 
 A part that is not healthy within three minutes gets its previous image and files back; the
@@ -160,6 +162,21 @@ animation together). One address may ask 60 times a second (bursts of 600, since
 share an address). The app never sends KLIPY GIFs here (KLIPY's rules forbid copies), and when a
 picture fails here it loads the original instead. People can turn it off in Settings, "Smaller
 pictures".
+
+## Speech models
+
+Live captions in calls and meetings run a Whisper model on the person's own device; no sound
+leaves it. The app loads the model from `https://nostr.buzz/models/<model>/<commit>/...` and keeps
+it in the browser. `deploy/models/models.json` lists each file with where it is published (the
+`onnx-community` models on Hugging Face, pinned to a commit), its size and its SHA-256, and the
+`models` part downloads them into `/srv/nostr-buzz/site/models`. A file that does not match is
+refused and the files already there stay. About 190 MB in all:
+
+- `whisper-base`, 16-bit, for devices with WebGPU.
+- `whisper-tiny`, 8-bit, for the rest.
+
+To change a model, change `src/lib/captions/models.ts` and `models.json` in the same commit. A new
+commit of a model gets a new folder, so cached copies never go stale.
 
 ## Status page
 
