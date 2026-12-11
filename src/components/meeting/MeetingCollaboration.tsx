@@ -15,9 +15,11 @@ import { t, tf } from '@/lib/i18n';
 /** `onActivity` reports chat lines and files from other people, and whether the panel was on screen. */
 type ActivityHandler = (count: number, visible: boolean) => void;
 
-function CollaborationPanel({ session, onActivity }: { session: MeetingCollaborationSession; onActivity?: ActivityHandler }) {
+function CollaborationPanel({ session, onActivity, audience }: { session: MeetingCollaborationSession; onActivity?: ActivityHandler; audience?: string[] }) {
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   useEffect(() => session.listen(), [session]);
+  const audienceKey = audience?.join('\n');
+  useEffect(() => session.setAudience(audienceKey === undefined ? undefined : audienceKey.split('\n').filter(Boolean)), [session, audienceKey]);
   const panel = useRef<HTMLElement>(null);
   const known = useRef(new Set<string>());
   const [tab, setTab] = useState('chat');
@@ -101,6 +103,7 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
             </div>)}
           </div>
         </ScrollArea>
+        {state.roomOnly && <p className="shrink-0 text-sm text-muted-foreground">{t('Chat goes to your breakout room only.')}</p>}
         <form onSubmit={submit} className="flex shrink-0 items-end gap-2">
           <Textarea value={draft} onChange={e => setDraft(e.target.value)} aria-label={t('Message everyone in the room')}
             placeholder={t('Message everyone…')} maxLength={CHAT_LENGTH} rows={2} disabled={!connected}
@@ -167,7 +170,11 @@ function CollaborationPanel({ session, onActivity }: { session: MeetingCollabora
   </section>;
 }
 
-export function MeetingCollaboration({ room, onActivity }: { room: Room; onActivity?: ActivityHandler }) {
+export function MeetingCollaboration({ room, onActivity, audience }: {
+  room: Room; onActivity?: ActivityHandler;
+  /** In a breakout room, the people chat reaches. */
+  audience?: string[];
+}) {
   const session = useMemo(() => new MeetingCollaborationSession(room), [room]);
-  return <CollaborationPanel key={session.key} session={session} onActivity={onActivity} />;
+  return <CollaborationPanel key={session.key} session={session} onActivity={onActivity} audience={audience} />;
 }

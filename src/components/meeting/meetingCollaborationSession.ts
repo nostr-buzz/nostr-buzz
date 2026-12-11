@@ -30,6 +30,8 @@ interface Snapshot {
   /** The questions this person raised. */
   upvoted: string[];
   sendingChat: boolean;
+  /** In a breakout room: chat reaches that room only. */
+  roomOnly: boolean;
   error: string;
 }
 
@@ -43,13 +45,15 @@ function chatText(value: string) {
 export class MeetingCollaborationSession {
   readonly key = crypto.randomUUID();
   private state: Snapshot = {
-    connection: ConnectionState.Disconnected, messages: [], files: [], strokes: [], ...NO_ASK, sendingChat: false, error: '',
+    connection: ConnectionState.Disconnected, messages: [], files: [], strokes: [], ...NO_ASK, sendingChat: false, roomOnly: false, error: '',
   };
   private listeners = new Set<() => void>();
   private connection?: AbortController;
   private board?: ReturnType<typeof openWhiteboard>;
   private asking?: ReturnType<typeof openAsk>;
   private askMemory = askMemory();
+  /** Who gets chat lines, in a breakout room; everyone when unset. */
+  private audience?: string[];
   private files: RoomFiles;
   constructor(readonly room: Room) {
     this.files = new RoomFiles(room, files => this.update({ files }), this.report);
@@ -80,13 +84,20 @@ export class MeetingCollaborationSession {
     if (text) this.append(sender, text);
   };
 
+  setAudience(audience?: string[]) {
+    this.audience = audience;
+    if (this.state.roomOnly !== !!audience) this.update({ roomOnly: !!audience });
+  }
+
   async sendChat(draft: string) {
     const signal = this.connection?.signal;
     const text = chatText(draft);
     if (!signal || this.state.sendingChat || !text || draft.length > CHAT_LENGTH) return false;
     this.update({ sendingChat: true });
     try {
-      await this.room.localParticipant.publishData(encoder.encode(text), { topic: CHAT_TOPIC, reliable: true });
+      const to = this.audience;
+      // Nobody else in the room: no destination would mean everyone, so nothing is sent.
+      if (!to || to.length) await this.room.localParticipant.publishData(encoder.encode(text), { topic: CHAT_TOPIC, reliable: true, destinationIdentities: to });
       if (signal.aborted) return false;
       this.append(this.room.localParticipant, text);
       return true;
