@@ -56,7 +56,8 @@ const ChatSettingsSchema = z.partial(z.object({
   callDataSaver: z.boolean(),
   noiseRemoval: z.boolean(),
   liveCaptions: z.boolean(),
-  captionLanguage: z.catch(z.enum(['', ...CAPTION_LANGUAGE_CODES]), ''),
+  captionLanguage: z.catch(z.enum(['', 'auto', ...CAPTION_LANGUAGE_CODES]), ''),
+  captionTranslate: z.catch(z.enum(['', ...CAPTION_LANGUAGE_CODES]), ''),
   // An effect this version doesn't know (saved by a newer one) turns the effects off, not every setting.
   videoEffects: z.catch(z.object({ background: z.enum(BACKGROUNDS), touchUp: z.boolean(), look: z.enum(LOOKS), face: z.enum(FACE_FILTERS) }), NO_VIDEO_EFFECTS),
   defaultTimer: z.int().check(z.gte(0), z.lte(365 * 24 * 60 * 60)),

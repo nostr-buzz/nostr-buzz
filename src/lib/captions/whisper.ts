@@ -23,6 +23,8 @@ export interface GenerationConfig {
 
 export interface Transcript {
   text: string;
+  /** The language it was written in: the one asked for, or the one heard. */
+  language: string;
   /** How sure the model is that there was no speech at all (0..1). */
   noSpeech: number;
   /** The average log-probability of the tokens it chose. */
@@ -113,21 +115,23 @@ export class Whisper {
     return `<|${language}|>` in this.config.lang_to_id;
   }
 
-  /** Transcribes up to 30 seconds of 16 kHz mono speech in `language`. */
-  async transcribe(audio: Float32Array, language: string): Promise<Transcript> {
+  /**
+   * Writes down up to 30 seconds of 16 kHz mono speech. Without a `language` it finds out which
+   * one is spoken (among `languages`, if given).
+   */
+  async transcribe(audio: Float32Array, { language, languages }: { language?: string; languages?: readonly string[] } = {}): Promise<Transcript> {
     const { Tensor } = this.ort;
     const config = this.config;
     const encoded = await this.encoder.run({ [this.encoder.inputNames[0]]: new Tensor('float32', logMel(audio), [1, 80, 3000]) });
     const hidden = encoded[this.encoder.outputNames[0]];
-    const prompt = [
-      config.decoder_start_token_id,
-      config.lang_to_id[`<|${language}|>`] ?? config.lang_to_id['<|en|>'],
-      config.task_to_id.transcribe,
-      config.no_timestamps_token_id,
-    ];
+    let spoken = language && this.knows(language) ? language : undefined;
+    const prompt = (code: string) => [config.decoder_start_token_id, config.lang_to_id[`<|${code}|>`], config.task_to_id.transcribe, config.no_timestamps_token_id];
     const empty = new Float32Array(0);
-    let past: Record<string, Ort.Tensor> = Object.fromEntries(this.pastNames.map(name => [name, new Tensor('float32', empty, [1, this.heads, 0, this.headSize])]));
-    let input = prompt;
+    const start = (): Record<string, Ort.Tensor> => Object.fromEntries(this.pastNames.map(name => [name, new Tensor('float32', empty, [1, this.heads, 0, this.headSize])]));
+    let past = start();
+    let cached = false;
+    // Without a language, the first step only listens for which one it is.
+    let input = spoken ? prompt(spoken) : [config.decoder_start_token_id];
     const chosen: number[] = [];
     let logSum = 0;
     let noSpeech = 0;
@@ -138,7 +142,7 @@ export class Whisper {
         const result = await this.decoder.run({
           input_ids: new Tensor('int64', BigInt64Array.from(input, id => BigInt(id)), [1, input.length]),
           encoder_hidden_states: hidden,
-          use_cache_branch: new Tensor('bool', new Uint8Array([step > 0 ? 1 : 0]), [1]),
+          use_cache_branch: new Tensor('bool', new Uint8Array([cached ? 1 : 0]), [1]),
           ...past,
         });
         // The cross-attention cache comes from the first step only: with the cache in use, the merged
@@ -146,7 +150,7 @@ export class Whisper {
         const next: Record<string, Ort.Tensor> = {};
         for (const name of this.pastNames) {
           const fresh = result[name.replace('past_key_values', 'present')];
-          if (step > 0 && name.includes('.encoder.')) {
+          if (cached && name.includes('.encoder.')) {
             next[name] = past[name];
             fresh.dispose();
           } else {
@@ -155,17 +159,27 @@ export class Whisper {
           }
         }
         past = next;
+        cached = true;
         const all = (await result.logits.getData(true)) as Float32Array;
         const width = this.vocabSize;
         // After the start token the model says either the language or "no speech".
         if (step === 0) noSpeech = Math.exp(logSoftmaxAt(all.subarray(0, width), config.no_timestamps_token_id - 1));
+        if (!spoken) {
+          spoken = this.heard(all.subarray(0, width), languages);
+          // Then from the start again, written in that language from its first word.
+          for (const tensor of Object.values(past)) tensor.dispose();
+          past = start();
+          cached = false;
+          input = prompt(spoken);
+          continue;
+        }
         const row = all.subarray((input.length - 1) * width, input.length * width);
         let best = -1;
         let bestScore = -Infinity;
         for (let id = 0; id < width; id++) {
           const score = row[id];
           if (score <= bestScore || this.blocked[id]) continue;
-          if (step === 0 && config.begin_suppress_tokens.includes(id)) continue;
+          if (!chosen.length && config.begin_suppress_tokens.includes(id)) continue;
           best = id;
           bestScore = score;
         }
@@ -183,7 +197,22 @@ export class Whisper {
       for (const tensor of Object.values(past)) tensor.dispose();
       hidden.dispose();
     }
-    return { text: this.tokens.decode(chosen), noSpeech, confidence: chosen.length ? logSum / chosen.length : -Infinity };
+    return { text: this.tokens.decode(chosen), language: spoken ?? 'en', noSpeech, confidence: chosen.length ? logSum / chosen.length : -Infinity };
+  }
+
+  /** The likeliest language after the start token, among `languages` or all it knows. */
+  private heard(row: Float32Array, languages?: readonly string[]) {
+    let best = 'en';
+    let score = -Infinity;
+    for (const [token, id] of Object.entries(this.config.lang_to_id)) {
+      const code = token.slice(2, -2);
+      if (languages && !languages.includes(code)) continue;
+      if (row[id] > score) {
+        best = code;
+        score = row[id];
+      }
+    }
+    return best;
   }
 
   async release() {

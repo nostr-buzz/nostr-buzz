@@ -3,11 +3,13 @@ import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2, RotateCcw 
 import { useContext, useState } from 'react';
 
 import { VIDEO_NOTE_SIZE, VideoNote } from '@/components/chat/VideoNote';
+import { VoiceText } from '@/components/chat/VoiceText';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
+import { supportsLiveCaptions } from '@/lib/calls/support';
 import { getTagValue, isVideoNote } from '@/lib/dm/conversation';
 import { AlbumContext } from '@/lib/dm/albumContext';
 import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
@@ -208,7 +210,13 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
   }
 
   if (isAudio) {
-    return <AudioPlayer src={src} name={name} seed={message.id} waveform={voice} />;
+    if (!supportsLiveCaptions() || uploading) return <AudioPlayer src={src} name={name} seed={message.id} waveform={voice} />;
+    return (
+      <div className="flex flex-col gap-0.5">
+        <AudioPlayer src={src} name={name} seed={message.id} waveform={voice} />
+        <VoiceText src={src} id={message.id} />
+      </div>
+    );
   }
 
   return (

@@ -73,8 +73,10 @@ export interface ChatSettings {
   videoEffects: VideoEffects;
   /** Text of what others say in calls and meetings, made on this device (this device only). */
   liveCaptions: boolean;
-  /** The language they speak, for live captions; '' follows the app's language (this device only). */
-  captionLanguage: CaptionLanguage | '';
+  /** The language they speak, for live captions; '' follows the app's language, 'auto' finds out (this device only). */
+  captionLanguage: CaptionLanguage | '' | 'auto';
+  /** The language captions are shown in, translated on this device; '' keeps what is said. */
+  captionTranslate: CaptionLanguage | '';
   /** Disappearing messages timer (seconds) for new chats one starts; 0 = off. */
   defaultTimer: number;
   /** Fold away replies, alerts and message requests from people outside one's network. */

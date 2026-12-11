@@ -73,7 +73,7 @@ import { formatDistanceToNow } from 'date-fns';
 
 import { pushGet } from '@/lib/push/store';
 import { supportsLiveCaptions, supportsNoiseFilter } from '@/lib/calls/support';
-import { CaptionLanguagePicker } from '@/components/calls/CaptionsOverlay';
+import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
 import { cn } from '@/lib/utils';
 
 import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
@@ -716,7 +716,6 @@ function ChatsSection() {
   const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
   const [noiseRemoval, setNoiseRemoval] = useSetting('noiseRemoval');
   const [liveCaptions, setLiveCaptions] = useSetting('liveCaptions');
-  const [spoken, setSpoken] = useSetting('captionLanguage');
 
   return (
     <Section title={t('Chats')}>
@@ -763,7 +762,7 @@ function ChatsSection() {
           />
           {liveCaptions && (
             <div className="border-b px-4 py-3.5 last:border-b-0">
-              <CaptionLanguagePicker value={spoken} onChange={setSpoken} />
+              <CaptionChoices />
             </div>
           )}
         </>

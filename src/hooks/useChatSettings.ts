@@ -29,6 +29,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   noiseRemoval: true,
   liveCaptions: false,
   captionLanguage: '',
+  captionTranslate: '',
   videoEffects: NO_VIDEO_EFFECTS,
   defaultTimer: 0,
   spamFilter: true,

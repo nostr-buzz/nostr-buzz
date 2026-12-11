@@ -150,11 +150,11 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const recording = useMeetingRecording(room, name);
   const recorded = recording.status === 'recording' || recording.others.length > 0;
   const pipStatus = media.connection === ConnectionState.Connected ? recorded ? t('Recording') : undefined : connectionLabels[media.connection];
-  const { settings: { liveCaptions, captionLanguage: spoken, callDataSaver } } = useChatSettings();
+  const { settings: { liveCaptions, captionLanguage: spoken, captionTranslate, callDataSaver } } = useChatSettings();
   const captions = useLiveCaptions({
     // Shrunk, nobody reads them: the model rests until the meeting is opened again.
     enabled: liveCaptions && supportsLiveCaptions() && !minimized && media.connection !== ConnectionState.Disconnected,
-    language: captionLanguage(spoken), gpu: !callDataSaver, tracks: media.audio.map(({ track }) => track.mediaStreamTrack),
+    language: captionLanguage(spoken), translate: captionTranslate, gpu: !callDataSaver, tracks: media.audio.map(({ track }) => track.mediaStreamTrack),
     speaking: media.remotes.find(person => person.speaking)?.name,
   });
   return (<>

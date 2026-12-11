@@ -24,7 +24,10 @@ export class LiveCaptions {
     this.worker.onerror = () => onEvent({ type: 'failed' });
   }
 
-  /** `gpu`: may use the graphics chip and the larger model (not with "Use less data"). */
+  /**
+   * `language`: a code, or 'auto' to find out per sentence. `gpu`: may use the graphics chip and the
+   * larger model (not with "Use less data").
+   */
   async start(language: string, gpu: boolean) {
     this.language = language;
     const context = new AudioContext({ latencyHint: 'playback' });

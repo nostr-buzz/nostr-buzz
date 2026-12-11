@@ -113,6 +113,51 @@ export async function translateOnDevice(text: string, target: Language): Promise
   return { text: await (await translator).translate(text), from };
 }
 
+/**
+ * A translator between two known languages on the device, for text that arrives on its own such as
+ * live captions. `null` when the browser has none for the pair. A pair whose model has to download
+ * first waits for the person's next tap or key, which browsers ask for before downloading.
+ */
+export function pairTranslator(from: string, to: string): Promise<Translator | null> {
+  const { Translator } = api;
+  if (!Translator) return Promise.resolve(null);
+  const key = `${from}>${to}`;
+  let translator = translators.get(key);
+  if (!translator) {
+    translator = (async () => {
+      const pair = { sourceLanguage: from, targetLanguage: to };
+      const availability = await Translator.availability(pair);
+      if (availability === 'unavailable') throw new Error('No model for this pair');
+      if (availability !== 'available' && !navigator.userActivation?.isActive) {
+        await new Promise<void>(resolve => {
+          const go = () => {
+            document.removeEventListener('pointerdown', go, true);
+            document.removeEventListener('keydown', go, true);
+            resolve();
+          };
+          document.addEventListener('pointerdown', go, true);
+          document.addEventListener('keydown', go, true);
+        });
+      }
+      return Translator.create(pair);
+    })();
+    translators.set(key, translator);
+    translator.catch(() => translators.delete(key));
+  }
+  return translator.catch(() => null);
+}
+
+/** Whether this browser can translate from `from` (or, unknown, from some language) into `to` on the device. */
+export async function canTranslatePair(from: string | undefined, to: string): Promise<boolean> {
+  const { Translator } = api;
+  if (!Translator) return false;
+  try {
+    return await Translator.availability({ sourceLanguage: from ?? (to === 'en' ? 'es' : 'en'), targetLanguage: to }) !== 'unavailable';
+  } catch {
+    return false;
+  }
+}
+
 /** The same text in Google Translate, for browsers that can't translate on their own. */
 export function webTranslateUrl(text: string, target: Language): string {
   const params = new URLSearchParams({ sl: 'auto', tl: target, text: text.slice(0, 4000), op: 'translate' });

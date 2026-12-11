@@ -6,7 +6,7 @@ import {
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallSettings } from './CallSettings';
-import { CaptionLanguagePicker, CaptionsOverlay } from './CaptionsOverlay';
+import { CaptionChoices, CaptionsOverlay } from './CaptionsOverlay';
 import type { DeviceToggle } from './DeviceSettings';
 import { CallEffects } from './EffectsPanel';
 import { PipButton, PipOverlay } from './PipTile';
@@ -129,7 +129,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
   const me = user?.pubkey;
-  const { settings: { callDataSaver, noiseRemoval, videoEffects, liveCaptions, captionLanguage: spoken }, updateSettings } = useChatSettings();
+  const { settings: { callDataSaver, noiseRemoval, videoEffects, liveCaptions, captionLanguage: spoken, captionTranslate }, updateSettings } = useChatSettings();
   /** Read when a call joins; later changes go to the room under way. */
   const dataSaver = useRef(callDataSaver);
   const noiseFilter = useRef(noiseRemoval);
@@ -791,7 +791,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     ...(supportsLiveCaptions() ? [{
       label: t('Live captions'), description: t('Written on this device'), checked: liveCaptions,
       onChange: (on: boolean) => updateSettings({ liveCaptions: on }),
-      detail: <CaptionLanguagePicker value={spoken} onChange={language => updateSettings({ captionLanguage: language })} />,
+      detail: <CaptionChoices />,
     }] : []),
   ];
 
@@ -832,7 +832,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onChooseInput={chooseInput}
           inputDevice={inputDevice}
           toggles={toggles}
-          captions={{ enabled: liveCaptions && supportsLiveCaptions(), language: captionLanguage(spoken), gpu: !callDataSaver }}
+          captions={{ enabled: liveCaptions && supportsLiveCaptions(), language: captionLanguage(spoken), translate: captionTranslate, gpu: !callDataSaver }}
           videoEffects={videoEffects}
           effectsAvailable={!!session.roomCall && supportsVideoEffects()}
           onVideoEffects={next => updateSettings({ videoEffects: next })}
@@ -876,7 +876,7 @@ interface CallScreenProps {
   inputDevice: (kind: InputKind) => string;
   toggles: DeviceToggle[];
   /** Live captions of what the other person says; `gpu` may use the larger model. */
-  captions: { enabled: boolean; language: string; gpu: boolean };
+  captions: { enabled: boolean; language: string; translate: string; gpu: boolean };
   videoEffects: VideoEffects;
   /** Effects run on calls through our media server, in browsers that can draw them. */
   effectsAvailable: boolean;
