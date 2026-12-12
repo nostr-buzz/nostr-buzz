@@ -1,5 +1,8 @@
 """Server-selected voice providers. Only instantiate them for an authorized voice room."""
+import json
 import os
+
+from py3langid.langid import classify
 
 from livekit.plugins import deepgram, openai
 
@@ -19,11 +22,42 @@ def endpoint(slot: str) -> dict:
     return config
 
 
+class LanguageRoutedTTS(openai.TTS):
+    """Select a configured monolingual voice for each spoken sentence."""
+
+    def __init__(self, *, model, voice, routes, **kwargs):
+        if not isinstance(routes, dict) or not all(
+            isinstance(language, str) and len(language) == 2
+            and language.isascii() and language.isalpha() and language.islower()
+            and isinstance(pair, list) and len(pair) == 2
+            and all(isinstance(value, str) and value.strip() for value in pair)
+            for language, pair in routes.items()
+        ):
+            raise ValueError('Invalid ASSISTANT_TTS_LANGUAGE_VOICES')
+        super().__init__(model=model, voice=voice, **kwargs)
+        self._routes = routes
+        self._default_voice = (model, voice)
+        self._selected_voice = self._default_voice
+
+    def synthesize(self, text, **kwargs):
+        if any(character.isalpha() for character in text):
+            language, _ = classify(text)
+            self._selected_voice = self._routes.get(language, self._default_voice)
+        model, voice = self._selected_voice
+        # The SDK snapshots these options synchronously when it creates the chunked stream.
+        self.update_options(model=model, voice=voice)
+        return super().synthesize(text, **kwargs)
+
+
 def build_models(max_tokens: int) -> dict:
     stt_config = endpoint('STT')
     language = os.getenv('ASSISTANT_STT_LANGUAGE')
     stt_provider = os.getenv('ASSISTANT_STT_PROVIDER', 'openai')
-    if stt_provider == 'openai':
+    if stt_provider == 'openai-segmented':
+        # LiveKit's STT node pairs non-streaming models with the session's local VAD.
+        stt = openai.STT(**stt_config, language=language or '', detect_language=not language,
+                         use_realtime=False)
+    elif stt_provider == 'openai':
         stt = openai.STT(**stt_config, language=language or '', detect_language=not language,
                          use_realtime=True, noise_reduction_type='near_field')
     elif stt_provider == 'deepgram':
@@ -42,5 +76,9 @@ def build_models(max_tokens: int) -> dict:
     if mode != 'pipeline':
         raise ValueError('Unknown ASSISTANT_VOICE_MODE')
     llm = openai.LLM(**endpoint('LLM'), max_completion_tokens=max_tokens, store=False, max_retries=0)
-    tts = openai.TTS(**endpoint('TTS'), voice=required('ASSISTANT_TTS_VOICE'))
+    tts_options = {**endpoint('TTS'), 'voice': required('ASSISTANT_TTS_VOICE')}
+    if routes := os.getenv('ASSISTANT_TTS_LANGUAGE_VOICES'):
+        tts = LanguageRoutedTTS(**tts_options, routes=json.loads(routes))
+    else:
+        tts = openai.TTS(**tts_options)
     return {'llm': llm, 'stt': stt, 'tts': tts}

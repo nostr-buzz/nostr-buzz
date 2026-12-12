@@ -10,11 +10,24 @@ from livekit.agents import StopResponse, llm
 from livekit.local_inference import init_eot
 
 from bridge import Bridge, VoiceTurn, safe_input
-from providers import build_models
+from providers import LanguageRoutedTTS, build_models
 from worker import AGENT_ID, Guide, accept, history, run_voice
 
 
 class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_sentence_language_selects_an_independent_voice_per_request(self):
+        voices = {'fa': ['fa-model', 'amir'], 'ar': ['ar-model', 'kareem']}
+        synth = LanguageRoutedTTS(model='en-model', voice='ljspeech', routes=voices, api_key='unused')
+        self.addAsyncCleanup(synth.aclose)
+        # Stop before network IO and capture the model and voice at SDK request creation.
+        with patch('livekit.plugins.openai.TTS.synthesize', new=lambda backend, text: (backend.model, backend._opts.voice)):
+            self.assertEqual(synth.synthesize('کلید خصوصی خود را در جای امن نگه دارید.'), ('fa-model', 'amir'))
+            self.assertEqual(synth.synthesize('۱۲۳.'), ('fa-model', 'amir'))
+            self.assertEqual(synth.synthesize('احتفظ بنسخة من مفتاحك الخاص في مكان آمن.'), ('ar-model', 'kareem'))
+            self.assertEqual(synth.synthesize('Keep your private key in a safe place.'), ('en-model', 'ljspeech'))
+        with self.assertRaisesRegex(ValueError, 'LANGUAGE_VOICES'):
+            LanguageRoutedTTS(model='default', voice='voice', routes={'fa': 'amir'}, api_key='unused')
+
     def test_guard_and_history(self):
         for text in ['', 'nsec1' + 'q' * 48, 'bunker://fixture', 'f' * 64, 'A' * 9000, 'abandon ' * 12, 'رمز عبور من محرمانه‌است', 'cashuA' + 'X' * 24]:
             self.assertFalse(safe_input(text))
@@ -100,6 +113,8 @@ class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
             models = build_models(256)
         self.assertFalse(models['llm'].capabilities.turn_detection)
         self.assertTrue(models['stt'].capabilities.streaming)
+        with patch.dict(os.environ, {**env, 'ASSISTANT_STT_PROVIDER':'openai-segmented'}):
+            self.assertFalse(build_models(256)['stt'].capabilities.streaming)
 
     async def test_interrupted_reply_persists_only_played_words(self):
         bridge = Mock(call=AsyncMock())
