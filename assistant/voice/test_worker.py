@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sys
 import time
 import unittest
 from types import SimpleNamespace
@@ -10,11 +11,49 @@ from livekit.agents import StopResponse, llm
 from livekit.local_inference import init_eot
 
 from bridge import Bridge, VoiceTurn, safe_input
-from providers import LanguageRoutedTTS, build_models
+from local_stt import LocalSTT
+from providers import LanguageRoutedTTS, build_models, recognizer
 from worker import AGENT_ID, Guide, accept, build_session, history, run_voice
 
 
 class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
+    def test_local_recognition_routes_only_configured_languages(self):
+        env = {'ASSISTANT_VOSK_LANGUAGE_MODELS':'{"fa":"/models/fa"}', 'ASSISTANT_STT_PROVIDER':'openai',
+               'ASSISTANT_STT_API_KEY':'unused','ASSISTANT_STT_MODEL':'fixture'}
+        with patch.dict(os.environ, env, clear=True):
+            local = recognizer('fa-IR')
+            self.assertIsInstance(local, LocalSTT)
+            self.assertTrue(local.capabilities.manual_flush)
+            self.assertEqual(local.model_path, '/models/fa')
+            self.assertNotIsInstance(recognizer('en'), LocalSTT)
+
+    async def test_streaming_local_words_and_finalization(self):
+        recognizer_impl = Mock()
+        recognizer_impl.AcceptWaveform.return_value = False
+        recognizer_impl.PartialResult.return_value = '{"partial":"سلام"}'
+        recognizer_impl.FinalResult.return_value = '{"text":"سلام دنیا"}'
+        module = SimpleNamespace(KaldiRecognizer=lambda *args: recognizer_impl)
+        with patch.dict(sys.modules, {'vosk':module}), patch('local_stt.load_model', return_value=object()):
+            stream = LocalSTT('fa','/models/fa').stream()
+            try:
+                stream.push_frame(rtc.AudioFrame.create(16000,1,3200))
+                stream.end_input()
+                async with asyncio.timeout(3):
+                    events = [event async for event in stream]
+                words = [alt.text for event in events for alt in event.alternatives]
+                self.assertEqual(words, ['سلام', 'سلام دنیا'])
+                recognizer_impl.Reset.assert_called_once()
+            finally:
+                await stream.aclose()
+
+    def test_ollama_uses_its_enforced_token_limit_field(self):
+        env = {'ASSISTANT_LLM_TOKEN_FIELD':'max_tokens', 'ASSISTANT_STT_MODEL':'fixture',
+               'ASSISTANT_STT_API_KEY':'unused','ASSISTANT_LLM_MODEL':'fixture','ASSISTANT_LLM_API_KEY':'unused',
+               'ASSISTANT_TTS_MODEL':'fixture','ASSISTANT_TTS_API_KEY':'unused','ASSISTANT_TTS_VOICE':'fixture'}
+        with patch.dict(os.environ, env, clear=True), patch('providers.openai.LLM') as constructor:
+            build_models(64)
+            self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':64})
+
     def test_configured_pipeline_timeout_does_not_repeat_slow_requests(self):
         with patch.dict(os.environ, {'ASSISTANT_TURN_DETECTOR':'vad','ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS':'45'}):
             opts = build_session({}, None).conn_options.llm_conn_options

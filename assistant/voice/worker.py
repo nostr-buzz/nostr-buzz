@@ -15,6 +15,7 @@ from livekit.plugins import silero
 from livekit.protocol import models
 
 from bridge import Bridge, BridgeError, VoiceTurn, safe_input
+from local_stt import prewarm_models
 from providers import build_models, required
 
 AGENT_ID = 'nostr-ai-agent'
@@ -175,7 +176,7 @@ async def accept(request: JobRequest):
     await request.accept(identity=AGENT_ID)
 
 
-server = AgentServer(num_idle_processes=1, host=os.getenv('ASSISTANT_WORKER_BIND', '0.0.0.0'),
+server = AgentServer(num_idle_processes=1, setup_fnc=prewarm_models, host=os.getenv('ASSISTANT_WORKER_BIND', '0.0.0.0'),
     port=int(os.getenv('ASSISTANT_WORKER_PORT', '8081')), permissions=WorkerPermissions(
     can_publish_sources=[models.TrackSource.MICROPHONE], can_update_metadata=True, can_publish_data=True,
 ))
@@ -197,7 +198,7 @@ async def entrypoint(ctx: JobContext):
             async with asyncio.timeout(min(30, max(0, admission['expiresAt'] / 1000 - time.time()))):
                 await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
                 await ctx.wait_for_participant(identity=admission['participantIdentity'])
-            session = build_session(build_models(admission['maxOutputTokens']), silero.VAD.load())
+            session = build_session(build_models(admission['maxOutputTokens'], admission.get('language')), silero.VAD.load())
             await run_voice(ctx.room, bridge, admission, session)
         except (ValueError, KeyError, TimeoutError, BridgeError, aiohttp.ClientError):
             logging.getLogger('nostr_ai').warning('Voice session unavailable')

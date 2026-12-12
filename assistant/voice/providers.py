@@ -6,6 +6,8 @@ from py3langid.langid import classify
 
 from livekit.plugins import deepgram, openai
 
+from local_stt import LocalSTT, language_models
+
 
 def required(name: str) -> str:
     value = os.environ.get(name, '').strip()
@@ -49,9 +51,14 @@ class LanguageRoutedTTS(openai.TTS):
         return super().synthesize(text, **kwargs)
 
 
-def build_models(max_tokens: int) -> dict:
+def recognizer(selected_language):
+    language = selected_language or os.getenv('ASSISTANT_STT_LANGUAGE')
+    if language:
+        paths = language_models()
+        key = language.lower()
+        if path := paths.get(key) or paths.get(key.split('-')[0]):
+            return LocalSTT(language, path)
     stt_config = endpoint('STT')
-    language = os.getenv('ASSISTANT_STT_LANGUAGE')
     stt_provider = os.getenv('ASSISTANT_STT_PROVIDER', 'openai')
     if stt_provider == 'openai-segmented':
         # LiveKit's STT node pairs non-streaming models with the session's local VAD.
@@ -64,6 +71,11 @@ def build_models(max_tokens: int) -> dict:
         stt = deepgram.STT(**stt_config, language=language or 'multi', mip_opt_out=True)
     else:
         raise ValueError('Unknown ASSISTANT_STT_PROVIDER')
+    return stt
+
+
+def build_models(max_tokens: int, selected_language: str | None = None) -> dict:
+    stt = recognizer(selected_language)
     mode = os.getenv('ASSISTANT_VOICE_MODE', 'pipeline')
     if mode == 'realtime':
         # The agent, after STT and retrieval, authorizes each reply. The realtime provider
@@ -75,7 +87,10 @@ def build_models(max_tokens: int) -> dict:
         return {'llm': model, 'stt': stt}
     if mode != 'pipeline':
         raise ValueError('Unknown ASSISTANT_VOICE_MODE')
-    llm = openai.LLM(**endpoint('LLM'), max_completion_tokens=max_tokens, store=False, max_retries=0)
+    field = os.getenv('ASSISTANT_LLM_TOKEN_FIELD', 'max_completion_tokens')
+    if field not in ('max_tokens', 'max_completion_tokens'):
+        raise ValueError('Unknown ASSISTANT_LLM_TOKEN_FIELD')
+    llm = openai.LLM(**endpoint('LLM'), extra_body={field: max_tokens}, store=False, max_retries=0)
     tts_options = {**endpoint('TTS'), 'voice': required('ASSISTANT_TTS_VOICE')}
     if routes := os.getenv('ASSISTANT_TTS_LANGUAGE_VOICES'):
         tts = LanguageRoutedTTS(**tts_options, routes=json.loads(routes))
