@@ -328,17 +328,27 @@ function saveOpenApp(): Promise<void> {
 
 async function saveMissing(): Promise<void> {
   const shell = await caches.open(SHELL_CACHE);
-  if (!(await shell.match(SHELL_KEY))) {
-    const response = await fetch(SHELL_KEY);
-    if (response.ok) {
-      const html = await response.clone().text();
-      await keepShell(response);
-      const files = await caches.open(ASSET_CACHE);
-      for (const url of filesOf(html)) {
-        if (await files.match(url, { ignoreVary: true })) continue;
-        const file = await fetch(url).catch(() => undefined);
+  let page = await shell.match(SHELL_KEY);
+  if (!page) {
+    const response = await fetch(SHELL_KEY, { cache: 'no-cache' });
+    if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
+      page = response;
+      await keepShell(response.clone());
+    }
+  }
+  if (page) {
+    // The OS may have suspended a previous install after HTML was saved but before its
+    // scripts were. Repair only missing immutable files, keeping bandwidth for calls.
+    const missing = filesOf(await page.text());
+    const files = await caches.open(ASSET_CACHE);
+    for (const request of await files.keys()) missing.delete(request.url);
+    const urls = [...missing];
+    const batchSize = 4;
+    for (let start = 0; start < urls.length; start += batchSize) {
+      await Promise.all(urls.slice(start, start + batchSize).map(async url => {
+        const file = await fetch(url, { priority: 'low' }).catch(() => undefined);
         if (file?.ok) await files.put(url, file);
-      }
+      }));
     }
   }
   // Kept even before they are shown: the logo of a section first opened offline.

@@ -17,9 +17,14 @@ const load = () => (wasm ??= loadRnnoise({ url: wasmUrl, simdUrl }).catch((error
   throw error;
 }));
 
-/** Fetch the network while the call connects, so the filter is ready when the microphone is. */
-export function warmNoiseFilter() {
-  if (supportsNoiseFilter()) void load().catch(() => undefined);
+function isolatesVoice(track: MediaStreamTrack) {
+  const settings = track.getSettings();
+  return 'voiceIsolation' in settings && settings.voiceIsolation === true;
+}
+
+/** Fetch the filter while the call connects if the microphone needs it. */
+export function warmNoiseFilter(track?: MediaStreamTrack) {
+  if (supportsNoiseFilter() && (!track || !isolatesVoice(track))) void load().catch(() => undefined);
 }
 
 function settle<T>(work: Promise<T>, ms: number) {
@@ -41,7 +46,9 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
 
   async restart({ track }: AudioProcessorOptions) {
     await this.teardown();
-    await this.build(track);
+    // Without a processed track LiveKit publishes the new source microphone. A headset
+    // switch can succeed even if its audio worklet cannot start after an interruption.
+    await this.build(track).catch(() => undefined);
   }
 
   async destroy() {
@@ -49,6 +56,9 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
   }
 
   private async build(track: MediaStreamTrack) {
+    // A device already isolating the voice can send it directly. Running RNNoise
+    // again can remove soft syllables and costs another audio processing stage.
+    if (isolatesVoice(track)) return;
     // RNNoise works on 48 kHz audio; the browser converts the microphone to it.
     const context = new AudioContext({ sampleRate: 48_000, latencyHint: 'interactive' });
     this.context = context;
@@ -56,18 +66,28 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
       const [wasmBinary] = await Promise.all([load(), context.audioWorklet.addModule(workletUrl)]);
       if (context.state !== 'running') await settle(context.resume(), 1000);
       if (context.state !== 'running') throw new Error('Audio processing is not running.');
+      if (track.readyState === 'ended') throw new Error('Microphone capture ended.');
       const source = context.createMediaStreamSource(new MediaStream([track]));
       const node = new RnnoiseWorkletNode(context, { maxChannels: 1, wasmBinary });
       node.channelCount = 1;
       node.channelCountMode = 'explicit';
       const destination = context.createMediaStreamDestination();
+      destination.channelCount = 1;
       source.connect(node).connect(destination);
       this.node = node;
       this.processedTrack = destination.stream.getAudioTracks()[0];
+      let failed = false;
+      const fallback = () => {
+        if (this.context !== context || failed) return;
+        failed = true;
+        this.onStall();
+      };
+      // A worklet that throws outputs silence for the rest of its lifetime.
+      node.addEventListener('processorerror', fallback, { once: true });
       context.addEventListener('statechange', () => {
-        if (this.context !== context || context.state === 'running' || context.state === 'closed') return;
-        void settle(context.resume(), 1000).then(() => {
-          if (this.context === context && context.state !== 'running') this.onStall();
+        if (this.context !== context || context.state === 'running') return;
+        void settle(context.resume().catch(() => undefined), 1000).then(() => {
+          if (context.state !== 'running') fallback();
         });
       });
     } catch (error) {

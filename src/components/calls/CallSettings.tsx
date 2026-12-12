@@ -64,14 +64,23 @@ function useSpeakerFallback(audioRef: RefObject<HTMLAudioElement | null>) {
     const changed = async () => {
       const audio = audioRef.current;
       if (!audio?.sinkId) return;
+      const selected = audio.sinkId;
       try {
         const list = await media.enumerateDevices();
-        if (!list.some(device => device.kind === 'audiooutput' && device.deviceId === audio.sinkId)) await audio.setSinkId('');
+        if (audioRef.current === audio && audio.sinkId === selected &&
+            !list.some(device => device.kind === 'audiooutput' && device.deviceId === selected)) {
+          await audio.setSinkId('');
+        }
       } catch {
         // The system's own route stays in place.
       }
     };
+    const resume = () => { if (document.visibilityState === 'visible') void changed(); };
     media.addEventListener('devicechange', changed);
-    return () => media.removeEventListener('devicechange', changed);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      media.removeEventListener('devicechange', changed);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [audioRef]);
 }

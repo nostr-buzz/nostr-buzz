@@ -1,4 +1,4 @@
-import { ChevronDown, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import { ChevronDown, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff, VolumeX } from 'lucide-react';
 import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
   useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
@@ -26,6 +26,7 @@ import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECO
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
 import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
+import { voiceCapture } from '@/lib/calls/voiceCapture';
 import { captionLanguage } from '@/lib/captions/languages';
 import type { VideoEffects } from '@/lib/calls/videoEffects';
 import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
@@ -234,7 +235,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     async (callId: string, video: boolean): Promise<RTCPeerConnection | undefined> => {
       const [stream, servers] = await Promise.all([
         navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
+          audio: voiceCapture,
           video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false,
         }),
         iceServers(),
@@ -249,8 +250,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const pc = new RTCPeerConnection({ iceServers: servers });
       pcRef.current = pc;
       for (const track of stream.getTracks()) pc.addTrack(track, stream);
-      pc.addEventListener('track', (event) => {
-        if (activeId.current === callId) setRemoteStream(event.streams[0] ?? new MediaStream([event.track]));
+      // Peers can send voice and video in different streams or without stream IDs.
+      const received = new Map<string, MediaStreamTrack>();
+      const syncReceived = () => {
+        if (pcRef.current === pc) setRemoteStream(new MediaStream([...received.values()]));
+      };
+      pc.addEventListener('track', ({ track }) => {
+        if (pcRef.current !== pc || received.get(track.kind) === track) return;
+        received.set(track.kind, track);
+        syncReceived();
+        track.addEventListener('ended', () => {
+          if (received.get(track.kind) !== track) return;
+          received.delete(track.kind);
+          syncReceived();
+        }, { once: true });
       });
       let everConnected = false;
       pc.addEventListener('connectionstatechange', () => {
@@ -330,6 +343,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const detail = error instanceof Error ? error.name : '';
       const reason = detail === 'NotSupportedError' ? t('This browser does not support encrypted calls')
         : detail === 'NotAllowedError' || detail === 'NotFoundError' ? mediaError(error, next.video)
+        : error instanceof Error && error.cause === 503 ? t('Call service unavailable')
         : t('Could not connect to the call service');
       end(reason);
     }
@@ -355,32 +369,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // instead of making the other phone wait for it before it can ring.
     void import('@/lib/calls/mediaRoom').catch(() => undefined);
     void iceServers();
-    void (async () => {
-      try {
-        // Ring the other phone while checking that the call service is up, instead of
-        // after it: the check costs a second on a cold connection, and it almost always
-        // passes. If it does not, the invitation is taken back at once.
-        const probing = fetch(broker + '/.well-known/concord/av', {
-          credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000),
-        }).then(response => (response.status === 204 ? 'up' : 'down') as 'up' | 'down', () => 'unreachable' as const);
-        const [service, sent] = await Promise.all([probing, sendRoomSignal(peer, callId, 'offer', invite, video).catch(() => false)]);
-        // Cancelled meanwhile: hanging up has already told the other side.
-        if (activeId.current !== callId) return;
-        if (service !== 'up') {
-          if (sent) void sendRoomSignal(peer, callId, 'end');
-          finish(service === 'down' ? t('Call service unavailable') : t('Could not reach the call service'));
-          return;
-        }
-        if (!sent) { finish(t('Could not deliver the call invitation')); return; }
-        // The peer's room presence also confirms pickup if the answer wrap was lost.
-        await connectRoom(next);
-      } catch {
-        if (activeId.current === callId) {
-          void sendRoomSignal(peer, callId, 'end');
-          finish(t('Could not reach the call service'));
-        }
-      }
-    })();
+    // The signed room grant already checks service health. A separate probe can lag
+    // behind a successful pickup and used to cancel a call that was already connecting.
+    void sendRoomSignal(peer, callId, 'offer', invite, video).catch(() => false).then(sent => {
+      if (activeId.current !== callId || joinAbort.current) return;
+      if (sent) void connectRoom(next);
+      else finish(t('Could not deliver the call invitation'));
+    });
   }, [supported, me, beginSession, sendRoomSignal, connectRoom, finish]);
 
   const acceptSession = (next: Session) => {
@@ -804,7 +799,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!pc || !stream) throw new Error('The call is not connected yet.');
     const audio = kind === 'audioinput';
     const fresh = await navigator.mediaDevices.getUserMedia(audio
-      ? { audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } }
+      ? { audio: { ...voiceCapture, deviceId: { exact: deviceId } } }
       : { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } });
     const [track] = audio ? fresh.getAudioTracks() : fresh.getVideoTracks();
     const sender = pc.getSenders().find((item) => item.track?.kind === (audio ? 'audio' : 'video'));
@@ -812,13 +807,25 @@ export function CallProvider({ children }: { children: ReactNode }) {
       for (const item of fresh.getTracks()) item.stop();
       return;
     }
-    // A shared screen keeps the video sender: the new camera takes over when sharing stops.
-    if (audio || !legacyScreen.current) await sender.replaceTrack(track);
-    for (const old of audio ? stream.getAudioTracks() : stream.getVideoTracks()) {
+    // Keep the replacement silent until it has inherited the current mute state.
+    track.enabled = false;
+    try {
+      // A shared screen keeps the video sender until sharing stops.
+      if (audio || !legacyScreen.current) await sender.replaceTrack(track);
+    } catch (error) {
+      track.stop();
+      throw error;
+    }
+    if (pcRef.current !== pc || activeId.current !== id) {
+      track.stop();
+      return;
+    }
+    const previous = audio ? stream.getAudioTracks() : stream.getVideoTracks();
+    track.enabled = previous[0]?.enabled ?? (audio ? !muted : !cameraOff);
+    for (const old of previous) {
       stream.removeTrack(old);
       old.stop();
     }
-    track.enabled = audio ? !muted : !cameraOff;
     stream.addTrack(track);
     if (!audio) setFacing('user');
     setLocalStream(new MediaStream(stream.getTracks()));
@@ -972,20 +979,34 @@ function CallScreen(props: CallScreenProps) {
     };
   }, [remoteVideo]);
 
+  const playRemoteAudio = useCallback(() => {
+    const audio = audioRef.current;
+    const stream = audio?.srcObject;
+    if (!audio || !stream) return;
+    void audio.play().catch(() => {
+      // A replaced track can reject its pending play after the new track is already audible.
+      if (audio.srcObject === stream && audio.paused) setAudioBlocked(true);
+    });
+  }, []);
+
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-    audio.srcObject = remoteAudio ? new MediaStream([remoteAudio]) : null;
-    let listening = true;
-    if (remoteAudio) {
-      void audio.play().then(() => {
-        if (listening) setAudioBlocked(false);
-      }).catch((error: unknown) => {
-        if (listening && error instanceof DOMException && error.name === 'NotAllowedError') setAudioBlocked(true);
-      });
-    }
-    return () => { listening = false; };
-  }, [remoteAudio]);
+    if (!audio || !remoteAudio) return;
+    audio.srcObject = new MediaStream([remoteAudio]);
+    playRemoteAudio();
+    const resume = () => {
+      if (audio.paused && remoteAudio.readyState === 'live' && document.visibilityState === 'visible') playRemoteAudio();
+    };
+    window.addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', resume);
+    remoteAudio.addEventListener('unmute', resume);
+    return () => {
+      window.removeEventListener('pageshow', resume);
+      document.removeEventListener('visibilitychange', resume);
+      remoteAudio.removeEventListener('unmute', resume);
+      audio.srcObject = null;
+    };
+  }, [remoteAudio, playRemoteAudio]);
 
   useEffect(() => {
     if (phase !== 'active') return;
@@ -1087,7 +1108,8 @@ function CallScreen(props: CallScreenProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [effectsOpen, setEffectsOpen] = useState(false);
   const effectsShown = phase === 'active' && props.effectsAvailable && !cameraOff;
-  const holdControls = reconnecting || !!props.controlError || audioBlocked || !!weakSide || props.sharing || peerVideoPaused || settingsOpen || effectsOpen;
+  const needsAudioTap = audioBlocked && remoteAudio?.readyState === 'live' && phase === 'active';
+  const holdControls = reconnecting || !!props.controlError || needsAudioTap || !!weakSide || props.sharing || peerVideoPaused || settingsOpen || effectsOpen;
   const [idle, setIdle] = useState(false);
   const [activity, setActivity] = useState(0);
   useEffect(() => {
@@ -1119,6 +1141,12 @@ function CallScreen(props: CallScreenProps) {
     wake();
   };
   const fade = cn('transition-opacity duration-300 motion-reduce:transition-none', controlsHidden && 'pointer-events-none opacity-0');
+  const compactStatus = needsAudioTap ? (
+    <button type="button" onClick={playRemoteAudio} aria-label={t('Tap to hear the call')} title={t('Tap to hear the call')}
+      className="pointer-events-auto grid size-10 place-items-center rounded-full text-amber-300 focus-visible:outline-2">
+      <VolumeX aria-hidden="true" className="size-5" />
+    </button>
+  ) : status;
 
   return (
     <div
@@ -1156,7 +1184,7 @@ function CallScreen(props: CallScreenProps) {
             <video ref={attachPipSelf} autoPlay playsInline muted aria-label={t('Your camera')}
               className={cn('absolute end-2 top-10 aspect-[3/4] w-16 rounded-lg bg-stone-800 object-cover shadow-lg ring-1 ring-white/20', props.mirrored && '-scale-x-100')} />
           )}
-          <PipOverlay status={status} name={name} expandLabel={t('Return to call')} onExpand={returnFromPip}>
+          <PipOverlay status={compactStatus} name={name} expandLabel={t('Return to call')} onExpand={returnFromPip}>
             {phase !== 'ended' && <>
             <PipButton label={muted ? t('Unmute') : t('Mute')} aria-pressed={muted} disabled={!props.controlsReady} onClick={props.onToggleMute}>
               {muted ? <MicOff /> : <Mic />}
@@ -1174,7 +1202,7 @@ function CallScreen(props: CallScreenProps) {
         </div>
       )}
       {collapsed && (
-        <PipOverlay status={status} name={name} expandLabel={t('Return to call')} onExpand={() => props.onMinimize(false)}>
+        <PipOverlay status={compactStatus} name={name} expandLabel={t('Return to call')} onExpand={() => props.onMinimize(false)}>
           {phase !== 'ended' && <>
           <PipButton label={muted ? t('Unmute') : t('Mute')} aria-pressed={muted} disabled={!props.controlsReady} onClick={props.onToggleMute}>
             {muted ? <MicOff /> : <Mic />}
@@ -1206,7 +1234,8 @@ function CallScreen(props: CallScreenProps) {
           <PictureInPicture2 className="size-5" />
         </button>
       )}
-      <audio ref={audioRef} autoPlay />
+      <audio ref={audioRef} autoPlay onPlaying={() => setAudioBlocked(false)}
+        onPause={event => { if (event.currentTarget.srcObject && event.currentTarget.paused) setAudioBlocked(true); }} />
       <video
         ref={remoteRef}
         autoPlay
@@ -1292,9 +1321,9 @@ function CallScreen(props: CallScreenProps) {
         )}
         {props.controlError && <p role="alert" className="mt-2 text-sm text-amber-100">{props.controlError}</p>}
         {props.sharing && <p role="status" className="mt-2 rounded-full bg-emerald-900 px-3 py-1 text-sm text-white">{t('You’re sharing your screen')}</p>}
-        {audioBlocked && phase === 'active' && (
+        {!collapsed && needsAudioTap && (
           <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-950"
-            onClick={() => void audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => undefined)}>
+            onClick={playRemoteAudio}>
             {t('Tap to hear the call')}
           </button>
         )}

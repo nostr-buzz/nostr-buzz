@@ -12,6 +12,7 @@ import { filterMicrophone, warmNoiseFilter } from './noiseFilter';
 import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
 import { NO_VIDEO_EFFECTS, type VideoEffects } from './videoEffects';
+import { voiceCapture } from './voiceCapture';
 
 export { isE2EESupported };
 
@@ -104,7 +105,7 @@ async function brokerGrant(broker: string, callId: string, roomKey: Uint8Array, 
     signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
     credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
   });
-  if (!res.ok) throw new Error('Call broker refused access (HTTP ' + res.status + ').');
+  if (!res.ok) throw new Error('Call broker refused access (HTTP ' + res.status + ').', { cause: res.status });
   const data: unknown = await res.json();
   if (!data || typeof data !== 'object' ||
       !('token' in data) || typeof data.token !== 'string' || !data.token ||
@@ -127,7 +128,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Open another microphone or camera in place of this one; a muted microphone moves when it comes back on. */
 async function moveInput(track: LocalTrack, deviceId: string) {
-  const before = track.mediaStreamTrack.getSettings().deviceId;
+  const before = track.getSourceTrackSettings().deviceId;
   try {
     if (await track.setDeviceId({ exact: deviceId })) return;
   } catch {
@@ -161,12 +162,17 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   // The person has already tapped Call or Answer. Open the microphone (and camera) now,
   // while the room is being joined, so their start-up time is not added on top of it.
   // Nothing is sent until the tracks are published below, encrypted.
-  const capture = createLocalTracks({ audio: true, video: video && { facingMode: 'user' as const, resolution: cameraResolution(!!options.dataSaver) } });
+  const capture = createLocalTracks({ audio: voiceCapture, video: video && { facingMode: 'user' as const, resolution: cameraResolution(!!options.dataSaver) } });
   const releaseCapture = () => { void capture.then(tracks => { for (const track of tracks) track.stop(); }, () => undefined); };
   capture.catch(() => undefined);
   // The relay's credentials come with the access grant, not after it.
   void iceServers();
-  if (options.noiseFilter) warmNoiseFilter();
+  if (options.noiseFilter) {
+    void capture.then(tracks => {
+      const mic = tracks.find(track => track.source === Track.Source.Microphone);
+      if (mic && !signal.aborted) warmNoiseFilter(mic.mediaStreamTrack);
+    }).catch(() => undefined);
+  }
   if (video) warmVideoEffects(options.videoEffects);
   try {
     return await joinWithCapture(invite, signal, callbacks, capture, options);
@@ -205,8 +211,9 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       reconnectPolicy: patientReconnect,
       publishDefaults: {
         degradationPreference: 'maintain-framerate',
-        // Full-band voice with room to spare. Silence still costs nothing (DTX).
-        audioPreset: { maxBitrate: 48_000, priority: 'high' },
+        // Negotiate the normal ceiling. Firefox also applies this cap in SDP, so the
+        // lighter rate must be a sender setting that can recover during the call.
+        audioPreset: { maxBitrate: AUDIO_BITRATE, priority: 'high' },
       },
       // In 2.19 the single-PC path opens a transport before the signaling handshake.
       // Its engine still considers itself closed if that handshake is aborted.
@@ -455,6 +462,10 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         active.throwIfAborted();
       }
       track.mediaStreamTrack.enabled = true;
+      if (track.source === Track.Source.Microphone) {
+        microphone = track;
+        tuneAudio();
+      }
       syncLocal();
       return track;
     } catch (error) {
@@ -556,11 +567,9 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     active.throwIfAborted();
     const mic = tracks.find(track => track.source === Track.Source.Microphone);
     if (!mic) throw new DOMException('No microphone available.', 'NotFoundError');
-    microphone = mic;
     camera = tracks.find(track => track.source === Track.Source.Camera);
     joined = true;
     syncPeer();
-    tuneAudio();
     active.throwIfAborted();
     // The voice goes out at once; the filter joins it as soon as it has loaded.
     if (noiseFilter) void change(() => filterMicrophone(mic, true)).catch(() => undefined);
