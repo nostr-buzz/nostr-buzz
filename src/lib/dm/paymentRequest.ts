@@ -1,6 +1,6 @@
 import type { ChatMessage } from './types';
 import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
-import type { WalletBackend } from '@/lib/wallet/types';
+export { walletInvoiceState as chatInvoiceState } from '@/lib/wallet/invoiceState';
 
 export interface ChatInvoice {
   invoice: string;
@@ -54,23 +54,4 @@ export function hasChatReceipt(messages: ChatMessage[], request: ChatMessage, ha
       ? message.pubkey === request.pubkey && !receipt[4]
       : !!verifiedPreimage(receipt[4], hash);
   }) ?? false;
-}
-
-export type InvoiceState = 'completed' | 'pending' | 'failed';
-export async function chatInvoiceState(wallet: WalletBackend, terms: ChatInvoice, direction: 'incoming' | 'outgoing', signal: AbortSignal): Promise<InvoiceState | undefined> {
-  if (wallet.lookupPaymentState) return wallet.lookupPaymentState(terms.invoice, direction);
-  const recent = await wallet.listTransactions(100).catch(error => {
-    if (!wallet.listLightningTransactions) throw error;
-    return [];
-  });
-  signal.throwIfAborted();
-  const row = recent.find(tx => tx.direction === direction && tx.amountSats === terms.sats &&
-    (tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice)));
-  if (row) return row.status;
-  if (!wallet.listLightningTransactions) return;
-  const records = await wallet.listLightningTransactions({ from: terms.createdAt, until: Math.floor(Date.now() / 1000),
-    offset: 0, limit: 1, type: direction, unpaid: true, unpaidOutgoing: true, paymentHash: terms.paymentHash, signal });
-  const exact = records.find(tx => tx.type === direction && tx.payment_hash === terms.paymentHash && tx.amount === terms.sats * 1000);
-  if (!exact) return;
-  return exact.state === 'settled' ? 'completed' : ['failed', 'expired'].includes(exact.state) ? 'failed' : 'pending';
 }

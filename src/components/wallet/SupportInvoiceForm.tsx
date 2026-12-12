@@ -6,9 +6,11 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { latinDigits, t, tf } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 import { SUPPORT_ADDRESS } from '@/lib/social/supporters';
 import { decodeMainnetInvoice } from '@/lib/wallet/bolt11';
 import { fetchLnurlPay, fetchZapInvoice } from '@/lib/zap';
@@ -55,8 +57,8 @@ export function SupportInvoiceForm({ lnurl, external, initialAmount = '', onChoo
   const acceptsComment = signed || (!!pay?.commentAllowed && (publicComments || !external));
   const audience = JSON.stringify([pay?.callback, signed]);
   const comment = acceptsComment && draft.audience === audience ? draft.text : '';
-  const sats = Number(amount);
-  const validAmount = /^\d+$/.test(amount) && Number.isSafeInteger(sats * 1000) && sats > 0
+  const sats = wholeSats(amount, Number.MAX_SAFE_INTEGER);
+  const validAmount = sats > 0
     && !!pay && sats * 1000 >= pay.minSendable && sats * 1000 <= pay.maxSendable;
 
   async function create() {
@@ -104,11 +106,11 @@ export function SupportInvoiceForm({ lnurl, external, initialAmount = '', onChoo
       <p className="text-sm text-muted-foreground">{signed
         ? t('Your profile, amount and zap message may appear on the supporters list.')
         : t('Your payment amount may appear as Anonymous on the supporters list.')}</p>
-      {onChooseZap && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onChooseZap(validAmount ? amount : '')}>{t('Send a public zap')}</Button>}
+      {onChooseZap && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onChooseZap(validAmount ? String(sats) : '')}>{t('Send a public zap')}</Button>}
       <div className="space-y-1">
         <label htmlFor={id + '-amount'} className="text-sm font-medium">{t('Amount in sats')}</label>
-        <Input id={id + '-amount'} dir="ltr" inputMode="numeric" value={amount} disabled={busy}
-          aria-describedby={pay ? id + '-range' : undefined} onChange={e => setAmount(latinDigits(e.target.value))} />
+        <SatsInput maximum={Number.MAX_SAFE_INTEGER} id={id + '-amount'} dir="ltr" inputMode="numeric" value={amount} disabled={busy}
+          aria-describedby={pay ? id + '-range' : undefined} onValueChange={setAmount} />
         {pay && <p id={id + '-range'} className="text-xs text-muted-foreground">
           {tf('Choose between {min} and {max} sats.', { min: Math.ceil(pay.minSendable / 1000), max: Math.floor(pay.maxSendable / 1000) })}
         </p>}

@@ -10,6 +10,9 @@ import { SplitZapDialog } from '@/components/social/SplitZapDialog';
 import { ZapTierMark, ZapTierPicker } from '@/components/social/ZapTierPicker';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { invoiceError } from '@/lib/wallet/paymentRequest';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -20,6 +23,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useToast } from '@/hooks/useToast';
 import { refreshGoal } from '@/hooks/useGoals';
+import { useInvoiceExpired, useWalletInvoiceStatus } from '@/hooks/useWalletInvoiceStatus';
 import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -31,13 +35,13 @@ import { signInteraction } from '@/lib/social/signInteraction';
 import { hasZapSplits } from '@/lib/social/zapSplits';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
-import { alreadyPaid, noteFeedback, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
+import { alreadyPaid, noteFeedback, payInvoiceWithNote, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { fetchLnurlPay, fetchZapInvoice, isLocalWalletAddress, lnurlOf, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 import { zapRequestRelays, zapTemplate } from '@/lib/zapRequest';
 import { SUBSCRIBE_KIND } from '@/lib/social/subscriptions';
 import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
-import { latinDigits, locale, t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 import { NOTE } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 /** The amount picked when the dialog opens without one. */
@@ -46,7 +50,7 @@ const DEFAULT_SATS = 1000;
 type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
 type Step = { name: 'amount' } | { name: 'working' }
   | ({ name: 'invoice'; issue?: string; retry?: boolean } & Prepared)
-  | { name: 'done'; sats: number; pending?: boolean; alreadyPaid?: boolean; feedback?: string; sharingFeedback?: string };
+  | { name: 'done'; sats: number; pending?: boolean; payment?: Prepared; alreadyPaid?: boolean; feedback?: string; sharingFeedback?: string };
 
 interface ZapDialogProps {
   pubkey: string;
@@ -88,7 +92,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   const name = publicLightningAddress ?? displayName(pubkey, author.data?.metadata);
   // A subscription's payment is its price, with nothing else to choose.
   const fixed = event?.kind === SUBSCRIBE_KIND;
-  const amount = fixed ? initialSats ?? 0 : custom ? Math.floor(Number(custom)) : sats;
+  const amount = fixed ? initialSats ?? 0 : custom ? wholeSats(custom) : sats;
   // A stream's receipts also go to its own relays, where its chat shows them.
   const relays = useMemo(() => zapRequestRelays(event, config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), discovery),
     [config.relayMetadata.relays, discovery, event]);
@@ -165,6 +169,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
     setStep({ name: 'working' });
     try {
       let payment = prepared;
+      if (payment && invoiceError(payment.invoice)) throw new Error(t('Invoice expired'));
       if (!payment) {
         const msats = amount * 1000;
         if (!Number.isSafeInteger(msats) || msats < pay.minSendable || msats > pay.maxSendable) {
@@ -189,7 +194,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
           if (openingWallet.current && openingWallet.current !== backend) throw new Error(t('The active wallet changed. Reopen this zap.'));
           const result = await payInvoiceWithNote(backend, payment.invoice, payment.note, payment.omitWalletMetadata);
           if (signal.aborted) return;
-          setStep({ name: 'done', sats: payment.sats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
+          setStep({ name: 'done', sats: payment.sats, pending: result.pending, payment, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
         } catch (error) {
           if (signal.aborted) return;
@@ -200,14 +205,14 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
         return;
       }
       try {
-        if (await payWithWebLN(payment.invoice, signal)) {
-          if (!signal.aborted) setStep({ name: 'done', sats: payment.sats });
+        const outcome = await payWithWebLN(payment.invoice, signal);
+        if (outcome !== 'unavailable') {
+          if (!signal.aborted) setStep({ name: 'done', sats: payment.sats, pending: outcome === 'pending', payment });
           return;
         }
       } catch (error) {
         if (signal.aborted) return;
         if (alreadyPaid(error)) setStep({ name: 'done', sats: payment.sats, alreadyPaid: true });
-        else if (uncertainPayment(error)) setStep({ name: 'done', sats: payment.sats, pending: true });
         else setStep({ name: 'invoice', ...payment, issue: error instanceof Error ? error.message : t('Your browser wallet could not pay.') });
         return;
       }
@@ -222,10 +227,21 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   };
 
   // Paying in another app: watch for the zap receipt so the dialog can say it worked.
-  const invoice = step.name === 'invoice' ? step.invoice : undefined;
-  const invoiceSats = step.name === 'invoice' ? step.sats : 0;
-  const issuer = step.name === 'invoice' ? step.issuer : undefined;
-  const requestId = step.name === 'invoice' && typeof step.note !== 'string' ? step.note.nostr?.id : undefined;
+  const watching = step.name === 'invoice' ? step : step.name === 'done' && step.pending ? step.payment : undefined;
+  const invoice = watching?.invoice;
+  const invoiceSats = watching?.sats ?? 0;
+  const expired = useInvoiceExpired(invoice);
+  const issuer = watching?.issuer;
+  const requestId = typeof watching?.note === 'object' ? watching.note.nostr?.id : undefined;
+  useWalletInvoiceStatus(wallet.backend ?? undefined, step.name === 'done' && step.pending ? invoice : undefined, 'outgoing', status => {
+    if (step.name !== 'done' || !step.pending) return;
+    if (status === 'completed') setStep({ ...step, pending: false });
+    else {
+      setStep({ name: 'amount' });
+      toast({ title: t('The payment failed.'), variant: 'destructive' });
+    }
+    void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+  });
   useEffect(() => {
     if (!invoice || !issuer || !requestId) return;
     const controller = new AbortController();
@@ -235,7 +251,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
         for await (const message of nostr.req([filter], { signal: controller.signal, relays })) {
           if (controller.signal.aborted) return;
           if (message[0] !== 'EVENT') continue;
-          if (!message[2].tags.some(([name, value]) => name === 'bolt11' && value === invoice)) continue;
+          if (!message[2].tags.some(([name, value]) => name === 'bolt11' && value?.toLowerCase() === invoice)) continue;
           const zap = parseSocialZapReceipt(message[2], pubkey, [issuer]);
           if (zap?.verified && zap.requestId === requestId && zap.sats === invoiceSats) {
             setStep({ name: 'done', sats: invoiceSats });
@@ -250,7 +266,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   }, [invoice, invoiceSats, issuer, requestId, pubkey, nostr, relays]);
 
   // A payment that may still be in flight is not reported: it could yet fail.
-  const paidSats = step.name === 'done' && !step.pending ? step.sats : 0;
+  const paidSats = step.name === 'done' && !step.pending && !step.alreadyPaid ? step.sats : 0;
   const reportPaid = useEffectEvent((sats: number) => {
     if (event?.kind === ZAP_GOAL) refreshGoal(queryClient, event.id);
     onPaid?.(sats);
@@ -325,13 +341,13 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
                 ) : <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />}
                 {!fixed && <div className="relative">
                   <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
-                  <Input
+                  <SatsInput
                     inputMode="numeric"
                     placeholder={t('Other amount (sats)')}
                     aria-label={t('Other amount in sats')}
                     className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
                     value={custom}
-                    onChange={(eventChange) => setCustom(latinDigits(eventChange.target.value).replace(/\D/g, '').slice(0, 9))}
+                    onValueChange={setCustom}
                   />
                   {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
                 </div>}
@@ -367,11 +383,11 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
             <DialogFooter className={onChoosePlainPayment || nut.info ? 'flex-col sm:flex-col' : undefined}>
               <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working' || (fixed && !pay.allowsNostr)} onClick={() => void zap()}>
                 {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-                {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString() : ''} ${t('sats')}`}
+                {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString(locale()) : ''} ${t('sats')}`}
               </Button>
               {nut.info && step.name === 'amount' && (
                 <Button variant="outline" className="h-11 w-full rounded-xl" disabled={!(amount > 0) || amount > nut.available}
-                  title={amount > nut.available ? tf('Up to {sats} sats in ecash', { sats: nut.available.toLocaleString() }) : undefined}
+                  title={amount > nut.available ? tf('Up to {sats} sats in ecash', { sats: nut.available.toLocaleString(locale()) }) : undefined}
                   onClick={() => void sendEcash()}>
                   <Nut /> {t('Send as ecash')}
                 </Button>
@@ -383,7 +399,11 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
           </>
         )}
 
-        {step.name === 'invoice' && (
+        {step.name === 'invoice' && expired && <>
+          <DialogBody><p role="status">{t('Invoice expired')}</p></DialogBody>
+          <DialogFooter><Button onClick={() => setStep({ name: 'amount' })}>{t('New invoice')}</Button></DialogFooter>
+        </>}
+        {step.name === 'invoice' && !expired && (
           <>
             <DialogBody className="flex flex-col items-center gap-4">
               {step.issue && <p role="alert" className="text-sm text-destructive">{step.issue}</p>}
@@ -392,7 +412,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
               </Button>}
               <PaymentQRCode invoice={step.invoice} />
               <p className="text-center text-sm text-muted-foreground">
-                {tf('Pay {sats} sats with a Lightning wallet.', { sats: step.sats.toLocaleString() })}{step.retry && step.note && t(' Payments made elsewhere do not save a history note here.')}
+                {tf('Pay {sats} sats with a Lightning wallet.', { sats: step.sats.toLocaleString(locale()) })}{step.retry && step.note && t(' Payments made elsewhere do not save a history note here.')}
               </p>
             </DialogBody>
             <DialogFooter className="flex-row">
@@ -412,7 +432,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
           <>
             <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
               <ZapTierMark ref={mark} live={!step.pending} sats={step.sats} className="size-16 rounded-[20px] motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:spin-in-6 duration-500" iconClassName="size-8" />
-              <p className="font-display text-lg font-bold">{step.alreadyPaid ? t('Invoice already paid') : `${step.pending ? t('Sending') : t('Zapped')} ${step.sats.toLocaleString()} sats`}</p>
+              <p className="font-display text-lg font-bold">{step.alreadyPaid ? t('Invoice already paid') : `${step.pending ? t('Sending') : t('Zapped')} ${tf('{sats} sats', { sats: step.sats.toLocaleString(locale()) })}`}</p>
               {step.pending && <p className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
               {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}

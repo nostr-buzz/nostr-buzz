@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
-import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, Clock, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
+import { type ReactElement, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -9,13 +9,16 @@ import { isSupportLnurl, SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social
 import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { SupportInvoiceForm } from '@/components/wallet/SupportInvoiceForm';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/useToast';
+import { useInvoiceExpired, useWalletInvoiceStatus } from '@/hooks/useWalletInvoiceStatus';
 import { useWallet } from '@/hooks/useWallet';
-import { invoiceExpiresAt, invoicePaymentHash, readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { decodeMainnetInvoice } from '@/lib/wallet/bolt11';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
 import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
 import type { WalletScan } from '@/lib/qr';
@@ -23,7 +26,7 @@ import { invoiceError, paymentRequest, type PaymentRequest } from '@/lib/wallet/
 import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from '@/lib/zap';
 
-import { latinDigits, locale, t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 async function readClipboard(): Promise<string> {
   try {
     return (await navigator.clipboard.readText()).trim();
@@ -138,7 +141,7 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
                 className="font-mono text-xs"
               />
             )}
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <p className="text-xs text-muted-foreground">
               {t('Works with {alby}, Primal, Coinos, Rizful and other NWC wallets. Set a spending limit there for extra safety.').split('{alby}')[0]}
               <a href="https://albyhub.com" target="_blank" rel="noopener noreferrer" className="underline">
@@ -170,7 +173,7 @@ type SendStep =
   | Extract<PaymentRequest['step'], { name: 'amount' }>
   | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean; public?: boolean }; omitWalletMetadata?: boolean })
   | { name: 'paying'; sats: number }
-  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; feedback?: string; sharingFeedback?: string };
+  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; invoice?: string; feedback?: string; sharingFeedback?: string };
 
 function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) {
   const location = useLocation();
@@ -265,7 +268,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   };
 
   const getInvoice = async (lnurl: string, label: string) => {
-    const sats = Math.floor(Number(amount));
+    const sats = wholeSats(amount);
     if (!(sats > 0) || active.current) return;
     const controller = new AbortController();
     active.current = controller;
@@ -308,7 +311,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
       const note = lnurlNote?.shared && lnurlNote.text ? { comment: lnurlNote.text } : lnurlNote?.text ?? comment.trim();
       const result = await payInvoiceWithNote(backend, invoice, note, confirmation.omitWalletMetadata);
       if (controller.signal.aborted) return;
-      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
+      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, invoice, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -324,9 +327,20 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     }
   };
 
+  const paymentExpired = useInvoiceExpired(step.name === 'confirm' ? step.invoice : undefined);
+  useWalletInvoiceStatus(backend, step.name === 'done' && step.pending ? step.invoice : undefined, 'outgoing', status => {
+    if (step.name !== 'done' || !step.pending || backend !== openingWallet) return;
+    if (status === 'completed') setStep({ ...step, pending: false });
+    else {
+      setStep({ name: 'input' });
+      setError(t('The payment failed.'));
+    }
+    void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+  });
+
   if (supporterPayment && user && !plainPayment) {
     return <ZapDialog pubkey={SUPPORT_RECIPIENT} publicLightningAddress={SUPPORT_ADDRESS}
-      initialSats={Number(amount) || undefined} open={open} onOpenChange={close}
+      initialSats={wholeSats(amount, Number.MAX_SAFE_INTEGER) || undefined} open={open} onOpenChange={close}
       onChoosePlainPayment={sats => { setAmount(sats > 0 ? String(sats) : ''); setPlainPayment(true); }} />;
   }
 
@@ -409,7 +423,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
               <p className="truncate text-sm text-muted-foreground">
                 {t('To {name}').split('{name}')[0]}<span className="font-semibold text-foreground">{step.label}</span>{t('To {name}').split('{name}')[1]}
               </p>
-              <Input
+              <SatsInput
                 // Opened on purpose to type an amount.
                 autoFocus
                 inputMode="numeric"
@@ -417,15 +431,15 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 aria-label={t('Amount in sats')}
                 disabled={busy}
                 value={amount}
-                onChange={(event) => setAmount(latinDigits(event.target.value).replace(/\D/g, '').slice(0, 9))}
+                onValueChange={setAmount}
                 className="h-12 text-lg"
               />
               <Input disabled={busy} placeholder={t('Note (optional)')} aria-label={t('Note')} aria-describedby="send-comment-help" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
               <p id="send-comment-help" className="text-xs text-muted-foreground">{t('Continuing shares your note with the recipient’s wallet if it accepts comments.')}</p>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
-              <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!(wholeSats(amount) > 0) || busy} onClick={() => void getInvoice(step.lnurl, step.label)}>
                 {busy && <Loader2 className="motion-safe:animate-spin" />} {t('Continue')}
               </Button>
             </DialogFooter>
@@ -454,13 +468,14 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                   <p id="send-private-help" className="text-xs text-muted-foreground">{t('Stays in your wallet history on this device.')}</p>
                 </div>
               ))}
-              {step.name === 'confirm' && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {paymentExpired && <p role="alert" className="text-sm text-destructive">{t('Invoice expired')}</p>}
+              {step.name === 'confirm' && !paymentExpired && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
               <Button
                 className="h-12 w-full rounded-full text-base font-bold"
-                disabled={step.name === 'paying'}
+                disabled={step.name === 'paying' || paymentExpired}
                 onClick={() => step.name === 'confirm' && void pay(step)}
               >
                 {step.name === 'paying' && <Loader2 className="motion-safe:animate-spin" />}
@@ -473,10 +488,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
         {step.name === 'done' && (
           <>
             <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
-              <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white">
-                <Check className="size-7" />
-              </span>
-              <p className="font-display text-xl font-bold">
+              {step.pending
+                ? <span className="flex size-14 items-center justify-center rounded-full bg-muted"><Clock aria-hidden="true" className="size-7" /></span>
+                : <span className="flex size-14 items-center justify-center rounded-full bg-emerald-500 text-white"><Check aria-hidden="true" className="size-7" /></span>}
+              <p role="status" className="font-display text-xl font-bold">
                 {step.pending
                   ? tf('Sending {sats} sats', { sats: step.sats.toLocaleString() })
                   : tf('Sent {sats} sats', { sats: step.sats.toLocaleString() })}
@@ -512,84 +527,64 @@ function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string
 }
 
 /** Create an invoice to get paid, and notice when it is paid. */
-export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend }) {
+type ReceiveProps = { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend };
+
+export function ReceiveDialog(props: ReceiveProps) {
+  return props.open ? <OpenReceiveDialog {...props} /> : null;
+}
+
+function OpenReceiveDialog({ open, onOpenChange, backend }: ReceiveProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [invoice, setInvoice] = useState<{ value: string; sats: number; since: number }>();
+  const [invoice, setInvoice] = useState<{ value: string; sats: number }>();
   const [paid, setPaid] = useState(false);
-  const [expired, setExpired] = useState(false);
-
-  /** Bumped on close, so an invoice that arrives afterwards is not shown the next time. */
-  const request = useRef(0);
-
-  const close = (value: boolean) => {
-    onOpenChange(value);
-    if (!value) {
-      request.current++;
-      setInvoice(undefined);
-      setPaid(false);
-      setExpired(false);
-      setAmount('');
-      setNote('');
-      setError(undefined);
-    }
-  };
+  const expired = useInvoiceExpired(invoice?.value);
+  const active = useRef<AbortController | null>(null);
+  const [openingWallet] = useState(backend);
+  useLayoutEffect(() => {
+    if (openingWallet !== backend) onOpenChange(false);
+  }, [backend, openingWallet, onOpenChange]);
+  useLayoutEffect(() => () => active.current?.abort(), [backend]);
 
   const create = async () => {
-    const sats = Math.floor(Number(amount));
-    if (!(sats > 0)) return;
+    const sats = wholeSats(amount);
+    if (!sats || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     setBusy(true);
     setError(undefined);
-    const current = ++request.current;
     try {
       const value = await backend.makeInvoice(sats, note.trim() || undefined);
-      if (request.current === current) setInvoice({ value, sats, since: Math.floor(Date.now() / 1000) - 60 });
+      if (controller.signal.aborted) return;
+      const terms = decodeMainnetInvoice(value);
+      if (terms.msats !== sats * 1000) throw new Error(t('The invoice amount is wrong.'));
+      if (terms.expiresAt <= Date.now() / 1000) throw new Error(t('Invoice expired'));
+      setInvoice({ value: terms.invoice, sats });
     } catch (reason) {
-      if (request.current === current) setError(reason instanceof Error ? reason.message : t('Could not create an invoice.'));
+      if (!controller.signal.aborted) setError(reason instanceof Error ? t(reason.message) : t('Could not create an invoice.'));
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
+      active.current = null;
     }
   };
 
-  // Watch the history for the payment.
-  useEffect(() => {
-    if (!open || !invoice || paid || expired) return;
-    let stopped = false;
-    const expiresAt = invoiceExpiresAt(invoice.value);
-    const check = async () => {
-      try {
-        const txs = await backend.listTransactions(10);
-        if (stopped) return;
-        const terms = backend.kind === 'spark' ? readHistoryInvoice(invoice.value) : undefined;
-        // This invoice's own payment hash. Amount and time alone would also match an
-        // earlier payment of the same size and show "Received" for an unpaid invoice.
-        const hash = terms ? undefined : invoicePaymentHash(invoice.value);
-        if (txs.some((tx) => tx.direction === 'incoming' && tx.status === 'completed' && tx.amountSats === invoice.sats &&
-          (terms ? tx.paymentHash === terms.paymentHash || (!!terms.sparkInvoice && tx.sparkInvoice === terms.sparkInvoice)
-            : hash && tx.paymentHash ? tx.paymentHash === hash : tx.createdAt >= invoice.since))) {
-          setPaid(true);
-          void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-          return;
-        }
-      } catch {
-        // Some wallets don't share their history; the invoice still works.
-      }
-      // Checked after the history, so a payment made in the last seconds still counts.
-      if (!stopped && expiresAt !== undefined && Date.now() / 1000 > expiresAt) setExpired(true);
-    };
-    const timer = setInterval(() => void check(), 3000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [open, invoice, paid, expired, backend, queryClient]);
+  useWalletInvoiceStatus(backend, !paid ? invoice?.value : undefined, 'incoming', status => {
+    if (openingWallet !== backend) return;
+    if (status === 'completed') {
+      setPaid(true);
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+    } else if (!expired) {
+      setInvoice(undefined);
+      setError(t('The payment failed.'));
+    }
+  });
 
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('Receive')}</DialogTitle>
@@ -614,19 +609,20 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
                   <Copy className="size-4 shrink-0 text-muted-foreground" />
                 </button>
               )}
-              <Input
+              <SatsInput
                 inputMode="numeric"
                 placeholder={t('Amount in sats')}
                 aria-label={t('Amount in sats')}
+                disabled={busy}
                 value={amount}
-                onChange={(event) => setAmount(latinDigits(event.target.value).replace(/\D/g, '').slice(0, 9))}
+                onValueChange={setAmount}
                 className="h-12 text-lg"
               />
-              <Input placeholder={t('Note (optional)')} aria-label={t('Note')} maxLength={140} value={note} onChange={(event) => setNote(event.target.value)} dir="auto" />
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              <Input disabled={busy} placeholder={t('Note (optional)')} aria-label={t('Note')} maxLength={140} value={note} onChange={(event) => setNote(event.target.value)} dir="auto" />
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
-              <Button className="h-11 w-full rounded-full font-bold" disabled={!(Number(amount) > 0) || busy} onClick={() => void create()}>
+              <Button className="h-11 w-full rounded-full font-bold" disabled={!(wholeSats(amount) > 0) || busy} onClick={() => void create()}>
                 {busy && <Loader2 className="motion-safe:animate-spin" />} {t('Create invoice')}
               </Button>
             </DialogFooter>
@@ -642,10 +638,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
             <DialogFooter>
               <Button
                 className="h-11 w-full rounded-full font-bold"
-                onClick={() => {
-                  setInvoice(undefined);
-                  setExpired(false);
-                }}
+                onClick={() => setInvoice(undefined)}
               >
                 {t('New invoice')}
               </Button>
@@ -679,7 +672,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
               <p className="font-display text-xl font-bold">{t('Received')} {invoice.sats.toLocaleString()} {t('sats')}</p>
             </DialogBody>
             <DialogFooter className="justify-center sm:justify-center">
-              <Button variant="outline" className="rounded-full" onClick={() => close(false)}>
+              <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
                 {t('Done')}
               </Button>
             </DialogFooter>

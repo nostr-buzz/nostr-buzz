@@ -11,21 +11,25 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ZapTierPicker } from '@/components/social/ZapTierPicker';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { useWalletInvoiceStatus } from '@/hooks/useWalletInvoiceStatus';
+import type { WalletBackend } from '@/lib/wallet/types';
 import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
-import { latinDigits, locale, t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { type ZapShare, parseZapSplits, splitSats, withShares } from '@/lib/social/zapSplits';
 import { cn } from '@/lib/utils';
-import { alreadyPaid, payInvoiceWithNote, uncertainPayment, type PaymentNote } from '@/lib/wallet/paymentNotes';
+import { alreadyPaid, payInvoiceWithNote, type PaymentNote } from '@/lib/wallet/paymentNotes';
 import { type LnurlPay, fetchLnurlPay, fetchZapInvoice, payWithWebLN, requireLocalSparkRoute } from '@/lib/zap';
 import { zapRequestRelays } from '@/lib/zapRequest';
 import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
@@ -39,7 +43,7 @@ interface Recipient extends ZapShare {
 
 type PartStatus = 'waiting' | 'paying' | 'done' | 'pending' | 'failed';
 interface Part extends Recipient { sats: number }
-interface Outcome { status: PartStatus; error?: string }
+interface Outcome { status: PartStatus; error?: string; invoice?: string; wallet?: WalletBackend }
 
 const number = (value: number) => value.toLocaleString(locale());
 const percent = (share: number) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
@@ -109,9 +113,17 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   const [outcomes, setOutcomes] = useState<Map<string, Outcome>>(new Map());
   const [paid, setPaid] = useState<Part[]>([]);
   const active = useRef<AbortController | null>(null);
+  const openingWallet = useRef(wallet.backend);
+  const [openingKind] = useState(wallet.configured);
+  useLayoutEffect(() => {
+    if (openingKind !== wallet.configured || (openingWallet.current && wallet.backend !== openingWallet.current)) {
+      active.current?.abort();
+      onOpenChange(false);
+    } else openingWallet.current = wallet.backend;
+  }, [openingKind, wallet.configured, wallet.backend, onOpenChange]);
   useLayoutEffect(() => () => active.current?.abort(), []);
 
-  const amount = custom ? Math.floor(Number(custom)) : sats;
+  const amount = custom ? wholeSats(custom) : sats;
   // A goal's zaps are tallied on the goal's own relays (NIP-75).
   const relays = useMemo(() => zapRequestRelays(event, config.relayMetadata.relays.filter(relay => relay.write).map(relay => relay.url), discovery),
     [config.relayMetadata.relays, discovery, event]);
@@ -136,15 +148,20 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
         if (wallet.configured === 'spark') requireLocalSparkRoute(part.lnurl, invoice);
         const backend = await wallet.connect();
         signal.throwIfAborted();
+        if (openingWallet.current && openingWallet.current !== backend) throw new Error(t('The active wallet changed. Reopen this zap.'));
         const note: PaymentNote = request ? { comment: text, nostr: request } : text;
-        const result = await payInvoiceWithNote(backend, invoice, note, true);
-        return { status: result.pending ? 'pending' : 'done' };
+        try {
+          const result = await payInvoiceWithNote(backend, invoice, note, true);
+          return result.pending ? { status: 'pending', invoice, wallet: backend } : { status: 'done' };
+        } catch (error) {
+          if (alreadyPaid(error)) return { status: 'pending', invoice, wallet: backend };
+          throw error;
+        }
       }
-      if (await payWithWebLN(invoice, signal)) return { status: 'done' };
+      const outcome = await payWithWebLN(invoice, signal);
+      if (outcome !== 'unavailable') return { status: outcome === 'paid' ? 'done' : 'pending' };
       return { status: 'failed', error: t('No wallet to pay with.') };
     } catch (error) {
-      if (alreadyPaid(error)) return { status: 'done' };
-      if (uncertainPayment(error)) return { status: 'pending' };
       return { status: 'failed', error: error instanceof Error ? error.message : t('Your wallet could not pay.') };
     }
   };
@@ -181,7 +198,8 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
     onOpenChange(open);
   };
 
-  const sent = paid.filter(part => outcomes.get(part.pubkey)?.status === 'done' || outcomes.get(part.pubkey)?.status === 'pending');
+  const sent = paid.filter(part => outcomes.get(part.pubkey)?.status === 'done');
+  const pending = paid.filter(part => outcomes.get(part.pubkey)?.status === 'pending');
   const failed = paid.filter(part => outcomes.get(part.pubkey)?.status === 'failed');
   const sentSats = sent.reduce((sum, part) => sum + part.sats, 0);
 
@@ -216,7 +234,7 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
           <DialogTitle className="flex items-center gap-2">
             <Zap ref={bolt} aria-hidden="true" className="size-5 shrink-0 fill-amber-400 text-amber-500" />
             {phase !== 'done' ? t('Split zap')
-              : failed.length ? tf('Sent to {done} of {total}', { done: number(sent.length), total: number(paid.length) })
+              : failed.length || pending.length ? tf('Sent to {done} of {total}', { done: number(sent.length), total: number(paid.length) })
               : t('Zapped')}
           </DialogTitle>
           <DialogDescription>
@@ -227,14 +245,15 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
         </DialogHeader>
 
         <DialogBody className="space-y-4">
+          {phase === 'done' && pending.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
           {phase === 'amount' && (
             <div className="min-w-0 space-y-3">
               <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />
               <div className="relative">
                 <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
-                <Input inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
+                <SatsInput inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
                   className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
-                  onChange={change => setCustom(latinDigits(change.target.value).replace(/\D/g, '').slice(0, 9))} />
+                  onValueChange={setCustom} />
                 {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
               </div>
               <div className="relative">
@@ -278,13 +297,21 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
                           )}
                         </span>
                       )}
-                      {outcome && <StatusIcon status={outcome.status} />}
+                      {outcome && <StatusIcon outcome={outcome} onSettled={status => {
+                        setOutcomes(current => current.get(item.pubkey) === outcome
+                          ? new Map(current).set(item.pubkey, { status }) : current);
+                        void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+                      }} />}
                     </li>
                   );
                 })}
               </ul>
             )}
-            {recipients.isError && <p role="alert" className="mt-2 text-sm text-destructive">{t('Could not look up their wallets.')}</p>}
+            {phase === 'amount' && (recipients.isError || recipients.data?.some(item => item.problem)) && <div className="mt-2 space-y-2">
+              <p role="status" className="text-sm text-muted-foreground">{ready.length
+                ? t('Only the available recipients will share this amount.') : t('Could not look up their wallets.')}</p>
+              <Button variant="outline" disabled={recipients.isFetching} onClick={() => void recipients.refetch()}>{t('Retry wallet lookup')}</Button>
+            </div>}
           </section>
 
           {phase === 'amount' && recipients.isSuccess && (
@@ -318,7 +345,9 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   );
 }
 
-function StatusIcon({ status }: { status: PartStatus }) {
+function StatusIcon({ outcome, onSettled }: { outcome: Outcome; onSettled(status: 'done' | 'failed'): void }) {
+  const { status } = outcome;
+  useWalletInvoiceStatus(outcome.wallet, outcome.invoice, 'outgoing', result => onSettled(result === 'completed' ? 'done' : 'failed'));
   if (status === 'paying') return <Loader2 aria-label={t('Sending…')} className="size-5 shrink-0 text-muted-foreground motion-safe:animate-spin" />;
   if (status === 'done') {
     return (

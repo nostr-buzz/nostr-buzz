@@ -4,8 +4,9 @@ import { schnorr } from '@noble/curves/secp256k1.js';
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
 import { NIP05_DOMAIN, NIP05_NAME_PATTERN } from '@/lib/nip05';
+import { alreadyPaid, uncertainPayment } from '@/lib/wallet/paymentNotes';
 import { PUSH_SERVER } from '@/lib/push/client';
-import { decodeMainnetInvoice, matchesDescriptionHash, invoiceSats, readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { decodeMainnetInvoice, invoicePaymentHash, invoiceSats, matchesDescriptionHash, readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
 
 /**
  * Zaps (NIP-57): Lightning payments that come with a signed note, so everyone can see who zapped.
@@ -41,7 +42,7 @@ export function isPublicHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase();
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
     if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.internal')) return false;
     // No IP literals (IPv4 or IPv6) and no single-label names.
     if (/^[\d.]+$/.test(host) || host.includes(':') || host.startsWith('[') || !host.includes('.')) return false;
@@ -51,29 +52,14 @@ export function isPublicHttpsUrl(value: string): boolean {
   }
 }
 
-const BECH32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
-
-/** Decode an LNURL (bech32, as in lud06) to its URL. */
+/** A profile LNURL must have a valid checksum, prefix, padding and UTF-8 URL. */
 function decodeLnurl(value: string): string | undefined {
-  const text = value.trim().toLowerCase().replace(/^lightning:/, '');
-  const separator = text.lastIndexOf('1');
-  if (!text.startsWith('lnurl') || separator < 1) return undefined;
-  const data = text.slice(separator + 1, -6);
-  let bits = 0;
-  let buffer = 0;
-  const bytes: number[] = [];
-  for (const char of data) {
-    const index = BECH32.indexOf(char);
-    if (index === -1) return undefined;
-    buffer = (buffer << 5) | index;
-    bits += 5;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((buffer >> bits) & 0xff);
-    }
-  }
+  const data = bech32.decodeUnsafe(value.trim().replace(/^lightning:/i, ''), false);
+  if (data?.prefix !== 'lnurl') return;
+  const bytes = bech32.fromWordsUnsafe(data.words);
+  if (!bytes) return;
   try {
-    return new TextDecoder().decode(new Uint8Array(bytes));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
     return undefined;
   }
@@ -81,15 +67,13 @@ function decodeLnurl(value: string): string | undefined {
 
 /** The LNURL-pay address of a profile (lud16 `name@domain`, or an older lud06 LNURL). */
 export function lnurlOf(metadata: NostrMetadata | undefined): string | undefined {
-  const lud16 = metadata?.lud16?.trim();
-  if (lud16) {
-    const [name, domain] = lud16.split('@');
-    if (name && domain && /^[\w.+-]+$/.test(name)) {
-      const url = `https://${domain}/.well-known/lnurlp/${encodeURIComponent(name)}`;
-      if (isPublicHttpsUrl(url)) return url;
-    }
+  const address = typeof metadata?.lud16 === 'string' ? metadata.lud16.trim() : '';
+  const match = /^([\w.+-]+)@([\p{L}\p{N}.-]+(?::\d+)?)$/u.exec(address);
+  if (match && match[1] !== '.' && match[1] !== '..') {
+    const url = `https://${match[2]}/.well-known/lnurlp/${encodeURIComponent(match[1])}`;
+    if (isPublicHttpsUrl(url)) return url;
   }
-  const lud06 = metadata?.lud06 ? decodeLnurl(metadata.lud06) : undefined;
+  const lud06 = typeof metadata?.lud06 === 'string' ? decodeLnurl(metadata.lud06) : undefined;
   return lud06 && isPublicHttpsUrl(lud06) ? lud06 : undefined;
 }
 
@@ -119,19 +103,23 @@ export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<
   }
   if (!response.ok) throw new Error(t("Couldn't reach their Lightning wallet."));
   const body = (await response.json()) as Partial<LnurlPay> & { tag?: string; status?: string; reason?: string };
-  if (body.status === 'ERROR') throw new Error(body.reason || 'Their wallet returned an error.');
-  if (body.tag !== 'payRequest' || typeof body.callback !== 'string' || !isPublicHttpsUrl(body.callback)) {
+  if (body?.status === 'ERROR') throw new Error(body.reason || 'Their wallet returned an error.');
+  if (body?.tag !== 'payRequest' || typeof body.callback !== 'string' || !isPublicHttpsUrl(body.callback)) {
     throw new Error(t("Their Lightning address doesn't accept payments."));
   }
+  const minSendable = Number(body.minSendable ?? 1000);
+  const maxSendable = Number(body.maxSendable ?? 100_000_000_000);
+  if (!Number.isSafeInteger(minSendable) || !Number.isSafeInteger(maxSendable) || minSendable < 0 || maxSendable <= 0 || maxSendable < minSendable) {
+    throw new Error(t("Their Lightning address doesn't accept payments."));
+  }
+  const nostrPubkey = body.allowsNostr === true ? receiptIssuer(body.nostrPubkey) : undefined;
   return {
     payUrl: url,
     callback: body.callback,
-    minSendable: Number(body.minSendable) || 1000,
-    maxSendable: Number(body.maxSendable) || 100_000_000_000,
+    minSendable, maxSendable,
     commentAllowed: typeof body.commentAllowed === 'number' && Number.isSafeInteger(body.commentAllowed) && body.commentAllowed > 0
       ? body.commentAllowed : 0,
-    allowsNostr: body.allowsNostr === true,
-    nostrPubkey: body.allowsNostr === true ? receiptIssuer(body.nostrPubkey) : undefined,
+    allowsNostr: !!nostrPubkey, nostrPubkey,
   };
 }
 
@@ -180,7 +168,7 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
     if (deadline.aborted) throw new Error(t('The wallet took too long to create an invoice. Try again.'), { cause: error });
     throw error;
   }
-  if (body.status === 'ERROR' || typeof body.pr !== 'string') throw new Error(body.reason || "Their wallet didn't send an invoice.");
+  if (body?.status === 'ERROR' || typeof body?.pr !== 'string') throw new Error(body?.reason || "Their wallet didn't send an invoice.");
   let invoice: ReturnType<typeof decodeMainnetInvoice>;
   try {
     invoice = decodeMainnetInvoice(body.pr);
@@ -198,13 +186,21 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
   return invoice.invoice;
 }
 
-/** Pay with a browser wallet (Alby and others). Resolves to false when there is none. */
-export async function payWithWebLN(invoice: string, signal?: AbortSignal): Promise<boolean> {
-  if (!window.webln) return false;
-  await window.webln.enable();
+/** A browser wallet may accept the payment before it can provide settlement proof. */
+export async function payWithWebLN(invoice: string, signal?: AbortSignal): Promise<'unavailable' | 'paid' | 'pending'> {
+  const wallet = window.webln;
+  if (!wallet) return 'unavailable';
+  const hash = invoicePaymentHash(invoice);
+  if (!hash) throw new Error(t("Their wallet didn't send a valid invoice."));
+  await wallet.enable();
   signal?.throwIfAborted();
-  await window.webln.sendPayment(invoice);
-  return true;
+  try {
+    const result = await wallet.sendPayment(invoice);
+    return verifiedPreimage(result?.preimage, hash) ? 'paid' : 'pending';
+  } catch (error) {
+    if (alreadyPaid(error) || uncertainPayment(error)) return 'pending';
+    throw error;
+  }
 }
 
 /** Sats in a zap receipt (kind 9735), from its invoice. */

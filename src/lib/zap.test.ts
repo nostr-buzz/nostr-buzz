@@ -11,18 +11,26 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { chatInvoice, chatInvoiceState } from './dm/paymentRequest';
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
 import { isSupportLnurl, relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
+import { wholeSats } from './wallet/amount';
 import { paymentRequest } from './wallet/paymentRequest';
 import { NwcWallet } from './wallet/nwc';
-import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from './zap';
+import { fetchLnurlPay, fetchZapInvoice, lnurlOf, payWithWebLN, requireLocalSparkRoute } from './zap';
 
 vi.mock('@/lib/push/client', () => ({ PUSH_SERVER: 'https://push.nostr.buzz' }));
 
 const published = 'https://nostr.buzz/.well-known/lnurlp/mohammed';
 const live = 'https://push.nostr.buzz/.well-known/lnurlp/mohammed';
 const callback = 'https://push.nostr.buzz/lnurlp/mohammed/callback';
-const descriptor = () => Response.json({ tag: 'payRequest', allowsNostr: true, callback });
+const descriptor = () => Response.json({ tag: 'payRequest', allowsNostr: true, nostrPubkey: issuer, callback });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([
+  ['۲۱', 21], ['١٬٠٠٠', 1000], ['12,345', 12345],
+  ['۱٫۵', 0], ['1.5', 0], ['1,5', 0], ['-21', 0], ['1e3', 0], ['1000000000', 0],
+] as const)('reads the entire sats amount %s', (entry, expected) => {
+  expect(wholeSats(entry)).toBe(expected);
+});
 
 it('resolves a newly linked address before its public file is published', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(descriptor());
@@ -48,6 +56,19 @@ it.each([
   vi.stubGlobal('fetch', fetch);
   await expect(fetchLnurlPay(url)).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('uses only a complete Lightning address or a checksummed profile LNURL', () => {
+  const code = bech32.encode('lnurl', bech32.toWords(utf8ToBytes(live)), false);
+  expect(lnurlOf({ lud06: code.toUpperCase() })).toBe(live);
+  expect(lnurlOf({ lud06: code.slice(0, -1) + (code.endsWith('q') ? 'p' : 'q') })).toBeUndefined();
+  expect(lnurlOf({ lud16: 'alice@wallet.example@other.example' })).toBeUndefined();
+  expect(lnurlOf({ lud16: 'alice@wallet.example/path' })).toBeUndefined();
+});
+
+it('uses ordinary Lightning when a provider cannot identify its zap receipt signer', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ tag: 'payRequest', callback, allowsNostr: true })));
+  expect(await fetchLnurlPay(published)).toMatchObject({ callback, allowsNostr: false });
 });
 
 it('requires a direct route when sending from Spark to either endpoint for a local address', () => {
@@ -106,6 +127,17 @@ it.each([
   else expect(chatInvoice(content)).toMatchObject({ sats, note: 'Lunch', paymentHash: hex.encode(sha256(preimage)) });
 });
 
+it('requires proof for the exact invoice before a WebLN payment is marked paid', async () => {
+  const sendPayment = vi.fn().mockResolvedValueOnce({ preimage: '00'.repeat(32) })
+    .mockResolvedValueOnce({}).mockResolvedValueOnce({ preimage: hex.encode(preimage) });
+  vi.stubGlobal('webln', { enable: vi.fn(), sendPayment });
+  const bolt11 = invoice('d', 'Lunch');
+  await expect(payWithWebLN(bolt11)).resolves.toBe('pending');
+  await expect(payWithWebLN(bolt11)).resolves.toBe('pending');
+  await expect(payWithWebLN(bolt11)).resolves.toBe('paid');
+  expect(sendPayment).toHaveBeenCalledTimes(3);
+});
+
 it('rejects a changed amount even when the replacement BOLT11 checksum is valid', () => {
   const original = invoice('d', 'Lunch');
   const changed = bech32.encode('lnbc430n', bech32.decode(original, false).words, false);
@@ -148,6 +180,12 @@ it('looks up the exact signed invoice through NWC and falls back to matching wal
     ]);
     respond.mockReturnValueOnce(wrong[1]).mockReturnValueOnce({ transactions: wrong });
     expect(await lookup()).toBeUndefined();
+    respond.mockReturnValueOnce({ preimage: 'ff'.repeat(32) });
+    expect(await wallet.payInvoice(terms.invoice)).toMatchObject({ pending: true });
+    respond.mockReturnValueOnce({ preimage: hex.encode(preimage) });
+    expect(await wallet.payInvoice(terms.invoice)).toMatchObject({ pending: false, preimage: hex.encode(preimage) });
+    respond.mockReturnValueOnce({ transactions: [{ ...record, state: undefined, settled_at: null }] });
+    expect((await wallet.listTransactions())[0].status).toBe('pending');
   } finally { await pool.close(); }
 });
 

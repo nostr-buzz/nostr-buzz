@@ -5,6 +5,8 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
@@ -234,12 +236,10 @@ function Done({ text, onClose }: { text: string; onClose: () => void }) {
   );
 }
 
-const amountOf = (value: string) => Math.floor(Number(value));
-
 function AmountInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <Input inputMode="numeric" placeholder={t('Amount (sats)')} aria-label={t('Amount in sats')} value={value} autoFocus
-      onChange={(event) => onChange(event.target.value.replace(/\D/g, '').slice(0, 9))} />
+    <SatsInput inputMode="numeric" placeholder={t('Amount (sats)')} aria-label={t('Amount in sats')} value={value} autoFocus
+      onValueChange={onChange} />
   );
 }
 
@@ -339,7 +339,7 @@ function AddDialog({ mints, onOpenChange }: { mints: string[]; onOpenChange: (op
     setBusy(true);
     setError(undefined);
     try {
-      setQuote(await run((engine, ctx) => engine.deposit(ctx, mint, amountOf(amount))));
+      setQuote(await run((engine, ctx) => engine.deposit(ctx, mint, wholeSats(amount))));
     } catch (reason) {
       setError(message(reason, t('Could not create an invoice.')));
     } finally {
@@ -377,7 +377,7 @@ function AddDialog({ mints, onOpenChange }: { mints: string[]; onOpenChange: (op
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button className="w-full rounded-xl" disabled={busy || !(amountOf(amount) > 0) || !mint} onClick={() => void create()}>
+            <Button className="w-full rounded-xl" disabled={busy || !(wholeSats(amount) > 0) || !mint} onClick={() => void create()}>
               {busy && <Loader2 className="motion-safe:animate-spin" />}{t('Get invoice')}
             </Button>
           </DialogFooter>
@@ -420,7 +420,7 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
     setBusy(true);
     setError(undefined);
     try {
-      const result = await run((engine, ctx) => engine.sendToken(ctx, amountOf(amount)));
+      const result = await run((engine, ctx) => engine.sendToken(ctx, wholeSats(amount)));
       setToken({ value: result.token, amount: result.amount });
     } catch (reason) {
       setError(message(reason, t('Could not make the token.')));
@@ -454,7 +454,7 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button className="w-full rounded-xl" disabled={busy || !(amountOf(amount) > 0)} onClick={() => void create()}>
+            <Button className="w-full rounded-xl" disabled={busy || !(wholeSats(amount) > 0)} onClick={() => void create()}>
               {busy && <Loader2 className="motion-safe:animate-spin" />}{t('Make token')}
             </Button>
           </DialogFooter>
@@ -553,7 +553,7 @@ function PayDialog({ state, onOpenChange }: { state: CashuState; onOpenChange: (
       let request = invoice;
       if (mode === 'move') {
         const backend = await wallet.connect();
-        request = await backend.makeInvoice(amountOf(amount), t('From ecash'));
+        request = await backend.makeInvoice(wholeSats(amount), t('From ecash'));
       }
       setOffer(await run((engine) => engine.quotePayment(state, request)));
     } catch (reason) {
@@ -617,7 +617,7 @@ function PayDialog({ state, onOpenChange }: { state: CashuState; onOpenChange: (
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button className="w-full rounded-xl" disabled={busy || (mode === 'invoice' ? !invoice.trim() : !(amountOf(amount) > 0))} onClick={() => void next()}>
+            <Button className="w-full rounded-xl" disabled={busy || (mode === 'invoice' ? !invoice.trim() : !(wholeSats(amount) > 0))} onClick={() => void next()}>
               {busy && <Loader2 className="motion-safe:animate-spin" />}{t('Next')}
             </Button>
           </DialogFooter>

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -22,8 +24,8 @@ export function RequestPaymentDialog({ conversationId, onClose }: { conversation
   const [error, setError] = useState('');
   const attempt = useRef<AbortController | null>(null);
   useEffect(() => () => attempt.current?.abort(), []);
-  const sats = Number(amount);
-  const valid = /^[1-9]\d*$/.test(amount) && Number.isSafeInteger(sats * 1000);
+  const sats = wholeSats(amount, Number.MAX_SAFE_INTEGER);
+  const valid = sats > 0;
 
   async function submit() {
     if (!valid || !user || attempt.current) return;
@@ -58,8 +60,8 @@ export function RequestPaymentDialog({ conversationId, onClose }: { conversation
       {configured ? <>
         <DialogBody><form id="chat-request-payment" className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
           <div className="space-y-2"><Label htmlFor="chat-request-amount">{t('Amount in sats')}</Label>
-            <Input id="chat-request-amount" inputMode="numeric" dir="ltr" autoFocus value={amount} disabled={busy}
-              onChange={event => setAmount(event.target.value)} /></div>
+            <SatsInput id="chat-request-amount" inputMode="numeric" dir="ltr" autoFocus value={amount} disabled={busy}
+              maximum={Number.MAX_SAFE_INTEGER} onValueChange={setAmount} /></div>
           <div className="space-y-2"><Label htmlFor="chat-request-note">{t('Description (optional)')}</Label>
             <Input id="chat-request-note" maxLength={140} dir="auto" value={note} disabled={busy} onChange={event => setNote(event.target.value)} /></div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

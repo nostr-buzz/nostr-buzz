@@ -3440,4 +3440,8 @@ export const fa: Record<string, string> = {
   "{n} of {total} joined": "{n} از {total} پیوستند",
   "{n} points in all": "در کل {n} امتیاز",
   "{n} walls left": "{n} دیوار مانده",
+  "Enter a valid amount in whole sats.": "مبلغ را به ساتوشی و با عدد صحیح مثبت وارد کنید.",
+  "Only the available recipients will share this amount.": "این مبلغ فقط بین گیرندگانی تقسیم می‌شود که کیف پولشان در دسترس است.",
+  "Subscription is no longer due.": "موعد تمدید این اشتراک نیست.",
+  "Could not save the payment attempt on this device.": "امکان ثبت درخواست پرداخت روی این دستگاه وجود ندارد.",
 };

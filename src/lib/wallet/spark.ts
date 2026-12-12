@@ -27,7 +27,7 @@ function friendly(error: unknown, fallback: string): Error {
   const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
   if (/exceeds available balance|insufficient|not enough/i.test(text)) return new Error('Not enough sats in the wallet.', { cause: error });
   if (/expired/i.test(text)) return new Error('This invoice has expired.', { cause: error });
-  if (/already paid|in use|duplicate/i.test(text)) return new Error('This invoice was already paid.', { cause: error });
+  if (/already[ _-](?:paid|settled)/i.test(text)) return new Error('This invoice was already paid.', { cause: error });
   if (/clock|time skew/i.test(text)) return new Error("Your device's clock is off. Set it to the right time and try again.", { cause: error });
   if (/network|fetch|timeout|timed out|unavailable|connect/i.test(text)) return new Error('The wallet is offline. Check your connection.', { cause: error });
   return new Error(fallback, { cause: error });
@@ -289,10 +289,12 @@ export class SparkWallet implements WalletBackend {
     const requirePreimage = approvedFee !== undefined;
     const decoded = this.payableInvoice(invoice);
     let result: SendResult;
+    let submitted = false;
     try {
       const direct = !requirePreimage && directPayment(decoded, options?.amountSatsToSend);
       if (direct) {
         // Submit only the per-invoice transfer. A failed or uncertain Spark send must never start another payment.
+        submitted = true;
         const response = await this.wallet.fulfillSparkInvoice([direct]);
         const failure = response.invalidInvoices[0] ?? response.satsTransactionErrors[0];
         if (failure) throw failure.error;
@@ -303,6 +305,7 @@ export class SparkWallet implements WalletBackend {
       }
       const maxFeeSats = approvedFee ?? Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
       if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
+      submitted = true;
       result = await this.wallet.payLightningInvoice({
         invoice: decoded.invoice,
         maxFeeSats,
@@ -313,7 +316,7 @@ export class SparkWallet implements WalletBackend {
     } catch (error) {
       // After a timeout the payment may still go through: don't call it a failure.
       const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-      if (/timeout|timed out|outcome unknown|SendOutcomeUnknown/i.test(text)) {
+      if (submitted && /timeout|timed out|outcome unknown|SendOutcomeUnknown|in use|duplicate|in progress|network|fetch|unavailable|connection/i.test(text)) {
         throw new Error('The payment may still be going through. Check your history before trying again.', { cause: error });
       }
       throw friendly(error, 'The payment failed.');

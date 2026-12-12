@@ -5,6 +5,8 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SatsInput } from '@/components/wallet/SatsInput';
+import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -37,10 +39,10 @@ export function SplitBillDialog({ conversation, onClose }: { conversation: Conve
   const noteId = useId();
   const meId = useId();
 
-  const total = Number(amount);
+  const total = wholeSats(amount, 9_999_999_999);
   const members = everyone.filter((pubkey) => !left.has(pubkey));
   const people = members.length + (includeMe ? 1 : 0);
-  const share = /^[1-9]\d{0,9}$/.test(amount) && people > 0 ? Math.ceil(total / people) : 0;
+  const share = people > 0 ? Math.ceil(total / people) : 0;
   const hasAddress = !!lnurlOf(author.data?.metadata);
   const valid = share >= 1 && members.length > 0 && hasAddress;
 
@@ -79,8 +81,8 @@ export function SplitBillDialog({ conversation, onClose }: { conversation: Conve
           )}
           <div className="space-y-1.5">
             <Label htmlFor={amountId}>{t('Total (sats)')}</Label>
-            <Input id={amountId} inputMode="numeric" autoComplete="off" value={amount} placeholder="21000"
-              onChange={(event) => setAmount(event.target.value.replace(/[^\d]/g, '').slice(0, 10))} />
+            <SatsInput id={amountId} inputMode="numeric" autoComplete="off" value={amount} placeholder="21000"
+              maximum={9_999_999_999} onValueChange={setAmount} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={noteId}>{t('For')}</Label>

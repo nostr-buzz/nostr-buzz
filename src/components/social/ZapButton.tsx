@@ -54,8 +54,8 @@ export function ZapButton({ event, disabled, zapped, className, needLogin, onOpe
     setPhase('sending');
     try {
       const result = await quick.send(event, sats, zapTier(sats)?.message ?? '');
-      setSent(true);
       if (result === 'paid') {
+        setSent(true);
         playEffect('zap', { outgoing: true, start: performance.now(), shake: settings.buzzShake, power: zapPower(sats), anchor: boxOf(button.current) });
         toast({ title: tf('Zapped {sats} sats', { sats: sats.toLocaleString(locale()) }) });
       } else {

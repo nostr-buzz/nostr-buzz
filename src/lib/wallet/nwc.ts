@@ -127,6 +127,12 @@ function invoiceDescription(value: unknown): string | undefined {
   if (!/^(?:[a-f\d]{64,}|(?:lightning:)?ln(?:bc|tb|bcrt)\w+|(?:spark|sp)1\w+)$/i.test(literal)) return text;
 }
 
+function transactionStatus(tx: NwcTransaction): WalletTx['status'] {
+  if (tx.state === 'expired' || tx.state === 'failed') return 'failed';
+  if (tx.state === 'settled' || (typeof tx.settled_at === 'number' && tx.settled_at > 0)) return 'completed';
+  return 'pending';
+}
+
 function historyTransaction(tx: NwcTransaction, index: number): WalletTx {
   const invoice = typeof tx.invoice === 'string' ? readHistoryInvoice(tx.invoice) : undefined;
   const invoiceHash = invoice?.paymentHash ?? (typeof tx.invoice === 'string' ? invoicePaymentHash(tx.invoice) : undefined);
@@ -152,8 +158,7 @@ function historyTransaction(tx: NwcTransaction, index: number): WalletTx {
     description: invoiceDescription(tx.description) ?? (!conflict ? invoiceDescription(invoice?.description) : undefined)
       ?? (name ? (tx.type === 'incoming' ? tf('From {name}', { name }) : tf('To {name}', { name })) : undefined),
     createdAt: tx.created_at,
-    status: tx.state === 'expired' || tx.state === 'failed' ? 'failed'
-      : !tx.settled_at && (tx.state === 'pending' || tx.state === 'accepted') ? 'pending' : 'completed',
+    status: transactionStatus(tx),
   };
 }
 
@@ -207,6 +212,8 @@ export class NwcWallet implements WalletBackend {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let submitted = false;
+    let explicitRejection = false;
     try {
       // Listen first, then send, so a fast answer isn't missed.
       const answer = (async (): Promise<NostrEvent> => {
@@ -224,9 +231,13 @@ export class NwcWallet implements WalletBackend {
         }
         throw new Error('The wallet did not answer.');
       })();
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      await this.pool.event(event, { relays: this.connection.relays, signal: AbortSignal.timeout(10_000) });
-      const response = await answer;
+      const publish = async () => {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        controller.signal.throwIfAborted();
+        submitted = true;
+        await this.pool.event(event, { relays: this.connection.relays, signal: AbortSignal.timeout(10_000) });
+      };
+      const [response] = await Promise.all([answer, publish()]);
       const plain =
         scheme === 'nip44_v2' || !response.content.includes('?iv=')
           ? await this.signer.nip44.decrypt(wallet, response.content).catch(() => this.signer.nip04.decrypt(wallet, response.content))
@@ -238,13 +249,19 @@ export class NwcWallet implements WalletBackend {
         if (method === 'pay_invoice') {
           if (body.result != null) throw new Error('Payment outcome unknown. Check your wallet history.');
           const specific = paymentError(body.error, !!params.metadata);
-          if (specific) throw specific;
+          if (specific) {
+            explicitRejection = true;
+            throw specific;
+          }
         }
         throw new Error(ERROR_TEXT[code] ?? message ?? 'The wallet returned an error.');
       }
       if (body.result == null) throw new Error('The wallet sent an empty answer.');
       return body.result;
     } catch (error) {
+      if (method === 'pay_invoice' && submitted && !explicitRejection) {
+        throw new Error('Payment outcome unknown. Check your wallet history.', { cause: error });
+      }
       if (controller.signal.aborted) throw new Error('The wallet did not answer in time. Is it online?', { cause: error });
       throw error;
     } finally {
@@ -271,9 +288,9 @@ export class NwcWallet implements WalletBackend {
     }
     const result = await this.request<{ preimage: string; fees_paid?: number }>('pay_invoice', params, 90_000);
     const paymentHash = invoicePaymentHash(invoice);
+    const preimage = paymentHash && verifiedPreimage(result.preimage, paymentHash);
     return {
-      paymentHash,
-      preimage: paymentHash ? verifiedPreimage(result.preimage, paymentHash) : undefined,
+      paymentHash, preimage, pending: !preimage,
       feeSats: result.fees_paid !== undefined ? Math.ceil(result.fees_paid / 1000) : undefined,
       ...(shared && { metadataSent: !!params.metadata }),
     };
@@ -308,8 +325,7 @@ export class NwcWallet implements WalletBackend {
       tx = result.transactions.find(matches);
     }
     if (!tx) return;
-    if (tx.state === 'expired' || tx.state === 'failed') return 'failed';
-    return tx.state === 'settled' || (typeof tx.settled_at === 'number' && tx.settled_at > 0) ? 'completed' : 'pending';
+    return transactionStatus(tx);
   }
 
   async close(): Promise<void> {

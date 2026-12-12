@@ -3440,4 +3440,8 @@ export const ar: Record<string, string> = {
   "{n} of {total} joined": "انضم {n} من {total}",
   "{n} points in all": "{n} نقطة إجمالًا",
   "{n} walls left": "تبقى {n} جدران",
+  "Enter a valid amount in whole sats.": "أدخل مبلغًا صحيحًا موجبًا بالساتوشي.",
+  "Only the available recipients will share this amount.": "سيُقسّم هذا المبلغ بين المستلمين المتاحين فقط.",
+  "Subscription is no longer due.": "لم يعد تجديد هذا الاشتراك مستحقًا.",
+  "Could not save the payment attempt on this device.": "تعذّر حفظ محاولة الدفع على هذا الجهاز.",
 };

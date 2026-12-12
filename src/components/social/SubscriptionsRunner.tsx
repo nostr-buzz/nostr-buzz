@@ -12,6 +12,9 @@ import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { t, tf } from '@/lib/i18n';
+import { readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { NwcPaymentRejectedError } from '@/lib/wallet/nwc';
+import { walletInvoiceState } from '@/lib/wallet/invoiceState';
 import { AUTO_RENEW_LIMIT, isDue } from '@/lib/social/subscriptions';
 
 const TRY_PREFIX = 'nostr-buzz:subscription-try:';
@@ -21,17 +24,23 @@ const RETRY_AFTER = 12 * 3600;
 const CHECK_MS = 30 * 60_000;
 
 /** The last renewal tried here: for which paid time, and when. */
-function lastTry(id: string): { until: number; at: number } | undefined {
+function lastTry(id: string): { until: number; at: number; invoice?: string } | undefined {
   try {
-    const [until, at] = (localStorage.getItem(TRY_PREFIX + id) ?? '').split(':').map(Number);
-    return Number.isSafeInteger(until) && Number.isSafeInteger(at) ? { until, at } : undefined;
+    const [period, time, invoice] = (localStorage.getItem(TRY_PREFIX + id) ?? '').split(':');
+    const until = Number(period), at = Number(time);
+    return Number.isSafeInteger(until) && Number.isSafeInteger(at) ? { until, at, invoice } : undefined;
   } catch {
     return undefined;
   }
 }
 
-function noteTry(id: string, until: number, at: number) {
-  try { localStorage.setItem(TRY_PREFIX + id, `${until}:${at}`); } catch { /* In memory only: the next check runs after a reload. */ }
+function noteTry(id: string, until: number, at: number, invoice = '') {
+  try {
+    localStorage.setItem(TRY_PREFIX + id, `${until}:${at}:${invoice}`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -57,6 +66,9 @@ export function SubscriptionsRunner() {
     return () => clearInterval(timer);
   }, [ready]);
 
+  const stillDue = useEffectEvent((member: MySubscription) => ready && mine.data?.some(current =>
+    current.subscription.id === member.subscription.id && current.offered && current.paidUntil === member.paidUntil && isDue(current, nowSeconds())));
+
   const renew = useEffectEvent(async (list: MySubscription[]) => {
     const now = nowSeconds();
     let paid = false;
@@ -64,11 +76,33 @@ export function SubscriptionsRunner() {
       if (!member.offered || member.paidUntil <= 0 || !isDue(member, now) || now - member.paidUntil > AUTO_RENEW_LIMIT) continue;
       const { subscription } = member;
       const tried = lastTry(subscription.id);
-      if (tried && tried.until === member.paidUntil && now - tried.at < RETRY_AFTER) continue;
-      noteTry(subscription.id, member.paidUntil, now);
+      if (tried?.until === member.paidUntil) {
+        if (tried.invoice) {
+          if (tried.invoice === 'confirmed' || !wallet.backend) continue;
+          const terms = readHistoryInvoice(tried.invoice);
+          if (!terms || terms.msats !== subscription.sats * 1000) continue;
+          const status = await walletInvoiceState(wallet.backend, { ...terms, sats: subscription.sats }, 'outgoing', AbortSignal.timeout(30_000)).catch(() => undefined);
+          if (status === 'completed') {
+            if (!noteTry(subscription.id, member.paidUntil, now, 'confirmed')) continue;
+            rememberPayment(subscription.id, subscription.sats);
+            paid = true;
+          } else if (status === 'failed') noteTry(subscription.id, member.paidUntil, now);
+          continue;
+        }
+        if (now - tried.at < RETRY_AFTER) continue;
+      }
       const open = () => navigate(`/${nip19.npubEncode(member.creator)}`);
       try {
-        await quick.send(subscription.event, subscription.sats, '', member.creator);
+        if (!stillDue(member) || !noteTry(subscription.id, member.paidUntil, now)) continue;
+        const outcome = await quick.send(subscription.event, subscription.sats, '', member.creator, invoice => {
+          if (!stillDue(member)) throw new Error(t('Subscription is no longer due.'));
+          if (!noteTry(subscription.id, member.paidUntil, now, invoice)) throw new Error(t('Could not save the payment attempt on this device.'));
+        });
+        if (outcome === 'pending') {
+          toast({ title: t('Payment pending'), description: t('Check wallet history for confirmation before sending again.') });
+          continue;
+        }
+        noteTry(subscription.id, member.paidUntil, now, 'confirmed');
         rememberPayment(subscription.id, subscription.sats);
         paid = true;
         toast({
@@ -77,6 +111,7 @@ export function SubscriptionsRunner() {
           action: <ToastAction altText={t('Open')} onClick={open}>{t('Open')}</ToastAction>,
         });
       } catch (error) {
+        if (error instanceof NwcPaymentRejectedError) noteTry(subscription.id, member.paidUntil, now);
         toast({
           title: t('Could not renew a subscription'),
           description: error instanceof Error ? error.message : undefined,
