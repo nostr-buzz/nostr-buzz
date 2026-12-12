@@ -46,7 +46,7 @@ const DEFAULT_SATS = 1000;
 type Prepared = { invoice: string; sats: number; note: PaymentNote; issuer?: string; omitWalletMetadata?: boolean };
 type Step = { name: 'amount' } | { name: 'working' }
   | ({ name: 'invoice'; issue?: string; retry?: boolean } & Prepared)
-  | { name: 'done'; sats: number; pending?: boolean; alreadyPaid?: boolean; feedback?: string; sharingFeedback?: string };
+  | { name: 'done'; sats: number; pending?: boolean; waiting?: boolean; alreadyPaid?: boolean; feedback?: string; sharingFeedback?: string };
 
 interface ZapDialogProps {
   pubkey: string;
@@ -189,7 +189,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
           if (openingWallet.current && openingWallet.current !== backend) throw new Error(t('The active wallet changed. Reopen this zap.'));
           const result = await payInvoiceWithNote(backend, payment.invoice, payment.note, payment.omitWalletMetadata);
           if (signal.aborted) return;
-          setStep({ name: 'done', sats: payment.sats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
+          setStep({ name: 'done', sats: payment.sats, pending: result.pending, waiting: result.awaitingRecipient, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
         } catch (error) {
           if (signal.aborted) return;
@@ -259,10 +259,12 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
     if (paidSats > 0) reportPaid(paidSats);
   }, [paidSats]);
 
+  // A zap the recipient's wallet has yet to pick up has left this wallet: it is sent, not in doubt.
+  const unsure = step.name === 'done' && !!step.pending && !step.waiting;
   // A paid zap: lightning strikes its symbol (in 3D, where the device can).
   const mark = useRef<HTMLSpanElement>(null);
   const { settings } = useChatSettings();
-  const struck = step.name === 'done' && !step.pending && !step.alreadyPaid ? step.sats : 0;
+  const struck = step.name === 'done' && !unsure && !step.alreadyPaid ? step.sats : 0;
   const strike = useEffectEvent((sats: number) => {
     playEffect('zap', { outgoing: true, start: performance.now(), shake: settings.buzzShake, power: zapPower(sats), anchor: boxOf(mark.current) });
   });
@@ -411,9 +413,10 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
         {step.name === 'done' && (
           <>
             <DialogBody className="flex flex-col items-center gap-3 py-4 text-center">
-              <ZapTierMark ref={mark} live={!step.pending} sats={step.sats} className="size-16 rounded-[20px] motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:spin-in-6 duration-500" iconClassName="size-8" />
-              <p className="font-display text-lg font-bold">{step.alreadyPaid ? t('Invoice already paid') : `${step.pending ? t('Sending') : t('Zapped')} ${step.sats.toLocaleString()} sats`}</p>
-              {step.pending && <p className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
+              <ZapTierMark ref={mark} live={!unsure} sats={step.sats} className="size-16 rounded-[20px] motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:spin-in-6 duration-500" iconClassName="size-8" />
+              <p className="font-display text-lg font-bold">{step.alreadyPaid ? t('Invoice already paid') : `${unsure ? t('Sending') : t('Zapped')} ${step.sats.toLocaleString()} sats`}</p>
+              {step.pending && <p className="text-sm text-muted-foreground">{step.waiting ? t('They get it when their wallet is next online.')
+                : t('Check wallet history for confirmation before sending again.')}</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
               {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
             </DialogBody>

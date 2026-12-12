@@ -277,7 +277,7 @@ export class SparkWallet implements WalletBackend {
         const transfer = response.satsTransactionSuccess.find(entry => entry.invoice === direct.invoice)?.transferResponse;
         if (!transfer?.id) throw new Error('Spark payment outcome unknown. Check wallet activity.');
         return { feeSats: 0, feeMsats: 0, transferId: transfer.id, paymentHash: decoded.paymentHash,
-          pending: transfer.status !== 'TRANSFER_STATUS_COMPLETED' };
+          ...await this.directOutcome(transfer.id, transfer.status) };
       }
       const maxFeeSats = approvedFee ?? Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
       if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
@@ -299,7 +299,7 @@ export class SparkWallet implements WalletBackend {
 
     // Paid straight to another Spark wallet: instant and free.
     if (!('encodedInvoice' in result)) return { feeSats: 0, transferId: result.id, paymentHash: decoded.paymentHash,
-      pending: result.status !== 'TRANSFER_STATUS_COMPLETED' };
+      ...await this.directOutcome(result.id, result.status) };
 
     // A Lightning payment: give it a few seconds to settle.
     let request = result;
@@ -320,6 +320,25 @@ export class SparkWallet implements WalletBackend {
       preimage: state === 'settled' ? verifiedPreimage(request.paymentPreimage, decoded.paymentHash) : undefined,
       pending: state !== 'settled',
     };
+  }
+
+  /**
+   * A direct transfer has left this wallet once Spark accepts it, and completes when the
+   * recipient's wallet claims it: within a second or two when that wallet is online, and
+   * otherwise when it next opens. Give an online wallet a few seconds before calling it waiting.
+   */
+  private async directOutcome(id: string, status: unknown): Promise<Pick<WalletPaymentResult, 'pending' | 'awaitingRecipient'>> {
+    const state = (value: unknown) => {
+      const text = String(value);
+      return text === 'TRANSFER_STATUS_COMPLETED' ? 'completed'
+        : text === 'TRANSFER_STATUS_EXPIRED' || text === 'TRANSFER_STATUS_RETURNED' ? 'returned' : 'waiting';
+    };
+    for (let attempt = 0; attempt < 6 && state(status) === 'waiting'; attempt++) {
+      await wait(1000);
+      status = (await this.wallet.getTransfer(id).catch(() => undefined))?.status ?? status;
+    }
+    if (state(status) === 'returned') throw new Error('The payment failed. The sats stay in your wallet.');
+    return state(status) === 'completed' ? { pending: false } : { pending: true, awaitingRecipient: true };
   }
 
   async makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string> {

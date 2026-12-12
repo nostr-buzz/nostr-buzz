@@ -52,6 +52,8 @@ export interface WalletPaymentResult {
   feeMsats?: number;
   preimage?: string;
   pending?: boolean;
+  /** With `pending`: the sats left this wallet in a Spark transfer that the recipient's wallet has not claimed yet. */
+  awaitingRecipient?: boolean;
   /** Whether the NWC payment request included the supplied recipient-shared metadata. */
   metadataSent?: boolean;
 }

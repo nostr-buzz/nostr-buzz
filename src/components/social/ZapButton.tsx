@@ -58,6 +58,8 @@ export function ZapButton({ event, disabled, zapped, className, needLogin, onOpe
       if (result === 'paid') {
         playEffect('zap', { outgoing: true, start: performance.now(), shake: settings.buzzShake, power: zapPower(sats), anchor: boxOf(button.current) });
         toast({ title: tf('Zapped {sats} sats', { sats: sats.toLocaleString(locale()) }) });
+      } else if (result === 'waiting') {
+        toast({ title: tf('Zapped {sats} sats', { sats: sats.toLocaleString(locale()) }), description: t('They get it when their wallet is next online.') });
       } else {
         toast({ title: t('Sending'), description: t('Check wallet history for confirmation before sending again.') });
       }
