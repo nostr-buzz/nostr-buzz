@@ -39,6 +39,8 @@ export interface HostedConnectionOptions {
   onReady?: () => void;
   /** Clears readiness when the acknowledged subscription loses its transport. */
   onOffline?: () => void;
+  /** How often a ready connection asks its relay a question, and how long it waits for any answer. */
+  alive?: { every: number; timeout: number };
   /** A wallet call outlived the replay window. The host can fence the worker and reopen its durable journal. */
   onStalled?: () => void;
 }
@@ -174,7 +176,7 @@ async function publish(relay: NRelay1, event: NostrEvent, signal: AbortSignal) {
  * event already sent. NRelay1.close() then waits for an event that never comes, and the grant
  * would never reach its relay again.
  */
-async function closeRelay(relay: NRelay1) {
+export async function closeRelay(relay: Pick<NRelay1, 'close'>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); });
   await Promise.race([relay.close().catch(() => undefined), waited]);
@@ -264,10 +266,10 @@ export async function serveHostedConnection(options: HostedConnectionOptions): P
             // deaf while it looks connected. Ask it something small each minute: no answer at all
             // means the connection is dead. A refusal or an empty answer is still an answer.
             alive = setInterval(() => {
-              const deadline = AbortSignal.timeout(relayTimeout);
+              const deadline = AbortSignal.timeout(options.alive?.timeout ?? relayTimeout);
               void relay.query([{ kinds: [13194], authors: [grant.id], limit: 1 }], { signal: AbortSignal.any([connection, deadline]) })
                 .catch(() => { if (deadline.aborted) disconnect(); });
-            }, aliveEvery);
+            }, options.alive?.every ?? aliveEvery);
           }
           if (message[0] !== 'EVENT') continue;
           if (pending.size >= maxConcurrent) {

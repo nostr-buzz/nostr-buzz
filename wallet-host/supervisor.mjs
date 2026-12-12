@@ -33,7 +33,10 @@ function launch(wallet, dataDir) {
 }
 
 /** loadWallet synchronously reads the most recent committed snapshot. Call reconcile after each commit. */
-export function createSupervisor({ dataDir, loadWallet, history }) {
+export function createSupervisor({ dataDir, loadWallet, history, log = () => {} }) {
+  // Workers send no output of their own (it could carry secrets), so their life is told here:
+  // only the start of a wallet's or a connection's public key, and what happened to it.
+  const tell = (state, text) => log(`wallet ${state.wallet.slice(0, 10)} ${text}`);
   dataDir = realpathSync(dataDir);
   // Two HTTP supervisors could otherwise acknowledge one another's stale workers.
   const lease = new DatabaseSync(join(dataDir, 'supervisor.lock'));
@@ -72,6 +75,7 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
     const stopped = Promise.withResolvers();
     const worker = { child, stopped: stopped.promise, historyCalls: 0 };
     state.worker = worker;
+    tell(state, 'worker started');
     function fence() {
       if (state.worker !== worker || worker.stopping) return;
       state.walletReady = false;
@@ -106,18 +110,22 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
         worker.ack?.resolve();
       } else if (message.type === 'walletReady') {
         state.walletReady = true;
+        tell(state, 'on Spark');
       } else if (state.ids.has(message.id)) {
         if (message.type === 'ready') {
           state.ready.add(message.id);
+          tell(state, `connection ${message.id.slice(0, 8)} on its relay`);
         } else if (message.type === 'offline') {
           state.ready.delete(message.id);
+          tell(state, `connection ${message.id.slice(0, 8)} off its relay`);
         }
       }
       notify(state);
     });
     child.on('error', fence);
     child.once('disconnect', fence);
-    child.once('close', () => {
+    child.once('close', (code, signal) => {
+      tell(state, `worker stopped (${worker.stopping ? 'by the host' : signal ?? 'exit ' + code})`);
       clearTimeout(watchdog);
       state.worker = undefined;
       state.walletReady = false;

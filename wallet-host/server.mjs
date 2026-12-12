@@ -29,7 +29,8 @@ export function startHost(env) {
   if (!Number.isSafeInteger(maxWallets) || maxWallets < 1) throw new Error('Invalid wallet capacity.');
   const vault = openVault(env.MASTER_KEY_FILE, env.HOST_HISTORY_URL);
   const accounts = openAccounts(join(env.DATA_DIR, 'accounts.sqlite'), vault, maxWallets);
-  const supervisor = createSupervisor({ dataDir: env.DATA_DIR, loadWallet: accounts.loadWallet, history: historyBridge(accounts, vault) });
+  const supervisor = createSupervisor({ dataDir: env.DATA_DIR, loadWallet: accounts.loadWallet, history: historyBridge(accounts, vault),
+    log: line => console.log(new Date().toISOString(), line) });
   const creations = new Map();
   const enrollments = new Map();
   let pending = 0;

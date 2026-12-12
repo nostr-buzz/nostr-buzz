@@ -146,7 +146,9 @@ export function openReceivedMessages(filename, zapKey) {
       await Promise.all(rows.map(async row => {
         const now = Date.now();
         const age = now - row.created;
-        const retryDelay = age < MINUTE ? 10_000 : age >= DAY ? 60 * MINUTE : MINUTE;
+        // An invoice lives ten minutes, and whoever pays it is watching the zap window meanwhile:
+        // look often until then. Later only a slow settlement is left to find.
+        const retryDelay = age < MINUTE ? 5_000 : age < 10 * MINUTE ? 10_000 : age >= DAY ? 60 * MINUTE : MINUTE;
         retry.run(now + retryDelay, row.payment);
         const job = open(row.job, 'job/' + context(row));
         let result;
