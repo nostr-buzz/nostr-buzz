@@ -17,6 +17,8 @@ import {
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Answer } from './Answer';
 import { Conversation } from './conversation';
+import { VoiceSetup } from './VoiceSetup';
+import { preferredVoiceLanguage, voiceSetupCopy, voiceSetupLocale } from './voiceLanguage';
 import type { AssistantConfig } from './api';
 
 const starters = [
@@ -85,6 +87,15 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
   const [more, setMore] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [showVoiceSetup, setShowVoiceSetup] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState(() =>
+    preferredVoiceLanguage(
+      config.languages,
+      navigator.languages.length ? navigator.languages : [navigator.language],
+    ),
+  );
+  const locale = voiceSetupLocale(navigator.language);
+  const voiceButton = useRef<HTMLButtonElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -122,6 +133,10 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
   useEffect(() => {
     if (pinned.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [state.messages, state.error, state.busy]);
+  function cancelVoiceSetup() {
+    setShowVoiceSetup(false);
+    requestAnimationFrame(() => voiceButton.current?.focus({ preventScroll: true }));
+  }
   function submit(value: string) {
     if (state.busy || state.voice) return;
     const sending = chat.send(value);
@@ -141,7 +156,9 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
       className="widget"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
+          event.preventDefault();
           if (confirmReset) setConfirmReset(false);
+          else if (showVoiceSetup) cancelVoiceSetup();
           else minimize();
         }
       }}
@@ -217,7 +234,12 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
         {!state.messages.length && !state.voice && (
           <div className="starters">
             {starters.slice(0, more ? 8 : 4).map((question) => (
-              <button type="button" disabled={working} key={question} onClick={() => submit(question)}>
+              <button
+                type="button"
+                disabled={working || showVoiceSetup}
+                key={question}
+                onClick={() => submit(question)}
+              >
                 {question}
               </button>
             ))}
@@ -315,6 +337,18 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
               </button>
             </div>
           </div>
+        ) : showVoiceSetup ? (
+          <VoiceSetup
+            languages={config.languages}
+            language={voiceLanguage}
+            locale={locale}
+            change={setVoiceLanguage}
+            cancel={cancelVoiceSetup}
+            start={() => {
+              setShowVoiceSetup(false);
+              void chat.startVoice(voiceLanguage);
+            }}
+          />
         ) : (
           <form
             onSubmit={(event) => {
@@ -341,9 +375,16 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
             />
             <div className="composer-actions">
               {config.voiceEnabled && (
-                <button type="button" className="mode" disabled={working} onClick={() => void chat.startVoice()}>
-                  <Mic />
-                  Voice
+                <button
+                  type="button"
+                  ref={voiceButton}
+                  className="mode"
+                  disabled={working}
+                  lang={locale}
+                  onClick={() => setShowVoiceSetup(true)}
+                >
+                  <Mic aria-hidden="true" />
+                  {voiceSetupCopy[locale].voice}
                 </button>
               )}
               {state.busy ? (

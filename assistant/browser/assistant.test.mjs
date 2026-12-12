@@ -195,6 +195,15 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
       const { targetInfo } = await cdp.send('Target.getTargetInfo');
       // A missing worker loads the SDK on demand and returns the visitor to the same text conversation.
       await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
+      const language = a.frame.getByRole('combobox', { name: 'Spoken language' });
+      assert.equal(await language.inputValue(), 'en');
+      await language.selectOption('fa');
+      assert.ok(!a.urls.some((href) => href.startsWith(widget + '/assets/nostrai-voice-')));
+      assert.ok(!a.urls.includes(widget + '/api/assistant/voice'));
+      await a.frame.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
+      assert.equal(await language.inputValue(), 'fa');
+      await a.frame.getByRole('button', { name: 'Start voice', exact: true }).click();
       await a.frame.getByRole('alert').filter({ hasText: 'Voice is unavailable' }).waitFor();
       assert.ok(a.urls.some((href) => href.startsWith(widget + '/assets/nostrai-voice-')));
       await a.frame.getByRole('button', { name: 'Stop response' }).waitFor({ state: 'hidden' });
@@ -212,6 +221,8 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
         'denied',
       );
       await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
+      await language.selectOption('');
+      await a.frame.getByRole('button', { name: 'Start voice', exact: true }).click();
       await a.frame.getByRole('alert').filter({ hasText: 'Microphone access was denied' }).waitFor();
       await a.frame.getByRole('button', { name: 'Stop response' }).waitFor({ state: 'hidden' });
     }
@@ -231,6 +242,12 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
     assert.ok(bounds.height <= 740 && bounds.height >= 730);
     assert.equal(await b.frame.locator('body').evaluate((el) => el.scrollWidth <= innerWidth), true);
     await screenshot('mobile', b.page);
+    await b.frame.getByRole('button', { name: 'Voice', exact: true }).click();
+    const consent = b.frame.getByRole('button', { name: 'Start voice', exact: true });
+    const startBounds = await consent.boundingBox();
+    assert.ok(startBounds && startBounds.y >= 0 && startBounds.y + startBounds.height <= bounds.height);
+    assert.ok(await b.frame.locator('body').evaluate((el) => el.scrollWidth <= innerWidth));
+    await b.frame.getByRole('button', { name: 'Cancel', exact: true }).click();
     await b.context.close();
     await a.context.close();
   });
