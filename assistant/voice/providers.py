@@ -75,6 +75,11 @@ def recognizer(selected_language):
 
 
 def build_models(max_tokens: int, selected_language: str | None = None) -> dict:
+    if value := os.getenv('ASSISTANT_VOICE_MAX_OUTPUT_TOKENS'):
+        limit = int(value)
+        if not 1 <= limit <= 4096:
+            raise ValueError('ASSISTANT_VOICE_MAX_OUTPUT_TOKENS must be between 1 and 4096')
+        max_tokens = min(max_tokens, limit)
     stt = recognizer(selected_language)
     mode = os.getenv('ASSISTANT_VOICE_MODE', 'pipeline')
     if mode == 'realtime':

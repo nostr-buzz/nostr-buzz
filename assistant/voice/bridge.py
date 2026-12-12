@@ -78,3 +78,4 @@ class VoiceTurn:
         self.id = str(uuid4())
         self.text = text
         self.baseline = (0, 0)
+        self.reviewed = False
