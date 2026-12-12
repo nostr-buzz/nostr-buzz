@@ -3368,7 +3368,6 @@ export const fa: Record<string, string> = {
   "Show less": "کمتر",
   "Show all {n}": "نمایش هر {n} نفر",
   "You paid your share": "سهمت را پرداختی",
-  "They get it when their wallet is next online.": "وقتی کیف پولش آنلاین شود به دستش می‌رسد.",
   "They have no lightning address yet.": "هنوز آدرس لایتنینگ ندارد.",
   "Pay your share": "پرداخت سهم",
   "To": "به",

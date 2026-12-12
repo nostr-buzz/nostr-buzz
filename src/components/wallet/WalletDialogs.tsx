@@ -170,7 +170,7 @@ type SendStep =
   | Extract<PaymentRequest['step'], { name: 'amount' }>
   | (Extract<PaymentRequest['step'], { name: 'confirm' }> & { lnurlNote?: { text: string; shared: boolean; public?: boolean }; omitWalletMetadata?: boolean })
   | { name: 'paying'; sats: number }
-  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; waiting?: boolean; feedback?: string; sharingFeedback?: string };
+  | { name: 'done'; sats: number; feeSats?: number; pending?: boolean; feedback?: string; sharingFeedback?: string };
 
 function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) {
   const location = useLocation();
@@ -308,7 +308,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
       const note = lnurlNote?.shared && lnurlNote.text ? { comment: lnurlNote.text } : lnurlNote?.text ?? comment.trim();
       const result = await payInvoiceWithNote(backend, invoice, note, confirmation.omitWalletMetadata);
       if (controller.signal.aborted) return;
-      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, waiting: result.awaitingRecipient, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
+      setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -477,12 +477,11 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 <Check className="size-7" />
               </span>
               <p className="font-display text-xl font-bold">
-                {step.pending && !step.waiting
+                {step.pending
                   ? tf('Sending {sats} sats', { sats: step.sats.toLocaleString() })
                   : tf('Sent {sats} sats', { sats: step.sats.toLocaleString() })}
               </p>
-              {step.pending && <p className="text-sm text-muted-foreground">{step.waiting ? t('They get it when their wallet is next online.')
-                : t('Check wallet history for confirmation before sending again.')}</p>}
+              {step.pending && <p className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
               {step.feedback && <p className="text-sm text-muted-foreground">{step.feedback}</p>}
               {step.sharingFeedback && <p className="text-sm text-muted-foreground">{step.sharingFeedback}</p>}
               {step.feeSats !== undefined && <p className="text-sm text-muted-foreground">{step.feeSats === 0 ? t('No fee') : tf('Fee: {sats} sats', { sats: step.feeSats.toLocaleString() })}</p>}

@@ -3368,7 +3368,6 @@ export const ar: Record<string, string> = {
   "Show less": "عرض أقل",
   "Show all {n}": "عرض الكل ({n})",
   "You paid your share": "دفعت حصتك",
-  "They get it when their wallet is next online.": "تصله عند اتصال محفظته.",
   "They have no lightning address yet.": "ليس لديه عنوان لايتنينغ بعد.",
   "Pay your share": "ادفع حصتك",
   "To": "إلى",

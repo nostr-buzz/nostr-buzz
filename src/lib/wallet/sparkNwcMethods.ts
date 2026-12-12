@@ -233,7 +233,8 @@ async function payInvoice(wallet: WalletBackend, params: Record<string, unknown>
   const preimage = verifiedPreimage(payment.preimage, paymentHash);
   // A note is an annotation on the submitted payment. A history storage error must never invite a second debit.
   const save = wallet.saveSharedOutgoingMessage;
-  if (save && (preimage || payment.pending)) {
+  // A direct Spark transfer is paid without a preimage: its transfer still carries the note.
+  if (save && (preimage || payment.pending || payment.transferId)) {
     await optionalAnnotation(async () => {
       const message = paymentMetadataMessage(params.metadata, sats * 1000, descriptionHash);
       if (message) await save.call(wallet, { paymentHash, transferId: payment.transferId, message });

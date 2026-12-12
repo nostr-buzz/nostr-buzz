@@ -18,8 +18,7 @@ import { fetchLnurlPay, fetchZapInvoice, type LnurlPay, requireLocalSparkRoute }
 import { zapRequestRelays, zapTemplate } from '@/lib/zapRequest';
 
 /** `pending`: the wallet took it but hasn't confirmed it yet. */
-/** `waiting`: sent, and the recipient's wallet has yet to pick it up. `pending`: the outcome is not known. */
-export type QuickZapResult = 'paid' | 'waiting' | 'pending';
+export type QuickZapResult = 'paid' | 'pending';
 
 /**
  * A zap without the zap window: the connected wallet pays a fixed amount to an event's author
@@ -75,7 +74,7 @@ export function useQuickZap() {
         if (!(error instanceof NwcMetadataRejectedError)) throw error;
         result = await payInvoiceWithNote(backend, invoice, note, true);
       }
-      return !result.pending ? 'paid' : result.awaitingRecipient ? 'waiting' : 'pending';
+      return result.pending ? 'pending' : 'paid';
     } catch (error) {
       if (alreadyPaid(error)) return 'paid';
       throw error;
