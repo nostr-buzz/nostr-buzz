@@ -25,6 +25,7 @@ The prefix for **every variable** below is `ASSISTANT_`. The service reads confi
 | SESSION_SECONDS, VOICE_SECONDS | Max session age (1200) and max seconds per voice room (300). The earlier deadline applies. |
 | MAX_SESSIONS, MAX_VOICE_SESSIONS | 64 anonymous conversations, 8 voice rooms. |
 | MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS, MAX_HISTORY_CHARS | Per-turn input (2000 characters), requested completion ceiling (512 tokens), rolling history (10000 characters). |
+| MAX_SOURCES, MAX_EXCERPT_CHARS | Text and voice turns include up to 4 sources with 1600 characters per excerpt by default. On CPU-only servers, measure response time and citation quality with 2 sources and 700 characters per excerpt. Valid ranges are 1–4 sources and 384–1600 characters. |
 | MAX_SESSION_TURNS, TURNS_PER_SESSION_MINUTE | 40 total turns, 12 turns per minute. |
 | REQUESTS_PER_IP_MINUTE, SESSIONS_PER_IP_MINUTE | 90 non-config public requests and 4 new sessions per minute per address. IP window counters exist only in memory. |
 | DAILY_TOKENS, DAILY_VOICE_SECONDS | Global UTC admission ceilings, 500000 combined input/output tokens and 3600 open-room seconds. |
@@ -36,6 +37,8 @@ The prefix for **every variable** below is `ASSISTANT_`. The service reads confi
 The service validates required settings and populated retrieval sources before listening. Test the configured provider with the public text route, then test a real microphone from the widget before enabling public traffic. The separate room clocks and server-side room deletion cover connected users after JWT expiry. A visitor token is valid for initial join for at most 60 seconds and allows publishing only microphone audio. The worker receives a per-room lease over explicit server-side dispatch. Admission tokens and transcripts never appear in URLs.
 
 ### Operator endpoints and state
+
+`POST /api/assistant/voice` accepts `{}` for the default recognizer or a `language` from the configured `LANGUAGES` list. The API binds the selected language to the voice room and supplies it to the worker during admission.
 
 The TLS proxy should expose only the six public widget routes under `/api/assistant/`. Keep `GET /healthz`, `GET /internal/assistant/stats`, and `POST /internal/assistant/{join,context,turn,cancel,end}` on the internal network. The statistics route requires the admin bearer and the worker routes require the worker bearer plus their individual room lease. The landing page only needs `GET /api/assistant/config`.
 

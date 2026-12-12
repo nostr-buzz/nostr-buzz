@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { Answer } from './Answer';
 import { readReply, sourcesOf, type AssistantConfig } from './api';
 import { Conversation } from './conversation';
+import { VoiceSetup } from './VoiceSetup';
+import { preferredVoiceLanguage, voiceSetupLocale } from './voiceLanguage';
 
 const config: AssistantConfig = {
   enabled: true,
@@ -87,41 +89,99 @@ describe('assistant output and session lifetime', () => {
     expect(chat.snapshot().messages).toHaveLength(0);
   });
 
-  it('interrupts a voice response, releases the mic on minimize and continues the history in text', async () => {
-    vi.stubGlobal('isSecureContext', true);
-    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true });
-    const requests: string[] = [];
-    const fetch = vi.fn(async (path: string, options: RequestInit) => {
-      requests.push(options.method + ' ' + path);
-      if (path.endsWith('sessions') && options.method === 'POST')
-        return Response.json({ token: 'session', expiresAt: Date.now() + 60000 });
-      if (path.endsWith('/voice') && options.method === 'POST')
-        return Response.json({ url: 'wss://voice.test', token: 'grant', expiresAt: Date.now() + 60000 });
-      if (path.endsWith('/history'))
-        return Response.json({ messages: [{ role: 'assistant', content: 'Earlier speech' }] });
-      if (path.endsWith('/chat')) return new Response('{"type":"delta","text":"Then text"}\n{"type":"done"}\n');
-      return new Response(null, { status: 204 });
-    });
-    vi.stubGlobal('fetch', fetch);
-    connect.mockImplementation(async (_grant, _signal, events) => {
-      events.state('Listening');
-      return fakeVoice;
-    });
-    const chat = new Conversation(config);
-    await chat.startVoice();
-    expect(chat.snapshot().voice).toBe('Listening');
-    await chat.toggleMute();
-    expect(fakeVoice.mute).toHaveBeenCalledWith(true);
-    await chat.interrupt();
-    expect(requests).toContain('POST /api/assistant/interrupt');
-    chat.suspend();
-    await chat.endVoice();
-    expect(fakeVoice.stop).toHaveBeenCalledOnce();
-    expect(requests).toContain('DELETE /api/assistant/voice');
-    expect(chat.snapshot().messages[0].content).toBe('Earlier speech');
-    await chat.send('Continue');
-    expect(chat.snapshot().messages.at(-1)?.content).toBe('Then text');
-    expect(requests.filter((request) => request === 'POST /api/assistant/sessions')).toHaveLength(1);
-    chat.clear();
+  it('offers configured voice languages with native names and a browser-language default', () => {
+    expect(preferredVoiceLanguage(['en', 'fa', 'ar'], ['fa-IR', 'en'])).toBe('fa');
+    expect(preferredVoiceLanguage(['en', 'ar', 'ar-EG'], ['ar-EG'])).toBe('ar-EG');
+    expect(preferredVoiceLanguage(['fa', 'ar'], ['de', 'ar-OM'])).toBe('ar');
+    expect(preferredVoiceLanguage(['en', 'fa'], ['ja-JP'])).toBe('');
+    const change = vi.fn(),
+      start = vi.fn(),
+      cancel = vi.fn();
+    const view = render(
+      <VoiceSetup
+        languages={['en', 'fa', 'ar']}
+        locale={voiceSetupLocale('fa-IR')}
+        language="fa"
+        change={change}
+        start={start}
+        cancel={cancel}
+      />,
+    );
+    const select = view.getByRole('combobox', { name: 'زبان مکالمه' });
+    expect(select).toHaveFocus();
+    expect(select).toHaveValue('fa');
+    expect(view.getByRole('option', { name: 'فارسی' })).toHaveValue('fa');
+    expect(view.getByRole('option', { name: 'العربية' })).toHaveValue('ar');
+    fireEvent.change(select, { target: { value: '' } });
+    expect(change).toHaveBeenCalledWith('');
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: 'انصراف' }));
+    expect(cancel).toHaveBeenCalledOnce();
+    view.rerender(
+      <VoiceSetup
+        languages={['ar']}
+        locale={voiceSetupLocale('ar-OM')}
+        language=""
+        change={change}
+        start={start}
+        cancel={cancel}
+      />,
+    );
+    expect(view.getByRole('combobox', { name: 'لغة المحادثة' })).toHaveValue('');
+    fireEvent.click(view.getByRole('button', { name: 'بدء المحادثة' }));
+    expect(start).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    ['fa', { language: 'fa' }],
+    [undefined, {}],
+    ['zz', {}],
+  ] as const)(
+    'starts voice with the supported language preference %s, then releases the mic and continues in text',
+    async (language, expectedBody) => {
+      vi.stubGlobal('isSecureContext', true);
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: { getUserMedia: vi.fn() },
+        configurable: true,
+      });
+      const requests: string[] = [];
+      const fetch = vi.fn(async (path: string, options: RequestInit) => {
+        requests.push(options.method + ' ' + path);
+        if (path.endsWith('sessions') && options.method === 'POST')
+          return Response.json({ token: 'session', expiresAt: Date.now() + 60000 });
+        if (path.endsWith('/voice') && options.method === 'POST')
+          return Response.json({ url: 'wss://voice.test', token: 'grant', expiresAt: Date.now() + 60000 });
+        if (path.endsWith('/history'))
+          return Response.json({ messages: [{ role: 'assistant', content: 'Earlier speech' }] });
+        if (path.endsWith('/chat'))
+          return new Response('{"type":"delta","text":"Then text"}\n{"type":"done"}\n');
+        return new Response(null, { status: 204 });
+      });
+      vi.stubGlobal('fetch', fetch);
+      connect.mockImplementation(async (_grant, _signal, events) => {
+        events.state('Listening');
+        return fakeVoice;
+      });
+      const chat = new Conversation(config);
+      await chat.startVoice(language);
+      const voicePost = fetch.mock.calls.find(
+        ([path, init]) => path.endsWith('/voice') && init.method === 'POST',
+      );
+      expect(voicePost?.[1].body).toBe(JSON.stringify(expectedBody));
+      expect(chat.snapshot().voice).toBe('Listening');
+      await chat.toggleMute();
+      expect(fakeVoice.mute).toHaveBeenCalledWith(true);
+      await chat.interrupt();
+      expect(requests).toContain('POST /api/assistant/interrupt');
+      chat.suspend();
+      await chat.endVoice();
+      expect(fakeVoice.stop).toHaveBeenCalledOnce();
+      expect(requests).toContain('DELETE /api/assistant/voice');
+      expect(chat.snapshot().messages[0].content).toBe('Earlier speech');
+      await chat.send('Continue');
+      expect(chat.snapshot().messages.at(-1)?.content).toBe('Then text');
+      expect(requests.filter((request) => request === 'POST /api/assistant/sessions')).toHaveLength(1);
+      chat.clear();
+    },
+  );
 });

@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sys
 import time
 import unittest
 from types import SimpleNamespace
@@ -10,11 +11,75 @@ from livekit.agents import StopResponse, llm
 from livekit.local_inference import init_eot
 
 from bridge import Bridge, VoiceTurn, safe_input
-from providers import build_models
-from worker import AGENT_ID, Guide, accept, history, run_voice
+from local_stt import LocalSTT
+from providers import LanguageRoutedTTS, build_models, recognizer
+from worker import AGENT_ID, Guide, accept, build_session, history, run_voice
 
 
 class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
+    def test_local_recognition_routes_only_configured_languages(self):
+        env = {'ASSISTANT_VOSK_LANGUAGE_MODELS':'{"fa":"/models/fa"}', 'ASSISTANT_STT_PROVIDER':'openai',
+               'ASSISTANT_STT_API_KEY':'unused','ASSISTANT_STT_MODEL':'fixture'}
+        with patch.dict(os.environ, env, clear=True):
+            local = recognizer('fa-IR')
+            self.assertIsInstance(local, LocalSTT)
+            self.assertTrue(local.capabilities.manual_flush)
+            self.assertEqual(local.model_path, '/models/fa')
+            self.assertNotIsInstance(recognizer('en'), LocalSTT)
+
+    async def test_streaming_local_words_and_finalization(self):
+        recognizer_impl = Mock()
+        recognizer_impl.AcceptWaveform.return_value = False
+        recognizer_impl.PartialResult.return_value = '{"partial":"سلام"}'
+        recognizer_impl.FinalResult.return_value = '{"text":"سلام دنیا"}'
+        module = SimpleNamespace(KaldiRecognizer=lambda *args: recognizer_impl)
+        with patch.dict(sys.modules, {'vosk':module}), patch('local_stt.load_model', return_value=object()):
+            stream = LocalSTT('fa','/models/fa').stream()
+            try:
+                stream.push_frame(rtc.AudioFrame.create(16000,1,3200))
+                stream.end_input()
+                async with asyncio.timeout(3):
+                    events = [event async for event in stream]
+                words = [alt.text for event in events for alt in event.alternatives]
+                self.assertEqual(words, ['سلام', 'سلام دنیا'])
+                recognizer_impl.Reset.assert_called_once()
+            finally:
+                await stream.aclose()
+
+    def test_ollama_uses_its_enforced_token_limit_field(self):
+        env = {'ASSISTANT_LLM_TOKEN_FIELD':'max_tokens', 'ASSISTANT_STT_MODEL':'fixture',
+               'ASSISTANT_STT_API_KEY':'unused','ASSISTANT_LLM_MODEL':'fixture','ASSISTANT_LLM_API_KEY':'unused',
+               'ASSISTANT_TTS_MODEL':'fixture','ASSISTANT_TTS_API_KEY':'unused','ASSISTANT_TTS_VOICE':'fixture'}
+        with patch.dict(os.environ, env, clear=True), patch('providers.openai.LLM') as constructor:
+            build_models(64)
+            self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':64})
+            with patch.dict(os.environ, {'ASSISTANT_VOICE_MAX_OUTPUT_TOKENS':'48'}):
+                build_models(128)
+                self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':48})
+                build_models(32)
+                self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':32})
+
+    def test_configured_pipeline_timeout_does_not_repeat_slow_requests(self):
+        with patch.dict(os.environ, {'ASSISTANT_TURN_DETECTOR':'vad','ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS':'45'}):
+            opts = build_session({}, None).conn_options.llm_conn_options
+            self.assertEqual((opts.timeout, opts.max_retry), (45, 0))
+        with patch.dict(os.environ, {'ASSISTANT_TURN_DETECTOR':'vad','ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS':'0'}):
+            with self.assertRaisesRegex(ValueError, 'TIMEOUT_SECONDS'):
+                build_session({}, None)
+
+    async def test_sentence_language_selects_an_independent_voice_per_request(self):
+        voices = {'fa': ['fa-model', 'amir'], 'ar': ['ar-model', 'kareem']}
+        synth = LanguageRoutedTTS(model='en-model', voice='ljspeech', routes=voices, api_key='unused')
+        self.addAsyncCleanup(synth.aclose)
+        # Stop before network IO and capture the model and voice at SDK request creation.
+        with patch('livekit.plugins.openai.TTS.synthesize', new=lambda backend, text: (backend.model, backend._opts.voice)):
+            self.assertEqual(synth.synthesize('کلید خصوصی خود را در جای امن نگه دارید.'), ('fa-model', 'amir'))
+            self.assertEqual(synth.synthesize('۱۲۳.'), ('fa-model', 'amir'))
+            self.assertEqual(synth.synthesize('احتفظ بنسخة من مفتاحك الخاص في مكان آمن.'), ('ar-model', 'kareem'))
+            self.assertEqual(synth.synthesize('Keep your private key in a safe place.'), ('en-model', 'ljspeech'))
+        with self.assertRaisesRegex(ValueError, 'LANGUAGE_VOICES'):
+            LanguageRoutedTTS(model='default', voice='voice', routes={'fa': 'amir'}, api_key='unused')
+
     def test_guard_and_history(self):
         for text in ['', 'nsec1' + 'q' * 48, 'bunker://fixture', 'f' * 64, 'A' * 9000, 'abandon ' * 12, 'رمز عبور من محرمانه‌است', 'cashuA' + 'X' * 24]:
             self.assertFalse(safe_input(text))
@@ -55,6 +120,27 @@ class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(unsafe, ctx.items[-1].text_content)
             self.assertEqual(guide.update_chat_ctx.await_count, int(native))
             self.assertEqual(bridge.call.await_args.args, ('context',))
+            self.assertEqual(bridge.call.await_args.kwargs.get('acceptsReviewedReply'), None if native else True)
+
+    async def test_reviewed_turn_uses_exact_words_and_settles_audible_prefix(self):
+        reviewed = 'Keep your backup offline. Store it somewhere safe.'
+        admission = {'instructions':'policy','history':[], 'participantIdentity':'v','maxOutputTokens':128}
+        bridge = Mock(call=AsyncMock(return_value={'maxOutputTokens':0,'sources':[], 'context':'', 'history':[],
+                                                   'reviewedReply':reviewed}))
+        guide = Guide(bridge, admission, Mock())
+        turn_ctx = llm.ChatContext.empty()
+        with patch.object(type(guide), 'session', new=Mock(llm=None)):
+            await guide.on_user_turn_completed(turn_ctx, llm.ChatMessage(role='user',content=['How do I back up?']))
+        turn = guide.pending
+        with patch('worker.Agent.default.llm_node', side_effect=AssertionError('Unexpected LLM call')):
+            self.assertEqual([chunk async for chunk in guide.llm_node(turn_ctx, [], None)], [reviewed])
+        guide.usage = (412, 48)
+        handle = Mock(wait_for_playout=AsyncMock(), chat_items=[llm.ChatMessage(role='assistant',
+                      content=['Keep your backup offline.'], interrupted=True)])
+        await guide.settle(handle, turn)
+        fields = bridge.call.await_args.kwargs
+        self.assertEqual((fields['assistantText'], fields['inputTokens'], fields['outputTokens']),
+                         ('Keep your backup offline.', 0, 0))
 
     async def test_no_generation_without_budget_or_on_secret(self):
         admission = {'instructions':'policy','history':[], 'participantIdentity':'v','maxOutputTokens':128}
@@ -100,6 +186,8 @@ class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
             models = build_models(256)
         self.assertFalse(models['llm'].capabilities.turn_detection)
         self.assertTrue(models['stt'].capabilities.streaming)
+        with patch.dict(os.environ, {**env, 'ASSISTANT_STT_PROVIDER':'openai-segmented'}):
+            self.assertFalse(build_models(256)['stt'].capabilities.streaming)
 
     async def test_interrupted_reply_persists_only_played_words(self):
         bridge = Mock(call=AsyncMock())

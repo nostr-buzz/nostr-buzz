@@ -134,6 +134,94 @@ test('real HTTP SSE → NDJSON pipeline grounds answers, preserves multilingual 
   assert.equal((await api.request('/api/assistant/history', { auth: alice })).status, 401);
 });
 
+test('CPU prompt limits keep returned citations in sync with the excerpts sent to the model', async () => {
+  const limits = configFrom({ ASSISTANT_MAX_SOURCES: '1', ASSISTANT_MAX_EXCERPT_CHARS: '700' });
+  const api = await setup({ maxSources: limits.maxSources, maxExcerpt: limits.maxExcerpt }, {
+    retrieve: (_query, { limit }) => {
+      assert.equal(limit, 1);
+      return [{ ...doc, text: 'a'.repeat(700) + 'omitted passage' }, { ...doc, id: 'unused' }];
+    },
+    completion: async (config, messages, signal, send) => {
+      const question = messages.at(-1).content;
+      assert.ok(question.includes('a'.repeat(700)));
+      assert.ok(!question.includes('omitted passage') && !question.includes('unused'));
+      return constant(config, messages, signal, send);
+    },
+  });
+  const events = await parse(await api.send(await api.join()));
+  assert.deepEqual(events[0].sources.map(source => source.id), [doc.id]);
+  assert.equal(events.at(-1).type, 'done');
+});
+
+const receiptSource = {
+  id: 'nip-57', title: 'NIP-57 — Lightning Zaps',
+  url: 'https://github.com/nostr-protocol/nips/blob/' + 'a'.repeat(40) + '/57.md',
+  text: 'The receiving wallet sends a signed kind 9735 receipt.',
+};
+const receiptQuestion = 'ما هو إيصال زاب في NIP-57؟ أجب بجملة واحدة بالعربية.';
+
+test('reviewed text uses only its verified source and normal session controls with zero model usage', async () => {
+  let calls = 0;
+  const api = await setup({ dailyTokens: 1, maxTurns: 1 }, {
+    retrieve: () => [doc, receiptSource],
+    completion: async () => { calls++; throw new Error('Model should not be called'); },
+  });
+  const visitor = await api.join(), other = await api.join(), id = randomUUID();
+  const events = await parse(await api.send(visitor, receiptQuestion, id));
+  assert.equal(events.at(-1).type, 'done');
+  assert.deepEqual(events[0].sources, [
+    { id: receiptSource.id, title: receiptSource.title, url: receiptSource.url },
+  ]);
+  const answer = events.filter(event => event.type === 'delta').map(event => event.text).join('');
+  assert.match(answer, /9735|٩٧٣٥/u);
+  assert.deepEqual(await api.history(visitor), [
+    { role: 'user', content: receiptQuestion }, { role: 'assistant', content: answer },
+  ]);
+  assert.deepEqual(await api.history(other), []);
+  assert.equal((await api.send(visitor, receiptQuestion, id)).status, 409);
+  assert.equal((await api.send(visitor, receiptQuestion)).status, 429);
+  assert.equal((await api.send(other, 'Explain alternative relay filtering implementations.')).status, 429);
+  const { completed, input_tokens, output_tokens, estimated_micro_usd } = await api.stats();
+  assert.deepEqual([completed, calls, input_tokens, output_tokens, estimated_micro_usd], [1, 0, 0, 0, 0]);
+});
+
+test('only a direct-speech worker gets the reviewed answer, source and unbilled model turn', async () => {
+  let grant;
+  const api = await setup({ voiceEnabled: true }, {
+    retrieve: () => [doc, receiptSource],
+    voice: {
+      create: async data => { grant = data; return { token: 'visitor' }; },
+      close: async () => {},
+    },
+  });
+  const visitor = await api.join();
+  assert.equal((await api.post('/api/assistant/voice', visitor)).status, 201);
+  const bridge = (action, data) => api.post('/internal/assistant/' + action, worker, {
+    ...data, room: grant.room, lease: grant.lease,
+  });
+  const legacyTurn = randomUUID();
+  const legacy = await (await bridge('context', { text: receiptQuestion, turnId: legacyTurn })).json();
+  assert.equal(legacy.reviewedReply, undefined);
+  assert.equal(legacy.sources.length, 2);
+  assert.ok((await api.stats()).input_tokens > 0);
+  assert.equal((await bridge('turn', { turnId: legacyTurn, userText: receiptQuestion, assistantText: 'Spoken answer',
+    inputTokens: 13, outputTokens: 7 })).status, 200);
+  const before = await api.stats();
+  const turnId = randomUUID();
+  const reviewed = await (await bridge('context', { acceptsReviewedReply: true, text: receiptQuestion, turnId })).json();
+  assert.match(reviewed.reviewedReply, /9735|٩٧٣٥/u);
+  assert.deepEqual(reviewed.sources.map(source => source.url), [receiptSource.url]);
+  assert.equal((await api.stats()).input_tokens, before.input_tokens);
+  const commit = { turnId, userText: receiptQuestion };
+  assert.equal((await bridge('turn', { ...commit, assistantText: 'Unrelated reply' })).status, 400);
+  const audible = reviewed.reviewedReply.split(/\s+/u).slice(0, 3).join(' ') + '…';
+  assert.equal((await bridge('turn', { ...commit, assistantText: audible })).status, 200);
+  assert.equal((await api.history(visitor)).at(-1).content, audible);
+  const after = await api.stats();
+  assert.deepEqual([after.input_tokens, after.output_tokens, after.estimated_micro_usd],
+    [before.input_tokens, before.output_tokens, before.estimated_micro_usd]);
+});
+
 test('credentials blocked before retrieval and completion, known mnemonic sequences blocked within text', async () => {
   const prompts = [];
   const api = await setup(
@@ -255,7 +343,10 @@ test('voice grants bridge both modes, bind worker lease, limit rooms, deduplicat
   const a = await api.join(),
     b = await api.join();
   await parse(await api.send(a));
-  const grant = await api.post('/api/assistant/voice', a);
+  for (const options of [{ language: 'unsupported' }, { language: ['fa'] }, { model: 'unknown' }]) {
+    assert.equal((await api.post('/api/assistant/voice', a, options)).status, 400);
+  }
+  const grant = await api.post('/api/assistant/voice', a, { language: 'fa' });
   assert.equal(grant.status, 201);
   assert.ok(!(await grant.text()).includes(v.lease));
   assert.equal((await api.post('/api/assistant/voice', b)).status, 429);
@@ -264,6 +355,7 @@ test('voice grants bridge both modes, bind worker lease, limit rooms, deduplicat
   assert.equal((await bridge('join', {}, a)).status, 403);
   assert.equal((await bridge('join', { lease: 'invalid' })).status, 410);
   const ctx = await (await bridge('join')).json();
+  assert.equal(ctx.language, 'fa');
   assert.equal(ctx.history.length, 2);
   assert.equal(ctx.participantIdentity, v.participantIdentity);
   const turnId = randomUUID();

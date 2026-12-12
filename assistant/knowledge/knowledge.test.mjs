@@ -6,8 +6,37 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openIndex, refresh } from './refresh.mjs';
 import { search } from './index.mjs';
+import { reviewedAnswer } from './reviewed.mjs';
 
 const ids = ['01','04','05','07','17','19','42','44','46','57','65','98'];
+test('reviewed beginner answers require a specific question and its indexed immutable source', () => {
+  const revision = 'b'.repeat(40);
+  const docs = [
+    {id:'nip-57', url:'https://github.com/nostr-protocol/nips/blob/' + revision + '/57.md'},
+    {id:'buzz-key-backup', url:'https://github.com/nostr-buzz/nostr-buzz/blob/' + revision + '/src/components/auth/KeyBackup.tsx'},
+    {id:'nip-01', url:'https://github.com/nostr-protocol/nips/blob/' + revision + '/01.md'},
+  ];
+  for (const [question, source, sample] of [
+    ['What is a zap receipt?', docs[0], '9735'],
+    ['ما هو إيصال زاب في NIP-57؟ أجب بجملة واحدة بالعربية.', docs[0], 'بعد سدادها'],
+    ['رسید زپ چیست؟', docs[0], 'فاکتور پرداخت شده'],
+    ['Please explain how people can safely back up their private key.', docs[1], 'offline backup'],
+    ['چطور از کلید خصوصی خودم نسخهٔ پشتیبان بگیرم؟', docs[1], 'پشتیبان آفلاین'],
+    ['تو در یه جمله بگو چطور می‌تونم از کلید خصوصی خود نسخه پشتیبان بگیرن', docs[1], 'پشتیبان آفلاین'],
+    ['كيف أحتفظ بنسخة احتياطية من مفتاحي الخاص؟', docs[1], 'دون اتصال'],
+    ['What are Nostr relays?', docs[2], 'subscription filters'],
+    ['ما دور خادم الترحيل في شبكة نوستر؟', docs[2], 'الأحداث'],
+  ]) {
+    const answer = reviewedAnswer(question, docs);
+    assert.equal(answer?.source, source, question);
+    assert.ok(answer.text.includes(sample));
+  }
+  for (const question of ['How do I validate a zap receipt?', 'What is a zap receipt? Can you show code?',
+    'How do I back up my Bitcoin wallet?', 'What is a zap receipt in NIP-17?']) {
+    assert.equal(reviewedAnswer(question, docs), undefined);
+  }
+  assert.equal(reviewedAnswer('What is a zap receipt?', [{id:'nip-57', url:'https://example.com/57.md'}]), undefined);
+});
 function referenceFixture() {
   const commit = 'a'.repeat(40), tree = 'b'.repeat(40);
   const files = new Map([['README.md', ids.map(id => '- [NIP-' + id + ': Document ' + id + '](' + id + '.md)' +
@@ -38,9 +67,22 @@ test('verified status, multilingual queries, immutable citations and unknown NIP
   assert.match(result.url,/github.com\/nostr-protocol\/nips\/blob\/[a-f0-9]{40}\/04.md$/);
   assert.ok(Date.parse(result.updatedAt));
   assert.equal(search(db,'زپ چیست؟')[0].id,'nip-57');
+  assert.match(search(db,'ما هو إيصال الزاب؟')[0].text.slice(0,700),/9735 إيصال تصدره خدمة المستلم بعد سداد الفاتورة/);
   assert.equal(search(db,'What is Nostr?')[0].id,'nip-01');
+  for (const question of ['What are Nostr relays?', 'رله در نستر چه کاری انجام می‌دهد؟', 'نقش رله در NIP-01 چیست؟']) {
+    const [relay] = search(db, question, {limit:1});
+    assert.equal(relay.id,'nip-01');
+    assert.match(relay.text.slice(0,700),/رویدادهای مطابق فیلتر را به مشترکان می‌فرستد/);
+    assert.match(relay.url,/\/01\.md$/);
+  }
   assert.deepEqual(search(db,'NIP-999'),[]);
   assert.deepEqual(search(db,'"+))'),[]);
+  db.prepare('INSERT INTO documents VALUES(?,?,?,?,?,?)').run('buzz-key-backup','Account key backup','https://nostr.buzz','v1','v1','2026-01-01');
+  db.prepare('INSERT INTO chunks(document,title,body) VALUES(?,?,?)').run('buzz-key-backup','Account key backup','Keep a private offline backup.');
+  for (const question of ['How do I back up my private key?', 'چطور از کلید خصوصی‌ام پشتیبان بگیرم؟', 'كيف أحتفظ بنسخة احتياطية من مفتاحي الخاص؟']) {
+    assert.deepEqual(search(db,question).map(row => row.id), ['buzz-key-backup']);
+  }
+  assert.equal(search(db,'NIP-46 private key backup')[0].id,'nip-46');
 });
 
 test('incremental refresh skips unchanged files and failed refresh preserves the prior index', async t => {
