@@ -30,6 +30,7 @@ import { BRAINSTORM, GAME_KIND, GAME_RELAYS, MAX_GAME_EVENTS, openGames, parseSt
 import { SimplePool } from 'nostr-tools/pool';
 import { publishZap } from './zap-delivery.js';
 import { networkOf, openBudget } from './network.js';
+import { provesSparkKey } from './spark-proof.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
 import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminders.js';
 
@@ -1764,6 +1765,10 @@ async function handleLightning(request, response, pathname, searchParams, header
       return true;
     }
     if (entry.spark !== spark) {
+      // Only the wallet's owner may point an address at it. Apps from before this check send no proof.
+      if (!provesSparkKey(NIP05_DOMAIN, pubkey, spark, body.proof)) {
+        throw new HttpError(body.proof === undefined ? 426 : 403, body.proof === undefined ? 'Update the app to link this wallet.' : 'This wallet did not sign the request.');
+      }
       entry.spark = spark;
       saveNip05();
       log('Lightning address', name);

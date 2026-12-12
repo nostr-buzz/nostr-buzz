@@ -78,9 +78,17 @@ export async function lookupLightningAddress(pubkey: string, signal?: AbortSigna
   return { name: body.name, address: body.address };
 }
 
-/** Make the key's name@NIP05_DOMAIN pay this Spark wallet (its identity public key). */
-export function linkLightningAddress(signer: NostrSigner, spark: string): Promise<{ name: string; address: string }> {
-  return signedPost('/lnaddr/register', { spark }, signer);
+/** The text a Spark wallet signs to show it agrees to be paid for this key's address. The server builds the same one. */
+export function lightningLinkText(pubkey: string, spark: string): string {
+  return `${NIP05_DOMAIN} Lightning address\nnostr:${pubkey}\nspark:${spark}`;
+}
+
+/**
+ * Make the key's name@NIP05_DOMAIN pay this Spark wallet (its identity public key).
+ * `proof` is the wallet's signature of lightningLinkText, so only its owner can link it.
+ */
+export function linkLightningAddress(signer: NostrSigner, spark: string, proof: string): Promise<{ name: string; address: string }> {
+  return signedPost('/lnaddr/register', { spark, proof }, signer);
 }
 
 export function renameLightningAddress(signer: NostrSigner, previous: string, name: string, spark: string): Promise<{ address: string }> {

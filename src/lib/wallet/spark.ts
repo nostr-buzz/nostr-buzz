@@ -235,6 +235,11 @@ export class SparkWallet implements WalletBackend {
     return this.wallet.getIdentityPublicKey();
   }
 
+  /** The wallet's signature of a text (hex, r then s), to show a server who holds this wallet. */
+  signWithIdentity(text: string): Promise<string> {
+    return this.wallet.signMessageWithIdentityKey(text, true);
+  }
+
   subscribe(listener: (event: WalletEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
