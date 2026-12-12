@@ -26,11 +26,13 @@ function send(message) {
   process.send({ ...message, revision }, error => { if (error) fail(); });
 }
 setInterval(() => send({ type: 'heartbeat' }), 10_000).unref();
-// A grant that stays off its relay this long starts again from a new process: a stuck
-// subscription still sends heartbeats, so nothing else would notice it.
-const offlineLimit = 10 * 60_000;
+// A last resort: with every connection off its relay this long, start again from a new process.
+// A stuck subscription still sends heartbeats, so nothing else would notice it. One connection
+// that cannot get ready must not restart the wallet's healthy ones, which may be paying.
+const offlineLimit = 30 * 60_000;
 setInterval(() => {
-  for (const session of sessions.values()) if (!session.ready && Date.now() - session.since > offlineLimit) fail();
+  const all = Array.from(sessions.values());
+  if (all.length && all.every(session => !session.ready && Date.now() - session.since > offlineLimit)) fail();
 }, 60_000).unref();
 
 function callHistory(session, event, action, payload, signal) {

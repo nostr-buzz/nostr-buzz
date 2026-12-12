@@ -48,6 +48,10 @@ services:
     user: "1000:1000"
     read_only: true
     stop_grace_period: 60s
+    # One process per hosted wallet, about 110 MB and 11 threads each, 32 wallets at most.
+    # The limits keep a runaway here from taking the server's other services with it.
+    mem_limit: 8g
+    pids_limit: 1024
     environment:
       PORT: "8788"
       DATA_DIR: /data

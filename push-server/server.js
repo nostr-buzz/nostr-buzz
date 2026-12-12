@@ -29,6 +29,7 @@ import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './support
 import { BRAINSTORM, GAME_KIND, GAME_RELAYS, MAX_GAME_EVENTS, openGames, parseStart, rankOf, replayGame } from './games.js';
 import { SimplePool } from 'nostr-tools/pool';
 import { publishZap } from './zap-delivery.js';
+import { networkOf, openBudget } from './network.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
 import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminders.js';
 
@@ -1466,6 +1467,8 @@ function callSpark(method, params) {
     child.once('disconnect', stopped);
   }
   const { child, pending } = sparkWorker;
+  // Invoice requests wait up to a minute each: never let them pile up ahead of the paid checks.
+  if (method !== 'status' && pending.size >= 48) return Promise.reject(new Error('Spark invoice service busy.'));
   const id = crypto.randomUUID();
   const { promise, resolve, reject } = Promise.withResolvers();
   pending.set(id, { resolve, reject });
@@ -1566,6 +1569,17 @@ function makeZapDelivery(recipient, job, preimage, settledAt) {
   return { receipt, relays: [...new Set([...ZAP_RELAYS, ...wanted.slice(0, 8)])] };
 }
 
+/**
+ * A zap request names relays for its receipt, and whoever writes it chooses them: never let that
+ * reach this server's own network. A relay left out is never acknowledged and stays outstanding.
+ */
+async function publishToPublicRelays(receipt, relays, expiresAt, acknowledge) {
+  const open = await Promise.all(relays.map(async url => {
+    try { return await isPublicHost(new URL(url).hostname) ? url : undefined; } catch { return undefined; }
+  }));
+  return publishZap(receipt, open.filter(Boolean), expiresAt, acknowledge);
+}
+
 function pollEveryThreeSeconds(task, failure) {
   let running = false;
   setInterval(async () => {
@@ -1583,10 +1597,24 @@ pollEveryThreeSeconds(
 // Give fresh receipts their own slots even when a previous payment is retrying a slow relay.
 for (const retry of [false, true]) {
   pollEveryThreeSeconds(
-    () => received.deliver(publishZap, () => log('Zap receipt reached its delivery deadline. Outstanding relays retained in the outbox.'), retry),
+    () => received.deliver(publishToPublicRelays, () => log('Zap receipt reached its delivery deadline. Outstanding relays retained in the outbox.'), retry),
     'Could not check zap delivery.',
   );
 }
+
+/** Who is asking, as the rate limits see them. */
+function clientAddress(request) {
+  const forwarded = process.env.TRUST_PROXY === '1' ? String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
+  return forwarded || request.socket.remoteAddress || '';
+}
+
+/**
+ * Invoices cost the asker nothing, so one network must not be able to use up what everyone
+ * shares: the callback credits below, and a wallet's 64 open invoices. Each network gets 20
+ * invoices a minute, and 30 in ten minutes for any one address (an invoice lives ten minutes).
+ */
+const invoiceBudget = openBudget();
+setInterval(() => invoiceBudget.sweep(), 60_000).unref();
 
 // Shared across IPs and wallets. Bound unauthenticated signature checks and calls to Spark even behind a proxy.
 let callbackCredits = 32;
@@ -1773,6 +1801,11 @@ async function handleLightning(request, response, pathname, searchParams, header
       send(400, { status: 'ERROR', reason: 'Send whole sats.' });
       return true;
     }
+    const network = networkOf(clientAddress(request));
+    if (!invoiceBudget.take('network/' + network, 20, 60_000) || !invoiceBudget.take(`address/${network}/${name}`, 30, 10 * 60_000)) {
+      send(429, { status: 'ERROR', reason: 'Too many invoice requests. Try again later.' });
+      return true;
+    }
     const zapText = searchParams.get('nostr');
     const comment = searchParams.get('comment') ?? '';
     const supportWallet = isSupportWallet(name, entry);
@@ -1786,10 +1819,6 @@ async function handleLightning(request, response, pathname, searchParams, header
     }
     const ordinarySupport = supportWallet && zapText === null;
     const tracked = Boolean(ordinarySupport || comment || zapText !== null);
-    if (tracked && !acceptCallback()) {
-      send(429, { status: 'ERROR', reason: 'Too many invoice requests. Try again later.' });
-      return true;
-    }
     if ([...comment].length > COMMENT_LIMIT || searchParams.getAll('comment').length > 1 ||
         searchParams.getAll('nostr').length > 1 || (zapText !== null && (!zapText || Buffer.byteLength(zapText) > 8192))) {
       send(400, { status: 'ERROR', reason: 'Invalid comment or zap request length.' });
@@ -1802,6 +1831,11 @@ async function handleLightning(request, response, pathname, searchParams, header
         send(400, { status: 'ERROR', reason: zap });
         return true;
       }
+    }
+    // Every invoice is a call to Spark, tracked or not. A request that was refused above costs no credit.
+    if (!acceptCallback()) {
+      send(429, { status: 'ERROR', reason: 'Too many invoice requests. Try again later.' });
+      return true;
     }
     // Snapshot the address before awaiting the issuer. A simultaneous relink must never move this note.
     const { pubkey: owner, spark } = entry;
@@ -2020,8 +2054,7 @@ const server = http.createServer(async (request, response) => {
       response.end();
       return;
     }
-    const forwarded = process.env.TRUST_PROXY === '1' ? String(request.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
-    rateLimit(forwarded || request.socket.remoteAddress || '');
+    rateLimit(clientAddress(request));
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
     if (request.method === 'POST' && pathname === '/dm-read/session') {
       const raw = await readRaw(request);
