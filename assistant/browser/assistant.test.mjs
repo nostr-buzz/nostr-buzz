@@ -193,6 +193,11 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
     if (name === 'chromium') {
       const cdp = await a.context.newCDPSession(a.page);
       const { targetInfo } = await cdp.send('Target.getTargetInfo');
+      // A missing worker loads the SDK on demand and returns the visitor to the same text conversation.
+      await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
+      await a.frame.getByRole('alert').filter({ hasText: 'Voice is unavailable' }).waitFor();
+      assert.ok(a.urls.some((href) => href.startsWith(widget + '/assets/nostrai-voice-')));
+      await a.frame.getByRole('button', { name: 'Stop response' }).waitFor({ state: 'hidden' });
       await cdp.send('Browser.setPermission', {
         browserContextId: targetInfo.browserContextId,
         origin: landing,
