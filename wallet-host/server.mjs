@@ -13,6 +13,18 @@ const posts = ['create', 'list', 'revoke', 'receiving/status', 'receiving/enable
 const paths = new Set(['config', 'health', ...posts].map(name => base + name));
 const relay = 'wss://relay.getalby.com/v1';
 
+/** An IPv4 address, or the /64 an IPv6 address sits in: one customer holds all of a /64. */
+export function network(address) {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  if (isIP(address) !== 6) return address;
+  const [head, tail = ''] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = address.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':') + '::/64';
+}
+
 function origin(value) {
   const url = new URL(value);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -29,7 +41,8 @@ export function startHost(env) {
   if (!Number.isSafeInteger(maxWallets) || maxWallets < 1) throw new Error('Invalid wallet capacity.');
   const vault = openVault(env.MASTER_KEY_FILE, env.HOST_HISTORY_URL);
   const accounts = openAccounts(join(env.DATA_DIR, 'accounts.sqlite'), vault, maxWallets);
-  const supervisor = createSupervisor({ dataDir: env.DATA_DIR, loadWallet: accounts.loadWallet, history: historyBridge(accounts, vault) });
+  const supervisor = createSupervisor({ dataDir: env.DATA_DIR, loadWallet: accounts.loadWallet, history: historyBridge(accounts, vault),
+    log: line => console.log(new Date().toISOString(), line) });
   const creations = new Map();
   const enrollments = new Map();
   let pending = 0;
@@ -37,7 +50,7 @@ export function startHost(env) {
   function admitWallet(req, owner) {
     // nginx-proxy sets X-Real-IP. Only distinct new wallets consume this allowance.
     const ip = req.headers['x-real-ip'];
-    const address = typeof ip === 'string' && isIP(ip) ? ip : req.socket.remoteAddress;
+    const address = network(typeof ip === 'string' && isIP(ip) ? ip : req.socket.remoteAddress ?? '');
     const at = Date.now();
     for (const [key, window] of enrollments) if (window.until <= at) enrollments.delete(key);
     const keys = [owner, 'ip/' + address];

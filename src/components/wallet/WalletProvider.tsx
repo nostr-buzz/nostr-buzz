@@ -67,7 +67,7 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
       backend.historyMessages = (rows, signal) => lookupReceivedMessages(user.signer, user.pubkey, sparkIdentity, rows, signal);
       backend.saveSharedOutgoingMessage = note => saveSharedOutgoingMessage(user.signer, user.pubkey, sparkIdentity, note);
       // name@nostr.buzz pays this wallet; keep the wallet's copy of the address up to date.
-      const service = nostrBuzzAddresses(user.signer, user.pubkey, () => wallet.identityPubkey());
+      const service = nostrBuzzAddresses(user.signer, user.pubkey, () => wallet.identityPubkey(), text => wallet.signWithIdentity(text));
       let addressRevision = 0;
       const remember = <T extends string | undefined,>(address: T): T => {
         addressRevision++;

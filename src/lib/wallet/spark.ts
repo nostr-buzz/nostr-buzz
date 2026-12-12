@@ -117,6 +117,23 @@ function directPayment(terms: ReturnType<typeof decodeMainnetInvoice>, amountSat
   return { invoice: encoded, amount: BigInt(sats), transferId: paymentKey(terms.invoice) };
 }
 
+// The Spark SDK's own grouping (its send-outcome service): from these on the sender is committed.
+const SENDER_COMMITTED = new Set(['TRANSFER_STATUS_SENDER_KEY_TWEAKED', 'TRANSFER_STATUS_RECEIVER_KEY_TWEAK_LOCKED',
+  'TRANSFER_STATUS_RECEIVER_KEY_TWEAK_APPLIED', 'TRANSFER_STATUS_RECEIVER_KEY_TWEAKED', 'TRANSFER_STATUS_RECEIVER_REFUND_SIGNED',
+  'TRANSFER_STATUS_COMPLETED']);
+
+/**
+ * What a direct Spark transfer's status means for the payer. Once the sender's key is tweaked the
+ * sats have left this wallet, and a transfer for a Spark invoice carries no expiry that would
+ * bring them back: it is paid at once, and the recipient's wallet claims it when it is next
+ * online. Before that point the outcome is not known yet. Returned or expired: it never left.
+ */
+export function directTransferOutcome(status: unknown): 'paid' | 'pending' | 'failed' {
+  const text = String(status);
+  if (SENDER_COMMITTED.has(text)) return 'paid';
+  return text === 'TRANSFER_STATUS_RETURNED' || text === 'TRANSFER_STATUS_EXPIRED' ? 'failed' : 'pending';
+}
+
 function isMainnetSparkInvoice(value: string): value is `spark1${string}` {
   return value.startsWith('spark1');
 }
@@ -216,6 +233,11 @@ export class SparkWallet implements WalletBackend {
   /** The wallet's public identity on Spark (what a Lightning address pays to). */
   identityPubkey(): Promise<string> {
     return this.wallet.getIdentityPublicKey();
+  }
+
+  /** The wallet's signature of a text (hex, r then s), to show a server who holds this wallet. */
+  signWithIdentity(text: string): Promise<string> {
+    return this.wallet.signMessageWithIdentityKey(text, true);
   }
 
   subscribe(listener: (event: WalletEvent) => void): () => void {
@@ -322,17 +344,10 @@ export class SparkWallet implements WalletBackend {
     };
   }
 
-  /**
-   * A direct transfer has left this wallet for good the moment Spark accepts it, so it is paid
-   * at once. The recipient's wallet claims it when it is next online, which changes nothing for
-   * the payer. Only a transfer that already came back is a failure.
-   */
   private directOutcome(status: unknown): Pick<WalletPaymentResult, 'pending'> {
-    const text = String(status);
-    if (text === 'TRANSFER_STATUS_EXPIRED' || text === 'TRANSFER_STATUS_RETURNED') {
-      throw new Error('The payment failed. The sats stay in your wallet.');
-    }
-    return { pending: false };
+    const outcome = directTransferOutcome(status);
+    if (outcome === 'failed') throw new Error('The payment failed. The sats stay in your wallet.');
+    return { pending: outcome === 'pending' };
   }
 
   async makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string> {
