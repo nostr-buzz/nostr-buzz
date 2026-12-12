@@ -144,6 +144,16 @@ endpoints:
       - "[BODY].ok == true"
     alerts: *alert
 
+  # Every hosted wallet is on Spark and each of its connections is on the wallet relay.
+  # A restart or a relay reconnect takes seconds, so only 3 failed checks in a row alert.
+  - name: Hosted wallets
+    group: Wallet
+    url: https://push.nostr.buzz/wallet-host/health
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].offline == 0"
+    alerts: *alert
+
   # The server runs the newest tested commit (server-update.py).
   - name: Updates
     group: Server

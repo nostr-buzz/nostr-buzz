@@ -70,7 +70,9 @@ export function startHost(env) {
       return;
     }
     const path = req.url.slice(base.length);
-    if (req.method === 'GET' && path === 'health') return { ok: !stopping };
+    // `offline` counts wallets that are not serving. The status page alerts on it: a wallet off its
+    // relay answers no app, while this process and its workers still look alive.
+    if (req.method === 'GET' && path === 'health') return { ok: !stopping, offline: supervisor.offline() };
     if (req.method === 'GET' && path === 'config') return { transportPubkey: vault.transportPubkey, historyReaderPubkey: vault.historyReaderPubkey };
     if (req.method !== 'POST' || !posts.includes(path)) throw new HttpError(405, 'Unsupported method.');
     if (stopping) throw new HttpError(503, 'The wallet host is restarting. Retry shortly.');
