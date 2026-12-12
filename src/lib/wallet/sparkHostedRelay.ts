@@ -47,6 +47,7 @@ type Request = NonNullable<Awaited<ReturnType<typeof readSparkRequest>>>;
 const now = () => Math.floor(Date.now() / 1000);
 const maxConcurrent = 8;
 const relayTimeout = 12_000;
+const aliveEvery = 60_000;
 const uncertain = 'The earlier wallet operation has an unknown outcome. Check wallet activity before retrying.';
 const isHold = (method: string) => method === 'make_hold_invoice' || method === 'settle_hold_invoice';
 
@@ -236,6 +237,7 @@ export async function serveHostedConnection(options: HostedConnectionOptions): P
       connection.addEventListener('abort', wake);
       const startup = setTimeout(disconnect, relayTimeout);
       let notifications: Promise<void> | undefined;
+      let alive: ReturnType<typeof setInterval> | undefined;
       try {
         const announced = publish(relay, info, connection).catch(disconnect);
         const filter = { kinds: [23194], authors: [grant.client], '#p': [grant.id], since: now() - requestLifetime };
@@ -258,6 +260,14 @@ export async function serveHostedConnection(options: HostedConnectionOptions): P
               }).catch(disconnect);
             }
             onReady?.();
+            // A relay can stop delivering without closing the socket, which would leave this grant
+            // deaf while it looks connected. Ask it something small each minute: no answer at all
+            // means the connection is dead. A refusal or an empty answer is still an answer.
+            alive = setInterval(() => {
+              const deadline = AbortSignal.timeout(relayTimeout);
+              void relay.query([{ kinds: [13194], authors: [grant.id], limit: 1 }], { signal: AbortSignal.any([connection, deadline]) })
+                .catch(() => { if (deadline.aborted) disconnect(); });
+            }, aliveEvery);
           }
           if (message[0] !== 'EVENT') continue;
           if (pending.size >= maxConcurrent) {
@@ -302,6 +312,7 @@ export async function serveHostedConnection(options: HostedConnectionOptions): P
       } finally {
         disconnect();
         clearTimeout(startup);
+        clearInterval(alive);
         connection.removeEventListener('abort', wake);
         socket.removeEventListener('close', disconnect);
         socket.removeEventListener('error', disconnect);
