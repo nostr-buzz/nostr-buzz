@@ -11,6 +11,7 @@ import type { MeetingParticipant } from './useMeetingMedia';
 import { t, tf } from '@/lib/i18n';
 interface GalleryProps {
   people: MeetingParticipant[];
+  speaker?: MeetingParticipant;
   focused: boolean;
   onFocusChange: (value: boolean) => void;
   display: ReturnType<typeof useMeetingFocusFullscreen>;
@@ -18,7 +19,7 @@ interface GalleryProps {
   children?: ReactNode;
 }
 
-export function MeetingGallery({ people, focused, onFocusChange, display, children }: GalleryProps) {
+export function MeetingGallery({ people, speaker, focused, onFocusChange, display, children }: GalleryProps) {
   const [page, setPage] = useState(0);
   const [source, setSource] = useState('auto');
   const picker = useRef<HTMLSelectElement>(null);
@@ -30,7 +31,7 @@ export function MeetingGallery({ people, focused, onFocusChange, display, childr
   if (source !== 'auto' && source !== 'gallery' && !pinnedPerson && !pinnedScreen) setSource('auto');
 
   const screen = pinnedPerson || source === 'gallery' ? undefined : pinnedScreen ?? screens[0];
-  const mainPerson = pinnedPerson ?? (focused && !screen ? people.find(person => !person.isLocal) ?? people[0] : undefined);
+  const mainPerson = pinnedPerson ?? (focused && !screen ? speaker ?? people[0] : undefined);
   const presenting = Boolean(screen || mainPerson);
   const participants = mainPerson ? people.filter(person => person !== mainPerson) : people;
   const perPage = presenting && mobile ? 2 : 4;

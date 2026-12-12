@@ -25,6 +25,7 @@ import { iceServers, mediaRelay } from '@/lib/calls/ice';
 import { applyVideoEffects, followRoomCamera, warmVideoEffects } from '@/lib/calls/effects/attach';
 import { filterMicrophone, filterRoomMicrophone, warmNoiseFilter } from '@/lib/calls/noiseFilter';
 import { patientReconnect } from '@/lib/calls/reconnect';
+import { voiceCapture } from '@/lib/calls/voiceCapture';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
   retryAdmission, temporaryMeetingIdentity, validSlug, verifyPlannedRoom } from '@/lib/meetings/api';
@@ -180,6 +181,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
         // The data saver asks for pictures by their size on screen, not by the screen's pixels (3x on many phones),
         // and sends 360p video and lighter voice.
         adaptiveStream: callDataSaver ? { pixelDensity: 1 } : true, dynacast: true, singlePeerConnection: false, reconnectPolicy: patientReconnect,
+        audioCaptureDefaults: voiceCapture,
         videoCaptureDefaults: { resolution: callDataSaver ? VideoPresets.h360.resolution : { width: 1280, height: 720, frameRate: 24 } },
         ...(callDataSaver && { publishDefaults: { audioPreset: AudioPresets.speech } }),
       });

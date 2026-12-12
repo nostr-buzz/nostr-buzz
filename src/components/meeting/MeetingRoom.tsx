@@ -26,7 +26,7 @@ import { RecordButton, RecordingBadge, RecordingReady } from './MeetingRecording
 import { SaveTranscript, TranscriptButton } from './MeetingTranscript';
 import { roomOf, useBreakoutRooms } from './useBreakoutRooms';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
-import { useMeetingMedia } from './useMeetingMedia';
+import { loudestSpeaker, useMeetingMedia, useMeetingSpeaker } from './useMeetingMedia';
 import { ReactionsContext, useMeetingReactions } from './useMeetingReactions';
 import { useMeetingRecording } from './useMeetingRecording';
 import { useMeetingTranscript } from './useMeetingTranscript';
@@ -146,8 +146,13 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const { rooms: breakouts, plan } = useBreakoutRooms(room);
   // In a breakout room, only its people are on the stage, in the small window and in chat.
   const myRoom = roomOf(plan, media.local.identity);
-  const shown = plan.rooms ? { ...media, remotes: media.remotes.filter(person => roomOf(plan, person.identity) === myRoom) } : media;
+  const shown = plan.rooms ? {
+    ...media,
+    remotes: media.remotes.filter(person => roomOf(plan, person.identity) === myRoom),
+    audio: media.audio.filter(track => roomOf(plan, track.identity) === myRoom),
+  } : media;
   const people = [shown.local, ...shown.remotes];
+  const speaker = useMeetingSpeaker(shown.remotes, media.speakers);
   const audience = plan.rooms ? shown.remotes.map(person => person.identity) : undefined;
   const { session: reactions, state: reacted } = useMeetingReactions(room, audience);
   const here = new Set(people.map(person => person.identity));
@@ -159,7 +164,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const [panelOpen, setPanelOpen] = useState(false);
   // Chat lines and files that arrived while the collaboration panel was not on screen.
   const [unread, setUnread] = useState(0);
-  const countActivity = useCallback((count: number, visible: boolean) => setUnread(seen => visible ? 0 : seen + count), []);
+  const countActivity = useCallback((count: number, visible: boolean) => setUnread(seen => visible ? 0 : seen + count), [setUnread]);
   const unseen = panelOpen ? 0 : unread;
   const panelId = useId();
   const display = useMeetingFocusFullscreen();
@@ -181,8 +186,8 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
     // Shrunk, nobody reads them: the model rests until the meeting is opened again.
     enabled: liveCaptions && supportsLiveCaptions() && !minimized && media.connection !== ConnectionState.Disconnected,
     language: captionLanguage(spoken), translate: captionTranslate, gpu: !callDataSaver,
-    tracks: [...(mic ? [mic] : []), ...media.audio.map(({ track }) => track.mediaStreamTrack)],
-    speaking: people.find(person => person.speaking)?.name, onFinal: write,
+    tracks: [...(mic ? [mic] : []), ...shown.audio.map(({ track }) => track.mediaStreamTrack)],
+    speaking: loudestSpeaker(people, media.speakers)?.name, onFinal: write,
   });
   const keep = transcript && <SaveTranscript transcript={transcript} className="w-full sm:w-auto" />;
   return (<>
@@ -240,7 +245,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
             <BreakoutBadge rooms={breakouts} plan={plan} room={room} />
             <ReactionsContext value={onStage}>
               <HandsBadge session={reactions} people={people} />
-              <MeetingGallery people={people} focused={focused} onFocusChange={setFocused} display={display}>
+              <MeetingGallery people={people} speaker={speaker} focused={focused} onFocusChange={setFocused} display={display}>
                 <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
               </MeetingGallery>
             </ReactionsContext>
@@ -265,11 +270,11 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
       // Its own window is showing it: the small one in the app steps aside. Like Google
       // Meet's, it leaves at once: a confirmation would open back in the app, out of sight.
       <SystemPip window={pip.window} label={name}>
-        <MeetingPipView room={room} media={shown} title={name} status={pipStatus}
+        <MeetingPipView room={room} media={shown} speaker={speaker} title={name} status={pipStatus}
           onExpand={() => { pip.close(); if (minimized) onExpand(); window.focus(); }}
           leave={<PipButton label={t('Leave meeting')} tone="danger" onClick={onLeave}><PhoneOff /></PipButton>} />
       </SystemPip>
-    ) : minimized && <MeetingPip room={room} media={shown} title={name} onExpand={onExpand} status={pipStatus}
+    ) : minimized && <MeetingPip room={room} media={shown} speaker={speaker} title={name} onExpand={onExpand} status={pipStatus}
       leave={<ConfirmExit onConfirm={onLeave} extra={keep} trigger={<PipButton label={t('Leave meeting')} tone="danger"><PhoneOff /></PipButton>} />} />}
     <RecordingReady recording={recording} />
     <BreakoutNotices rooms={breakouts} />

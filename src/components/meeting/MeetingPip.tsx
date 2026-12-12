@@ -9,13 +9,14 @@ import { mirrorSelfView } from '@/lib/calls/selfView';
 import { t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { MeetingVideo } from './MeetingTracks';
-import type { useMeetingMedia } from './useMeetingMedia';
+import type { MeetingParticipant, useMeetingMedia } from './useMeetingMedia';
 
 type Media = ReturnType<typeof useMeetingMedia>;
 
 interface PipProps {
   room: Room;
   media: Media;
+  speaker?: MeetingParticipant;
   title: string;
   /** The connection, while it isn't plainly connected. */
   status?: string;
@@ -38,19 +39,12 @@ export function MeetingPip(props: PipProps) {
  * What a floating meeting shows, filling its window (in the app, or over other apps):
  * a shared screen if there is one, otherwise whoever spoke last.
  */
-export function MeetingPipView({ room, media, status, leave, onExpand }: PipProps) {
+export function MeetingPipView({ room, media, speaker, status, leave, onExpand }: PipProps) {
   const [micBusy, setMicBusy] = useState(false);
-  // Whoever spoke last stays on screen until someone else talks.
-  const [lastSpeaker, setLastSpeaker] = useState<string>();
-  const speaking = media.remotes.find(person => person.speaking)?.identity;
-  if (speaking && speaking !== lastSpeaker) setLastSpeaker(speaking);
-
-  const presenter = media.remotes.find(person => person.screen && !person.screenPaused);
-  const person = presenter
-    ?? media.remotes.find(remote => remote.identity === lastSpeaker)
-    ?? media.remotes.find(remote => remote.camera)
-    ?? media.remotes[0]
-    ?? media.local;
+  // Attaching even a paused share lets adaptive stream resume it for the small window.
+  const presenter = media.remotes.find(person => person.screen && !person.screenPaused)
+    ?? media.remotes.find(person => person.screen);
+  const person = presenter ?? speaker ?? media.local;
   const video = presenter?.screen ?? person.camera;
   const name = presenter ? tf('{name}’s shared screen', { name: presenter.name }) : person.name;
   const initials = person.name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();

@@ -253,8 +253,9 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
           <div className="min-w-0 flex-1">
             <h1 dir="auto" className="truncate font-display text-lg leading-tight font-bold">{title}</h1>
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <span aria-hidden="true" className="size-2 rounded-full bg-red-600 motion-safe:animate-pulse" />
-              {t('Live')} · {tf('{count} here', { count: room.people.length })}
+              <span aria-hidden="true" className={cn('size-2 rounded-full motion-safe:animate-pulse', room.reconnecting ? 'bg-amber-500' : 'bg-red-600')} />
+              <span role="status">{room.reconnecting ? t('Reconnecting…') : t('Live')}</span>
+              {!room.reconnecting && <> · {tf('{count} here', { count: room.people.length })}</>}
             </p>
           </div>
           <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label={t('Invite people')} onClick={() => setInviting(true)}>
@@ -439,7 +440,7 @@ function MiniPlayer({ slug, room }: { slug: string; room: AudioRoomState }) {
         <span className="min-w-0 flex-1">
           <span dir="auto" className="block truncate font-semibold">{room.title || t('Audio room')}</span>
           <span className="block text-xs text-white/75">
-            {room.phase === 'joining' ? t('Joining…') : tf('{count} here', { count: room.people.length })}
+            {room.phase === 'joining' ? t('Joining…') : room.reconnecting ? t('Reconnecting…') : tf('{count} here', { count: room.people.length })}
           </span>
         </span>
       </button>

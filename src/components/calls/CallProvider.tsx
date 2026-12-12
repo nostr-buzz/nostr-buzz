@@ -320,6 +320,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (!current()) return;
       const connected = await joinMediaRoom(next.roomCall, next.video, controller.signal, {
         onLocal: stream => { if (current()) setLocalStream(stream); },
+        onMicrophoneMuted: value => { if (current()) setMuted(value); },
         onRemote: stream => { if (current()) setRemoteStream(stream); },
         onRemoteScreen: stream => { if (current()) setRemoteScreen(stream); },
         onSharing: enabled => { if (current()) setSharing(enabled); },
@@ -652,14 +653,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
   }, [release]);
 
-  const changeControl = async (operation: () => Promise<unknown>, apply: () => void, error: string) => {
+  const changeControl = async (operation: () => Promise<unknown>, error: string, apply?: () => void) => {
     const id = activeId.current;
     if (!id || controlInFlight.current) return;
     controlInFlight.current = true;
     setControlError('');
     try {
       await operation();
-      if (activeId.current === id) apply();
+      if (activeId.current === id) apply?.();
     } catch {
       if (activeId.current === id) setControlError(error);
     } finally {
@@ -671,7 +672,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = !muted;
     const activeRoom = room.current;
     if (session?.roomCall) {
-      if (activeRoom) void changeControl(async () => activeRoom.setMuted(next), () => setMuted(next), t('Could not change the microphone'));
+      if (activeRoom) void changeControl(() => activeRoom.setMuted(next), t('Could not change the microphone'));
       return;
     }
     for (const track of localStream?.getAudioTracks() ?? []) track.enabled = !next;
@@ -682,7 +683,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = !cameraOff;
     const activeRoom = room.current;
     if (session?.roomCall) {
-      if (activeRoom) void changeControl(async () => activeRoom.setCamera(!next), () => setCameraOff(next), t('Could not change the camera'));
+      if (activeRoom) void changeControl(() => activeRoom.setCamera(!next), t('Could not change the camera'), () => setCameraOff(next));
       return;
     }
     for (const track of localStream?.getVideoTracks() ?? []) track.enabled = !next;
@@ -757,7 +758,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = facing === 'user' ? 'environment' : 'user';
     const activeRoom = room.current;
     if (session?.roomCall) {
-      if (activeRoom && !cameraOff) await changeControl(async () => activeRoom.switchCamera(next), () => setFacing(next), t('This camera is unavailable'));
+      if (activeRoom && !cameraOff) await changeControl(() => activeRoom.switchCamera(next), t('This camera is unavailable'), () => setFacing(next));
       return;
     }
     if (!pc || !stream || shareBusy.current || legacyScreen.current) return;

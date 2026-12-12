@@ -1,6 +1,6 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, VideoPreset, VideoPresets,
+  ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
   VideoQuality, createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
@@ -29,6 +29,7 @@ export interface PeerState {
 
 export interface MediaRoomCallbacks {
   onLocal(stream: MediaStream | null): void;
+  onMicrophoneMuted?(muted: boolean): void;
   onRemote(stream: MediaStream | null): void;
   onRemoteScreen(stream: MediaStream | null): void;
   onSharing(sharing: boolean): void;
@@ -62,6 +63,8 @@ const cameraLayers = [new VideoPreset(320, 180, 120_000, 15), new VideoPreset(64
 // for the sound to arrive whole: Opus at 24 kbps still carries clear, natural speech.
 const AUDIO_BITRATE = 48_000;
 const WEAK_AUDIO_BITRATE = 24_000;
+/** Avoid switching back to HD on the first good report while a mobile link is fluctuating. */
+const CAMERA_RECOVERY_MS = 12_000;
 const videoQuality: Record<RemoteVideoSize, VideoQuality> = { large: VideoQuality.HIGH, medium: VideoQuality.MEDIUM, small: VideoQuality.LOW };
 const linkQuality: Partial<Record<ConnectionQuality, LinkQuality>> = {
   [ConnectionQuality.Excellent]: 'excellent', [ConnectionQuality.Good]: 'good',
@@ -248,6 +251,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let screen: LocalTrack | undefined;
   let remoteVideoVisible = true;
   let remoteVideoSize: RemoteVideoSize = 'large';
+  let limitCamera = false;
+  let cameraRecovery: ReturnType<typeof setTimeout> | undefined;
   let peerState: PeerState = { muted: false, videoPaused: false, speaking: false };
   const quality: { local?: LinkQuality; remote?: LinkQuality } = {};
   let work = Promise.resolve();
@@ -258,6 +263,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     signal.removeEventListener('abort', abort);
     clearTimeout(peerTimer);
     clearTimeout(reconnectNotice);
+    microphone?.off(TrackEvent.Muted, syncLocal).off(TrackEvent.Unmuted, syncLocal).off(TrackEvent.Restarted, syncLocal);
+    clearTimeout(cameraRecovery);
     for (const track of owned) track.stop();
     owned.clear();
     worker.terminate();
@@ -276,6 +283,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   // once the room is back.
   function reconnecting() {
     if (active.aborted) return;
+    clearTimeout(cameraRecovery);
+    cameraRecovery = undefined;
     clearTimeout(peerTimer);
     peerTimer = undefined;
     if (joined && presence !== 'reconnecting') {
@@ -311,9 +320,33 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     peerState = next;
     callbacks.onPeerState?.(next);
   }
+  function updateQuality(peer?: RemoteParticipant) {
+    const local = linkQuality[room.localParticipant.connectionQuality];
+    const remote = peer && linkQuality[peer.connectionQuality];
+    if (local !== quality.local || remote !== quality.remote) {
+      quality.local = local;
+      quality.remote = remote;
+      callbacks.onQuality?.({ ...quality });
+      tuneAudio();
+    }
+    const weak = weakLink(local) || weakLink(remote);
+    if (weak || !peer || (!local && !remote)) {
+      clearTimeout(cameraRecovery);
+      cameraRecovery = undefined;
+      if (weak) limitCamera = true;
+    } else if (limitCamera && cameraRecovery === undefined) {
+      cameraRecovery = setTimeout(() => {
+        cameraRecovery = undefined;
+        if (active.aborted || room.state !== ConnectionState.Connected) return;
+        limitCamera = false;
+        syncPeer();
+      }, CAMERA_RECOVERY_MS);
+    }
+  }
   function syncPeer() {
     if (!checkPublications() || room.state !== ConnectionState.Connected || !verifiedRoom) return;
     const peer = room.remoteParticipants.values().next().value;
+    updateQuality(peer);
     if (!peer) {
       updatePeerState({ muted: false, videoPaused: false, speaking: false });
       if (hadPeer && !peerTimer) {
@@ -334,13 +367,19 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     const screens: MediaStreamTrack[] = [];
     let videoPaused = false;
     if (encryptedPeers.has(peer)) {
-      for (const source of [Track.Source.Microphone, Track.Source.Camera, Track.Source.ScreenShare]) {
+      for (const source of [Track.Source.Microphone, Track.Source.ScreenShare, Track.Source.Camera]) {
         const pub = peer.getTrackPublication(source);
         if (!pub) continue;
         if (!pub.isDesired) pub.setSubscribed(true);
-        if (source !== Track.Source.Microphone && pub.isEnabled !== remoteVideoVisible) pub.setEnabled(remoteVideoVisible);
-        // A shared screen stays sharp: its text has to be readable at any size.
-        if (source === Track.Source.Camera && pub.isSubscribed) pub.setVideoQuality(videoQuality[dataSaver && remoteVideoSize === 'large' ? 'medium' : remoteVideoSize]);
+        if (source !== Track.Source.Microphone) {
+          // The call UI replaces the camera with the shared screen once it has a playable track.
+          const visible = remoteVideoVisible && (source !== Track.Source.Camera || screens.length === 0);
+          if (pub.isEnabled !== visible) pub.setEnabled(visible);
+        }
+        if (source === Track.Source.Camera && pub.isSubscribed) {
+          const size = dataSaver && remoteVideoSize === 'large' ? 'medium' : remoteVideoSize;
+          pub.setVideoQuality(limitCamera ? VideoQuality.LOW : videoQuality[size]);
+        }
         if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
           const output = source === Track.Source.ScreenShare ? screens : tracks;
           output.push(pub.track.mediaStreamTrack);
@@ -396,14 +435,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       fail(unavailable());
     }
   });
-  // Show how each connection is doing, so choppy sound has an explanation, and fit the voice stream to it.
-  room.on(RoomEvent.ConnectionQualityChanged, (measured, participant) => {
-    if (active.aborted) return;
-    if (participant !== room.localParticipant && room.remoteParticipants.get(participant.identity) !== participant) return;
-    quality[participant === room.localParticipant ? 'local' : 'remote'] = linkQuality[measured];
-    callbacks.onQuality?.({ ...quality });
-    tuneAudio();
-  });
+  room.on(RoomEvent.ConnectionQualityChanged, syncPeer);
   room.on(RoomEvent.ActiveSpeakersChanged, syncPeer).on(RoomEvent.TrackStreamStateChanged, syncPeer);
   // A frame that fails to decrypt is dropped, never played in the clear. A few of those
   // can happen around a join or a reconnect, so only a steady run of them ends the call.
@@ -437,6 +469,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   signal.addEventListener('abort', abort, { once: true });
 
   function syncLocal() {
+    if (active.aborted) return;
+    if (microphone) callbacks.onMicrophoneMuted?.(microphone.isMuted);
     local(Array.from(owned).filter(t => t.source !== Track.Source.ScreenShare)
       .map(t => t.mediaStreamTrack).filter(t => t.readyState === 'live'));
   }
@@ -461,9 +495,12 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         fail(unavailable());
         active.throwIfAborted();
       }
-      track.mediaStreamTrack.enabled = true;
+      track.mediaStreamTrack.enabled = !track.isMuted;
       if (track.source === Track.Source.Microphone) {
         microphone = track;
+        // LiveKit can replace an unplugged mic or mute it after recovery fails.
+        // Follow that track for both the call controls and the local media stream.
+        track.on(TrackEvent.Muted, syncLocal).on(TrackEvent.Unmuted, syncLocal).on(TrackEvent.Restarted, syncLocal);
         tuneAudio();
       }
       syncLocal();
@@ -621,7 +658,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         // The preview shows what is sent: the picture with effects, or the plain one again.
         if (!active.aborted) syncLocal();
       }),
-      inputDevice: kind => (kind === 'audioinput' ? mic : camera)?.mediaStream?.getTracks()[0]?.getSettings().deviceId ?? '',
+      inputDevice: kind => (kind === 'audioinput' ? mic : camera)?.getSourceTrackSettings().deviceId ?? '',
       setDataSaver: enabled => change(async () => {
         if (enabled === dataSaver) return;
         dataSaver = enabled;

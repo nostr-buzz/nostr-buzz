@@ -1,5 +1,5 @@
 import { t } from '@/lib/i18n';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { RoomEvent, Track, type Participant, type Room } from 'livekit-client';
 import { hasHostRole } from '@/lib/meetings/api';
 
@@ -37,10 +37,34 @@ function readRoom(room: Room) {
     connection: room.state, canPlayAudio: room.canPlaybackAudio, canPlayVideo: room.canPlaybackVideo,
     local: participantMedia(room.localParticipant),
     remotes: remotes.map(participantMedia),
+    speakers: room.activeSpeakers.map(person => person.identity),
     audio: remotes.flatMap(person => Array.from(person.audioTrackPublications.values()).flatMap(pub =>
-      pub.audioTrack && !pub.isMuted ? [{ sid: pub.trackSid, track: pub.audioTrack }] : [],
+      pub.audioTrack && !pub.isMuted ? [{ sid: pub.trackSid, identity: person.identity, track: pub.audioTrack }] : [],
     )),
   };
+}
+
+/** LiveKit's active speakers are ranked by audio level; only consider people in this view. */
+export function loudestSpeaker(people: MeetingParticipant[], speakers: string[]) {
+  for (const id of speakers) {
+    const person = people.find(participant => participant.identity === id && participant.micEnabled);
+    if (person) return person;
+  }
+}
+
+/** Keep the stage steady through pauses and short interjections in a group discussion. */
+export function useMeetingSpeaker(remotes: MeetingParticipant[], speakers: string[]) {
+  const current = loudestSpeaker(remotes, speakers)?.identity;
+  const [last, setLast] = useState(current);
+  useEffect(() => {
+    if (!current || current === last) return;
+    const timer = window.setTimeout(() => setLast(current), 700);
+    return () => window.clearTimeout(timer);
+  }, [current, last]);
+
+  return remotes.find(person => person.identity === last)
+    ?? remotes.find(person => person.cameraEnabled)
+    ?? remotes[0];
 }
 
 function createMediaStore(room: Room) {

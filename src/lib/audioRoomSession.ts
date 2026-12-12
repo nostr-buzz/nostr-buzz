@@ -2,6 +2,8 @@ import type { Participant, Room } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
 
 import { iceServers, mediaRelay } from '@/lib/calls/ice';
+import { patientReconnect } from '@/lib/calls/reconnect';
+import { voiceCapture } from '@/lib/calls/voiceCapture';
 import { t } from '@/lib/i18n';
 import {
   audioRoleOf, endMeeting, joinMeeting, type MeetingAuthor, meetingError, moderateMeeting, temporaryMeetingIdentity,
@@ -37,15 +39,22 @@ export interface AudioRoomState {
   me?: RoomPerson;
   /** The browser holds the sound back until a tap. */
   muted: boolean;
+  reconnecting: boolean;
 }
 
-const IDLE: AudioRoomState = { title: '', phase: 'idle', people: [], muted: false };
+const IDLE: AudioRoomState = {
+  phase: 'idle', slug: undefined, title: '', message: undefined, people: [], me: undefined, muted: false, reconnecting: false,
+};
 let state = IDLE;
 const listeners = new Set<() => void>();
 
 function update(next: Partial<AudioRoomState>) {
   state = { ...state, ...next };
   for (const listener of listeners) listener();
+}
+
+function ended(message: string) {
+  update({ phase: 'ended', message, people: [], me: undefined, muted: false, reconnecting: false });
 }
 
 export function subscribeAudioRoom(listener: () => void): () => void {
@@ -136,7 +145,10 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
       import('livekit-client'), import('@/lib/calls/noiseFilter'),
     ]);
     controller.signal.throwIfAborted();
-    room = new LiveRoom({ adaptiveStream: false, dynacast: false });
+    room = new LiveRoom({
+      adaptiveStream: false, dynacast: false,
+      reconnectPolicy: patientReconnect, audioCaptureDefaults: voiceCapture,
+    });
     // On stage, only the speaker's voice: no keyboard, fan or street behind it.
     filterRoomMicrophone(room, () => !!options.noiseRemoval);
     const sounds = document.createElement('div');
@@ -157,7 +169,19 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
         read(current);
       });
     };
+    const reconnecting = () => {
+      if (session === current && !state.reconnecting) update({ reconnecting: true });
+    };
     room
+      .on(RoomEvent.Reconnecting, reconnecting)
+      .on(RoomEvent.SignalReconnecting, reconnecting)
+      .on(RoomEvent.Reconnected, () => {
+        if (session !== current) return;
+        update({ reconnecting: false });
+        // A hand may have been raised or lowered while the data channel was down.
+        sendHand(current, current.handUp);
+        changed();
+      })
       .on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind === Track.Kind.Audio) sounds.append(track.attach());
         changed();
@@ -201,11 +225,11 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
         const message = reason === DisconnectReason.ROOM_DELETED ? t('The host ended this room.')
           : reason === DisconnectReason.PARTICIPANT_REMOVED ? t('The host removed you from this room.')
           : t('You were disconnected. You can join again.');
-        update({ phase: 'ended', message, people: [], me: undefined, muted: false });
+        ended(message);
       });
     for (const event of [RoomEvent.ActiveSpeakersChanged, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished,
       RoomEvent.LocalTrackUnpublished, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.AudioPlaybackStatusChanged,
-      RoomEvent.ParticipantNameChanged, RoomEvent.Reconnected] as const) room.on(event, changed);
+      RoomEvent.ParticipantNameChanged] as const) room.on(event, changed);
     // TURN over TLS on 443 as one more way in, for networks that close the media server's own ports.
     const relay = await mediaRelay(grant.url);
     controller.signal.throwIfAborted();
@@ -214,11 +238,10 @@ export async function joinAudioRoom(options: { slug: string; title: string; name
     update({ phase: 'live' });
     read(current);
   } catch (error) {
-    if (joining !== controller) return;
-    void room?.disconnect();
+    if (joining !== controller || controller.signal.aborted) return;
     if (session && session.room === room) close(session);
-    if (controller.signal.aborted) return;
-    update({ phase: 'ended', message: meetingError(error), people: [], me: undefined });
+    void room?.disconnect();
+    ended(meetingError(error));
   } finally {
     if (joining === controller) joining = undefined;
   }
@@ -291,6 +314,6 @@ export async function endAudioRoom() {
   if (session === current) {
     close(current);
     void current.room.disconnect();
-    update({ phase: 'ended', message: t('You ended this room.'), people: [], me: undefined, muted: false });
+    ended(t('You ended this room.'));
   }
 }
