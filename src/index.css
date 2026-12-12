@@ -760,6 +760,31 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 }
 
+/* Keep a reachable close/back row while the entire account step scrolls above the keyboard. */
+@media (width < 40rem), (pointer: coarse), (height < 32rem) {
+  .auth-dialog {
+    padding-top: 3rem;
+  }
+
+  .auth-step {
+    --modal-inset: 0px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem;
+    margin: -0.25rem;
+    scroll-padding-block: 0.5rem;
+  }
+
+  .auth-step :is([data-modal-scroll], form, [data-orientation="horizontal"], [role="tabpanel"]) {
+    flex-shrink: 0;
+    flex-basis: auto;
+  }
+
+  .auth-step [data-slot="dialog-body"] {
+    overscroll-behavior: auto;
+  }
+}
+
 .zap-form {
   display: contents;
 }
@@ -980,8 +1005,8 @@ body[data-scroll-locked] > .os-scrollbar,
   font: inherit;
 }
 /* A dialog's opening flip leaves a 3D transform, which draws map tiles with seams between them.
- * Once open, it stays flat; a sheet being dragged down (translate3d) is left alone. */
-[data-slot="dialog-content"][data-flat]:not([style*="translate3d"]) {
+ * Once open, it stays flat. Sheet dragging uses the independent translate property. */
+[data-slot="dialog-content"][data-flat] {
   transform: none !important;
   filter: none !important;
 }

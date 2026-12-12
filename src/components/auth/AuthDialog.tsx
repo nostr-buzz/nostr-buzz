@@ -1,6 +1,6 @@
 import { ArrowLeft, Globe, KeyRound, Layers, ShieldCheck, Zap } from 'lucide-react';
 import { generateSecretKey } from 'nostr-tools';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { LoginPanel } from '@/components/auth/LoginPanel';
 import { KeyStep, type NewProfile, ProfileStep } from '@/components/auth/SignupSteps';
@@ -58,7 +58,7 @@ function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="gap-0 sm:max-w-md">
+      <DialogContent className="auth-dialog gap-0 sm:max-w-md">
         <AuthFlow key={session} open={isOpen} onClose={onClose} />
       </DialogContent>
     </Dialog>
@@ -75,6 +75,13 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
   const [profile, setProfile] = useState<NewProfile>({ name: '', about: '', picture: '' });
 
   const { view } = nav;
+  const content = useRef<HTMLDivElement>(null);
+  const lastView = useRef(view);
+  useLayoutEffect(() => {
+    if (lastView.current === view) return;
+    lastView.current = view;
+    content.current?.querySelector<HTMLElement>('[data-slot="dialog-title"]')?.focus({ preventScroll: true });
+  }, [view]);
   const previous = BACK[view];
   const step = SIGNUP_STEP[view];
 
@@ -113,8 +120,9 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
 
       <div
         key={view}
+        ref={content}
         className={cn(
-          'flex min-h-0 flex-1 flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300',
+          'auth-step flex min-h-0 flex-1 flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300',
           nav.back ? 'motion-safe:slide-in-from-start-6' : view !== 'welcome' && 'motion-safe:slide-in-from-end-6',
         )}
       >
@@ -123,7 +131,7 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
         ) : (
           <>
             <DialogHeader className="items-center gap-2 px-8 text-center sm:text-center">
-              <DialogTitle className="font-display text-xl font-bold">{title}</DialogTitle>
+              <DialogTitle tabIndex={-1} className="outline-none font-display text-xl font-bold">{title}</DialogTitle>
               {step && (
                 <div className="flex items-center gap-1.5" aria-hidden="true">
                   {Array.from({ length: SIGNUP_STEPS }, (_, index) => (
@@ -163,7 +171,7 @@ function Welcome({ adding, onJoin, onLogin, onAbout }: {
           <span aria-hidden="true" className="absolute inset-3 rounded-full bg-amber-400/45 blur-2xl dark:bg-amber-400/25" />
           <BeeMark className="bee-hover relative size-24" />
         </div>
-        <DialogTitle className="font-display text-3xl leading-tight font-extrabold tracking-tight">
+        <DialogTitle tabIndex={-1} className="outline-none font-display text-3xl leading-tight font-extrabold tracking-tight">
           {adding ? t('Add an account') : <>{t('Welcome to')} <Wordmark /></>}
         </DialogTitle>
         <DialogDescription className="mt-2 max-w-xs text-base">

@@ -72,7 +72,7 @@ function ConnectionsContent(props: CreationState) {
       className="sm:max-w-md [&>[data-slot=dialog-close]]:top-6"
       showCloseButton={!creating}
       onTouchStartCapture={(event) => {
-        // The mobile sheet animates away before it requests a close.
+        // Keep the sheet stationary while the connection is being created.
         if (creating) event.stopPropagation();
       }}
       onOpenAutoFocus={(event) => {

@@ -2,6 +2,7 @@ import {
   AlertCircle, Check, ClipboardPaste, Copy, ExternalLink, Eye, EyeOff, FileUp, KeyRound, Link2, Loader2, Lock,
   Puzzle, QrCode, ScanLine, Smartphone,
 } from 'lucide-react';
+import { Tabs } from 'radix-ui';
 import { type DragEvent, type FormEvent, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { useAuthor } from '@/hooks/useAuthor';
 import {
@@ -19,7 +21,7 @@ import {
   useLoginActions,
 } from '@/hooks/useLoginActions';
 import { displayName } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { direction, t } from '@/lib/i18n';
 import { markKeySaved, nsecPubkey } from '@/lib/keyBackup';
 import { decryptLoginKey, findKeyInText, readLoginInput } from '@/lib/loginInput';
 import { cn } from '@/lib/utils';
@@ -59,7 +61,6 @@ function ErrorLine({ children }: { children: ReactNode }) {
 
 /** Every way back into an account: a browser extension, a key, or a signer app. */
 export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) {
-  const [method, setMethod] = useState<Method>('key');
   const [extension] = useState(hasExtension);
 
   const tabs: { value: Method; label: string; icon: typeof KeyRound }[] = [
@@ -68,7 +69,7 @@ export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) 
   ];
 
   return (
-    <>
+    <Tabs.Root defaultValue="key" dir={direction()} className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="shrink-0 space-y-4 pt-1">
         {extension && (
           <>
@@ -76,23 +77,24 @@ export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) 
             <Or />
           </>
         )}
-        <div role="tablist" aria-label={t('How to log in')} className="page-tabs border-b">
+        <PageTabsList aria-label={t('How to log in')}>
           {tabs.map(({ value, label, icon: Icon }) => (
-            <button key={value} type="button" role="tab" aria-selected={method === value} onClick={() => setMethod(value)}>
+            <PageTabsTrigger key={value} value={value}>
               <Icon aria-hidden="true" className="size-4" /> {label}
-            </button>
+            </PageTabsTrigger>
           ))}
-        </div>
+        </PageTabsList>
       </div>
-      <div
-        key={method}
-        role="tabpanel"
-        aria-label={method === 'key' ? t('Secret key') : t('Signer app')}
-        className="flex min-h-0 flex-1 flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
-      >
-        {method === 'key' ? <KeyLogin onDone={onDone} /> : <SignerLogin open={open} onDone={onDone} />}
-      </div>
-    </>
+      {tabs.map(({ value }) => (
+        <Tabs.Content
+          key={value}
+          value={value}
+          className="flex min-h-0 flex-1 flex-col gap-4 data-[state=inactive]:hidden motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
+        >
+          {value === 'key' ? <KeyLogin onDone={onDone} /> : <SignerLogin open={open} onDone={onDone} />}
+        </Tabs.Content>
+      ))}
+    </Tabs.Root>
   );
 }
 

@@ -57,21 +57,20 @@ const SHEET_HANDLE = 56
 
 /**
  * Touch handlers that let a bottom sheet be dragged down by its top edge and
- * dismissed, like native sheets. `close` runs once the sheet has slid away.
+ * dismissed. The owner can keep a busy dialog open or ask about unsaved work.
  */
 function useSheetDrag(close: () => void) {
   const drag = React.useRef<{ startY: number; startedAt: number; distance: number } | null>(null)
 
-  const settle = (element: HTMLElement, dismiss: boolean) => {
-    element.style.transition = "transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)"
-    if (!dismiss) {
-      element.style.transform = ""
-      return
+  const release = (element: HTMLElement) => {
+    const distance = drag.current?.distance ?? 0
+    drag.current = null
+    element.style.removeProperty("translate")
+    if (distance && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      element.animate([{ translate: `0 ${distance}px` }, { translate: "0 0" }], {
+        duration: 180, easing: "ease-out",
+      })
     }
-    element.style.transform = "translate3d(0, 100%, 0)"
-    // It has already slid off screen: skip the closing animation.
-    element.style.animation = "none"
-    window.setTimeout(close, 200)
   }
 
   return {
@@ -82,25 +81,27 @@ function useSheetDrag(close: () => void) {
       if (touch.clientY - element.getBoundingClientRect().top > SHEET_HANDLE) return
       if (event.target instanceof Element && event.target.closest("[data-slot=scroll-area], button, a, input, textarea, select, [role='tab']")) return
       drag.current = { startY: touch.clientY, startedAt: event.timeStamp, distance: 0 }
-      element.style.transition = "none"
     },
     onTouchMove(event: React.TouchEvent<HTMLDivElement>) {
       const state = drag.current
       if (!state) return
+      if (event.touches.length !== 1) {
+        release(event.currentTarget)
+        return
+      }
       state.distance = Math.max(0, event.touches[0].clientY - state.startY)
-      event.currentTarget.style.transform = `translate3d(0, ${state.distance}px, 0)`
+      event.currentTarget.style.translate = `0 ${state.distance}px`
     },
     onTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
       const state = drag.current
-      drag.current = null
       if (!state) return
       const speed = state.distance / Math.max(1, event.timeStamp - state.startedAt)
-      settle(event.currentTarget, state.distance > 120 || (state.distance > 40 && speed > 0.6))
+      release(event.currentTarget)
+      if (state.distance > 120 || (state.distance > 40 && speed > 0.6)) close()
     },
     onTouchCancel(event: React.TouchEvent<HTMLDivElement>) {
       if (!drag.current) return
-      drag.current = null
-      settle(event.currentTarget, false)
+      release(event.currentTarget)
     },
   }
 }
