@@ -196,6 +196,15 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
     if (struck > 0) strike(struck);
   }, [struck]);
   useEffect(() => warmEffects(), []);
+
+  // Every part confirmed: the dialog closes by itself once the lightning has struck.
+  const settled = phase === 'done' && paid.length > 0 && paid.every(part => outcomes.get(part.pubkey)?.status === 'done');
+  const dismiss = useEffectEvent(() => onOpenChange(false));
+  useEffect(() => {
+    if (!settled) return;
+    const timer = setTimeout(dismiss, 2500);
+    return () => clearTimeout(timer);
+  }, [settled]);
   const rows: (Recipient & { sats?: number })[] = phase === 'amount'
     ? (recipients.data ?? []).map(item => ({ ...item, sats: parts.find(part => part.pubkey === item.pubkey)?.sats }))
     : paid;

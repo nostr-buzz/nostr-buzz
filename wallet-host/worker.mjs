@@ -26,6 +26,12 @@ function send(message) {
   process.send({ ...message, revision }, error => { if (error) fail(); });
 }
 setInterval(() => send({ type: 'heartbeat' }), 10_000).unref();
+// A grant that stays off its relay this long starts again from a new process: a stuck
+// subscription still sends heartbeats, so nothing else would notice it.
+const offlineLimit = 10 * 60_000;
+setInterval(() => {
+  for (const session of sessions.values()) if (!session.ready && Date.now() - session.since > offlineLimit) fail();
+}, 60_000).unref();
 
 function callHistory(session, event, action, payload, signal) {
   if (sessions.get(session.spec.id) !== session || session.controller.signal.aborted || signal?.aborted ||
@@ -122,6 +128,7 @@ async function serve(session) {
   const mark = ready => {
     if (signal.aborted || session.ready === ready) return;
     session.ready = ready;
+    session.since = Date.now();
     send({ type: ready ? 'ready' : 'offline', id: grant.id });
   };
   await serveHostedConnection({
@@ -172,7 +179,7 @@ process.on('message', message => {
   for (const id of authorized) enroll.run(id, Math.floor(Date.now() / 1000));
   for (const [id, spec] of desired) {
     if (sessions.has(id)) continue;
-    const session = { spec, controller: new AbortController(), ready: false };
+    const session = { spec, controller: new AbortController(), ready: false, since: Date.now() };
     sessions.set(id, session);
     void serve(session).catch(() => { if (!session.controller.signal.aborted) fail(); });
   }

@@ -271,6 +271,15 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   }, [struck]);
   useEffect(() => warmEffects(), []);
 
+  // A confirmed zap with nothing left to read closes by itself once the lightning has struck.
+  const settled = step.name === 'done' && !step.pending && !step.alreadyPaid && !step.feedback && !step.sharingFeedback;
+  const dismiss = useEffectEvent(() => onOpenChange(false));
+  useEffect(() => {
+    if (!settled) return;
+    const timer = setTimeout(dismiss, 2500);
+    return () => clearTimeout(timer);
+  }, [settled]);
+
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
