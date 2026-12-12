@@ -397,7 +397,13 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
                   <Square />
                 </button>
               ) : (
-                <button type="submit" className="send" aria-label="Send message" disabled={!draft.trim()}>
+                <button
+                  type="button"
+                  className="send"
+                  aria-label="Send message"
+                  disabled={!draft.trim()}
+                  onClick={() => submit(draft)}
+                >
                   <ArrowUp />
                 </button>
               )}

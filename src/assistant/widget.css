@@ -372,6 +372,7 @@ h3 {
 }
 
 .bottom form,
+.voice-setup,
 .voice-panel {
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -431,7 +432,7 @@ textarea {
 .voice-setup-actions .mode {
   min-height: 44px;
 }
-.voice-setup-actions [type='submit'] {
+.voice-setup-actions .start-voice {
   background: var(--accent);
   color: #211a0e;
   border-color: transparent;
