@@ -1,10 +1,11 @@
 import { t, tf } from '@/lib/i18n';
+import { bech32 } from '@scure/base';
 import { schnorr } from '@noble/curves/secp256k1.js';
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 
 import { NIP05_DOMAIN, NIP05_NAME_PATTERN } from '@/lib/nip05';
 import { PUSH_SERVER } from '@/lib/push/client';
-import { invoiceCommitsToDescription, invoiceMsats, invoiceSats, readHistoryInvoice } from '@/lib/wallet/bolt11';
+import { decodeMainnetInvoice, matchesDescriptionHash, invoiceSats, readHistoryInvoice } from '@/lib/wallet/bolt11';
 
 /**
  * Zaps (NIP-57): Lightning payments that come with a signed note, so everyone can see who zapped.
@@ -13,6 +14,7 @@ import { invoiceCommitsToDescription, invoiceMsats, invoiceSats, readHistoryInvo
  */
 
 export interface LnurlPay {
+  payUrl: string;
   callback: string;
   /** Millisatoshis. */
   minSendable: number;
@@ -122,6 +124,7 @@ export async function fetchLnurlPay(url: string, signal?: AbortSignal): Promise<
     throw new Error(t("Their Lightning address doesn't accept payments."));
   }
   return {
+    payUrl: url,
     callback: body.callback,
     minSendable: Number(body.minSendable) || 1000,
     maxSendable: Number(body.maxSendable) || 100_000_000_000,
@@ -150,14 +153,16 @@ export function requireLocalSparkRoute(addressUrl: string | undefined, invoice: 
 
 /** Ask the wallet for an invoice that carries the signed zap request. Returns a BOLT11 invoice. */
 export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | undefined, msats: number, comment?: string, signal?: AbortSignal): Promise<string> {
-  if (msats < pay.minSendable || msats > pay.maxSendable) {
+  if (!Number.isSafeInteger(msats) || msats <= 0 || msats < pay.minSendable || msats > pay.maxSendable) {
     throw new Error(tf('Choose between {min} and {max} sats.', { min: Math.ceil(pay.minSendable / 1000), max: Math.floor(pay.maxSendable / 1000) }));
   }
   const url = new URL(pay.callback);
   url.searchParams.set('amount', String(msats));
   const signedJson = zapRequest && JSON.stringify(zapRequest);
-  if (signedJson !== undefined) url.searchParams.set('nostr', signedJson);
-  else if (comment && pay.commentAllowed > 0) {
+  if (signedJson !== undefined) {
+    url.searchParams.set('nostr', signedJson);
+    url.searchParams.set('lnurl', bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(pay.payUrl)), false));
+  } else if (comment && pay.commentAllowed > 0) {
     if (Array.from(comment).length > pay.commentAllowed) throw new Error(tf('This recipient accepts comments up to {n} characters. Shorten your note to continue.', { n: pay.commentAllowed }));
     url.searchParams.set('comment', comment);
   }
@@ -169,24 +174,28 @@ export async function fetchZapInvoice(pay: LnurlPay, zapRequest: NostrEvent | un
   try {
     const response = await fetch(url, { signal: invoiceSignal });
     body = await response.json();
+    if (!response.ok) throw new Error(body.reason || t("Couldn't reach their Lightning wallet."));
   } catch (error) {
     signal?.throwIfAborted();
     if (deadline.aborted) throw new Error(t('The wallet took too long to create an invoice. Try again.'), { cause: error });
     throw error;
   }
   if (body.status === 'ERROR' || typeof body.pr !== 'string') throw new Error(body.reason || "Their wallet didn't send an invoice.");
-  // The invoice must be for exactly the amount asked, or a wallet could overcharge.
-  let invoiceAmount: number;
+  let invoice: ReturnType<typeof decodeMainnetInvoice>;
   try {
-    invoiceAmount = invoiceMsats(body.pr);
+    invoice = decodeMainnetInvoice(body.pr);
   } catch {
     throw new Error(t("Their wallet didn't send a valid invoice."));
   }
-  if (invoiceAmount !== msats) throw new Error(t('The invoice amount is wrong.'));
-  if (signedJson !== undefined && !invoiceCommitsToDescription(body.pr, signedJson)) {
+  if (invoice.msats !== msats) throw new Error(t('The invoice amount is wrong.'));
+  if (invoice.expiresAt <= Date.now() / 1000) throw new Error(t('Invoice expired'));
+  // Our issuer promises an exact request hash. Some external zap providers sign a
+  // BOLT11 using their own description even when the callback accepts the zap.
+  if (signedJson !== undefined && !matchesDescriptionHash(invoice.descriptionHash, signedJson)
+      && (localIssuer || isLocalWalletAddress(pay.payUrl) || !pay.allowsNostr || !pay.nostrPubkey)) {
     throw new Error(t("The recipient's invoice doesn't match your signed zap request."));
   }
-  return body.pr;
+  return invoice.invoice;
 }
 
 /** Pay with a browser wallet (Alby and others). Resolves to false when there is none. */

@@ -20,7 +20,7 @@ import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useWallet } from '@/hooks/useWallet';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
-import { locale, t, tf } from '@/lib/i18n';
+import { latinDigits, locale, t, tf } from '@/lib/i18n';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { type ZapShare, parseZapSplits, splitSats, withShares } from '@/lib/social/zapSplits';
@@ -234,7 +234,7 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
                 <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
                 <Input inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
                   className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
-                  onChange={change => setCustom(change.target.value.replace(/\D/g, '').slice(0, 9))} />
+                  onChange={change => setCustom(latinDigits(change.target.value).replace(/\D/g, '').slice(0, 9))} />
                 {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
               </div>
               <div className="relative">

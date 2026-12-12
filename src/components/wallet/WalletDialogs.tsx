@@ -23,7 +23,7 @@ import { invoiceError, paymentRequest, type PaymentRequest } from '@/lib/wallet/
 import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from '@/lib/zap';
 
-import { locale, t, tf } from '@/lib/i18n';
+import { latinDigits, locale, t, tf } from '@/lib/i18n';
 async function readClipboard(): Promise<string> {
   try {
     return (await navigator.clipboard.readText()).trim();
@@ -417,7 +417,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 aria-label={t('Amount in sats')}
                 disabled={busy}
                 value={amount}
-                onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
+                onChange={(event) => setAmount(latinDigits(event.target.value).replace(/\D/g, '').slice(0, 9))}
                 className="h-12 text-lg"
               />
               <Input disabled={busy} placeholder={t('Note (optional)')} aria-label={t('Note')} aria-describedby="send-comment-help" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
@@ -619,7 +619,7 @@ export function ReceiveDialog({ open, onOpenChange, backend }: { open: boolean; 
                 placeholder={t('Amount in sats')}
                 aria-label={t('Amount in sats')}
                 value={amount}
-                onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 9))}
+                onChange={(event) => setAmount(latinDigits(event.target.value).replace(/\D/g, '').slice(0, 9))}
                 className="h-12 text-lg"
               />
               <Input placeholder={t('Note (optional)')} aria-label={t('Note')} maxLength={140} value={note} onChange={(event) => setNote(event.target.value)} dir="auto" />

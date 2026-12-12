@@ -37,7 +37,7 @@ import { zapRequestRelays, zapTemplate } from '@/lib/zapRequest';
 import { SUBSCRIBE_KIND } from '@/lib/social/subscriptions';
 import { isTierMessage, type ZapTier, zapPower, zapTier } from '@/lib/zapTiers';
 
-import { locale, t, tf } from '@/lib/i18n';
+import { latinDigits, locale, t, tf } from '@/lib/i18n';
 import { NOTE } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 /** The amount picked when the dialog opens without one. */
@@ -331,7 +331,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
                     aria-label={t('Other amount in sats')}
                     className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
                     value={custom}
-                    onChange={(eventChange) => setCustom(eventChange.target.value.replace(/\D/g, '').slice(0, 9))}
+                    onChange={(eventChange) => setCustom(latinDigits(eventChange.target.value).replace(/\D/g, '').slice(0, 9))}
                   />
                   {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
                 </div>}

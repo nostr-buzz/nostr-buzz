@@ -94,14 +94,8 @@ export function invoicePaymentHash(invoice: string): string | undefined {
 }
 
 /** The BOLT11 h field commits to the exact UTF-8 description supplied by the payer. */
-export function invoiceCommitsToDescription(invoice: string, description: string): boolean {
-  try {
-    const { fields } = decodeFields(invoice);
-    if (fields.has('d')) return false;
-    return hashField(fields.get('h')) === hex.encode(sha256(new TextEncoder().encode(description)));
-  } catch {
-    return false;
-  }
+export function matchesDescriptionHash(hash: string | undefined, description: string): boolean {
+  return hash !== undefined && hash === hex.encode(sha256(new TextEncoder().encode(description)));
 }
 
 function checkRequiredFeatures(words: number[]): void {

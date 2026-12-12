@@ -63,6 +63,12 @@ export const direction = (): 'ltr' | 'rtl' => (RTL.has(current) ? 'rtl' : 'ltr')
 export const locale = (): string | undefined =>
   current === 'fa' ? 'fa' : current === 'ar' ? 'ar-u-nu-latn' : undefined;
 
+/** Normalize the digits written by Persian and Arabic keyboards before parsing a number. */
+export function latinDigits(value: string): string {
+  return value.replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+}
+
 const rtl = RTL.has(current);
 const LATIN = /[A-Za-z]/;
 

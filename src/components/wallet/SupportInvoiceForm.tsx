@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { t, tf } from '@/lib/i18n';
+import { latinDigits, t, tf } from '@/lib/i18n';
 import { SUPPORT_ADDRESS } from '@/lib/social/supporters';
 import { decodeMainnetInvoice } from '@/lib/wallet/bolt11';
 import { fetchLnurlPay, fetchZapInvoice } from '@/lib/zap';
@@ -108,7 +108,7 @@ export function SupportInvoiceForm({ lnurl, external, initialAmount = '', onChoo
       <div className="space-y-1">
         <label htmlFor={id + '-amount'} className="text-sm font-medium">{t('Amount in sats')}</label>
         <Input id={id + '-amount'} dir="ltr" inputMode="numeric" value={amount} disabled={busy}
-          aria-describedby={pay ? id + '-range' : undefined} onChange={e => setAmount(e.target.value)} />
+          aria-describedby={pay ? id + '-range' : undefined} onChange={e => setAmount(latinDigits(e.target.value))} />
         {pay && <p id={id + '-range'} className="text-xs text-muted-foreground">
           {tf('Choose between {min} and {max} sats.', { min: Math.ceil(pay.minSendable / 1000), max: Math.floor(pay.maxSendable / 1000) })}
         </p>}

@@ -74,8 +74,8 @@ function request(tags = [...targetTags, amountTag]) {
 }
 
 // Sign a BOLT11 with an explicit payee key so the decoder also checks its signature.
-function invoice(tag: 'd' | 'h', text: string, paymentPreimage = preimage, hrp = 'lnbc420n') {
-  const words = [1, 2, 3, 4, 5, 6, 7];
+function invoice(tag: 'd' | 'h', text: string, paymentPreimage = preimage, hrp = 'lnbc420n', createdAt = timestamp) {
+  const words = Array.from({ length: 7 }, (_, i) => Math.floor(createdAt / 32 ** (6 - i)) % 32);
   const field = (name: string, bytes: Uint8Array) => {
     const data = bech32.toWords(bytes);
     words.push('qpzry9x8gf2tvdw0s3jn54khce6mua7l'.indexOf(name), data.length >> 5, data.length & 31, ...data);
@@ -163,13 +163,13 @@ it.each([
   });
   try {
     const signed = request();
-    const pr = invoice('h', JSON.stringify(signed));
+    const pr = invoice('h', JSON.stringify(signed), preimage, 'lnbc420n', Math.floor(Date.now() / 1000));
     const fetch = vi.fn((_url: URL, { signal }: { signal: AbortSignal }) => new Promise<Response>((resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       setTimeout(() => resolve(Response.json({ pr })), delay);
     }));
     vi.stubGlobal('fetch', fetch);
-    const pay = { callback, allowsNostr: true, minSendable: 1000, maxSendable: 100_000, commentAllowed: 0 };
+    const pay = { payUrl: published, callback, allowsNostr: true, minSendable: 1000, maxSendable: 100_000, commentAllowed: 0 };
     const pending = fetchZapInvoice(pay, signed, 42_000, undefined, new AbortController().signal);
     const result = completes ? expect(pending).resolves.toBe(pr) : expect(pending).rejects.toThrow(/too long to create an invoice/);
     await vi.advanceTimersByTimeAsync(delay);
@@ -179,6 +179,38 @@ it.each([
     timer.mockRestore();
     vi.useRealTimers();
   }
+});
+
+it('pays an exact external invoice when its provider uses a shared description hash', async () => {
+  const payUrl = 'https://wallet.example/.well-known/lnurlp/recipient';
+  const pay = { payUrl, callback: 'https://api.wallet.example/invoice?account=recipient',
+    allowsNostr: true, nostrPubkey: issuer, minSendable: 1000, maxSendable: 100_000, commentAllowed: 0 };
+  const signed = request();
+  const pr = invoice('h', 'Provider description', preimage, 'lnbc420n', Math.floor(Date.now() / 1000));
+  const fetch = vi.fn(async (_url: URL) => Response.json({ pr }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(fetchZapInvoice(pay, signed, 42_000)).resolves.toBe(pr);
+  const params = fetch.mock.calls[0][0].searchParams;
+  expect(params.get('account')).toBe('recipient');
+  expect(params.get('nostr')).toBe(JSON.stringify(signed));
+  expect(params.get('lnurl')).toBe(bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(payUrl)), false));
+  await expect(fetchZapInvoice(pay, signed, 43_000)).rejects.toThrow(/amount is wrong/);
+  await expect(fetchZapInvoice({ ...pay, nostrPubkey: undefined }, signed, 42_000)).rejects.toThrow(/signed zap request/);
+  await expect(fetchZapInvoice({ ...pay, callback }, signed, 42_000)).rejects.toThrow(/signed zap request/);
+  fetch.mockResolvedValueOnce(Response.json({ pr: invoice('h', 'Provider description') }));
+  await expect(fetchZapInvoice(pay, signed, 42_000)).rejects.toThrow(/expired/i);
+});
+
+it('recognizes an external provider’s signed receipt for a matching payer, target and amount', () => {
+  const raw = JSON.stringify(request());
+  const bolt11 = invoice('h', 'Provider description');
+  const event = receipt(raw, bolt11, [['P', payer]]);
+  expect(parseZapNotification(event, owner, [issuer])).toMatchObject({ actor: payer, sats: 42, targetId: target });
+  expect(parseZapNotification(event, owner, [])).toBeUndefined();
+  expect(parseSocialZapReceipt(event, owner, [])).toBeUndefined();
+  expect(parseZapNotification(receipt(raw, bolt11), owner, [issuer])).toBeUndefined();
+  expect(parseZapNotification(receipt(raw, bolt11, [['P', owner]]), owner, [issuer])).toBeUndefined();
+  expect(parseZapNotification(receipt(raw, bolt11, [['P', payer], ['amount', '1000']]), owner, [issuer])).toBeUndefined();
 });
 
 it('keeps the alert contract and identifies a committed social request across issuer rotation', () => {

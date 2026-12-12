@@ -1,9 +1,7 @@
-import { sha256 } from '@noble/hashes/sha2.js';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { hex } from '@scure/base';
 import { verifyEvent } from 'nostr-tools/pure';
 
-import { decodeMainnetInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
+import { decodeMainnetInvoice, matchesDescriptionHash, verifiedPreimage } from '@/lib/wallet/bolt11';
 import { EMOJI_PACK_KIND, notificationTarget, socialAddress, type NotificationTarget } from '@/lib/social/notificationTarget';
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -80,18 +78,23 @@ function parseReceipt(receipt: NostrEvent, owner: string, issuers: readonly stri
     if ((issuer && issuer !== receipt.pubkey) || (payer && payer !== request.pubkey) || !consistentTarget(request, receipt)) return;
 
     const { paymentHash, descriptionHash, msats } = decodeMainnetInvoice(invoice);
-    if (msats <= 0 || (descriptionHash !== undefined && descriptionHash !== hex.encode(sha256(new TextEncoder().encode(raw))))) return;
+    if (msats <= 0) return;
     const amount = value(request, 'amount');
     const preimage = value(receipt, 'preimage');
     if ((amount && amount !== String(msats)) || (preimage && !verifiedPreimage(preimage, paymentHash))) return;
 
-    const verified = authorized && descriptionHash !== undefined;
+    const committed = matchesDescriptionHash(descriptionHash, raw);
+    // Some providers reuse a description hash. Accept their attestation only when
+    // the authorized receipt names the signed payer and the request fixes the amount.
+    const attested = authorized && payer === request.pubkey && amount === String(msats);
+    if (descriptionHash !== undefined && !committed && !attested) return;
+    const verified = authorized && (committed || attested);
     if (use === 'notification' && !verified) return;
+    const receiptAmount = value(receipt, 'amount');
+    if (receiptAmount && receiptAmount !== String(msats)) return;
     if (use === 'social') {
       // Without a request commitment, require a preimage and either the request amount or the receipt's signed payer tag.
-      if (descriptionHash === undefined && (!preimage || (!amount && !payer))) return;
-      const receiptAmount = value(receipt, 'amount');
-      if (receiptAmount && receiptAmount !== String(msats)) return;
+      if (!verified && descriptionHash === undefined && (!preimage || (!amount && !payer))) return;
     }
 
     const anonymous = request.tags.some(([name]) => name === 'anon') || receipt.tags.some(([name]) => name === 'anon');
@@ -108,7 +111,7 @@ function parseReceipt(receipt: NostrEvent, owner: string, issuers: readonly stri
   }
 }
 
-/** Only a current authorized issuer and an invoice committed to the signed request can trigger an alert. */
+/** Only a receipt signed by a current authorized issuer can trigger an alert. */
 export function parseZapNotification(receipt: NostrEvent, owner: string, issuers: readonly string[],
   blocked?: ReadonlySet<string>): ZapNotification | undefined {
   return parseReceipt(receipt, owner, issuers, blocked, 'notification')?.zap;
