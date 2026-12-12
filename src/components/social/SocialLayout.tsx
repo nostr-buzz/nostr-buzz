@@ -176,7 +176,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
       <div className="mx-auto flex max-w-7xl justify-center">
         {/* The logo, the post button and the account stay put; only the links between them scroll. */}
         {showRail && <aside aria-label={t('Social sidebar')} className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
-          <AppSwitcher current="social" collapsible className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
+          <AppSwitcher current="social" compactBelow="xl" className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
           <ScrollArea asChild className="overlay-rail flex-1">
             <nav ref={navList} aria-label={t('Social')} className="scroll-fade-y overscroll-y-contain px-3 xl:px-4">
               {/* One highlight that slides to the current section, in place of a background per link. */}

@@ -20,13 +20,13 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
       {/* The same width as the page below it: Wallet, Settings and Meeting share one column. */}
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-2 sm:px-4">
         <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label={t('Back')} onClick={back}>
-          <ArrowLeft className="size-5" />
+          <ArrowLeft className="size-5 rtl:rotate-180" />
         </Button>
         <h1 className="font-display text-xl font-bold">{{ wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
-        <Button variant="ghost" size="icon" className="ms-auto size-11 rounded-full" aria-label={t('Search everything')} onClick={openGlobalSearch}>
+        <Button variant="ghost" size="icon" className="ms-auto size-11 rounded-full" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
           <Search className="size-5" />
         </Button>
-        <AppSwitcher current={section} />
+        <AppSwitcher current={section} compactBelow="sm" />
       </div>
     </header>
     </>

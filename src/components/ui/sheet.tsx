@@ -6,6 +6,7 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { focusRoom } from "@/components/ui/focusRoom"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -80,7 +81,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close className="absolute top-[max(0.75rem,calc(env(safe-area-inset-top)+0.25rem))] end-3 z-10 flex size-9 items-center justify-center rounded-full bg-background/60 text-muted-foreground outline-none backdrop-blur transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/15 focus-visible:text-foreground disabled:pointer-events-none">
             <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{t('Close')}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>

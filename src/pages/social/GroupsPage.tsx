@@ -74,7 +74,7 @@ function GroupLine({ group, known }: { group: GroupRef; known?: RelayGroup }) {
 
 function Rows({ count = 3 }: { count?: number }) {
   return (
-    <div aria-busy="true" aria-label={t('Loading groups')} className="motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading groups')} className="motion-reduce:[&_*]:animate-none">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} aria-hidden="true" className="flex items-center gap-4 border-b px-4 py-4 sm:px-6">
           <Skeleton className="size-12 rounded-2xl" />
@@ -387,7 +387,7 @@ function GroupMessage({ message, grouped }: { message: NostrEvent; grouped: bool
 
 function ChatSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading messages')} className="space-y-4 px-4 py-3 motion-reduce:[&_*]:animate-none sm:px-6">
+    <div role="group" aria-busy="true" aria-label={t('Loading messages')} className="space-y-4 px-4 py-3 motion-reduce:[&_*]:animate-none sm:px-6">
       {[0.7, 0.45, 0.6].map((width, index) => (
         <div key={index} aria-hidden="true" className="flex gap-3">
           <Skeleton className="size-9 rounded-full" />

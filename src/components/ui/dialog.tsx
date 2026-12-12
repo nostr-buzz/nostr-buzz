@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "@animate-ui/react/primitives/radix-ui
 
 import { focusRoom } from "@/components/ui/focusRoom"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
@@ -139,7 +140,7 @@ function DialogContent({
             className="absolute top-3 end-3 flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/15 focus-visible:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{t('Close')}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
@@ -190,7 +191,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="outline">{t('Close')}</Button>
         </DialogPrimitive.Close>
       )}
     </div>

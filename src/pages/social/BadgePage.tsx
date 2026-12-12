@@ -191,7 +191,7 @@ export function BadgePage({ pubkey, identifier, relays = [] }: { pubkey: string;
       {blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
         : badge.data ? <Details key={`${pubkey}:${identifier}`} badge={badge.data} />
         : badge.isLoading ? (
-          <div aria-busy="true" aria-label={t('Loading badge')} className="flex flex-col items-center gap-4 px-4 py-8 motion-reduce:[&_*]:animate-none">
+          <div role="group" aria-busy="true" aria-label={t('Loading badge')} className="flex flex-col items-center gap-4 px-4 py-8 motion-reduce:[&_*]:animate-none">
             <Skeleton className="size-40 rounded-[2rem]" /><Skeleton className="h-9 w-1/2" /><Skeleton className="h-4 w-2/3" />
           </div>
         )

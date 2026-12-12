@@ -279,7 +279,7 @@ export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, e
 
   if (loading && events.length === 0) {
     return (
-      <div aria-busy="true" aria-label={t('Loading posts')}>
+      <div role="group" aria-busy="true" aria-label={t('Loading posts')}>
         {Array.from({ length: 6 }, (_, index) => (
           <PostSkeleton key={index} />
         ))}

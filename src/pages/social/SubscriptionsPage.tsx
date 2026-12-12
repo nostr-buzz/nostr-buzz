@@ -39,7 +39,7 @@ function Section({ title, description, children }: { title: string; description?
 
 function ListSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="space-y-3 p-4">
+    <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-3 p-4">
       {[0, 1].map(index => (
         <div key={index} className="flex items-center gap-3">
           <Skeleton className="size-10 rounded-full" />

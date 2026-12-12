@@ -58,8 +58,8 @@ export function sectionHref(section: 'messenger' | 'social'): string {
 }
 
 /** A tap on the tab already open takes its page back to the top, as in native apps. */
-export function scrollPageToTop() {
-  window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+export function scrollPageToTop(surface: Window | HTMLElement = window) {
+  surface.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 /**

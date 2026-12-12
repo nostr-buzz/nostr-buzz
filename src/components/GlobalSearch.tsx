@@ -2,7 +2,7 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Award, Bell, BookOpen, ChevronRight, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -148,12 +148,28 @@ function Results({ query, close }: { query: string; close: () => void }) {
   );
 }
 
+/** Move between the search field and the actual result links in their displayed order. */
+function moveResultFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const targets = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input[type="text"], a[href]'));
+  const current = targets.findIndex(target => target === event.target);
+  if (current < 0) return;
+  const next = targets[current + (event.key === 'ArrowDown' ? 1 : -1)];
+  if (next) {
+    event.preventDefault();
+    next.focus();
+  }
+}
+
 /**
  * One search for the whole app, opened by its buttons or Ctrl/⌘ K: chats, messages, people,
  * articles, posts, and the sections themselves. Mounted once, beside the routes.
  */
 export function GlobalSearch() {
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   const [input, setInput] = useState('');
   const query = input.trim().slice(0, 160);
   const navigate = useNavigate();
@@ -162,11 +178,17 @@ export function GlobalSearch() {
   const linkPath = link && 'path' in link ? link.path : undefined;
 
   useEffect(() => {
-    const show = () => { setInput(''); setOpen(true); };
+    const show = (event: Event) => {
+      if (open) return;
+      const target = event instanceof CustomEvent && event.detail instanceof HTMLElement ? event.detail : document.activeElement;
+      opener.current = target instanceof HTMLElement ? target : null;
+      setInput('');
+      setOpen(true);
+    };
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        show();
+        show(event);
       }
     };
     window.addEventListener(GLOBAL_SEARCH_EVENT, show);
@@ -175,14 +197,26 @@ export function GlobalSearch() {
       window.removeEventListener(GLOBAL_SEARCH_EVENT, show);
       window.removeEventListener('keydown', onKey);
     };
-  }, []);
+  }, [open]);
 
   const close = () => setOpen(false);
   if (!open) return null;
 
   return (
     <Dialog open onOpenChange={next => !next && close()}>
-      <DialogContent flush className="top-[8dvh] max-h-[84dvh] translate-y-0 gap-0 overflow-hidden sm:max-w-lg">
+      <DialogContent flush className="gap-0 overflow-hidden sm:max-w-lg sm:pointer-fine:top-[8dvh] sm:pointer-fine:max-h-[84dvh] sm:pointer-fine:translate-y-0"
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          field.current?.focus({ preventScroll: true });
+        }}
+        onKeyDown={moveResultFocus}
+        onCloseAutoFocus={event => {
+          const target = opener.current;
+          if (target?.isConnected && target.getClientRects().length) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }
+        }}>
         <DialogHeader className="border-b px-4 pt-4 pb-3">
           <DialogTitle className="sr-only">{t('Search everything')}</DialogTitle>
           <DialogDescription className="sr-only">{t('Chats, people, posts and articles')}</DialogDescription>
@@ -191,7 +225,7 @@ export function GlobalSearch() {
             <input
               type="text"
               enterKeyHint="search"
-              autoFocus
+              ref={field}
               dir="auto"
               maxLength={1000}
               value={input}

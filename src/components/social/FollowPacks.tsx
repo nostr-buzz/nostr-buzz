@@ -95,7 +95,7 @@ export function PackGrid({ packs }: { packs: PeopleList[] }) {
 
 export function PackGridSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading packs')} className="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2 sm:px-6 motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading packs')} className="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2 sm:px-6 motion-reduce:[&_*]:animate-none">
       {[0, 1, 2, 3].map((index) => (
         <div key={index} aria-hidden="true" className="overflow-hidden rounded-2xl border bg-card">
           <Skeleton className="aspect-[5/2] w-full rounded-none" />

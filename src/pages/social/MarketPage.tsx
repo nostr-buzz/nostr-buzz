@@ -79,7 +79,7 @@ function ListingCard({ listing, relays }: { listing: Listing; relays: string[] }
 
 function GridSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 sm:px-6 motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 sm:px-6 motion-reduce:[&_*]:animate-none">
       {Array.from({ length: 9 }, (_, index) => (
         <div key={index} aria-hidden="true" className="space-y-2">
           <Skeleton className="aspect-square rounded-xl" />
@@ -211,7 +211,7 @@ export function ListingPage({ pubkey, identifier, relays }: { pubkey: string; id
         </div>
       </SocialHeader>
       {query.isPending ? (
-        <div aria-busy="true" aria-label={t('Loading')} className="motion-reduce:[&_*]:animate-none">
+        <div role="group" aria-busy="true" aria-label={t('Loading')} className="motion-reduce:[&_*]:animate-none">
           <Skeleton className="aspect-[4/3] rounded-none" />
           <div className="space-y-3 p-4 sm:px-6"><Skeleton className="h-7 w-1/3" /><Skeleton className="h-8 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
         </div>

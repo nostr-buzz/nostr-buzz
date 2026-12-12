@@ -99,7 +99,7 @@ function CommunityRow({ community, people }: { community: Community; people?: nu
 
 function Rows({ count = 3 }: { count?: number }) {
   return (
-    <div aria-busy="true" aria-label={t('Loading communities')} className="motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading communities')} className="motion-reduce:[&_*]:animate-none">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} aria-hidden="true" className="flex items-center gap-4 border-b px-4 py-4 sm:px-6">
           <Skeleton className="size-12 rounded-2xl" />
@@ -316,7 +316,7 @@ function CommunityPosts({ community, view, moderated, posts, approved, loading }
   const stats = usePostStats(page.map(post => post.id), true, community.relays);
   const moderator = !!user && community.moderators.includes(user.pubkey);
 
-  if (loading && !page.length) return <div aria-busy="true" aria-label={t('Loading posts')}>{[0, 1, 2].map(index => <PostSkeleton key={index} />)}</div>;
+  if (loading && !page.length) return <div role="group" aria-busy="true" aria-label={t('Loading posts')}>{[0, 1, 2].map(index => <PostSkeleton key={index} />)}</div>;
   if (!page.length) {
     return view === 'approved' ? (
       <FeedEmpty>

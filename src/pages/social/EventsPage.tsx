@@ -156,7 +156,7 @@ function EventRow({ event, going, mine, relays }: { event: CalendarEvent; going:
 
 function ListSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading')} className="motion-reduce:[&_*]:animate-none">
       {[0, 1, 2, 3, 4].map((index) => (
         <div key={index} aria-hidden="true" className="flex gap-4 border-b px-4 py-4 sm:px-6">
           <Skeleton className="h-16 w-14 rounded-xl" />
@@ -265,7 +265,7 @@ export function CalendarEventPage({ kind, pubkey, identifier, relays }: { kind: 
         </div>
       </SocialHeader>
       {query.isPending ? (
-        <div aria-busy="true" aria-label={t('Loading')} className="space-y-3 p-4 sm:px-6 motion-reduce:[&_*]:animate-none">
+        <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-3 p-4 sm:px-6 motion-reduce:[&_*]:animate-none">
           <Skeleton className="aspect-[2/1] rounded-2xl" />
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-4 w-1/2" />

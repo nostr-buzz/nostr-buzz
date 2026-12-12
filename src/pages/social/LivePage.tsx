@@ -118,7 +118,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function CardsSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading streams')} className="grid gap-6 px-4 pt-5 sm:grid-cols-2 sm:px-6 motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading streams')} className="grid gap-6 px-4 pt-5 sm:grid-cols-2 sm:px-6 motion-reduce:[&_*]:animate-none">
       {[0, 1, 2, 3].map((index) => (
         <div key={index} aria-hidden="true">
           <Skeleton className="aspect-video rounded-2xl" />
@@ -310,7 +310,7 @@ export function LiveStreamPage({ pubkey, identifier, relays }: { pubkey: string;
         </div>
       </SocialHeader>
       {query.isPending ? (
-        <div aria-busy="true" aria-label={t('Loading stream')} className="motion-reduce:[&_*]:animate-none">
+        <div role="group" aria-busy="true" aria-label={t('Loading stream')} className="motion-reduce:[&_*]:animate-none">
           <Skeleton className="aspect-video rounded-none" />
           <div className="space-y-2 p-4 sm:px-6"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/3" /></div>
         </div>

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { pathKey, scrollPageToTop } from '@/lib/keptPages';
@@ -47,12 +47,13 @@ function Badge({ count }: { count?: number }) {
  * and returns when they scroll up, reach the top, touch it or move focus into it.
  * `accessory` is a round action that sits beside the bar (the compose button).
  */
-export function SocialBottomNav({ items: entries, activePath, accessory, label }: {
+export function SocialBottomNav({ items: entries, activePath, accessory, label, scrollViewport }: {
   items: BottomNavItem[];
   activePath: string;
   accessory?: ReactNode;
   /** What the bar is, for screen readers. Social by default. */
   label?: string;
+  scrollViewport?: RefObject<HTMLElement | null>;
 }) {
   const activeIndex = entries.findIndex((entry) => entry.to === activePath);
   // Tapping the item for the page already open scrolls it to the top instead.
@@ -85,18 +86,20 @@ export function SocialBottomNav({ items: entries, activePath, accessory, label }
   }, [labelKey]);
 
   useEffect(() => {
-    let last = window.scrollY;
+    const viewport = scrollViewport?.current;
+    const surface = viewport ?? window;
+    let last = viewport?.scrollTop ?? window.scrollY;
     const onScroll = () => {
-      const y = window.scrollY;
+      const y = viewport?.scrollTop ?? window.scrollY;
       if (y <= 0) setMinimized(false);
       else if (y - last > SCROLL_THRESHOLD) setMinimized(true);
       else if (last - y > SCROLL_THRESHOLD) setMinimized(false);
       else return;
       last = y;
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    surface.addEventListener('scroll', onScroll, { passive: true });
+    return () => surface.removeEventListener('scroll', onScroll);
+  }, [scrollViewport]);
 
   const size = minimized ? ITEM_MINIMIZED : ITEM;
   const showLabel = roomy && !minimized;
@@ -155,7 +158,7 @@ export function SocialBottomNav({ items: entries, activePath, accessory, label }
               onClick={(event) => {
                 if (entry.to !== here) return;
                 event.preventDefault();
-                scrollPageToTop();
+                scrollPageToTop(scrollViewport?.current ?? window);
               }}
               aria-label={entry.badge ? tf('{label} ({n} new)', { label: entry.label, n: entry.badge }) : entry.label}
               className={itemClass(active)} style={{ width: widthOf(index), height: size }}>

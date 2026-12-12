@@ -57,7 +57,7 @@ export function AudioRoomsPage() {
           </FeedEmpty>
         )
       ) : rooms.isError ? <FeedEmpty>{t("Couldn't load rooms.")}</FeedEmpty> : (
-        <div aria-busy="true" aria-label={t('Loading rooms')} className="divide-y motion-reduce:[&_*]:animate-none">
+        <div role="group" aria-busy="true" aria-label={t('Loading rooms')} className="divide-y motion-reduce:[&_*]:animate-none">
           {[0, 1, 2].map((index) => (
             <div key={index} aria-hidden="true" className="flex items-center gap-4 px-4 py-4 sm:px-6">
               <Skeleton className="size-12 rounded-full" />

@@ -132,7 +132,7 @@ export function SubscribeDialog({ creator, open, onOpenChange }: { creator: stri
           {!user ? (
             <div className="flex justify-center py-2"><LoginArea className="max-w-60" /></div>
           ) : isLoading ? (
-            <div aria-busy="true" aria-label={t('Loading')} className="space-y-2">
+            <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-2">
               <Skeleton className="h-5 w-2/3" />
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-4/5" />

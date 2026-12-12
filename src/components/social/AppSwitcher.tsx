@@ -1,4 +1,5 @@
 import { Check, ChevronDown, MessageCircle, Newspaper, Search, Settings, Video, Wallet } from 'lucide-react';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Logo } from '@/components/brand/Brand';
@@ -18,11 +19,11 @@ const destinations = [
 ] as const;
 type App = typeof destinations[number]['id'];
 
-/**
- * `collapsible`: in a sidebar that shrinks to icons below the xl breakpoint, show only the bee
- * there and the full logo when the sidebar is wide.
- */
-export function AppSwitcher({ current, className, collapsible = false }: { current?: App; className?: string; collapsible?: boolean }) {
+/** Keep the wordmark when the surrounding sidebar or header has room for it. */
+export function AppSwitcher({ current, className, compactBelow }: { current?: App; className?: string; compactBelow?: 'sm' | 'xl' }) {
+  const compact = compactBelow === 'xl' ? 'max-xl:hidden' : compactBelow === 'sm' ? 'max-sm:hidden' : undefined;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openingSearch = useRef(false);
   const counts = useSectionCounts();
   const waiting: Partial<Record<App, number>> = { messenger: counts.messenger, social: counts.social };
   // Something is waiting in a section other than this one.
@@ -31,6 +32,7 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           aria-label={t('Switch section')}
           title={t('Switch section')}
@@ -40,14 +42,20 @@ export function AppSwitcher({ current, className, collapsible = false }: { curre
           )}
         >
           <span className="relative flex items-center">
-            <Logo markClassName="size-7" wordmarkClassName={collapsible ? 'hidden xl:inline' : undefined} />
+            <Logo markClassName="size-7" wordmarkClassName={compact} />
             {elsewhere && <span aria-hidden="true" className="absolute -top-0.5 start-5 size-2.5 rounded-full bg-primary ring-2 ring-background" />}
           </span>
-          <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform', collapsible && 'hidden xl:block')} />
+          <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform', compact)} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
-        <DropdownMenuItem className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium" onSelect={openGlobalSearch}>
+      <DropdownMenuContent align="start" collisionPadding={8} onCloseAutoFocus={event => {
+        if (openingSearch.current) {
+          event.preventDefault();
+          openingSearch.current = false;
+          openGlobalSearch(trigger.current);
+        }
+      }} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
+        <DropdownMenuItem className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium" onSelect={() => { openingSearch.current = true; }}>
           <Search className="size-5" aria-hidden="true" />
           {t('Search everything')}
         </DropdownMenuItem>

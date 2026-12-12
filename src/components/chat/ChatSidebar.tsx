@@ -258,6 +258,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
       <SectionDock
         current="messenger"
+        scrollViewport={listRef}
         accessory={(
           <button
             type="button"
@@ -278,7 +279,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
 function ChatListSkeleton() {
   return (
-    <div className="space-y-1 px-1" aria-busy="true" aria-label={t('Loading chats')}>
+    <div role="group" className="space-y-1 px-1" aria-busy="true" aria-label={t('Loading chats')}>
       {Array.from({ length: 7 }, (_, index) => (
         <div key={index} className="flex items-center gap-3 px-2 py-2.5">
           <Skeleton className="size-13 rounded-full" />

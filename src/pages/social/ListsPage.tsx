@@ -35,7 +35,7 @@ const MEMBERS_PAGE = 40;
 
 function Rows() {
   return (
-    <div aria-busy="true" aria-label={t('Loading lists')} className="motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading lists')} className="motion-reduce:[&_*]:animate-none">
       {[0, 1, 2].map(index => (
         <div key={index} aria-hidden="true" className="flex items-center gap-4 border-b px-4 py-4 sm:px-6">
           <Skeleton className="size-12 rounded-2xl" />

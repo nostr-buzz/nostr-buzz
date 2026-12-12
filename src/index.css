@@ -703,7 +703,7 @@ body[data-scroll-locked] > .os-scrollbar,
 
 /* Keep the title clear of the floating close control, including in borderless headers. */
 [data-slot="dialog-content"]:has(> [data-slot="dialog-close"]) [data-slot="dialog-title"] {
-  padding-right: 1.75rem;
+  padding-inline-end: 1.75rem;
 }
 
 /* Fixed dialogs use layout-viewport coordinates. Anchor them to the actual

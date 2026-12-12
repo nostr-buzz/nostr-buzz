@@ -130,7 +130,7 @@ function SupporterBoard() {
       {board.isError && <div role="status" className="flex items-center justify-between gap-2 px-1.5 text-sm text-muted-foreground">
         {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
       </div>}
-      {board.isPending ? <div aria-busy="true" aria-label={t('Loading')} className="space-y-1">
+      {board.isPending ? <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-1">
         {[1, 2, 3].map(row => <div key={row} className="flex min-h-14 items-center gap-2.5 px-1.5">
           <Skeleton className="size-6 rounded-full" /><Skeleton className="size-9 rounded-full" />
           <div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3 w-16" /></div>

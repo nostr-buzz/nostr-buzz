@@ -19,7 +19,7 @@ function ArticleList({ author }: { author?: string }) {
   const { articles, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useArticles(author);
   if (isLoading && !articles.length) {
     return (
-      <div aria-busy="true" aria-label={t('Loading articles')} className="motion-reduce:[&_*]:animate-none">
+      <div role="group" aria-busy="true" aria-label={t('Loading articles')} className="motion-reduce:[&_*]:animate-none">
         {[0, 1, 2, 3].map((index) => (
           <div key={index} className="space-y-3 border-b px-4 py-5 sm:px-6" aria-hidden="true">
             <Skeleton className="h-5 w-1/3" />

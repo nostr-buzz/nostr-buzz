@@ -19,7 +19,7 @@ import { type Badge, badgeRoute } from '@/lib/social/badges';
 
 function Rows() {
   return (
-    <div aria-busy="true" aria-label={t('Loading badges')} className="motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading badges')} className="motion-reduce:[&_*]:animate-none">
       {[0, 1, 2].map(index => (
         <div key={index} aria-hidden="true" className="flex items-center gap-4 border-b px-4 py-4 sm:px-6">
           <Skeleton className="size-14 rounded-2xl" />

@@ -547,7 +547,7 @@ function MessagesSkeleton() {
     { mine: true, width: 'w-32' },
   ];
   return (
-    <div className="space-y-2 px-4 py-4" aria-busy="true" aria-label={t('Loading messages')}>
+    <div role="group" className="space-y-2 px-4 py-4" aria-busy="true" aria-label={t('Loading messages')}>
       {rows.map((row, index) => (
         <div key={index} className={cn('flex', row.mine ? 'justify-end' : 'justify-start')}>
           <Skeleton className={cn('h-10 rounded-2xl bg-background/70', row.width)} />

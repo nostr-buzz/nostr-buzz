@@ -3,6 +3,7 @@ import * as ToastPrimitives from "@radix-ui/react-toast"
 import { type VariantProps } from "class-variance-authority"
 import { X } from "lucide-react"
 
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { toastVariants } from "./toast-variants"
 
@@ -67,7 +68,7 @@ function ToastClose({
         className
       )}
       toast-close=""
-      aria-label="Close"
+      aria-label={t('Close')}
       {...props}
     >
       <X className="size-5" />

@@ -72,7 +72,7 @@ export function InsightsPage() {
 
 function ReportSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading insights')} className="space-y-6 px-4 py-5 sm:px-6 motion-reduce:[&_*]:animate-none">
+    <div role="group" aria-busy="true" aria-label={t('Loading insights')} className="space-y-6 px-4 py-5 sm:px-6 motion-reduce:[&_*]:animate-none">
       <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[0, 1, 2, 3, 4, 5].map((index) => <Skeleton key={index} className="h-24 rounded-2xl" />)}
       </div>

@@ -73,7 +73,7 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
 
 function ReaderSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading article')} className="space-y-6 px-4 py-8 motion-reduce:[&_*]:animate-none sm:px-8">
+    <div role="group" aria-busy="true" aria-label={t('Loading article')} className="space-y-6 px-4 py-8 motion-reduce:[&_*]:animate-none sm:px-8">
       <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-3/5" /></div>
       <div className="flex items-center gap-3"><Skeleton className="size-11 rounded-full" /><Skeleton className="h-4 w-32" /></div>
       <Skeleton className="aspect-video w-full rounded-xl" />

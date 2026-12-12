@@ -62,7 +62,7 @@ function CheckRow({ checked, busy, disabled, onToggle, children }: {
 
 function RowSkeletons() {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="space-y-3 py-2">
+    <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-3 py-2">
       {[0, 1, 2].map(index => (
         <div key={index} aria-hidden="true" className="flex items-center gap-3">
           <Skeleton className="size-9 rounded-full" />

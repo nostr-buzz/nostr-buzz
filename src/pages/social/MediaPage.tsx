@@ -171,7 +171,7 @@ function EmptyMedia({ following, onEveryone, children }: { following: boolean; o
 
 function PhotoSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-3 gap-0.5 sm:gap-1">
+    <div role="group" aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-3 gap-0.5 sm:gap-1">
       {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} aria-hidden="true" className="aspect-square rounded-none" />)}
     </div>
   );
@@ -179,7 +179,7 @@ function PhotoSkeleton() {
 
 function VideoSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 sm:px-6">
+    <div role="group" aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 sm:px-6">
       {Array.from({ length: 6 }, (_, index) => (
         <div key={index} aria-hidden="true">
           <Skeleton className="aspect-[3/4] rounded-xl" />

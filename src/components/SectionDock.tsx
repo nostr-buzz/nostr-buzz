@@ -1,5 +1,5 @@
 import { MessageCircle, Newspaper, Video, Wallet } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { SocialBottomNav } from '@/components/social/SocialBottomNav';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
@@ -16,7 +16,7 @@ const PATHS: Record<Section, string> = { messenger: '/', social: '/social', meet
  * Social has its own bar of the same shape, with its pages. `current` is omitted on a page
  * that belongs to none of the four (Settings). `accessory` is a round action beside the bar.
  */
-export function SectionDock({ current, accessory }: { current?: Section; accessory?: ReactNode }) {
+export function SectionDock({ current, accessory, scrollViewport }: { current?: Section; accessory?: ReactNode; scrollViewport?: RefObject<HTMLElement | null> }) {
   const counts = useSectionCounts();
   return (
     <SocialBottomNav
@@ -29,6 +29,7 @@ export function SectionDock({ current, accessory }: { current?: Section; accesso
       ]}
       activePath={current ? PATHS[current] : ''}
       accessory={accessory}
+      scrollViewport={scrollViewport}
     />
   );
 }
