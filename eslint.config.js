@@ -64,4 +64,9 @@ export default defineConfig(
       "custom/require-webmanifest": "error",
     },
   },
+  {
+    files: ["assistant.html"],
+    // The cross-origin embed does not install another PWA.
+    rules: { "custom/require-webmanifest": "off" },
+  },
 );

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { build, type Plugin } from "vite";
+import { build, type Plugin, type ResolvedConfig } from "vite";
 import { defineConfig } from "vitest/config";
 
 const root = import.meta.dirname;
@@ -111,6 +111,40 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** A separate origin and module graph keep widget dependencies out of the landing page's critical path. */
+function assistantWidget(): Plugin {
+  let config: ResolvedConfig;
+  const output = {
+    entryFileNames: "assets/nostrai-[name]-[hash].js",
+    chunkFileNames: "assets/nostrai-[name]-[hash].js",
+    assetFileNames: "assets/nostrai-[name]-[hash][extname]",
+  };
+  return {
+    name: "nostr-ai-widget",
+    apply: (_config, env) => env.command === "build" && !env.isSsrBuild,
+    configResolved(resolved) { config = resolved; },
+    async writeBundle({ dir }) {
+      if (!dir || !config.env.VITE_ASSISTANT_ORIGIN) return;
+      await build({
+        root,
+        mode: config.mode,
+        configFile: false,
+        publicDir: false,
+        logLevel: "error",
+        plugins: [react()],
+        resolve: { alias: { "@": path.resolve(root, "src") } },
+        worker: { rolldownOptions: { output } },
+        build: {
+          outDir: dir,
+          emptyOutDir: false,
+          copyPublicDir: false,
+          rolldownOptions: { input: path.resolve(root, "assistant.html"), output },
+        },
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   server: {
@@ -139,6 +173,7 @@ export default defineConfig(() => ({
     react(),
     tailwindcss(),
     serviceWorker(),
+    assistantWidget(),
     versionFile(),
   ],
   test: {
@@ -150,6 +185,7 @@ export default defineConfig(() => ({
       '**/dist/**',
       '**/{vite,eslint}.config.*',
       '.agents/**',
+      'assistant/**', // Backend tests use node:test and the worker's Python runner.
     ],
     onConsoleLog(log) {
       return !log.includes("React Router Future Flag Warning");

@@ -6,6 +6,7 @@ import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { Button } from '@/components/ui/button';
+import { AssistantLauncher } from './AssistantLauncher';
 import { desktopPlatform, isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
@@ -69,6 +70,7 @@ export function Landing() {
       <footer className="pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground">
         {t('Free and open source')}
       </footer>
+      {import.meta.env.VITE_ASSISTANT_ORIGIN && <AssistantLauncher />}
     </div>
   );
 }

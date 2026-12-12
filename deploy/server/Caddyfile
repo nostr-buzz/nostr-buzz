@@ -43,6 +43,10 @@
 nostr.buzz {
 	import headers
 	header Content-Security-Policy "frame-ancestors 'self'"
+	# The assistant has a distinct origin from the account, wallet and service worker.
+	handle /assistant.html {
+		respond 404
+	}
 
 	# NIP-05 names and Lightning addresses, answered by the push server.
 	@directory path /.well-known/nostr.json /.well-known/lnurlp/*
@@ -236,3 +240,6 @@ turn.nostr.buzz {
 	}
 	respond 404
 }
+
+# Operator-installed assistant/deploy/assistant.caddy. An empty glob leaves the feature off.
+import /config/nostr-ai/*.caddy
