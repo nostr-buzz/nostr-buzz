@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { reviewedAnswer } from '../knowledge/reviewed.mjs';
 import { configFrom, isEnabled } from './config.mjs';
 import { containsCredential, safePrefixLength } from './sensitive.mjs';
 import { buildPrompt, streamCompletion } from './provider.mjs';
@@ -66,14 +67,23 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
     if (containsCredential(value)) throw new HttpError(422, 'Remove sensitive credentials before sending.');
     return value.trim();
   }
-  function prepare(session, text, id) {
+  function prepare(session, text, id, acceptsReviewedReply) {
     if (typeof id !== 'string' || !idPattern.test(id)) throw new HttpError(400, 'Invalid request identifier.');
     if (session.seen.has(id)) throw new HttpError(409, 'This turn was already submitted.');
     limit('turn:' + session.id, config.turnRate);
     if (session.seen.size >= config.maxTurns) throw new HttpError(429, 'Session limit reached.');
-    let docs;
+    let docs, reviewed;
     try {
       docs = retrieve(text, { limit: config.maxSources }).slice(0, config.maxSources);
+      if (acceptsReviewedReply) {
+        const candidate = reviewedAnswer(text, docs);
+        if (candidate && candidate.text.length <= config.maxOutput * 16) {
+          const source = docs.find(doc => doc.id === candidate.source.id && doc.url === candidate.source.url);
+          if (!source || containsCredential(candidate.text)) throw new Error('Invalid reviewed source');
+          reviewed = candidate.text;
+          docs = [source];
+        }
+      }
       if (
         !docs.length &&
         session.evidence &&
@@ -88,12 +98,13 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       throw new HttpError(503, 'Knowledge sources are temporarily unavailable.');
     }
     const prompt = buildPrompt(config, docs, session.history, text);
-    const settle = usage.reserve(prompt.inputBound, config.maxOutput);
+    const settle = reviewed ? undefined : usage.reserve(prompt.inputBound, config.maxOutput);
     session.seen.add(id);
     return {
       id,
       text,
       prompt,
+      reviewedReply: reviewed,
       settle,
       started: clock(),
       docs,
@@ -103,7 +114,7 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
   function complete(session, turn, text, input, output) {
     if (containsCredential(text)) throw new HttpError(422, 'Response contained sensitive content.');
     // Missing provider usage is conservatively billed against the reservation.
-    turn.settle(
+    turn.settle?.(
       Number.isSafeInteger(input) && input >= 0 ? input : turn.prompt.inputBound,
       Number.isSafeInteger(output) && output >= 0 ? output : config.maxOutput,
     );
@@ -193,11 +204,12 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       });
     if (action === 'context' && !v.closing) {
       if (v.pending) throw new HttpError(409, 'Previous turn is active.');
-      const turn = prepare(s, checkedText(data.text), data.turnId);
+      const turn = prepare(s, checkedText(data.text), data.turnId, data.acceptsReviewedReply === true);
       v.pending = turn;
       return reply(res, 200, {
         instructions: config.policy,
         context: turn.prompt.context,
+        reviewedReply: turn.reviewedReply,
         sources: turn.sources,
         history: s.history,
         maxOutputTokens: config.maxOutput,
@@ -212,6 +224,12 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       if (checkedText(data.userText) !== v.pending.text)
         throw new HttpError(400, 'Transcript does not match this turn.');
       const text = checkedText(data.assistantText, config.maxOutput * 16);
+      if (v.pending.reviewedReply) {
+        // Interrupted playout may end early and LiveKit may append an ellipsis.
+        const prefix = text.replace(/(?:…|\.{3})$/u, '').trimEnd().replace(/\s+/gu, ' ');
+        if (!prefix || !v.pending.reviewedReply.replace(/\s+/gu, ' ').startsWith(prefix))
+          throw new HttpError(400, 'Spoken response does not match the reviewed answer.');
+      }
       complete(s, v.pending, text, data.inputTokens, data.outputTokens);
       v.lastCommitted = data.turnId;
     } else if (action !== 'cancel') throw new HttpError(404, 'Unknown endpoint.');
@@ -341,7 +359,7 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       throw new HttpError(400, 'Unexpected message fields.');
     if (s.active || s.voice) throw new HttpError(409, 'Session is busy.');
     if (!sessions.has(s.id)) throw new HttpError(401, 'Session expired.');
-    const turn = prepare(s, text, data.requestId);
+    const turn = prepare(s, text, data.requestId, true);
     const ctrl = new AbortController();
     s.active = ctrl;
     const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(85000)]);
@@ -363,7 +381,10 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
         await send({ type: 'delta', text: pending.slice(0, boundary) });
         pending = pending.slice(boundary);
       };
-      const result = await completion(config, turn.prompt.messages, signal, flush);
+      const result = turn.reviewedReply
+        ? { output: turn.reviewedReply }
+        : await completion(config, turn.prompt.messages, signal, flush);
+      if (turn.reviewedReply) await flush(turn.reviewedReply);
       signal.throwIfAborted();
       complete(s, turn, result.output, result.usage?.prompt_tokens, result.usage?.completion_tokens);
       await flush('', true);
