@@ -191,7 +191,7 @@ export class Conversation {
       });
     return this.stopping;
   };
-  startVoice = async () => {
+  startVoice = async (language?: string) => {
     if (!this.config.voiceEnabled || this.operation || this.stopping) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       this.update({ error: 'This browser cannot use the microphone. You can continue in text.' });
@@ -210,7 +210,12 @@ export class Conversation {
       operation.signal.throwIfAborted();
       const [voice, response] = await Promise.all([
         import('./voice'),
-        request('/voice', { method: 'POST', token, body: {}, signal: operation.signal }),
+        request('/voice', {
+          method: 'POST',
+          token,
+          body: language && this.config.languages.includes(language) ? { language } : {},
+          signal: operation.signal,
+        }),
       ]);
       const grant: Grant = await response.json();
       operation.signal.throwIfAborted();
