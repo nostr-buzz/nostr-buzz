@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { nip19 } from 'nostr-tools';
 
-import { closeExactNotifications, followNotificationIds, mergeSocialGroup, notePreview, type PushState, socialAlertAllowed, socialGroupTag, splitReplies, withReply } from './store';
+import { closeExactNotifications, followNotificationIds, mergeSocialGroup, notePreview, type PushState, socialAlertAllowed, socialGroupTag, splitReplies, updateCallWake, withReply } from './store';
 
 const me = 'a'.repeat(64);
 const friend = 'b'.repeat(64);
@@ -13,6 +13,25 @@ const state = (extra: Partial<PushState> = {}): PushState => ({
   socialRelays: ['wss://relay.example/'], ...extra,
 });
 const push = (type: 'like' | 'follow' | 'mention' | 'reply' | 'repost', actor: string) => ({ type, actor, owner: me });
+
+it('applies a notification decline once to its own live call across competing pages', async () => {
+  const id = '1'.repeat(64), until = Date.now() + 45_000;
+  expect(await updateCallWake(me, friend, id, 'decline', until)).toBe(true);
+  expect(await updateCallWake(me, friend, id, 'answer', until)).toBe(false);
+  expect(await updateCallWake(me, stranger, id, 'consume-decline')).toBe(false);
+  const claims = await Promise.all([updateCallWake(me, friend, id, 'consume-decline'), updateCallWake(me, friend, id, 'consume-decline')]);
+  expect(claims.filter(Boolean)).toHaveLength(1);
+  expect(await updateCallWake(me, friend, id, 'check')).toBe(false);
+  expect(await updateCallWake(me, friend, id, 'decline', until)).toBe(false);
+});
+
+it('drops a decline after the caller hangs up or the offer expires', async () => {
+  const id = '2'.repeat(64);
+  expect(await updateCallWake(me, friend, id, 'decline', Date.now() - 1)).toBe(false);
+  expect(await updateCallWake(me, friend, id, 'decline', Date.now() + 45_000)).toBe(true);
+  await updateCallWake(me, friend, id, 'close');
+  expect(await updateCallWake(me, friend, id, 'consume-decline')).toBe(false);
+});
 
 it('dismisses a grouped banner only when every displayed message for its owner was read', async () => {
   const first = 'd'.repeat(64), second = 'e'.repeat(64);

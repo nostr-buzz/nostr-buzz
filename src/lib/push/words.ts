@@ -10,11 +10,12 @@ export type PushLanguage = 'fa' | 'ar';
 
 const WORDS: Record<string, [fa: string, ar: string]> = {
   'Answer': ['پاسخ', 'ردّ'],
-  'Dismiss': ['رد کردن', 'تجاهل'],
+  'Decline': ['رد تماس', 'رفض المكالمة'],
+  'Dismiss': ['بستن اعلان', 'تجاهل'],
   'Reply': ['پاسخ', 'ردّ'],
   'Message': ['پیام', 'رسالة'],
   'Mark as read': ['خوانده شد', 'تحديد كمقروء'],
-  '📞 Test call. This is how a call rings.': ['📞 تماس آزمایشی. تماس همین‌طور زنگ می‌زند.', '📞 مكالمة تجريبية. هكذا ترنّ المكالمة.'],
+  '📞 Test call notification': ['📞 اعلان تماس آزمایشی', '📞 إشعار مكالمة تجريبية'],
   'Notifications work 🐝': ['اعلان‌ها کار می‌کنند 🐝', 'الإشعارات تعمل 🐝'],
   'You will get messages here, even with the app closed.': ['پیام‌ها اینجا می‌رسند، حتی وقتی برنامه بسته است.', 'ستصلك الرسائل هنا، حتى والتطبيق مغلق.'],
   'You will get messages here while the app is open.': ['وقتی برنامه باز است پیام‌ها اینجا می‌رسند.', 'ستصلك الرسائل هنا والتطبيق مفتوح.'],

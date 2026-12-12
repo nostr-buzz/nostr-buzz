@@ -44,15 +44,16 @@ export function declarativeCallPush(payloadJson, appUrl) {
     return undefined;
   }
   if (!data || typeof data !== 'object') return undefined;
+  const test = data.t === 't' && data.c === 1;
   const message = JSON.stringify({
     web_push: 8030,
     // Let the service worker replace this with the full notification when it runs.
     mutable: true,
     notification: {
       title: 'nostr.buzz',
-      body: '📞 Incoming call',
-      navigate,
-      tag: 'nostr-buzz-call',
+      body: test ? '📞 Test call notification' : '📞 Incoming call',
+      navigate: test ? new URL('/settings', navigate).href : navigate,
+      tag: test ? `nostr-buzz-test-call:${data.id}` : 'nostr-buzz-call',
       requireInteraction: true,
       data,
     },

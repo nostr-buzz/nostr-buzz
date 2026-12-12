@@ -111,7 +111,7 @@ export function registerServiceWorker(): void {
     if (data?.type === 'navigate') {
       const url = safeNotificationPath(data.url);
       if (url) window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: url }));
-    } else if (data?.type === 'test-arrived') {
+    } else if (data?.type === 'test-arrived' && data.call) {
       window.dispatchEvent(new CustomEvent(PUSH_TEST_ARRIVED_EVENT));
     } else if (data?.type === 'reply-waiting') {
       window.dispatchEvent(new CustomEvent(PUSH_REPLY_EVENT));
@@ -446,17 +446,18 @@ export const PUSH_TEST_ARRIVED_EVENT = 'nostr-buzz:test-arrived';
 
 /**
  * Ring this device the way an incoming call would: the same server path, urgency and
- * retries, and a notification that looks and vibrates like a call. Resolves once the push
- * server has handed it to the phone's push provider.
+ * retries, and a notification that looks and vibrates like a call. Returns the delay
+ * accepted by the server. Older servers deliver immediately.
  */
-export async function sendTestCall(): Promise<void> {
+export async function sendTestCall(id: string): Promise<number> {
   const target = latestTarget;
   if (!target?.enabled || !target.push) throw new Error('Turn on push when the app is closed first.');
   verifiedFingerprint = undefined;
   await syncPush(target);
   if (delivery === 'blocked') throw new Error('Allow notifications for this installed app in your device settings.');
   if (delivery !== 'push' || latestTarget?.owner !== target.owner) throw new Error('This device could not register for push.');
-  await api('/test', { token: getToken(), call: true });
+  const reply = await api<{ delaySeconds?: number }>('/test', { token: getToken(), call: true, lockScreen: true, id });
+  return reply.delaySeconds ?? 0;
 }
 
 export async function sendTestPush(background: boolean): Promise<void> {
@@ -562,9 +563,10 @@ export async function closeNotifications(tag?: string, until?: number, owner?: s
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.getRegistration('/');
-    const notifications = (await registration?.getNotifications(tag ? { tag } : undefined)) ?? [];
+    const notifications = (await registration?.getNotifications()) ?? [];
     for (const notification of notifications) {
       const data = notification.data;
+      if (tag && notification.tag !== tag && data?.callPeer !== tag) continue;
       if (owner && data?.owner && data.owner !== owner) continue;
       if (until !== undefined) {
         if (data?.callId || !covers(until, ids, data?.at ?? Infinity, data?.envelope)) continue;

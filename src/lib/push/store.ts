@@ -89,6 +89,8 @@ interface Schema {
   lastPush: number;
   /** When the last test notification reached this device (ms). Settings reads it to time a test call. */
   testArrived: number;
+  /** Only written once the worker has presented a call-test notification. */
+  callTestShown: { id?: string; at: number };
   /** Replies typed into a notification, waiting for the app to send them. */
   pendingReplies: PendingReply[];
   /** "Remind me" on messages and posts. The worker shows one when its push comes. */
@@ -393,27 +395,34 @@ export async function closeExactNotifications(registration: ServiceWorkerRegistr
   }
 }
 
-type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean; answerBefore?: number };
+type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean; answerBefore?: number; declineBefore?: number };
 const memoryWake = new Map<string, CallWake[]>();
 
 /** Serialize worker pushes and page decisions across restarts. Only short-lived metadata belongs here. */
-export async function updateCallWake(owner: string, peer: string, id: string, action: 'check' | 'notify' | 'close' | 'answer' | 'consume-answer', deadline = 0): Promise<boolean> {
+export async function updateCallWake(owner: string, peer: string, id: string, action: 'check' | 'notify' | 'close' | 'answer' | 'consume-answer' | 'decline' | 'consume-decline', deadline = 0): Promise<boolean> {
   const now = Date.now();
   let allowed = false;
   const update = (rows: CallWake[]) => {
     const active = rows.filter(row => row.until > now);
     let row = active.find(row => row.id === id && row.peer === peer);
     allowed = !row?.closed && (action !== 'notify' || !row?.notified);
-    if (action === 'consume-answer') {
-      allowed = !!row && !row.closed && (row.answerBefore ?? 0) > now;
-      if (row) delete row.answerBefore;
+    if (action === 'consume-answer' || action === 'consume-decline') {
+      const field = action === 'consume-answer' ? 'answerBefore' : 'declineBefore';
+      allowed = !!row && !row.closed && (row[field] ?? 0) > now;
+      if (row) {
+        delete row[field];
+        if (allowed && action === 'consume-decline') row.closed = true;
+      }
       return active;
     }
     if (action !== 'check') {
       if (!row) { row = { id, peer, until: now + 180_000, closed: false, notified: false }; active.push(row); }
       if (action === 'close') row.closed = true;
       if (action === 'notify') row.notified = true;
-      if (action === 'answer' && allowed) row.answerBefore = Math.min(deadline, row.until);
+      if (action === 'answer' || action === 'decline') {
+        allowed &&= deadline > now && !row.answerBefore && !row.declineBefore;
+        if (allowed) row[action === 'answer' ? 'answerBefore' : 'declineBefore'] = Math.min(deadline, row.until);
+      }
     }
     return active.slice(-256);
   };
@@ -482,7 +491,7 @@ export function safeNotificationPath(value: unknown): string | undefined {
 /** Messages the service worker posts to open windows. */
 export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; owner: string; receipt: NostrEvent }
   | { type: 'follow-alert'; owner: string; id: string }
-  | { type: 'call-answer'; owner: string; callId: string }
+  | { type: 'call-answer' | 'call-decline'; owner: string; callId: string }
   | { type: 'call-wake'; owner: string; envelope: NostrEvent }
   /** A test notification reached this device (`call` when it was the call-style test). */
   | { type: 'test-arrived'; call: boolean }
@@ -497,7 +506,7 @@ export type PushPayload =
   | SocialPush
   | { t: 'e'; e: unknown }
   | { t: 'r'; id: string; r: string[] }
-  | { t: 't'; c?: 1 }
+  | { t: 't'; c?: 1; id?: string }
   /** A reminder's time came: the worker shows the one with this id. */
   | { t: 'm'; i: string };
 

@@ -803,6 +803,10 @@ function requireSub(body) {
   return sub;
 }
 
+// One lock-screen test per device. The phone may suspend its page as soon as it locks.
+const delayedCallTests = new Map();
+const CALL_TEST_DELAY_SECONDS = 10;
+
 const routes = {
   'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats(), started: STARTED_AT, crashes }),
 
@@ -953,6 +957,26 @@ const routes = {
     const sub = requireSub(body);
     // `call` asks for a test that travels and rings like a real call invitation.
     const call = body.call === true;
+    if (call && body.lockScreen === true) {
+      if (typeof body.id !== 'string' || !/^[a-f0-9]{32}$/.test(body.id)) throw new HttpError(400, 'Invalid test id');
+      const pending = delayedCallTests.get(sub.token);
+      if (pending && pending.id !== body.id) throw new HttpError(429, 'A test call is already scheduled');
+      if (!pending) {
+        const timer = setTimeout(() => {
+          delayedCallTests.delete(sub.token);
+          const current = subs.get(sub.token);
+          if (current?.owner === sub.owner && current.endpoint === sub.endpoint) {
+            const payload = JSON.stringify({ t: 't', c: 1, id: body.id });
+            const declarative = DECLARATIVE_PUSH_URL && isApplePush(current.endpoint)
+              ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
+            void deliver(current, declarative || payload, ROOM_RING_SECONDS, { kind: 'urgent', receivedAt: Date.now() })
+              .catch(error => log('Test call failed', error.message));
+          }
+        }, CALL_TEST_DELAY_SECONDS * 1000);
+        delayedCallTests.set(sub.token, { id: body.id, timer });
+      }
+      return { ok: true, delaySeconds: CALL_TEST_DELAY_SECONDS };
+    }
     const ok = call
       ? await deliver(sub, JSON.stringify({ t: 't', c: 1 }), ROOM_RING_SECONDS, { kind: 'urgent', receivedAt: Date.now() })
       : await deliver(sub, JSON.stringify({ t: 't' }));
@@ -962,6 +986,8 @@ const routes = {
 };
 
 function removeSubscription(token) {
+  clearTimeout(delayedCallTests.get(token)?.timer);
+  delayedCallTests.delete(token);
   if (subs.delete(token)) {
     saveSubs();
     scheduleRefresh();

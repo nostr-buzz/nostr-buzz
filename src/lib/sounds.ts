@@ -89,11 +89,13 @@ export function playMessageSound(tone: MessageTone = 'pop'): void {
  * Ring until the returned function is called: a two-tone ringtone (with vibration) for an
  * incoming call, a quiet ringback tone for an outgoing one.
  */
-export function startRinging(direction: 'incoming' | 'outgoing'): () => void {
+export function startRinging(direction: 'incoming' | 'outgoing', until = Infinity): () => void {
   const ctx = getAudioContext();
   const incoming = direction === 'incoming';
   const oscillators = new Set<OscillatorNode>();
   const ring = () => {
+    // A mobile browser may run this interval before the timeout handler when resuming.
+    if (Date.now() >= until) return;
     if (incoming) vibrate([400, 200, 400]);
     if (!ctx) return;
     try {

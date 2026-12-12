@@ -54,9 +54,9 @@ const BUZZ_VIBRATION = [120, 60, 120, 60, 120, 60, 300];
 const BOMB_VIBRATION = [25, 175, 25, 175, 25, 175, 25, 175, 25, 275, 700, 90, 220, 70, 120];
 const CALL_VIBRATION = [500, 250, 500, 250, 500, 250, 500, 250, 500];
 /** Buttons on an incoming call notification (where the system shows them). */
-const callActions = (language: PushLanguage | undefined) => [
+const callActions = (language: PushLanguage | undefined, canDecline = false) => [
   { action: 'accept-call', title: say(language, 'Answer') },
-  { action: 'dismiss', title: say(language, 'Dismiss') },
+  canDecline ? { action: 'decline-call', title: say(language, 'Decline') } : { action: 'dismiss', title: say(language, 'Dismiss') },
 ];
 /** On a message notification (where the system shows buttons): read it without opening the app. */
 // "Reply" opens a text field in the notification where the system has one (Android, Windows,
@@ -103,6 +103,7 @@ interface NotificationData {
   encryptedInvite?: NostrEvent;
   /** Set on "incoming call" notifications, so a later hang-up can find them. */
   callId?: string;
+  callPeer?: string;
   /** Likes of one note, reposts of one note, or new followers shown together, newest first. */
   socialItems?: SocialItem[];
   /** When a social notification last made a sound (ms). */
@@ -113,6 +114,18 @@ interface NotificationData {
 
 /** Without the key on this device, messages share one plain notification that counts them. */
 const PLAIN_MESSAGE_TAG = 'nostr-buzz-message';
+
+function notificationPeer(data: NotificationData | undefined, notification: Notification): string {
+  // Earlier builds used the conversation itself as the incoming call's notification tag.
+  return data?.callPeer ?? notification.tag;
+}
+
+async function findRingingNotification(owner: string, peer: string, id: string): Promise<Notification | undefined> {
+  return (await self.registration.getNotifications()).find(notification => {
+    const data = notification.data as NotificationData | undefined;
+    return data?.owner === owner && data.callId === id && notificationPeer(data, notification) === peer;
+  });
+}
 
 let turn: Promise<unknown> = Promise.resolve();
 /** Run `work` after the work queued before it, one at a time. */
@@ -148,6 +161,7 @@ interface Alert {
   encryptedInvite?: NostrEvent;
   /** Replace what is shown without alerting again (a call that was not answered). */
   quietUpdate?: boolean;
+  missedCallId?: string;
   receiptIds?: string[];
 }
 
@@ -372,12 +386,12 @@ async function showNothing(): Promise<void> {
 }
 
 /** A practice ring: looks, sounds and stays like an incoming call, then goes away by itself. */
-async function showTestCall(): Promise<void> {
-  const tag = 'nostr-buzz-test-call';
+async function showTestCall(id?: string): Promise<void> {
+  const tag = id ? `nostr-buzz-test-call:${id}` : 'nostr-buzz-test-call';
   const state = await pushGet('state');
   const sound = state?.sound !== false;
   const options: RichNotificationOptions = {
-    body: say(state?.language, '📞 Test call. This is how a call rings.'),
+    body: say(state?.language, '📞 Test call notification'),
     ...await pictures(undefined, 0),
     tag,
     renotify: true,
@@ -388,6 +402,8 @@ async function showTestCall(): Promise<void> {
     ...(sound ? { vibrate: CALL_VIBRATION } : {}),
   };
   await self.registration.showNotification('nostr.buzz', options);
+  await pushSet('callTestShown', { id, at: Date.now() });
+  await notifyTestArrival(true);
   await new Promise(resolve => setTimeout(resolve, 15_000));
   for (const shown of await self.registration.getNotifications({ tag })) shown.close();
 }
@@ -420,6 +436,14 @@ async function pictures(remote: string | undefined, budgetMs: number, appBudgetM
   return { icon: picture ?? app ?? ICON, badge: badge ?? BADGE };
 }
 
+async function notifyTestArrival(call: boolean): Promise<void> {
+  // Retain the receipt read by older Settings pages.
+  await pushSet('testArrived', Date.now());
+  for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+    client.postMessage({ type: 'test-arrived', call } satisfies WorkerMessage);
+  }
+}
+
 async function onPush(event: PushEvent): Promise<void> {
   let payload: PushPayload | undefined;
   try {
@@ -437,13 +461,7 @@ async function onPush(event: PushEvent): Promise<void> {
   }
 
   if (payload.t === 't') {
-    // Lets an open Settings page show how long the test took to get here. The time is also
-    // written down, because Safari on iOS does not always hand a worker its open windows.
-    await pushSet('testArrived', Date.now());
-    for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
-      client.postMessage({ type: 'test-arrived', call: payload.c === 1 } satisfies WorkerMessage);
-    }
-    if (payload.c === 1) return showTestCall();
+    if (payload.c === 1) return showTestCall(payload.id);
     const language = (await pushGet('state'))?.language;
     await self.registration.showNotification(say(language, 'Notifications work 🐝'), {
       body: say(language, 'You will get messages here, even with the app closed.'),
@@ -451,6 +469,7 @@ async function onPush(event: PushEvent): Promise<void> {
       tag: 'nostr-buzz-test',
       data: { url: '/settings', lines: [] } satisfies NotificationData,
     });
+    await notifyTestArrival(false);
     return;
   }
 
@@ -798,15 +817,12 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
   for (const client of windows) {
     client.postMessage({ type: 'call-wake', owner: state.me, envelope } satisfies WorkerMessage);
   }
-  const shown = await self.registration.getNotifications({ tag: peer });
-  const ringing = shown.find(item => {
-    const data = item.data as NotificationData | undefined;
-    return data?.owner === state.me && data.callId === callId;
-  });
+  const ringing = await findRingingNotification(state.me, peer, callId);
   if (!ringing) return;
-  if (from === state.me || type !== 'hangup') { ringing.close(); return; }
+  ringing.close();
+  if (from === state.me || type !== 'hangup') return;
   return { tag: peer, title: nameOf(state, peer), line: say(state.language, 'Missed call'), icon: pictureOf(state, peer),
-    url, buzz: true, quietUpdate: true, at: rumor.created_at };
+    url, buzz: true, quietUpdate: true, missedCallId: callId, at: rumor.created_at };
 }
 
 /** The caller gave up: turn their "incoming call" notification into "missed call". */
@@ -815,9 +831,9 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
   if (!signal || signal.type !== 'hangup' || signal.from === state.me) return undefined;
   if (state.blocked?.includes(signal.from)) return undefined;
   await updateCallWake(state.me, signal.from, signal.callId, 'close');
-  const shown = await self.registration.getNotifications({ tag: signal.from });
-  const ringing = shown.find((item) => (item.data as NotificationData | undefined)?.callId === signal.callId);
+  const ringing = await findRingingNotification(state.me, signal.from, signal.callId);
   if (!ringing) return undefined;
+  ringing.close();
   return {
     tag: signal.from,
     title: nameOf(state, signal.from),
@@ -826,6 +842,7 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
     icon: pictureOf(state, signal.from),
     buzz: true,
     quietUpdate: true,
+    missedCallId: signal.callId,
     at: rumor.created_at,
   };
 }
@@ -874,7 +891,8 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   if (!known || isGroupJoin(rumor)) return undefined;
 
   if (rumor.kind === CALL_OFFER_KIND) {
-    if (isRoom || !parseCallOffer(rumor)) return undefined;
+    const offer = parseCallOffer(rumor);
+    if (isRoom || !offer) return undefined;
     const video = isVideoCall(rumor);
     const ringing = nowSeconds() - rumor.created_at <= RING_SECONDS;
     return {
@@ -884,7 +902,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
       url,
       icon,
       buzz: ringing,
-      callId: ringing ? parseCallOffer(rumor)?.callId : undefined,
+      ...(ringing ? { callId: offer.callId } : { missedCallId: offer.callId }),
       at: rumor.created_at,
     };
   }
@@ -945,7 +963,7 @@ function displayedMessages(data: NotificationData | undefined): MessageLine[] {
 /** Undefined suppresses the arrival. Only verified unread lines may be shown again beside it. */
 async function unreadMessageHistory(alert: Alert, ref: MessageAlertRef): Promise<MessageLine[] | undefined> {
   const { room, at, owner, envelope } = ref;
-  const [existing] = room && at && alert.line && !alert.buzz
+  const [existing] = room && at && alert.line && !alert.buzz && !alert.missedCallId
     ? await self.registration.getNotifications({ tag: alert.tag }) : [];
   const prior = existing?.data as NotificationData | undefined;
   const previous = prior?.owner === owner ? displayedMessages(prior).slice(-4) : [];
@@ -984,7 +1002,9 @@ async function unreadMessageHistory(alert: Alert, ref: MessageAlertRef): Promise
 async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Promise<void> {
   // Stack the latest lines of a chat into one notification, like native messengers.
   // A reaction has its own tag so reading it cannot dismiss other chat lines.
-  const tag = alert.receiptIds ? `reaction:${ref.owner}:${ref.envelope}` : alert.tag;
+  const call = alert.callId ?? alert.missedCallId;
+  const tag = call ? `call:${ref.owner}:${alert.tag}:${call}`
+    : alert.receiptIds ? `reaction:${ref.owner}:${ref.envelope}` : alert.tag;
   const checkRead = !alert.callId && !alert.quietUpdate;
   const loadingPictures = pictures(alert.icon, alert.callId ? CALL_PICTURE_MS : PICTURE_MS);
   let previous: MessageLine[] = [];
@@ -1033,9 +1053,10 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     renotify: !alert.quietUpdate,
     silent: alert.quietUpdate || !alert.sound,
     requireInteraction: !!alert.callId,
-    ...(alert.callId ? { actions: callActions(latest.language) } : !alert.quietUpdate && ref.room && ref.at ? { actions: messageActions(latest.language) } : {}),
+    ...(alert.callId ? { actions: callActions(latest.language, !!alert.encryptedInvite && !!alert.ringUntil) } : !call && !alert.quietUpdate && ref.room && ref.at ? { actions: messageActions(latest.language) } : {}),
     timestamp: (alert.at ?? nowSeconds()) * 1000,
-    data: { url: alert.url, lines, callId: alert.callId, roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
+    data: { url: alert.url, lines, callId: alert.callId, ...(call && { callPeer: alert.tag }),
+      roomCall: !!alert.ringUntil, owner: ref.owner, at: ref.at, envelope: ref.envelope,
       ...(ref.room && { messageRefs }),
       ...(count && { count }),
       ...(alert.receiptIds && { receiptIds: exactIds(ref) }),
@@ -1043,7 +1064,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     ...(alert.buzz && alert.sound && !alert.quietUpdate ? { vibrate: alert.callId ? CALL_VIBRATION : alert.bomb ? BOMB_VIBRATION : BUZZ_VIBRATION } : {}),
   };
   const ringingNotification = async () => {
-    const shown = await self.registration.getNotifications({ tag: alert.tag });
+    const shown = await self.registration.getNotifications({ tag });
     return shown.find(item => {
       const data = item.data as NotificationData | undefined;
       return data?.owner === ref.owner && data.callId === alert.callId;
@@ -1082,9 +1103,12 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
       waiting.close();
       return;
     }
-    if (alert.ringUntil && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) return;
+    if (alert.ringUntil && !await updateCallWake(ref.owner, alert.tag, alert.callId, 'check')) {
+      (await ringingNotification())?.close();
+      return;
+    }
     if (Date.now() >= deadline) {
-      if (alert.ringUntil) await showAlert({ ...alert, callId: undefined, ringUntil: undefined,
+      if (alert.ringUntil) await showAlert({ ...alert, missedCallId: alert.callId, callId: undefined, ringUntil: undefined,
         url: conversationRoute(alert.tag), line: say(state.language, 'Missed call'), quietUpdate: true }, ref);
       return;
     }
@@ -1133,11 +1157,22 @@ async function setBadge(count: number): Promise<void> {
   }
 }
 
+/** Bind the user's button press to precisely the signed room offer on this banner. */
+async function matchesCallOffer(invite: NostrEvent, data: NotificationData, peer: string, owner: string, secret: string): Promise<boolean> {
+  if (invite.kind !== 1059 || !invite.tags.some(([name, value]) => name === 'p' && value === owner)) return false;
+  try {
+    const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(secret)), invite);
+    if (isExpired(rumor, nowSeconds()) || !freshRoomCall(rumor, nowSeconds()) || rumor.created_at !== data.at) return false;
+    const call = parseRoomCall(rumor, owner);
+    return call?.kind === 'offer' && call.offer.from === peer && call.offer.callId === data.callId;
+  } catch { return false; }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data as NotificationData | undefined;
   if (event.action === 'dismiss') {
-    if (data?.roomCall && data.owner && data.callId) event.waitUntil(updateCallWake(data.owner, event.notification.tag, data.callId, 'close'));
+    if (data?.roomCall && data.owner && data.callId) event.waitUntil(updateCallWake(data.owner, notificationPeer(data, event.notification), data.callId, 'close'));
     return;
   }
   if (event.action === 'mark-read') {
@@ -1157,23 +1192,33 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const invite = data?.roomCall && data.encryptedInvite;
       const fresh = invite && data.owner && invite.id === data.envelope && !isExpired(invite, nowSeconds()) && verifyEvent(invite);
-      if (fresh) await pushSet('tappedCall', invite);
+      const decline = event.action === 'decline-call';
+      const action = decline ? 'decline' : event.action === 'accept-call' ? 'answer' : undefined;
       const deadline = ((data?.at ?? 0) + (data?.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
-      const state = event.action === 'accept-call' ? await pushGet('state') : undefined;
-      const peer = event.notification.tag;
-      const answer = state?.enabled && state.secret && data?.owner === state.me && data.callId && deadline > Date.now() &&
+      const state = action ? await pushGet('state') : undefined;
+      const peer = notificationPeer(data, event.notification);
+      const decision = action && state?.enabled && state.secret && data?.owner === state.me && data.callId && deadline > Date.now() &&
         state.known.includes(peer) && !state.muted.includes(peer) && !state.blocked?.includes(peer) &&
-        (!data.roomCall || fresh) && await updateCallWake(state.me, peer, data.callId, 'answer', deadline);
+        (data.roomCall ? fresh && await matchesCallOffer(invite, data, peer, state.me, state.secret) : !decline) &&
+        await updateCallWake(state.me, peer, data.callId, action, deadline);
+      if (decline && !decision) return;
+      if (fresh) await pushSet('tappedCall', invite);
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const client = windows.find((item) => item.focused) ?? windows.find((item) => item.visibilityState === 'visible') ?? windows[0];
       if (client) {
-        if (fresh && !await passCallToWindow(client, data.owner!, invite)) {
+        const ready = fresh && await passCallToWindow(client, data.owner!, invite);
+        if (decision && data?.owner && data.callId && ready) {
+          client.postMessage({ type: decline ? 'call-decline' : 'call-answer', owner: data.owner, callId: data.callId } satisfies WorkerMessage);
+          // A running app can send an encrypted decline without coming to the front.
+          if (decline) return;
+        }
+        if (fresh && !ready) {
           const navigated = await client.navigate(url);
           if (navigated) { await navigated.focus(); return; }
         }
         client.postMessage({ type: 'navigate', url } satisfies WorkerMessage);
         await client.focus().catch(() => undefined);
-        if (answer && data?.owner && data.callId) {
+        if (decision && !decline && !ready && data?.owner && data.callId) {
           client.postMessage({ type: 'call-answer', owner: data.owner, callId: data.callId } satisfies WorkerMessage);
         }
         return;

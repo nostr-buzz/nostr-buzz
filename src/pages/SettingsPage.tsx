@@ -1,7 +1,7 @@
 import { Copy, Download, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -50,6 +50,7 @@ import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useKeyBackup } from '@/hooks/useKeyBackup';
+import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePushStatus } from '@/hooks/usePushSync';
@@ -107,7 +108,7 @@ export default function SettingsPage() {
           </Group>
           <Group title={t('Messenger')} description={t('Private chats')}>
             <BuzzSection />
-            <NotificationsSection />
+            <NotificationsSection key={user.pubkey} />
             <ChatsSection />
             <InboxRelaysSection />
           </Group>
@@ -437,49 +438,58 @@ function NotificationsSection() {
     }
   };
 
-  // "Ring me": a practice call through the real push path, timed from the tap to its arrival here.
-  const [ring, setRing] = useState<{ state: 'idle' | 'waiting' | 'missed' } | { state: 'arrived'; ms: number }>({ state: 'idle' });
-  const ringStarted = useRef(0);
+  const [testCall, setTestCall] = useLocalStorage<{ id: string; started: number; delay: number } | null>(
+    `nostr-buzz:call-test:${user?.pubkey}`, null,
+  );
+  const [scheduling, setScheduling] = useState(false);
+  const [testResult, setTestResult] = useState<{ id: string; confirmed: boolean }>();
+  // Check the worker's receipt after unlocking or reopening Settings. A normal test push
+  // or an older call test must never confirm this attempt.
   useEffect(() => {
-    if (ring.state !== 'waiting') return;
-    const started = ringStarted.current;
-    const finish = (arrivedAt: number) => setRing({ state: 'arrived', ms: Math.max(0, arrivedAt - started) });
-    // Two ways to hear that it arrived: a message from the service worker, and the time it
-    // writes down. iOS does not always deliver the message, and timers pause while the app
-    // is in the background, so the clock is checked instead of counted.
-    const arrived = () => finish(Date.now());
-    const check = () => {
-      void pushGet('testArrived').then((at) => {
-        if (at && at >= started) finish(at);
-        else if (Date.now() - started > 20_000) setRing({ state: 'missed' });
-      });
+    if (!testCall) return;
+    let active = true;
+    const check = async () => {
+      const receipt = await pushGet('callTestShown');
+      if (!active) return;
+      const confirmed = receipt && (receipt.id === testCall.id ||
+        (!testCall.delay && !receipt.id && receipt.at >= testCall.started));
+      if (confirmed || Date.now() - testCall.started >= (testCall.delay + 30) * 1000) {
+        setTestResult({ id: testCall.id, confirmed: Boolean(confirmed) });
+      }
     };
-    const timer = window.setInterval(check, 400);
-    window.addEventListener(PUSH_TEST_ARRIVED_EVENT, arrived);
+    void check();
+    const timeout = window.setTimeout(check, Math.max(0, testCall.started + (testCall.delay + 30) * 1000 - Date.now()));
+    window.addEventListener(PUSH_TEST_ARRIVED_EVENT, check);
     document.addEventListener('visibilitychange', check);
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener(PUSH_TEST_ARRIVED_EVENT, arrived);
+      active = false;
+      window.clearTimeout(timeout);
+      window.removeEventListener(PUSH_TEST_ARRIVED_EVENT, check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [ring.state]);
+  }, [testCall]);
+
   const ringMe = async () => {
-    ringStarted.current = Date.now();
-    setRing({ state: 'waiting' });
+    setScheduling(true);
+    const id = crypto.randomUUID().replaceAll('-', '');
+    const started = Date.now();
     try {
-      await sendTestCall();
+      const delay = await sendTestCall(id);
+      setTestCall({ id, started: delay ? Date.now() : started, delay });
     } catch (error) {
-      setRing({ state: 'idle' });
       toast({ title: t('Test call failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      setScheduling(false);
     }
   };
-  const ringText = ring.state === 'arrived'
-    ? tf('Rang after {seconds} s', { seconds: (ring.ms / 1000).toFixed(1) })
-    : ring.state === 'waiting'
-      ? t('Ringing this device…')
-      : ring.state === 'missed'
-        ? t('Nothing arrived in 20 s. Check battery saver and notification settings for this app.')
-        : t('See how fast an incoming call reaches this device');
+  const result = testResult && testCall?.id === testResult.id ? testResult : undefined;
+  const waiting = Boolean(testCall && !result);
+  const ringText = scheduling ? t('Scheduling the test call…')
+    : result?.confirmed ? t('This device displayed the test call notification.')
+    : result ? t('Delivery unconfirmed. Check notification permissions and battery settings.')
+    : testCall?.delay ? tf('Lock your phone now. The test notification is scheduled in {seconds} seconds.', { seconds: String(testCall.delay) })
+    : testCall ? t('Waiting for the test notification…')
+    : t('Schedule a test call, then lock your phone to check the notification.');
 
   const status = push.needsInstall
     ? t('Add nostr.buzz to your Home Screen first (Share, then Add to Home Screen).')
@@ -493,7 +503,7 @@ function NotificationsSection() {
   const [lastPush, setLastPush] = useState<number>();
   useEffect(() => {
     void pushGet('lastPush').then(setLastPush);
-  }, [ring.state]);
+  }, [testResult]);
 
   const pushStatus = !push.serverConfigured
     ? t('Not available in this build')
@@ -586,10 +596,10 @@ function NotificationsSection() {
         </Button>
       </div>
       <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
-        <SettingInline label={t('Test call')} description={ringText} />
+        <SettingInline label={t('Test call')} description={<span role="status">{ringText}</span>} />
         <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => void ringMe()}
-          disabled={!on || !pushEnabled || push.delivery !== 'push' || ring.state === 'waiting'}>
-          {ring.state === 'waiting' ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} {t('Ring me')}
+          disabled={!on || !pushEnabled || push.delivery !== 'push' || scheduling || waiting}>
+          {scheduling || waiting ? <Loader2 className="motion-safe:animate-spin" /> : <Phone />} {t('Ring me')}
         </Button>
       </div>
     </Section>

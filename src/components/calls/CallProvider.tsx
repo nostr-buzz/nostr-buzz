@@ -20,6 +20,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFloatingTile } from '@/hooks/useFloatingTile';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
@@ -31,7 +32,7 @@ import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/cal
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
-import { updateCallWake, type WorkerMessage } from '@/lib/push/store';
+import { pushGet, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
@@ -56,6 +57,8 @@ interface Session {
   /** The caller's connection description (incoming calls). */
   offerSdp?: string;
   roomCall?: RoomInvite;
+  /** Absolute pickup deadline, including time the PWA spent suspended. */
+  answerUntil?: number;
   /** When the two sides connected (ms). */
   connectedAt?: number;
   /** Why the call ended, shown briefly. */
@@ -383,6 +386,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const acceptSession = (next: Session) => {
     const { callId, peer, video, offerSdp, roomCall } = next;
     if (activeId.current !== callId || accepting.current) return;
+    if (next.answerUntil !== undefined && Date.now() >= next.answerUntil) {
+      finish(t('Missed call'));
+      return;
+    }
     accepting.current = true;
     window.clearTimeout(timers.current.ring);
     setPhase('connecting');
@@ -421,18 +428,43 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (session && phase === 'incoming') acceptSession(session);
   };
 
-  const acceptFromNotification = useEffectEvent(async () => {
+  const declineSession = (incoming: Session) => {
+    if (activeSession.current !== incoming || activeId.current !== incoming.callId || accepting.current) return;
+    if (incoming.answerUntil !== undefined && Date.now() >= incoming.answerUntil) {
+      finish(t('Missed call'));
+      return;
+    }
+    const sending = incoming.roomCall ? sendRoomSignal(incoming.peer, incoming.callId, 'decline')
+      : sendCallSignal(incoming.peer, incoming.callId, 'reject', '', { copySelf: true });
+    finish(t('Declined'));
+    void sending.catch(() => false).then(async sent => {
+      if (sent) return;
+      const title = t('Call silenced. Could not notify the caller.');
+      toast({ title, variant: 'destructive' });
+      if (document.visibilityState === 'visible' || (await pushGet('state'))?.me !== me) return;
+      const registration = await navigator.serviceWorker?.getRegistration();
+      await registration?.showNotification(title, { silent: true, data: { url: '/' } });
+    }).catch(() => undefined);
+  };
+
+  const actFromNotification = useEffectEvent(async () => {
     const incoming = activeSession.current;
-    if (!me || !incoming?.incoming || phase !== 'incoming' || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    if (!me || !incoming?.incoming || phase !== 'incoming') return;
+    if (incoming.roomCall && await updateCallWake(me, incoming.peer, incoming.callId, 'consume-decline')) {
+      declineSession(incoming);
+      return;
+    }
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
     if (await updateCallWake(me, incoming.peer, incoming.callId, 'consume-answer') &&
         activeSession.current === incoming && activeId.current === incoming.callId) acceptSession(incoming);
   });
 
   useEffect(() => {
     if (phase !== 'incoming' || !session) return;
-    const check = () => { void acceptFromNotification(); };
+    const check = () => { void actFromNotification(); };
     const onMessage = (event: MessageEvent<WorkerMessage>) => {
-      if (event.origin === location.origin && event.data?.type === 'call-answer' &&
+      const type = event.data?.type;
+      if (event.origin === location.origin && (type === 'call-answer' || type === 'call-decline') &&
           event.data.owner === me && event.data.callId === session.callId) check();
     };
     check();
@@ -447,10 +479,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [phase, session, me]);
 
   const decline = () => {
-    if (!session) return;
-    if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'decline');
-    else void sendCallSignal(session.peer, session.callId, 'reject', '', { copySelf: true });
-    finish(t('Declined'));
+    if (session && phase === 'incoming') declineSession(session);
   };
 
   const hangUp = () => {
@@ -462,7 +491,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const onOffer = useEffectEvent((offer: CallOffer) => {
     if (!supported || !me || offer.from === me) return;
-    const remaining = (offer.createdAt + (offer.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000 - Date.now();
+    const answerUntil = (offer.createdAt + (offer.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
+    const remaining = answerUntil - Date.now();
     if (remaining <= 0) return;
     const previous = activeSession.current;
     if (previous?.callId === offer.callId) return;
@@ -484,6 +514,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       incoming: true,
       offerSdp: offer.sdp,
       roomCall: offer.roomCall,
+      answerUntil,
     };
     beginSession(next);
     if (crossing) { acceptSession(next); return; }
@@ -495,7 +526,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void iceServers();
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
-    timers.current.ring = window.setTimeout(() => finish(t('Missed call')), remaining);
+    timers.current.ring = window.setTimeout(() => {
+      if (activeSession.current === next && !accepting.current) finish(t('Missed call'));
+    }, remaining);
   });
 
   const onSignal = useEffectEvent((signal: CallSignal) => {
@@ -559,8 +592,25 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // Ring while waiting for someone to pick up.
   useEffect(() => {
     if (phase !== 'incoming' && phase !== 'outgoing') return;
-    return startRinging(phase);
-  }, [phase]);
+    if (phase === 'outgoing') return startRinging(phase);
+    const incoming = activeSession.current;
+    if (!incoming?.answerUntil) return;
+    const deadline = incoming.answerUntil;
+    const expire = () => {
+      if (activeSession.current === incoming && !accepting.current && Date.now() >= deadline) {
+        finish(t('Missed call'));
+      }
+    };
+    const stop = startRinging('incoming', deadline);
+    expire();
+    document.addEventListener('visibilitychange', expire);
+    window.addEventListener('pageshow', expire);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', expire);
+      window.removeEventListener('pageshow', expire);
+    };
+  }, [phase, session?.callId, finish]);
 
   useEffect(() => {
     if (!roomReady) return;

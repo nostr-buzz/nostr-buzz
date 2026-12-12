@@ -245,7 +245,7 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `POST /notify` | `{ event, relays[], call? }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read). `call: "offer"` marks a call invitation; with `DECLARATIVE_PUSH_URL` set (the app's address), Safari devices get it as Declarative Web Push with a plain "Incoming call" the system shows if the app's worker does not |
 | `POST /quiet` | `{ ids[] }` | Never forward these event ids (read receipts) |
 | `POST /remind` | `{ token, id, at }` or `{ token, id, cancel: true }` | Wake this device at `at` (ms) with `{ t: "m", i: id }`. The id is 32 random hex; the reminder's text stays on the device. Up to 100 per device, up to 400 days ahead |
-| `POST /test` | `{ token }` | Send a test notification |
+| `POST /test` | `{ token, call?, lockScreen?, id? }` | Send a test notification. With `call: true`, `lockScreen: true` and a 32-hex-digit test ID, schedule it in 10 seconds and return `delaySeconds`. |
 | `GET /preview?url=` | | `{ url, title?, description?, site?, image? }` for a link, so the app never contacts the site itself |
 | `GET /preview/image?url=` | | The preview image (PNG, JPEG, GIF, WebP or AVIF, at most 3 MB) |
 
