@@ -180,7 +180,7 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
     await screenshot('desktop', a.page);
     const input = a.frame.getByRole('textbox', { name: 'Your message' });
     await input.fill('فارسی');
-    await input.press('Enter');
+    await a.frame.getByRole('button', { name: 'Send message', exact: true }).click();
     await a.frame.getByText('نستر یک پروتکل باز است.').waitFor();
     assert.ok(requests[1].messages.some((m) => m.role === 'assistant' && m.content.startsWith('Nostr lets')));
     await input.fill('nsec1testkey0000');
@@ -222,7 +222,7 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
       );
       await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
       await language.selectOption('');
-      await a.frame.getByRole('button', { name: 'Start voice', exact: true }).click();
+      await a.frame.getByRole('button', { name: 'Start voice', exact: true }).press('Enter');
       await a.frame.getByRole('alert').filter({ hasText: 'Microphone access was denied' }).waitFor();
       await a.frame.getByRole('button', { name: 'Stop response' }).waitFor({ state: 'hidden' });
     }

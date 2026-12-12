@@ -32,15 +32,7 @@ export function VoiceSetup({
     select.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <form
-      className="voice-setup"
-      dir={locale === 'en' ? 'ltr' : 'rtl'}
-      lang={locale}
-      onSubmit={(event) => {
-        event.preventDefault();
-        start();
-      }}
-    >
+    <div className="voice-setup" dir={locale === 'en' ? 'ltr' : 'rtl'} lang={locale}>
       <label>
         {labels.language}
         <select ref={select} value={language} onChange={(event) => change(event.currentTarget.value)}>
@@ -57,11 +49,11 @@ export function VoiceSetup({
         <button type="button" className="mode" onClick={cancel}>
           {labels.cancel}
         </button>
-        <button type="submit" className="mode" aria-describedby={noticeId}>
+        <button type="button" className="mode start-voice" aria-describedby={noticeId} onClick={start}>
           <Mic aria-hidden="true" />
           {labels.start}
         </button>
       </div>
-    </form>
+    </div>
   );
 }
