@@ -92,7 +92,7 @@ docker compose ps host
 curl -fsS https://push.nostr.buzz/wallet-host/health
 ```
 
-Health returns `{"ok":true}` when the HTTP service is accepting requests. The signed enrollment response confirms worker and relay readiness. The image builds the shared Vite SSR entry at `/app/dist-wallet-host/index.mjs`, then installs the pruned repository production modules alongside it. Node resolves the SDK's Node entry, its version-matched BIP32 implementation, and its bundled signing/primitives bindings inside Linux.
+Health returns `{"ok":true,"offline":0}` when the HTTP service is accepting requests. `offline` counts the wallets that should be serving but are not on Spark, or have a connection off its relay; the status page alerts when it stays above 0. The signed enrollment response confirms worker and relay readiness for one connection. The image builds the shared Vite SSR entry at `/app/dist-wallet-host/index.mjs`, then installs the pruned repository production modules alongside it. Node resolves the SDK's Node entry, its version-matched BIP32 implementation, and its bundled signing/primitives bindings inside Linux.
 
 ## Shared notes in Alby Go
 

@@ -243,6 +243,15 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
     return Boolean(!closed && state?.walletReady && !state.sync && state.worker && !state.worker.stopping);
   }
 
+  /** Wallets that should be serving but are not on Spark, or have a connection off its relay. */
+  function offline() {
+    let count = 0;
+    for (const state of states.values()) {
+      if ((state.receiving || state.ids.size) && (!state.walletReady || state.ready.size < state.ids.size)) count++;
+    }
+    return count;
+  }
+
   function reconcileReceiving(wallet, enabled) {
     const state = states.get(wallet);
     if (!state && !enabled) return;
@@ -256,5 +265,5 @@ export function createSupervisor({ dataDir, loadWallet, history }) {
     return reconcile(wallet);
   }
 
-  return { reconcile, reconcileReceiving, ready, receivingReady: (wallet, timeoutMs) => ready(wallet, null, timeoutMs), online, close };
+  return { reconcile, reconcileReceiving, ready, receivingReady: (wallet, timeoutMs) => ready(wallet, null, timeoutMs), online, offline, close };
 }

@@ -182,7 +182,7 @@ commit of a model gets a new folder, so cached copies never go stale.
 
 `https://status.nostr.buzz` runs [Gatus](https://github.com/TwiN/gatus) and checks every service
 once a minute from the server itself: the website, names, push, the relay (NIP-11 and a real
-websocket query), media, pictures, calls, both SFUs, TURN on 3478 and 443, the wallet host, and
+websocket query), media, pictures, calls, both SFUs, TURN on 3478 and 443, the wallet host and that every hosted wallet is connected, and
 whether the last update worked. Certificates must have 10 days left. The checks are in
 `deploy/status/config.yaml`; their history is in `data/status`.
 
