@@ -319,9 +319,9 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-sm" showCloseButton={step.name !== 'working'}
+      <DialogContent className="zap-dialog sm:max-w-sm" showCloseButton={step.name !== 'working'}
         onTouchStartCapture={e => { if (active.current) e.stopPropagation(); }}>
-        <DialogHeader className="items-center text-center sm:text-center">
+        <DialogHeader className="zap-recipient items-center text-center sm:text-center">
           {publicLightningAddress ? <ZapTierMark className="size-14 rounded-[18px]" iconClassName="size-7" /> : (
             <span className="relative">
               <UserAvatar pubkey={pubkey} className="size-14" />
@@ -342,7 +342,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
-          <>
+          <div className="zap-form">
             <DialogBody>
               <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
                 {publicLightningAddress && <p className="text-sm text-muted-foreground">{t('Your profile, amount and zap message may appear on the supporters list.')}</p>}
@@ -408,7 +408,7 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
                 {t('Pay without showing my Nostr profile')}
               </Button>}
             </DialogFooter>
-          </>
+          </div>
         )}
 
         {(step.name === 'invoice' || step.name === 'review') && expired && <>

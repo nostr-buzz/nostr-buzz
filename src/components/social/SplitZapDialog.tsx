@@ -271,7 +271,7 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
     sum === undefined || part.fee === undefined ? undefined : sum + part.fee, 0);
   return (
     <Dialog open onOpenChange={close}>
-      <DialogContent className="sm:max-w-sm" showCloseButton={phase !== 'paying'}>
+      <DialogContent className="zap-dialog sm:max-w-sm" showCloseButton={phase !== 'paying'}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap ref={bolt} aria-hidden="true" className="size-5 shrink-0 fill-amber-400 text-amber-500" />
@@ -286,112 +286,114 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="space-y-4">
-          {reviewError && <p role="alert" className="text-sm text-destructive">{reviewError}</p>}
-          {phase === 'review' && <PaymentEstimate sats={reviewSats} fee={totalFee} />}
-          {phase === 'done' && pending.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
-          {phase === 'amount' && (
-            <div className="min-w-0 space-y-3">
-              <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />
-              <div className="relative">
-                <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
-                <SatsInput inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
-                  className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
-                  onValueChange={setCustom} />
-                {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
+        <div className="zap-form">
+          <DialogBody className="space-y-4">
+            {reviewError && <p role="alert" className="text-sm text-destructive">{reviewError}</p>}
+            {phase === 'review' && <PaymentEstimate sats={reviewSats} fee={totalFee} />}
+            {phase === 'done' && pending.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
+            {phase === 'amount' && (
+              <div className="min-w-0 space-y-3">
+                <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />
+                <div className="relative">
+                  <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
+                  <SatsInput inputMode="numeric" placeholder={t('Other amount (sats)')} aria-label={t('Other amount in sats')} value={custom}
+                    className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
+                    onValueChange={setCustom} />
+                  {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
+                </div>
+                <div className="relative">
+                  <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input placeholder={t('Public zap message (optional)')} aria-label={t('Public zap message')} maxLength={140} dir="auto"
+                    className="h-11 rounded-xl ps-10"
+                    value={comment} onChange={change => { setComment(change.target.value); setOwnMessage(true); }} />
+                </div>
               </div>
-              <div className="relative">
-                <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input placeholder={t('Public zap message (optional)')} aria-label={t('Public zap message')} maxLength={140} dir="auto"
-                  className="h-11 rounded-xl ps-10"
-                  value={comment} onChange={change => { setComment(change.target.value); setOwnMessage(true); }} />
-              </div>
-            </div>
-          )}
-
-          <section aria-labelledby="split-people">
-            <h3 id="split-people" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <Split aria-hidden="true" className="size-3.5" />{t('Split between')}
-            </h3>
-            {recipients.isPending ? (
-              <ul aria-busy="true" aria-label={t('Loading')} className="space-y-2">
-                {splits.map(split => (
-                  <li key={split.pubkey} className="flex items-center gap-3 py-1">
-                    <Skeleton className="size-8 rounded-full" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-4 w-12" />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="divide-y rounded-xl border">
-                {rows.map(item => {
-                  const outcome = phase === 'review' ? undefined : outcomes.get(item.pubkey);
-                  const note = item.problem ?? outcome?.error ?? (outcome?.status === 'pending' ? t('Sending') : undefined);
-                  return (
-                    <li key={item.pubkey} className={cn('flex min-h-12 items-center gap-3 px-3 py-2', item.problem && 'opacity-60')}>
-                      <UserAvatar pubkey={item.pubkey} className="size-8 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <AuthorName pubkey={item.pubkey} className="block truncate text-sm font-medium" />
-                        {note && <p className="truncate text-xs text-muted-foreground" title={note}>{note}</p>}
-                      </div>
-                      {item.sats !== undefined && !item.problem && (
-                        <span className="shrink-0 text-end text-sm tabular-nums">
-                          <span className="font-semibold">⚡ {number(item.sats)}</span>
-                          {phase === 'review' && <span className="block text-xs text-muted-foreground">
-                            {t('Fee')} · {prepared.find(part => part.pubkey === item.pubkey)?.fee?.toLocaleString(locale()) ?? t('Unknown')} {t('sats')}
-                          </span>}
-                          {phase === 'amount' && ready.length > 1 && (
-                            <span className="block text-xs text-muted-foreground">{percent(ready.find(share => share.pubkey === item.pubkey)?.share ?? 0)}</span>
-                          )}
-                        </span>
-                      )}
-                      {outcome && <StatusIcon outcome={outcome} onSettled={status => {
-                        setOutcomes(current => current.get(item.pubkey) === outcome
-                          ? new Map(current).set(item.pubkey, { status }) : current);
-                        void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-                      }} />}
-                    </li>
-                  );
-                })}
-              </ul>
             )}
-            {phase === 'amount' && (recipients.isError || recipients.data?.some(item => item.problem)) && <div className="mt-2 space-y-2">
-              <p role="status" className="text-sm text-muted-foreground">{ready.length
-                ? t('Only the available recipients will share this amount.') : t('Could not look up their wallets.')}</p>
-              <Button variant="outline" disabled={recipients.isFetching} onClick={() => void recipients.refetch()}>{t('Retry wallet lookup')}</Button>
-            </div>}
-          </section>
 
-          {phase === 'amount' && recipients.isSuccess && (
-            !ready.length ? <p role="alert" className="text-sm text-muted-foreground">{t('No one in this split can receive zaps right now.')}</p>
-            : tooSmall?.pay ? <p role="alert" className="text-sm text-muted-foreground">{tf('Each person needs at least {n} sats. Try a larger amount.', { n: number(Math.ceil(tooSmall.pay.minSendable / 1000)) })}</p>
-            : tooLarge ? <p role="alert" className="text-sm text-muted-foreground">{t('Too much for one of their wallets. Try a smaller amount.')}</p>
-            : !canPay ? <p className="text-sm text-muted-foreground">{t('Connect a wallet to split zaps.')}</p>
-            : null
-          )}
-        </DialogBody>
+            <section aria-labelledby="split-people">
+              <h3 id="split-people" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                <Split aria-hidden="true" className="size-3.5" />{t('Split between')}
+              </h3>
+              {recipients.isPending ? (
+                <ul aria-busy="true" aria-label={t('Loading')} className="space-y-2">
+                  {splits.map(split => (
+                    <li key={split.pubkey} className="flex items-center gap-3 py-1">
+                      <Skeleton className="size-8 rounded-full" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-4 w-12" />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="divide-y rounded-xl border">
+                  {rows.map(item => {
+                    const outcome = phase === 'review' ? undefined : outcomes.get(item.pubkey);
+                    const note = item.problem ?? outcome?.error ?? (outcome?.status === 'pending' ? t('Sending') : undefined);
+                    return (
+                      <li key={item.pubkey} className={cn('flex min-h-12 items-center gap-3 px-3 py-2', item.problem && 'opacity-60')}>
+                        <UserAvatar pubkey={item.pubkey} className="size-8 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <AuthorName pubkey={item.pubkey} className="block truncate text-sm font-medium" />
+                          {note && <p className="truncate text-xs text-muted-foreground" title={note}>{note}</p>}
+                        </div>
+                        {item.sats !== undefined && !item.problem && (
+                          <span className="shrink-0 text-end text-sm tabular-nums">
+                            <span className="font-semibold">⚡ {number(item.sats)}</span>
+                            {phase === 'review' && <span className="block text-xs text-muted-foreground">
+                              {t('Fee')} · {prepared.find(part => part.pubkey === item.pubkey)?.fee?.toLocaleString(locale()) ?? t('Unknown')} {t('sats')}
+                            </span>}
+                            {phase === 'amount' && ready.length > 1 && (
+                              <span className="block text-xs text-muted-foreground">{percent(ready.find(share => share.pubkey === item.pubkey)?.share ?? 0)}</span>
+                            )}
+                          </span>
+                        )}
+                        {outcome && <StatusIcon outcome={outcome} onSettled={status => {
+                          setOutcomes(current => current.get(item.pubkey) === outcome
+                            ? new Map(current).set(item.pubkey, { status }) : current);
+                          void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+                        }} />}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {phase === 'amount' && (recipients.isError || recipients.data?.some(item => item.problem)) && <div className="mt-2 space-y-2">
+                <p role="status" className="text-sm text-muted-foreground">{ready.length
+                  ? t('Only the available recipients will share this amount.') : t('Could not look up their wallets.')}</p>
+                <Button variant="outline" disabled={recipients.isFetching} onClick={() => void recipients.refetch()}>{t('Retry wallet lookup')}</Button>
+              </div>}
+            </section>
 
-        <DialogFooter>
-          {phase === 'amount' && !canPay && (
-            <Button asChild className="h-11 w-full rounded-xl"><Link to="/wallet"><Wallet aria-hidden="true" /> {t('Set up wallet')}</Link></Button>
-          )}
-          {phase === 'preparing' && <Button disabled><Loader2 className="motion-safe:animate-spin" />{t('Preparing payment…')}</Button>}
-          {phase === 'review' && <>
-            <Button variant="outline" onClick={() => setPhase(paid.length ? 'done' : 'amount')}>{t('Back')}</Button>
-            <Button onClick={() => void run(prepared)}>{tf('Zap {sats} sats', { sats: number(reviewSats) })}</Button>
-          </>}
-          {(phase === 'paying' || (phase === 'amount' && canPay)) && (
-            <Button className="h-11 w-full rounded-xl" disabled={!user || phase === 'paying' || !parts.length || !!tooSmall || !!tooLarge} onClick={() => void prepare(parts)}>
-              {phase === 'paying' || recipients.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-              {!user ? t('Log in to zap') : phase === 'paying' ? t('Sending…') : t('Review payment')}
-            </Button>
-          )}
-          {phase === 'done' && (
-            <div className="flex w-full gap-2">
-              {failed.length > 0 && <Button className="h-11 flex-1 rounded-xl" onClick={() => void prepare(failed)}>{t('Try again')}</Button>}
-              <Button variant="outline" className="h-11 flex-1 rounded-xl" onClick={() => close(false)}>{t('Done')}</Button>
-            </div>
-          )}
-        </DialogFooter>
+            {phase === 'amount' && recipients.isSuccess && (
+              !ready.length ? <p role="alert" className="text-sm text-muted-foreground">{t('No one in this split can receive zaps right now.')}</p>
+              : tooSmall?.pay ? <p role="alert" className="text-sm text-muted-foreground">{tf('Each person needs at least {n} sats. Try a larger amount.', { n: number(Math.ceil(tooSmall.pay.minSendable / 1000)) })}</p>
+              : tooLarge ? <p role="alert" className="text-sm text-muted-foreground">{t('Too much for one of their wallets. Try a smaller amount.')}</p>
+              : !canPay ? <p className="text-sm text-muted-foreground">{t('Connect a wallet to split zaps.')}</p>
+              : null
+            )}
+          </DialogBody>
+
+          <DialogFooter>
+            {phase === 'amount' && !canPay && (
+              <Button asChild className="h-11 w-full rounded-xl"><Link to="/wallet"><Wallet aria-hidden="true" /> {t('Set up wallet')}</Link></Button>
+            )}
+            {phase === 'preparing' && <Button disabled><Loader2 className="motion-safe:animate-spin" />{t('Preparing payment…')}</Button>}
+            {phase === 'review' && <>
+              <Button variant="outline" onClick={() => setPhase(paid.length ? 'done' : 'amount')}>{t('Back')}</Button>
+              <Button onClick={() => void run(prepared)}>{tf('Zap {sats} sats', { sats: number(reviewSats) })}</Button>
+            </>}
+            {(phase === 'paying' || (phase === 'amount' && canPay)) && (
+              <Button className="h-11 w-full rounded-xl" disabled={!user || phase === 'paying' || !parts.length || !!tooSmall || !!tooLarge} onClick={() => void prepare(parts)}>
+                {phase === 'paying' || recipients.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
+                {!user ? t('Log in to zap') : phase === 'paying' ? t('Sending…') : t('Review payment')}
+              </Button>
+            )}
+            {phase === 'done' && (
+              <div className="flex w-full gap-2">
+                {failed.length > 0 && <Button className="h-11 flex-1 rounded-xl" onClick={() => void prepare(failed)}>{t('Try again')}</Button>}
+                <Button variant="outline" className="h-11 flex-1 rounded-xl" onClick={() => close(false)}>{t('Done')}</Button>
+              </div>
+            )}
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
