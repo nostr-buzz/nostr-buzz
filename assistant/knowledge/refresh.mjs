@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { knowledgePath } from './index.mjs';
+import { keyBackupAnswers } from './reviewed.mjs';
 
 const groups = ['nips', 'protocol', 'product', 'blossom', 'sites'];
 const nips = ['01', '04', '05', '07', '17', '19', '42', '44', '46', '57', '65', '98'];
@@ -117,12 +118,7 @@ export async function refresh(db, { enabled = groups, fetchText = read } = {}) {
     const backupPath = 'src/components/auth/KeyBackup.tsx';
     const backupSource = await r.get(backupPath);
     if (!backupSource.includes('KeyBackupDialog') || !backupSource.includes('downloadKeyFile(nsec)')) throw new Error('Key backup flow changed; review the guide');
-    const backup = [
-      'Keep a private offline backup of your Nostr secret key. Never send it to anyone or paste it into chat. A public npub cannot recover a lost secret key.',
-      'از کلید خصوصی نوستر یک نسخهٔ پشتیبان آفلاین در جای امن نگه دارید. آن را برای کسی نفرستید و در چت وارد نکنید. با کلید عمومی نمی‌توان کلید خصوصی گم‌شده را بازیابی کرد.',
-      'احتفظ بنسخة احتياطية من مفتاح نوستر الخاص في مكان آمن دون اتصال. لا ترسله لأحد ولا تلصقه في المحادثة. لا يمكن استعادة المفتاح الخاص المفقود بالمفتاح العام.',
-      'When Nostr.buzz holds the key, the account menu offers Back up your key. With an external signer, manage your backup in that signer.',
-    ].join('\n');
+    const backup = Object.values(keyBackupAnswers).join('\n');
     await document('buzz-key-backup', 'Nostr.buzz private key backup and account recovery',
       origin + r.repo + '/blob/' + r.sha + '/' + backupPath, r.sha, digest(backup + backupSource), async () => backup);
   }
