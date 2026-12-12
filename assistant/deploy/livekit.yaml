@@ -1,0 +1,13 @@
+port: 7880
+key_file: /config/livekit.keys
+rtc:
+  tcp_port: 7901
+  udp_port: 7902
+  use_external_ip: false
+room:
+  auto_create: false
+  max_participants: 2
+  empty_timeout: 30
+  departure_timeout: 10
+logging:
+  level: error
