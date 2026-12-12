@@ -28,6 +28,7 @@ jobs:
       - run: npm run test:assistant
       - run: npm test
       - run: docker compose -f assistant/deploy/compose.yaml --profile text --profile voice --profile self-hosted config --quiet
+      - run: docker build --tag nostr-ai-api-ci assistant
       - run: npm ci --prefix assistant/browser
       - run: npx playwright install --with-deps chromium firefox webkit
         working-directory: assistant/browser
