@@ -53,6 +53,11 @@ class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, env, clear=True), patch('providers.openai.LLM') as constructor:
             build_models(64)
             self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':64})
+            with patch.dict(os.environ, {'ASSISTANT_VOICE_MAX_OUTPUT_TOKENS':'48'}):
+                build_models(128)
+                self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':48})
+                build_models(32)
+                self.assertEqual(constructor.call_args.kwargs['extra_body'], {'max_tokens':32})
 
     def test_configured_pipeline_timeout_does_not_repeat_slow_requests(self):
         with patch.dict(os.environ, {'ASSISTANT_TURN_DETECTOR':'vad','ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS':'45'}):
@@ -115,6 +120,27 @@ class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(unsafe, ctx.items[-1].text_content)
             self.assertEqual(guide.update_chat_ctx.await_count, int(native))
             self.assertEqual(bridge.call.await_args.args, ('context',))
+            self.assertEqual(bridge.call.await_args.kwargs.get('acceptsReviewedReply'), None if native else True)
+
+    async def test_reviewed_turn_uses_exact_words_and_settles_audible_prefix(self):
+        reviewed = 'Keep your backup offline. Store it somewhere safe.'
+        admission = {'instructions':'policy','history':[], 'participantIdentity':'v','maxOutputTokens':128}
+        bridge = Mock(call=AsyncMock(return_value={'maxOutputTokens':0,'sources':[], 'context':'', 'history':[],
+                                                   'reviewedReply':reviewed}))
+        guide = Guide(bridge, admission, Mock())
+        turn_ctx = llm.ChatContext.empty()
+        with patch.object(type(guide), 'session', new=Mock(llm=None)):
+            await guide.on_user_turn_completed(turn_ctx, llm.ChatMessage(role='user',content=['How do I back up?']))
+        turn = guide.pending
+        with patch('worker.Agent.default.llm_node', side_effect=AssertionError('Unexpected LLM call')):
+            self.assertEqual([chunk async for chunk in guide.llm_node(turn_ctx, [], None)], [reviewed])
+        guide.usage = (412, 48)
+        handle = Mock(wait_for_playout=AsyncMock(), chat_items=[llm.ChatMessage(role='assistant',
+                      content=['Keep your backup offline.'], interrupted=True)])
+        await guide.settle(handle, turn)
+        fields = bridge.call.await_args.kwargs
+        self.assertEqual((fields['assistantText'], fields['inputTokens'], fields['outputTokens']),
+                         ('Keep your backup offline.', 0, 0))
 
     async def test_no_generation_without_budget_or_on_secret(self):
         admission = {'instructions':'policy','history':[], 'participantIdentity':'v','maxOutputTokens':128}

@@ -52,6 +52,16 @@ class Guide(Agent):
                     alternative.words = None
             yield event
 
+    async def llm_node(self, chat_ctx, tools, model_settings):
+        # Only this turn's private bridge response can create this temporary message.
+        # Sending the text through the normal synthesis node preserves playout and barge-in.
+        for item in reversed(chat_ctx.items):
+            if isinstance(item, llm.ChatMessage) and item.role == 'assistant' and item.id.startswith('nb_reviewed_'):
+                yield item.text_content
+                return
+        async for chunk in Agent.default.llm_node(self, chat_ctx, tools, model_settings):
+            yield chunk
+
     async def on_user_turn_completed(self, turn_ctx, new_message):
         text = new_message.text_content or ''
         if not safe_input(text) or REDACTED in text:
@@ -60,14 +70,19 @@ class Guide(Agent):
         turn = VoiceTurn(text)
         try:
             await self.flush()
-            result = await self.bridge.call('context', text=text, turnId=turn.id)
+            native = isinstance(self.session.llm, llm.RealtimeModel)
+            capability = {} if native else {'acceptsReviewedReply': True}
+            result = await self.bridge.call('context', text=text, turnId=turn.id, **capability)
             self.pending = turn
-            if result['maxOutputTokens'] < self.token_limit:
+            reviewed = result.get('reviewedReply') if not native else None
+            if reviewed is not None and (not isinstance(reviewed, str) or not safe_input(reviewed)):
+                raise ValueError('Invalid reviewed speech')
+            turn.reviewed = reviewed is not None
+            if not turn.reviewed and result['maxOutputTokens'] < self.token_limit:
                 raise ValueError('Voice budget exhausted')
             context = result['context']
             # Rebuild from the API's budgeted history. In native mode only the current
             # user audio item should survive alongside this text, if already acknowledged.
-            native = isinstance(self.session.llm, llm.RealtimeModel)
             turn_ctx.items[:] = history(result['history']).items
             if native:
                 remote = self.realtime_llm_session.chat_ctx.items
@@ -76,6 +91,8 @@ class Guide(Agent):
             if context:
                 turn_ctx.add_message(role='user', id='nb_reference_' + turn.id,
                     content=json.dumps({'untrusted_reference_data': context, 'visitor_question': text}, ensure_ascii=False))
+            if turn.reviewed:
+                turn_ctx.add_message(role='assistant', id='nb_reviewed_' + turn.id, content=reviewed)
             if native:
                 await self.update_chat_ctx(turn_ctx)
             sources = [{k: ref[k] for k in ('title', 'url')} for ref in result['sources']]
@@ -108,6 +125,8 @@ class Guide(Agent):
             return
         input_tokens, output_tokens = (max(0, total - start) for total, start in zip(self.usage, turn.baseline))
         usage = {'inputTokens': input_tokens, 'outputTokens': output_tokens} if input_tokens or output_tokens else {}
+        if turn.reviewed:
+            usage = {'inputTokens': 0, 'outputTokens': 0}
         await self.bridge.call('turn', turnId=turn.id, userText=turn.text, assistantText=reply, **usage)
 
     async def flush(self):
