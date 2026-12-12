@@ -25,6 +25,7 @@ The prefix for **every variable** below is `ASSISTANT_`. The service reads confi
 | SESSION_SECONDS, VOICE_SECONDS | Max session age (1200) and max seconds per voice room (300). The earlier deadline applies. |
 | MAX_SESSIONS, MAX_VOICE_SESSIONS | 64 anonymous conversations, 8 voice rooms. |
 | MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS, MAX_HISTORY_CHARS | Per-turn input (2000 characters), requested completion ceiling (512 tokens), rolling history (10000 characters). |
+| MAX_SOURCES, MAX_EXCERPT_CHARS | Text and voice turns include up to 4 sources with 1600 characters per excerpt by default. On CPU-only servers, measure response time and citation quality with 2 sources and 700 characters per excerpt. Valid ranges are 1–4 sources and 384–1600 characters. |
 | MAX_SESSION_TURNS, TURNS_PER_SESSION_MINUTE | 40 total turns, 12 turns per minute. |
 | REQUESTS_PER_IP_MINUTE, SESSIONS_PER_IP_MINUTE | 90 non-config public requests and 4 new sessions per minute per address. IP window counters exist only in memory. |
 | DAILY_TOKENS, DAILY_VOICE_SECONDS | Global UTC admission ceilings, 500000 combined input/output tokens and 3600 open-room seconds. |

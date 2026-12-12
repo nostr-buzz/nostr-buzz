@@ -63,6 +63,8 @@ export function configFrom(env = process.env) {
     maxInput: num('MAX_INPUT_CHARS', 2000, 1, 12000),
     maxOutput: num('MAX_OUTPUT_TOKENS', 512, 1, 4096),
     maxHistory: num('MAX_HISTORY_CHARS', 10000, 256, 40000),
+    maxSources: num('MAX_SOURCES', 4, 1, 4),
+    maxExcerpt: num('MAX_EXCERPT_CHARS', 1600, 384, 1600),
     maxTurns: num('MAX_SESSION_TURNS', 40, 1, 500),
     duration: num('SESSION_SECONDS', 1200, 10, 7200),
     voiceDuration: num('VOICE_SECONDS', 300, 10, 1200),

@@ -134,6 +134,25 @@ test('real HTTP SSE → NDJSON pipeline grounds answers, preserves multilingual 
   assert.equal((await api.request('/api/assistant/history', { auth: alice })).status, 401);
 });
 
+test('CPU prompt limits keep returned citations in sync with the excerpts sent to the model', async () => {
+  const limits = configFrom({ ASSISTANT_MAX_SOURCES: '1', ASSISTANT_MAX_EXCERPT_CHARS: '700' });
+  const api = await setup({ maxSources: limits.maxSources, maxExcerpt: limits.maxExcerpt }, {
+    retrieve: (_query, { limit }) => {
+      assert.equal(limit, 1);
+      return [{ ...doc, text: 'a'.repeat(700) + 'omitted passage' }, { ...doc, id: 'unused' }];
+    },
+    completion: async (config, messages, signal, send) => {
+      const question = messages.at(-1).content;
+      assert.ok(question.includes('a'.repeat(700)));
+      assert.ok(!question.includes('omitted passage') && !question.includes('unused'));
+      return constant(config, messages, signal, send);
+    },
+  });
+  const events = await parse(await api.send(await api.join()));
+  assert.deepEqual(events[0].sources.map(source => source.id), [doc.id]);
+  assert.equal(events.at(-1).type, 'done');
+});
+
 test('credentials blocked before retrieval and completion, known mnemonic sequences blocked within text', async () => {
   const prompts = [];
   const api = await setup(

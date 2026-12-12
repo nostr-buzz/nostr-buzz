@@ -73,7 +73,7 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
     if (session.seen.size >= config.maxTurns) throw new HttpError(429, 'Session limit reached.');
     let docs;
     try {
-      docs = retrieve(text, { limit: 4 }).slice(0, 4);
+      docs = retrieve(text, { limit: config.maxSources }).slice(0, config.maxSources);
       if (
         !docs.length &&
         session.evidence &&

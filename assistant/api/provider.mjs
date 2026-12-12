@@ -2,7 +2,7 @@ import { HttpError } from './usage.mjs';
 
 export function buildPrompt(config, docs, history, text) {
   const context = JSON.stringify(
-    docs.map((d) => ({ id: d.id, title: d.title, url: d.url, excerpt: d.text.slice(0, 1600) })),
+    docs.map((d) => ({ id: d.id, title: d.title, url: d.url, excerpt: d.text.slice(0, config.maxExcerpt) })),
   );
   const messages = [
     { role: 'system', content: config.policy },
