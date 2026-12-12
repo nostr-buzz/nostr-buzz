@@ -37,6 +37,14 @@ export function search(db, input, { limit = 4 } = {}) {
   const fields = 'd.id, d.title, d.url, d.version, d.updatedAt, c.body AS text';
   const join = ' FROM chunks c JOIN documents d ON d.id=c.document ';
   const intro = db.prepare('SELECT ' + fields + join + 'WHERE d.id=? ORDER BY c.rowid LIMIT 1');
+  // Prefer the account guide for backup instructions. A wallet seed and a Nostr
+  // account key have different recovery procedures.
+  if (!numbers.length && /private key|secret key|nsec|کلید خصوصی|مفتاح.{0,12}خاص/iu.test(text)
+    && /back[ -]?up|recover|lost|پشتیبان|بازیابی|گم شد|احتياطي|استعاد|فقد/iu.test(text)
+    && !/wallet|bitcoin|کیف پول|بیت.?کوین|محفظة|بيتكوين/iu.test(text)) {
+    const guide = intro.get('buzz-key-backup');
+    if (guide) return [guide];
+  }
   for (const number of numbers) {
     add(intro.get('nip-' + number) ?? db.prepare('SELECT ' + fields + join +
       "WHERE d.id='nips-index' AND instr(c.body, ?) > 0 ORDER BY c.rowid LIMIT 1").get('NIP-' + number + ':'));
@@ -48,6 +56,9 @@ export function search(db, input, { limit = 4 } = {}) {
   }
   if (!numbers.length && /\bwhat (?:is|are|does) (?:an? |the )?(?:nostr )?relays?\b|رله.{0,25}(?:چیست|چیه|چه کاری|چه کار)|ما (?:هو|هي) (?:خادم الترحيل|المرحلات|المرحل)/iu.test(text)) {
     add(intro.get('nip-01'));
+  }
+  if (!numbers.length && /\bwhat (?:is|are) (?:a )?zaps?\b|زپ (?:یعنی|چیست|چیه)|(?:إيصال|طلب) (?:ال)?زاب/iu.test(text)) {
+    add(intro.get('nip-57'));
   }
   if (tokens.length) {
     // Each token is constructed from letters/numbers only. No visitor-controlled FTS operators.

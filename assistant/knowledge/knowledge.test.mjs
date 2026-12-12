@@ -38,6 +38,7 @@ test('verified status, multilingual queries, immutable citations and unknown NIP
   assert.match(result.url,/github.com\/nostr-protocol\/nips\/blob\/[a-f0-9]{40}\/04.md$/);
   assert.ok(Date.parse(result.updatedAt));
   assert.equal(search(db,'زپ چیست؟')[0].id,'nip-57');
+  assert.match(search(db,'ما هو إيصال الزاب؟')[0].text.slice(0,700),/9735 إيصال تصدره خدمة المستلم بعد سداد الفاتورة/);
   assert.equal(search(db,'What is Nostr?')[0].id,'nip-01');
   for (const question of ['What are Nostr relays?', 'رله در نستر چه کاری انجام می‌دهد؟', 'نقش رله در NIP-01 چیست؟']) {
     const [relay] = search(db, question, {limit:1});
@@ -47,6 +48,12 @@ test('verified status, multilingual queries, immutable citations and unknown NIP
   }
   assert.deepEqual(search(db,'NIP-999'),[]);
   assert.deepEqual(search(db,'"+))'),[]);
+  db.prepare('INSERT INTO documents VALUES(?,?,?,?,?,?)').run('buzz-key-backup','Account key backup','https://nostr.buzz','v1','v1','2026-01-01');
+  db.prepare('INSERT INTO chunks(document,title,body) VALUES(?,?,?)').run('buzz-key-backup','Account key backup','Keep a private offline backup.');
+  for (const question of ['How do I back up my private key?', 'چطور از کلید خصوصی‌ام پشتیبان بگیرم؟', 'كيف أحتفظ بنسخة احتياطية من مفتاحي الخاص؟']) {
+    assert.deepEqual(search(db,question).map(row => row.id), ['buzz-key-backup']);
+  }
+  assert.equal(search(db,'NIP-46 private key backup')[0].id,'nip-46');
 });
 
 test('incremental refresh skips unchanged files and failed refresh preserves the prior index', async t => {

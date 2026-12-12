@@ -7,6 +7,11 @@ import { knowledgePath } from './index.mjs';
 
 const groups = ['nips', 'protocol', 'product', 'blossom', 'sites'];
 const nips = ['01', '04', '05', '07', '17', '19', '42', '44', '46', '57', '65', '98'];
+// Keep core roles and event kinds visible in short excerpts used by small multilingual models.
+const introductions = {
+  '01': 'A relay is a server. Clients send signed events to it over WebSocket. The relay applies its own acceptance and storage policies and delivers events matching subscriptions. رله یک سرور است که رویدادهای امضاشده را از برنامه‌ها دریافت می‌کند، طبق سیاست خود می‌پذیرد یا رد می‌کند و رویدادهای مطابق فیلتر را به مشترکان می‌فرستد.',
+  '57': 'Kind 9734 requests a Lightning invoice. In kind 9735 the recipient’s Lightning service reports that the invoice was paid. نوع ۹۷۳۴ درخواست فاکتور لایتنینگ است. نوع ۹۷۳۵ رسیدی است که سرویس گیرنده پس از پرداخت فاکتور صادر می‌کند. الحدث 9734 يطلب فاتورة لايتنينغ. الحدث 9735 إيصال تصدره خدمة المستلم بعد سداد الفاتورة. الإيصال يخص هذه الدفعة ولا يعرض رصيد المحفظة.',
+};
 const origin = 'https://github.com/';
 const raw = 'https://raw.githubusercontent.com/';
 const digest = text => createHash('sha256').update(text).digest('hex');
@@ -90,12 +95,8 @@ export async function refresh(db, { enabled = groups, fetchText = read } = {}) {
       if (!entry) throw new Error('Missing official index entry for NIP-' + number);
       const title = entry.match(/\[([^\]]+)\]/u)?.[1] || 'NIP-' + number;
       const status = entry.replace(/\[([^\]]+)\]\([^)]+\)/gu, '$1').replace(/[~*`]/gu, '').slice(2, 450);
-      // The opening of NIP-01 describes the event schema. Include the role defined later
-      // under communication between clients and relays even in short retrieval excerpts.
-      const relayRole = number === '01'
-        ? ' A relay is a server. Clients send signed events to it over WebSocket. The relay applies its own acceptance and storage policies and delivers events matching subscriptions. رله یک سرور است که رویدادهای امضاشده را از برنامه‌ها دریافت می‌کند، طبق سیاست خود می‌پذیرد یا رد می‌کند و رویدادهای مطابق فیلتر را به مشترکان می‌فرستد.'
-        : '';
-      await file(r, 'nip-' + number, title, number + '.md', 'Official index entry: ' + status + '.' + relayRole + ' Adoption varies by client and relay.');
+      const prefix = ['Official index entry: ' + status + '.', introductions[number], 'Adoption varies by client and relay.'].filter(Boolean).join(' ');
+      await file(r, 'nip-' + number, title, number + '.md', prefix);
     }
   }
   if (enabled.includes('protocol')) {
@@ -113,6 +114,17 @@ export async function refresh(db, { enabled = groups, fetchText = read } = {}) {
     if (!authSource.includes('SignupSteps') || !authSource.includes('LoginPanel')) throw new Error('Onboarding flow changed; review the guide');
     await document('buzz-signup', 'Nostr.buzz signup, account recovery and private key safety', origin + r.repo + '/blob/' + r.sha + '/' + path,
       r.sha, digest(guide + authSource), async () => guide);
+    const backupPath = 'src/components/auth/KeyBackup.tsx';
+    const backupSource = await r.get(backupPath);
+    if (!backupSource.includes('KeyBackupDialog') || !backupSource.includes('downloadKeyFile(nsec)')) throw new Error('Key backup flow changed; review the guide');
+    const backup = [
+      'Keep a private offline backup of your Nostr secret key. Never send it to anyone or paste it into chat. A public npub cannot recover a lost secret key.',
+      'از کلید خصوصی نوستر یک نسخهٔ پشتیبان آفلاین در جای امن نگه دارید. آن را برای کسی نفرستید و در چت وارد نکنید. با کلید عمومی نمی‌توان کلید خصوصی گم‌شده را بازیابی کرد.',
+      'احتفظ بنسخة احتياطية من مفتاح نوستر الخاص في مكان آمن دون اتصال. لا ترسله لأحد ولا تلصقه في المحادثة. لا يمكن استعادة المفتاح الخاص المفقود بالمفتاح العام.',
+      'When Nostr.buzz holds the key, the account menu offers Back up your key. With an external signer, manage your backup in that signer.',
+    ].join('\n');
+    await document('buzz-key-backup', 'Nostr.buzz private key backup and account recovery',
+      origin + r.repo + '/blob/' + r.sha + '/' + backupPath, r.sha, digest(backup + backupSource), async () => backup);
   }
   if (enabled.includes('blossom')) {
     const r = await repository('hzrd149/blossom', 'HEAD', fetchText);
