@@ -108,6 +108,13 @@ export interface LightningHistoryRecord {
   metadata?: Record<string, unknown>;
 }
 
+export interface WalletInvoiceReference {
+  sats: number;
+  paymentHash: string;
+  createdAt: number;
+  sparkInvoice?: string;
+}
+
 export interface WalletBackend {
   kind: 'nwc' | 'spark';
   /** Shown in the UI, e.g. "Alby Hub" or "nostr.buzz wallet". */
@@ -122,7 +129,7 @@ export interface WalletBackend {
   makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string>;
   holdInvoices?: SparkHoldBackend;
   listTransactions(limit?: number): Promise<WalletTx[]>;
-  lookupPaymentState?(invoice: string, direction: WalletTx['direction']): Promise<WalletTx['status'] | undefined>;
+  lookupPaymentState?(reference: WalletInvoiceReference | string, direction: WalletTx['direction']): Promise<WalletTx['status'] | undefined>;
   /** Shared payer messages for this account and wallet, indexed by the caller's transaction row ID. */
   historyMessages?(rows: WalletMessageRow[], signal?: AbortSignal): Promise<Map<string, string>>;
   listLightningTransactions?(query: WalletHistoryQuery): Promise<LightningHistoryRecord[]>;

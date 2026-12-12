@@ -6,7 +6,7 @@ import { boundedNwcMetadata, zapMessage } from './zapMessage';
 
 import { normalizeRelayUrl } from '@/lib/sanitize';
 import { invoicePaymentHash, readHistoryInvoice, verifiedPreimage } from '@/lib/wallet/bolt11';
-import type { WalletBackend, WalletPaymentOptions, WalletPaymentResult, WalletTx } from '@/lib/wallet/types';
+import type { WalletBackend, WalletInvoiceReference, WalletPaymentOptions, WalletPaymentResult, WalletTx } from '@/lib/wallet/types';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
 
@@ -307,10 +307,11 @@ export class NwcWallet implements WalletBackend {
       tx && (tx.type === 'incoming' || tx.type === 'outgoing') ? [historyTransaction(tx, index)] : []);
   }
 
-  async lookupPaymentState(invoice: string, direction: WalletTx['direction']): Promise<WalletTx['status'] | undefined> {
-    const terms = readHistoryInvoice(invoice);
+  async lookupPaymentState(reference: WalletInvoiceReference | string, direction: WalletTx['direction']): Promise<WalletTx['status'] | undefined> {
+    const decoded = typeof reference === 'string' ? readHistoryInvoice(reference) : undefined;
+    const terms = typeof reference !== 'string' ? reference : decoded && { ...decoded, sats: decoded.msats / 1000 };
     if (!terms) return;
-    const matches = (tx: NwcTransaction) => tx?.type === direction && tx.amount === terms.msats
+    const matches = (tx: NwcTransaction) => tx?.type === direction && tx.amount === terms.sats * 1000
       && (tx.payment_hash ? hash32(tx.payment_hash) === terms.paymentHash : !!tx.invoice)
       && (!tx.invoice || invoicePaymentHash(tx.invoice) === terms.paymentHash);
     let tx: NwcTransaction | undefined;

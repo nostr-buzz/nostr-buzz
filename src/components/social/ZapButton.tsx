@@ -7,6 +7,7 @@ import { ToastAction } from '@/components/ui/toast';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useQuickZap } from '@/hooks/useQuickZap';
 import { useToast } from '@/hooks/useToast';
+import { DailyLimitError } from '@/lib/wallet/paymentActivity';
 import { hapticTick } from '@/lib/haptics';
 import { locale, t, tf } from '@/lib/i18n';
 import { hasZapSplits } from '@/lib/social/zapSplits';
@@ -62,6 +63,11 @@ export function ZapButton({ event, disabled, zapped, className, needLogin, onOpe
         toast({ title: t('Sending'), description: t('Check wallet history for confirmation before sending again.') });
       }
     } catch (error) {
+      if (error instanceof DailyLimitError) {
+        toast({ title: t('Daily automatic payment limit'), description: error.message });
+        onOpen(sats);
+        return;
+      }
       toast({
         title: t('Could not zap'),
         description: error instanceof Error ? error.message : undefined,

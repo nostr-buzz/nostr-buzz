@@ -24,6 +24,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { WalletActivity } from '@/components/wallet/WalletActivity';
 import { BitcoinRate } from '@/components/wallet/BitcoinRate';
 import { CashuSection } from '@/components/wallet/CashuWallet';
 import { OfflineReceivingDialog } from '@/components/wallet/OfflineReceivingDialog';
@@ -286,6 +287,7 @@ function WalletHome({ scanned, supportZap, clearScan, reviewWallet, finishReview
         </Button>
       </div>
       {configured === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
+      {backend && <WalletActivity backend={backend} />}
       <section aria-label={t('History')}>
         <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t('History')}</h2>
         <div className="overflow-hidden rounded-2xl border bg-card">
@@ -431,11 +433,11 @@ function History({ backend }: { backend: WalletBackend }) {
     <ul className="divide-y">
       {txs.data.map((tx) => {
         const incoming = tx.direction === 'incoming';
-        const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id];
+        const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id]?.message;
         const title = tx.description && tx.description !== message ? tx.description : (incoming ? t('Received') : t('Sent'));
         return (
           <li key={tx.direction + ':' + tx.id}>
-            <TransactionDetails tx={tx} walletKind={backend.kind} message={message}>
+            <TransactionDetails tx={tx} walletKind={backend.kind} message={message} source={zaps.data?.[tx.id]?.source}>
               <button type="button" className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 text-start hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                 <span
                   className={cn(

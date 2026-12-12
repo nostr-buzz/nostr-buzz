@@ -76,6 +76,7 @@ const NIP19Page = lazy(pages.nip19);
 const EmojiPacksPage = lazy(pages.emojis);
 const SettingsPage = lazy(pages.settings);
 const WalletPage = lazy(pages.wallet);
+const PaymentLinkPage = lazy(() => import("./pages/PaymentLinkPage"));
 const JoinPage = lazy(pages.join);
 const PeoplePage = lazy(pages.people);
 const FollowPacksPage = lazy(pages.packs);
@@ -187,6 +188,7 @@ const OTHER_PAGES = (
     {/* Group invite links: /join/<group npub>#k=… */}
     <Route path="/join/:npub" element={loading(<JoinPage />)} />
     {/* Nostr links from other apps: clicked (nostr:, web+nostr:) or shared to the installed app. */}
+    <Route path="/pay" element={loading(<PaymentLinkPage />)} />
     <Route path="/open" element={<OpenLinkPage />} />
     {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
     <Route path="*" element={<NotFound />} />

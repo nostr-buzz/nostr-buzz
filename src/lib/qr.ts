@@ -4,7 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { parseInviteLink } from '@/lib/groups/groups';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { parseNwcUri } from '@/lib/wallet/nwc';
-import { paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
+import { isPaymentLink, paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
 
 export type WalletScan =
   | { type: 'payment'; request: PaymentRequest }
@@ -75,7 +75,7 @@ export function parseScannedCode(raw: string): ScannedCode {
 
   if (/^(?:lightning:|bitcoin:|lnurlp:|lnurl1|ln(?:bc|tb|sb)[0-9])/i.test(text)
       || (!url && /^[^\s:@/]+@[^\s:@/]+$/.test(text))
-      || url?.pathname.startsWith('/.well-known/lnurlp/')) {
+      || (url && isPaymentLink(url)) || url?.pathname.startsWith('/.well-known/lnurlp/')) {
     try {
       return { type: 'payment', request: paymentRequest(text) };
     } catch (reason) {

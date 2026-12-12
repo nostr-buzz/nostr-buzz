@@ -11,6 +11,10 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ZapTierPicker } from '@/components/social/ZapTierPicker';
+import { estimatePaymentFee } from '@/lib/wallet/fees';
+import { PaymentEstimate } from '@/components/wallet/PaymentEstimate';
+import { invoiceError } from '@/lib/wallet/paymentRequest';
+import { invoicePaymentHash } from '@/lib/wallet/bolt11';
 import { SatsInput } from '@/components/wallet/SatsInput';
 import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
@@ -43,6 +47,7 @@ interface Recipient extends ZapShare {
 
 type PartStatus = 'waiting' | 'paying' | 'done' | 'pending' | 'failed';
 interface Part extends Recipient { sats: number }
+interface PreparedPart extends Part { invoice: string; note: PaymentNote; backend?: WalletBackend; fee?: number }
 interface Outcome { status: PartStatus; error?: string; invoice?: string; wallet?: WalletBackend }
 
 const number = (value: number) => value.toLocaleString(locale());
@@ -109,7 +114,9 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
     setComment(tier.message);
     setOwnMessage(false);
   };
-  const [phase, setPhase] = useState<'amount' | 'paying' | 'done'>('amount');
+  const [phase, setPhase] = useState<'amount' | 'preparing' | 'review' | 'paying' | 'done'>('amount');
+  const [prepared, setPrepared] = useState<PreparedPart[]>([]);
+  const [reviewError, setReviewError] = useState('');
   const [outcomes, setOutcomes] = useState<Map<string, Outcome>>(new Map());
   const [paid, setPaid] = useState<Part[]>([]);
   const active = useRef<AbortController | null>(null);
@@ -134,24 +141,53 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   const tooLarge = parts.find(part => part.pay && part.sats * 1000 > part.pay.maxSendable);
   const canPay = !!wallet.configured || !!window.webln;
 
-  const payPart = async (part: Part, signal: AbortSignal): Promise<Outcome> => {
-    if (!user || !part.pay) return { status: 'failed', error: t('No Lightning address') };
+  const prepare = async (todo: Part[]) => {
+    if (!user || active.current || !todo.length) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    setReviewError('');
+    setPhase('preparing');
     try {
-      const msats = part.sats * 1000;
-      const text = comment.trim();
-      const request = part.pay.allowsNostr ? await signInteraction(user, splitZapRequest(part.pubkey, event, msats, text, relays)) : undefined;
+      const backend = wallet.configured ? await wallet.connect() : undefined;
       signal.throwIfAborted();
-      const plainComment = !request && part.pay.commentAllowed && text ? text.slice(0, part.pay.commentAllowed) : undefined;
-      const invoice = await fetchZapInvoice(part.pay, request, msats, plainComment, signal);
-      signal.throwIfAborted();
-      if (wallet.configured) {
-        if (wallet.configured === 'spark') requireLocalSparkRoute(part.lnurl, invoice);
-        const backend = await wallet.connect();
+      if (openingWallet.current && openingWallet.current !== backend) throw new Error(t('The active wallet changed. Reopen this zap.'));
+      const preparedParts: PreparedPart[] = [];
+      const seen = new Set<string>();
+      for (const part of todo) {
+        if (!part.pay) throw new Error(t('No Lightning address'));
+        const msats = part.sats * 1000;
+        const text = comment.trim();
+        const request = part.pay.allowsNostr ? await signInteraction(user, splitZapRequest(part.pubkey, event, msats, text, relays)) : undefined;
         signal.throwIfAborted();
+        const plainComment = !request && part.pay.commentAllowed && text ? text.slice(0, part.pay.commentAllowed) : undefined;
+        const invoice = await fetchZapInvoice(part.pay, request, msats, plainComment, signal);
+        if (backend?.kind === 'spark') requireLocalSparkRoute(part.lnurl, invoice);
+        const hash = invoicePaymentHash(invoice);
+        if (!hash || seen.has(hash)) throw new Error(t('Each recipient must supply a distinct invoice.'));
+        seen.add(hash);
+        const fee = await estimatePaymentFee(backend, invoice);
+        signal.throwIfAborted();
+        preparedParts.push({ ...part, note: request ? { comment: text, nostr: request } : text, invoice, fee, backend });
+      }
+      setPrepared(preparedParts);
+      setPhase('review');
+    } catch (error) {
+      if (!signal.aborted) {
+        setReviewError(error instanceof Error ? error.message : t('Could not get an invoice.'));
+        setPhase(paid.length ? 'done' : 'amount');
+      }
+    } finally { active.current = null; }
+  };
+
+  const payPart = async ({ invoice, note, backend }: PreparedPart, signal: AbortSignal): Promise<Outcome> => {
+    try {
+      const problem = invoiceError(invoice);
+      if (problem) throw new Error(t(problem));
+      if (backend) {
         if (openingWallet.current && openingWallet.current !== backend) throw new Error(t('The active wallet changed. Reopen this zap.'));
-        const note: PaymentNote = request ? { comment: text, nostr: request } : text;
         try {
-          const result = await payInvoiceWithNote(backend, invoice, note, true);
+          const result = await payInvoiceWithNote(backend, invoice, note, true, { beforePay: () => signal.throwIfAborted() });
           return result.pending ? { status: 'pending', invoice, wallet: backend } : { status: 'done' };
         } catch (error) {
           if (alreadyPaid(error)) return { status: 'pending', invoice, wallet: backend };
@@ -167,7 +203,7 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   };
 
   /** Pays the given parts one by one. A retry passes only the ones that failed. */
-  const run = async (todo: Part[]) => {
+  const run = async (todo: PreparedPart[]) => {
     if (active.current || !todo.length) return;
     const controller = new AbortController();
     active.current = controller;
@@ -194,7 +230,10 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
   };
 
   const close = (open: boolean) => {
-    if (!open && active.current) return;
+    if (!open && active.current) {
+      if (phase !== 'preparing') return;
+      active.current.abort();
+    }
     onOpenChange(open);
   };
 
@@ -223,10 +262,13 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
     const timer = setTimeout(dismiss, 2500);
     return () => clearTimeout(timer);
   }, [settled]);
-  const rows: (Recipient & { sats?: number })[] = phase === 'amount'
+  const rows: (Recipient & { sats?: number })[] = phase === 'amount' || phase === 'preparing'
     ? (recipients.data ?? []).map(item => ({ ...item, sats: parts.find(part => part.pubkey === item.pubkey)?.sats }))
-    : paid;
+    : phase === 'review' ? prepared : paid;
 
+  const reviewSats = prepared.reduce((sum, part) => sum + part.sats, 0);
+  const totalFee = prepared.reduce<number | undefined>((sum, part) =>
+    sum === undefined || part.fee === undefined ? undefined : sum + part.fee, 0);
   return (
     <Dialog open onOpenChange={close}>
       <DialogContent className="sm:max-w-sm" showCloseButton={phase !== 'paying'}>
@@ -245,6 +287,8 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
         </DialogHeader>
 
         <DialogBody className="space-y-4">
+          {reviewError && <p role="alert" className="text-sm text-destructive">{reviewError}</p>}
+          {phase === 'review' && <PaymentEstimate sats={reviewSats} fee={totalFee} />}
           {phase === 'done' && pending.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t('Check wallet history for confirmation before sending again.')}</p>}
           {phase === 'amount' && (
             <div className="min-w-0 space-y-3">
@@ -280,7 +324,7 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
             ) : (
               <ul className="divide-y rounded-xl border">
                 {rows.map(item => {
-                  const outcome = outcomes.get(item.pubkey);
+                  const outcome = phase === 'review' ? undefined : outcomes.get(item.pubkey);
                   const note = item.problem ?? outcome?.error ?? (outcome?.status === 'pending' ? t('Sending') : undefined);
                   return (
                     <li key={item.pubkey} className={cn('flex min-h-12 items-center gap-3 px-3 py-2', item.problem && 'opacity-60')}>
@@ -292,6 +336,9 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
                       {item.sats !== undefined && !item.problem && (
                         <span className="shrink-0 text-end text-sm tabular-nums">
                           <span className="font-semibold">⚡ {number(item.sats)}</span>
+                          {phase === 'review' && <span className="block text-xs text-muted-foreground">
+                            {t('Fee')} · {prepared.find(part => part.pubkey === item.pubkey)?.fee?.toLocaleString(locale()) ?? t('Unknown')} {t('sats')}
+                          </span>}
                           {phase === 'amount' && ready.length > 1 && (
                             <span className="block text-xs text-muted-foreground">{percent(ready.find(share => share.pubkey === item.pubkey)?.share ?? 0)}</span>
                           )}
@@ -327,15 +374,20 @@ export function SplitZapDialog({ event, onOpenChange }: { event: NostrEvent; onO
           {phase === 'amount' && !canPay && (
             <Button asChild className="h-11 w-full rounded-xl"><Link to="/wallet"><Wallet aria-hidden="true" /> {t('Set up wallet')}</Link></Button>
           )}
+          {phase === 'preparing' && <Button disabled><Loader2 className="motion-safe:animate-spin" />{t('Preparing payment…')}</Button>}
+          {phase === 'review' && <>
+            <Button variant="outline" onClick={() => setPhase(paid.length ? 'done' : 'amount')}>{t('Back')}</Button>
+            <Button onClick={() => void run(prepared)}>{tf('Zap {sats} sats', { sats: number(reviewSats) })}</Button>
+          </>}
           {(phase === 'paying' || (phase === 'amount' && canPay)) && (
-            <Button className="h-11 w-full rounded-xl" disabled={!user || phase === 'paying' || !parts.length || !!tooSmall || !!tooLarge} onClick={() => void run(parts)}>
+            <Button className="h-11 w-full rounded-xl" disabled={!user || phase === 'paying' || !parts.length || !!tooSmall || !!tooLarge} onClick={() => void prepare(parts)}>
               {phase === 'paying' || recipients.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-              {!user ? t('Log in to zap') : phase === 'paying' ? t('Sending…') : tf('Zap {sats} sats', { sats: number(amount > 0 ? amount : 0) })}
+              {!user ? t('Log in to zap') : phase === 'paying' ? t('Sending…') : t('Review payment')}
             </Button>
           )}
           {phase === 'done' && (
             <div className="flex w-full gap-2">
-              {failed.length > 0 && <Button className="h-11 flex-1 rounded-xl" onClick={() => void run(failed)}>{t('Try again')}</Button>}
+              {failed.length > 0 && <Button className="h-11 flex-1 rounded-xl" onClick={() => void prepare(failed)}>{t('Try again')}</Button>}
               <Button variant="outline" className="h-11 flex-1 rounded-xl" onClick={() => close(false)}>{t('Done')}</Button>
             </div>
           )}

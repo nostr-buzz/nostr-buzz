@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Clock, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
 import { type ReactElement, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -10,8 +10,11 @@ import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { SatsInput } from '@/components/wallet/SatsInput';
+import { WEBSITE_URL } from '@/lib/desktop';
 import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
+import { estimatePaymentFee } from '@/lib/wallet/fees';
+import { PaymentEstimate } from '@/components/wallet/PaymentEstimate';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { SupportInvoiceForm } from '@/components/wallet/SupportInvoiceForm';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,7 +23,7 @@ import { useInvoiceExpired, useWalletInvoiceStatus } from '@/hooks/useWalletInvo
 import { useWallet } from '@/hooks/useWallet';
 import { decodeMainnetInvoice } from '@/lib/wallet/bolt11';
 import { NwcMetadataRejectedError } from '@/lib/wallet/nwc';
-import { alreadyPaid, noteFeedback, payInvoiceWithNote } from '@/lib/wallet/paymentNotes';
+import { alreadyPaid, noteFeedback, payInvoiceWithNote, walletActivityScope } from '@/lib/wallet/paymentNotes';
 import type { WalletScan } from '@/lib/qr';
 import { invoiceError, paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
 import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
@@ -46,8 +49,8 @@ async function copy(value: string, toast: ReturnType<typeof useToast>['toast'], 
 
 const transactionDate = new Intl.DateTimeFormat(locale(), { dateStyle: 'full', timeStyle: 'long' });
 
-export function TransactionDetails({ tx, walletKind, message, children }: {
-  tx: WalletTx; walletKind: WalletBackend['kind']; message?: string; children: ReactElement;
+export function TransactionDetails({ tx, walletKind, message, source, children }: {
+  tx: WalletTx; walletKind: WalletBackend['kind']; message?: string; source?: string; children: ReactElement;
 }) {
   const { toast } = useToast();
   const date = new Date(tx.createdAt * 1000);
@@ -71,6 +74,7 @@ export function TransactionDetails({ tx, walletKind, message, children }: {
           {tx.feeSats !== undefined && <div><dt className="text-muted-foreground">{t('Fee')}</dt><dd>{tf('{n} sats', { n: tx.feeSats.toLocaleString(locale()) })}</dd></div>}
           {tx.description && tx.description !== message && <div><dt className="text-muted-foreground">{t('Description')}</dt><dd dir="auto" className="wrap-anywhere">{tx.description}</dd></div>}
           {message && <div><dt className="text-muted-foreground">{t('Note')}</dt><dd dir="auto" className="whitespace-pre-wrap wrap-anywhere">{message}</dd></div>}
+          {source && <div><dt className="text-muted-foreground">{t('Zap')}</dt><dd><Link className="underline" to={source}>{t('Open original post')}</Link></dd></div>}
           {references.map(({ label, value }) => <div key={label}>
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="flex items-center gap-2">
@@ -309,7 +313,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     setError(undefined);
     try {
       const note = lnurlNote?.shared && lnurlNote.text ? { comment: lnurlNote.text } : lnurlNote?.text ?? comment.trim();
-      const result = await payInvoiceWithNote(backend, invoice, note, confirmation.omitWalletMetadata);
+      const result = await payInvoiceWithNote(backend, invoice, note, confirmation.omitWalletMetadata, { beforePay: () => controller.signal.throwIfAborted() });
       if (controller.signal.aborted) return;
       setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, invoice, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
@@ -327,7 +331,13 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     }
   };
 
-  const paymentExpired = useInvoiceExpired(step.name === 'confirm' ? step.invoice : undefined);
+  const reviewInvoice = step.name === 'confirm' ? step.invoice : undefined;
+  const paymentExpired = useInvoiceExpired(reviewInvoice);
+  const fee = useQuery({
+    queryKey: ['wallet', 'fee', walletActivityScope(backend), reviewInvoice],
+    queryFn: reviewInvoice && !paymentExpired ? async () => (await estimatePaymentFee(backend, reviewInvoice)) ?? null : skipToken,
+    staleTime: 30_000, networkMode: 'always', retry: false,
+  });
   useWalletInvoiceStatus(backend, step.name === 'done' && step.pending ? step.invoice : undefined, 'outgoing', status => {
     if (step.name !== 'done' || !step.pending || backend !== openingWallet) return;
     if (status === 'completed') setStep({ ...step, pending: false });
@@ -469,13 +479,15 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 </div>
               ))}
               {paymentExpired && <p role="alert" className="text-sm text-destructive">{t('Invoice expired')}</p>}
-              {step.name === 'confirm' && !paymentExpired && backend.estimateFee && <FeeLine backend={backend} invoice={step.invoice} />}
+              {step.name === 'confirm' && !paymentExpired && (fee.isPending
+                ? <p role="status" className="text-sm text-muted-foreground">{t('Checking the fee…')}</p>
+                : <PaymentEstimate sats={step.sats} fee={fee.data ?? undefined} />)}
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
               <Button
                 className="h-12 w-full rounded-full text-base font-bold"
-                disabled={step.name === 'paying' || paymentExpired}
+                disabled={step.name === 'paying' || paymentExpired || fee.isPending}
                 onClick={() => step.name === 'confirm' && void pay(step)}
               >
                 {step.name === 'paying' && <Loader2 className="motion-safe:animate-spin" />}
@@ -513,19 +525,6 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   );
 }
 
-/** The fee the wallet expects, shown before paying. */
-function FeeLine({ backend, invoice }: { backend: WalletBackend; invoice: string }) {
-  const fee = useQuery({
-    queryKey: ['wallet', 'fee', backend.kind, invoice],
-    queryFn: () => backend.estimateFee?.(invoice) ?? Promise.resolve(0),
-    staleTime: 30_000,
-    retry: false,
-  });
-  if (fee.isLoading) return <p className="text-sm text-muted-foreground">{t('Checking the fee…')}</p>;
-  if (fee.isError) return <p className="text-sm text-destructive">{fee.error instanceof Error ? fee.error.message : t("This invoice can't be paid.")}</p>;
-  return <p className="text-sm text-muted-foreground">{fee.data ? `${t('Fee')}: ${fee.data.toLocaleString()} ${t('sats')}` : t('No fee')}</p>;
-}
-
 /** Create an invoice to get paid, and notice when it is paid. */
 type ReceiveProps = { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend };
 
@@ -549,6 +548,11 @@ function OpenReceiveDialog({ open, onOpenChange, backend }: ReceiveProps) {
     if (openingWallet !== backend) onOpenChange(false);
   }, [backend, openingWallet, onOpenChange]);
   useLayoutEffect(() => () => active.current?.abort(), [backend]);
+
+  const copyLink = (destination: string) => {
+    const origin = location.protocol === 'https:' ? location.origin : WEBSITE_URL;
+    return copy(origin + '/pay#' + encodeURIComponent(destination), toast, t('Link copied'));
+  };
 
   const create = async () => {
     const sats = wholeSats(amount);
@@ -609,6 +613,9 @@ function OpenReceiveDialog({ open, onOpenChange, backend }: ReceiveProps) {
                   <Copy className="size-4 shrink-0 text-muted-foreground" />
                 </button>
               )}
+              {backend.lightningAddress && !amount && !note && <Button variant="outline" className="w-full" onClick={() => void copyLink(backend.lightningAddress!)}>
+                {t('Copy link for any amount')}
+              </Button>}
               <SatsInput
                 inputMode="numeric"
                 placeholder={t('Amount in sats')}
@@ -656,6 +663,7 @@ function OpenReceiveDialog({ open, onOpenChange, backend }: ReceiveProps) {
               </p>
             </DialogBody>
             <DialogFooter>
+              <Button onClick={() => void copyLink(invoice.value)}>{t('Copy payment link')}</Button>
               <Button variant="outline" className="w-full rounded-full" onClick={() => void copy(invoice.value, toast, t('Invoice copied'))}>
                 <Copy /> {t('Copy invoice')}
               </Button>

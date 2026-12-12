@@ -1,6 +1,7 @@
 import { bech32 } from '@scure/base';
 
-import { invoiceExpiresAt, invoiceMsats } from '@/lib/wallet/bolt11';
+import { WEBSITE_URL } from '@/lib/desktop';
+import { decodeMainnetInvoice, invoiceExpiresAt, invoiceMsats } from '@/lib/wallet/bolt11';
 import { isPublicHttpsUrl, lnurlOf } from '@/lib/zap';
 
 const ADDRESS = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}$/i;
@@ -16,10 +17,28 @@ export function invoiceError(invoice: string): string | undefined {
   if (expiresAt <= Date.now() / 1000) return 'This invoice has expired. Ask for a new one.';
 }
 
+export function isPaymentLink(url: URL) {
+  return !url.username && !url.password && url.pathname === '/pay' &&
+    (url.origin === WEBSITE_URL || url.origin === globalThis.location?.origin);
+}
+
+export function sharedPaymentRequest(fragment: string): PaymentRequest {
+  if (fragment.length > 16_384) throw new Error('Invalid payment link');
+  let raw: string;
+  try { raw = decodeURIComponent(fragment.slice(1)); } catch { throw new Error('Invalid payment link'); }
+  if (/^lnbc[0-9a-z]+$/i.test(raw)) decodeMainnetInvoice(raw);
+  else if (!ADDRESS.test(raw)) throw new Error('Invalid payment link');
+  return paymentRequest(raw);
+}
+
 /** Read a destination locally. BIP21's Lightning option contains a BOLT11 invoice. */
 export function paymentRequest(raw: string): PaymentRequest {
   const trimmed = raw.trim();
   let value = trimmed.replace(/^lightning:(?:\/\/)?/i, '');
+  if (/^https?:\/\//i.test(trimmed)) {
+    const url = new URL(trimmed);
+    if (isPaymentLink(url)) return sharedPaymentRequest(url.hash);
+  }
   const bitcoin = /^bitcoin:/i.test(trimmed);
   if (bitcoin) {
     const invoices: string[] = [];

@@ -1,5 +1,6 @@
 import { t } from '@/lib/i18n';
-import { invoicePaymentHash } from './bolt11';
+import { invoicePaymentHash, readHistoryInvoice } from './bolt11';
+import { beginPayment, finishPayment } from './paymentActivity';
 import type { WalletBackend, WalletPaymentOptions, WalletPaymentResult, WalletTx } from './types';
 
 /** A string is a device-only note. The object carries the actual recipient-shared LNURL comment or zap. */
@@ -115,6 +116,10 @@ export function bindPaymentNotes(backend: WalletBackend, ownerPubkey: string, wa
   void loadNotes(bound).catch(() => undefined);
 }
 
+export function walletActivityScope(backend: WalletBackend) {
+  return bindings.get(backend)?.scope;
+}
+
 const exactHash = (value?: string) => value && /^[a-f\d]{64}$/i.test(value) ? value.toLowerCase() : undefined;
 
 export function outgoingNote(backend: WalletBackend, tx: WalletTx): string | undefined {
@@ -193,26 +198,51 @@ export function uncertainPayment(error: unknown) {
   return unknownOutcome(error) || /timeout|timed out|did not answer|network error|failed to fetch|connection (?:lost|closed)|wallet sent an empty answer|wallet answered a different request/i.test(error.name + ' ' + error.message);
 }
 
-/** Bind before submission, and write only after a successful or uncertain outcome. */
-export async function payInvoiceWithNote(backend: WalletBackend, invoice: string, note: PaymentNote, omitWalletMetadata = false) {
+/** Reserve the invoice before dispatch. Keep its note on successful and uncertain outcomes. */
+export async function payInvoiceWithNote(backend: WalletBackend, invoice: string, note: PaymentNote, omitWalletMetadata = false,
+  submission?: { automatic?: boolean; beforePay: () => void }) {
   const bound = bindings.get(backend);
   const text = typeof note === 'string' ? note : note.comment;
   const shared = typeof note === 'string' ? undefined : note;
-  const invoiceHash = (shared || text) ? invoicePaymentHash(invoice) : undefined;
+  const terms = readHistoryInvoice(invoice);
+  const invoiceHash = terms?.paymentHash ?? invoicePaymentHash(invoice);
+  if (submission?.automatic && (!terms || !bound)) throw new Error(t('Could not save the payment attempt on this device.'));
+  const reservation = bound && terms ? await beginPayment(bound.scope, {
+    paymentHash: terms.paymentHash, sats: terms.msats / 1000, createdAt: terms.createdAt, sparkInvoice: terms.sparkInvoice,
+  }, !!submission?.automatic) : undefined;
+  if (reservation?.previous) {
+    submission?.beforePay();
+    if (reservation.previous === 'completed') throw new Error('Invoice already paid');
+    return { pending: true, paymentHash: invoiceHash, noteStatus: undefined, sharingFeedback: undefined };
+  }
+  const attempt = reservation?.attempt;
   const metadata = backend.kind === 'nwc' && invoiceHash && !omitWalletMetadata ? shared : undefined;
   const writer = backend.saveSharedOutgoingMessage;
   let submitted = true;
   let result: WalletPaymentResult;
   try {
+    submission?.beforePay();
+  } catch (error) {
+    if (attempt) await finishPayment(attempt, 'failed');
+    throw error;
+  }
+  try {
     result = metadata ? await backend.payInvoice(invoice, { metadata }) : await backend.payInvoice(invoice);
   } catch (error) {
-    if (!uncertainPayment(error)) throw error;
+    if (!uncertainPayment(error)) {
+      if (attempt && !alreadyPaid(error) && !(error instanceof Error && /duplicate/i.test(error.message))) {
+        await finishPayment(attempt, 'failed');
+      }
+      throw error;
+    }
     result = { pending: true };
     // Spark explicitly identifies an unknown outcome after its SDK submission.
     submitted = error instanceof Error && unknownOutcome(error);
   }
   const returnedHash = exactHash(result.paymentHash);
   const conflict = result.paymentHash !== undefined && (!returnedHash || (invoiceHash && returnedHash !== invoiceHash));
+  if (conflict) result = { ...result, pending: true };
+  if (attempt && !result.pending) await finishPayment(attempt, 'completed').catch(() => undefined);
   let noteStatus: NoteStatus | undefined;
   if (text) {
     noteStatus = conflict ? 'unavailable'

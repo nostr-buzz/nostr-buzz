@@ -8,6 +8,9 @@ import { QueryClient } from '@tanstack/react-query';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { nip19 } from 'nostr-tools';
+import { walletZapMessages } from '@/hooks/useWalletZapMessages';
+import { readHistoryInvoice } from './wallet/bolt11';
 import { chatInvoice, chatInvoiceState } from './dm/paymentRequest';
 import { parseSocialZapReceipt, parseZapNotification } from './social/zapNotification';
 import { isSupportLnurl, relayLeaderboard, SUPPORT_ADDRESS, SUPPORT_LNURL, SUPPORT_RECIPIENT } from './social/supporters';
@@ -116,6 +119,30 @@ function receipt(raw: string, bolt11: string, tags: string[][] = []) {
   return finalizeEvent({ kind: 9735, created_at: timestamp, content: '',
     tags: [...targetTags, ['description', raw], ['bolt11', bolt11], ...tags] }, providerKey);
 }
+
+it('opens a shared amount or address and rejects expired, nested and unrelated payment links', () => {
+  const bolt = invoice('d', 'Lunch', preimage, 'lnbc420n', Math.floor(Date.now() / 1000));
+  const share = (value: string) => 'https://nostr.buzz/pay#' + encodeURIComponent(value);
+  expect(paymentRequest(share(bolt))).toEqual(paymentRequest(bolt));
+  expect(paymentRequest(share('dergigi@primal.net'))).toEqual(paymentRequest('dergigi@primal.net'));
+  for (const invalid of [share(invoice('d', 'Expired')), share(share(bolt)), share('javascript:foo'), share('%'),
+    share(bolt).replace('nostr.buzz', 'unrelated.example')]) {
+    expect(() => paymentRequest(invalid)).toThrow();
+  }
+});
+
+it('links an incoming zap to its signed post even without a comment and excludes the payer identity', () => {
+  const signed = finalizeEvent({ kind: 9734, created_at: timestamp, content: '', tags: [...targetTags, amountTag, ['anon']] }, payerKey);
+  const raw = JSON.stringify(signed);
+  const bolt = invoice('h', raw);
+  const terms = readHistoryInvoice(bolt)!;
+  const row = { id: 'tx', direction: 'incoming' as const, amountSats: 42, status: 'completed' as const,
+    createdAt: timestamp, paymentHash: terms.paymentHash, descriptionHash: terms.descriptionHash };
+  const event = receipt(raw, bolt);
+  expect(walletZapMessages([row], [event], owner)).toEqual({ tx: { source: '/' + nip19.noteEncode(target), message: undefined } });
+  expect(walletZapMessages([{ ...row, amountSats: 41 }], [event], owner)).toEqual({});
+  expect(walletZapMessages([row], [event], payer)).toEqual({});
+});
 
 it.each([
   ['lnbc420n', 42], ['lnbc10000p', 1], ['lnbc9u', 900],

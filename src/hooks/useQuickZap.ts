@@ -80,16 +80,16 @@ export function useQuickZap() {
     checkAccount();
     const backend = await wallet.connect();
     checkAccount();
-    beforePay?.(invoice);
+    const automatic = { automatic: true, beforePay: () => { checkAccount(); beforePay?.(invoice); } };
     try {
       let result;
       try {
-        result = await payInvoiceWithNote(backend, invoice, note);
+        result = await payInvoiceWithNote(backend, invoice, note, false, automatic);
       } catch (error) {
         // A wallet that refuses the note still pays without it.
         if (!(error instanceof NwcMetadataRejectedError)) throw error;
         checkAccount();
-        result = await payInvoiceWithNote(backend, invoice, note, true);
+        result = await payInvoiceWithNote(backend, invoice, note, true, automatic);
       }
       return result.pending ? 'pending' : 'paid';
     } catch (error) {

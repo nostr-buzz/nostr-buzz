@@ -14,6 +14,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { t, tf } from '@/lib/i18n';
 import { readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcPaymentRejectedError } from '@/lib/wallet/nwc';
+import { DailyLimitError } from '@/lib/wallet/paymentActivity';
 import { walletInvoiceState } from '@/lib/wallet/invoiceState';
 import { AUTO_RENEW_LIMIT, isDue } from '@/lib/social/subscriptions';
 
@@ -111,7 +112,15 @@ export function SubscriptionsRunner() {
           action: <ToastAction altText={t('Open')} onClick={open}>{t('Open')}</ToastAction>,
         });
       } catch (error) {
-        if (error instanceof NwcPaymentRejectedError) noteTry(subscription.id, member.paidUntil, now);
+        if (error instanceof NwcPaymentRejectedError || error instanceof DailyLimitError) noteTry(subscription.id, member.paidUntil, now);
+        if (error instanceof DailyLimitError) {
+          toast({
+            title: t('Daily automatic payment limit'),
+            description: tf('Review the {sats} sat renewal on the creator’s profile.', { sats: subscription.sats.toLocaleString() }),
+            action: <ToastAction altText={t('Review payment')} onClick={open}>{t('Review payment')}</ToastAction>,
+          });
+          continue;
+        }
         toast({
           title: t('Could not renew a subscription'),
           description: error instanceof Error ? error.message : undefined,
