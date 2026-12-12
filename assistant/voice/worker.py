@@ -10,7 +10,7 @@ from contextlib import suppress
 
 import aiohttp
 from livekit import rtc
-from livekit.agents import Agent, AgentServer, AgentSession, AutoSubscribe, JobContext, JobRequest, StopResponse, WorkerPermissions, cli, inference, llm, room_io
+from livekit.agents import APIConnectOptions, Agent, AgentServer, AgentSession, AutoSubscribe, JobContext, JobRequest, SessionConnectOptions, StopResponse, WorkerPermissions, cli, inference, llm, room_io
 from livekit.plugins import silero
 from livekit.protocol import models
 
@@ -123,7 +123,13 @@ def build_session(model_config, vad):
     if detector not in ('local', 'stt', 'vad'):
         raise ValueError('Unknown ASSISTANT_TURN_DETECTOR')
     detection = inference.TurnDetector(version='v1-mini') if detector == 'local' else detector
-    return AgentSession(**model_config, vad=vad, turn_handling={
+    connections = SessionConnectOptions()
+    if value := os.getenv('ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS'):
+        timeout = int(value)
+        if not 1 <= timeout <= 120:
+            raise ValueError('ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS must be between 1 and 120')
+        connections = SessionConnectOptions(llm_conn_options=APIConnectOptions(timeout=timeout, max_retry=0))
+    return AgentSession(**model_config, vad=vad, conn_options=connections, turn_handling={
         'turn_detection': detection,
         'endpointing': {'mode': 'dynamic', 'min_delay': 0.4, 'max_delay': 2.5},
         'interruption': {'enabled': True, 'mode': 'vad'},

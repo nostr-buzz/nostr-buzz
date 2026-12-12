@@ -11,10 +11,18 @@ from livekit.local_inference import init_eot
 
 from bridge import Bridge, VoiceTurn, safe_input
 from providers import LanguageRoutedTTS, build_models
-from worker import AGENT_ID, Guide, accept, history, run_voice
+from worker import AGENT_ID, Guide, accept, build_session, history, run_voice
 
 
 class VoicePolicyTests(unittest.IsolatedAsyncioTestCase):
+    def test_configured_pipeline_timeout_does_not_repeat_slow_requests(self):
+        with patch.dict(os.environ, {'ASSISTANT_TURN_DETECTOR':'vad','ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS':'45'}):
+            opts = build_session({}, None).conn_options.llm_conn_options
+            self.assertEqual((opts.timeout, opts.max_retry), (45, 0))
+        with patch.dict(os.environ, {'ASSISTANT_TURN_DETECTOR':'vad','ASSISTANT_VOICE_LLM_TIMEOUT_SECONDS':'0'}):
+            with self.assertRaisesRegex(ValueError, 'TIMEOUT_SECONDS'):
+                build_session({}, None)
+
     async def test_sentence_language_selects_an_independent_voice_per_request(self):
         voices = {'fa': ['fa-model', 'amir'], 'ar': ['ar-model', 'kareem']}
         synth = LanguageRoutedTTS(model='en-model', voice='ljspeech', routes=voices, api_key='unused')
