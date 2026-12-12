@@ -168,6 +168,18 @@ async function publish(relay: NRelay1, event: NostrEvent, signal: AbortSignal) {
   }
 }
 
+/**
+ * Node keeps a socket that was closed while still connecting in CLOSING for good, with its close
+ * event already sent. NRelay1.close() then waits for an event that never comes, and the grant
+ * would never reach its relay again.
+ */
+async function closeRelay(relay: NRelay1) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); });
+  await Promise.race([relay.close().catch(() => undefined), waited]);
+  clearTimeout(timer);
+}
+
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>(resolve => {
     const finish = () => {
@@ -293,7 +305,7 @@ export async function serveHostedConnection(options: HostedConnectionOptions): P
         connection.removeEventListener('abort', wake);
         socket.removeEventListener('close', disconnect);
         socket.removeEventListener('error', disconnect);
-        await relay.close();
+        await closeRelay(relay);
         if (notifications) {
           const timer = options.onStalled && setTimeout(options.onStalled, relayTimeout);
           try { await notifications; } finally { clearTimeout(timer); }
