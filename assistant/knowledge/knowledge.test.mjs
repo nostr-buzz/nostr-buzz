@@ -39,6 +39,12 @@ test('verified status, multilingual queries, immutable citations and unknown NIP
   assert.ok(Date.parse(result.updatedAt));
   assert.equal(search(db,'زپ چیست؟')[0].id,'nip-57');
   assert.equal(search(db,'What is Nostr?')[0].id,'nip-01');
+  for (const question of ['What are Nostr relays?', 'رله در نستر چه کاری انجام می‌دهد؟', 'نقش رله در NIP-01 چیست؟']) {
+    const [relay] = search(db, question, {limit:1});
+    assert.equal(relay.id,'nip-01');
+    assert.match(relay.text.slice(0,700),/رویدادهای مطابق فیلتر را به مشترکان می‌فرستد/);
+    assert.match(relay.url,/\/01\.md$/);
+  }
   assert.deepEqual(search(db,'NIP-999'),[]);
   assert.deepEqual(search(db,'"+))'),[]);
 });

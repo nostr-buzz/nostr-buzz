@@ -46,6 +46,9 @@ export function search(db, input, { limit = 4 } = {}) {
     add(intro.get('protocol'));
     add(intro.get('site-nostr.com'));
   }
+  if (!numbers.length && /\bwhat (?:is|are|does) (?:an? |the )?(?:nostr )?relays?\b|رله.{0,25}(?:چیست|چیه|چه کاری|چه کار)|ما (?:هو|هي) (?:خادم الترحيل|المرحلات|المرحل)/iu.test(text)) {
+    add(intro.get('nip-01'));
+  }
   if (tokens.length) {
     // Each token is constructed from letters/numbers only. No visitor-controlled FTS operators.
     const rows = db.prepare('SELECT ' + fields + join + ' WHERE chunks MATCH ? ORDER BY bm25(chunks,0,4,1) LIMIT 64')

@@ -90,7 +90,12 @@ export async function refresh(db, { enabled = groups, fetchText = read } = {}) {
       if (!entry) throw new Error('Missing official index entry for NIP-' + number);
       const title = entry.match(/\[([^\]]+)\]/u)?.[1] || 'NIP-' + number;
       const status = entry.replace(/\[([^\]]+)\]\([^)]+\)/gu, '$1').replace(/[~*`]/gu, '').slice(2, 450);
-      await file(r, 'nip-' + number, title, number + '.md', 'Official index entry: ' + status + '. Adoption varies by client and relay.');
+      // The opening of NIP-01 describes the event schema. Include the role defined later
+      // under communication between clients and relays even in short retrieval excerpts.
+      const relayRole = number === '01'
+        ? ' A relay is a server. Clients send signed events to it over WebSocket. The relay applies its own acceptance and storage policies and delivers events matching subscriptions. رله یک سرور است که رویدادهای امضاشده را از برنامه‌ها دریافت می‌کند، طبق سیاست خود می‌پذیرد یا رد می‌کند و رویدادهای مطابق فیلتر را به مشترکان می‌فرستد.'
+        : '';
+      await file(r, 'nip-' + number, title, number + '.md', 'Official index entry: ' + status + '.' + relayRole + ' Adoption varies by client and relay.');
     }
   }
   if (enabled.includes('protocol')) {
