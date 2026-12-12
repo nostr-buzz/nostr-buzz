@@ -1,0 +1,1 @@
+import{t as e}from"./scrollbars-Cf-Wf4tl.js";export{e as attachScrollbars};

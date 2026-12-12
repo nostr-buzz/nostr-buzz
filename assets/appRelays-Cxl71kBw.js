@@ -1,0 +1,1 @@
+var e={relays:[{url:`wss://relay.nostr.buzz/`,read:!0,write:!0},{url:`wss://relay.ditto.pub/`,read:!0,write:!0},{url:`wss://relay.dreamith.to/`,read:!0,write:!0},{url:`wss://relay.primal.net/`,read:!1,write:!0},{url:`wss://nos.lol/`,read:!1,write:!0}],updatedAt:0};export{e as t};

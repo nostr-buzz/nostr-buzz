@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-B0Z9INg1.js";import{t}from"./react-Bb87lxh8.js";var n=e(t(),1),r=(0,n.createContext)(void 0);function i(){let e=(0,n.useContext)(r);if(!e)throw Error(`useDM must be used inside <DMProvider>`);return e}function a(e){let{getConversation:t}=i();return(0,n.useMemo)(()=>e?t(e):void 0,[t,e])}export{i as n,r,a as t};

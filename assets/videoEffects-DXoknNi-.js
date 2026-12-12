@@ -1,0 +1,1 @@
+var e=[`off`,`soft`,`blur`],t=[`none`,`warm`,`cool`,`vivid`,`dream`,`retro`,`mono`],n=[`none`,`shades`,`crown`,`flowers`,`hearts`,`hat`,`sparkles`,`clown`],r={background:`off`,touchUp:!1,look:`none`,face:`none`};function i(e){return!!e&&(e.background!==`off`||e.touchUp||e.look!==`none`||e.face!==`none`)}export{i as a,r as i,n,t as r,e as t};

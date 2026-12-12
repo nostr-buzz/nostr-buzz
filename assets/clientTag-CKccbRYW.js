@@ -1,0 +1,1 @@
+function e(e){if(typeof location>`u`||e.some(([e])=>e===`client`))return e;let{hostname:t}=location,n=t===`localhost`||t.endsWith(`.localhost`),r=/^\d{1,3}(\.\d{1,3}){3}$/.test(t)||t.startsWith(`[`);return location.protocol!==`https:`||n||r?e:[...e,[`client`,t]]}export{e as t};

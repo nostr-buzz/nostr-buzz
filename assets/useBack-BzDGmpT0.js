@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-B0Z9INg1.js";import{t}from"./react-Bb87lxh8.js";import{d as n}from"./chunk-62JRHF6Z-EJajvdX2.js";var r=e(t(),1);function i(e){let t=n();return(0,r.useCallback)(()=>{let n=window.history.state?.idx;typeof n==`number`&&n>0?t(-1):t(e,{replace:!0})},[t,e])}export{i as t};

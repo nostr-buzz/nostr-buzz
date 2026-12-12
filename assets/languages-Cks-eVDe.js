@@ -1,0 +1,1 @@
+import{i as e}from"./i18n-D7nBnKKR.js";var t={en:`English`,fa:`فارسی`,ar:`العربية`,tr:`Türkçe`,es:`Español`,fr:`Français`,de:`Deutsch`,it:`Italiano`,pt:`Português`,nl:`Nederlands`,ru:`Русский`,uk:`Українська`,hi:`हिन्दी`,ur:`اردو`,id:`Bahasa Indonesia`,zh:`中文`,ja:`日本語`,ko:`한국어`},n=Object.keys(t);function r(t){return t||e()}export{t as n,n as r,r as t};
