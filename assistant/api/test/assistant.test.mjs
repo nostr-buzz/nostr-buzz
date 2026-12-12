@@ -274,7 +274,10 @@ test('voice grants bridge both modes, bind worker lease, limit rooms, deduplicat
   const a = await api.join(),
     b = await api.join();
   await parse(await api.send(a));
-  const grant = await api.post('/api/assistant/voice', a);
+  for (const options of [{ language: 'unsupported' }, { language: ['fa'] }, { model: 'unknown' }]) {
+    assert.equal((await api.post('/api/assistant/voice', a, options)).status, 400);
+  }
+  const grant = await api.post('/api/assistant/voice', a, { language: 'fa' });
   assert.equal(grant.status, 201);
   assert.ok(!(await grant.text()).includes(v.lease));
   assert.equal((await api.post('/api/assistant/voice', b)).status, 429);
@@ -283,6 +286,7 @@ test('voice grants bridge both modes, bind worker lease, limit rooms, deduplicat
   assert.equal((await bridge('join', {}, a)).status, 403);
   assert.equal((await bridge('join', { lease: 'invalid' })).status, 410);
   const ctx = await (await bridge('join')).json();
+  assert.equal(ctx.language, 'fa');
   assert.equal(ctx.history.length, 2);
   assert.equal(ctx.participantIdentity, v.participantIdentity);
   const turnId = randomUUID();

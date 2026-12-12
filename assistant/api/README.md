@@ -38,6 +38,8 @@ The service validates required settings and populated retrieval sources before l
 
 ### Operator endpoints and state
 
+`POST /api/assistant/voice` accepts `{}` for the default recognizer or a `language` from the configured `LANGUAGES` list. The API binds the selected language to the voice room and supplies it to the worker during admission.
+
 The TLS proxy should expose only the six public widget routes under `/api/assistant/`. Keep `GET /healthz`, `GET /internal/assistant/stats`, and `POST /internal/assistant/{join,context,turn,cancel,end}` on the internal network. The statistics route requires the admin bearer and the worker routes require the worker bearer plus their individual room lease. The landing page only needs `GET /api/assistant/config`.
 
 The daily SQLite ledger contains aggregate counts for conversations, input/output tokens, open voice-room seconds, estimated microdollars, completed calls, latency, failures and retrieval errors. The stats endpoint returns these totals over the retention window plus current active session counts and mean successful response latency. SQLite creates its table on first use. No message, raw IP, session ID, or key is persisted. Restarting discards active conversations. On a crash, unused reservations remain charged until the UTC day changes so a restart cannot reset daily spending. An upstream failure without a usage report also retains the reservation. Aggregate counters may include outstanding reservations. Keep vendor-side spending limits active as an independent backstop for billing models.

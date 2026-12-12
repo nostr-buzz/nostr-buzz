@@ -186,6 +186,7 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
         history: s.history,
         expiresAt: v.expiresAt,
         languages: config.languages,
+        language: v.language,
         participantIdentity: v.participantIdentity,
         agentIdentity: 'nostr-ai-agent',
         maxOutputTokens: config.maxOutput,
@@ -298,8 +299,11 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       return reply(res, 204);
     }
     if (path === '/api/assistant/voice' && method === 'POST') {
-      await body(req);
+      const options = await body(req);
       if (!media) throw new HttpError(503, 'Voice unavailable.');
+      if (Object.keys(options).some(key => key !== 'language') ||
+          (options.language !== undefined && !config.languages.includes(options.language)))
+        throw new HttpError(400, 'Unsupported voice options.');
       if (!sessions.has(s.id) || s.expiresAt <= clock()) throw new HttpError(401, 'Session expired.');
       if (s.active || s.voice) throw new HttpError(409, 'Session is busy.');
       if (rooms.size >= config.maxVoice || pendingDeletes.size >= config.maxVoice * 2)
@@ -310,6 +314,7 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       const v = {
         room: 'nostr-ai-' + randomUUID(),
         lease: token(),
+        language: options.language,
         participantIdentity: 'visitor-' + randomUUID(),
         started: now,
         expiresAt: Math.min(s.expiresAt, now + seconds * 1000),
