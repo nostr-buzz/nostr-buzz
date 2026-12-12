@@ -277,7 +277,7 @@ export class SparkWallet implements WalletBackend {
         const transfer = response.satsTransactionSuccess.find(entry => entry.invoice === direct.invoice)?.transferResponse;
         if (!transfer?.id) throw new Error('Spark payment outcome unknown. Check wallet activity.');
         return { feeSats: 0, feeMsats: 0, transferId: transfer.id, paymentHash: decoded.paymentHash,
-          pending: transfer.status !== 'TRANSFER_STATUS_COMPLETED' };
+          ...this.directOutcome(transfer.status) };
       }
       const maxFeeSats = approvedFee ?? Math.ceil((await this.estimateFee(invoice, options?.amountSatsToSend)) * 1.1) + 1;
       if (!Number.isSafeInteger(maxFeeSats) || maxFeeSats < 0) throw new Error('Invalid payment fee limit.');
@@ -299,7 +299,7 @@ export class SparkWallet implements WalletBackend {
 
     // Paid straight to another Spark wallet: instant and free.
     if (!('encodedInvoice' in result)) return { feeSats: 0, transferId: result.id, paymentHash: decoded.paymentHash,
-      pending: result.status !== 'TRANSFER_STATUS_COMPLETED' };
+      ...this.directOutcome(result.status) };
 
     // A Lightning payment: give it a few seconds to settle.
     let request = result;
@@ -320,6 +320,19 @@ export class SparkWallet implements WalletBackend {
       preimage: state === 'settled' ? verifiedPreimage(request.paymentPreimage, decoded.paymentHash) : undefined,
       pending: state !== 'settled',
     };
+  }
+
+  /**
+   * A direct transfer has left this wallet for good the moment Spark accepts it, so it is paid
+   * at once. The recipient's wallet claims it when it is next online, which changes nothing for
+   * the payer. Only a transfer that already came back is a failure.
+   */
+  private directOutcome(status: unknown): Pick<WalletPaymentResult, 'pending'> {
+    const text = String(status);
+    if (text === 'TRANSFER_STATUS_EXPIRED' || text === 'TRANSFER_STATUS_RETURNED') {
+      throw new Error('The payment failed. The sats stay in your wallet.');
+    }
+    return { pending: false };
   }
 
   async makeInvoice(sats: number, description?: string, options?: WalletInvoiceOptions): Promise<string> {
