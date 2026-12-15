@@ -48,7 +48,6 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
-import { useIsMobile } from '@/hooks/useIsMobile';
 import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useLoginActions } from '@/hooks/useLoginActions';
@@ -66,7 +65,7 @@ import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
 import { AppDownloads } from '@/components/AppDownloads';
 import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
-import { isAppleTouchDevice, missingViewportStrip } from '@/lib/visualViewport';
+import { isAppleTouchDevice } from '@/lib/visualViewport';
 import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
 import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
@@ -234,24 +233,19 @@ function ProfileCard() {
 }
 
 /** Numbers that explain how the app fits this screen (useful when reporting a layout problem). */
-function screenInfo(): { short: boolean; text: string } {
+function screenInfo(): string {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
   document.body.appendChild(probe);
   const style = getComputedStyle(probe);
   const insets = `${Math.round(parseFloat(style.paddingTop))}/${Math.round(parseFloat(style.paddingBottom))}`;
   probe.remove();
-  return {
-    // Measured here: this page is outside the messenger frame that marks the attribute.
-    short: document.documentElement.hasAttribute('data-short-viewport') || missingViewportStrip(isStandalone()) > 0,
-    text: `Screen ${window.screen.width}×${window.screen.height} · app area ${window.innerWidth}×${window.innerHeight} · insets ${insets}`,
-  };
+  return `Screen ${window.screen.width}×${window.screen.height} · app area ${window.innerWidth}×${window.innerHeight} · insets ${insets}`;
 }
 
 function AppearanceSection() {
   const { theme, setTheme } = useTheme();
   const [fullScreen, setFullScreen] = useSetting('edgeToEdge');
-  const isMobile = useIsMobile();
   return (
     <Section title={t('Appearance')}>
       <div className="flex flex-col gap-3 px-4 py-4">
@@ -291,18 +285,13 @@ function AppearanceSection() {
         </ToggleGroup>
         <p className="text-sm text-muted-foreground">{t('Changing it restarts the app.')}</p>
       </div>
-      {isMobile && isAppleTouchDevice() && (
+      {isAppleTouchDevice() && isStandalone() && (
         <div className="border-t">
           <SettingSwitch
             label={t('Fill the whole screen')}
-            description={t('For the installed app on iPhone. Turning it off restarts the app.')}
+            description={t('Extend the installed iPhone app to the bottom edge of the screen.')}
             checked={fullScreen}
-            onCheckedChange={(value) => {
-              setFullScreen(value);
-              // Turning it on applies at once. iOS keeps the taller area until the page restarts,
-              // so turning it off needs a fresh start (saved first: the setter writes synchronously).
-              if (!value && isStandalone()) window.location.reload();
-            }}
+            onCheckedChange={setFullScreen}
           />
         </div>
       )}
@@ -1156,7 +1145,7 @@ function AboutSection() {
           {checking ? <Loader2 className="animate-spin" /> : null} {t('Check now')}
         </Button>
       </div>
-      <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{display.text}</p>
+      <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{display}</p>
     </Section>
   );
 }

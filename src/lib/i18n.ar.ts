@@ -1032,7 +1032,7 @@ export const ar: Record<string, string> = {
   "Food & drink": "طعام وشراب",
   "For Messenger and Social": "للمراسلة والتواصل الاجتماعي",
   "For new messages while nostr.buzz is open": "للرسائل الجديدة عندما يكون nostr.buzz مفتوحًا",
-  "For the installed app on iPhone. Turning it off restarts the app.": "للتطبيق المثبّت على iPhone. إيقافه يعيد تشغيل التطبيق.",
+  "Extend the installed iPhone app to the bottom edge of the screen.": "يمدّ تطبيق iPhone المثبّت حتى الحافة السفلية للشاشة.",
   "For your profile and public data.": "لملفك الشخصي وبياناتك العامة.",
   "Forward": "إعادة توجيه",
   "Forward to": "إعادة توجيه إلى",

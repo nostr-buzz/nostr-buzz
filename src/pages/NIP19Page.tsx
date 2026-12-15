@@ -4,6 +4,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { lazy, Suspense } from 'react';
 
+import { PageLoading } from '@/components/PageLoading';
 import { BeeMark } from '@/components/brand/Brand';
 import { SocialLayout } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
@@ -72,16 +73,16 @@ export function NIP19Page() {
 
     case 'naddr':
       if (decoded.data.kind === 30030) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><EmojiPackPermalink {...decoded.data} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><EmojiPackPermalink {...decoded.data} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === 30023) {
         return <SocialLayout><ArticlePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }
       if (decoded.data.kind === PEOPLE_LIST || isPack(decoded.data.kind)) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><ListPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} kind={decoded.data.kind} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><ListPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} kind={decoded.data.kind} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === COMMUNITY) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CommunityPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><CommunityPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === GROUP_META) {
         // A relay group's code: its relay comes with it, and maybe an invite (?invite=).
@@ -90,16 +91,16 @@ export function NIP19Page() {
         if (relay && isGroupId(id)) return <Navigate replace to={groupRoute({ relay, id }, params.get('invite') ?? undefined)} />;
       }
       if (decoded.data.kind === LIVE_EVENT) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><LiveStreamPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><LiveStreamPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === VIDEO_ADDRESSABLE || decoded.data.kind === SHORT_VIDEO_ADDRESSABLE) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><AddressableVideoPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><AddressableVideoPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === DATE_EVENT || decoded.data.kind === TIME_EVENT) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><CalendarEventPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><CalendarEventPage kind={decoded.data.kind} pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === LISTING) {
-        return <SocialLayout><Suspense fallback={<p role="status" className="p-4">{t('Loading')}</p>}><ListingPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
+        return <SocialLayout><Suspense fallback={<PageLoading />}><ListingPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;

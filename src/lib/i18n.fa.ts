@@ -1032,7 +1032,7 @@ export const fa: Record<string, string> = {
   "Food & drink": "خوراکی و نوشیدنی",
   "For Messenger and Social": "برای پیام‌رسان و شبکهٔ اجتماعی",
   "For new messages while nostr.buzz is open": "برای پیام‌های تازه وقتی nostr.buzz باز است",
-  "For the installed app on iPhone. Turning it off restarts the app.": "برای برنامهٔ نصب‌شده روی آیفون. خاموش کردنش برنامه را دوباره راه می‌اندازد.",
+  "Extend the installed iPhone app to the bottom edge of the screen.": "برنامهٔ نصب‌شده روی آیفون را تا لبهٔ پایین صفحه گسترش می‌دهد.",
   "For your profile and public data.": "برای نمایه و داده‌های عمومی شما.",
   "Forward": "هدایت",
   "Forward to": "هدایت به",

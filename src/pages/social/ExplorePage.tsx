@@ -11,7 +11,7 @@ import { PacksEntry } from '@/components/social/FollowPacks';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { TopicHeader, TrendingTopics } from '@/components/social/Topics';
 import { TrustBadge } from '@/components/social/TrustBadge';
-import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingRows } from '@/components/loading/ContentSkeletons';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork';
@@ -38,7 +38,7 @@ function PeopleResults({ people }: { people: ContactProfile[] }) {
 function SearchPeople({ query }: { query: string }) {
   const search = useProfileSearch(query);
   if (search.data?.length) return <PeopleResults people={search.data} />;
-  if (search.isFetching) return <Skeleton aria-label={t('Searching profiles')} className="m-5 h-16" />;
+  if (search.isFetching) return <LoadingRows round label={t('Searching profiles')} />;
   if (search.isError) return <FeedEmpty><p>{t('Couldn’t reach the search relays.')}</p>
     <button type="button" onClick={() => void search.refetch()} className="mt-2 rounded-lg px-3 py-2 font-semibold text-foreground underline">{t('Try again')}</button>
   </FeedEmpty>;
@@ -111,7 +111,7 @@ function PeopleOnTopic({ network, tag }: { network: ReturnType<typeof useExplore
   const keys = [...new Set(visible.filter(e => !isReply(e)).map(e => e.pubkey))].slice(0, 24);
   const profiles = useContactProfiles(keys);
   if (keys.length) return <PeopleResults people={profiles.data ?? keys.map(pubkey => ({ pubkey }))} />;
-  if (network.loading || isLoading) return <Skeleton aria-label={t('Loading your network')} className="m-5 h-20" />;
+  if (network.loading || isLoading) return <LoadingRows round label={t('Loading your network')} />;
   return <FeedEmpty>{t('No one in your network has posted about this topic yet.')}</FeedEmpty>;
 }
 
@@ -122,7 +122,7 @@ function NetworkDiscovery({ owner, people, tag, needle }: { owner: string; peopl
   return <>
     <PacksEntry />
     {network.suggestions.length ? <NetworkPeople suggestions={network.suggestions} />
-      : network.loading ? <Skeleton aria-label={t('Loading your network')} className="m-5 h-20" />
+      : network.loading ? <LoadingRows round label={t('Loading your network')} />
       : <FeedEmpty>{t('Follow people to discover more accounts through your network.')}</FeedEmpty>}
   </>;
 }
@@ -148,7 +148,7 @@ function PublicDiscovery({ selected, tag, needle }: { selected: string; tag?: st
   const filter = needle.replace(/^#/, '');
 
   if (selected === 'topics') {
-    if ((loading || recent.isLoading) && !topics.length) return <Skeleton aria-label={t('Loading recent activity')} className="m-5 h-20" />;
+    if ((loading || recent.isLoading) && !topics.length) return <LoadingRows round label={t('Loading recent activity')} />;
     return topics.some(item => item.topic.includes(filter)) ? <TrendingTopics topics={topics} filter={filter} />
       : <FeedEmpty>{t('No matching topics in recent posts.')}</FeedEmpty>;
   }

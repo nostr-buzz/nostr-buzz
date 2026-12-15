@@ -104,8 +104,8 @@ const MeetingHub = lazy(pages.meeting);
 /** Pages reached from the bars, fetched ahead once the app is idle. */
 const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
-function loading(page: ReactNode) {
-  return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
+function loading(page: ReactNode, shell = false) {
+  return <Suspense fallback={<PageLoading shell={shell} />}>{page}</Suspense>;
 }
 
 /** The page at the address being opened: its download starts now, alongside the app's own. */
@@ -140,7 +140,7 @@ const SECTIONS: Record<Section, ReactNode> = {
   social: (
     <StoriesProvider>
       <Routes>
-        <Route element={loading(<SocialLayout />)}>
+        <Route element={loading(<SocialLayout />, true)}>
           <Route path="/social" element={loading(<SocialHome />)} />
           <Route path="/social/reads" element={loading(<ReadsPage />)} />
           <Route path="/social/reads/write" element={loading(<WriteArticlePage />)} />
@@ -182,7 +182,7 @@ const OTHER_PAGES = (
     <Route path="/wallet" element={loading(<WalletPage />)} />
     <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
     <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
-      <Route path="/:nip19" element={loading(<NIP19Page />)} />
+      <Route path="/:nip19" element={loading(<NIP19Page />, true)} />
     </Route>
     {/* The page itself is drawn by MeetingDock below, so a meeting outlives its page. */}
     <Route path="/meeting/:slug" element={null} />

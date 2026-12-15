@@ -1,3 +1,4 @@
+import { ChatListSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
@@ -22,7 +23,6 @@ import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { SpamFold } from '@/components/social/SpamFold';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useDM } from '@/hooks/useDM';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
@@ -271,22 +271,6 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />
     </Tabs.Root>
-  );
-}
-
-function ChatListSkeleton() {
-  return (
-    <div role="group" className="space-y-1 px-1" aria-busy="true" aria-label={t('Loading chats')}>
-      {Array.from({ length: 7 }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 px-2 py-2.5">
-          <Skeleton className="size-13 rounded-full" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-4 w-2/5" />
-            <Skeleton className="h-3 w-4/5" />
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 

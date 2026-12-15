@@ -7,7 +7,8 @@ import { MobileHeaderContext } from '@/contexts/MobileHeaderContext';
 import { PageLoading } from '@/components/PageLoading';
 import { SectionDock } from '@/components/SectionDock';
 import { useChatSettings } from '@/hooks/useChatSettings';
-import { isAppleTouchDevice } from '@/lib/visualViewport';
+import { isStandalone } from '@/lib/push/client';
+import { isAppleTouchDevice, setInstalledViewportFit } from '@/lib/visualViewport';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { t } from '@/lib/i18n';
@@ -50,11 +51,9 @@ function AppScreens() {
   const { pathname } = useLocation();
   const mobile = useIsMobile();
   const { settings } = useChatSettings();
-  const fillScreen = mobile && settings.edgeToEdge && isAppleTouchDevice();
   useLayoutEffect(() => {
-    document.documentElement.toggleAttribute('data-fill-screen', fillScreen);
-    return () => document.documentElement.removeAttribute('data-fill-screen');
-  }, [fillScreen]);
+    if (isAppleTouchDevice() && isStandalone()) setInstalledViewportFit(settings.edgeToEdge);
+  }, [settings.edgeToEdge]);
   const showSectionDock = mobile && !(user && matchPath('/chat/:id', pathname));
   const [full, setFull] = useState(() => !!user || pathname !== '/');
   const [counts, setCounts] = useState({ messenger: 0, social: 0 });
@@ -79,7 +78,7 @@ function AppScreens() {
       {mobile && <div ref={setHeaderSlot} className="mobile-header-slot" />}
       <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>
         <MobileHeaderContext value={mobile ? headerSlot : null}>
-          <Suspense fallback={<PageLoading />}>
+          <Suspense fallback={<PageLoading shell />}>
             {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
           </Suspense>
         </MobileHeaderContext>

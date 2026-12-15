@@ -1,3 +1,4 @@
+import { SubscriptionSkeleton as ListSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { HeartHandshake, Loader2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -12,7 +13,6 @@ import { SubscribeDialog, TierDetails } from '@/components/social/Subscriptions'
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -34,19 +34,6 @@ function Section({ title, description, children }: { title: string; description?
       </div>
       <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">{children}</div>
     </section>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-3 p-4">
-      {[0, 1].map(index => (
-        <div key={index} className="flex items-center gap-3">
-          <Skeleton className="size-10 rounded-full" />
-          <div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div>
-        </div>
-      ))}
-    </div>
   );
 }
 

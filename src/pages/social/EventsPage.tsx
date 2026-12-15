@@ -1,3 +1,4 @@
+import { EventsSkeleton as ListSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
   ArrowLeft, CalendarDays, CalendarPlus, Check, CircleHelp, Clock, Globe, ImageOff, ImagePlus, Link2, Loader2, MapPin, Pencil, Plus, Trash2, Users, UsersRound, X,
@@ -151,19 +152,6 @@ function EventRow({ event, going, mine, relays }: { event: CalendarEvent; going:
         )}
       </Link>
     </li>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading')} className="motion-reduce:[&_*]:animate-none">
-      {[0, 1, 2, 3, 4].map((index) => (
-        <div key={index} aria-hidden="true" className="flex gap-4 border-b px-4 py-4 sm:px-6">
-          <Skeleton className="h-16 w-14 rounded-xl" />
-          <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-5 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
-        </div>
-      ))}
-    </div>
   );
 }
 
