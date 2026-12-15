@@ -46,19 +46,14 @@ export function isAppleTouchDevice(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-/** The tallest strip iOS has been seen to leave out: about the height of the status bar. */
-const MAX_MISSING_STRIP = 70;
-
-/**
- * The part of the screen an installed iPhone app cannot paint, in px (0 when there is none).
- * Only iOS has this fault. On Android the same arithmetic gives the height of the status and
- * navigation bars, which are not ours to draw on: treating that as a missing strip made the
- * app taller than the screen and pushed the message box out of sight.
- */
-export function missingViewportStrip(standalone: boolean): number {
-  if (!standalone || !isAppleTouchDevice() || !window.matchMedia('(orientation: portrait)').matches) return 0;
-  const missing = Math.round(window.screen.height - window.innerHeight);
-  return missing > 24 && missing <= MAX_MISSING_STRIP ? missing : 0;
+/** Let WebKit choose its drawable area. Never infer it from the physical screen height. */
+export function setInstalledViewportFit(fill: boolean) {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (!meta) return;
+  const fit = `viewport-fit=${fill ? 'cover' : 'contain'}`;
+  const directives = meta.content.split(',').map(value => value.trim());
+  if (directives.includes(fit)) return;
+  meta.content = [...directives.filter(value => !/^viewport-fit\s*=/i.test(value)), fit].join(', ');
 }
 
 /** Keep portaled forms inside the visible area on every route, including on rotation. */
@@ -87,14 +82,6 @@ export function trackDialogViewport(): () => void {
     const editing = isTextField(document.activeElement);
     const keyboard = editing && (Math.max(max, root.clientHeight) - height >= 100);
     root.toggleAttribute('data-keyboard', keyboard);
-    // Some iOS versions give an installed app a drawing area shorter than the screen:
-    // content starts under the status bar, but the height is not extended to match, so a
-    // strip at the bottom (where the home indicator is) cannot be painted at all.
-    if (!keyboard) {
-      const missing = missingViewportStrip(standalone);
-      root.toggleAttribute('data-short-viewport', missing > 0);
-      root.style.setProperty('--viewport-missing', `${missing}px`);
-    }
     // In the installed app, with the keyboard closed, the shell fills the full screen (100dvh).
     // iOS reports a shorter visual viewport there, which left an empty band under the composer.
     if (standalone && !keyboard) {
@@ -133,19 +120,19 @@ export function trackDialogViewport(): () => void {
   };
 
   update();
+  window.addEventListener('resize', schedule);
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
   document.addEventListener('focusin', onFocus);
   document.addEventListener('focusout', schedule);
   return () => {
     cancelAnimationFrame(frame);
+    window.removeEventListener('resize', schedule);
     viewport.removeEventListener('resize', schedule);
     viewport.removeEventListener('scroll', schedule);
     document.removeEventListener('focusin', onFocus);
     document.removeEventListener('focusout', schedule);
     root.removeAttribute('data-keyboard');
-    root.removeAttribute('data-short-viewport');
-    root.style.removeProperty('--viewport-missing');
     root.style.removeProperty('--vv-height');
     root.style.removeProperty('--vv-top');
     root.style.removeProperty('--visible-top');
