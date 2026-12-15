@@ -643,6 +643,7 @@ body[data-scroll-locked] > .os-scrollbar,
 @media (width < 48rem) {
   :root:has(.mobile-section-nav) {
     --mobile-nav-height: calc(4rem + var(--safe-bottom));
+    background-color: var(--background);
     scroll-padding-bottom: var(--mobile-nav-offset);
   }
 
@@ -658,6 +659,14 @@ body[data-scroll-locked] > .os-scrollbar,
 
   .buzz-shell, .min-h-dvh {
     min-height: calc(100dvh - var(--mobile-nav-height));
+  }
+
+  /* Full-height page surfaces flow into the fixed tabs, including the home-indicator area. */
+  :root:has(.mobile-section-nav) .min-h-dvh {
+    background-color: var(--background);
+  }
+  :root:has(.mobile-section-nav) .min-h-dvh.chat-wallpaper {
+    background-image: none;
   }
 
   .mobile-section-nav {
