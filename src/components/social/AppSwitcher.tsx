@@ -1,11 +1,9 @@
-import { Check, ChevronDown, MessageCircle, Newspaper, Search, Settings, Video, Wallet } from 'lucide-react';
-import { useRef } from 'react';
+import { Check, ChevronDown, MessageCircle, Newspaper, Settings, Video, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Logo } from '@/components/brand/Brand';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
-import { openGlobalSearch } from '@/lib/globalSearch';
 import { sectionHref } from '@/lib/keptPages';
 import { cn } from '@/lib/utils';
 
@@ -22,8 +20,6 @@ type App = typeof destinations[number]['id'];
 /** Keep the wordmark when the surrounding sidebar or header has room for it. */
 export function AppSwitcher({ current, className, compactBelow }: { current?: App; className?: string; compactBelow?: 'sm' | 'xl' }) {
   const compact = compactBelow === 'xl' ? 'max-xl:hidden' : compactBelow === 'sm' ? 'max-sm:hidden' : undefined;
-  const trigger = useRef<HTMLButtonElement>(null);
-  const openingSearch = useRef(false);
   const counts = useSectionCounts();
   const waiting: Partial<Record<App, number>> = { messenger: counts.messenger, social: counts.social };
   // Something is waiting in a section other than this one.
@@ -32,7 +28,6 @@ export function AppSwitcher({ current, className, compactBelow }: { current?: Ap
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
-          ref={trigger}
           type="button"
           aria-label={t('Switch section')}
           title={t('Switch section')}
@@ -48,18 +43,7 @@ export function AppSwitcher({ current, className, compactBelow }: { current?: Ap
           <ChevronDown aria-hidden="true" className={cn('size-4 text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform', compact)} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} onCloseAutoFocus={event => {
-        if (openingSearch.current) {
-          event.preventDefault();
-          openingSearch.current = false;
-          openGlobalSearch(trigger.current);
-        }
-      }} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
-        <DropdownMenuItem className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium" onSelect={() => { openingSearch.current = true; }}>
-          <Search className="size-5" aria-hidden="true" />
-          {t('Search everything')}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent align="start" collisionPadding={8} className="w-56 rounded-2xl p-1.5 motion-reduce:animate-none">
         {destinations.map(({ id, to, label, icon: Icon }) => (
           <DropdownMenuItem key={id} asChild className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium aria-[current=location]:bg-accent/60">
             <Link to={id === 'messenger' || id === 'social' ? sectionHref(id) : to} aria-current={current === id ? 'location' : undefined}>
