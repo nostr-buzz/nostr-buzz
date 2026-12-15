@@ -6,6 +6,7 @@ import { nip19 } from 'nostr-tools';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { PageHeader } from '@/components/PageHeader';
 import { AuthorName, ProfileAvatar, UserAvatar } from '@/components/chat/UserAvatar';
 import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
 import { MeetingTitle } from '@/components/meeting/MeetingTitle';
@@ -192,7 +193,9 @@ function Lobby({ slug, info, room }: { slug: string; info: UseQueryResult<Meetin
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
       <div className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
-        <Button variant="ghost" asChild className="rounded-full"><Link to={ROOMS}><ArrowLeft className="rtl:rotate-180" />{t('Audio rooms')}</Link></Button>
+        <PageHeader className="max-md:px-4 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2">
+          <Button variant="ghost" asChild className="rounded-full"><Link to={ROOMS}><ArrowLeft className="rtl:rotate-180" />{t('Audio rooms')}</Link></Button>
+        </PageHeader>
         {body}
       </div>
     </main>
@@ -244,7 +247,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
 
   return (
     <main className="safe-sides flex min-h-dvh flex-col bg-muted/30 text-foreground">
-      <header className="sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md">
+      <PageHeader className="sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-3xl items-center gap-2 px-2 sm:px-4">
           {/* Back to where the person was: the room plays on in a small player. */}
           <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label={t('Minimize')} onClick={() => void navigate(-1)}>
@@ -262,7 +265,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
             <UserPlus className="size-5" />
           </Button>
         </div>
-      </header>
+      </PageHeader>
 
       <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
         {room.muted && (
@@ -286,7 +289,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
         )}
       </div>
 
-      <footer className="sticky bottom-[var(--mobile-nav-offset)] border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
+      <footer className="sticky bottom-0 border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4">
           <Button variant="outline" className="h-11 rounded-full" onClick={leave}><LogOut className="rtl:rotate-180" />{t('Leave')}</Button>
           {canEnd && (

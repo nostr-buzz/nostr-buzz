@@ -5,6 +5,7 @@ import { Link2Off, Loader2, Lock, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { PageHeader } from '@/components/PageHeader';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Logo } from '@/components/brand/Brand';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -86,11 +87,11 @@ export default function JoinPage() {
 
   return (
     <div className="chat-wallpaper flex min-h-dvh flex-col">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
+      <PageHeader className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
         <Link to="/" className="rounded-lg">
           <Logo markClassName="size-7" />
         </Link>
-      </header>
+      </PageHeader>
 
       <main className="flex flex-1 items-center justify-center p-4">
         <div className="w-full max-w-sm rounded-3xl border bg-background p-8 text-center">

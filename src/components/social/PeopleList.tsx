@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { pageScrollSurface } from '@/lib/keptPages';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
@@ -39,7 +40,7 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
   function changePage(next: number) {
     setPage(next);
     heading.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0 });
+    pageScrollSurface().scrollTo({ top: 0 });
   }
 
   return (

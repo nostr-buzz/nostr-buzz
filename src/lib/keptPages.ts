@@ -57,8 +57,21 @@ export function sectionHref(section: 'messenger' | 'social'): string {
   return left && isKeptPage(left.split('?')[0]) ? left : '/social';
 }
 
+/** Phone pages scroll in the space between the header and dock. */
+export function pageViewport() {
+  return document.getElementById('mobile-page-viewport');
+}
+
+export function pageScrollSurface() {
+  return pageViewport() ?? window;
+}
+
+export function pageScrollTop() {
+  return pageViewport()?.scrollTop ?? window.scrollY;
+}
+
 /** A tap on the tab already open takes its page back to the top, as in native apps. */
-export function scrollPageToTop(surface: Window | HTMLElement = window) {
+export function scrollPageToTop(surface: Window | HTMLElement = pageScrollSurface()) {
   surface.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 

@@ -39,7 +39,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
                 if (to !== path || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault();
                 const inbox = to === '/' ? document.querySelector<HTMLElement>('[data-messenger-inbox]') : null;
-                scrollPageToTop(inbox ?? window);
+                scrollPageToTop(inbox ?? undefined);
               }}
               className={cn(
                 'group flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-xs leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 
-import { isKeptPage } from '@/lib/keptPages';
+import { isKeptPage, pageScrollSurface, pageScrollTop, pageViewport } from '@/lib/keptPages';
 
 /** The item being read (a post with `data-scroll-anchor`) and how far from the top it was. */
 interface Anchor {
@@ -35,7 +35,8 @@ function shown(element: HTMLElement) {
 
 /** The item crossing the upper third of the screen, where the reader's eyes are. */
 function readAnchor(): Anchor | undefined {
-  const line = window.innerHeight / 3;
+  const pane = pageViewport()?.getBoundingClientRect();
+  const line = pane ? pane.top + pane.height / 3 : window.innerHeight / 3;
   const seen = new Map<string, number>();
   for (const element of document.querySelectorAll<HTMLElement>('[data-scroll-anchor]')) {
     if (!shown(element)) continue;
@@ -76,20 +77,21 @@ export function ScrollToTop() {
     // scrolls and again when a tap or key may leave it.
     const note = () => {
       cancelAnimationFrame(frame);
-      lastY.current = window.scrollY;
+      lastY.current = pageScrollTop();
       lastAnchor.current = readAnchor();
     };
-    const onScroll = () => {
-      lastY.current = window.scrollY;
+    const onScroll = (event: Event) => {
+      if (event.target !== document && event.target !== window && event.target !== pageViewport()) return;
+      lastY.current = pageScrollTop();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(note);
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     document.addEventListener('pointerdown', note, { capture: true, passive: true });
     document.addEventListener('keydown', note, { capture: true, passive: true });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('pointerdown', note, { capture: true });
       document.removeEventListener('keydown', note, { capture: true });
     };
@@ -115,7 +117,7 @@ export function ScrollToTop() {
 
   useLayoutEffect(() => {
     if (saved === undefined) {
-      window.scrollTo(0, 0);
+      pageScrollSurface().scrollTo(0, 0);
       lastY.current = 0;
       return;
     }
@@ -132,11 +134,11 @@ export function ScrollToTop() {
       const element = saved.anchor && findAnchor(saved.anchor);
       if (element && saved.anchor) {
         const off = element.getBoundingClientRect().top - saved.anchor.top;
-        if (Math.abs(off) > 1) window.scrollBy(0, off);
+        if (Math.abs(off) > 1) pageScrollSurface().scrollBy(0, off);
         return Math.abs(element.getBoundingClientRect().top - saved.anchor.top) <= 1;
       }
-      window.scrollTo(0, saved.y);
-      return Math.abs(window.scrollY - saved.y) <= 1;
+      pageScrollSurface().scrollTo(0, saved.y);
+      return Math.abs(pageScrollTop() - saved.y) <= 1;
     };
     // Done once the place has held for a moment, or after a few seconds at most.
     let heldSince = Infinity;
@@ -145,7 +147,7 @@ export function ScrollToTop() {
       const now = performance.now();
       if (place()) heldSince = Math.min(heldSince, now);
       else heldSince = Infinity;
-      lastY.current = window.scrollY;
+      lastY.current = pageScrollTop();
       const settled = heldSince !== Infinity && now - heldSince >= 500;
       if (!settled && now - started < 3000) frame = requestAnimationFrame(restore);
     };

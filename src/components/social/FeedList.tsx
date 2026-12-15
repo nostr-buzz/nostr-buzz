@@ -5,6 +5,7 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { pageViewport } from '@/lib/keptPages';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
@@ -121,7 +122,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
       setVisited(true);
       visitedChunks.add(first);
       if (visitedChunks.size > MAX_VISITED_CHUNKS) visitedChunks.delete(visitedChunks.values().next().value!);
-    }, { rootMargin: '600px' });
+    }, { rootMargin: '600px', scrollMargin: '600px' });
     observer.observe(element.current);
     return () => observer.disconnect();
   }, [first]);
@@ -272,7 +273,7 @@ export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, e
     if (!element || !hasMore || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) more.current();
-    }, { rootMargin: '600px' });
+    }, { rootMargin: '600px', scrollMargin: '600px' });
     observer.observe(element);
     return () => observer.disconnect();
   }, [hasMore, events.length]);
@@ -294,12 +295,12 @@ export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, e
     if (!element) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // Back to the start of the feed, right under the page's sticky bars.
-    if (element.getBoundingClientRect().top < 0) element.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    if (element.getBoundingClientRect().top < (pageViewport()?.getBoundingClientRect().top ?? 0)) element.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
   };
 
   return (
     <div>
-      <div ref={top} className="scroll-mt-[calc(7rem+env(safe-area-inset-top))]" />
+      <div ref={top} className="scroll-mt-14 md:scroll-mt-[calc(7rem+env(safe-area-inset-top))]" />
       {holdNew && waiting.length > 0 && <NewPostsButton events={waiting} onReveal={showNew} className={holdNew.className} />}
       {chunks.map((chunk) => (
         <FeedChunk key={chunk.key} events={chunk.events} />

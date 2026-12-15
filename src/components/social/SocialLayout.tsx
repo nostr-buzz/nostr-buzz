@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { Children, createContext, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 
+import { PageHeader } from '@/components/PageHeader';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
@@ -209,9 +210,9 @@ export function SocialHeader({ children, className }: { children: ReactNode; cla
   const compose = useContext(MobileComposeContext);
   const [toolbar, ...below] = Children.toArray(children);
   return (
-    <header className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
+    <PageHeader className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
       <div className="flex items-center gap-2 pe-2 lg:pe-0"><div className="min-w-0 flex-1">{toolbar}</div>{compose}{!wide && <MobileSupporters />}</div>
       {below}
-    </header>
+    </PageHeader>
   );
 }

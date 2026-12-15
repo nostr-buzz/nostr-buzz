@@ -5,6 +5,7 @@ import { nip19 } from 'nostr-tools';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
+import { pageScrollSurface } from '@/lib/keptPages';
 import { FeedChunk, FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
@@ -129,7 +130,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
     const element = focus.current;
     if (!element) return;
     const top = element.getBoundingClientRect().top;
-    if (aboveKey !== ':0' && focusTop.current !== null && top - focusTop.current > 1) window.scrollBy(0, top - focusTop.current);
+    if (aboveKey !== ':0' && focusTop.current !== null && top - focusTop.current > 1) pageScrollSurface().scrollBy(0, top - focusTop.current);
     focusTop.current = element.getBoundingClientRect().top;
   }, [aboveKey, event?.id]);
   const chainReachesRoot = !rootId || chain[0]?.id === rootId;
@@ -183,7 +184,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
               )}
             </div>
           ))}
-          <div ref={focus} className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))]">
+          <div ref={focus} className="md:scroll-mt-[calc(3.5rem+env(safe-area-inset-top))]">
             <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
           </div>
           <PostComposer replyTo={event} className="border-b" />

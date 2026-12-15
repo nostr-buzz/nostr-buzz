@@ -3,6 +3,7 @@ import { ChevronRight, Settings } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
 
+import { PageHeader } from '@/components/PageHeader';
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -123,15 +124,15 @@ function MobileMore({ placed }: { placed: { item: SocialNavItem; entry: Entry }[
   const tiles = MOBILE_SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 8);
   const rest = placed.filter(link => link.entry.group !== 'apps' && !tiles.includes(link));
   return (
-    <div className="min-h-full bg-background px-4 pb-6 pt-[env(safe-area-inset-top)] text-foreground">
-      <header className="flex min-h-20 items-center gap-2 py-3">
+    <div className="min-h-full bg-background px-4 pb-6 text-foreground">
+      <PageHeader className="flex min-h-20 items-center gap-2 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3">
         <h1 className="min-w-0 flex-1 font-display text-3xl font-bold">{t('More')}</h1>
         <HeaderSearchButton />
         <LoginArea className="shrink-0 [&_button]:h-11" />
         <Link to="/settings" aria-label={t('Settings')} className="grid size-11 shrink-0 place-items-center rounded-full bg-muted hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
           <Settings aria-hidden="true" className="size-5" />
         </Link>
-      </header>
+      </PageHeader>
       <ul className="grid grid-cols-2 gap-3">
         {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} mobile />)}
       </ul>
