@@ -1,5 +1,7 @@
 /** Persian. Keys are the English text as written in the code; a missing key shows the English. */
 export const fa: Record<string, string> = {
+  "Could not read the wallet balance.": "موجودی کیف پول خوانده نشد.",
+  "The wallet returned an invalid invoice or a different amount.": "فاکتور دریافتی از کیف پول نامعتبر است یا مبلغ آن با درخواست فرق دارد.",
   "Recently resolved payments": "پرداخت‌هایی که اخیراً تعیین تکلیف شدند",
   "Daily automatic payment limit": "سقف روزانهٔ پرداخت خودکار",
   "This payment exceeds your daily automatic payment limit. Review it to pay manually.": "این مبلغ از سقف روزانهٔ پرداخت خودکار شما بیشتر است. برای پرداخت دستی، مبلغ و گیرنده را بررسی کنید.",

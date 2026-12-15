@@ -31,7 +31,7 @@ export function keptPageHref(path: string): string {
 
 export const MORE_PATH = '/more';
 
-export type Section = 'messenger' | 'more' | 'social' | 'meeting' | 'wallet' | 'settings';
+export type Section = 'messenger' | 'more' | 'social' | 'meeting' | 'settings';
 
 /** The section a path belongs to; undefined for pages outside them (profiles, posts, invites). */
 export function sectionOf(pathname: string): Section | undefined {
@@ -41,7 +41,6 @@ export function sectionOf(pathname: string): Section | undefined {
   if (path === '/social/more') return undefined; // The legacy directory redirects outside Social.
   if (path === '/social' || path.startsWith('/social/')) return 'social';
   if (path === '/meeting') return 'meeting';
-  if (path === '/wallet') return 'wallet';
   if (path === '/settings') return 'settings';
   return undefined;
 }

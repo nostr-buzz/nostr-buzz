@@ -123,7 +123,7 @@ fetchOpeningPage(window.location.pathname);
 
 /*
  * The app's sections. Each stays mounted once opened, hidden while another shows, so
- * switching between Messages, Social, Meeting, Wallet and Settings is instant and each comes
+ * switching between Messages, Social, Meeting and Settings is instant and each comes
  * back as it was left (the open chat, the feed and its place).
  */
 const SECTIONS: Record<Section, ReactNode> = {
@@ -169,8 +169,6 @@ const SECTIONS: Record<Section, ReactNode> = {
     </StoriesProvider>
   ),
   more: loading(<MorePage />),
-  // Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one).
-  wallet: loading(<WalletPage />),
   meeting: loading(<MeetingHub />),
   settings: <StoriesProvider>{loading(<SettingsPage />)}</StoriesProvider>,
 };
@@ -180,6 +178,8 @@ const SECTION_ORDER = Object.keys(SECTIONS) as Section[];
 const OTHER_PAGES = (
   <Routes>
     <Route path="/social/more" element={<Navigate to={MORE_PATH} replace />} />
+    {/* Wallet connections live in WalletProvider; sheets and payment intents end when the page closes. */}
+    <Route path="/wallet" element={loading(<WalletPage />)} />
     <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
     <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
       <Route path="/:nip19" element={loading(<NIP19Page />)} />

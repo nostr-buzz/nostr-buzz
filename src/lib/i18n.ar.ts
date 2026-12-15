@@ -1,5 +1,7 @@
 /** Arabic. Keys are the English text as written in the code; a missing key shows the English. */
 export const ar: Record<string, string> = {
+  "Could not read the wallet balance.": "تعذّرت قراءة رصيد المحفظة.",
+  "The wallet returned an invalid invoice or a different amount.": "أرسلت المحفظة فاتورة غير صالحة أو بمبلغ مختلف.",
   "Recently resolved payments": "مدفوعات حُسمت حالتها مؤخرًا",
   "Daily automatic payment limit": "الحدّ اليومي للمدفوعات التلقائية",
   "This payment exceeds your daily automatic payment limit. Review it to pay manually.": "تتجاوز هذه الدفعة الحدّ اليومي للمدفوعات التلقائية. راجعها للدفع يدويًا.",

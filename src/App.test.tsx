@@ -1,6 +1,6 @@
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { nip19 } from 'nostr-tools';
+import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
 import QRCode from 'qrcode';
 import { expect, test, vi } from 'vitest';
 
@@ -16,6 +16,8 @@ import type { PostZap } from './hooks/useSocial';
 import { fetchLinkPreview } from './lib/linkPreview';
 import { createLocalPlan, planPath, readPlanInvite, removeLocalPlan } from './lib/meetings/localSchedule';
 import type { Supporter } from './lib/social/supporters';
+import { NwcWallet } from './lib/wallet/nwc';
+import { readStoredWallet } from './lib/wallet/storage';
 import { TestApp } from './test/TestApp';
 
 // Menu interaction tests need the real provider but no connections to public relays.
@@ -220,6 +222,13 @@ test('fixed invoice QR encodes the bare uppercase BOLT11 for mobile scanners', (
   }
 });
 
+function mockViewport(desktop: boolean) {
+  return vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    matches: desktop && query === '(min-width: 48rem)', media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+  }));
+}
+
 test.each([
   { menuName: 'account', triggerName: /^Open account menu for /, itemName: /^View profile of / },
   { menuName: 'app switcher', triggerName: /^Switch section$/, itemName: /^More$/ },
@@ -230,10 +239,7 @@ test.each([
   }]));
   window.history.replaceState(null, '', '/social/people');
   // The sidebar rail is drawn only on screens wide enough to show it.
-  const media = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: query === '(min-width: 48rem)', media: query, onchange: null,
-    addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
-  }));
+  const media = mockViewport(true);
   const screen = render(<App />);
   try {
     // The logged-in app loads in its own chunk: the first render waits for it.
@@ -247,6 +253,54 @@ test.each([
   } finally {
     screen.unmount();
     media.mockRestore();
+    localStorage.removeItem('nostr:login');
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+test('leaving Wallet discards the pairing sheet and its draft before returning', async () => {
+  const key = generateSecretKey();
+  const pubkey = getPublicKey(key);
+  const uri = 'nostr+walletconnect://' + getPublicKey(generateSecretKey()) + '?relay=wss://wallet.invalid&secret=' + '21'.repeat(32);
+  let answer!: (balance: number) => void;
+  const balance = vi.spyOn(NwcWallet.prototype, 'getBalance').mockImplementationOnce(() => new Promise(resolve => { answer = resolve; })).mockResolvedValue(42);
+  const history = vi.spyOn(NwcWallet.prototype, 'listTransactions').mockResolvedValue([]);
+  localStorage.setItem('nostr:login', JSON.stringify([{
+    id: 'nsec:' + pubkey, type: 'nsec', pubkey, createdAt: new Date().toISOString(), data: { nsec: nip19.nsecEncode(key) },
+  }]));
+  window.history.replaceState(null, '', '/wallet');
+  const media = mockViewport(false);
+  const screen = render(<App />);
+  const visit = (path: string) => act(() => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  try {
+    const openSheet = async () => fireEvent.click(await screen.findByRole('button', { name: /^Connect a wallet/ }));
+    await openSheet();
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Connection string' }), { target: { value: uri } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(balance).toHaveBeenCalledTimes(1);
+    await visit('/meeting');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.body.style.pointerEvents).not.toBe('none');
+    await act(async () => { answer(42); });
+    expect(readStoredWallet(pubkey)).toBeNull();
+    await visit('/wallet');
+    await openSheet();
+    const field = await screen.findByRole('textbox', { name: 'Connection string' });
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: uri } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await screen.findByRole('button', { name: 'Receive' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(readStoredWallet(pubkey)).toMatchObject({ kind: 'nwc', encrypted: true });
+  } finally {
+    screen.unmount();
+    media.mockRestore();
+    balance.mockRestore();
+    history.mockRestore();
+    localStorage.removeItem('nostr-buzz:wallet:' + pubkey);
     localStorage.removeItem('nostr:login');
     window.history.replaceState(null, '', '/');
   }

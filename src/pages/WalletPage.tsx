@@ -186,14 +186,13 @@ function WalletSetup({ scan, clearScan, onReviewReceiving }: { scan?: WalletInte
         />
       </div>
 
-      <ConnectNwcDialog
-        open={dialog === 'connect' || scan?.type === 'connect'}
+      {(dialog === 'connect' || scan?.type === 'connect') && <ConnectNwcDialog
         scanned={scan?.type === 'connect' ? scan : undefined}
         onOpenChange={open => {
           toggle('connect')(open);
           if (!open && scan?.type === 'connect') clearScan();
         }}
-      />
+      />}
       {dialog === 'create' && <CreateSparkDialog open onOpenChange={toggle('create')} onReviewReceiving={onReviewReceiving} />}
       <RestoreSparkDialog open={dialog === 'restore'} onOpenChange={toggle('restore')} />
     </div>

@@ -154,14 +154,27 @@ function WalletEngine({ user, children }: { user: NUser | undefined; children: R
   }, [user, open]);
 
   const connectNwc = useCallback(
-    async (uri: string) => {
+    async (uri: string, signal: AbortSignal) => {
       if (!user) throw new Error(t('You need to be logged in.'));
       if (current.current || readStoredWallet(user.pubkey)) throw new Error(t('Disconnect the current wallet before pairing another.'));
       const wallet = openNwc(uri);
-      // Make sure it works before saving it.
-      await wallet.getBalance();
-      if (unmounted.current) throw new Error(t('The account changed. Reopen the wallet to pair again.'));
-      await saveWallet(user, 'nwc', uri.trim(), undefined, () => !unmounted.current);
+      const instance = crypto.randomUUID();
+      const cancel = () => void wallet.close();
+      signal.throwIfAborted();
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        try {
+          await wallet.getBalance();
+        } finally {
+          signal.removeEventListener('abort', cancel);
+        }
+        signal.throwIfAborted();
+        await saveWallet(user, 'nwc', uri.trim(), instance, () => !unmounted.current && !signal.aborted);
+        if (unmounted.current || readStoredWallet(user.pubkey)?.instance !== instance) throw new Error(t('The wallet changed while opening.'));
+      } catch (reason) {
+        await wallet.close();
+        throw reason;
+      }
       await activate(wallet, 'nwc');
     },
     [user, openNwc, activate],

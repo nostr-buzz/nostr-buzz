@@ -19,7 +19,7 @@ export interface WalletContextValue {
   /** Unlock and connect the saved wallet (no-op when already connected). */
   connect(): Promise<WalletBackend>;
   /** Save and connect a Nostr Wallet Connect string (it is tested first). */
-  connectNwc(uri: string): Promise<void>;
+  connectNwc(uri: string, signal: AbortSignal): Promise<void>;
   /** Open the built-in wallet for a recovery phrase (a new one, or one being restored), then save it. */
   createSpark(mnemonic: string): Promise<WalletBackend>;
   /** The built-in wallet's recovery phrase, for a backup. */
