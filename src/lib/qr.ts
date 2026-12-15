@@ -39,7 +39,7 @@ export function parseScannedCode(raw: string): ScannedCode {
   const text = raw.trim();
   const unknown = { type: 'unsupported', message: t('This QR code has no supported action in nostr.buzz.') } as const;
   if (!text || text.length > 8192) return unknown;
-  const bare = text.replace(/^(web\+)?nostr:/i, '');
+  const bare = text.replace(/^(?:web\+)?nostr:(?:\/\/)?/i, '');
   if (/^[0-9a-f]{64}$/i.test(bare)) return { type: 'profile', pubkey: bare.toLowerCase() };
   const direct = nostrIdentifier(bare);
   if (direct) return direct;
