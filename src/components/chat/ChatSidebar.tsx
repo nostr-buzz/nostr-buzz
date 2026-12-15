@@ -5,6 +5,7 @@ import { nip19 } from 'nostr-tools';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -128,13 +129,14 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <header className="app-bar gap-1 px-3">
+      <header className="app-bar gap-2 px-3">
         <AppSwitcher current="messenger" className="me-auto hidden md:flex" />
         <h1 className="me-auto ps-1 font-display text-xl font-bold md:hidden">{t('Messenger')}</h1>
-        <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
+        <HeaderSearchButton className="md:hidden" />
+        <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
           <MessageSquarePlus className="size-5" />
         </Button>
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Scan QR code')} onClick={() => setScannerOpen(true)}>
+        <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" aria-label={t('Scan QR code')} onClick={() => setScannerOpen(true)}>
           <ScanLine className="size-5" />
         </Button>
         <AccountMenu />

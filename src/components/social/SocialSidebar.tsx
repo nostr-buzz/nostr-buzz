@@ -194,7 +194,7 @@ export function MobileSupporters() {
 
   return <Sheet open={open} onOpenChange={toggle}>
     <SheetTrigger asChild>
-      <Button ref={trigger} variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="me-2 size-11 shrink-0 rounded-full">
+      <Button ref={trigger} variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="size-11 shrink-0 rounded-full bg-muted hover:bg-accent">
         <Trophy aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />
       </Button>
     </SheetTrigger>

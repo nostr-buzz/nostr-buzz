@@ -3,6 +3,7 @@ import { ChevronRight, Settings } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
 
+import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SocialHeader } from '@/components/social/SocialLayout';
@@ -123,10 +124,11 @@ function MobileMore({ placed }: { placed: { item: SocialNavItem; entry: Entry }[
   const rest = placed.filter(link => link.entry.group !== 'apps' && !tiles.includes(link));
   return (
     <div className="min-h-full bg-background px-4 pb-6 pt-[env(safe-area-inset-top)] text-foreground">
-      <header className="flex min-h-20 items-center gap-3 py-3">
+      <header className="flex min-h-20 items-center gap-2 py-3">
         <h1 className="min-w-0 flex-1 font-display text-3xl font-bold">{t('More')}</h1>
-        <LoginArea className="shrink-0" />
-        <Link to="/settings" aria-label={t('Settings')} className="grid size-11 shrink-0 place-items-center rounded-full border bg-card focus-visible:ring-2 focus-visible:ring-ring dark:border-white/10 dark:bg-neutral-900">
+        <HeaderSearchButton />
+        <LoginArea className="shrink-0 [&_button]:h-11" />
+        <Link to="/settings" aria-label={t('Settings')} className="grid size-11 shrink-0 place-items-center rounded-full bg-muted hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
           <Settings aria-hidden="true" className="size-5" />
         </Link>
       </header>

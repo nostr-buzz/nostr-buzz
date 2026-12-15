@@ -1,7 +1,6 @@
-import { LayoutGrid, MessageCircle, Newspaper, Search } from 'lucide-react';
+import { LayoutGrid, MessageCircle, Newspaper } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { openGlobalSearch } from '@/lib/globalSearch';
 import { t, tf } from '@/lib/i18n';
 import { keptPageHref, pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { cn } from '@/lib/utils';
@@ -21,23 +20,13 @@ function currentTab(path: string) {
 }
 
 /** The persistent mobile bar, also available on the lightweight signed-out landing. */
-export function SectionDock({ messenger = 0, social = 0, showSearch }: { messenger?: number; social?: number; showSearch: boolean }) {
+export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number; social?: number }) {
   const path = pathKey(useLocation().pathname);
   const selected = currentTab(path);
 
   return (
-    <nav aria-label={t('Sections')} data-search={showSearch || undefined}
+    <nav aria-label={t('Sections')}
       className="mobile-section-nav safe-sides fixed inset-x-0 bottom-0 z-30 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
-      {showSearch && (
-        <div className="mx-auto max-w-lg px-4 pt-2">
-          <button type="button" aria-haspopup="dialog" aria-label={t('Search everything')}
-            onClick={event => openGlobalSearch(event.currentTarget)}
-            className="relative flex h-11 w-full items-center justify-center rounded-full border border-foreground/10 bg-muted/75 px-12 text-base text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors dark:bg-neutral-900">
-            <Search aria-hidden="true" className="absolute start-4 size-5 text-foreground" />
-            {t('Search')}
-          </button>
-        </div>
-      )}
       <div className="mx-auto grid h-16 max-w-lg grid-cols-3 items-stretch px-2">
         {destinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;

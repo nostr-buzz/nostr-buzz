@@ -95,10 +95,10 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
             aria-label={inFooter ? tf('Open account menu for {name}', { name }) : t('Open menu')}
             className={cn(
               'shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
-              inFooter ? 'flex w-full min-w-0 items-center gap-3 p-2 text-start hover:bg-accent' : 'transition-transform hover:scale-105',
+              inFooter ? 'flex w-full min-w-0 items-center gap-3 p-2 text-start hover:bg-accent' : 'grid size-11 place-items-center hover:opacity-90',
             )}
           >
-            <UserAvatar pubkey={user.pubkey} className="size-10" />
+            <UserAvatar pubkey={user.pubkey} className={inFooter ? 'size-10' : 'size-11'} />
             {inFooter && <span className="hidden min-w-0 truncate font-bold xl:block" dir="auto">{name}</span>}
           </button>
         </DropdownMenuTrigger>

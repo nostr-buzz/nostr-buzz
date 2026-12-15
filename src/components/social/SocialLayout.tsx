@@ -145,7 +145,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     const className = cn(
       'rounded-full font-semibold motion-reduce:transition-none',
       mobile
-        ? 'size-11 shrink-0 md:hidden'
+        ? 'size-11 shrink-0 p-0 has-[>svg]:px-0 md:hidden'
         : 'h-11 w-11 self-center xl:w-full',
     );
     const content = (
@@ -210,7 +210,7 @@ export function SocialHeader({ children, className }: { children: ReactNode; cla
   const [toolbar, ...below] = Children.toArray(children);
   return (
     <header className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
-      <div className="flex items-center"><div className="min-w-0 flex-1">{toolbar}</div>{compose}{!wide && <MobileSupporters />}</div>
+      <div className="flex items-center gap-2 pe-2 lg:pe-0"><div className="min-w-0 flex-1">{toolbar}</div>{compose}{!wide && <MobileSupporters />}</div>
       {below}
     </header>
   );

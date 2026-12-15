@@ -4,6 +4,7 @@ import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
@@ -144,8 +145,9 @@ export default function SocialHome() {
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-2 ps-4 pe-1 sm:px-6">
+        <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
           <h1 className="me-auto font-display text-xl font-bold">{t('Home')}</h1>
+          <HeaderSearchButton className="md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>

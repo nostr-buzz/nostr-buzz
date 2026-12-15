@@ -36,8 +36,8 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={tf('Open account menu for {name}', { name: getDisplayName(currentUser) })}
-          className='flex items-center gap-2 h-11 p-1 pe-2.5 rounded-full hover:bg-accent transition-all text-foreground'>
-          <Avatar className='w-8 h-8'>
+          className='flex size-11 items-center justify-center md:w-auto md:gap-2 md:p-1 md:pe-2.5 rounded-full hover:bg-accent transition-all text-foreground'>
+          <Avatar className='size-11 md:size-8'>
             <BlobAvatarImage
               src={currentUser.metadata.picture}
               alt={isCurrentUserPending ? '' : getDisplayName(currentUser)}
@@ -50,7 +50,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
               )}
             </AvatarFallback>
           </Avatar>
-          <ChevronDown className='w-4 h-4 text-muted-foreground' />
+          <ChevronDown className='hidden size-4 text-muted-foreground md:block' />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className='w-56 p-2 animate-scale-in'>

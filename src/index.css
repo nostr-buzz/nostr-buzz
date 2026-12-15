@@ -647,10 +647,6 @@ body[data-scroll-locked] > .os-scrollbar,
     scroll-padding-bottom: var(--mobile-nav-offset);
   }
 
-  :root:has(.mobile-section-nav[data-search]) {
-    --mobile-nav-height: calc(4rem + 3.25rem + var(--safe-bottom));
-  }
-
   /* iOS resizes only the visual viewport for its keyboard. Android with a
      resized layout viewport already places fixed elements above the keyboard. */
   :root:has(:is(input, textarea, [contenteditable="true"]):focus) {
