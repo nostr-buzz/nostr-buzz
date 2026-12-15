@@ -633,6 +633,8 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 
   :root[data-keyboard] .page-frame {
+    position: fixed;
+    inset-inline: 0;
     top: var(--visible-top, 0px);
     height: var(--visible-height, 100dvh);
   }
@@ -658,12 +660,47 @@ body[data-scroll-locked] > .os-scrollbar,
     overscroll-behavior-y: contain;
   }
 
+  /* Home Screen has no browser toolbar. Keep the dock in normal flow so WebKit
+     never has to reposition a fixed layer during momentum or edge overscroll. */
+  @media (display-mode: standalone) {
+    :root:has(.page-frame) {
+      height: 100vh;
+      height: 100lvh;
+      overflow: clip;
+    }
+
+    :root:has(.page-frame) body,
+    #root:has(> .page-frame) {
+      height: 100%;
+      overflow: clip;
+    }
+
+    .page-viewport,
+    .app-viewport [data-messenger-inbox],
+    .app-viewport [role="log"] {
+      overscroll-behavior-y: none;
+    }
+
+    .page-frame {
+      position: relative;
+      inset: auto;
+      height: 100%;
+    }
+
+    /* The dock always paints to the physical edge. Pages without a dock can
+       still keep their canvas above the home indicator in contained mode. */
+    :root[data-inset-app-bottom]:not([data-keyboard]) .page-frame:not(:has(> .mobile-section-nav)) {
+      height: calc(100% - env(safe-area-inset-bottom, 0px));
+      --safe-bottom: 0px;
+    }
+  }
+
   body[data-scroll-locked] .page-viewport {
     overflow: hidden;
   }
 
   :root:has(.mobile-section-nav) {
-    --mobile-nav-height: calc(4rem + var(--safe-bottom));
+    --mobile-nav-height: calc(max(48px, 3.5rem) + var(--safe-bottom));
     background-color: var(--background);
     scroll-padding-bottom: var(--mobile-nav-offset);
   }
