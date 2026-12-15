@@ -8,6 +8,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { t } from '@/lib/i18n';
+import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
 
 type Group = 'discover' | 'people' | 'personal' | 'apps';
@@ -107,8 +108,13 @@ const SHORTCUTS = [
 
 export function MorePage() {
   useSeoMeta({ title: t('More · nostr.buzz') });
-  const placed = useSocialNav()
-    .filter(item => item.to !== '/settings')
+  const nav = useSocialNav();
+  const apps = sectionDestinations.flatMap(({ to, label, icon }) => {
+    const item = nav.find(link => link.to === to);
+    return item ? [{ ...item, label: t(label), icon }] : [];
+  });
+  const pages = nav.filter(item => item.to !== '/settings' && !apps.some(app => app.to === item.to));
+  const placed = [...apps, ...pages]
     .map(item => ({ item, entry: CATALOG[item.to] ?? { group: 'personal', tone: TONE.slate } }));
   const tiles = SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 8);
   const rest = placed.filter(link => !tiles.includes(link));
