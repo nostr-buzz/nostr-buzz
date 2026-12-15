@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarPlus, Trash2 } from 'lucide-react';
+import { CalendarClock, CalendarPlus, ChevronRight, Clock3, Trash2 } from 'lucide-react';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -68,50 +68,70 @@ export function HostSchedules({ owner }: { owner: string }) {
   const [removeFailed, setRemoveFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const storageHint = useId();
-  return <section className="mt-6 space-y-3" aria-label={t('Your scheduled meetings')} aria-describedby={storageHint}>
-    <header>
-      <h3 ref={heading} tabIndex={-1} className="font-display text-xl font-bold">{t('Your scheduled meetings')}</h3>
-      <p id={storageHint} className="mt-1 text-sm text-muted-foreground">{t('Saved on this device.')}</p>
+  const rows = plans?.map(plan => {
+    const start = new Date(plan.schedule.startsAt * 1000);
+    return {
+      plan, start,
+      day: start.toLocaleDateString(locale(), { dateStyle: 'full' }),
+      time: start.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }),
+    };
+  });
+
+  return <section className="min-w-0 rounded-3xl border bg-card p-4 text-card-foreground sm:p-6" aria-label={t('Your scheduled meetings')} aria-describedby={storageHint}>
+    <header className="flex items-center gap-3">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300" aria-hidden="true"><CalendarClock className="size-5" /></span>
+      <div className="min-w-0">
+        <h2 ref={heading} tabIndex={-1} className="text-pretty font-display text-lg leading-tight font-semibold sm:text-xl">{t('Your scheduled meetings')}</h2>
+        <p id={storageHint} className="mt-1 text-sm text-muted-foreground">{t('Saved on this device.')}</p>
+      </div>
     </header>
-    {removeFailed && <p role="alert" className="text-sm text-destructive">{t('Could not remove')}</p>}
-    {plans === null ? <p role="alert" className="text-sm text-destructive">{t('Could not read meetings saved on this device.')}</p>
-    : plans.length ? <ul className="divide-y rounded-xl border bg-card">
-      {plans.map(plan => <li key={plan.slug} className="flex items-center gap-2 pe-2">
-        <Link className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl p-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-          to={planPath(plan)}>
-          <div className="min-w-0"><p className="font-medium wrap-anywhere" dir="auto">{plan.title}</p>
-            <p className="text-sm text-muted-foreground"><MeetingTime startsAt={plan.schedule.startsAt} /></p></div>
-          <span className="shrink-0 text-sm font-medium">{t('Open')}</span>
-        </Link>
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" id={`remove-${plan.slug}`}
-              aria-label={tf('Remove {name} from this device', { name: plan.title })}><Trash2 aria-hidden="true" /></Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent onCloseAutoFocus={event => {
-            if (!document.getElementById(`remove-${plan.slug}`)) {
-              event.preventDefault();
-              heading.current?.focus();
-            }
-          }}>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{tf('Remove {name} from this device', { name: plan.title })}</AlertDialogTitle>
-              <AlertDialogDescription>{t('Removing this plan from your list leaves any active meeting running.')}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => {
-                try {
-                  removeLocalPlan(owner, plan.slug);
-                  setRemoveFailed(false);
-                } catch {
-                  setRemoveFailed(true);
-                }
-              }}>{t('Remove')}</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+    {removeFailed && <p role="alert" className="mt-4 text-sm text-destructive">{t('Could not remove')}</p>}
+    {!rows ? <p role="alert" className="mt-4 text-sm text-destructive">{t('Could not read meetings saved on this device.')}</p>
+    : rows.length ? <ul className="mt-4">
+      {rows.map(({ plan, start, day, time }, index) => <li key={plan.slug}>
+        {day !== rows[index - 1]?.day && <h3 className="border-t pt-4 pb-1 text-sm font-semibold">{day}</h3>}
+        <div className="flex min-w-0 items-center gap-1 py-1">
+          <Link className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 ps-2 pe-1 text-start hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            to={planPath(plan)}>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold wrap-anywhere" dir="auto">{plan.title}</p>
+              <p className="mt-1 flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
+                <Clock3 aria-hidden="true" className="size-3.5 shrink-0" />
+                <time dateTime={start.toISOString()}>{time}</time>
+              </p>
+            </div>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+          </Link>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground hover:text-destructive" id={`remove-${plan.slug}`}
+                aria-label={tf('Remove {name} from this device', { name: plan.title })}><Trash2 aria-hidden="true" /></Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent onCloseAutoFocus={event => {
+              if (!document.getElementById(`remove-${plan.slug}`)) {
+                event.preventDefault();
+                heading.current?.focus();
+              }
+            }}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{tf('Remove {name} from this device', { name: plan.title })}</AlertDialogTitle>
+                <AlertDialogDescription>{t('Removing this plan from your list leaves any active meeting running.')}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={() => {
+                  try {
+                    removeLocalPlan(owner, plan.slug);
+                    setRemoveFailed(false);
+                  } catch {
+                    setRemoveFailed(true);
+                  }
+                }}>{t('Remove')}</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </li>)}
-    </ul> : <p className="rounded-xl border border-dashed p-4 text-muted-foreground">{t('No scheduled meetings.')}</p>}
+    </ul> : <p className="mt-4 rounded-2xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">{t('No scheduled meetings.')}</p>}
   </section>;
 }

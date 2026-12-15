@@ -123,7 +123,7 @@ function MobileMore({ placed }: { placed: { item: SocialNavItem; entry: Entry }[
   const tiles = MOBILE_SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 8);
   const rest = placed.filter(link => link.entry.group !== 'apps' && !tiles.includes(link));
   return (
-    <div className="min-h-full bg-background px-4 pb-6 pt-[env(safe-area-inset-top)] text-foreground dark:bg-black">
+    <div className="min-h-full bg-background px-4 pb-6 pt-[env(safe-area-inset-top)] text-foreground">
       <header className="flex min-h-20 items-center gap-3 py-3">
         <h1 className="min-w-0 flex-1 font-display text-3xl font-bold">{t('More')}</h1>
         <LoginArea className="shrink-0" />
