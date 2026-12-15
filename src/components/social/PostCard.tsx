@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellRing, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellRing, Copy, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -10,6 +10,7 @@ import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
+import { LikeButton } from '@/components/social/LikeButton';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
@@ -342,10 +343,9 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <button ref={likeRef} type="button" aria-label={tf('Like ({n})', { n: likes })} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
-        <Heart className={cn('size-[18px] shrink-0 motion-safe:transition-transform', isLiked && 'fill-current motion-safe:scale-110')} />
+      <LikeButton ref={likeRef} signedIn={!!user} aria-label={tf('Like ({n})', { n: likes })} liked={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
         {count(likes)}
-      </button>
+      </LikeButton>
 
       <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions}
         onNeedLogin={needLogin} className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400')} />
