@@ -20,7 +20,7 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
           <ArrowLeft className="size-5 rtl:rotate-180" />
         </Button>
         <h1 className="font-display text-xl font-bold">{{ wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
-        <Button variant="ghost" size="icon" className="ms-auto size-11 rounded-full" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
+        <Button variant="ghost" size="icon" className="ms-auto hidden size-11 rounded-full md:inline-flex" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
           <Search className="size-5" />
         </Button>
         <AppSwitcher current={section} className="hidden md:flex" />

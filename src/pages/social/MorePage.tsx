@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight, Search, Settings } from 'lucide-react';
+import { ChevronRight, Settings } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
 
@@ -10,7 +10,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { displayName } from '@/lib/format';
-import { openGlobalSearch } from '@/lib/globalSearch';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -114,7 +113,7 @@ function Tile({ item, entry, mobile = false }: { item: SocialNavItem; entry: Ent
 }
 
 const MOBILE_SHORTCUTS = [
-  '/wallet', '/social/explore', '/social/media', '/social/events',
+  '/wallet', '/meeting', '/social/explore', '/social/media', '/social/events',
   '/social/reads', '/social/people', '/social/notifications', '/social/bookmarks',
   '/social/rooms', '/social/market',
 ];
@@ -131,10 +130,6 @@ function MobileMore({ placed }: { placed: { item: SocialNavItem; entry: Entry }[
           <Settings aria-hidden="true" className="size-5" />
         </Link>
       </header>
-      <button type="button" onClick={event => openGlobalSearch(event.currentTarget)} aria-label={t('Search everything')}
-        className="mb-4 flex min-h-11 w-full items-center gap-3 rounded-full border bg-card px-4 text-start text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:border-white/10 dark:bg-neutral-900">
-        <Search aria-hidden="true" className="size-5" />{t('Search')}
-      </button>
       <ul className="grid grid-cols-2 gap-3">
         {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} mobile />)}
       </ul>

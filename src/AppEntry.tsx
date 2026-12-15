@@ -54,8 +54,8 @@ function AppScreens() {
     <>
       <Suspense>
         {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
+        {showSectionDock && <SectionDock {...counts} showSearch={full} />}
       </Suspense>
-      {showSectionDock && <SectionDock {...counts} />}
     </>
   );
 }

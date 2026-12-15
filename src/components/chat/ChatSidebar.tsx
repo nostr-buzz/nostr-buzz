@@ -29,7 +29,6 @@ import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
-import { openGlobalSearch } from '@/lib/globalSearch';
 import { findMessageHits, foldText } from '@/lib/search';
 
 import { t, tf } from '@/lib/i18n';
@@ -131,9 +130,6 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       <header className="app-bar gap-1 px-3">
         <AppSwitcher current="messenger" className="me-auto hidden md:flex" />
         <h1 className="me-auto ps-1 font-display text-xl font-bold md:hidden">{t('Messenger')}</h1>
-        <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
-          <Search className="size-5" />
-        </Button>
         <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
           <MessageSquarePlus className="size-5" />
         </Button>

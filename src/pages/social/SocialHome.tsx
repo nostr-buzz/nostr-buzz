@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { Loader2, Plus, RefreshCw, Search } from 'lucide-react';
+import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -20,7 +20,6 @@ import { useFollowedTopics } from '@/hooks/useLists';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
 import type { SavedFeed } from '@/lib/social/dvmFeeds';
 import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
-import { openGlobalSearch } from '@/lib/globalSearch';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -147,9 +146,6 @@ export default function SocialHome() {
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 ps-4 pe-1 sm:px-6">
           <h1 className="me-auto font-display text-xl font-bold">{t('Home')}</h1>
-          <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
-            <Search className="size-5" />
-          </Button>
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>
