@@ -16,17 +16,14 @@ export interface SocialNavItem {
   label: string;
   icon: LucideIcon;
   badge?: number;
-  /** Listed on the More page instead of the phone bar. */
+  /** Include in the More directory even without a catalog entry. */
   inMore?: boolean;
 }
 
 /** The page that lists everything the phone bar has no room for. */
 export const MORE_PATH = '/social/more';
 
-/**
- * Every page the social section links to, in order: the rail shows them all, the phone bar
- * the ones without `inMore`, and the More page the rest.
- */
+/** Destinations shared by the desktop social rail and the More directory. */
 export function useSocialNav(): SocialNavItem[] {
   const { user } = useCurrentUser();
   const { totalUnread } = useDM();

@@ -16,7 +16,6 @@ import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
-import { SectionDock } from '@/components/SectionDock';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { SpamFold } from '@/components/social/SpamFold';
 import { Button } from '@/components/ui/button';
@@ -30,6 +29,7 @@ import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
+import { openGlobalSearch } from '@/lib/globalSearch';
 import { findMessageHits, foldText } from '@/lib/search';
 
 import { t, tf } from '@/lib/i18n';
@@ -129,7 +129,14 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-1 px-3">
-        <AppSwitcher current="messenger" className="me-auto" />
+        <AppSwitcher current="messenger" className="me-auto hidden md:flex" />
+        <h1 className="me-auto ps-1 font-display text-xl font-bold md:hidden">{t('Messenger')}</h1>
+        <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
+          <Search className="size-5" />
+        </Button>
+        <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
+          <MessageSquarePlus className="size-5" />
+        </Button>
         <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('Scan QR code')} onClick={() => setScannerOpen(true)}>
           <ScanLine className="size-5" />
         </Button>
@@ -198,12 +205,13 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       <ScrollArea asChild className="overlay-rail flex-1">
         <nav
           ref={listRef}
+          data-messenger-inbox=""
           onScroll={(event) => {
             // A hidden list reports 0: that is not a place to come back to.
             if (event.currentTarget.clientHeight > 0) listTop.current = event.currentTarget.scrollTop;
           }}
           aria-label={t('Conversations')}
-          className="px-2 pb-[calc(var(--safe-bottom)+6rem)]"
+          className="px-2 pb-3 md:pb-[calc(var(--safe-bottom)+6rem)]"
         >
           {activeTab === 'requests' && !deferredQuery && (
             <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
@@ -255,21 +263,6 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       >
         <MessageSquarePlus className="size-6" />
       </button>
-
-      <SectionDock
-        current="messenger"
-        scrollViewport={listRef}
-        accessory={(
-          <button
-            type="button"
-            onClick={() => setNewChatOpen(true)}
-            aria-label={t('Start a new chat')}
-            className="flex items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
-          >
-            <MessageSquarePlus className="size-6" />
-          </button>
-        )}
-      />
 
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />

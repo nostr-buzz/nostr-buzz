@@ -194,7 +194,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
       <div className={cn('mx-auto grid grid-cols-1',
-        display.fullscreen ? 'h-dvh grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] pb-[var(--safe-bottom)]'
+        display.fullscreen ? 'h-[calc(100dvh-var(--mobile-nav-height))] grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] md:pb-[var(--safe-bottom)]'
           : 'max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
         <header className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4', display.fullscreen && 'hidden')}>
           <div className="flex min-w-0 max-w-full items-center gap-3">
