@@ -19,7 +19,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
 
   return (
     <nav aria-label={t('Sections')}
-      className="mobile-section-nav safe-sides fixed inset-x-0 bottom-0 z-30 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
+      className="mobile-section-nav safe-sides relative z-30 shrink-0 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
       <div className="mx-auto grid h-16 max-w-lg grid-cols-3 items-stretch px-2">
         {sectionDestinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;

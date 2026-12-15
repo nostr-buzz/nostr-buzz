@@ -4,13 +4,12 @@ import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 
 import { ChatSidebar } from '@/components/chat/ChatSidebar';
 import { Landing } from '@/components/landing/Landing';
-import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { wasInAppBack } from '@/lib/backNavigation';
 import { cn } from '@/lib/utils';
-import { isAppleTouchDevice, trackVisualViewport } from '@/lib/visualViewport';
+import { trackVisualViewport } from '@/lib/visualViewport';
 
 import { t } from '@/lib/i18n';
 /**
@@ -20,7 +19,6 @@ import { t } from '@/lib/i18n';
 export function AppShell() {
   const { user } = useCurrentUser();
   const { totalUnread } = useDM();
-  const { settings } = useChatSettings();
   const isMobile = useIsMobile();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -32,15 +30,6 @@ export function AppShell() {
 
   // Keep the composer right on top of the mobile keyboard.
   useEffect(() => (user ? trackVisualViewport() : undefined), [user]);
-
-  // Optional layout for iPhones that leave an unpainted strip at the bottom (set in Settings).
-  // Phones only: the setting is hidden on desktop, so a stored value must not apply there.
-  // iPhones only: on any other phone a stored value must not stretch the app past the screen.
-  const fillScreen = settings.edgeToEdge && isMobile && isAppleTouchDevice();
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-fill-screen', fillScreen);
-    return () => document.documentElement.removeAttribute('data-fill-screen');
-  }, [fillScreen]);
 
   // Slide panes only for taps inside the app: the system back gesture animates on its own.
   const [slide, setSlide] = useState({ key: location.key, animate: navigationType === 'PUSH' });

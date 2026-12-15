@@ -61,9 +61,11 @@ export function missingViewportStrip(standalone: boolean): number {
   return missing > 24 && missing <= MAX_MISSING_STRIP ? missing : 0;
 }
 
-function trackViewportGeometry(afterUpdate: () => void): () => void {
+/** Keep portaled forms inside the visible area on every route, including on rotation. */
+export function trackDialogViewport(): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
+  if (!viewport) return () => {};
 
   // Installed app (home screen): no browser toolbar, so the shell can use the full screen.
   const standalone =
@@ -71,14 +73,19 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
 
   // Tallest height seen per width, so the keyboard is detected even when the layout viewport shrinks too.
   const tallest = new Map<number, number>();
+  let frame = 0;
+  let lastHeight = 0;
+  let revealOnFocus = false;
   const update = () => {
-    if (!viewport || viewport.scale > 1.01) return; // pinch zoom: keep the current layout
-    const width = Math.round(viewport.width);
+    frame = 0;
+    // During pinch zoom the browser owns magnification and panning.
+    if (viewport.scale > 1.01) return;
     const height = viewport.height;
+    const width = Math.round(viewport.width);
     const max = Math.max(tallest.get(width) ?? 0, height);
     tallest.set(width, max);
     const editing = isTextField(document.activeElement);
-    const keyboard = editing && (height < max - 1 || height < root.clientHeight - 1);
+    const keyboard = editing && (Math.max(max, root.clientHeight) - height >= 100);
     root.toggleAttribute('data-keyboard', keyboard);
     // Some iOS versions give an installed app a drawing area shorter than the screen:
     // content starts under the status bar, but the height is not extended to match, so a
@@ -93,48 +100,11 @@ function trackViewportGeometry(afterUpdate: () => void): () => void {
     if (standalone && !keyboard) {
       root.style.removeProperty('--vv-height');
       root.style.removeProperty('--vv-top');
-      return;
+    } else {
+      root.style.setProperty('--vv-height', `${height}px`);
+      root.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
     }
-    root.style.setProperty('--vv-height', `${height}px`);
-    root.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
-  };
 
-  const onChange = () => {
-    update();
-    afterUpdate();
-  };
-  update();
-  document.addEventListener('focusin', update);
-  document.addEventListener('focusout', update);
-  viewport?.addEventListener('resize', onChange);
-  viewport?.addEventListener('scroll', onChange);
-  return () => {
-    document.removeEventListener('focusin', update);
-    document.removeEventListener('focusout', update);
-    viewport?.removeEventListener('resize', onChange);
-    viewport?.removeEventListener('scroll', onChange);
-    root.style.removeProperty('--vv-height');
-    root.style.removeProperty('--vv-top');
-    root.removeAttribute('data-keyboard');
-    root.removeAttribute('data-short-viewport');
-    root.style.removeProperty('--viewport-missing');
-  };
-}
-
-/** Keep portaled forms inside the visible area on every route, including on rotation. */
-export function trackDialogViewport(): () => void {
-  const root = document.documentElement;
-  const viewport = window.visualViewport;
-  if (!viewport) return () => {};
-
-  let frame = 0;
-  let lastHeight = 0;
-  let revealOnFocus = false;
-  const update = () => {
-    frame = 0;
-    // During pinch zoom the browser owns magnification and panning.
-    if (viewport.scale > 1.01) return;
-    const height = viewport.height;
     root.style.setProperty('--visible-height', `${height}px`);
     root.style.setProperty('--visible-top', `${viewport.offsetTop}px`);
 
@@ -166,11 +136,18 @@ export function trackDialogViewport(): () => void {
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
   document.addEventListener('focusin', onFocus);
+  document.addEventListener('focusout', schedule);
   return () => {
     cancelAnimationFrame(frame);
     viewport.removeEventListener('resize', schedule);
     viewport.removeEventListener('scroll', schedule);
     document.removeEventListener('focusin', onFocus);
+    document.removeEventListener('focusout', schedule);
+    root.removeAttribute('data-keyboard');
+    root.removeAttribute('data-short-viewport');
+    root.style.removeProperty('--viewport-missing');
+    root.style.removeProperty('--vv-height');
+    root.style.removeProperty('--vv-top');
     root.style.removeProperty('--visible-top');
     root.style.removeProperty('--visible-height');
   };
@@ -248,14 +225,17 @@ export function trackVisualViewport(): () => void {
     requestAnimationFrame(() => requestAnimationFrame(() => field.style.removeProperty('transform')));
   };
 
-  const stopGeometry = trackViewportGeometry(onViewportChange);
+  const viewport = window.visualViewport;
+  viewport?.addEventListener('resize', onViewportChange);
+  viewport?.addEventListener('scroll', onViewportChange);
   window.addEventListener('scroll', resetScroll);
   document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
   document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
   document.addEventListener('touchend', onTouchEnd, { passive: false, capture: true });
 
   return () => {
-    stopGeometry();
+    viewport?.removeEventListener('resize', onViewportChange);
+    viewport?.removeEventListener('scroll', onViewportChange);
     window.removeEventListener('scroll', resetScroll);
     document.removeEventListener('touchstart', onTouchStart, { capture: true });
     document.removeEventListener('touchmove', onTouchMove, { capture: true });

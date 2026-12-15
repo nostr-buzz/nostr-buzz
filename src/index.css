@@ -635,7 +635,8 @@ body[data-scroll-locked] > .os-scrollbar,
   overflow: visible;
 }
 
-:root[data-short-viewport][data-fill-screen]:not([data-keyboard]) .app-viewport {
+:root[data-short-viewport][data-fill-screen]:not([data-keyboard]) .page-frame,
+:root[data-short-viewport][data-fill-screen]:not([data-keyboard]):not(:has(.mobile-section-nav)) .app-viewport {
   position: absolute;
   height: calc(100dvh + var(--viewport-missing, 0px));
 }
@@ -647,16 +648,26 @@ body[data-scroll-locked] > .os-scrollbar,
 @media (width < 48rem) {
   :root:has(.page-frame), :root:has(.page-frame) body {
     overflow: hidden;
+    overscroll-behavior: none;
   }
 
   body:has(.page-frame) > .os-scrollbar {
     display: none;
   }
 
+  /* One viewport owns the header, scroll pane and dock. They resize together on rotation. */
   .page-frame {
+    position: fixed;
+    inset: 0 0 auto;
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - var(--mobile-nav-offset));
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  :root[data-keyboard] .page-frame {
+    top: var(--visible-top, 0px);
+    height: var(--visible-height, 100dvh);
   }
 
   .mobile-header-slot {
@@ -692,7 +703,7 @@ body[data-scroll-locked] > .os-scrollbar,
 
   /* iOS resizes only the visual viewport for its keyboard. Android with a
      resized layout viewport already places fixed elements above the keyboard. */
-  :root:has(:is(input, textarea, [contenteditable="true"]):focus) {
+  :root[data-keyboard] {
     --mobile-keyboard-inset: max(0px, calc(100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh)));
   }
 
@@ -708,13 +719,10 @@ body[data-scroll-locked] > .os-scrollbar,
     background-image: none;
   }
 
-  .mobile-section-nav {
-    bottom: var(--mobile-keyboard-inset);
-  }
-
-  :root:has(.mobile-section-nav) .app-viewport {
-    /* The dock handles the home indicator on the inbox. In a chat the composer handles it. */
-    padding-bottom: var(--mobile-nav-height);
+  .page-frame:has(> .mobile-section-nav) .app-viewport {
+    /* The inbox fills the middle row. The dock already occupies the home indicator area. */
+    position: static;
+    height: 100%;
     --safe-bottom: 0px;
   }
 
@@ -722,11 +730,6 @@ body[data-scroll-locked] > .os-scrollbar,
     --floating-call-gap: 5rem;
   }
 
-  :root[data-app-shell][data-short-viewport][data-fill-screen]:not([data-keyboard]) .mobile-section-nav {
-    position: absolute;
-    top: calc(100dvh + var(--viewport-missing, 0px) - var(--mobile-nav-height));
-    bottom: auto;
-  }
 }
 
 /* ------------------------------------------------------------------ */
