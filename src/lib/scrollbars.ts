@@ -2,8 +2,7 @@ import { OverlayScrollbars } from 'overlayscrollbars';
 
 export type ScrollAxis = 'x' | 'y' | 'both';
 
-/** Keep the native scroll target for focus, touch, scroll refs and window-based navigation. */
-export function attachScrollbars(viewport: HTMLElement, slot: HTMLElement, axis: ScrollAxis) {
+function createScrollbars(viewport: HTMLElement, slot: HTMLElement, axis: ScrollAxis) {
   const instance = OverlayScrollbars({
     target: viewport,
     elements: { viewport },
@@ -21,6 +20,26 @@ export function attachScrollbars(viewport: HTMLElement, slot: HTMLElement, axis:
     },
   });
   return () => instance.destroy();
+}
+
+/** Touch screens already paint a scroll indicator and handle momentum in the viewport. */
+export function attachScrollbars(viewport: HTMLElement, slot: HTMLElement, axis: ScrollAxis) {
+  const desktop = window.matchMedia('(min-width: 48rem) and (hover: hover) and (pointer: fine)');
+  let destroy: (() => void) | undefined;
+  const sync = () => {
+    if (desktop.matches) {
+      destroy ??= createScrollbars(viewport, slot, axis);
+    } else {
+      destroy?.();
+      destroy = undefined;
+    }
+  };
+  sync();
+  desktop.addEventListener('change', sync);
+  return () => {
+    desktop.removeEventListener('change', sync);
+    destroy?.();
+  };
 }
 
 const kept = new WeakMap<HTMLElement, { axis: ScrollAxis; detach: () => void }>();
