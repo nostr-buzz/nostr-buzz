@@ -664,8 +664,8 @@ body[data-scroll-locked] > .os-scrollbar,
     bottom: var(--mobile-keyboard-inset);
   }
 
-  .app-viewport {
-    /* The chat list and conversation scroll inside this fixed-height box. */
+  :root:has(.mobile-section-nav) .app-viewport {
+    /* The dock handles the home indicator on the inbox. In a chat the composer handles it. */
     padding-bottom: var(--mobile-nav-height);
     --safe-bottom: 0px;
   }
