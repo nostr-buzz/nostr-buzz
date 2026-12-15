@@ -1,6 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, useLocation } from 'react-router-dom';
+import { BrowserRouter, matchPath, useLocation } from 'react-router-dom';
 
 import { Landing } from '@/components/landing/Landing';
 import { SectionDock } from '@/components/SectionDock';
@@ -45,6 +45,7 @@ function AppScreens() {
   const { user } = useCurrentUser();
   const { pathname } = useLocation();
   const mobile = useIsMobile();
+  const showSectionDock = mobile && !(user && matchPath('/chat/:id', pathname));
   const [full, setFull] = useState(() => !!user || pathname !== '/');
   const [counts, setCounts] = useState({ messenger: 0, social: 0 });
   if (!full && (user || pathname !== '/')) setFull(true);
@@ -54,7 +55,7 @@ function AppScreens() {
       <Suspense>
         {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
       </Suspense>
-      {mobile && <SectionDock {...counts} />}
+      {showSectionDock && <SectionDock {...counts} />}
     </>
   );
 }
