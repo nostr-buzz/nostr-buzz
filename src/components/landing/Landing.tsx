@@ -1,6 +1,7 @@
 import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -27,6 +28,10 @@ export function Landing() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
+      <nav aria-label={t('Sections')} className="mx-auto hidden w-full max-w-5xl items-center justify-end gap-2 px-6 pt-4 md:flex">
+        <Button asChild variant="ghost" className="min-h-11 rounded-full"><Link to="/social">{t('Social')}</Link></Button>
+        <Button asChild variant="outline" className="min-h-11 rounded-full"><Link to="/meeting">{t('Join a meeting')}</Link></Button>
+      </nav>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-10 text-center">
         <Bee3D interactive label={t('The nostr.buzz bee')} className="size-56 sm:size-64" />
 

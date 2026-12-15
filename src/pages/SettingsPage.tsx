@@ -98,42 +98,52 @@ export default function SettingsPage() {
           </div>
         </main>
       ) : (
-        <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-8 md:pb-[calc(env(safe-area-inset-bottom)+4rem)]">
-          <Group title={t('General')} description={t('For Messenger and Social')}>
-            <ProfileCard />
-            <SetupCard />
-            <AppearanceSection />
-            <SafetySection />
-            <ZapsSection />
-          </Group>
-          <Group title={t('Messenger')} description={t('Private chats')}>
-            <BuzzSection />
-            <NotificationsSection key={user.pubkey} />
-            <ChatsSection />
-            <InboxRelaysSection />
-          </Group>
-          <Group title={t('Network')} description={t('Where your profile and posts are published')}>
-            <NetworkRelaysSection />
-          </Group>
-          <Group title={t('Account')}>
-            <Section id="connected-apps" title={t('Connected apps')} description={t('Use this account in other Nostr apps')}>
-              <ConnectedApps />
-            </Section>
-            <StorageSection />
-            <AboutSection />
-            <AppsSection />
-          </Group>
-        </main>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,42rem)_minmax(0,1fr)]">
+          <nav aria-label={t('Settings')} className="sticky top-20 hidden w-full max-w-48 justify-self-end self-start px-3 lg:grid">
+            {(['General', 'Messenger', 'Network', 'Account'] as const).map(group => (
+              <a key={group} href={`#settings-${group.toLowerCase()}`}
+                className="flex min-h-11 items-center rounded-xl px-3 font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                {t(group)}
+              </a>
+            ))}
+          </nav>
+          <main className="mx-auto w-full min-w-0 max-w-2xl space-y-10 px-4 pt-6 pb-8 md:pb-[calc(env(safe-area-inset-bottom)+4rem)]">
+            <Group id="settings-general" title={t('General')} description={t('For Messenger and Social')}>
+              <ProfileCard />
+              <SetupCard />
+              <AppearanceSection />
+              <SafetySection />
+              <ZapsSection />
+            </Group>
+            <Group id="settings-messenger" title={t('Messenger')} description={t('Private chats')}>
+              <BuzzSection />
+              <NotificationsSection key={user.pubkey} />
+              <ChatsSection />
+              <InboxRelaysSection />
+            </Group>
+            <Group id="settings-network" title={t('Network')} description={t('Where your profile and posts are published')}>
+              <NetworkRelaysSection />
+            </Group>
+            <Group id="settings-account" title={t('Account')}>
+              <Section id="connected-apps" title={t('Connected apps')} description={t('Use this account in other Nostr apps')}>
+                <ConnectedApps />
+              </Section>
+              <StorageSection />
+              <AboutSection />
+              <AppsSection />
+            </Group>
+          </main>
+        </div>
       )}
     </div>
   );
 }
 
-function Group({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Group({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
     <div className="space-y-5">
       <div className="px-1">
-        <h2 className="font-display text-2xl font-extrabold">{title}</h2>
+        <h2 id={id} tabIndex={-1} className="scroll-mt-20 font-display text-2xl font-extrabold">{title}</h2>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}

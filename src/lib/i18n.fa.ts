@@ -2608,6 +2608,7 @@ export const fa: Record<string, string> = {
   "Less": "کمتر",
   "Up to {n} people": "حداکثر {n} نفر",
   "Add someone by name or npub": "افزودن با نام یا npub",
+  "Skip to content": "رفتن به محتوای اصلی",
   "Search results": "نتیجه‌های جست‌وجو",
   "Don't split": "تقسیم نشود",
   "Zaps split with {n} people": "زپ‌ها بین {n} نفر",

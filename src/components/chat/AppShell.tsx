@@ -56,7 +56,7 @@ export function AppShell() {
       <aside
         aria-label={t('Chats')}
         className={cn(
-          'h-full w-full min-w-0 flex-col bg-background md:flex md:w-[360px] md:shrink-0 md:border-e md:bg-sidebar lg:w-[400px]',
+          'h-full w-full min-w-0 flex-col bg-background md:flex md:w-[clamp(19rem,32vw,25rem)] md:shrink-0 md:border-e md:bg-sidebar',
           isHome ? 'flex' : 'hidden',
           animate && 'pane-pop',
         )}

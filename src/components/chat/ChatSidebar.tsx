@@ -2,6 +2,7 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
+import { Tabs } from 'radix-ui';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -32,7 +33,7 @@ import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 
-import { t, tf } from '@/lib/i18n';
+import { direction, t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
 /** Offline: says how many of one's messages will go out once the network returns. */
@@ -128,12 +129,15 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   }, [sidebarVisible]);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <Tabs.Root value={activeTab} dir={direction()} onValueChange={value => {
+      const next = tabs.find(folder => folder === value);
+      if (next) setTab(next);
+    }} className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-2 px-3">
-        <AppSwitcher current="messenger" className="me-auto hidden md:flex" />
+        <AppSwitcher current="messenger" compactBelow="xl" className="me-auto hidden md:flex xl:px-0" />
         <h1 className="me-auto ps-1 font-display text-xl font-bold md:hidden">{t('Messenger')}</h1>
-        <HeaderSearchButton className="md:hidden" />
-        <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
+        <HeaderSearchButton />
+        <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
           <MessageSquarePlus className="size-5" />
         </Button>
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" aria-label={t('Scan QR code')} onClick={() => setScannerOpen(true)}>
@@ -171,15 +175,9 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       </div>
 
       {tabs.length > 1 && !deferredQuery && (
-        <div role="tablist" aria-label={t('Chat folders')} className="page-tabs px-3 pb-2">
+        <Tabs.List aria-label={t('Chat folders')} className="page-tabs px-3 pb-2">
           {tabs.map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === value}
-              onClick={() => setTab(value)}
-            >
+            <Tabs.Trigger key={value} value={value}>
               {value === 'chats'
                 ? t('Chats')
                 : value === 'calls'
@@ -187,9 +185,9 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
                   : value === 'requests'
                     ? requestsLabel
                     : tf('Archived · {n}', { n: archivedCount })}
-            </button>
+            </Tabs.Trigger>
           ))}
-        </div>
+        </Tabs.List>
       )}
 
       {!online && (
@@ -205,71 +203,65 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         <NotificationsBanner />
       </div>
 
-      <ScrollArea asChild className="overlay-rail flex-1">
-        <nav
-          ref={listRef}
-          data-messenger-inbox=""
-          onScroll={(event) => {
-            // A hidden list reports 0: that is not a place to come back to.
-            if (event.currentTarget.clientHeight > 0) listTop.current = event.currentTarget.scrollTop;
-          }}
-          aria-label={t('Conversations')}
-          className="px-2 pb-3 md:pb-[calc(var(--safe-bottom)+6rem)]"
-        >
-          {activeTab === 'requests' && !deferredQuery && (
-            <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
-          )}
-          {activeTab === 'calls' && !deferredQuery ? (
-            <CallsList entries={callHistory} />
-          ) : loading ? (
-            <ChatListSkeleton />
-          ) : visible.length > 0 || messageHits.length > 0 ? (
-            <>
-              {visible.length > 0 && (
-                <ul className="space-y-0.5">
-                  {deferredQuery && messageHits.length > 0 && (
-                    <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{t('Chats')}</li>
-                  )}
-                  {activeTab === 'requests' && !deferredQuery && (
-                    <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
-                      {t('People you don\'t follow. Reply to accept.')}
-                    </li>
-                  )}
-                  {visible.map((conversation) => (
-                    <li key={conversation.id}>
-                      <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <MessageSearchResults hits={messageHits} query={deferredQuery} />
-            </>
-          ) : deferredQuery ? (
-            <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
-          ) : activeTab === 'requests' ? (
-            !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
-          ) : (
-            <EmptyChats onNewChat={() => setNewChatOpen(true)} />
-          )}
-          {activeTab === 'requests' && !deferredQuery && (
-            <SpamFold count={strangerCount} open={showStrangers} checking={strangers.checking}
-              onToggle={() => setShowStrangers(open => !open)} className="mt-1 rounded-xl border-b-0 px-3 sm:px-3" />
-          )}
-        </nav>
-      </ScrollArea>
-
-      <button
-        type="button"
-        onClick={() => setNewChatOpen(true)}
-        aria-label={t('Start a new chat')}
-        className="absolute end-5 bottom-[calc(var(--safe-bottom)+1.25rem)] hidden size-14 md:flex items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
-      >
-        <MessageSquarePlus className="size-6" />
-      </button>
+      <Tabs.Content value={activeTab} asChild forceMount
+        {...(deferredQuery ? { role: 'region', 'aria-labelledby': undefined, 'aria-label': t('Search results') } : {})}>
+        <ScrollArea asChild className="overlay-rail flex-1">
+          <nav
+            ref={listRef}
+            data-messenger-inbox=""
+            onScroll={(event) => {
+              // A hidden list reports 0: that is not a place to come back to.
+              if (event.currentTarget.clientHeight > 0) listTop.current = event.currentTarget.scrollTop;
+            }}
+            aria-label={t('Conversations')}
+            className="px-2 pb-3 md:pb-[max(0.75rem,var(--safe-bottom))]"
+          >
+            {activeTab === 'requests' && !deferredQuery && (
+              <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
+            )}
+            {activeTab === 'calls' && !deferredQuery ? (
+              <CallsList entries={callHistory} />
+            ) : loading ? (
+              <ChatListSkeleton />
+            ) : visible.length > 0 || messageHits.length > 0 ? (
+              <>
+                {visible.length > 0 && (
+                  <ul className="space-y-0.5">
+                    {deferredQuery && messageHits.length > 0 && (
+                      <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{t('Chats')}</li>
+                    )}
+                    {activeTab === 'requests' && !deferredQuery && (
+                      <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
+                        {t('People you don\'t follow. Reply to accept.')}
+                      </li>
+                    )}
+                    {visible.map((conversation) => (
+                      <li key={conversation.id}>
+                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <MessageSearchResults hits={messageHits} query={deferredQuery} />
+              </>
+            ) : deferredQuery ? (
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
+            ) : activeTab === 'requests' ? (
+              !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
+            ) : (
+              <EmptyChats onNewChat={() => setNewChatOpen(true)} />
+            )}
+            {activeTab === 'requests' && !deferredQuery && (
+              <SpamFold count={strangerCount} open={showStrangers} checking={strangers.checking}
+                onToggle={() => setShowStrangers(open => !open)} className="mt-1 rounded-xl border-b-0 px-3 sm:px-3" />
+            )}
+          </nav>
+        </ScrollArea>
+      </Tabs.Content>
 
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />
-    </div>
+    </Tabs.Root>
   );
 }
 
@@ -292,7 +284,7 @@ function ChatListSkeleton() {
 function EmptyChats({ onNewChat }: { onNewChat: () => void }) {
   return (
     <div className="mx-2 mt-6 rounded-2xl border border-dashed px-6 py-10 text-center">
-      <Bee3D className="mx-auto size-36" />
+      <Bee3D className="mx-auto size-36 md:hidden" />
       <p className="mt-1 font-display text-lg font-bold">{t('No chats yet')}</p>
       <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
         {t('Start a chat and send a BUZZ.')}

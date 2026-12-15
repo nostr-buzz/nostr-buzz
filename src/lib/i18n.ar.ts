@@ -2608,6 +2608,7 @@ export const ar: Record<string, string> = {
   "Less": "أقل",
   "Up to {n} people": "حتى {n} أشخاص",
   "Add someone by name or npub": "أضف أحدًا بالاسم أو npub",
+  "Skip to content": "الانتقال إلى المحتوى الرئيسي",
   "Search results": "نتائج البحث",
   "Don't split": "بلا تقسيم",
   "Zaps split with {n} people": "الزابات مقسّمة على {n} أشخاص",
