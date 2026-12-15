@@ -5,12 +5,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { nip19 } from 'nostr-tools';
 
-import { NotificationRowsSkeleton } from '@/components/loading/ContentSkeletons';
+import { FeedSkeleton, NotificationRowsSkeleton } from '@/components/loading/ContentSkeletons';
 import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import { MessageText } from '@/components/chat/MessageText';
 import { FeedEmpty } from '@/components/social/FeedList';
-import { PostCard, PostSkeleton } from '@/components/social/PostCard';
+import { PostCard } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { SpamFold } from '@/components/social/SpamFold';
@@ -134,7 +134,7 @@ export default function NotificationsPage() {
       {!user ? (
         <FeedEmpty>{t('Join to see who likes, reposts and replies to your posts.')}</FeedEmpty>
       ) : (isLoading || (followsOnly && follows.isPending)) && activity.length === 0 ? (
-        filter.id === 'mentions' ? Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />) : <NotificationRowsSkeleton />
+        filter.id === 'mentions' ? <FeedSkeleton /> : <NotificationRowsSkeleton />
       ) : activity.length === 0 ? (
         <>
           <FeedEmpty>

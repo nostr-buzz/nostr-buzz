@@ -10,6 +10,7 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
+import { FeedSkeleton } from '@/components/loading/ContentSkeletons';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { Button } from '@/components/ui/button';
@@ -279,13 +280,7 @@ export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, e
   }, [hasMore, events.length]);
 
   if (loading && events.length === 0) {
-    return (
-      <div role="group" aria-busy="true" aria-label={t('Loading posts')}>
-        {Array.from({ length: 6 }, (_, index) => (
-          <PostSkeleton key={index} />
-        ))}
-      </div>
-    );
+    return <FeedSkeleton />;
   }
   if (events.length === 0 && !hasMore) return <>{empty}</>;
 
