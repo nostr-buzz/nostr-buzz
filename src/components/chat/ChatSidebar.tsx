@@ -45,6 +45,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   const { conversations, status, archivedCount, isArchived, activeConversationId } = useDM();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<Tab>('chats');
   // App icon shortcuts open straight into "New chat" (/?new) or the scanner (/?scan).
   const [newChatOpen, setNewChatOpen] = useState(() => new URLSearchParams(window.location.search).has('new'));
@@ -105,7 +106,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       return foldText([metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
     };
     return conversations.filter((c: Conversation) => {
-      if (c.isSelf && 'saved messages'.includes(needle)) return true;
+      if (c.isSelf && (foldText(t('Saved messages')).includes(needle) || 'saved messages'.includes(needle))) return true;
       if (c.subject && foldText(c.subject).includes(needle)) return true;
       return c.participants.some((p) => nameOf(p).includes(needle));
     });
@@ -143,9 +144,10 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchField}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('Search')}
+            placeholder={t('Search chats and messages')}
             aria-label={t('Search chats and messages')}
             dir="auto"
             className="h-10 rounded-full border-transparent bg-muted pe-9 ps-9 shadow-none focus-visible:bg-background"
@@ -153,7 +155,10 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                searchField.current?.focus({ preventScroll: true });
+                setQuery('');
+              }}
               aria-label={t('Clear search')}
               className="absolute top-1/2 end-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
             >
@@ -163,7 +168,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         </div>
       </div>
 
-      {tabs.length > 1 && (
+      {tabs.length > 1 && !deferredQuery && (
         <div role="tablist" aria-label={t('Chat folders')} className="page-tabs px-3 pb-2">
           {tabs.map((value) => (
             <button
@@ -212,7 +217,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           {activeTab === 'requests' && !deferredQuery && (
             <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
           )}
-          {activeTab === 'calls' ? (
+          {activeTab === 'calls' && !deferredQuery ? (
             <CallsList entries={callHistory} />
           ) : loading ? (
             <ChatListSkeleton />
@@ -237,7 +242,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
               )}
               <MessageSearchResults hits={messageHits} query={deferredQuery} />
             </>
-          ) : query ? (
+          ) : deferredQuery ? (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
           ) : activeTab === 'requests' ? (
             !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>

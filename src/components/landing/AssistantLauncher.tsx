@@ -137,7 +137,7 @@ export function AssistantLauncher() {
           setUsed(true);
           setOpen(true);
         }}
-        className="fixed end-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 inline-flex h-12 items-center gap-2 rounded-full border border-amber-400 bg-amber-400 px-4 font-semibold text-stone-950 shadow-md hover:bg-amber-300 focus-visible:outline-2 sm:end-6 sm:bottom-6"
+        className="fixed end-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 inline-flex h-12 items-center gap-2 rounded-full border border-amber-400 bg-amber-400 px-4 font-semibold text-stone-950 shadow-md hover:bg-amber-300 focus-visible:outline-2 max-md:bottom-[calc(var(--mobile-nav-offset)+1rem)] sm:end-6 md:bottom-6"
       >
         <Globe size={20} aria-hidden="true" />
         {name}

@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, matchPath, useLocation } from 'react-router-dom';
 
 import { Landing } from '@/components/landing/Landing';
+import { PageLoading } from '@/components/PageLoading';
 import { SectionDock } from '@/components/SectionDock';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -52,7 +53,7 @@ function AppScreens() {
 
   return (
     <>
-      <Suspense>
+      <Suspense fallback={<PageLoading />}>
         {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
         {showSectionDock && <SectionDock {...counts} showSearch={full} />}
       </Suspense>
