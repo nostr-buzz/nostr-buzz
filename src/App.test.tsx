@@ -222,7 +222,7 @@ test('fixed invoice QR encodes the bare uppercase BOLT11 for mobile scanners', (
 
 test.each([
   { menuName: 'account', triggerName: /^Open account menu for /, itemName: /^View profile of / },
-  { menuName: 'app switcher', triggerName: /^Switch section$/, itemName: /^Wallet$/ },
+  { menuName: 'app switcher', triggerName: /^Switch section$/, itemName: /^More$/ },
 ])('opening the social sidebar $menuName menu leaves the document interactive', async ({ triggerName, itemName }) => {
   const pubkey = '1'.repeat(64);
   localStorage.setItem('nostr:login', JSON.stringify([{

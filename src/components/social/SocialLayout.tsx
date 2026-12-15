@@ -16,7 +16,7 @@ import { MobileSupporters, SocialSidebar } from '@/components/social/SocialSideb
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { MORE_PATH, type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
+import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
@@ -142,7 +142,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   };
 
   const composeAction = (mobile: boolean) => {
-    if (writing || (mobile && (readsIndex || pathname === MORE_PATH)) || (!user && !readingArticle)) return null;
+    if (writing || (mobile && readsIndex) || (!user && !readingArticle)) return null;
     const label = readsIndex ? t('My articles') : readingArticle ? t('Write article') : t('New post');
     const Icon = readsIndex ? Library : Feather;
     const className = cn(

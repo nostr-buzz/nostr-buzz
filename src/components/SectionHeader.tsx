@@ -22,7 +22,7 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
         </Button>
         <h1 className="font-display text-xl font-bold">{{ wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
         <HeaderSearchButton className="ms-auto" />
-        <AppSwitcher current={section} className="hidden md:flex" />
+        <AppSwitcher current="more" className="hidden md:flex" />
       </div>
     </PageHeader>
   );

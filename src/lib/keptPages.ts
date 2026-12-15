@@ -20,7 +20,8 @@ export function setKeptPages(pages: ReadonlyMap<string, string>) {
 
 /** True while the page at this path is kept mounted, so it can come back where it was left. */
 export function isKeptPage(pathname: string): boolean {
-  return keptPages.has(pathKey(pathname));
+  const path = pathKey(pathname);
+  return path === MORE_PATH || keptPages.has(path);
 }
 
 /** The address of a kept page as it was left (its feed, its filter), or the path itself. */
@@ -28,12 +29,16 @@ export function keptPageHref(path: string): string {
   return path + (keptPages.get(pathKey(path)) ?? '');
 }
 
-export type Section = 'messenger' | 'social' | 'meeting' | 'wallet' | 'settings';
+export const MORE_PATH = '/more';
+
+export type Section = 'messenger' | 'more' | 'social' | 'meeting' | 'wallet' | 'settings';
 
 /** The section a path belongs to; undefined for pages outside them (profiles, posts, invites). */
 export function sectionOf(pathname: string): Section | undefined {
   const path = pathKey(pathname);
   if (path === '/' || /^\/chat\/[^/]+$/.test(path)) return 'messenger';
+  if (path === MORE_PATH) return 'more';
+  if (path === '/social/more') return undefined; // The legacy directory redirects outside Social.
   if (path === '/social' || path.startsWith('/social/')) return 'social';
   if (path === '/meeting') return 'meeting';
   if (path === '/wallet') return 'wallet';

@@ -1,22 +1,15 @@
-import { LayoutGrid, MessageCircle, Newspaper } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { t, tf } from '@/lib/i18n';
-import { keptPageHref, pathKey, scrollPageToTop } from '@/lib/keptPages';
+import { MORE_PATH, keptPageHref, pathKey, scrollPageToTop } from '@/lib/keptPages';
+import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
-
-const destinations = [
-  { to: '/', label: 'Messenger', icon: MessageCircle },
-  { to: '/social', label: 'Social', icon: Newspaper },
-  { to: '/social/more', label: 'More', icon: LayoutGrid },
-] as const;
 
 function currentTab(path: string) {
   if (path === '/' || path.startsWith('/chat/') || path.startsWith('/join/')) return '/';
-  if (path === '/social/more') return '/social/more';
   if (path === '/social' || path.startsWith('/social/') || path.startsWith('/rooms/') ||
     /^\/(?:npub|nprofile|note|nevent|naddr)1/i.test(path)) return '/social';
-  return '/social/more';
+  return MORE_PATH;
 }
 
 /** The persistent mobile bar, also available on the lightweight signed-out landing. */
@@ -28,7 +21,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
     <nav aria-label={t('Sections')}
       className="mobile-section-nav safe-sides fixed inset-x-0 bottom-0 z-30 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
       <div className="mx-auto grid h-16 max-w-lg grid-cols-3 items-stretch px-2">
-        {destinations.map(({ to, label, icon: Icon }) => {
+        {sectionDestinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;
           const count = to === '/' ? messenger : to === '/social' ? social : 0;
           return (

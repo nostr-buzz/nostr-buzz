@@ -17,6 +17,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { GLOBAL_SEARCH_EVENT } from '@/lib/globalSearch';
 import { t, tf } from '@/lib/i18n';
+import { MORE_PATH } from '@/lib/keptPages';
 import { nostrLinkTarget } from '@/lib/nostrLinks';
 import { findMessageHits, foldText } from '@/lib/search';
 import { articleRoute } from '@/lib/social/articles';
@@ -36,7 +37,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Messages', icon: MessageCircle },
   { to: '/social', label: 'Social', icon: Newspaper },
-  { to: '/social/more', label: 'More', icon: LayoutGrid },
+  { to: MORE_PATH, label: 'More', icon: LayoutGrid },
   { to: '/social/explore', label: 'Explore', icon: Compass },
   { to: '/social/notifications', label: 'Notifications', icon: Bell },
   { to: '/social/reads', label: 'Reads', icon: BookOpen },
