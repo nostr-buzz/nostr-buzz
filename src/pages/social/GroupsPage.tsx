@@ -1,3 +1,4 @@
+import { GroupChatSkeleton as ChatSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Link2, Loader2, Lock, LogOut, MessagesSquare, MoreHorizontal, Plus, Search, SendHorizontal } from 'lucide-react';
@@ -384,19 +385,6 @@ function GroupMessage({ message, grouped }: { message: NostrEvent; grouped: bool
         <MessageText content={message.content} emojiTags={message.tags} className="text-[0.95rem] wrap-anywhere" />
       </div>
     </li>
-  );
-}
-
-function ChatSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading messages')} className="space-y-4 px-4 py-3 motion-reduce:[&_*]:animate-none sm:px-6">
-      {[0.7, 0.45, 0.6].map((width, index) => (
-        <div key={index} aria-hidden="true" className="flex gap-3">
-          <Skeleton className="size-9 rounded-full" />
-          <div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-4" style={{ width: `${width * 100}%` }} /></div>
-        </div>
-      ))}
-    </div>
   );
 }
 

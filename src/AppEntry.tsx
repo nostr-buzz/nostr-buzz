@@ -78,7 +78,7 @@ function AppScreens() {
       {mobile && <div ref={setHeaderSlot} className="mobile-header-slot" />}
       <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>
         <MobileHeaderContext value={mobile ? headerSlot : null}>
-          <Suspense fallback={<PageLoading />}>
+          <Suspense fallback={<PageLoading shell />}>
             {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
           </Suspense>
         </MobileHeaderContext>

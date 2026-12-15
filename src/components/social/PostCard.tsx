@@ -64,18 +64,7 @@ function isInteractive(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('a, button, video, audio, [role="menuitem"], [role="dialog"], input, textarea');
 }
 
-export function PostSkeleton() {
-  return (
-    <div className="flex gap-3 border-b px-4 py-3">
-      <Skeleton className="size-10 shrink-0 rounded-full" />
-      <div className="flex-1 space-y-2 pt-1">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-3/4" />
-      </div>
-    </div>
-  );
-}
+export { PostSkeleton } from '@/components/loading/ContentSkeletons';
 
 interface PostCardProps {
   event: NostrEvent;

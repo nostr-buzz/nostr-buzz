@@ -1,3 +1,4 @@
+import { StreamCardsSkeleton as CardsSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Eye, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -113,19 +114,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 id={id} className="px-4 pt-5 pb-3 text-sm font-semibold text-muted-foreground sm:px-6">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function CardsSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading streams')} className="grid gap-6 px-4 pt-5 sm:grid-cols-2 sm:px-6 motion-reduce:[&_*]:animate-none">
-      {[0, 1, 2, 3].map((index) => (
-        <div key={index} aria-hidden="true">
-          <Skeleton className="aspect-video rounded-2xl" />
-          <div className="mt-2 flex gap-3"><Skeleton className="size-9 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/3" /></div></div>
-        </div>
-      ))}
-    </div>
   );
 }
 

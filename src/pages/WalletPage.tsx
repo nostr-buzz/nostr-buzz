@@ -1,3 +1,4 @@
+import { TransactionSkeleton as HistoryLoading } from '@/components/loading/ContentSkeletons';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, Nut, RefreshCw, Wallet, Zap } from 'lucide-react';
@@ -472,26 +473,6 @@ function History({ backend }: { backend: WalletBackend }) {
         );
       })}
     </ul>
-  );
-}
-
-function HistoryLoading() {
-  return (
-    <div role="status">
-      <span className="sr-only">{t('Loading transactions…')}</span>
-      <div aria-hidden="true" className="divide-y">
-        {[0, 1, 2].map(row => (
-          <div key={row} className="flex items-center gap-3 px-4 py-3">
-            <Skeleton className="size-10 shrink-0 rounded-full motion-reduce:animate-none" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-3 w-24 motion-reduce:animate-none" />
-              <Skeleton className="h-2 w-14 motion-reduce:animate-none" />
-            </div>
-            <Skeleton className="h-3 w-10 motion-reduce:animate-none" />
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 

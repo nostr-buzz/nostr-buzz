@@ -1,3 +1,4 @@
+import { EmojiPackSkeleton as PackSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrFilter } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Plus, Search, X } from 'lucide-react';
@@ -10,7 +11,6 @@ import { EmojiCollectionEntry, EmojiPackCard } from '@/components/social/EmojiPa
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -24,12 +24,6 @@ import { collectEmojiPacks } from '@/lib/emojiPacks';
 import { t } from '@/lib/i18n';
 import { articleRelayHints } from '@/lib/social/articles';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
-
-function PackSkeleton() {
-  return <div aria-label={t('Loading')} role="status" className="space-y-4 px-4 py-4 sm:px-6">
-    <Skeleton className="h-10 w-40" /><Skeleton className="h-5 w-1/2" /><Skeleton className="h-20 w-full rounded-2xl" />
-  </div>;
-}
 
 export function EmojiPackPermalink({ pubkey, identifier, relays: hints = [] }: { pubkey: string; identifier: string; relays?: string[] }) {
   const collection = useEmojiCollection();

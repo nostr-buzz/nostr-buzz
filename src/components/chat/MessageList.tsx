@@ -1,3 +1,4 @@
+import { MessagesSkeleton } from '@/components/loading/ContentSkeletons';
 import { ArrowDown, Lock, MessagesSquare } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +13,6 @@ import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { MessageThread, ReplyCount } from '@/components/chat/MessageThread';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { ALBUM_MAX, albumOf } from '@/lib/dm/album';
 import { AlbumContext } from '@/lib/dm/albumContext';
@@ -533,26 +533,6 @@ function DaySeparator({ seconds }: { seconds: number }) {
   return (
     <div className="pointer-events-none sticky top-1 z-10 flex justify-center py-2">
       <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur [&>time]:inline-block [&>time]:first-letter:uppercase" />
-    </div>
-  );
-}
-
-function MessagesSkeleton() {
-  const rows = [
-    { mine: false, width: 'w-48' },
-    { mine: false, width: 'w-64' },
-    { mine: true, width: 'w-40' },
-    { mine: false, width: 'w-56' },
-    { mine: true, width: 'w-72' },
-    { mine: true, width: 'w-32' },
-  ];
-  return (
-    <div role="group" className="space-y-2 px-4 py-4" aria-busy="true" aria-label={t('Loading messages')}>
-      {rows.map((row, index) => (
-        <div key={index} className={cn('flex', row.mine ? 'justify-end' : 'justify-start')}>
-          <Skeleton className={cn('h-10 rounded-2xl bg-background/70', row.width)} />
-        </div>
-      ))}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { ArticleDraftList } from '@/components/social/ArticleDraftList';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ArticleListSkeleton } from '@/components/loading/ContentSkeletons';
 import { useArticles } from '@/hooks/useArticles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { draftLibraryRoute, newDraftRoute } from '@/lib/social/articleDrafts';
@@ -18,18 +18,7 @@ import { t } from '@/lib/i18n';
 function ArticleList({ author }: { author?: string }) {
   const { articles, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useArticles(author);
   if (isLoading && !articles.length) {
-    return (
-      <div role="group" aria-busy="true" aria-label={t('Loading articles')} className="motion-reduce:[&_*]:animate-none">
-        {[0, 1, 2, 3].map((index) => (
-          <div key={index} className="space-y-3 border-b px-4 py-5 sm:px-6" aria-hidden="true">
-            <Skeleton className="h-5 w-1/3" />
-            <Skeleton className="h-7 w-3/4" />
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-4 w-1/4" />
-          </div>
-        ))}
-      </div>
-    );
+    return <ArticleListSkeleton />;
   }
   return (
     <section aria-label={author ? t('My articles') : t('Latest articles')}>

@@ -1,3 +1,4 @@
+import { ReaderSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Clock3, Link2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -16,7 +17,6 @@ import { TopicLinks } from '@/components/social/Discovery';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useArticle } from '@/hooks/useArticles';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBack } from '@/hooks/useBack';
@@ -68,17 +68,6 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
       )}
       <ArticleInteractions article={article} hints={relays} reader />
     </article>
-  );
-}
-
-function ReaderSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading article')} className="space-y-6 px-4 py-8 motion-reduce:[&_*]:animate-none sm:px-8">
-      <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-3/5" /></div>
-      <div className="flex items-center gap-3"><Skeleton className="size-11 rounded-full" /><Skeleton className="h-4 w-32" /></div>
-      <Skeleton className="aspect-video w-full rounded-xl" />
-      <div className="space-y-3"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-3/4" /></div>
-    </div>
   );
 }
 

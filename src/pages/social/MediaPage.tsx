@@ -1,3 +1,4 @@
+import { PhotoSkeleton, VideoSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
   Check, ChevronDown, ChevronUp, Clapperboard, EyeOff, ImageOff, ImagePlus, Images, Loader2, MessageCircle, Play, Plus, RotateCcw, UsersRound, Volume2, VolumeX, X,
@@ -18,7 +19,6 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { PageTabsList, PageTabsTrigger, Tabs, TabsContent } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -166,28 +166,6 @@ function EmptyMedia({ following, onEveryone, children }: { following: boolean; o
       <p>{following ? t('Nothing from people you follow yet.') : children}</p>
       {following && <Button variant="outline" className="mt-4 rounded-full" onClick={onEveryone}>{t('Show everyone')}</Button>}
     </FeedEmpty>
-  );
-}
-
-function PhotoSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-3 gap-0.5 sm:gap-1">
-      {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} aria-hidden="true" className="aspect-square rounded-none" />)}
-    </div>
-  );
-}
-
-function VideoSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 sm:px-6">
-      {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} aria-hidden="true">
-          <Skeleton className="aspect-[3/4] rounded-xl" />
-          <Skeleton className="mt-2 h-4 w-4/5" />
-          <Skeleton className="mt-1.5 h-3 w-1/2" />
-        </div>
-      ))}
-    </div>
   );
 }
 

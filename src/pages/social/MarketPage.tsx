@@ -1,3 +1,4 @@
+import { MarketSkeleton as GridSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
   ArrowLeft, Check, ChevronLeft, ChevronRight, ImageOff, ImagePlus, Link2, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, ShoppingBag,
@@ -74,20 +75,6 @@ function ListingCard({ listing, relays }: { listing: Listing; relays: string[] }
         {listing.location && <span dir="auto" className="mt-0.5 block truncate text-xs text-muted-foreground">{listing.location}</span>}
       </Link>
     </li>
-  );
-}
-
-function GridSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading')} className="grid grid-cols-2 gap-x-3 gap-y-5 p-4 sm:grid-cols-3 sm:px-6 motion-reduce:[&_*]:animate-none">
-      {Array.from({ length: 9 }, (_, index) => (
-        <div key={index} aria-hidden="true" className="space-y-2">
-          <Skeleton className="aspect-square rounded-xl" />
-          <Skeleton className="h-4 w-1/3" />
-          <Skeleton className="h-4 w-4/5" />
-        </div>
-      ))}
-    </div>
   );
 }
 

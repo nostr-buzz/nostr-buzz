@@ -1,3 +1,4 @@
+import { ReportSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { Heart, type LucideIcon, MessageCircle, PenLine, Repeat2, UserPlus, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -9,7 +10,6 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useInsights } from '@/hooks/useInsights';
@@ -67,18 +67,6 @@ export function InsightsPage() {
         </FeedEmpty>
       ) : <ReportSkeleton />}
     </>
-  );
-}
-
-function ReportSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading insights')} className="space-y-6 px-4 py-5 sm:px-6 motion-reduce:[&_*]:animate-none">
-      <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[0, 1, 2, 3, 4, 5].map((index) => <Skeleton key={index} className="h-24 rounded-2xl" />)}
-      </div>
-      <Skeleton aria-hidden="true" className="h-60 rounded-2xl" />
-      <Skeleton aria-hidden="true" className="h-72 rounded-2xl" />
-    </div>
   );
 }
 

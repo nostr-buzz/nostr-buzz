@@ -6,7 +6,6 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ToastAction } from '@/components/ui/toast';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
@@ -93,18 +92,7 @@ export function PackGrid({ packs }: { packs: PeopleList[] }) {
   );
 }
 
-export function PackGridSkeleton() {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading packs')} className="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2 sm:px-6 motion-reduce:[&_*]:animate-none">
-      {[0, 1, 2, 3].map((index) => (
-        <div key={index} aria-hidden="true" className="overflow-hidden rounded-2xl border bg-card">
-          <Skeleton className="aspect-[5/2] w-full rounded-none" />
-          <div className="space-y-2 p-4"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-1/2" /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
+export { PackGridSkeleton } from '@/components/loading/ContentSkeletons';
 
 /**
  * Follow everyone in a pack or list with one change to the follow list. People already
