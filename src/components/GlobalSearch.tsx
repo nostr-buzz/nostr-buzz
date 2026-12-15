@@ -1,6 +1,6 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Award, Bell, BookOpen, ChevronRight, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
+import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -17,6 +17,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { GLOBAL_SEARCH_EVENT } from '@/lib/globalSearch';
 import { t, tf } from '@/lib/i18n';
+import { MORE_PATH } from '@/lib/keptPages';
 import { nostrLinkTarget } from '@/lib/nostrLinks';
 import { findMessageHits, foldText } from '@/lib/search';
 import { articleRoute } from '@/lib/social/articles';
@@ -36,6 +37,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Messages', icon: MessageCircle },
   { to: '/social', label: 'Social', icon: Newspaper },
+  { to: MORE_PATH, label: 'More', icon: LayoutGrid },
+  { to: '/social/explore', label: 'Explore', icon: Compass },
   { to: '/social/notifications', label: 'Notifications', icon: Bell },
   { to: '/social/reads', label: 'Reads', icon: BookOpen },
   { to: '/social/badges', label: 'Badges', icon: Award },
@@ -44,8 +47,17 @@ const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
+function placeNames(place: typeof PLACES[number]) {
+  const labels = place.to === '/' ? [place.label, 'Messenger'] : [place.label];
+  return labels.flatMap(label => [foldText(t(label)), foldText(label)]);
+}
+
+function postsPath(query: string) {
+  return `/social/explore?${new URLSearchParams({ q: query, view: 'posts' })}`;
+}
+
 function Places({ needle, close }: { needle: string; close: () => void }) {
-  const places = PLACES.filter(place => !needle || foldText(t(place.label)).includes(needle) || place.label.toLowerCase().includes(needle));
+  const places = PLACES.filter(place => !needle || placeNames(place).some(name => name.includes(needle)));
   if (!places.length) return null;
   return (
     <Group title={t('Go to')}>
@@ -138,7 +150,7 @@ function Results({ query, close }: { query: string; close: () => void }) {
         </Group>
       )}
       <Group title={t('Posts')}>
-        <Link to={`/social/explore?${new URLSearchParams({ q: query, view: 'posts' })}`} onClick={close} className={rowClass}>
+        <Link to={postsPath(query)} onClick={close} className={rowClass}>
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted"><Search aria-hidden="true" className="size-4" /></span>
           <span className="min-w-0 flex-1 truncate font-medium">{tf('Posts with “{q}”', { q: query })}</span>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
@@ -176,6 +188,7 @@ export function GlobalSearch() {
   // Links can be longer than a search: an nevent or naddr with relays in it.
   const link = useMemo(() => nostrLinkTarget(input), [input]);
   const linkPath = link && 'path' in link ? link.path : undefined;
+  const privateKey = /nsec1/i.test(input);
 
   useEffect(() => {
     const show = (event: Event) => {
@@ -199,7 +212,10 @@ export function GlobalSearch() {
     };
   }, [open]);
 
-  const close = () => setOpen(false);
+  const close = () => {
+    setInput('');
+    setOpen(false);
+  };
   if (!open) return null;
 
   return (
@@ -220,8 +236,8 @@ export function GlobalSearch() {
         <DialogHeader className="border-b px-4 pt-4 pb-3">
           <DialogTitle className="sr-only">{t('Search everything')}</DialogTitle>
           <DialogDescription className="sr-only">{t('Chats, people, posts and articles')}</DialogDescription>
-          <div className="relative me-9">
-            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="me-9 flex h-11 items-center gap-2 rounded-full border border-transparent bg-muted px-3 focus-within:border-ring focus-within:bg-background">
+            <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <input
               type="text"
               enterKeyHint="search"
@@ -231,21 +247,26 @@ export function GlobalSearch() {
               value={input}
               onChange={event => setInput(event.target.value)}
               onKeyDown={event => {
-                if (event.key !== 'Enter' || !linkPath || event.nativeEvent.isComposing) return;
+                if (event.key !== 'Enter' || !query || privateKey || event.nativeEvent.isComposing) return;
                 event.preventDefault();
-                navigate(linkPath);
+                const place = PLACES.find(item => placeNames(item).includes(foldText(query)));
+                navigate(linkPath ?? place?.to ?? postsPath(query));
                 close();
               }}
               placeholder={t('Chats, people, posts and articles')}
               aria-label={t('Search everything')}
               autoComplete="off"
-              className="h-11 w-full rounded-full border border-transparent bg-muted ps-9 pe-4 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
           </div>
         </DialogHeader>
         <ScrollArea asChild>
           <div className="max-h-[68dvh] overscroll-contain p-2">
-            {linkPath ? <OpenLink path={linkPath} close={close} /> : (
+            {privateKey ? (
+              <p role="alert" className="px-3 py-2 text-sm text-destructive">{t('This is a private key (nsec). Never share it.')}</p>
+            ) : linkPath ? <OpenLink path={linkPath} close={close} /> : (
               <>
                 <Places needle={foldText(query)} close={close} />
                 {query && <Results query={query} close={close} />}

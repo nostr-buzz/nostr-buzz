@@ -3,6 +3,8 @@ import { nip19 } from 'nostr-tools';
 import { Children, createContext, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 
+import { HeaderSearchButton } from '@/components/HeaderSearchButton';
+import { PageHeader } from '@/components/PageHeader';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 
 import { AccountMenu } from '@/components/auth/AccountMenu';
@@ -14,7 +16,7 @@ import { MobileSupporters, SocialSidebar } from '@/components/social/SocialSideb
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { MORE_PATH, type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
+import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
@@ -54,7 +56,7 @@ function SocialNavLink({ item, active, here }: { item: SocialNavItem; active: bo
     <Link
       to={item.href ?? item.to}
       onClick={(event) => {
-        if (!here) return;
+        if (!here || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         scrollPageToTop();
       }}
@@ -121,6 +123,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
 
   // On a short screen the current link can sit below the fold: scroll it clear of the edge fade.
   const navList = useRef<HTMLElement>(null);
+  const content = useRef<HTMLElement>(null);
   useEffect(() => {
     const list = navList.current;
     const current = list?.querySelector('[aria-current="page"]');
@@ -129,7 +132,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     const link = current.getBoundingClientRect();
     if (link.top < box.top + 24) list.scrollTop -= box.top + 24 - link.top;
     else if (link.bottom > box.bottom - 24) list.scrollTop += link.bottom - (box.bottom - 24);
-  }, [activePath]);
+  }, [activePath, showRail]);
 
   // The page the reader is on, so tapping its own link scrolls it to the top instead.
   const here = pathKey(pathname);
@@ -139,13 +142,13 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   };
 
   const composeAction = (mobile: boolean) => {
-    if (writing || (mobile && (readsIndex || pathname === MORE_PATH)) || (!user && !readingArticle)) return null;
+    if (writing || (mobile && readsIndex) || (!user && !readingArticle)) return null;
     const label = readsIndex ? t('My articles') : readingArticle ? t('Write article') : t('New post');
     const Icon = readsIndex ? Library : Feather;
     const className = cn(
       'rounded-full font-semibold motion-reduce:transition-none',
       mobile
-        ? 'size-11 shrink-0 md:hidden'
+        ? 'size-11 shrink-0 p-0 has-[>svg]:px-0 md:hidden'
         : 'h-11 w-11 self-center xl:w-full',
     );
     const content = (
@@ -168,6 +171,10 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
       <div className="mx-auto flex max-w-7xl justify-center">
         {/* The logo, the post button and the account stay put; only the links between them scroll. */}
         {showRail && <aside aria-label={t('Social sidebar')} className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
+          <button type="button" onClick={() => content.current?.focus({ preventScroll: true })}
+            className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:start-2 focus-visible:top-2 focus-visible:z-20 focus-visible:w-max focus-visible:rounded-xl focus-visible:bg-background focus-visible:px-4 focus-visible:py-3 focus-visible:ring-2 focus-visible:ring-ring">
+            {t('Skip to content')}
+          </button>
           <AppSwitcher current="social" compactBelow="xl" className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
           <ScrollArea asChild className="overlay-rail flex-1">
             <nav ref={navList} aria-label={t('Social')} className="scroll-fade-y overscroll-y-contain px-3 xl:px-4">
@@ -191,7 +198,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           </div>
         </aside>}
 
-        <main className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card text-card-foreground sm:border-x">
+        <main ref={content} tabIndex={-1} className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card text-card-foreground sm:border-x">
           <MobileComposeContext value={showRail ? null : composeAction(true)}>
             {children ?? <KeptOutlet keep={keepSocialPage} />}
           </MobileComposeContext>
@@ -209,9 +216,14 @@ export function SocialHeader({ children, className }: { children: ReactNode; cla
   const compose = useContext(MobileComposeContext);
   const [toolbar, ...below] = Children.toArray(children);
   return (
-    <header className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
-      <div className="flex items-center"><div className="min-w-0 flex-1">{toolbar}</div>{compose}{!wide && <MobileSupporters />}</div>
+    <PageHeader className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
+      <div className="flex items-center gap-2 pe-2">
+        <div className="min-w-0 flex-1">{toolbar}</div>
+        <HeaderSearchButton className="hidden md:inline-flex" />
+        {compose}
+        {!wide && <MobileSupporters />}
+      </div>
       {below}
-    </header>
+    </PageHeader>
   );
 }

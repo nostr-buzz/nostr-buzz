@@ -31,6 +31,7 @@ import { ReactionsContext, useMeetingReactions } from './useMeetingReactions';
 import { useMeetingRecording } from './useMeetingRecording';
 import { useMeetingTranscript } from './useMeetingTranscript';
 
+import { PageHeader } from '@/components/PageHeader';
 import { t, tf } from '@/lib/i18n';
 const connectionLabels: Record<ConnectionState, string> = {
   [ConnectionState.Connected]: t('Connected'),
@@ -196,7 +197,8 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
       <div className={cn('mx-auto grid grid-cols-1',
         display.fullscreen ? 'h-[calc(100dvh-var(--mobile-nav-height))] grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] md:pb-[var(--safe-bottom)]'
           : 'max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
-        <header className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4', display.fullscreen && 'hidden')}>
+        <PageHeader className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:px-3 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2',
+          (minimized || display.fullscreen) && 'hidden')}>
           <div className="flex min-w-0 max-w-full items-center gap-3">
             <Button type="button" variant="ghost" size="icon" aria-label={t('Minimize meeting')} title={t('Minimize meeting')}
               className="size-11 shrink-0 rounded-full" onClick={onMinimize}>
@@ -235,7 +237,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
             {isHost && hostControls}
             {isHost && <ConfirmExit end onConfirm={onEnd} extra={keep} />}
           </div>
-        </header>
+        </PageHeader>
 
         <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
           !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>

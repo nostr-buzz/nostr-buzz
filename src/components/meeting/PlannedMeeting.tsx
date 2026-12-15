@@ -2,6 +2,7 @@ import { ArrowLeft, Video } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
+import { PageHeader } from '@/components/PageHeader';
 import { MeetingCalendar } from '@/components/meeting/MeetingSchedule';
 import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
 import { MeetingTitle } from '@/components/meeting/MeetingTitle';
@@ -87,7 +88,9 @@ export function PlannedMeeting({ slug, hash, user, renderLobby }: {
   return <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
     <MeetingTitle title={plan?.title ?? t('Meeting unavailable')} />
     <div className="mx-auto max-w-xl space-y-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
-      <Button asChild variant="ghost" className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
+      <PageHeader className="max-md:px-4 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2">
+        <Button asChild variant="ghost" className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
+      </PageHeader>
       <section className="space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
         <h1 dir="auto" className="font-display text-3xl font-bold wrap-anywhere">{plan?.title ?? t('Meeting unavailable')}</h1>
         {plan ? <>

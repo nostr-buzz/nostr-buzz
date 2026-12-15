@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Copy, Heart, MessageCircle, Quote, Repeat2, Share, Smile, Zap } from 'lucide-react';
+import { Copy, MessageCircle, Quote, Repeat2, Share, Smile, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,6 +11,7 @@ import { MessageText } from '@/components/chat/MessageText';
 import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { LikeButton } from '@/components/social/LikeButton';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
@@ -165,6 +166,7 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const canZap = !!actions.profileUrl;
   const loaded = active && !actions.loading;
+  const liked = pending === 'like' || (pending !== 'unlike' && stats.myLikes.length > 0);
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(
     loaded && user?.pubkey === target.event.pubkey ? target.event.pubkey : undefined, stats.incomingLikeIds,
   );
@@ -216,11 +218,11 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
           </DropdownMenuContent>
         </DropdownMenu>
         {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
-        <button ref={likeRef} type="button" className={cn(control, stats.myLikes.length > 0 && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
-          aria-label={stats.myLikes.length ? labels.unlike(stats.likes) : labels.like(stats.likes)} aria-pressed={stats.myLikes.length > 0}
+        <LikeButton ref={likeRef} signedIn={!!user} liked={liked} className={cn(control, liked && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
+          aria-label={liked ? labels.unlike(stats.likes) : labels.like(stats.likes)}
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>
-          <Heart className={cn('size-[18px]', stats.myLikes.length > 0 && 'fill-current')} />{count(stats.likes)}
-        </button>
+          {count(stats.likes)}
+        </LikeButton>
         <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={actions.react} onRemove={actions.removeReactions}
           onNeedLogin={signIn} className={control} />
         <button type="button" className={cn(control, stats.zapped && 'text-amber-700 dark:text-amber-400')} disabled={!canZap}

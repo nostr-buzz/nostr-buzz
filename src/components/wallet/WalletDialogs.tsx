@@ -90,8 +90,7 @@ export function TransactionDetails({ tx, walletKind, message, source, children }
 }
 
 /** Paste a Nostr Wallet Connect string from Alby Hub, Primal, Coinos and others. */
-export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
-  open: boolean;
+export function ConnectNwcDialog({ onOpenChange, scanned }: {
   onOpenChange: (open: boolean) => void;
   scanned?: Extract<WalletScan, { type: 'connect' }>;
 }) {
@@ -101,23 +100,35 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
+  const pairing = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pairing.current?.abort(), []);
+  const changeOpen = (open: boolean) => {
+    if (!open) pairing.current?.abort();
+    onOpenChange(open);
+  };
+
   const connect = async () => {
+    if (pairing.current) return;
+    const controller = new AbortController();
+    pairing.current = controller;
     setBusy(true);
     setError(undefined);
     try {
-      await connectNwc(scanned?.uri ?? uri);
+      await connectNwc(scanned?.uri ?? uri, controller.signal);
+      if (controller.signal.aborted) return;
       toast({ title: t('Wallet connected') });
       setUri('');
       onOpenChange(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('Could not connect.'));
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : t('Could not connect.'));
     } finally {
-      setBusy(false);
+      pairing.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={changeOpen}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('Connect a wallet')}</DialogTitle>
@@ -156,8 +167,8 @@ export function ConnectNwcDialog({ open, onOpenChange, scanned }: {
           </div>
         </DialogBody>
         <DialogFooter className="flex-row">
-          {scanned ? (
-            <Button variant="outline" className="rounded-full" disabled={busy} onClick={() => onOpenChange(false)}>{t('Cancel')}</Button>
+          {scanned || busy ? (
+            <Button variant="outline" className="rounded-full" onClick={() => changeOpen(false)}>{t('Cancel')}</Button>
           ) : (
             <Button variant="outline" className="rounded-full" onClick={() => void readClipboard().then((text) => text && setUri(text))}>
               <ClipboardPaste /> {t('Paste')}
@@ -314,9 +325,9 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     try {
       const note = lnurlNote?.shared && lnurlNote.text ? { comment: lnurlNote.text } : lnurlNote?.text ?? comment.trim();
       const result = await payInvoiceWithNote(backend, invoice, note, confirmation.omitWalletMetadata, { beforePay: () => controller.signal.throwIfAborted() });
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
       if (controller.signal.aborted) return;
       setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, invoice, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
-      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
     } catch (reason) {
       if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason.message : t('The payment failed.'));

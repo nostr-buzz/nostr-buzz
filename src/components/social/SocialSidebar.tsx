@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
+import { pageScrollSurface, pageScrollTop } from '@/lib/keptPages';
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
@@ -176,14 +177,14 @@ export function MobileSupporters() {
   const location = useLocation();
   const navigate = useNavigate();
   const trigger = useRef<HTMLButtonElement>(null);
-  const returnPoint = useRef<{ url: string; x: number; y: number } | null>(null);
+  const returnPoint = useRef<{ url: string; y: number } | null>(null);
   const open = location.hash === '#supporters';
   const route = { pathname: location.pathname, search: location.search };
 
   function toggle(next: boolean) {
     if (next === open) return;
     if (next) {
-      returnPoint.current = { url: window.location.href, x: window.scrollX, y: window.scrollY };
+      returnPoint.current = { url: window.location.href, y: pageScrollTop() };
       void navigate({ ...route, hash: '#supporters' }, { state: { ...location.state, openedSupporters: true }, preventScrollReset: true });
     } else if (location.state?.openedSupporters) {
       void navigate(-1);
@@ -194,7 +195,7 @@ export function MobileSupporters() {
 
   return <Sheet open={open} onOpenChange={toggle}>
     <SheetTrigger asChild>
-      <Button ref={trigger} variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="me-2 size-11 shrink-0 rounded-full">
+      <Button ref={trigger} variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="size-11 shrink-0 rounded-full bg-muted hover:bg-accent">
         <Trophy aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />
       </Button>
     </SheetTrigger>
@@ -205,8 +206,8 @@ export function MobileSupporters() {
         trigger.current.focus({ preventScroll: true });
         // Some mobile browsers return to the top when Back removes the sheet's fragment.
         const point = returnPoint.current;
-        if (point?.url === window.location.href && (window.scrollX !== point.x || window.scrollY !== point.y)) {
-          window.scrollTo({ left: point.x, top: point.y, behavior: 'instant' });
+        if (point?.url === window.location.href && pageScrollTop() !== point.y) {
+          pageScrollSurface().scrollTo({ top: point.y, behavior: 'instant' });
         }
       }}
       className="safe-sides top-[var(--visible-top,0px)] h-[var(--visible-height,100dvh)] w-full gap-0 border-0 pt-[env(safe-area-inset-top)] motion-reduce:animate-none!">

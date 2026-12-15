@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellRing, Copy, Heart, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellRing, Copy, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -10,6 +10,7 @@ import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
+import { LikeButton } from '@/components/social/LikeButton';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
@@ -303,20 +304,19 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         await navigator.clipboard.writeText(url);
         toast({ title: t('Link copied') });
       }
-    } catch {
-      // Share sheet closed.
+    } catch (error) {
+      if (native && error instanceof Error && error.name === 'AbortError') return;
+      fail(native ? t('Could not share') : t('Could not copy the link'))(error);
     }
   };
 
-  // Five equal columns and Share at the end: every icon starts its column, so the six are evenly
-  // spaced across the post whatever the counts, and line up from post to post. On touch screens
-  // the tap area grows around each button without moving anything.
-  const button = 'relative flex h-9 items-center gap-1 justify-self-start rounded-full px-2 text-sm text-muted-foreground tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5';
-  const count = (n: number) => <span className="min-w-[2ch] text-start">{n > 0 ? compactCount(n) : ''}</span>;
+  // On phones each action owns one full grid cell, including its touch target.
+  const button = 'relative flex h-9 items-center gap-1 justify-self-start rounded-full px-2 text-sm text-muted-foreground tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none max-sm:h-11 max-sm:w-full max-sm:min-w-0 max-sm:justify-center max-sm:gap-0.5 max-sm:px-0 sm:pointer-coarse:h-11';
+  const count = (n: number) => <span className="text-start empty:max-sm:hidden sm:min-w-[2ch]">{n > 0 ? compactCount(n) : ''}</span>;
 
   return (
     <>
-    <div role="group" aria-label={t('Post actions')} className="mt-1.5 -mx-2 grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-center">
+    <div role="group" aria-label={t('Post actions')} className="mt-1.5 -mx-2 grid grid-cols-6 items-center sm:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
       <button type="button" aria-label={tf('Reply ({n})', { n: stats.replies })} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')} onClick={() => !needLogin() && setDialog('reply')}>
         <MessageCircle className="size-[18px] shrink-0" />
         {count(stats.replies)}
@@ -343,10 +343,9 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <button ref={likeRef} type="button" aria-label={tf('Like ({n})', { n: likes })} aria-pressed={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
-        <Heart className={cn('size-[18px] shrink-0 motion-safe:transition-transform', isLiked && 'fill-current motion-safe:scale-110')} />
+      <LikeButton ref={likeRef} signedIn={!!user} aria-label={tf('Like ({n})', { n: likes })} liked={isLiked} disabled={liked !== undefined} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
         {count(likes)}
-      </button>
+      </LikeButton>
 
       <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions}
         onNeedLogin={needLogin} className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400')} />

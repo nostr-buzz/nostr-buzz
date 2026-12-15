@@ -1,24 +1,15 @@
-import { LayoutGrid, MessageCircle, Newspaper, Video } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { t, tf } from '@/lib/i18n';
-import { keptPageHref, pathKey, scrollPageToTop } from '@/lib/keptPages';
+import { MORE_PATH, keptPageHref, pathKey, scrollPageToTop } from '@/lib/keptPages';
+import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
-
-const destinations = [
-  { to: '/', label: 'Messenger', icon: MessageCircle },
-  { to: '/social', label: 'Social', icon: Newspaper },
-  { to: '/meeting', label: 'Meeting', icon: Video },
-  { to: '/social/more', label: 'More', icon: LayoutGrid },
-] as const;
 
 function currentTab(path: string) {
   if (path === '/' || path.startsWith('/chat/') || path.startsWith('/join/')) return '/';
-  if (path === '/meeting' || path.startsWith('/meeting/')) return '/meeting';
-  if (path === '/social/more') return '/social/more';
   if (path === '/social' || path.startsWith('/social/') || path.startsWith('/rooms/') ||
     /^\/(?:npub|nprofile|note|nevent|naddr)1/i.test(path)) return '/social';
-  return '/social/more';
+  return MORE_PATH;
 }
 
 /** The persistent mobile bar, also available on the lightweight signed-out landing. */
@@ -29,8 +20,8 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
   return (
     <nav aria-label={t('Sections')}
       className="mobile-section-nav safe-sides fixed inset-x-0 bottom-0 z-30 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
-      <div className="mx-auto grid h-full max-w-lg grid-cols-4 items-stretch px-2">
-        {destinations.map(({ to, label, icon: Icon }) => {
+      <div className="mx-auto grid h-16 max-w-lg grid-cols-3 items-stretch px-2">
+        {sectionDestinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;
           const count = to === '/' ? messenger : to === '/social' ? social : 0;
           return (
@@ -41,7 +32,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
                 if (to !== path || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault();
                 const inbox = to === '/' ? document.querySelector<HTMLElement>('[data-messenger-inbox]') : null;
-                scrollPageToTop(inbox ?? window);
+                scrollPageToTop(inbox ?? undefined);
               }}
               className={cn(
                 'group flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-xs leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',

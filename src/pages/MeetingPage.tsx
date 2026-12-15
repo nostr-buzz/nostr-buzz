@@ -4,6 +4,7 @@ import { AudioPresets, DisconnectReason, Room, RoomEvent, Track, VideoPresets } 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { PageHeader } from '@/components/PageHeader';
 import { MeetingCalendar } from '@/components/meeting/MeetingSchedule';
 import { MeetingInvitation } from '@/components/meeting/MeetingInvitation';
 import { MeetingRoom } from '@/components/meeting/MeetingRoom';
@@ -263,7 +264,9 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
       <MeetingTitle title={title} />
       <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
-        <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
+        <PageHeader className="max-md:px-4 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2">
+          <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
+        </PageHeader>
         {/* After the host ends the meeting or the connection drops, what captions wrote can still be saved. */}
         <KeptTranscript meeting={link} />
         {!validSlug(slug) || info.isError ? (

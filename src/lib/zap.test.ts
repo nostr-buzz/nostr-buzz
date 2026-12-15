@@ -207,12 +207,25 @@ it('looks up the exact signed invoice through NWC and falls back to matching wal
     ]);
     respond.mockReturnValueOnce(wrong[1]).mockReturnValueOnce({ transactions: wrong });
     expect(await lookup()).toBeUndefined();
+    respond.mockReturnValueOnce({ balance: 42_000 });
+    expect(await wallet.getBalance()).toBe(42);
+    respond.mockReturnValueOnce({});
+    await expect(wallet.getBalance()).rejects.toThrow(/balance/);
+    respond.mockReturnValueOnce({ invoice: terms.invoice });
+    expect(await wallet.makeInvoice(42)).toBe(terms.invoice);
+    respond.mockReturnValueOnce({ invoice: terms.invoice });
+    await expect(wallet.makeInvoice(43)).rejects.toThrow(/amount/);
     respond.mockReturnValueOnce({ preimage: 'ff'.repeat(32) });
     expect(await wallet.payInvoice(terms.invoice)).toMatchObject({ pending: true });
     respond.mockReturnValueOnce({ preimage: hex.encode(preimage) });
     expect(await wallet.payInvoice(terms.invoice)).toMatchObject({ pending: false, preimage: hex.encode(preimage) });
     respond.mockReturnValueOnce({ transactions: [{ ...record, state: undefined, settled_at: null }] });
     expect((await wallet.listTransactions())[0].status).toBe('pending');
+    const publishCount = respond.mock.calls.length;
+    const pending = wallet.getBalance();
+    await wallet.close();
+    await expect(pending).rejects.toThrow();
+    expect(respond).toHaveBeenCalledTimes(publishCount);
   } finally { await pool.close(); }
 });
 

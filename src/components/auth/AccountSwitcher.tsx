@@ -13,7 +13,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { useLoggedInAccounts, type Account } from '@/hooks/useLoggedInAccounts';
 
-import { t } from '@/lib/i18n';
+import { displayName } from '@/lib/format';
+import { t, tf } from '@/lib/i18n';
 interface AccountSwitcherProps {
   onAddAccountClick: () => void;
 }
@@ -24,18 +25,19 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
   if (!currentUser) return null;
 
   const getDisplayName = (account: Account): string => {
-    return account.metadata.name ?? t('Anonymous');
+    return displayName(account.pubkey, account.metadata);
   }
 
   // While the metadata query is in-flight and we don't yet have a name,
   // we don't want to flash a generated animal name / its first letter.
-  const isCurrentUserPending = isLoading && !currentUser.metadata.name;
+  const isCurrentUserPending = isLoading && !currentUser.metadata.name && !currentUser.metadata.display_name;
 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button className='flex items-center gap-2 h-10 p-1 pe-2.5 rounded-full hover:bg-accent transition-all text-foreground'>
-          <Avatar className='w-8 h-8'>
+        <button type="button" aria-label={tf('Open account menu for {name}', { name: getDisplayName(currentUser) })}
+          className='flex size-11 items-center justify-center md:w-auto md:gap-2 md:p-1 md:pe-2.5 rounded-full hover:bg-accent transition-all text-foreground'>
+          <Avatar className='size-11 md:size-8'>
             <BlobAvatarImage
               src={currentUser.metadata.picture}
               alt={isCurrentUserPending ? '' : getDisplayName(currentUser)}
@@ -48,12 +50,12 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
               )}
             </AvatarFallback>
           </Avatar>
-          <ChevronDown className='w-4 h-4 text-muted-foreground' />
+          <ChevronDown className='hidden size-4 text-muted-foreground md:block' />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className='w-56 p-2 animate-scale-in'>
         <DropdownMenuItem asChild className='flex items-center gap-2 cursor-pointer p-2 rounded-md'>
-          <Link to={`/${nip19.npubEncode(currentUser.pubkey)}`}>
+          <Link to={`/${nip19.npubEncode(currentUser.pubkey)}`} aria-label={tf('View profile of {name}', { name: getDisplayName(currentUser) })}>
             <Avatar className='w-8 h-8'>
               <BlobAvatarImage
                 src={currentUser.metadata.picture}
@@ -77,10 +79,11 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
           </Link>
         </DropdownMenuItem>
         {otherUsers.map((user) => {
-          const isPending = isLoading && !user.metadata.name;
+          const isPending = isLoading && !user.metadata.name && !user.metadata.display_name;
           return (
             <DropdownMenuItem
               key={user.id}
+              aria-label={getDisplayName(user)}
               onClick={() => setLogin(user.id)}
               className='flex items-center gap-2 cursor-pointer p-2 rounded-md'
             >

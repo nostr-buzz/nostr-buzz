@@ -168,6 +168,7 @@ export class NwcWallet implements WalletBackend {
   readonly label: string;
   readonly lightningAddress?: string;
   private readonly signer: NSecSigner;
+  private readonly lifetime = new AbortController();
   private encryption: Promise<'nip44_v2' | 'nip04'> | undefined;
 
   constructor(
@@ -185,7 +186,7 @@ export class NwcWallet implements WalletBackend {
       try {
         const events = await this.pool.query([{ kinds: [INFO], authors: [this.connection.walletPubkey], limit: 1 }], {
           relays: this.connection.relays,
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(5000)]),
         });
         const info = events.find(e => e.kind === INFO && e.pubkey === this.connection.walletPubkey && verifyEvent(e));
         const supported = info?.tags.find(([name]) => name === 'encryption')?.[1]?.split(/\s+/) ?? [];
@@ -198,7 +199,9 @@ export class NwcWallet implements WalletBackend {
   }
 
   private async request<T>(method: string, params: Record<string, unknown>, timeoutMs = 30_000): Promise<T> {
+    this.lifetime.signal.throwIfAborted();
     const scheme = await this.scheme();
+    this.lifetime.signal.throwIfAborted();
     const wallet = this.connection.walletPubkey;
     const payload = JSON.stringify({ method, params });
     const content =
@@ -211,6 +214,7 @@ export class NwcWallet implements WalletBackend {
     });
 
     const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, this.lifetime.signal]);
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let submitted = false;
     let explicitRejection = false;
@@ -219,7 +223,7 @@ export class NwcWallet implements WalletBackend {
       const answer = (async (): Promise<NostrEvent> => {
         for await (const message of this.pool.req([{ kinds: [RESPONSE], authors: [wallet], '#e': [event.id] }], {
           relays: this.connection.relays,
-          signal: controller.signal,
+          signal,
         })) {
           if (message[0] !== 'EVENT') continue;
           const reply = message[2];
@@ -233,9 +237,9 @@ export class NwcWallet implements WalletBackend {
       })();
       const publish = async () => {
         await new Promise(resolve => setTimeout(resolve, 150));
-        controller.signal.throwIfAborted();
+        signal.throwIfAborted();
         submitted = true;
-        await this.pool.event(event, { relays: this.connection.relays, signal: AbortSignal.timeout(10_000) });
+        await this.pool.event(event, { relays: this.connection.relays, signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
       };
       const [response] = await Promise.all([answer, publish()]);
       const plain =
@@ -272,6 +276,7 @@ export class NwcWallet implements WalletBackend {
 
   async getBalance(): Promise<number> {
     const result = await this.request<{ balance: number }>('get_balance', {});
+    if (!Number.isSafeInteger(result.balance) || result.balance < 0) throw new Error(t('Could not read the wallet balance.'));
     return Math.floor(result.balance / 1000);
   }
 
@@ -298,6 +303,8 @@ export class NwcWallet implements WalletBackend {
 
   async makeInvoice(sats: number, description?: string): Promise<string> {
     const result = await this.request<{ invoice: string }>('make_invoice', { amount: sats * 1000, ...(description ? { description } : {}) });
+    const terms = typeof result.invoice === 'string' && readHistoryInvoice(result.invoice);
+    if (!terms || terms.msats !== sats * 1000) throw new Error(t('The wallet returned an invalid invoice or a different amount.'));
     return result.invoice;
   }
 
@@ -330,6 +337,7 @@ export class NwcWallet implements WalletBackend {
   }
 
   async close(): Promise<void> {
-    // Relay connections belong to the shared pool.
+    // Stop this wallet’s requests without closing relays shared with the rest of the app.
+    this.lifetime.abort();
   }
 }

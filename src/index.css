@@ -640,7 +640,50 @@ body[data-scroll-locked] > .os-scrollbar,
   height: calc(100dvh + var(--viewport-missing, 0px));
 }
 
+.page-frame, .page-viewport {
+  display: contents;
+}
+
 @media (width < 48rem) {
+  :root:has(.page-frame), :root:has(.page-frame) body {
+    overflow: hidden;
+  }
+
+  body:has(.page-frame) > .os-scrollbar {
+    display: none;
+  }
+
+  .page-frame {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--mobile-nav-offset));
+  }
+
+  .mobile-header-slot {
+    position: relative;
+    z-index: 10;
+    flex: none;
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+    background: var(--background);
+  }
+
+  .mobile-header-slot .safe-sides {
+    padding-inline: 0;
+  }
+
+  .page-viewport {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  body[data-scroll-locked] .page-viewport {
+    overflow: hidden;
+  }
+
   :root:has(.mobile-section-nav) {
     --mobile-nav-height: calc(4rem + var(--safe-bottom));
     background-color: var(--background);
@@ -653,12 +696,8 @@ body[data-scroll-locked] > .os-scrollbar,
     --mobile-keyboard-inset: max(0px, calc(100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh)));
   }
 
-  #root:has(.mobile-section-nav) {
-    padding-bottom: var(--mobile-nav-offset);
-  }
-
   .buzz-shell, .min-h-dvh {
-    min-height: calc(100dvh - var(--mobile-nav-height));
+    min-height: var(--page-height, calc(100dvh - var(--mobile-nav-height)));
   }
 
   /* Full-height page surfaces flow into the fixed tabs, including the home-indicator area. */

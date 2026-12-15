@@ -4,6 +4,7 @@ import { ArrowLeft, Link2, Loader2, Lock, LogOut, MessagesSquare, MoreHorizontal
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { pageViewport } from '@/lib/keptPages';
 import { RelativeTime } from '@/components/RelativeTime';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { MessageText } from '@/components/chat/MessageText';
@@ -271,7 +272,8 @@ export function GroupPage() {
   const count = chat.messages.length;
   useEffect(() => {
     if (!count) return;
-    const nearEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 240;
+    const pane = pageViewport() ?? document.documentElement;
+    const nearEnd = pane.clientHeight + pane.scrollTop >= pane.scrollHeight - 240;
     if (first.current || nearEnd) end.current?.scrollIntoView({ block: 'end' });
     first.current = false;
   }, [count]);
@@ -350,7 +352,7 @@ export function GroupPage() {
         <div ref={end} />
       </div>
 
-      <div className="sticky bottom-[var(--mobile-nav-offset)] z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
+      <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
         {!user ? (
           <div className="flex justify-center py-1"><LoginArea /></div>
         ) : canWrite ? (

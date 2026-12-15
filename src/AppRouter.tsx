@@ -31,7 +31,7 @@ import { PageLoading } from "./components/PageLoading";
 import { Kept, type Place } from "./components/KeepAlive";
 import { useCurrentUser } from "./hooks/useCurrentUser";
 import { useSectionCounts } from "./hooks/useSectionCounts";
-import { rememberSection, samePlace, type Section, sectionOf } from "./lib/keptPages";
+import { MORE_PATH, rememberSection, samePlace, type Section, sectionOf } from "./lib/keptPages";
 
 // Every page but the chat list is its own download, so the first screen waits only for what it
 // shows: the page at the address being opened starts downloading with the app (see
@@ -63,7 +63,7 @@ const pages = {
   media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
   events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
-  more: () => import("./pages/social/MorePage").then(module => ({ default: module.MorePage })),
+  more: () => import("./pages/MorePage").then(module => ({ default: module.MorePage })),
   wrapped: () => import("./pages/social/WrappedPage"),
   insights: () => import("./pages/social/InsightsPage").then(module => ({ default: module.InsightsPage })),
   subscriptions: () => import("./pages/social/SubscriptionsPage").then(module => ({ default: module.SubscriptionsPage })),
@@ -113,6 +113,7 @@ function fetchOpeningPage(pathname: string) {
   const opening = pathname.startsWith("/chat/") ? [pages.chat]
     : pathname === "/social/notifications" ? [pages.socialLayout, pages.notifications]
     : pathname === "/social" || pathname === "/social/" ? [pages.socialLayout, pages.feed]
+    : sectionOf(pathname) === "more" || pathname === "/social/more" ? [pages.more]
     : pathname.startsWith("/social/") ? [pages.socialLayout]
     : /^\/(npub1|nprofile1|note1|nevent1|naddr1)/.test(pathname) ? [pages.nip19]
     : [];
@@ -122,7 +123,7 @@ fetchOpeningPage(window.location.pathname);
 
 /*
  * The app's sections. Each stays mounted once opened, hidden while another shows, so
- * switching between Messages, Social, Meeting, Wallet and Settings is instant and each comes
+ * switching between Messages, Social, Meeting and Settings is instant and each comes
  * back as it was left (the open chat, the feed and its place).
  */
 const SECTIONS: Record<Section, ReactNode> = {
@@ -158,7 +159,6 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/media" element={loading(<MediaPage />)} />
           <Route path="/social/events" element={loading(<EventsPage />)} />
           <Route path="/social/market" element={loading(<MarketPage />)} />
-          <Route path="/social/more" element={loading(<MorePage />)} />
           <Route path="/social/wrapped" element={loading(<WrappedPage />)} />
           <Route path="/social/insights" element={loading(<InsightsPage />)} />
           <Route path="/social/subscriptions" element={loading(<SubscriptionsPage />)} />
@@ -168,8 +168,7 @@ const SECTIONS: Record<Section, ReactNode> = {
       </Routes>
     </StoriesProvider>
   ),
-  // Wallet: Lightning wallet (Nostr Wallet Connect, or the built-in one).
-  wallet: loading(<WalletPage />),
+  more: loading(<MorePage />),
   meeting: loading(<MeetingHub />),
   settings: <StoriesProvider>{loading(<SettingsPage />)}</StoriesProvider>,
 };
@@ -178,6 +177,9 @@ const SECTION_ORDER = Object.keys(SECTIONS) as Section[];
 /** Pages outside the sections: opened fresh each time. */
 const OTHER_PAGES = (
   <Routes>
+    <Route path="/social/more" element={<Navigate to={MORE_PATH} replace />} />
+    {/* Wallet connections live in WalletProvider; sheets and payment intents end when the page closes. */}
+    <Route path="/wallet" element={loading(<WalletPage />)} />
     <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
     <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
       <Route path="/:nip19" element={loading(<NIP19Page />)} />

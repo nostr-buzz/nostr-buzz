@@ -1,9 +1,11 @@
 import { useSeoMeta } from '@unhead/react';
-import { Loader2, Plus, RefreshCw, Search } from 'lucide-react';
+import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { pageScrollSurface } from '@/lib/keptPages';
+import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
@@ -20,14 +22,13 @@ import { useFollowedTopics } from '@/hooks/useLists';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
 import type { SavedFeed } from '@/lib/social/dvmFeeds';
 import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
-import { openGlobalSearch } from '@/lib/globalSearch';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
 
 /** 'following', 'global', 'topics', or a saved custom feed's address. */
 type HomeMode = string;
-const HOLD_NEW = 'top-[calc(env(safe-area-inset-top)+6.75rem)]';
+const HOLD_NEW = 'top-[3.25rem] md:top-[calc(env(safe-area-inset-top)+6.75rem)]';
 
 /** Following or Global. */
 function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }) {
@@ -145,11 +146,9 @@ export default function SocialHome() {
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center gap-2 ps-4 pe-1 sm:px-6">
+        <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
           <h1 className="me-auto font-display text-xl font-bold">{t('Home')}</h1>
-          <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t('Search everything')} onClick={event => openGlobalSearch(event.currentTarget)}>
-            <Search className="size-5" />
-          </Button>
+          <HeaderSearchButton className="md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>
@@ -158,7 +157,7 @@ export default function SocialHome() {
         id={HOME_COMPOSER_ID}
         aria-label={t('New post')}
         tabIndex={-1}
-        className="scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="md:scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <PostComposer
           className={cn(
@@ -175,10 +174,10 @@ export default function SocialHome() {
       <Tabs.Root value={mode} onValueChange={(value) => {
         if (value === 'following' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value)) {
           setChosen(value);
-          window.scrollTo({ top: 0 });
+          pageScrollSurface().scrollTo({ top: 0 });
         }
       }}>
-        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
+        <div className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
           <Tabs.List
             ref={tabList}
             aria-label={t('Timeline')}

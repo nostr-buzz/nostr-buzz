@@ -1,8 +1,10 @@
 import { useSeoMeta } from '@unhead/react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrowserRouter, matchPath, useLocation } from 'react-router-dom';
 
 import { Landing } from '@/components/landing/Landing';
+import { MobileHeaderContext } from '@/contexts/MobileHeaderContext';
+import { PageLoading } from '@/components/PageLoading';
 import { SectionDock } from '@/components/SectionDock';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -48,13 +50,34 @@ function AppScreens() {
   const showSectionDock = mobile && !(user && matchPath('/chat/:id', pathname));
   const [full, setFull] = useState(() => !!user || pathname !== '/');
   const [counts, setCounts] = useState({ messenger: 0, social: 0 });
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = viewport.current;
+    if (!mobile || !pane) return;
+    const measure = () => pane.style.setProperty('--page-height', pane.clientHeight + 'px');
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => {
+      observer.disconnect();
+      pane.style.removeProperty('--page-height');
+    };
+  }, [mobile]);
   if (!full && (user || pathname !== '/')) setFull(true);
 
   return (
     <>
-      <Suspense>
-        {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
-      </Suspense>
+      <div className="page-frame">
+        {mobile && <div ref={setHeaderSlot} className="mobile-header-slot" />}
+        <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>
+          <MobileHeaderContext value={mobile ? headerSlot : null}>
+            <Suspense fallback={<PageLoading />}>
+              {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
+            </Suspense>
+          </MobileHeaderContext>
+        </div>
+      </div>
       {showSectionDock && <SectionDock {...counts} />}
     </>
   );
