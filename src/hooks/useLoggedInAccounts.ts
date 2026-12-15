@@ -1,7 +1,10 @@
 import { useNostr } from '@nostrify/react';
 import { useNostrLogin } from '@nostrify/react/login';
-import { useQuery } from '@tanstack/react-query';
-import { NSchema as n, NostrEvent, NostrMetadata } from '@nostrify/nostrify';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
+
+import { authorOptions } from '@/hooks/useAuthor';
+import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 
 export interface Account {
   id: string;
@@ -13,44 +16,15 @@ export interface Account {
 export function useLoggedInAccounts() {
   const { nostr } = useNostr();
   const { logins, setLogin, removeLogin } = useNostrLogin();
-
-  const { data: authors = [], isLoading } = useQuery({
-    queryKey: ['nostr', 'logins', logins.map((l) => l.id).join(';')],
-    queryFn: async () => {
-      const events = await nostr.query(
-        [{ kinds: [0], authors: logins.map((l) => l.pubkey) }],
-        { signal: AbortSignal.timeout(1500) },
-      );
-
-      return logins.map(({ id, pubkey }): Account => {
-        const event = events.find((e) => e.pubkey === pubkey);
-        try {
-          const metadata = n.json().pipe(n.metadata()).parse(event?.content);
-          return { id, pubkey, metadata, event };
-        } catch {
-          return { id, pubkey, metadata: {}, event };
-        }
-      });
-    },
-    retry: 3,
-  });
-
-  // Current user is the first login
-  const currentUser: Account | undefined = (() => {
-    const login = logins[0];
-    if (!login) return undefined;
-    const author = authors.find((a) => a.id === login.id);
-    return { metadata: {}, ...author, id: login.id, pubkey: login.pubkey };
-  })();
-
-  // Other users are all logins except the current one
-  const otherUsers = (authors || []).slice(1) as Account[];
-
+  const client = useQueryClient();
+  const relays = useDiscoveryRelays();
+  const profiles = useQueries({ queries: logins.map(login => authorOptions(client, nostr, login.pubkey, relays)) });
+  const authors: Account[] = logins.map(({ id, pubkey }, index) => ({ id, pubkey, metadata: {}, ...profiles[index].data }));
   return {
     authors,
-    currentUser,
-    otherUsers,
-    isLoading,
+    currentUser: authors[0],
+    otherUsers: authors.slice(1),
+    isLoading: profiles[0]?.isLoading ?? false,
     setLogin,
     removeLogin,
   };
