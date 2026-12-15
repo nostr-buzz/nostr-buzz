@@ -223,3 +223,17 @@ export function ArticleListSkeleton() {
     </div>
   );
 }
+
+export function NotificationRowsSkeleton() {
+  return <div role="group" aria-busy="true" aria-label={t('Loading')}>
+    {[0, 1, 2, 3, 4].map(row => (
+      <div key={row} aria-hidden="true" className="flex gap-3 border-b px-4 py-3">
+        <Skeleton className="mt-1 size-7 shrink-0 rounded-lg" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex items-center justify-between"><Skeleton className="size-8 rounded-full" /><Skeleton className="h-3 w-16" /></div>
+          <Skeleton className="h-4 w-3/4" />
+        </div>
+      </div>
+    ))}
+  </div>;
+}

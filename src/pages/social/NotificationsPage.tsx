@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { nip19 } from 'nostr-tools';
 
+import { NotificationRowsSkeleton } from '@/components/loading/ContentSkeletons';
 import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import { MessageText } from '@/components/chat/MessageText';
@@ -93,24 +94,8 @@ export default function NotificationsPage() {
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Notifications')}</h1>
-          {user && (
-            <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={() => void markAllRead()} disabled={unread === 0}
-                aria-label={t('Mark all as read')} title={t('Mark all as read')}
-                className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 motion-safe:transition-colors sm:px-3.5 pointer-coarse:h-11 pointer-coarse:min-w-11">
-                <CheckCheck aria-hidden="true" className="size-4" />
-                <span className="hidden sm:inline">{t('Mark all as read')}</span>
-              </button>
-              <button type="button" aria-pressed={followsOnly} onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
-                className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
-                  followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
-                {followsOnly ? <Check aria-hidden="true" className="size-4" /> : <UsersRound aria-hidden="true" className="size-4" />}
-                {t('People I follow')}
-              </button>
-            </div>
-          )}
+        <div className="flex min-h-14 items-center ps-4 sm:ps-6">
+          <h1 className="min-w-0 font-display text-xl font-bold wrap-anywhere">{t('Notifications')}</h1>
         </div>
         {user && (
           <nav aria-label={t('Notification filters')}
@@ -120,7 +105,7 @@ export default function NotificationsPage() {
               return (
                 <Link key={option.id} to={option.id === 'all' ? '/social/notifications' : `?filter=${option.id}`} replace
                   aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
-                  className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-10',
+                  className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
                     active ? 'border-foreground bg-foreground text-background' : 'border-transparent bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground')}>
                   {option.icon && <option.icon aria-hidden="true" className={cn('size-4', option.iconClassName)} />}
                   {t(option.label)}
@@ -130,10 +115,26 @@ export default function NotificationsPage() {
           </nav>
         )}
       </SocialHeader>
+      {user && (
+        <div role="group" aria-label={t('Notifications')}
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-2 sm:px-6">
+          <button type="button" aria-pressed={followsOnly} onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
+            className={cn('inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border px-3.5 text-start text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',
+              followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+            {followsOnly ? <Check aria-hidden="true" className="size-4 shrink-0" /> : <UsersRound aria-hidden="true" className="size-4 shrink-0" />}
+            {t('People I follow')}
+          </button>
+          <button type="button" onClick={() => void markAllRead()} disabled={unread === 0}
+            className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full px-2.5 text-start text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 motion-safe:transition-colors">
+            <CheckCheck aria-hidden="true" className="size-4 shrink-0" />
+            {t('Mark all as read')}
+          </button>
+        </div>
+      )}
       {!user ? (
         <FeedEmpty>{t('Join to see who likes, reposts and replies to your posts.')}</FeedEmpty>
       ) : (isLoading || (followsOnly && follows.isPending)) && activity.length === 0 ? (
-        Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />)
+        filter.id === 'mentions' ? Array.from({ length: 5 }, (_, index) => <PostSkeleton key={index} />) : <NotificationRowsSkeleton />
       ) : activity.length === 0 ? (
         <>
           <FeedEmpty>

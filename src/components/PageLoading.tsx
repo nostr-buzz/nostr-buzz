@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 
 import {
   ArticleListSkeleton, LoadingRows as Rows, ChatListSkeleton, EmojiPackSkeleton, EventsSkeleton, GroupChatSkeleton, MarketSkeleton,
-  MessagesSkeleton, PackGridSkeleton, PhotoSkeleton, PostSkeleton, ReaderSkeleton,
+  MessagesSkeleton, NotificationRowsSkeleton, PackGridSkeleton, PhotoSkeleton, PostSkeleton, ReaderSkeleton,
   ReportSkeleton, StreamCardsSkeleton, SubscriptionSkeleton, TransactionSkeleton,
 } from '@/components/loading/ContentSkeletons';
 import { PageHeader } from '@/components/PageHeader';
@@ -144,7 +144,7 @@ const socialContent: Record<string, ReactNode> = {
   '/social/reads/write': <div className="space-y-6 p-6"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-11 w-full" /><Skeleton className="h-56 w-full" /></div>,
   '/social/people': <Rows round />, '/social/packs': <PackGridSkeleton />, '/social/communities': <Rows />,
   '/social/groups': <Rows />, '/social/lists': <Rows />, '/social/badges': <Rows />,
-  '/social/rooms': <Rows round />, '/social/notifications': <Rows round count={6} />,
+  '/social/rooms': <Rows round />,
   '/social/emojis': <EmojiPackSkeleton />, '/social/live': <StreamCardsSkeleton />,
   '/social/events': <EventsSkeleton />, '/social/market': <MarketSkeleton />, '/social/media': <PhotoSkeleton />,
   '/social/wrapped': <CenterCard />, '/social/insights': <ReportSkeleton />, '/social/subscriptions': <SubscriptionSkeleton />,
@@ -190,8 +190,16 @@ export function PageLoading({ shell = false }: { shell?: boolean }) {
     const detail = path.startsWith('/social/groups/');
     let body = socialContent[path];
     if (detail) body = <GroupChatSkeleton />;
+    if (path === '/social/notifications') {
+      body = user ? <>
+        <div className="flex flex-wrap justify-between gap-2 border-b px-4 py-2 sm:px-6">
+          <Skeleton className="h-11 w-32 rounded-full" /><Skeleton className="h-11 w-28 rounded-full" />
+        </div>
+        {params.get('filter') === 'mentions' ? <Feed /> : <NotificationRowsSkeleton />}
+      </> : <CenterCard />;
+    }
     if (path === '/social/explore') body = ['people', 'topics'].includes(params.get('view') ?? '') ? <Rows round /> : <Feed />;
-    content = <SocialFrame shell={shell}><Toolbar tabs={tabbedPages.has(path)} />
+    content = <SocialFrame shell={shell}><Toolbar tabs={tabbedPages.has(path) && (path !== '/social/notifications' || !!user)} />
       {social ? body ?? <CenterCard /> : permalink(path.slice(1), params)}
     </SocialFrame>;
   }
