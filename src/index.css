@@ -635,8 +635,7 @@ body[data-scroll-locked] > .os-scrollbar,
   overflow: visible;
 }
 
-:root[data-short-viewport][data-fill-screen]:not([data-keyboard]) .page-frame,
-:root[data-short-viewport][data-fill-screen]:not([data-keyboard]):not(:has(.mobile-section-nav)) .app-viewport {
+:root[data-short-viewport][data-fill-screen]:not([data-keyboard]) .page-frame {
   position: absolute;
   height: calc(100dvh + var(--viewport-missing, 0px));
 }
@@ -649,10 +648,6 @@ body[data-scroll-locked] > .os-scrollbar,
   :root:has(.page-frame), :root:has(.page-frame) body {
     overflow: hidden;
     overscroll-behavior: none;
-  }
-
-  body:has(.page-frame) > .os-scrollbar {
-    display: none;
   }
 
   /* One viewport owns the header, scroll pane and dock. They resize together on rotation. */
@@ -719,10 +714,14 @@ body[data-scroll-locked] > .os-scrollbar,
     background-image: none;
   }
 
-  .page-frame:has(> .mobile-section-nav) .app-viewport {
-    /* The inbox fills the middle row. The dock already occupies the home indicator area. */
+  /* Both the inbox and the open conversation live in the frame's middle row.
+     A second fixed viewport here can move the composer separately during a swipe. */
+  .page-viewport .app-viewport {
     position: static;
-    height: 100%;
+    height: var(--page-height, 100dvh);
+  }
+
+  .page-frame:has(> .mobile-section-nav) .app-viewport {
     --safe-bottom: 0px;
   }
 

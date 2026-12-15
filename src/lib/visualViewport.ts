@@ -179,6 +179,7 @@ export function trackVisualViewport(): () => void {
   let lastX = 0;
   let lastY = 0;
   let moved = false;
+  const nativeContainment = CSS.supports('overscroll-behavior', 'contain');
   const onTouchStart = (event: TouchEvent) => {
     const touch = event.touches[0];
     lastX = touch.clientX;
@@ -188,6 +189,10 @@ export function trackVisualViewport(): () => void {
 
   // Let only real scroll areas follow the finger, and never chain past their edges into the page.
   const onTouchMove = (event: TouchEvent) => {
+    if (nativeContainment) {
+      moved = true;
+      return;
+    }
     if (event.touches.length !== 1 || !event.cancelable || !inShell(event.target)) return;
     const touch = event.touches[0];
     const dx = touch.clientX - lastX;
@@ -230,7 +235,7 @@ export function trackVisualViewport(): () => void {
   viewport?.addEventListener('scroll', onViewportChange);
   window.addEventListener('scroll', resetScroll);
   document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
-  document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+  document.addEventListener('touchmove', onTouchMove, { passive: nativeContainment, capture: true });
   document.addEventListener('touchend', onTouchEnd, { passive: false, capture: true });
 
   return () => {
