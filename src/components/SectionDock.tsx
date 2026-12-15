@@ -20,7 +20,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
   return (
     <nav aria-label={t('Sections')}
       className="mobile-section-nav safe-sides relative z-30 shrink-0 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-3 items-stretch px-2">
+      <div className="mx-auto grid h-full max-w-lg grid-cols-3 items-stretch px-2">
         {sectionDestinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;
           const count = to === '/' ? messenger : to === '/social' ? social : 0;
@@ -35,7 +35,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
                 scrollPageToTop(inbox ?? undefined);
               }}
               className={cn(
-                'group flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-xs leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',
+                'group flex min-w-0 flex-col items-center justify-end gap-0.5 rounded-xl pb-1 text-xs leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',
                 active ? 'font-semibold text-foreground dark:text-white' : 'text-muted-foreground hover:text-foreground dark:text-neutral-400',
               )}>
               <span className={cn('relative grid h-8 w-14 place-items-center rounded-full motion-safe:transition-colors',

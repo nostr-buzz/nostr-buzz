@@ -3,6 +3,7 @@ import { type DragEvent, lazy, Suspense, useEffect, useRef, useState } from 'rea
 import { useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
+import { ComposerSkeleton } from '@/components/loading/ContentSkeletons';
 import { ChatNoticeAnchor } from '@/components/NoticeStack';
 import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
@@ -134,7 +135,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
       ) : (
         <>
           {other && conversation.isRequest && <RequestNotice pubkey={other} />}
-          <Suspense fallback={<div role="status" aria-label={t('Loading message editor')} className="h-16 shrink-0 border-t bg-background" />}>
+          <Suspense fallback={<ComposerSkeleton />}>
             <Composer
               ref={composer}
               key={`${conversationId}:${basic}:${editing?.id ?? ''}`}

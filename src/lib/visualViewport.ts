@@ -10,7 +10,7 @@
  *   shell always fills exactly the visible area and the composer sits on the keyboard;
  * - sets `data-keyboard` on <html> while the keyboard is open (drops the bottom safe-area padding);
  * - locks the page itself: inside the shell only real scroll areas (message list, chat list...)
- *   move with the finger, and any stray page scroll snaps back;
+ *   move with the finger, including while the keyboard opens;
  * - focuses the composer (`data-keyboard-anchor`) without letting iOS scroll the page.
  *
  * Dialogs and sheets live outside the shell, so iOS keeps revealing their fields as usual.
@@ -46,17 +46,12 @@ export function isAppleTouchDevice(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-/** Let WebKit choose its drawable area. Never infer it from the physical screen height. */
+/** Keep the native viewport stable. The page frame owns the optional bottom inset. */
 export function setInstalledViewportFit(fill: boolean) {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-  if (!meta) return;
-  const fit = `viewport-fit=${fill ? 'cover' : 'contain'}`;
-  const directives = meta.content.split(',').map(value => value.trim());
-  if (directives.includes(fit)) return;
-  meta.content = [...directives.filter(value => !/^viewport-fit\s*=/i.test(value)), fit].join(', ');
+  document.documentElement.toggleAttribute('data-inset-app-bottom', !fill);
 }
 
-/** Keep portaled forms inside the visible area on every route, including on rotation. */
+/** Fit the keyboard and reveal focused fields inside their own scroll pane. */
 export function trackDialogViewport(): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
@@ -102,10 +97,10 @@ export function trackDialogViewport(): () => void {
     revealOnFocus = false;
     const field = document.activeElement;
     if (!reveal || !isTextField(field)) return;
-    const dialog = field.closest<HTMLElement>('[role="dialog"]');
-    if (!dialog) return;
+    const container = field.closest('[role="dialog"], .app-viewport');
+    if (!container) return;
     const scroller = scrollArea(field.parentElement, true);
-    if (!scroller || !dialog.contains(scroller)) return;
+    if (!scroller || !container.contains(scroller)) return;
     const bounds = scroller.getBoundingClientRect();
     const rect = field.getBoundingClientRect();
     if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 8;
@@ -143,25 +138,6 @@ export function trackDialogViewport(): () => void {
 export function trackVisualViewport(): () => void {
   const root = document.documentElement;
   root.setAttribute('data-app-shell', '');
-
-  // The page never scrolls: the shell is fixed. Undo anything iOS does on its own,
-  // unless it is revealing a field in a dialog (those sit outside the shell).
-  const resetScroll = () => {
-    const focused = document.activeElement;
-    if (isTextField(focused) && !inShell(focused)) return;
-    if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
-  };
-  // Keep a focused field of the shell (e.g. in settings) visible inside its own pane.
-  const revealFocused = () => {
-    const focused = document.activeElement;
-    if (isTextField(focused) && inShell(focused) && root.hasAttribute('data-keyboard')) {
-      focused.scrollIntoView({ block: 'nearest' });
-    }
-  };
-  const onViewportChange = () => {
-    resetScroll();
-    revealFocused();
-  };
 
   let lastX = 0;
   let lastY = 0;
@@ -217,18 +193,11 @@ export function trackVisualViewport(): () => void {
     requestAnimationFrame(() => requestAnimationFrame(() => field.style.removeProperty('transform')));
   };
 
-  const viewport = window.visualViewport;
-  viewport?.addEventListener('resize', onViewportChange);
-  viewport?.addEventListener('scroll', onViewportChange);
-  window.addEventListener('scroll', resetScroll);
   document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
   document.addEventListener('touchmove', onTouchMove, { passive: nativeContainment, capture: true });
   document.addEventListener('touchend', onTouchEnd, { passive: false, capture: true });
 
   return () => {
-    viewport?.removeEventListener('resize', onViewportChange);
-    viewport?.removeEventListener('scroll', onViewportChange);
-    window.removeEventListener('scroll', resetScroll);
     document.removeEventListener('touchstart', onTouchStart, { capture: true });
     document.removeEventListener('touchmove', onTouchMove, { capture: true });
     document.removeEventListener('touchend', onTouchEnd, { capture: true });

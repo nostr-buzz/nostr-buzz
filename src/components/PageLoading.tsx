@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 
 import {
   ArticleListSkeleton, LoadingRows as Rows, ChatListSkeleton, EmojiPackSkeleton, EventsSkeleton, GroupChatSkeleton, MarketSkeleton,
-  MessagesSkeleton, PackGridSkeleton, PhotoSkeleton, PostSkeleton, ReaderSkeleton,
+  ComposerSkeleton, FeedSkeleton, MessagesSkeleton, NotificationRowsSkeleton, PackGridSkeleton, PhotoSkeleton, ReaderSkeleton,
   ReportSkeleton, StreamCardsSkeleton, SubscriptionSkeleton, TransactionSkeleton,
 } from '@/components/loading/ContentSkeletons';
 import { PageHeader } from '@/components/PageHeader';
@@ -35,22 +35,27 @@ function CenterCard({ video = false }: { video?: boolean }) {
 
 function Conversation() {
   return <div className="chat-wallpaper flex h-full min-h-0 flex-col overflow-hidden">
-    <div className="app-bar gap-3 border-b bg-background px-4">
-      <Skeleton className="size-10 rounded-full" /><Skeleton className="h-4 w-32" />
+    <div className="app-bar gap-1.5 border-b bg-background px-2 md:gap-2 md:px-4">
+      <Skeleton className="size-10 shrink-0 rounded-full md:hidden" />
+      <div className="flex min-w-0 flex-1 items-center gap-3 p-1">
+        <Skeleton className="size-10 shrink-0 rounded-full" />
+        <div className="min-w-0 flex-1 space-y-1"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div>
+      </div>
+      <Skeleton className="size-10 rounded-full" /><Skeleton className="size-10 rounded-full" />
     </div>
-    <div className="mt-auto min-h-0 overflow-hidden"><MessagesSkeleton /></div>
-    <div className="flex shrink-0 items-center gap-2 border-t bg-background px-3 pt-2 pb-[max(0.5rem,var(--safe-bottom))]">
-      <Skeleton className="h-11 flex-1 rounded-full" /><Skeleton className="size-11 rounded-full" />
-    </div>
+    <div className="flex min-h-0 flex-1 flex-col justify-end overflow-clip pb-3"><MessagesSkeleton /></div>
+    <ComposerSkeleton />
   </div>;
 }
 
 function Messenger({ chat, shell }: { chat: boolean; shell: boolean }) {
   if (chat && !shell) return <Conversation />;
   return <div className="flex h-full min-h-0">
-    <div className={cn('w-full flex-col bg-background md:flex md:w-[clamp(19rem,32vw,25rem)] md:border-e', chat && 'hidden')}>
+    <div className={cn('min-h-0 w-full flex-col overflow-clip bg-background md:flex md:w-[clamp(19rem,32vw,25rem)] md:border-e', chat ? 'hidden' : 'flex')}>
       <div className="app-bar justify-between px-3"><Skeleton className="h-7 w-28" /><Skeleton className="size-10 rounded-full" /></div>
-      <Skeleton className="mx-3 my-3 h-9 rounded-full" /><ChatListSkeleton />
+      <div className="px-3 pb-2"><Skeleton className="h-10 rounded-full" /></div>
+      <div className="flex shrink-0 px-3 pb-2">{[0, 1].map(tab => <div key={tab} className="grid h-11 flex-1 place-items-center"><Skeleton className="h-4 w-16" /></div>)}</div>
+      <div className="min-h-0 flex-1 overflow-clip px-2"><ChatListSkeleton /></div>
     </div>
     <div className={cn('min-w-0 flex-1', !chat && 'hidden md:grid md:place-items-center')}>
       {chat ? <Conversation /> : <CenterCard />}
@@ -65,7 +70,7 @@ function More() {
         <Skeleton className="h-5 w-1/2" /><Skeleton className="size-9 rounded-xl" />
       </div>)}
     </div>
-    <div className="grid gap-6 px-4 md:grid-cols-2 md:px-8"><Rows /><Rows /></div>
+    <div className="grid gap-6 px-4 md:grid-cols-2 md:px-8"><Rows count={4} /><Rows count={4} /></div>
   </div>;
 }
 
@@ -104,14 +109,10 @@ function Meeting() {
   </div>;
 }
 
-function Feed() {
-  return <>{[0, 1, 2, 3].map(i => <PostSkeleton key={i} />)}</>;
-}
-
 function Profile() {
   return <><Skeleton className="aspect-[3/1] rounded-none" />
     <div className="space-y-3 px-4 pb-6"><Skeleton className="relative -mt-10 size-20 rounded-full ring-4 ring-background sm:-mt-16 sm:size-32" />
-      <Skeleton className="h-6 w-40" /><Skeleton className="h-4 w-32" /><Skeleton className="h-4 w-2/3" /></div><Feed /></>;
+      <Skeleton className="h-6 w-40" /><Skeleton className="h-4 w-32" /><Skeleton className="h-4 w-2/3" /></div><FeedSkeleton /></>;
 }
 
 function permalink(identifier: string, params: URLSearchParams): ReactNode {
@@ -120,14 +121,14 @@ function permalink(identifier: string, params: URLSearchParams): ReactNode {
     if (event.type === 'npub' || event.type === 'nprofile') {
       return ['following', 'followers'].includes(params.get('list') ?? '') ? <Rows round /> : <Profile />;
     }
-    if (event.type === 'note' || event.type === 'nevent') return <Feed />;
+    if (event.type === 'note' || event.type === 'nevent') return <FeedSkeleton />;
     if (event.type === 'naddr') {
       switch (event.data.kind) {
         case 30023: return <ReaderSkeleton />;
         case 30030: return <EmojiPackSkeleton />;
         case 30311: case 34235: case 34236: return <CenterCard video />;
         case 30000: case 39089: case 39092: return <Rows round />;
-        case 34550: return <><Skeleton className="aspect-[3/1]" /><Feed /></>;
+        case 34550: return <><Skeleton className="aspect-[3/1]" /><FeedSkeleton /></>;
         case 39000: return <GroupChatSkeleton />;
         case 30402: return <><Skeleton className="aspect-square" /><CenterCard /></>;
         case 31922: case 31923: case 30009: return <CenterCard />;
@@ -140,11 +141,11 @@ function permalink(identifier: string, params: URLSearchParams): ReactNode {
 const socialContent: Record<string, ReactNode> = {
   '/social': <><div className="space-y-4 border-b p-4"><div className="flex items-center gap-3">
     <Skeleton className="size-10 rounded-full" /><Skeleton className="h-5 w-2/3" /></div>
-    <Skeleton className="ms-auto h-9 w-20 rounded-full" /></div><Skeleton className="mx-4 my-3 h-5 w-36" /><Feed /></>, '/social/bookmarks': <Feed />, '/social/reads': <ArticleListSkeleton />,
+    <Skeleton className="ms-auto h-9 w-20 rounded-full" /></div><Skeleton className="mx-4 my-3 h-5 w-36" /><FeedSkeleton /></>, '/social/bookmarks': <FeedSkeleton />, '/social/reads': <ArticleListSkeleton />,
   '/social/reads/write': <div className="space-y-6 p-6"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-11 w-full" /><Skeleton className="h-56 w-full" /></div>,
   '/social/people': <Rows round />, '/social/packs': <PackGridSkeleton />, '/social/communities': <Rows />,
   '/social/groups': <Rows />, '/social/lists': <Rows />, '/social/badges': <Rows />,
-  '/social/rooms': <Rows round />, '/social/notifications': <Rows round count={6} />,
+  '/social/rooms': <Rows round />,
   '/social/emojis': <EmojiPackSkeleton />, '/social/live': <StreamCardsSkeleton />,
   '/social/events': <EventsSkeleton />, '/social/market': <MarketSkeleton />, '/social/media': <PhotoSkeleton />,
   '/social/wrapped': <CenterCard />, '/social/insights': <ReportSkeleton />, '/social/subscriptions': <SubscriptionSkeleton />,
@@ -157,7 +158,7 @@ const tabbedPages = new Set([
 ]);
 
 function SocialFrame({ shell, children }: { shell: boolean; children: ReactNode }) {
-  const column = <div className="min-w-0 w-full max-w-2xl bg-card sm:border-x">{children}</div>;
+  const column = <div className="min-h-dvh min-w-0 w-full max-w-2xl bg-card sm:border-x">{children}</div>;
   if (!shell) return children;
   return <div className="mx-auto flex max-w-7xl justify-center">
     <div className="hidden shrink-0 space-y-6 p-4 md:block md:w-20 xl:w-60">
@@ -190,12 +191,22 @@ export function PageLoading({ shell = false }: { shell?: boolean }) {
     const detail = path.startsWith('/social/groups/');
     let body = socialContent[path];
     if (detail) body = <GroupChatSkeleton />;
-    if (path === '/social/explore') body = ['people', 'topics'].includes(params.get('view') ?? '') ? <Rows round /> : <Feed />;
-    content = <SocialFrame shell={shell}><Toolbar tabs={tabbedPages.has(path)} />
+    if (path === '/social/notifications') {
+      body = user ? <>
+        <div className="flex flex-wrap justify-between gap-2 border-b px-4 py-2 sm:px-6">
+          <Skeleton className="h-11 w-32 rounded-full" /><Skeleton className="h-11 w-28 rounded-full" />
+        </div>
+        {params.get('filter') === 'mentions' ? <FeedSkeleton /> : <NotificationRowsSkeleton />}
+      </> : <CenterCard />;
+    }
+    if (path === '/social/explore') body = ['people', 'topics'].includes(params.get('view') ?? '') ? <Rows round /> : <FeedSkeleton />;
+    content = <SocialFrame shell={shell}><Toolbar tabs={tabbedPages.has(path) && (path !== '/social/notifications' || !!user)} />
       {social ? body ?? <CenterCard /> : permalink(path.slice(1), params)}
     </SocialFrame>;
   }
-  return <div role="status" aria-label={t('Loading')} aria-busy="true" className="h-full min-h-0 w-full">
+  const messenger = user && (path === '/' || path.startsWith('/chat/'));
+  return <div role="status" aria-label={t('Loading')} aria-busy="true" className={cn('w-full',
+    messenger ? 'h-full min-h-0' : 'min-h-dvh', messenger && shell && 'app-viewport overflow-hidden')}>
     <div aria-hidden="true" className="pointer-events-none h-full min-h-0">{content}</div>
   </div>;
 }
