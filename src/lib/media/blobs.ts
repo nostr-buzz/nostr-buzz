@@ -16,13 +16,14 @@ export type MediaKind = 'image' | 'video' | 'audio' | 'file';
  * 'avatar' and 'photo' are pictures made smaller by our server first (lib/media/pictures.ts);
  * 'image' is always the original.
  */
-export type BlobKind = MediaKind | 'emoji' | 'thumbnail' | PictureSize;
+export type BlobKind = MediaKind | 'emoji' | 'thumbnail' | 'original-avatar' | PictureSize;
 
 const mediaKindOf = (kind: BlobKind): MediaKind => (kind === 'video' || kind === 'audio' || kind === 'file' ? kind : 'image');
 
 /** A resizable kind for a link our server can't resize is the original, under one cache key. */
 function plainKind(url: string, kind: BlobKind): BlobKind {
-  return (kind === 'avatar' || kind === 'photo') && !resizedPictureUrl(url, kind) ? 'image' : kind;
+  if (kind === 'avatar' && !resizedPictureUrl(url, kind)) return 'original-avatar';
+  return kind === 'photo' && !resizedPictureUrl(url, kind) ? 'image' : kind;
 }
 
 export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
@@ -185,27 +186,31 @@ const EMOJI_CACHE = 'nostr-buzz-emoji-v1';
 const MAX_STORED_EMOJI_BYTES = 1024 * 1024;
 const MAX_STORED_EMOJI = 1500;
 
-async function storedEmoji(url: string): Promise<Blob | undefined> {
+const AVATAR_CACHE = 'nostr-buzz-avatars-v1';
+const AVATAR_REFRESH_MS = 3 * 24 * 60 * 60 * 1000;
+
+async function storedRaster(url: string, cacheName: string) {
   try {
     if (typeof caches === 'undefined') return undefined;
-    const response = await (await caches.open(EMOJI_CACHE)).match(url);
+    const response = await (await caches.open(cacheName)).match(url);
     if (!response) return undefined;
     const blob = await response.blob();
     const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    return RASTER.test(type) && blob.size > 0 ? new Blob([blob], { type }) : undefined;
+    if (RASTER.test(type) && blob.size > 0) return { blob: new Blob([blob], { type }), savedAt: Number(response.headers.get('x-cached-at')) };
   } catch {
     return undefined;
   }
 }
 
-async function storeEmoji(url: string, blob: Blob): Promise<void> {
+async function storeRaster(url: string, blob: Blob, cacheName: string): Promise<void> {
   try {
-    if (typeof caches === 'undefined' || blob.size > MAX_STORED_EMOJI_BYTES || !RASTER.test(blob.type)) return;
-    const cache = await caches.open(EMOJI_CACHE);
-    await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
+    const avatar = cacheName === AVATAR_CACHE;
+    if (typeof caches === 'undefined' || blob.size > (avatar ? 512 * 1024 : MAX_STORED_EMOJI_BYTES) || !RASTER.test(blob.type)) return;
+    const cache = await caches.open(cacheName);
+    await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type, 'x-cached-at': String(Date.now()) } }));
     // Entries are listed oldest first.
     const keys = await cache.keys();
-    for (const key of keys.slice(0, Math.max(0, keys.length - MAX_STORED_EMOJI))) await cache.delete(key);
+    for (const key of keys.slice(0, Math.max(0, keys.length - (avatar ? 200 : MAX_STORED_EMOJI)))) await cache.delete(key);
   } catch {
     // Storage is full or blocked (private window): the emoji still shows from memory.
   }
@@ -245,7 +250,7 @@ async function download(url: string, kind: BlobKind, signal: AbortSignal, report
   }
   try {
     const blob = await downloadBlob(url, kind, signal, report);
-    if (kind === 'emoji') void storeEmoji(url, blob);
+    if (kind === 'emoji') void storeRaster(url, blob, EMOJI_CACHE);
     return blob;
   } catch (error) {
     if (signal.aborted) throw error;
@@ -253,10 +258,10 @@ async function download(url: string, kind: BlobKind, signal: AbortSignal, report
     const original = kind === 'emoji' ? unwrappedImageUrl(url) : undefined;
     if (original) {
       const blob = await downloadBlob(original, kind, signal, report);
-      void storeEmoji(url, blob);
+      void storeRaster(url, blob, EMOJI_CACHE);
       return blob;
     }
-    const picture = kind === 'image' || kind === 'avatar' || kind === 'photo';
+    const picture = kind === 'image' || kind === 'avatar' || kind === 'original-avatar' || kind === 'photo';
     const fallback = picture && !(error instanceof MediaTooLargeError) ? proxied(url) : undefined;
     if (!fallback) throw error;
     return downloadBlob(fallback, kind, signal, report);
@@ -314,7 +319,18 @@ export function acquireBlobUrl(url: string, wanted: BlobKind, onProgress?: (prog
       for (const listener of created.listeners) listener(created.progress);
     };
     created.promise = (async () => {
-      const blob = (kind === 'emoji' ? await storedEmoji(url) : undefined) ?? await download(url, kind, controller.signal, report);
+      const avatar = kind === 'avatar' || kind === 'original-avatar';
+      const address = kind === 'avatar' ? resizedPictureUrl(url, kind) ?? url : url;
+      const persistAvatar = avatar && /^https?:\/\//i.test(url) && !/^static\d*\.klipy\.com$/i.test(new URL(url).hostname);
+      const cacheName = persistAvatar ? AVATAR_CACHE : kind === 'emoji' ? EMOJI_CACHE : undefined;
+      const saved = cacheName && await storedRaster(address, cacheName);
+      const fetchBlob = () => download(url, kind, controller.signal, report);
+      const blob = saved ? saved.blob : await fetchBlob();
+      if (persistAvatar && !saved) void storeRaster(address, blob, AVATAR_CACHE);
+      if (persistAvatar && saved && Date.now() - saved.savedAt > AVATAR_REFRESH_MS) {
+        // A host can replace the bytes at the same URL. Keep the saved picture visible meanwhile.
+        void fetchBlob().then(fresh => storeRaster(address, fresh, AVATAR_CACHE)).catch(() => undefined);
+      }
       created.objectUrl = URL.createObjectURL(blob);
       created.bytes = blob.size;
       cachedBytes += blob.size;

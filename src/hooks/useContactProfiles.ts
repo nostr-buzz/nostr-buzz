@@ -1,8 +1,9 @@
-import { type NostrEvent, type NostrMetadata, NSchema as n } from '@nostrify/nostrify';
+import type { NostrFilter, NostrMetadata } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { authorKey, cachedAuthor, rememberAuthor } from '@/lib/authorCache';
 
 export interface ContactProfile {
   pubkey: string;
@@ -10,45 +11,56 @@ export interface ContactProfile {
   emojiTags?: readonly string[][];
 }
 
-export function parseMetadata(event: NostrEvent): NostrMetadata | undefined {
-  const parsed = n.json().pipe(n.metadata()).safeParse(event.content);
-  return parsed.success ? parsed.data : undefined;
-}
-
 /** Load the requested profiles together and reuse the newest metadata in individual profiles. */
 export function useContactProfiles(pubkeys: string[] | undefined) {
   const { nostr } = useNostr();
   const relays = useDiscoveryRelays();
-  const queryClient = useQueryClient();
+  const client = useQueryClient();
+  const keys = pubkeys ?? [];
+  const contacts = (): ContactProfile[] => keys.map(pubkey => {
+    const cached = cachedAuthor(client, pubkey);
+    return { pubkey, metadata: cached?.metadata, emojiTags: cached?.event.tags };
+  });
 
-  return useQuery({
-    queryKey: ['nostr', 'contact-profiles', pubkeys ?? []],
-    enabled: !!pubkeys && pubkeys.length > 0,
+  return useQuery<ContactProfile[]>({
+    queryKey: ['nostr', 'contact-profiles', keys],
+    enabled: keys.length > 0,
+    refetchOnWindowFocus: true,
     staleTime: 10 * 60 * 1000,
-    queryFn: async ({ signal }): Promise<ContactProfile[]> => {
-      const list = pubkeys ?? [];
-      const filters = [];
-      for (let i = 0; i < list.length; i += 150) {
-        const chunk = list.slice(i, i + 150);
-        filters.push({ kinds: [0], authors: chunk, limit: chunk.length });
+    initialDataUpdatedAt: 0,
+    initialData: () => {
+      const known = contacts();
+      return known.some(contact => contact.metadata) ? known : undefined;
+    },
+    queryFn: async ({ signal }) => {
+      const groups = new Map<number | undefined, string[]>();
+      for (const pubkey of new Set(keys)) {
+        const cached = cachedAuthor(client, pubkey);
+        if (cached && Date.now() - (client.getQueryState(authorKey(pubkey))?.dataUpdatedAt ?? 0) < 300_000) continue;
+        const since = cached && cached.event.created_at + 1;
+        const authors = groups.get(since) ?? [];
+        authors.push(pubkey);
+        groups.set(since, authors);
       }
-      const events = await nostr.query(filters, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]), relays });
-      const latest = new Map<string, NostrEvent>();
-      for (const event of events) {
-        const current = latest.get(event.pubkey);
-        if (!current || current.created_at < event.created_at) latest.set(event.pubkey, event);
-      }
-      return list.map((pubkey) => {
-        const event = latest.get(pubkey);
-        const key = ['nostr', 'author', pubkey];
-        const cached = queryClient.getQueryData<{ event?: NostrEvent; metadata?: NostrMetadata }>(key);
-        if (event && (!cached?.event || event.created_at > cached.event.created_at)) {
-          const metadata = parseMetadata(event);
-          queryClient.setQueryData(key, { event, metadata });
-          return { pubkey, metadata, emojiTags: event.tags };
+      const filters: NostrFilter[] = [];
+      for (const [since, authors] of groups) {
+        for (let i = 0; i < authors.length; i += 150) {
+          const chunk = authors.slice(i, i + 150);
+          filters.push({ kinds: [0], authors: chunk, limit: chunk.length, since });
         }
-        return { pubkey, metadata: cached?.metadata, emojiTags: cached?.event?.tags };
-      });
+      }
+      // Keep REQ messages small even when every saved profile has a different timestamp.
+      const wanted = new Set(keys);
+      for (let i = 0; i < filters.length; i += 20) {
+        const events = await nostr.query(filters.slice(i, i + 20), {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]), relays,
+        });
+        signal.throwIfAborted();
+        for (const event of events) {
+          if (wanted.has(event.pubkey)) rememberAuthor(client, event.pubkey, event);
+        }
+      }
+      return contacts();
     },
   });
 }

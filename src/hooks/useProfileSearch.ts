@@ -5,8 +5,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
 import { useEffect, useState } from 'react';
 
+import { cachedAuthor, rememberAuthor } from '@/lib/authorCache';
 import { useBlockedSet } from '@/hooks/useBlockList';
-import { type ContactProfile, parseMetadata } from '@/hooks/useContactProfiles';
+import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 
 const searchRelays = ['wss://relay.ditto.pub/', 'wss://search.nos.today/'];
@@ -55,8 +56,10 @@ export function useProfileSearch(input: string, enabled = true) {
     staleTime: 60_000,
     retry: false,
     queryFn: async ({ signal }): Promise<ContactProfile[]> => {
-      const filter: NostrFilter = key ? { kinds: [0], authors: [key], limit: 1 } : { kinds: [0], search: term, limit: 40 };
+      const known = key ? cachedAuthor(queryClient, key) : undefined;
+      const filter: NostrFilter = key ? { kinds: [0], authors: [key], limit: 1, ...(known && { since: known.event.created_at + 1 }) } : { kinds: [0], search: term, limit: 40 };
       const matches = new Map<string, NostrEvent>();
+      if (known) matches.set(known.event.pubkey, known.event);
       const stop = new AbortController();
       const deadline = AbortSignal.any([signal, stop.signal, AbortSignal.timeout(6500)]);
       let grace: ReturnType<typeof setTimeout> | undefined;
@@ -82,18 +85,14 @@ export function useProfileSearch(input: string, enabled = true) {
         stop.abort();
       }
       signal.throwIfAborted();
-      if (!answered) throw new Error(t('Search relays are unavailable.'));
+      if (!answered && !known) throw new Error(t('Search relays are unavailable.'));
       const results: { profile: ContactProfile; score: number }[] = [];
       for (const found of matches.values()) {
-        const cacheKey = ['nostr', 'author', found.pubkey];
-        const cached = queryClient.getQueryData<{ event?: NostrEvent; metadata?: NostrMetadata }>(cacheKey);
-        const event = cached?.event && (cached.event.created_at > found.created_at ||
-          (cached.event.created_at === found.created_at && cached.event.id < found.id)) ? cached.event : found;
-        const metadata = parseMetadata(event);
-        if (!metadata) continue;
+        const known = rememberAuthor(queryClient, found.pubkey, found);
+        if (!known) continue;
+        const { metadata, event } = known;
         const score = key ? 0 : relevance(metadata, needle);
         if (!Number.isFinite(score)) continue;
-        if (cached?.event?.id !== event.id) queryClient.setQueryData(cacheKey, { event, metadata });
         results.push({ profile: { pubkey: event.pubkey, metadata, emojiTags: event.tags }, score });
       }
       return results.sort((a, b) => a.score - b.score).map(r => r.profile);

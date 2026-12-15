@@ -50,6 +50,7 @@ export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
     <Avatar className={cn('size-10', className)}>
       {src && <AvatarImage src={src} alt="" className="object-cover" />}
       <AvatarFallback
+        delayMs={picture.loading || src ? 120 : 0}
         className="font-semibold text-white"
         style={{ backgroundColor: colorFor(pubkey) }}
         aria-hidden="true"
@@ -109,6 +110,14 @@ export function ConversationAvatar({ conversation, className }: { conversation: 
 
 export function AuthorName({ pubkey, className }: { pubkey: string; className?: string }) {
   const author = useAuthor(pubkey);
+  if (!author.data && author.isLoading && author.failureCount === 0) {
+    return (
+      <span className={className}>
+        <span className="sr-only">{displayName(pubkey)}</span>
+        <span aria-hidden="true" className="inline-block h-3 w-20 max-w-full rounded bg-muted align-middle motion-safe:animate-pulse" />
+      </span>
+    );
+  }
   return (
     <span className={className} dir="auto">
       <ProfileEmojiText text={displayName(pubkey, author.data?.metadata)} tags={author.data?.event?.tags} />

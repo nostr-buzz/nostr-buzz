@@ -28,7 +28,8 @@ export interface BlobMedia {
 /** 'avatar' and 'photo' load the original instead when smaller pictures are off in Settings. */
 export function usePictureKind(kind: BlobKind): BlobKind {
   const small = useContext(AppContext)?.config.chat?.smallPictures ?? DEFAULT_CHAT_SETTINGS.smallPictures;
-  return !small && (kind === 'avatar' || kind === 'photo') ? 'image' : kind;
+  if (!small && kind === 'avatar') return 'original-avatar';
+  return !small && kind === 'photo' ? 'image' : kind;
 }
 
 /** Downloads `url` and gives a blob: URL for it, so the page never shows the original address. */

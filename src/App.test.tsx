@@ -1,6 +1,9 @@
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
+import { finalizeEvent, generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
+import { NPool } from '@nostrify/nostrify';
+import { AuthorName } from './components/chat/UserAvatar';
+import { storedAuthor } from './lib/authorCache';
 import QRCode from 'qrcode';
 import { expect, test, vi } from 'vitest';
 
@@ -303,5 +306,36 @@ test('leaving Wallet discards the pairing sheet and its draft before returning',
     localStorage.removeItem('nostr-buzz:wallet:' + pubkey);
     localStorage.removeItem('nostr:login');
     window.history.replaceState(null, '', '/');
+  }
+});
+
+test('chat restores the last valid author on the first render and requests only newer metadata', async () => {
+  const key = generateSecretKey();
+  const pubkey = getPublicKey(key);
+  const event = (created_at: number, content: string) => finalizeEvent({ kind: 0, tags: [], created_at, content }, key);
+  const original = event(100, JSON.stringify({ name: 'Old name', picture: 'https://example.org/old.png' }));
+  const updated = event(104, JSON.stringify({ name: 'New name', picture: 'https://example.org/new.png' }));
+  const query = vi.spyOn(NPool.prototype, 'query').mockResolvedValue([original]);
+  const open = () => render(<AuthorName pubkey={pubkey} />, { wrapper: TestApp });
+  let view = open();
+  try {
+    await view.findByText('Old name');
+    await waitFor(() => expect(storedAuthor(pubkey)?.event.id).toBe(original.id));
+    view.unmount();
+    const unchanged = Promise.withResolvers<typeof original[]>();
+    query.mockClear().mockReturnValue(unchanged.promise);
+    view = open();
+    expect(await view.findByText('Old name')).toBeVisible();
+    await waitFor(() => expect(query).toHaveBeenCalledWith([{ kinds: [0], authors: [pubkey], limit: 1, since: 101 }], expect.anything()));
+    await act(async () => { unchanged.resolve([]); });
+    expect(view.getByText('Old name')).toBeVisible();
+    view.unmount();
+    query.mockResolvedValue([updated, event(105, 'invalid metadata'), original]);
+    view = open();
+    await view.findByText('New name');
+    await waitFor(() => expect(storedAuthor(pubkey)?.metadata.picture).toBe('https://example.org/new.png'));
+  } finally {
+    view.unmount();
+    query.mockRestore();
   }
 });
