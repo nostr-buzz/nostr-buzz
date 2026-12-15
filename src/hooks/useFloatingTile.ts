@@ -20,7 +20,7 @@ const X: Record<Corner['x'], string> = { left: 'left-3 sm:left-4', right: 'right
 // Clear of page headers at the top, and of composers and the bottom tab bar below.
 const Y: Record<Corner['y'], string> = {
   top: 'top-[calc(env(safe-area-inset-top)+4.5rem)]',
-  bottom: 'bottom-[calc(var(--safe-bottom)+6rem)]',
+  bottom: 'bottom-[calc(var(--mobile-nav-offset)+var(--floating-call-gap,1rem))] md:bottom-[calc(var(--safe-bottom)+6rem)]',
 };
 
 /** How far a finger may wander before a tap becomes a drag. */

@@ -332,7 +332,7 @@ export function GroupPage() {
       {group?.about && <p dir="auto" className="border-b px-4 py-3 text-sm whitespace-pre-line text-muted-foreground sm:px-6">{group.about}</p>}
 
       {/* Fills the screen so the box to write in sits at its foot; few messages sit just above it. */}
-      <div className="flex min-h-[calc(100dvh-13rem-var(--safe-bottom))] flex-col justify-end py-2 md:min-h-[calc(100dvh-8.5rem)]"
+      <div className="flex min-h-[calc(100dvh-8.5rem-var(--mobile-nav-offset))] flex-col justify-end py-2"
         role="log" aria-live="polite" aria-label={tf('Messages in {name}', { name })}>
         {chat.loading ? <ChatSkeleton /> : chat.unreachable && !count ? (
           <FeedEmpty>{t("Couldn't reach the relay.")}</FeedEmpty>
@@ -350,7 +350,7 @@ export function GroupPage() {
         <div ref={end} />
       </div>
 
-      <div className="sticky bottom-[calc(var(--safe-bottom)+4.75rem)] z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4 md:bottom-0">
+      <div className="sticky bottom-[var(--mobile-nav-offset)] z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
         {!user ? (
           <div className="flex justify-center py-1"><LoginArea /></div>
         ) : canWrite ? (

@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Search, Settings } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
 
@@ -7,8 +7,10 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { displayName } from '@/lib/format';
+import { openGlobalSearch } from '@/lib/globalSearch';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -81,25 +83,85 @@ function catalog(): Record<string, Entry> {
 
 const card = 'rounded-2xl border bg-background/60 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
 
-function Tile({ item, entry, alone }: { item: SocialNavItem; entry: Entry; alone: boolean }) {
+function Count({ item }: { item: SocialNavItem }) {
+  if (!item.badge) return null;
   return (
-    // On phones the grid has two columns: a last tile left alone takes the whole row, laid out as one.
-    <li className={cn(alone && 'max-sm:col-span-2')}>
-      <Link to={item.href ?? item.to} className={cn(card, 'relative flex h-full min-h-28 flex-col gap-3 p-4', alone && 'max-sm:min-h-0 max-sm:flex-row max-sm:items-center max-sm:gap-4')}>
-        <span aria-hidden="true" className={cn('flex size-10 items-center justify-center rounded-xl', entry.tone)}>
-          <item.icon className="size-5" />
+    <span className="inline-block min-w-6 rounded-full bg-primary px-1.5 text-center text-xs leading-6 font-bold text-primary-foreground">
+      {item.badge > 99 ? '99+' : item.badge}<span className="sr-only">{t(' new')}</span>
+    </span>
+  );
+}
+
+function Tile({ item, entry, mobile = false }: { item: SocialNavItem; entry: Entry; mobile?: boolean }) {
+  return (
+    <li className="min-w-0">
+      <Link to={item.href ?? item.to} className={cn(card, 'relative flex h-full flex-col',
+        mobile ? 'min-h-28 justify-between gap-4 rounded-3xl border-black/[.07] bg-white p-4 shadow-xs dark:border-white/[.055] dark:bg-[#222] dark:hover:bg-neutral-800'
+          : 'min-h-28 gap-3 p-4')}>
+        <span aria-hidden="true" className={cn('flex items-center justify-center', mobile ? 'order-last size-9 rounded-xl' : 'size-10 rounded-xl', entry.tone)}>
+          <item.icon className={mobile ? 'size-6 stroke-[2.4]' : 'size-5'} />
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-semibold leading-tight">{item.label}</span>
-          {entry.hint && <span className="mt-1 line-clamp-2 block text-sm leading-snug text-muted-foreground">{entry.hint}</span>}
+          <span className={cn('block font-semibold leading-tight', mobile ? 'break-words text-lg' : 'truncate')}>{item.label}</span>
+          {!mobile && entry.hint && <span className="mt-1 line-clamp-2 block text-sm leading-snug text-muted-foreground">{entry.hint}</span>}
         </span>
         {!!item.badge && (
-          <span className="absolute end-3 top-3 min-w-6 rounded-full bg-primary px-1.5 text-center text-xs leading-6 font-bold text-primary-foreground">
-            {item.badge > 99 ? '99+' : item.badge}<span className="sr-only">{t(' new')}</span>
-          </span>
+          <span className={cn('absolute end-4', mobile ? 'bottom-4' : 'top-3')}><Count item={item} /></span>
         )}
       </Link>
     </li>
+  );
+}
+
+const MOBILE_SHORTCUTS = [
+  '/wallet', '/social/explore', '/social/media', '/social/events',
+  '/social/reads', '/social/people', '/social/notifications', '/social/bookmarks',
+  '/social/rooms', '/social/market',
+];
+
+function MobileMore({ placed }: { placed: { item: SocialNavItem; entry: Entry }[] }) {
+  const tiles = MOBILE_SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 8);
+  const rest = placed.filter(link => link.entry.group !== 'apps' && !tiles.includes(link));
+  return (
+    <div className="min-h-full bg-background px-4 pb-6 pt-[env(safe-area-inset-top)] text-foreground dark:bg-black">
+      <header className="flex min-h-20 items-center gap-3 py-3">
+        <h1 className="min-w-0 flex-1 font-display text-3xl font-bold">{t('More')}</h1>
+        <LoginArea className="shrink-0" />
+        <Link to="/settings" aria-label={t('Settings')} className="grid size-11 shrink-0 place-items-center rounded-full border bg-card focus-visible:ring-2 focus-visible:ring-ring dark:border-white/10 dark:bg-neutral-900">
+          <Settings aria-hidden="true" className="size-5" />
+        </Link>
+      </header>
+      <button type="button" onClick={event => openGlobalSearch(event.currentTarget)} aria-label={t('Search everything')}
+        className="mb-4 flex min-h-11 w-full items-center gap-3 rounded-full border bg-card px-4 text-start text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:border-white/10 dark:bg-neutral-900">
+        <Search aria-hidden="true" className="size-5" />{t('Search')}
+      </button>
+      <ul className="grid grid-cols-2 gap-3">
+        {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} mobile />)}
+      </ul>
+      {GROUPS.map(group => {
+        const rows = rest.filter(({ entry }) => entry.group === group);
+        if (!rows.length) return null;
+        return (
+          <section key={group} className="mt-7" aria-labelledby={`mobile-more-${group}`}>
+            <h2 id={`mobile-more-${group}`} className="mb-2 px-1 text-lg font-semibold">{groupTitle(group)}</h2>
+            <ul className="divide-y overflow-hidden rounded-3xl border bg-card dark:divide-white/[.07] dark:border-white/[.055] dark:bg-[#222]">
+              {rows.map(({ item, entry }) => (
+                <li key={item.to}>
+                  <Link to={item.href ?? item.to} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                    <span aria-hidden="true" className={cn('grid size-8 shrink-0 place-items-center rounded-lg', entry.tone)}>
+                      <item.icon className="size-5" />
+                    </span>
+                    <span className="flex-1 font-medium">{item.label}</span>
+                    <Count item={item} />
+                    <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground rtl:-scale-x-100" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -127,6 +189,7 @@ function AccountCard() {
 
 /** Everything in the app on one page, reached from More on the phone bar. */
 export function MorePage() {
+  const mobile = useIsMobile();
   const { user } = useCurrentUser();
   const items = useSocialNav();
   useSeoMeta({ title: t('More · nostr.buzz') });
@@ -138,6 +201,8 @@ export function MorePage() {
   const placed = items
     .filter((item) => item.to !== '/settings' && item.to !== profilePath && (entries[item.to] || item.inMore))
     .map((item) => ({ item, entry: entries[item.to] ?? { group: 'personal' as const, hint: '', tone: TONE.slate } }));
+
+  if (mobile) return <MobileMore placed={placed} />;
 
   return (
     <>
@@ -155,8 +220,8 @@ export function MorePage() {
             <section key={group} aria-labelledby={`more-${group}`} className="flex flex-col gap-3">
               <h2 id={`more-${group}`} className="px-1 text-sm font-semibold text-muted-foreground">{groupTitle(group)}</h2>
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {tiles.map(({ item, entry }, index) => (
-                  <Tile key={item.to} item={item} entry={entry} alone={index === tiles.length - 1 && index % 2 === 0} />
+                {tiles.map(({ item, entry }) => (
+                  <Tile key={item.to} item={item} entry={entry} />
                 ))}
               </ul>
             </section>

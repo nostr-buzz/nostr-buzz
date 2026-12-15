@@ -87,7 +87,7 @@ export default function SettingsPage() {
   useSeoMeta({ title: t('Settings · nostr.buzz') });
 
   return (
-    <div className="min-h-dvh bg-muted/30 max-md:pb-20">
+    <div className="min-h-dvh bg-muted/30">
       <SectionHeader section="settings" />
 
       {!user ? (
@@ -98,7 +98,7 @@ export default function SettingsPage() {
           </div>
         </main>
       ) : (
-        <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+4rem)]">
+        <main className="mx-auto max-w-2xl space-y-10 px-4 pt-6 pb-8 md:pb-[calc(env(safe-area-inset-bottom)+4rem)]">
           <Group title={t('General')} description={t('For Messenger and Social')}>
             <ProfileCard />
             <SetupCard />

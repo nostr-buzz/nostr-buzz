@@ -286,7 +286,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
         )}
       </div>
 
-      <footer className="sticky bottom-0 border-t bg-card/95 pt-3 pb-[max(0.75rem,var(--safe-bottom))] text-card-foreground backdrop-blur-md">
+      <footer className="sticky bottom-[var(--mobile-nav-offset)] border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4">
           <Button variant="outline" className="h-11 rounded-full" onClick={leave}><LogOut className="rtl:rotate-180" />{t('Leave')}</Button>
           {canEnd && (

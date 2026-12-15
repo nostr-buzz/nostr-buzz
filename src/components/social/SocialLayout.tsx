@@ -1,6 +1,6 @@
-import { Ellipsis, Feather, Library } from 'lucide-react';
+import { Feather, Library } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Children, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Children, createContext, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
@@ -10,7 +10,6 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { KeptOutlet } from '@/components/KeepAlive';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
-import { type BottomNavItem, SocialBottomNav } from '@/components/social/SocialBottomNav';
 import { MobileSupporters, SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -26,6 +25,8 @@ import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+
+const MobileComposeContext = createContext<ReactNode>(null);
 
 /** Social pages kept mounted when the reader moves on. The article editor and Wrapped start fresh. */
 const keepSocialPage = (path: string) => path !== '/social/reads/write' && path !== '/social/wrapped';
@@ -130,15 +131,6 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
     else if (link.bottom > box.bottom - 24) list.scrollTop += link.bottom - (box.bottom - 24);
   }, [activePath]);
 
-  // The phone bar has room for a few pages; More opens a page that lists the rest.
-  const moreItems = items.filter((item) => item.inMore);
-  const barItems: BottomNavItem[] = [
-    ...items.filter((item) => !item.inMore),
-    // More counts everything new on its page (notifications and new badges).
-    { to: MORE_PATH, label: t('More'), icon: Ellipsis, badge: moreItems.reduce((total, item) => total + (item.badge ?? 0), 0) },
-  ];
-  // More stays marked on every page reached from it.
-  const barPath = moreItems.some((item) => item.to === activePath) ? MORE_PATH : activePath;
   // The page the reader is on, so tapping its own link scrolls it to the top instead.
   const here = pathKey(pathname);
 
@@ -147,13 +139,13 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   };
 
   const composeAction = (mobile: boolean) => {
-    if (writing || (mobile && readsIndex) || (!user && !readingArticle)) return null;
+    if (writing || (mobile && (readsIndex || pathname === MORE_PATH)) || (!user && !readingArticle)) return null;
     const label = readsIndex ? t('My articles') : readingArticle ? t('Write article') : t('New post');
     const Icon = readsIndex ? Library : Feather;
     const className = cn(
       'rounded-full font-semibold motion-reduce:transition-none',
       mobile
-        ? 'shadow-lg md:hidden'
+        ? 'size-11 shrink-0 md:hidden'
         : 'h-11 w-11 self-center xl:w-full',
     );
     const content = (
@@ -199,13 +191,14 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           </div>
         </aside>}
 
-        <main className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card pb-[calc(5rem+var(--safe-bottom))] text-card-foreground sm:border-x md:pb-0">
-          {children ?? <KeptOutlet keep={keepSocialPage} />}
+        <main className="social-viewport min-h-dvh w-full min-w-0 max-w-2xl bg-card text-card-foreground sm:border-x">
+          <MobileComposeContext value={showRail ? null : composeAction(true)}>
+            {children ?? <KeptOutlet keep={keepSocialPage} />}
+          </MobileComposeContext>
         </main>
         {wide && <SocialSidebar />}
       </div>
 
-      <SocialBottomNav items={barItems} activePath={barPath} accessory={composeAction(true)} />
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} />
     </div>
   );
@@ -213,10 +206,11 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
 
 export function SocialHeader({ children, className }: { children: ReactNode; className?: string }) {
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
+  const compose = useContext(MobileComposeContext);
   const [toolbar, ...below] = Children.toArray(children);
   return (
     <header className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
-      <div className="flex items-center"><div className="min-w-0 flex-1">{toolbar}</div>{!wide && <MobileSupporters />}</div>
+      <div className="flex items-center"><div className="min-w-0 flex-1">{toolbar}</div>{compose}{!wide && <MobileSupporters />}</div>
       {below}
     </header>
   );

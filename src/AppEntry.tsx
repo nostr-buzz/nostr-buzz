@@ -1,24 +1,17 @@
 import { useSeoMeta } from '@unhead/react';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, useLocation } from 'react-router-dom';
 
 import { Landing } from '@/components/landing/Landing';
+import { SectionDock } from '@/components/SectionDock';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { t } from '@/lib/i18n';
 
 const loadApp = () => import('./AppRouter');
 const FullApp = lazy(loadApp);
 
-/** A link inside the landing that leaves the home address opens the whole app there. */
-function LeaveOnNavigate({ onLeave }: { onLeave(): void }) {
-  const { pathname } = useLocation();
-  useEffect(() => {
-    if (pathname !== '/') onLeave();
-  }, [pathname, onLeave]);
-  return null;
-}
-
-function LightLanding({ onLeave }: { onLeave(): void }) {
+function LightLanding() {
   useSeoMeta({
     title: 'nostr.buzz',
     description: t('Share posts and articles, chat privately, make voice or video calls, and send bitcoin with your built-in Nostr wallet.'),
@@ -40,12 +33,7 @@ function LightLanding({ onLeave }: { onLeave(): void }) {
     };
   }, []);
 
-  return (
-    <BrowserRouter>
-      <LeaveOnNavigate onLeave={onLeave} />
-      <Landing />
-    </BrowserRouter>
-  );
+  return <Landing />;
 }
 
 /**
@@ -53,16 +41,24 @@ function LightLanding({ onLeave }: { onLeave(): void }) {
  * download without chats, calls, the wallet or stories, which nobody logged out can use. Everyone
  * else, and the visitor once they join or follow a link, gets the whole app.
  */
-export function AppEntry() {
+function AppScreens() {
   const { user } = useCurrentUser();
-  const [full, setFull] = useState(() => !!user || window.location.pathname !== '/');
-  if (!full && user) setFull(true);
-  const leave = useCallback(() => setFull(true), []);
+  const { pathname } = useLocation();
+  const mobile = useIsMobile();
+  const [full, setFull] = useState(() => !!user || pathname !== '/');
+  const [counts, setCounts] = useState({ messenger: 0, social: 0 });
+  if (!full && (user || pathname !== '/')) setFull(true);
 
-  if (!full) return <LightLanding onLeave={leave} />;
   return (
-    <Suspense>
-      <FullApp />
-    </Suspense>
+    <>
+      <Suspense>
+        {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
+      </Suspense>
+      {mobile && <SectionDock {...counts} />}
+    </>
   );
+}
+
+export function AppEntry() {
+  return <BrowserRouter><AppScreens /></BrowserRouter>;
 }

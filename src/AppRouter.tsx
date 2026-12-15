@@ -1,5 +1,5 @@
 import { type ReactNode, lazy, Suspense, useContext, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, NavigationType, Outlet, Route, Routes, UNSAFE_LocationContext as LocationContext } from "react-router-dom";
+import { Navigate, NavigationType, Outlet, Route, Routes, UNSAFE_LocationContext as LocationContext } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { EdgeSwipeBack } from "./components/EdgeSwipeBack";
 
@@ -30,6 +30,7 @@ import { AudioRoomDock } from "./components/audio/AudioRoomDock";
 import { PageLoading } from "./components/PageLoading";
 import { Kept, type Place } from "./components/KeepAlive";
 import { useCurrentUser } from "./hooks/useCurrentUser";
+import { useSectionCounts } from "./hooks/useSectionCounts";
 import { rememberSection, samePlace, type Section, sectionOf } from "./lib/keptPages";
 
 // Every page but the chat list is its own download, so the first screen waits only for what it
@@ -255,9 +256,18 @@ function Sections() {
   );
 }
 
-export function AppRouter() {
+type OnSectionCountsChange = (counts: ReturnType<typeof useSectionCounts>) => void;
+
+/** Read counts inside the signed-in providers while keeping the dock in the lightweight shell. */
+function SectionCounts({ onChange }: { onChange: OnSectionCountsChange }) {
+  const { messenger, social } = useSectionCounts();
+  useEffect(() => { onChange({ messenger, social }); }, [messenger, social, onChange]);
+  return null;
+}
+
+export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: OnSectionCountsChange }) {
   return (
-    <BrowserRouter>
+    <>
       <ScrollToTop />
       <EdgeSwipeBack />
       {/* Buzz + DM providers live inside the router so they can navigate on tap. */}
@@ -289,6 +299,7 @@ export function AppRouter() {
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
             <Sections />
+            {onSectionCountsChange && <SectionCounts onChange={onSectionCountsChange} />}
             {/* A meeting under way: its page, or a small window over the others. */}
             <MeetingDock />
             {/* An audio room this device is in: its page, or a small player over the others. */}
@@ -300,7 +311,7 @@ export function AppRouter() {
           </WalletProvider>
         </DMProvider>
       </BuzzProvider>
-    </BrowserRouter>
+    </>
   );
 }
 export default AppRouter;
