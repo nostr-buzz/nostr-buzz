@@ -137,7 +137,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         <AppSwitcher current="messenger" compactBelow="xl" className="me-auto hidden md:flex xl:px-0" />
         <h1 className="me-auto ps-1 font-display text-xl font-bold md:hidden">{t('Messenger')}</h1>
         <HeaderSearchButton />
-        <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
+        <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
           <MessageSquarePlus className="size-5" />
         </Button>
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" aria-label={t('Scan QR code')} onClick={() => setScannerOpen(true)}>
@@ -214,7 +214,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
               if (event.currentTarget.clientHeight > 0) listTop.current = event.currentTarget.scrollTop;
             }}
             aria-label={t('Conversations')}
-            className="px-2 pb-3 md:pb-[max(0.75rem,var(--safe-bottom))]"
+            className="px-2 pb-3 md:pb-[calc(var(--safe-bottom)+6rem)]"
           >
             {activeTab === 'requests' && !deferredQuery && (
               <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
@@ -258,6 +258,15 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           </nav>
         </ScrollArea>
       </Tabs.Content>
+
+      <button
+        type="button"
+        onClick={() => setNewChatOpen(true)}
+        aria-label={t('Start a new chat')}
+        className="absolute end-5 bottom-[calc(var(--safe-bottom)+1.25rem)] hidden size-14 md:flex items-center justify-center rounded-[50%] bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 focus-visible:ring-4 focus-visible:ring-ring/40 focus-visible:outline-none motion-reduce:transition-none"
+      >
+        <MessageSquarePlus className="size-6" />
+      </button>
 
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />
