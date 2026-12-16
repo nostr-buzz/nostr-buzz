@@ -279,6 +279,7 @@ The router provides automatic scroll-to-top on navigation and a 404 `NotFound` p
 
 Designs should be polished and production-ready. Concrete rules:
 
+- Use OverlayScrollbars for every application scrollbar on desktop and touch devices. Wrap scrollable content in the shared `ScrollArea` and set its `axis` for horizontal or two-axis scrolling.
 - **Responsive** down to ~360px; test mobile, tablet, desktop.
 - **WCAG 2.1 AA**: ≥ 4.5:1 contrast for body text, ≥ 3:1 for large text and UI elements. Full keyboard nav, ARIA labels, visible `focus-visible` rings.
 - **8px grid** for spacing (Tailwind's 4-based scale). Don't sprinkle `p-[13px]`-style one-offs.

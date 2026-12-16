@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ArrowLeft, Globe, KeyRound, Layers, ShieldCheck, Zap } from 'lucide-react';
 import { generateSecretKey } from 'nostr-tools';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -118,42 +119,43 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
         </button>
       )}
 
-      <div
-        key={view}
-        ref={content}
-        className={cn(
-          'auth-step flex min-h-0 flex-1 flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300',
-          nav.back ? 'motion-safe:slide-in-from-start-6' : view !== 'welcome' && 'motion-safe:slide-in-from-end-6',
-        )}
-      >
-        {view === 'welcome' ? (
-          <Welcome adding={adding} onJoin={join} onLogin={() => go('login')} onAbout={() => go('about')} />
-        ) : (
-          <>
-            <DialogHeader className="items-center gap-2 px-8 text-center sm:text-center">
-              <DialogTitle tabIndex={-1} className="outline-none font-display text-xl font-bold">{title}</DialogTitle>
-              {step && (
-                <div className="flex items-center gap-1.5" aria-hidden="true">
-                  {Array.from({ length: SIGNUP_STEPS }, (_, index) => (
-                    <span
-                      key={index}
-                      className={cn('h-1.5 rounded-full motion-safe:transition-all motion-safe:duration-300', index < step ? 'w-8 bg-primary' : 'w-4 bg-muted')}
-                    />
-                  ))}
-                </div>
-              )}
-              <DialogDescription>{subtitle}</DialogDescription>
-            </DialogHeader>
+      <ScrollArea asChild className="flex-1" media="(width < 40rem), (pointer: coarse), (height < 32rem)" key={view}>
+        <div
+          ref={content}
+          className={cn(
+            'auth-step flex min-h-0 flex-1 flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300',
+            nav.back ? 'motion-safe:slide-in-from-start-6' : view !== 'welcome' && 'motion-safe:slide-in-from-end-6',
+          )}
+        >
+          {view === 'welcome' ? (
+            <Welcome adding={adding} onJoin={join} onLogin={() => go('login')} onAbout={() => go('about')} />
+          ) : (
+            <>
+              <DialogHeader className="items-center gap-2 px-8 text-center sm:text-center">
+                <DialogTitle tabIndex={-1} className="outline-none font-display text-xl font-bold">{title}</DialogTitle>
+                {step && (
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    {Array.from({ length: SIGNUP_STEPS }, (_, index) => (
+                      <span
+                        key={index}
+                        className={cn('h-1.5 rounded-full motion-safe:transition-all motion-safe:duration-300', index < step ? 'w-8 bg-primary' : 'w-4 bg-muted')}
+                      />
+                    ))}
+                  </div>
+                )}
+                <DialogDescription>{subtitle}</DialogDescription>
+              </DialogHeader>
 
-            {view === 'about' && <About onJoin={join} />}
-            {view === 'profile' && secret && (
-              <ProfileStep secret={secret} profile={profile} onChange={setProfile} onNext={() => go('key')} />
-            )}
-            {view === 'key' && secret && <KeyStep secret={secret} profile={profile} onDone={onClose} />}
-            {view === 'login' && <LoginPanel open={open} onDone={onClose} />}
-          </>
-        )}
-      </div>
+              {view === 'about' && <About onJoin={join} />}
+              {view === 'profile' && secret && (
+                <ProfileStep secret={secret} profile={profile} onChange={setProfile} onNext={() => go('key')} />
+              )}
+              {view === 'key' && secret && <KeyStep secret={secret} profile={profile} onDone={onClose} />}
+              {view === 'login' && <LoginPanel open={open} onDone={onClose} />}
+            </>
+          )}
+        </div>
+      </ScrollArea>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useNostr } from '@nostrify/react';
 import { Check, KeyRound } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -129,9 +130,11 @@ function SignerPrompt({ question, onAnswer }: { question: SignerQuestion; onAnsw
         {(preview || permissions.length > 0 || question.type !== 'connect') && (
           <AlertDialogBody className="space-y-4 text-start">
             {preview && (
-              <p className="max-h-40 overflow-y-auto rounded-xl border bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere">
-                {preview}
-              </p>
+              <ScrollArea asChild>
+                <p className="max-h-40 rounded-xl border bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere">
+                  {preview}
+                </p>
+              </ScrollArea>
             )}
             {permissions.length > 0 && (
               <div className="space-y-2">

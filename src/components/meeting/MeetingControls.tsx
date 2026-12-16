@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ConnectionState, MediaDeviceFailure, Track, type Room } from 'livekit-client';
@@ -83,9 +84,11 @@ function MeetingDevices({ room }: { room: Room }) {
           {t('Devices')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Devices')} className="max-h-[65dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
-        <PopoverTitle className="mb-3">{t('Devices')}</PopoverTitle>
-        {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} speaker={route('audiooutput')} toggles={toggles} />}
+      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Devices')} className="w-80 max-w-[calc(100vw-1.5rem)]">
+        <ScrollArea className="max-h-[65dvh]">
+          <PopoverTitle className="mb-3">{t('Devices')}</PopoverTitle>
+          {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} speaker={route('audiooutput')} toggles={toggles} />}
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );
@@ -105,9 +108,11 @@ function MeetingEffects() {
           {t('Effects')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Effects')} className="max-h-[65dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
-        <PopoverTitle className="mb-3">{t('Effects')}</PopoverTitle>
-        <EffectsPanel effects={videoEffects} onChange={next => updateSettings({ videoEffects: next })} />
+      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Effects')} className="w-80 max-w-[calc(100vw-1.5rem)]">
+        <ScrollArea className="max-h-[65dvh]">
+          <PopoverTitle className="mb-3">{t('Effects')}</PopoverTitle>
+          <EffectsPanel effects={videoEffects} onChange={next => updateSettings({ videoEffects: next })} />
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

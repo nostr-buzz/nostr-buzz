@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Eye, UserRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react';
@@ -180,9 +181,11 @@ function StoryViewers({ viewers, blocked }: { viewers?: ReadonlySet<string>; blo
     <button type="button" className="social-story-action" aria-controls={id} aria-expanded={show} onClick={() => setShow(!show)}>
       <Eye aria-hidden="true" />{tf('Viewers ({n})', { n: keys.length })}
     </button>
-    <div id={id} hidden={!show} className="max-h-28 basis-full overflow-y-auto rounded-lg bg-black/70 px-3 py-2 text-center">
-      {show && (keys.length ? <ul>{keys.map(key => <li key={key}><AuthorName pubkey={key} /></li>)}</ul>
-        : t('No private view receipts yet.'))}
-    </div>
+    <ScrollArea asChild className="basis-full" hidden={!show}>
+      <div id={id} hidden={!show} className="max-h-28 rounded-lg bg-black/70 px-3 py-2 text-center">
+        {show && (keys.length ? <ul>{keys.map(key => <li key={key}><AuthorName pubkey={key} /></li>)}</ul>
+          : t('No private view receipts yet.'))}
+      </div>
+    </ScrollArea>
   </>;
 }

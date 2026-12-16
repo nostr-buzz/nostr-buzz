@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useNostrLogin } from '@nostrify/react/login';
 import { Delete, Fingerprint } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -209,7 +210,7 @@ function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: b
     const sealed = new Set<Element>();
     const seal = () => {
       for (const child of document.body.children) {
-        if (child === overlay || child.hasAttribute('inert')) continue;
+        if (child.contains(overlay) || child.hasAttribute('inert')) continue;
         child.setAttribute('inert', '');
         sealed.add(child);
       }
@@ -263,38 +264,40 @@ function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: b
   };
 
   return (
-    <div ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-      className="pointer-events-auto fixed inset-0 z-[1000] flex flex-col items-center overflow-y-auto overscroll-contain bg-background px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] outline-none">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-200/50 to-transparent dark:from-amber-500/10" />
-      <div className="relative my-auto flex w-full flex-col items-center py-4">
-        <BeeMark className="mb-5 size-16" />
-        {forgot ? (sealed ? <ForgotSealedPin titleId={titleId} onBack={() => setForgot(false)} /> : <ForgotPin titleId={titleId} onBack={() => setForgot(false)} />) : (
-          <>
-            <h1 id={titleId} className="mb-6 font-display text-2xl font-extrabold">{t('Enter PIN')}</h1>
-            <PinPad
-              length={config.digits}
-              label={t('PIN')}
-              disabled={wait > 0}
-              onComplete={submit}
-              onInput={() => setMessage(undefined)}
-              corner={biometric ? { label: t('Use face or fingerprint'), icon: <Fingerprint className="size-8" />, onClick: () => void tryBiometrics() } : undefined}
-            />
-            <p role="alert" className="mt-5 min-h-6 text-center text-sm font-medium text-red-700 dark:text-red-400">
-              {wait > 0 ? (
-                <>
-                  <span aria-hidden="true">{tf('Too many tries. Wait {time}.', { time: waitText(wait) })}</span>
-                  <span className="sr-only">{message}</span>
-                </>
-              ) : message}
-            </p>
-            <button type="button" className="mt-2 rounded-full px-4 py-2 text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              onClick={() => setForgot(true)}>
-              {t('Forgot PIN?')}
-            </button>
-          </>
-        )}
+    <ScrollArea asChild className="overlay-rail pointer-events-auto fixed inset-0 z-[1000]">
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
+        className="flex flex-col items-center overscroll-contain bg-background px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] outline-none">
+        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-200/50 to-transparent dark:from-amber-500/10" />
+        <div className="relative my-auto flex w-full flex-col items-center py-4">
+          <BeeMark className="mb-5 size-16" />
+          {forgot ? (sealed ? <ForgotSealedPin titleId={titleId} onBack={() => setForgot(false)} /> : <ForgotPin titleId={titleId} onBack={() => setForgot(false)} />) : (
+            <>
+              <h1 id={titleId} className="mb-6 font-display text-2xl font-extrabold">{t('Enter PIN')}</h1>
+              <PinPad
+                length={config.digits}
+                label={t('PIN')}
+                disabled={wait > 0}
+                onComplete={submit}
+                onInput={() => setMessage(undefined)}
+                corner={biometric ? { label: t('Use face or fingerprint'), icon: <Fingerprint className="size-8" />, onClick: () => void tryBiometrics() } : undefined}
+              />
+              <p role="alert" className="mt-5 min-h-6 text-center text-sm font-medium text-red-700 dark:text-red-400">
+                {wait > 0 ? (
+                  <>
+                    <span aria-hidden="true">{tf('Too many tries. Wait {time}.', { time: waitText(wait) })}</span>
+                    <span className="sr-only">{message}</span>
+                  </>
+                ) : message}
+              </p>
+              <button type="button" className="mt-2 rounded-full px-4 py-2 text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                onClick={() => setForgot(true)}>
+                {t('Forgot PIN?')}
+              </button>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </ScrollArea>
   );
 }
 

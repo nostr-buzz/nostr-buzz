@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { isolateHistory } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
@@ -762,27 +763,29 @@ function LocalPicture({ file, className }: { file: File; className?: string }) {
 function PendingFiles({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
   const single = files.length === 1;
   return (
-    <ul aria-label={t('Files to send')} className="mb-1 flex gap-2 overflow-x-auto px-2 pt-2 pb-1">
-      {files.map((file, index) => (
-        <li key={`${index}-${file.name}-${file.size}`} className="relative shrink-0">
-          {isPreviewable(file) ? (
-            <LocalPicture file={file} className={cn('rounded-xl border bg-muted object-cover', single ? 'h-32 w-auto max-w-60' : 'size-20')} />
-          ) : (
-            <div className="flex h-20 w-48 items-center gap-2.5 rounded-xl border bg-muted px-3">
-              <FileIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div className="min-w-0 text-start">
-                <p className="truncate text-sm font-medium" dir="auto">{file.name}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">{formatBytes(file.size)}</p>
+    <ScrollArea asChild axis="x">
+      <ul aria-label={t('Files to send')} className="mb-1 flex gap-2 px-2 pt-2 pb-1">
+        {files.map((file, index) => (
+          <li key={`${index}-${file.name}-${file.size}`} className="relative shrink-0">
+            {isPreviewable(file) ? (
+              <LocalPicture file={file} className={cn('rounded-xl border bg-muted object-cover', single ? 'h-32 w-auto max-w-60' : 'size-20')} />
+            ) : (
+              <div className="flex h-20 w-48 items-center gap-2.5 rounded-xl border bg-muted px-3">
+                <FileIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <div className="min-w-0 text-start">
+                  <p className="truncate text-sm font-medium" dir="auto">{file.name}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">{formatBytes(file.size)}</p>
+                </div>
               </div>
-            </div>
-          )}
-          <button type="button" onClick={() => onRemove(index)} aria-label={tf('Remove {name}', { name: file.name })}
-            className="absolute -end-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background shadow-sm ring-2 ring-background before:absolute before:-inset-2.5 before:content-[''] focus-visible:ring-ring focus-visible:outline-none">
-            <X className="size-3.5" />
-          </button>
-        </li>
-      ))}
-    </ul>
+            )}
+            <button type="button" onClick={() => onRemove(index)} aria-label={tf('Remove {name}', { name: file.name })}
+              className="absolute -end-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background shadow-sm ring-2 ring-background before:absolute before:-inset-2.5 before:content-[''] focus-visible:ring-ring focus-visible:outline-none">
+              <X className="size-3.5" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </ScrollArea>
   );
 }
 

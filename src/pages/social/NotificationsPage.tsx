@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
 import { AtSign, Award, Check, CheckCheck, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -98,21 +99,23 @@ export default function NotificationsPage() {
           <h1 className="min-w-0 font-display text-xl font-bold wrap-anywhere">{t('Notifications')}</h1>
         </div>
         {user && (
-          <nav aria-label={t('Notification filters')}
-            className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-            {FILTERS.map(option => {
-              const active = option.id === filter.id;
-              return (
-                <Link key={option.id} to={option.id === 'all' ? '/social/notifications' : `?filter=${option.id}`} replace
-                  aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
-                  className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
-                    active ? 'border-foreground bg-foreground text-background' : 'border-transparent bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground')}>
-                  {option.icon && <option.icon aria-hidden="true" className={cn('size-4', option.iconClassName)} />}
-                  {t(option.label)}
-                </Link>
-              );
-            })}
-          </nav>
+          <ScrollArea asChild axis="x">
+            <nav aria-label={t('Notification filters')}
+              className="flex gap-2 px-4 pb-3 sm:px-6">
+              {FILTERS.map(option => {
+                const active = option.id === filter.id;
+                return (
+                  <Link key={option.id} to={option.id === 'all' ? '/social/notifications' : `?filter=${option.id}`} replace
+                    aria-current={active ? 'page' : undefined} onClick={() => setVisibleCount(25)}
+                    className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
+                      active ? 'border-foreground bg-foreground text-background' : 'border-transparent bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground')}>
+                    {option.icon && <option.icon aria-hidden="true" className={cn('size-4', option.iconClassName)} />}
+                    {t(option.label)}
+                  </Link>
+                );
+              })}
+            </nav>
+          </ScrollArea>
         )}
       </SocialHeader>
       {user && (

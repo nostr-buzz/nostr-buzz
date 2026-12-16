@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ChevronLeft, ChevronRight, EyeOff, ImageOff, LockKeyhole, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import {
@@ -311,11 +312,13 @@ function StoryStage(props: StageProps) {
   return <div className="story-stage" onPointerDown={pointerDown} onPointerUp={pointerUp}
     onPointerCancel={release} onLostPointerCapture={release} onContextMenu={event => event.preventDefault()}>
     {slide.warning !== undefined && !revealed
-      ? <div className="story-message">
-          <EyeOff aria-hidden="true" /><strong>{t('Sensitive content')}</strong>
-          {slide.warning && <p dir="auto">{slide.warning}</p>}
-          <button type="button" className="story-action" onClick={() => setRevealed(true)}>{t('Show story')}</button>
-        </div>
+      ? <ScrollArea asChild className="story-message-frame">
+        <div className="story-message">
+            <EyeOff aria-hidden="true" /><strong>{t('Sensitive content')}</strong>
+            {slide.warning && <p dir="auto">{slide.warning}</p>}
+            <button type="button" className="story-action" onClick={() => setRevealed(true)}>{t('Show story')}</button>
+          </div>
+      </ScrollArea>
       : <StoryPlayback key={attempt} {...props} paused={props.paused || held} retry={() => setAttempt(n => n + 1)} />}
   </div>;
 }
@@ -373,13 +376,17 @@ function StoryPlayback({
     return () => { active = false; player.pause(); };
   }, [playVideo, src, video]);
 
-  if (error || failed) return <div className="story-message" role="status">
-    <ImageOff aria-hidden="true" /><p>{t('Could not load it.')}</p>
-    <button type="button" className="story-action" onClick={retry}>{t('Try again')}</button>
-  </div>;
-  if (!slide.media) return <div className="story-text-scroll" tabIndex={0}>
-    <p dir="auto" className="story-text">{slide.text || slide.caption}</p>
-  </div>;
+  if (error || failed) return <ScrollArea asChild className="story-message-frame">
+    <div className="story-message" role="status">
+      <ImageOff aria-hidden="true" /><p>{t('Could not load it.')}</p>
+      <button type="button" className="story-action" onClick={retry}>{t('Try again')}</button>
+    </div>
+  </ScrollArea>;
+  if (!slide.media) return <ScrollArea asChild>
+    <div className="story-text-scroll" tabIndex={0}>
+      <p dir="auto" className="story-text">{slide.text || slide.caption}</p>
+    </div>
+  </ScrollArea>;
 
   const filter = storyFilterStyle(slide.filter ?? 'original');
   return <>
@@ -396,10 +403,14 @@ function StoryPlayback({
           onEnded={() => { if (running && !document.hidden) move(1); }} />
       : <img key={src} src={src} alt={slide.alt || t('Photo')} className="story-media" draggable={false} style={{ filter }}
           onLoad={() => setLoaded(src)} onError={() => setFailed(true)} />)}
-    {loading && <div className="story-message story-loading" role="status">
-      <span className="story-loading-bar" aria-hidden="true" />{t('Loading')}
-      {slow && <button type="button" className="story-action" onClick={retry}>{t('Try again')}</button>}
-    </div>}
-    {ready && slide.caption && <div className="story-caption" tabIndex={0}><p dir="auto">{slide.caption}</p></div>}
+    {loading && <ScrollArea asChild className="story-message-frame">
+      <div className="story-message story-loading" role="status">
+        <span className="story-loading-bar" aria-hidden="true" />{t('Loading')}
+        {slow && <button type="button" className="story-action" onClick={retry}>{t('Try again')}</button>}
+      </div>
+    </ScrollArea>}
+    {ready && slide.caption && <ScrollArea asChild className="story-caption-frame">
+      <div className="story-caption" tabIndex={0}><p dir="auto">{slide.caption}</p></div>
+    </ScrollArea>}
   </>;
 }

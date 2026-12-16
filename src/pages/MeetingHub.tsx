@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ArrowRight, CalendarClock, ChevronDown, Eye, EyeOff, Link2, MessageSquare, MonitorUp, PenLine, ShieldCheck, Video } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -61,13 +62,15 @@ export default function MeetingHub() {
               </TabsContent>
               <TabsContent value="join" forceMount hidden={mode !== 'join'} inert={mode !== 'join'} className="mt-5 min-w-0 sm:mt-6"><FindRoom /></TabsContent>
             </Tabs>
-            <ul aria-label={t('Meeting tools')} className="flex items-center justify-between gap-1 overflow-x-auto border-t bg-muted/35 px-2 py-4 min-[360px]:gap-2 min-[360px]:px-3 sm:px-6 dark:bg-black/15">
-              {FEATURES.map(({ icon: Icon, label }) => (
-                <li key={label} className="flex shrink-0 items-center gap-1.5 text-xs leading-snug font-medium whitespace-nowrap text-muted-foreground">
-                  <Icon aria-hidden="true" className="hidden size-4 shrink-0 text-amber-700 min-[440px]:block dark:text-amber-400" />{label}
-                </li>
-              ))}
-            </ul>
+            <ScrollArea asChild axis="x">
+              <ul aria-label={t('Meeting tools')} className="flex items-center justify-between gap-1 border-t bg-muted/35 px-2 py-4 min-[360px]:gap-2 min-[360px]:px-3 sm:px-6 dark:bg-black/15">
+                {FEATURES.map(({ icon: Icon, label }) => (
+                  <li key={label} className="flex shrink-0 items-center gap-1.5 text-xs leading-snug font-medium whitespace-nowrap text-muted-foreground">
+                    <Icon aria-hidden="true" className="hidden size-4 shrink-0 text-amber-700 min-[440px]:block dark:text-amber-400" />{label}
+                  </li>
+                ))}
+              </ul>
+            </ScrollArea>
           </div>
           {user && <HostSchedules key={user.pubkey} owner={user.pubkey} />}
         </div>

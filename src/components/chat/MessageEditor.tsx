@@ -1,3 +1,4 @@
+import { attachScrollbars } from '@/lib/scrollbars';
 import { history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
 import { Compartment, EditorState, Facet, type Range, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, WidgetType } from '@codemirror/view';
@@ -125,8 +126,9 @@ export function MessageEditor(props: Props) {
 
   useLayoutEffect(() => {
     const view = new EditorView({ parent: host.current!, state: editorState(latest, options.current, palette.current) });
+    const detach = attachScrollbars(view.scrollDOM, view.dom, 'both');
     field.current = view;
-    return () => { field.current = null; view.destroy(); };
+    return () => { detach(); field.current = null; view.destroy(); };
   }, []);
   useImperativeHandle(ref, () => field.current!, []);
 

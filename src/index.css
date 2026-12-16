@@ -473,7 +473,7 @@
   padding-inline: max(var(--modal-inset, 0px), calc(var(--scrollbar-rail) + 4px));
 }
 
-[data-slot="scroll-area"]:has(> .os-scrollbar-horizontal.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
+[data-slot="scroll-area"]:not(.overlay-rail):has(> .os-scrollbar-horizontal.os-scrollbar-visible:not(.os-scrollbar-unusable)) {
   padding-bottom: calc(var(--scrollbar-rail) + 4px);
 }
 
@@ -612,7 +612,7 @@ body[data-scroll-locked] > .os-scrollbar,
   --safe-bottom: 0px;
 }
 
-.page-frame, .page-viewport {
+.page-frame, .page-scroll-frame, .page-viewport, .zap-scroll-frame {
   display: contents;
 }
 
@@ -650,6 +650,13 @@ body[data-scroll-locked] > .os-scrollbar,
 
   .mobile-header-slot .safe-sides {
     padding-inline: 0;
+  }
+
+  .page-scroll-frame {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
   }
 
   .page-viewport {
@@ -696,7 +703,7 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 
   body[data-scroll-locked] .page-viewport {
-    overflow: hidden;
+    overflow: hidden !important;
   }
 
   :root:has(.mobile-section-nav) {
@@ -933,6 +940,11 @@ body[data-scroll-locked] > .os-scrollbar,
     justify-content: start;
     padding: 0;
     font-size: 1.125rem;
+  }
+
+  .zap-scroll-frame {
+    display: flex;
+    gap: inherit;
   }
 
   .zap-form {

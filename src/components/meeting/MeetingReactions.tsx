@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useContext, useEffect, useRef, type CSSProperties } from 'react';
 import { Hand, SmilePlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -111,22 +112,24 @@ export function HandsBadge({ session, people }: { session: MeetingReactions; peo
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-72 max-w-[calc(100vw-1.5rem)]">
         <PopoverTitle className="mb-2">{label}</PopoverTitle>
-        <ol className="max-h-64 space-y-1 overflow-y-auto">
-          {hands.map((hand, index) => {
-            const mine = hand.identity === session.room.localParticipant.identity;
-            return (
-              <li key={hand.identity} className="flex min-h-11 items-center gap-2">
-                <span className="w-5 shrink-0 text-end text-sm text-muted-foreground tabular-nums">{index + 1}</span>
-                {/* The name keeps its own direction but lines up with the list. */}
-                <span className="min-w-0 flex-1 truncate"><bdi>{name(hand.identity)}</bdi></span>
-                {(host || mine) && (
-                  <Button type="button" variant="outline" size="sm" className="h-9 shrink-0"
-                    onClick={() => mine ? session.raise(false) : session.lower([hand.identity])}>{t('Lower')}</Button>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <ScrollArea asChild>
+          <ol className="max-h-64 space-y-1">
+            {hands.map((hand, index) => {
+              const mine = hand.identity === session.room.localParticipant.identity;
+              return (
+                <li key={hand.identity} className="flex min-h-11 items-center gap-2">
+                  <span className="w-5 shrink-0 text-end text-sm text-muted-foreground tabular-nums">{index + 1}</span>
+                  {/* The name keeps its own direction but lines up with the list. */}
+                  <span className="min-w-0 flex-1 truncate"><bdi>{name(hand.identity)}</bdi></span>
+                  {(host || mine) && (
+                    <Button type="button" variant="outline" size="sm" className="h-9 shrink-0"
+                      onClick={() => mine ? session.raise(false) : session.lower([hand.identity])}>{t('Lower')}</Button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </ScrollArea>
         {host && hands.length > 1 && (
           <Button type="button" variant="secondary" className="mt-2 h-11 w-full" onClick={() => session.lower(hands.map(hand => hand.identity))}>
             {t('Lower all hands')}

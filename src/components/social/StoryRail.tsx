@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Eye, EyeOff, Plus } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useContext, useId, useMemo } from 'react';
@@ -58,28 +59,30 @@ export function StoryRail() {
   const PrivacyIcon = sharing ? Eye : EyeOff;
   return <section aria-label={t('Stories')} data-testid="story-rail"
     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-4 pt-[calc(var(--safe-top)+0.5rem)] pb-2 sm:px-6">
-    <ul className="social-stories-strip">
-      <li>
-        <button type="button" className="social-story-tile social-story-add" onClick={stories.compose}>
-          <span className="social-story-add-icon"><Plus aria-hidden="true" className="size-6" /></span>
-          <span>{t('Add story')}</span>
-        </button>
-      </li>
-      {authors.map(({ pubkey }) => {
-        const person = people.get(pubkey);
-        const name = displayName(pubkey, person?.metadata);
-        return <li key={pubkey} className="social-story-tile">
-          <StoryAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} railAuthors={railAuthors} className="size-12" />
-          <Link to={'/' + nip19.npubEncode(pubkey)} aria-label={tf("{name}'s profile", { name })}
-            className="block w-full truncate rounded text-center hover:underline focus-visible:outline-2 focus-visible:outline-ring" dir="auto">
-            {pubkey === account ? t('Your profile') : <ProfileEmojiText text={name} tags={person?.emojiTags} />}
-          </Link>
-        </li>;
-      })}
-      {stories.isLoading && !authors.length && <li aria-label={t('Loading stories')} aria-busy="true" className="social-story-tile">
-        <Skeleton className="size-12 rounded-full" /><Skeleton className="h-3 w-12" />
-      </li>}
-    </ul>
+    <ScrollArea asChild axis="x">
+      <ul className="social-stories-strip">
+        <li>
+          <button type="button" className="social-story-tile social-story-add" onClick={stories.compose}>
+            <span className="social-story-add-icon"><Plus aria-hidden="true" className="size-6" /></span>
+            <span>{t('Add story')}</span>
+          </button>
+        </li>
+        {authors.map(({ pubkey }) => {
+          const person = people.get(pubkey);
+          const name = displayName(pubkey, person?.metadata);
+          return <li key={pubkey} className="social-story-tile">
+            <StoryAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} railAuthors={railAuthors} className="size-12" />
+            <Link to={'/' + nip19.npubEncode(pubkey)} aria-label={tf("{name}'s profile", { name })}
+              className="block w-full truncate rounded text-center hover:underline focus-visible:outline-2 focus-visible:outline-ring" dir="auto">
+              {pubkey === account ? t('Your profile') : <ProfileEmojiText text={name} tags={person?.emojiTags} />}
+            </Link>
+          </li>;
+        })}
+        {stories.isLoading && !authors.length && <li aria-label={t('Loading stories')} aria-busy="true" className="social-story-tile">
+          <Skeleton className="size-12 rounded-full" /><Skeleton className="h-3 w-12" />
+        </li>}
+      </ul>
+    </ScrollArea>
     <Popover>
       <PopoverTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className="min-h-11 rounded-full text-muted-foreground">

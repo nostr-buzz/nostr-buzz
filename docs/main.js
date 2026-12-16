@@ -1,3 +1,8 @@
+window.OverlayScrollbarsGlobal?.OverlayScrollbars(
+  { target: document.body, elements: { viewport: document.body } },
+  { overflow: { x: 'hidden', y: 'scroll' }, scrollbars: { theme: 'os-theme-light', autoHide: 'leave' } },
+);
+
 // nostr.buzz landing page interactions (moved out of index.html for the CSP-friendly lint rules).
 function createParticles() {
   const particlesContainer = document.getElementById('particles');

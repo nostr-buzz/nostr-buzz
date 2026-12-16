@@ -50,7 +50,6 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding: 0.5rem 0.25rem;
-  scrollbar-width: thin;
 }
 
 .social-story-tile,

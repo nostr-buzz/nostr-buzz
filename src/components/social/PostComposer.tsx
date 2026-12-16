@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { CalendarClock, Check, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Lock, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -404,28 +405,30 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 <MessageText content={text.trim()} emojiTags={emoji.tags(text)} hashtags />
               </section>
             )}
-            <textarea
-              hidden={preview}
-              disabled={busy}
-              ref={textareaRef}
-              // The composer opens because the user chose to write.
-              autoFocus={autoFocus}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={onKeyDown}
-              onPaste={(event) => {
-                const files = [...event.clipboardData.files];
-                if (files.length > 0) {
-                  event.preventDefault();
-                  void addFiles(files);
-                }
-              }}
-              rows={2}
-              dir="auto"
-              placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
-              aria-label={replyTo ? t('Reply') : t('Post')}
-              className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            />
+            <ScrollArea asChild className="w-full" hidden={preview}>
+              <textarea
+                hidden={preview}
+                disabled={busy}
+                ref={textareaRef}
+                // The composer opens because the user chose to write.
+                autoFocus={autoFocus}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                onKeyDown={onKeyDown}
+                onPaste={(event) => {
+                  const files = [...event.clipboardData.files];
+                  if (files.length > 0) {
+                    event.preventDefault();
+                    void addFiles(files);
+                  }
+                }}
+                rows={2}
+                dir="auto"
+                placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
+                aria-label={replyTo ? t('Reply') : t('Post')}
+                className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </ScrollArea>
 
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">

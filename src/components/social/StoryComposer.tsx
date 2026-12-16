@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Camera, Check, Earth, ImagePlus, Loader2, LockKeyhole, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
@@ -92,20 +93,22 @@ function FriendPicker({ owner, selected, onChange, disabled }: {
       <legend className="sr-only">{t('Close friends')}</legend>
       <Input type="search" dir="auto" aria-label={t('Search people')} placeholder={t('Search follows or enter an npub')}
         value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }} />
-      <ul className="max-h-40 overflow-y-auto overscroll-contain">
-        {results.slice(0, limit).map(key => (
-          <li key={key}>
-            <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-muted">
-              <input type="checkbox" className="size-4 shrink-0 accent-primary focus-visible:outline-ring"
-                checked={selected.includes(key)} onChange={event => onChange(event.target.checked
-                  ? [...selected, key] : selected.filter(person => person !== key))} />
-              <span dir="auto" className="min-w-0 flex-1 truncate">{displayName(key, names.get(key))}</span>
-              {(names.get(key)?.display_name || names.get(key)?.name) &&
-                <bdi className="text-xs text-muted-foreground">{shortNpub(key)}</bdi>}
-            </label>
-          </li>
-        ))}
-      </ul>
+      <ScrollArea asChild>
+        <ul className="max-h-40 overscroll-contain">
+          {results.slice(0, limit).map(key => (
+            <li key={key}>
+              <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-muted">
+                <input type="checkbox" className="size-4 shrink-0 accent-primary focus-visible:outline-ring"
+                  checked={selected.includes(key)} onChange={event => onChange(event.target.checked
+                    ? [...selected, key] : selected.filter(person => person !== key))} />
+                <span dir="auto" className="min-w-0 flex-1 truncate">{displayName(key, names.get(key))}</span>
+                {(names.get(key)?.display_name || names.get(key)?.name) &&
+                  <bdi className="text-xs text-muted-foreground">{shortNpub(key)}</bdi>}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </ScrollArea>
       {!results.length && <p className="text-sm text-muted-foreground">{follows.isLoading || profiles.isLoading ? t('Loading…') : t('No one found.')}</p>}
       {results.length > limit && <Button type="button" variant="ghost" size="sm" onClick={() => setLimit(limit + 30)}>{t('Show more')}</Button>}
     </fieldset>
@@ -237,23 +240,25 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
               </figcaption>
             </figure>
           )}
-          <textarea
-            dir="auto"
-            aria-label={file ? t('Caption (optional)') : t('Story text')}
-            aria-describedby={id + '-count'}
-            placeholder={file ? t('Caption (optional)') : t('Write your story…')}
-            value={text}
-            maxLength={STORY_TEXT_LIMIT}
-            disabled={busy}
-            onChange={event => {
-              setText(event.target.value);
-              if (publish.isError) publish.reset();
-            }}
-            style={file ? undefined : { backgroundColor: background }}
-            className={cn('block w-full resize-none rounded-xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset',
-              file ? 'min-h-20 border bg-background text-base focus-visible:ring-ring'
-                : 'h-48 content-center text-center font-display text-2xl font-bold text-white placeholder:text-white/80 focus-visible:ring-white')}
-          />
+          <ScrollArea asChild className="w-full">
+            <textarea
+              dir="auto"
+              aria-label={file ? t('Caption (optional)') : t('Story text')}
+              aria-describedby={id + '-count'}
+              placeholder={file ? t('Caption (optional)') : t('Write your story…')}
+              value={text}
+              maxLength={STORY_TEXT_LIMIT}
+              disabled={busy}
+              onChange={event => {
+                setText(event.target.value);
+                if (publish.isError) publish.reset();
+              }}
+              style={file ? undefined : { backgroundColor: background }}
+              className={cn('block w-full resize-none rounded-xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset',
+                file ? 'min-h-20 border bg-background text-base focus-visible:ring-ring'
+                  : 'h-48 content-center text-center font-display text-2xl font-bold text-white placeholder:text-white/80 focus-visible:ring-white')}
+            />
+          </ScrollArea>
           <div className="flex flex-wrap items-center gap-2">
             {file ? (
               <div role="group" aria-label={t('Media filter')} className="flex gap-1">

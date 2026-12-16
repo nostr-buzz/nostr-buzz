@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -342,73 +343,75 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
         </DialogHeader>
 
         {(step.name === 'amount' || step.name === 'working') && (
-          <div className="zap-form">
-            <DialogBody>
-              <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
-                {publicLightningAddress && <p className="text-sm text-muted-foreground">{t('Your profile, amount and zap message may appear on the supporters list.')}</p>}
-                {fixed ? (
-                  <p className="text-center font-display text-3xl font-bold tabular-nums">
-                    {amount.toLocaleString(locale())} <span className="text-base font-medium text-muted-foreground">{t('sats')}</span>
-                  </p>
-                ) : <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />}
-                {!fixed && <div className="relative">
-                  <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
-                  <SatsInput
-                    inputMode="numeric"
-                    placeholder={t('Other amount (sats)')}
-                    aria-label={t('Other amount in sats')}
-                    className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
-                    value={custom}
-                    onValueChange={setCustom}
-                  />
-                  {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
-                </div>}
-                {pay && !fixed && (delivery !== 'local' || wallet.configured) && (
-                  <div className="space-y-1">
-                    <div className="relative">
-                      <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input placeholder={delivery === 'zap' ? t('Public zap message (optional)') : delivery === 'comment' ? t('Comment to recipient (optional)') : t('Private history note (optional)')} aria-label={noteLabel} aria-describedby="zap-message-help"
-                        className="h-11 rounded-xl ps-10" maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value, auto: false })} />
+          <ScrollArea asChild className="zap-scroll-frame" media="(width < 40rem), (pointer: coarse) and (orientation: landscape) and (height < 32rem)">
+            <div className="zap-form">
+              <DialogBody>
+                <fieldset className="min-w-0 space-y-4" disabled={step.name === 'working'}>
+                  {publicLightningAddress && <p className="text-sm text-muted-foreground">{t('Your profile, amount and zap message may appear on the supporters list.')}</p>}
+                  {fixed ? (
+                    <p className="text-center font-display text-3xl font-bold tabular-nums">
+                      {amount.toLocaleString(locale())} <span className="text-base font-medium text-muted-foreground">{t('sats')}</span>
+                    </p>
+                  ) : <ZapTierPicker selected={custom ? undefined : sats} onPick={pick} />}
+                  {!fixed && <div className="relative">
+                    <Zap aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 fill-amber-400 text-amber-500" />
+                    <SatsInput
+                      inputMode="numeric"
+                      placeholder={t('Other amount (sats)')}
+                      aria-label={t('Other amount in sats')}
+                      className="h-11 rounded-xl ps-10 pe-14 tabular-nums"
+                      value={custom}
+                      onValueChange={setCustom}
+                    />
+                    {custom && <span aria-hidden="true" className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('sats')}</span>}
+                  </div>}
+                  {pay && !fixed && (delivery !== 'local' || wallet.configured) && (
+                    <div className="space-y-1">
+                      <div className="relative">
+                        <MessageSquareText aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input placeholder={delivery === 'zap' ? t('Public zap message (optional)') : delivery === 'comment' ? t('Comment to recipient (optional)') : t('Private history note (optional)')} aria-label={noteLabel} aria-describedby="zap-message-help"
+                          className="h-11 rounded-xl ps-10" maxLength={140} value={comment} dir="auto" onChange={e => setDraft({ audience, text: e.target.value, auto: false })} />
+                      </div>
+                      <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? t('Your signed message can appear in the public zap receipt.')
+                        : delivery === 'comment' ? tf('Shared with the recipient’s wallet. Up to {n} characters.', { n: pay.commentAllowed })
+                        : t('This recipient doesn’t accept comments. Your note stays in your wallet history on this device.')}
+                        {wallet.configured && delivery !== 'local' && t(' Your wallet may also keep it for apps with access to your payment history.')}</p>
                     </div>
-                    <p id="zap-message-help" className="text-xs text-muted-foreground">{delivery === 'zap' ? t('Your signed message can appear in the public zap receipt.')
-                      : delivery === 'comment' ? tf('Shared with the recipient’s wallet. Up to {n} characters.', { n: pay.commentAllowed })
-                      : t('This recipient doesn’t accept comments. Your note stays in your wallet history on this device.')}
-                      {wallet.configured && delivery !== 'local' && t(' Your wallet may also keep it for apps with access to your payment history.')}</p>
-                  </div>
-                )}
-                {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">{t('This recipient doesn’t accept comments.')}</p>}
-                {publicLightningAddress && descriptor.data && !pay && <p role="alert">{t('This wallet cannot accept public zaps right now.')}</p>}
-                {fixed && pay && !pay.allowsNostr && <p role="alert" className="text-sm">{t('Their wallet can’t take subscriptions.')}</p>}
-                {descriptor.isError && (
-                  <div role="alert" className="space-y-1 text-sm">
-                    <p>{descriptor.error.message}</p>
-                    <Button variant="outline" onClick={() => void descriptor.refetch()}>{t('Retry wallet lookup')}</Button>
-                  </div>
-                )}
-                {settings.quickZap && (event?.kind === NOTE || event?.kind === POLL) && (
-                  <p className="text-center text-xs text-muted-foreground">
-                    {tf('Tip: press and hold ⚡ on a post to send {sats} sats at once.', { sats: settings.quickZapSats.toLocaleString(locale()) })}
-                  </p>
-                )}
-              </fieldset>
-            </DialogBody>
-            <DialogFooter className={onChoosePlainPayment || nut.info ? 'flex-col sm:flex-col' : undefined}>
-              <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working' || (fixed && !pay.allowsNostr)} onClick={() => void zap()}>
-                {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
-                {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : (wallet.configured || window.webln) ? t('Review payment') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString(locale()) : ''} ${t('sats')}`}
-              </Button>
-              {nut.info && step.name === 'amount' && (
-                <Button variant="outline" className="h-11 w-full rounded-xl" disabled={!(amount > 0) || amount > nut.available}
-                  title={amount > nut.available ? tf('Up to {sats} sats in ecash', { sats: nut.available.toLocaleString(locale()) }) : undefined}
-                  onClick={() => void sendEcash()}>
-                  <Nut /> {t('Send as ecash')}
+                  )}
+                  {pay && delivery === 'local' && !wallet.configured && <p className="text-xs text-muted-foreground">{t('This recipient doesn’t accept comments.')}</p>}
+                  {publicLightningAddress && descriptor.data && !pay && <p role="alert">{t('This wallet cannot accept public zaps right now.')}</p>}
+                  {fixed && pay && !pay.allowsNostr && <p role="alert" className="text-sm">{t('Their wallet can’t take subscriptions.')}</p>}
+                  {descriptor.isError && (
+                    <div role="alert" className="space-y-1 text-sm">
+                      <p>{descriptor.error.message}</p>
+                      <Button variant="outline" onClick={() => void descriptor.refetch()}>{t('Retry wallet lookup')}</Button>
+                    </div>
+                  )}
+                  {settings.quickZap && (event?.kind === NOTE || event?.kind === POLL) && (
+                    <p className="text-center text-xs text-muted-foreground">
+                      {tf('Tip: press and hold ⚡ on a post to send {sats} sats at once.', { sats: settings.quickZapSats.toLocaleString(locale()) })}
+                    </p>
+                  )}
+                </fieldset>
+              </DialogBody>
+              <DialogFooter className={onChoosePlainPayment || nut.info ? 'flex-col sm:flex-col' : undefined}>
+                <Button className="h-11 w-full rounded-xl" disabled={!user || !pay || !(amount > 0) || step.name === 'working' || (fixed && !pay.allowsNostr)} onClick={() => void zap()}>
+                  {step.name === 'working' || (!!user && descriptor.isLoading) ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}
+                  {!user ? t('Log in to zap') : descriptor.isLoading ? t('Finding wallet…') : (wallet.configured || window.webln) ? t('Review payment') : `${t('Zap')} ${amount > 0 ? amount.toLocaleString(locale()) : ''} ${t('sats')}`}
                 </Button>
-              )}
-              {onChoosePlainPayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePlainPayment(amount)}>
-                {t('Pay without showing my Nostr profile')}
-              </Button>}
-            </DialogFooter>
-          </div>
+                {nut.info && step.name === 'amount' && (
+                  <Button variant="outline" className="h-11 w-full rounded-xl" disabled={!(amount > 0) || amount > nut.available}
+                    title={amount > nut.available ? tf('Up to {sats} sats in ecash', { sats: nut.available.toLocaleString(locale()) }) : undefined}
+                    onClick={() => void sendEcash()}>
+                    <Nut /> {t('Send as ecash')}
+                  </Button>
+                )}
+                {onChoosePlainPayment && step.name === 'amount' && <Button variant="ghost" onClick={() => onChoosePlainPayment(amount)}>
+                  {t('Pay without showing my Nostr profile')}
+                </Button>}
+              </DialogFooter>
+            </div>
+          </ScrollArea>
         )}
 
         {(step.name === 'invoice' || step.name === 'review') && expired && <>

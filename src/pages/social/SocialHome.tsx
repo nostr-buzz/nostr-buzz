@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
 import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { Tabs } from 'radix-ui';
@@ -178,20 +179,22 @@ export default function SocialHome() {
         }
       }}>
         <div className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
-          <Tabs.List
-            ref={tabList}
-            aria-label={t('Timeline')}
-            className={cn(
-              'page-tabs min-w-0 flex-1 pb-2',
-              feeds.length > 0 && 'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:flex-none [&>button]:px-3',
-            )}
-          >
-            {tabs.map((tab) => (
-              <Tabs.Trigger key={tab.key} value={tab.key}>
-                <span className={cn(feeds.length > 0 && 'max-w-40 truncate')} dir="auto">{tab.label}</span>
-              </Tabs.Trigger>
-            ))}
-          </Tabs.List>
+          <ScrollArea asChild axis="x" className="flex-1">
+            <Tabs.List
+              ref={tabList}
+              aria-label={t('Timeline')}
+              className={cn(
+                'page-tabs min-w-0 flex-1 pb-2',
+                feeds.length > 0 && '[&>button]:flex-none [&>button]:px-3',
+              )}
+            >
+              {tabs.map((tab) => (
+                <Tabs.Trigger key={tab.key} value={tab.key}>
+                  <span className={cn(feeds.length > 0 && 'max-w-40 truncate')} dir="auto">{tab.label}</span>
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+          </ScrollArea>
           <div className="flex shrink-0 items-center ps-1 pb-2">
             <Button
               type="button"

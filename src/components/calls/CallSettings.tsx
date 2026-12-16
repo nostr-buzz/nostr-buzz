@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Settings2 } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
@@ -36,21 +37,23 @@ export function CallSettings({ audioRef, inputDevice, video, visible, onOpenChan
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" sideOffset={12} collisionPadding={12} aria-label={t('Call settings')}
-        className="z-[110] max-h-[65dvh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
-        <PopoverTitle className="mb-3">{t('Call settings')}</PopoverTitle>
-        <DeviceSettings
-          microphone={{ current: inUse.microphone, choose: id => onChooseInput('audioinput', id) }}
-          camera={video ? { current: inUse.camera, choose: id => onChooseInput('videoinput', id) } : undefined}
-          speaker={{
-            current: inUse.speaker,
-            choose: async id => {
-              const audio = audioRef.current;
-              if (!audio) throw new Error('No call audio');
-              await audio.setSinkId(id);
-            },
-          }}
-          toggles={toggles}
-        />
+        className="z-[110] w-80 max-w-[calc(100vw-1.5rem)]">
+        <ScrollArea className="max-h-[65dvh]">
+          <PopoverTitle className="mb-3">{t('Call settings')}</PopoverTitle>
+          <DeviceSettings
+            microphone={{ current: inUse.microphone, choose: id => onChooseInput('audioinput', id) }}
+            camera={video ? { current: inUse.camera, choose: id => onChooseInput('videoinput', id) } : undefined}
+            speaker={{
+              current: inUse.speaker,
+              choose: async id => {
+                const audio = audioRef.current;
+                if (!audio) throw new Error('No call audio');
+                await audio.setSinkId(id);
+              },
+            }}
+            toggles={toggles}
+          />
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

@@ -369,18 +369,20 @@ function TextField({
           )}
         </div>
         {multiline ? (
-          <textarea
-            id={id}
-            value={value}
-            onChange={onChange}
-            maxLength={max}
-            rows={3}
-            dir={dir}
-            placeholder={placeholder}
-            aria-invalid={!!error}
-            aria-describedby={described}
-            className={cn(control, 'field-sizing-content min-h-20 resize-none leading-6')}
-          />
+          <ScrollArea asChild className="w-full">
+            <textarea
+              id={id}
+              value={value}
+              onChange={onChange}
+              maxLength={max}
+              rows={3}
+              dir={dir}
+              placeholder={placeholder}
+              aria-invalid={!!error}
+              aria-describedby={described}
+              className={cn(control, 'field-sizing-content min-h-20 resize-none leading-6')}
+            />
+          </ScrollArea>
         ) : (
           <input
             id={id}

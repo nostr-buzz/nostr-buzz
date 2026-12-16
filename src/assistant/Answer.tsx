@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Lexer, type MarkedToken, type Token } from 'marked';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import type { Source } from './api';
@@ -55,9 +56,11 @@ function render(tokens: Token[], sources: Source[]): ReactNode {
         break;
       case 'code':
         node = (
-          <pre dir="ltr">
-            <code>{code(item.text)}</code>
-          </pre>
+          <ScrollArea asChild axis="x">
+            <pre dir="ltr">
+              <code>{code(item.text)}</code>
+            </pre>
+          </ScrollArea>
         );
         break;
       case 'codespan':
@@ -90,26 +93,28 @@ function render(tokens: Token[], sources: Source[]): ReactNode {
         break;
       case 'table':
         node = (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  {item.header.map((cell, j) => (
-                    <th key={j}>{inner(cell.tokens)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {item.rows.map((row, j) => (
-                  <tr key={j}>
-                    {row.map((cell, k) => (
-                      <td key={k}>{inner(cell.tokens)}</td>
+          <ScrollArea asChild axis="x">
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    {item.header.map((cell, j) => (
+                      <th key={j}>{inner(cell.tokens)}</th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {item.rows.map((row, j) => (
+                    <tr key={j}>
+                      {row.map((cell, k) => (
+                        <td key={k}>{inner(cell.tokens)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ScrollArea>
         );
         break;
       default:
