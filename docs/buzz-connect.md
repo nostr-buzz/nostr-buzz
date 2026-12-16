@@ -1,28 +1,28 @@
-# Buzz Connect — desktop preview
+# Buzz Connect — desktop file transfers
 
-Buzz Connect is an opt-in private device-mesh experiment for the existing Tauri desktop client. It uses the installed Noscat 0.10.x CLI rather than implementing a new FIPS or Marmot protocol. No new Nostr event kind, account credential export, or change to DMs and encrypted Blossom uploads is involved.
+Buzz Connect includes a private Noscat 0.10.0 SDK adapter inside the desktop app. The signed installer/update contains the native engine on macOS (universal), Windows and Linux. There is no separate installation, executable selection, PATH lookup, background daemon, runtime download or terminal command for users.
 
-## Try locally
+## Use Buzz Connect
 
-1. Install Noscat 0.10.x separately from the [official repository](https://github.com/Letdown2491/noscat).
-2. Build the desktop application from this branch. Start the executable with `--buzz-connect` (quit any existing instance first), or open More → Buzz Connect once the matching site UI is deployed. The hosted production site is unchanged by this draft.
-3. Enter an absolute path to the installed executable. Create a mesh or join using a pairing code. Start a device; at least one device must be reachable from the other members. Verify the exact device public key before inviting it.
-4. List members and check connectivity. Stop the mesh before quitting or changing the executable.
-5. The current preview keeps membership state in a separate Buzz Connect directory under desktop app data. It does not use the signed-in Nostr user's secret key. Noscat CLI state is stored locally; do not treat it as an encrypted OS keystore.
+1. Install or update the desktop app normally. Open More → Buzz Connect, then Start Buzz Connect.
+2. Create a personal mesh on one device. Copy its pairing code to the second device. Start Buzz Connect on the second device and choose Join mesh.
+3. On the first device, verify the complete requesting device key and invite it. Wait for the device roster. A member can be online but not connected.
+4. On the receiving device, choose Allow receiving beside the verified sender. On the sender, choose Send file beside the destination device and pick a local file with the native file chooser.
+5. Follow progress and the verified completion status. The maximum file size is 4 GiB. Cancel an outgoing transfer at any time; the SDK retains incomplete received files for resumption when the same file is sent again (partials expire after seven days). Received files are in the app's own received folder, accessible with Received files. Nothing is opened automatically.
+6. Revoke receiving access or stop Buzz Connect when finished. Receiving permission is reset every time the engine starts. Transfer history is session-only.
 
-## Trust boundaries and limits
+## Build and verify
 
-- The hosted webview can only open the separate, bundled local window. It never receives an executable path, CLI arguments, output, mesh identity, membership, or file-system access. All actions use a fixed argument allowlist, without a shell.
-- The local window requires the user's explicit choice of an existing executable, and the preview checks the supported version before enabling operations. It does not download or install a binary. A version check does not attest the executable's integrity: install trusted upstream packages only.
-- Member discovery uses Noscat's public relays; they may observe control traffic metadata. To avoid a misleading privacy guarantee, this preview rejects pairing codes containing private-relay parameters. The preview is intended for a small group of mutually trusted devices. Any member can invite and remove others.
-- Incoming send, services and control are denied by default by the preview. No terminal, port forwarding, automatic acceptance, clipboard sharing, file transfer or rule editing is exposed.
-- The local UI currently presents the CLI's text output, rather than a structured device roster. Running status reflects the child process, not proof of peer reachability. Closing the management window leaves the child running; Stop or quit the desktop app to end it. This preview does not install a startup service.
-- This is not a web/PWA feature. An ordinary browser cannot use the native bridge.
-- Before production, manually verify create, pair, join, remove, start and stop on Linux, macOS and Windows, including NAT traversal and failure, stale executable paths, wrong versions and disabled member access. Validate the desktop ACL and absence of access from the hosted origin, then run the existing site and desktop suites.
+The engine is built from upstream [Noscat v0.10.0](https://github.com/Letdown2491/noscat/tree/013e491ea30aa79cebb9e1c2c9b528f362abfbce) using its pinned Cargo.lock. The build script fetches that exact commit, builds a small stdio adapter against the SDK, and disables the SDK's local HTTP services proxy in the file-only setup. The upstream MIT license is included in the installer.
 
-## Next milestones
+Developers run `npm run dev` or `npm run build` from desktop/ to prepare the engine and launch/build the app. For a universal Mac installer, install both Rust targets and run `node build-buzz-connect.mjs --universal --test` before `npx tauri build --target universal-apple-darwin`. CI builds the native engine and tests both Rust components on all three supported desktop platforms. The release workflow builds the universal Mac binary and bundles/signs it with the app.
 
-1. Replace the CLI preview with a pinned, reviewed Noscat client library / native bridge, including structured member and connection events and platform-keystore-backed device identities.
-2. Add explicitly authorized direct file transfers with progress, checksum and resume, and explicit Blossom fallback. Do not silently upload failed P2P transfers. Independent device keys should be bound to user identities via signed, revocable authorization before integrating with conversations.
-3. Add private relays / STUN configuration, per-device permissions, revocation and audit, plus separate native mobile integration. Expose clipboard, service access and terminal capabilities only after security review with specific local opt-in and least privilege.
-4. Keep remote desktop and folder synchronization separate; these are not capabilities provided by the current Noscat core.
+## Boundaries and limitations
+
+- The hosted Nostr.buzz page can only open the local native window. No remote page can access its file picker, mesh commands, keys, events or paths. The internal adapter communicates over child-process stdin/stdout, not a network API. The engine accepts only fixed operations.
+- Noscat uses a separate device key stored in the app data directory, not the signed-in account secret. It is not an OS keystore identity.
+- Noscat uses encrypted device-mesh transfer (the SDK checks SHA-256 before completing). Some paths can route through another trusted mesh member. Public relays may see discovery/pairing metadata. Both devices need to be reachable, on the same LAN or through a reachable mesh member. Do not advertise reachability unless configured. A failed direct transfer is never silently sent to Blossom.
+- Incoming send is denied by default; only an explicitly selected mesh member may send. Noscat groups file/chat/clipboard into one send permission; this adapter discards chat and clipboard events and never writes the OS clipboard or exposes chat. Services and terminal access are denied; no ports, services or terminals can be configured in this UI.
+- Allow receiving accepts files from the selected member during that engine session, rather than prompting for every individual file. The 4 GiB cap is per file, not a disk quota; revoke access from an untrusted or misbehaving device. Files are not scanned for malware. Open received files only if trusted.
+- The mesh stays running if its window is closed. Stop or quit the app to end the process. Ordinary browsers, PWA and mobile are not supported in this milestone.
+- Before merge/release, verify pairing and removal, local and remote-network transfer, checksum verification, interruption/resume, cancel, permission denial and revocation, app upgrade from the initial preview, and installer contents on each desktop platform. Test on two real devices: unit tests alone cannot establish network behavior.

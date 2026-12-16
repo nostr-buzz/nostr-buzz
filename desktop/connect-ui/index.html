@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="description" content="Manage your private Buzz Connect device mesh in the desktop app.">
+        <meta name="description" content="Transfer files between trusted devices with Buzz Connect.">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'">
         <title>Buzz Connect</title>
         <link rel="stylesheet" href="connect.css">
@@ -15,36 +15,36 @@
                 <div class="mark" aria-hidden="true">BC</div>
                 <div>
                     <h1>Buzz Connect</h1>
-                    <p>Private device network · Preview</p>
+                    <p>Private device network</p>
                 </div>
             </header>
             <p id="status" role="status">Connecting to the local app…</p>
             <section>
-                <h2>Noscat</h2>
-                <label for="exe">Path to your installed Noscat 0.10.x executable</label>
+                <h2>Connection</h2>
                 <div class="line">
-                    <input
-                        id="exe"
-                        autocomplete="off"
-                        spellcheck="false"
-                        placeholder="/path/to/noscat"
-                    >
-                    <button data-action="configure">Connect</button>
+                    <button data-action="start">Start Buzz Connect</button>
+                    <button data-action="stop" class="secondary">Stop</button>
                 </div>
-                <p class="muted">Install Noscat separately from its official repository. Enter the absolute executable path. Only run software you trust.</p>
+                <label class="check">
+                    <input type="checkbox" id="reachable">
+                    This device is reachable from the internet
+                </label>
+                <p class="muted">The transfer engine is included in the desktop app. No extra installation. Closing this window keeps it running; Stop or quit the app to disconnect.</p>
             </section>
             <section id="mesh" hidden>
-                <h2>My devices</h2>
-                <p class="muted">This mesh has a separate device identity from your Nostr.buzz account. Create and join only with trusted devices. All members can manage membership. This preview uses the default public Noscat relays, which may see pairing metadata. Private-relay pairing codes are not supported yet.</p>
+                <h2 id="mesh-title">My devices</h2>
+                <label for="identity">This device's pairing code</label>
                 <div class="line">
-                    <button data-action="identity">My device key</button>
-                    <button data-action="create">Create mesh</button>
-                    <button data-action="pairing">Show pairing code</button>
-                    <button data-action="members">List devices</button>
-                    <button data-action="requests">Join requests</button>
+                    <input
+                        id="identity"
+                        readonly
+                        spellcheck="false"
+                    >
+                    <button id="copy" class="secondary">Copy</button>
                 </div>
-                <p class="muted">On a new device, show its key, then join using an existing device’s pairing code. On the existing device, list requests and invite the verified new key.</p>
-                <label for="pair">Pairing code or device npub</label>
+                <p class="muted">Verify the full device key before pairing. Every mesh member can manage membership. Public relays may see pairing metadata.</p>
+                <button data-action="create">Create personal mesh</button>
+                <label for="pair">Other device's pairing code or npub</label>
                 <input
                     id="pair"
                     autocomplete="off"
@@ -52,27 +52,21 @@
                     placeholder="noscat:npub1…"
                 >
                 <div class="line">
-                    <button data-action="join">Join</button>
-                    <button data-action="invite">Invite</button>
-                    <button data-action="remove" class="secondary">Remove device</button>
+                    <button data-action="join">Join mesh</button>
+                    <button data-action="invite">Invite device</button>
                 </div>
+                <div id="requests"></div>
+                <div id="members"></div>
             </section>
-            <section id="network" hidden>
-                <h2>Connection</h2>
-                <label class="check">
-                    <input type="checkbox" id="reachable">
-                    This device is reachable from the internet (configured independently)
-                </label>
-                <div class="line">
-                    <button data-action="start">Start mesh</button>
-                    <button data-action="stop" class="secondary">Stop mesh</button>
+            <section id="transfer-section">
+                <div class="section-heading">
+                    <h2>File transfers</h2>
+                    <button data-action="inbox" class="secondary">Received files</button>
                 </div>
-                <p class="muted">File, service and terminal access are disabled in this preview. The connection stays running if you close this window; stop it here or quit the desktop app.</p>
+                <p class="muted">Enable receiving on the destination device before sending. Files up to 4 GiB travel through the encrypted device mesh, not a file-upload server. A disconnected transfer can resume by sending the same file again.</p>
+                <div id="transfers"></div>
             </section>
-            <section>
-                <h2>Activity</h2>
-                <pre id="output" aria-live="polite">Configure Noscat to get started.</pre>
-            </section>
+            <p id="output" role="status" aria-live="polite"></p>
         </main>
     </body>
 </html>

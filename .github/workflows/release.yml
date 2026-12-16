@@ -245,6 +245,14 @@ jobs:
       - name: Set the version
         run: node version.mjs set "$VERSION"
 
+      - name: Build bundled Buzz Connect engine
+        run: |
+          if [ "$TARGET" = universal-apple-darwin ]; then
+            node build-buzz-connect.mjs --universal --test
+          else
+            node build-buzz-connect.mjs --test
+          fi
+
       - name: Test
         run: cargo test --manifest-path src-tauri/Cargo.toml
 

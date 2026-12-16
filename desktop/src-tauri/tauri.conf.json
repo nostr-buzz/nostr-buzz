@@ -38,7 +38,13 @@
         "installMode": "currentUser"
       }
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "externalBin": [
+      "binaries/buzz-connect-agent"
+    ],
+    "resources": [
+      "noscat-LICENSE.txt"
+    ]
   },
   "plugins": {
     "deep-link": {
