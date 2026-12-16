@@ -19,6 +19,8 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+mod connect;
+
 const SITE: &str = "https://nostr.buzz";
 const HOST: &str = "nostr.buzz";
 const WINDOW: &str = "main";
@@ -246,7 +248,8 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
 fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(Updates::default()))
-        .invoke_handler(tauri::generate_handler![update_state, update_check, update_install])
+        .manage(Mutex::new(connect::Connect::default()))
+        .invoke_handler(tauri::generate_handler![update_state, update_check, update_install, connect::open_connect, connect::connect_command])
         // A second start (a nostr: link on Windows and Linux) brings the open window forward
         // and hands it the link.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
@@ -357,14 +360,20 @@ fn main() {
                     _ => PermissionResponse::Default,
                 })
                 .build()?;
+            // Local preview can be opened without waiting for the hosted website to deploy.
+            if std::env::args_os().any(|arg| arg == "--buzz-connect") {
+                connect::show_connect(app.handle()).map_err(std::io::Error::other)?;
+            }
             Ok(())
         })
         // On a Mac, closing the window keeps the app running, as Mac apps do.
         .on_window_event(|window, event| {
             #[cfg(target_os = "macos")]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if window.label() == WINDOW {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
             #[cfg(not(target_os = "macos"))]
             let _ = (window, event);
@@ -372,6 +381,9 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("nostr.buzz could not start")
         .run(|app, event| {
+            if matches!(&event, tauri::RunEvent::Exit) {
+                connect::shutdown(app);
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 show_window(app);
