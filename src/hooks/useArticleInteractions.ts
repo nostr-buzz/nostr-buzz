@@ -48,7 +48,8 @@ export function useAddressableInteractions(target: AddressableTarget, hints: rea
     return [...unique.values()].sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
   }, [activity.events, older.events, kind]);
   const events = useUndeleted(merged, relays, visible);
-  const { data: author } = useAuthor(target.event.pubkey);
+  const authorQuery = useAuthor(target.event.pubkey);
+  const author = authorQuery.data;
   const { data: ownIssuers } = useZapIssuers();
   const profileUrl = useMemo(() => signedProfileUrl(author?.event, target.event.pubkey), [author?.event, target.event.pubkey]);
   const needsIssuer = visible && user?.pubkey !== target.event.pubkey && events.some(event => event.kind === 9735);
@@ -82,6 +83,8 @@ export function useAddressableInteractions(target: AddressableTarget, hints: rea
 
   return {
     user, stats, profileUrl, loading: activity.isLoading || older.isLoading, url,
+    /** Until the author's profile arrives, whether they can be zapped is not known yet. */
+    authorPending: authorQuery.isPending,
     async toggleLike() {
       if (stats.myLikes.length) return publish(5, '', [...stats.myLikes.map(e => ['e', e.id]), ['k', '7']]);
       // Liking again in the same second must produce an ID distinct from a deleted reaction.

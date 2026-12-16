@@ -165,7 +165,8 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
   const lock = useRef(false);
   const commentsId = useId();
   const commentInput = useRef<HTMLTextAreaElement>(null);
-  const canZap = !!actions.profileUrl;
+  // Unknown (undefined) until the author's profile arrives, as on posts.
+  const zappable = actions.profileUrl ? true : actions.authorPending ? undefined : false;
   const loaded = active && !actions.loading;
   const liked = pending === 'like' || (pending !== 'unlike' && stats.myLikes.length > 0);
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(
@@ -226,9 +227,14 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
         </LikeButton>
         <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={actions.react} onRemove={actions.removeReactions}
           onNeedLogin={signIn} className={control} />
-        <button type="button" className={cn(control, stats.zapped && 'text-amber-700 dark:text-amber-400')} disabled={!canZap}
-          title={canZap ? labels.zap : t('This author has no Lightning address')} aria-label={labels.verifiedZaps(stats.zaps.length)}
-          onClick={() => signIn() && setZapEvent(target.event)}>
+        {/* An author who can't be zapped: muted but still tappable, so a tap can say why nothing opens. */}
+        <button type="button" className={cn(control, 'aria-disabled:opacity-50 aria-disabled:hover:bg-transparent', stats.zapped && 'text-amber-700 dark:text-amber-400')}
+          disabled={zappable === undefined} aria-disabled={zappable === false || undefined}
+          title={zappable === false ? t("Can't receive zaps") : labels.zap} aria-label={labels.verifiedZaps(stats.zaps.length)}
+          onClick={() => {
+            if (zappable === false) toast({ title: t("Can't receive zaps") });
+            else if (signIn()) setZapEvent(target.event);
+          }}>
           <Zap className={cn('size-[18px]', stats.zapped && 'fill-current')} />{count(stats.zaps.length)}
         </button>
         <DropdownMenu>
