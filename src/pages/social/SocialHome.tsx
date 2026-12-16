@@ -9,6 +9,7 @@ import { pageScrollSurface } from '@/lib/keptPages';
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
+import { HiveIcon } from '@/components/brand/HiveIcon';
 import { FeedEmpty, FeedList } from '@/components/social/FeedList';
 import { FeedsDialog } from '@/components/social/FeedsDialog';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
@@ -148,7 +149,10 @@ export default function SocialHome() {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
-          <h1 className="me-auto font-display text-xl font-bold">{t('Hive')}</h1>
+          <h1 className="me-auto flex items-center gap-2 font-display text-xl font-bold">
+            <HiveIcon aria-hidden="true" className="size-6 shrink-0 text-amber-700 dark:text-amber-400" />
+            {t('Hive')}
+          </h1>
           <HeaderSearchButton className="md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>

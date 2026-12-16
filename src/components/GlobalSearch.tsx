@@ -1,11 +1,12 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, X, type LucideIcon } from 'lucide-react';
+import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Search, Settings, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { HiveIcon } from '@/components/brand/HiveIcon';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { AuthorName, ConversationAvatar, ConversationTitle, ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,7 +37,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Messages', icon: MessageCircle },
-  { to: '/social', label: 'Hive', icon: Newspaper },
+  { to: '/social', label: 'Hive', icon: HiveIcon },
   { to: MORE_PATH, label: 'More', icon: LayoutGrid },
   { to: '/social/explore', label: 'Explore', icon: Compass },
   { to: '/social/notifications', label: 'Notifications', icon: Bell },
