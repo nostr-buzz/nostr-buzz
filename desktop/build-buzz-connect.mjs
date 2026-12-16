@@ -36,7 +36,7 @@ if (capture('git', ['rev-parse', 'HEAD'], source) !== revision) throw new Error(
 const sdk = 'crates/noscat-client/src/lib.rs';
 run('git', ['-C', source, 'restore', '--source=HEAD', '--', sdk]);
 const sdkPath = join(source, sdk);
-const original = readFileSync(sdkPath, 'utf8');
+const original = readFileSync(sdkPath, 'utf8').replace(/\r\n/g, '\n');
 const needle = '            s.inbox = Some(out_dir);\n            s.bridge = bridge_to;\n        }\n        self.inner.start_probing();\n        self.inner.rt().block_on(self.inner.ensure_proxy());';
 if (original.split(needle).length !== 2) throw new Error('Noscat SDK changed; review file-only setup before building.');
 writeFileSync(sdkPath, original.replace(needle, needle.replace('\n        self.inner.rt().block_on(self.inner.ensure_proxy());', '')));

@@ -173,6 +173,7 @@ fn execute(app: &AppHandle, action: &str, value: Option<String>, reachable: bool
             };
             let path = file.into_path().map_err(|e| e.to_string())?;
             if !path.is_absolute() { return Err("Choose a local file.".into()); }
+            let path = path.to_str().ok_or("Choose a file with a Unicode filename.")?;
             json!({"action":"send","value":value,"path":path})
         }
         _ => return Err("Action unavailable or device key invalid.".into()),
