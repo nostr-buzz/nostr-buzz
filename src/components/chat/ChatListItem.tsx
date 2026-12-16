@@ -223,12 +223,15 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                 }
               }}
               className={cn(
-                'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                'group relative flex min-h-18 items-center gap-3 rounded-xl px-3 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                 active ? 'bg-amber-100/70 dark:bg-amber-300/10' : 'hover:bg-accent/70 active:bg-accent',
               )}
             >
               <ConversationStoryAvatar conversation={conversation} className="size-13" />
-              <div className="min-w-0 flex-1">
+              <div className={cn(
+                'flex min-w-0 flex-1 flex-col justify-center self-stretch py-2.5',
+                !active && 'group-not-last/conversation:shadow-[inset_0_-1px_var(--border)]',
+              )}>
                 <div className="flex items-center gap-1.5">
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
                     aria-describedby={unread > 0 ? `${previewId} ${unreadId}` : previewId}

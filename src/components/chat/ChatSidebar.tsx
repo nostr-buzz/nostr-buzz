@@ -229,7 +229,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
             ) : visible.length > 0 || messageHits.length > 0 ? (
               <>
                 {visible.length > 0 && (
-                  <ul className="space-y-0.5">
+                  <ul>
                     {deferredQuery && messageHits.length > 0 && (
                       <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{t('Chats')}</li>
                     )}
@@ -239,7 +239,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
                       </li>
                     )}
                     {visible.map((conversation) => (
-                      <li key={conversation.id}>
+                      <li key={conversation.id} className="group/conversation">
                         <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
                       </li>
                     ))}

@@ -1,6 +1,6 @@
-import { Bookmark, Check, ChevronRight, Copy, Download, KeyRound, Lock, LogOut, Moon, Settings, Star, UserPlus } from 'lucide-react';
+import { Bookmark, Check, ChevronRight, Copy, Download, KeyRound, Lock, LogOut, Moon, Settings, Star, Sun, UserPlus } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import AuthDialog from '@/components/auth/AuthDialog';
@@ -46,11 +46,16 @@ import { isStandalone } from '@/lib/push/client';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+// Keep the highlight on the focused row while the menu stays open across theme changes.
+function AccountMenuItem(props: ComponentProps<typeof DropdownMenuItem>) {
+  return <DropdownMenuItem {...props} animateHighlight={false} />;
+}
+
 export function AccountMenu({ placement = 'header' }: { placement?: 'header' | 'sidebar-footer' }) {
   const { user, metadata } = useCurrentUser();
   const { otherUsers, setLogin } = useLoggedInAccounts();
   const { logout } = useLoginActions();
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const canInstall = useCanInstall();
@@ -71,7 +76,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
   const name = displayName(user.pubkey, metadata);
   // The readable address when there is one, as people know it (name@site, or just the site).
   const address = metadata?.nip05?.trim().replace(/^_@/, '');
-  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = resolvedTheme === 'dark';
   const row = 'min-h-10 gap-3 rounded-lg px-2.5 text-[0.9375rem] [&_svg]:size-[1.125rem] [&_svg]:text-muted-foreground';
 
   const copyId = async () => {
@@ -110,7 +115,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
         >
           {/* Who is signed in. The card opens the profile; the button beside it copies the public id. */}
           <div className="flex items-center gap-1 rounded-xl bg-muted/60 p-1">
-            <DropdownMenuItem onSelect={() => navigate(`/${npub}`)} aria-label={tf('View profile of {name}', { name })}
+            <AccountMenuItem onSelect={() => navigate(`/${npub}`)} aria-label={tf('View profile of {name}', { name })}
               className="min-w-0 flex-1 gap-3 rounded-lg p-2">
               <UserAvatar pubkey={user.pubkey} className="size-11" />
               <span className="min-w-0 flex-1">
@@ -118,47 +123,48 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
                 <span className="block truncate text-xs text-muted-foreground" dir="ltr">{address || shortNpub(user.pubkey)}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </DropdownMenuItem>
-            <DropdownMenuItem aria-label={copied ? t('Copied') : t('Copy public id')} title={t('Copy public id (npub)')}
+            </AccountMenuItem>
+            <AccountMenuItem aria-label={copied ? t('Copied') : t('Copy public id')} title={t('Copy public id (npub)')}
               onSelect={(event) => { event.preventDefault(); void copyId(); }}
               className="size-10 shrink-0 justify-center rounded-lg p-0 [&_svg]:size-[1.125rem]">
               {copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Copy className="text-muted-foreground" />}
-            </DropdownMenuItem>
+            </AccountMenuItem>
           </div>
 
           <div className="mt-1.5">
-            <DropdownMenuItem className={row} onSelect={() => navigate(conversationRoute(user.pubkey))}>
+            <AccountMenuItem className={row} onSelect={() => navigate(conversationRoute(user.pubkey))}>
               <Bookmark /> {t('Saved messages')}
-            </DropdownMenuItem>
-            <DropdownMenuItem className={row} onSelect={() => setStarredOpen(true)}>
+            </AccountMenuItem>
+            <AccountMenuItem className={row} onSelect={() => setStarredOpen(true)}>
               <Star /> {t('Starred messages')}
-            </DropdownMenuItem>
-            <DropdownMenuItem className={row} onSelect={() => navigate('/settings')}>
+            </AccountMenuItem>
+            <AccountMenuItem className={row} onSelect={() => navigate('/settings')}>
               <Settings /> <span className="flex-1">{t('Settings')}</span>
               {/* The inbox or push is off: Settings turns them on. */}
               {setupNeeded && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={t('Needs setup')} />}
-            </DropdownMenuItem>
+            </AccountMenuItem>
             {appLock && (
-              <DropdownMenuItem className={row} onSelect={lockNow}>
+              <AccountMenuItem className={row} onSelect={lockNow}>
                 <Lock /> {t('Lock now')}
-              </DropdownMenuItem>
+              </AccountMenuItem>
             )}
             {backup.nsec && (
-              <DropdownMenuItem className={row} onSelect={() => setBackingUp(true)}>
+              <AccountMenuItem className={row} onSelect={() => setBackingUp(true)}>
                 <KeyRound /> <span className="flex-1">{t('Back up key')}</span>
                 {backup.needed && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={t('Not backed up yet')} />}
-              </DropdownMenuItem>
+              </AccountMenuItem>
             )}
             {/* Stays open, so the change is seen before the menu goes away. */}
-            <DropdownMenuItem className={row} role="menuitemcheckbox" aria-checked={dark}
+            <AccountMenuItem className={row} role="menuitemcheckbox" aria-label={t('Dark mode')} aria-checked={dark}
               onSelect={(event) => { event.preventDefault(); setTheme(dark ? 'light' : 'dark'); }}>
-              <Moon /> <span className="flex-1">{t('Dark mode')}</span>
+              {dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+              <span className="flex-1">{dark ? t('Dark mode') : t('Light mode')}</span>
               <SwitchIndicator checked={dark} />
-            </DropdownMenuItem>
+            </AccountMenuItem>
             {!installed && (
-              <DropdownMenuItem className={row} onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>
+              <AccountMenuItem className={row} onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>
                 <Download /> {t('Install app')}
-              </DropdownMenuItem>
+              </AccountMenuItem>
             )}
           </div>
 
@@ -167,20 +173,20 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
             <DropdownMenuLabel className="px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">{t('Switch account')}</DropdownMenuLabel>
           )}
           {otherUsers.map((account) => (
-            <DropdownMenuItem key={account.id} className={cn(row, 'min-h-12')} onSelect={() => setLogin(account.id)}>
+            <AccountMenuItem key={account.id} className={cn(row, 'min-h-12')} onSelect={() => setLogin(account.id)}>
               <UserAvatar pubkey={account.pubkey} className="size-8" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-start" dir="auto">{displayName(account.pubkey, account.metadata)}</span>
                 <span className="block truncate text-xs text-muted-foreground" dir="ltr">{shortNpub(account.pubkey)}</span>
               </span>
-            </DropdownMenuItem>
+            </AccountMenuItem>
           ))}
-          <DropdownMenuItem className={row} onSelect={() => setAuthOpen(true)}>
+          <AccountMenuItem className={row} onSelect={() => setAuthOpen(true)}>
             <UserPlus /> {t('Add account')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" className={cn(row, '[&_svg]:!text-destructive')} onSelect={() => setConfirmLogout(true)}>
+          </AccountMenuItem>
+          <AccountMenuItem variant="destructive" className={cn(row, '[&_svg]:!text-destructive')} onSelect={() => setConfirmLogout(true)}>
             <LogOut /> {t('Log out')}
-          </DropdownMenuItem>
+          </AccountMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 

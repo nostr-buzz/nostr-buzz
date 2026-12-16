@@ -1173,6 +1173,7 @@ export const ar: Record<string, string> = {
   "Lets people zap you.": "يتيح للآخرين إرسال زاب إليك.",
   "Letters, numbers, dots, dashes, underscores.": "حروف، أرقام، نقاط، شرطات، شرطات سفلية.",
   "Light": "فاتح",
+  "Light mode": "الوضع الفاتح",
   "Lightning address": "عنوان Lightning",
   "Lightning address turned off": "تم إيقاف عنوان Lightning",
   "Lightning and Spark, straight from your phone.": "Lightning و Spark، مباشرة من هاتفك.",

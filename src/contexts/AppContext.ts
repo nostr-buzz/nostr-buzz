@@ -115,6 +115,7 @@ export interface AppConfig {
 }
 
 export interface AppContextType {
+  resolvedTheme: Exclude<Theme, "system">;
   /** Current application configuration */
   config: AppConfig;
   /** Update configuration using a callback that receives current config and returns new config */

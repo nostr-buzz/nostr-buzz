@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useLayoutEffect, useSyncExternalStore } from 'react';
 // zod's small build: this loads with the first screen, which should stay light.
 import * as z from 'zod/mini';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
@@ -107,13 +107,12 @@ export function AppProvider(props: AppProviderProps) {
 
   const config = { ...defaultConfig, ...rawConfig };
 
+  const resolvedTheme = useApplyTheme(config.theme);
   const appContextValue: AppContextType = {
+    resolvedTheme,
     config,
     updateConfig,
   };
-
-  // Apply theme effects to document
-  useApplyTheme(config.theme);
 
   return (
     <AppContext.Provider value={appContextValue}>
@@ -132,46 +131,26 @@ function syncThemeColor() {
   if (meta && color) meta.setAttribute('content', color);
 }
 
-/**
- * Hook to apply theme changes to the document root
- */
+const systemDarkQuery = '(prefers-color-scheme: dark)';
+
+function watchSystemTheme(notify: () => void) {
+  const media = window.matchMedia(systemDarkQuery);
+  media.addEventListener('change', notify);
+  return () => media.removeEventListener('change', notify);
+}
+
+const noSubscription = () => () => {};
+
 function useApplyTheme(theme: Theme) {
-  useEffect(() => {
-    const root = window.document.documentElement;
-
-    root.classList.remove('light', 'dark');
-
-    if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
-        .matches
-        ? 'dark'
-        : 'light';
-
-      root.classList.add(systemTheme);
-      syncThemeColor();
-      return;
-    }
-
-    root.classList.add(theme);
+  const resolved = useSyncExternalStore(
+    theme === 'system' ? watchSystemTheme : noSubscription,
+    () => theme === 'system' ? (window.matchMedia(systemDarkQuery).matches ? 'dark' : 'light') : theme,
+  );
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('light', resolved === 'light');
+    root.classList.toggle('dark', resolved === 'dark');
     syncThemeColor();
-  }, [theme]);
-
-  // Handle system theme changes when theme is set to "system"
-  useEffect(() => {
-    if (theme !== 'system') return;
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-    const handleChange = () => {
-      const root = window.document.documentElement;
-      root.classList.remove('light', 'dark');
-
-      const systemTheme = mediaQuery.matches ? 'dark' : 'light';
-      root.classList.add(systemTheme);
-      syncThemeColor();
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme]);
+  }, [resolved]);
+  return resolved;
 }

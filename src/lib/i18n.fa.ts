@@ -1173,6 +1173,7 @@ export const fa: Record<string, string> = {
   "Lets people zap you.": "دیگران می‌توانند به شما زپ بفرستند.",
   "Letters, numbers, dots, dashes, underscores.": "حروف، اعداد، نقطه، خط تیره، زیرخط.",
   "Light": "روشن",
+  "Light mode": "حالت روشن",
   "Lightning address": "نشانی لایتنینگ",
   "Lightning address turned off": "نشانی لایتنینگ خاموش شد",
   "Lightning and Spark, straight from your phone.": "لایتنینگ و Spark، مستقیم از گوشی شما.",
