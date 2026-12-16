@@ -150,6 +150,8 @@ export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
+    // Prepare the app's first screens as the server starts, so the first page load waits less.
+    warmup: { clientFiles: ["./src/main.tsx", "./src/AppRouter.tsx"] },
     proxy: {
       "/api/meetings": "http://127.0.0.1:8791",
       "/meeting-sfu/rtc": {
