@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { PhotoSkeleton, VideoSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
@@ -350,12 +351,14 @@ function VideoViewer({ posts, start, relays, onClose, onMore }: {
       }}
       className="fixed inset-0 z-50 bg-black text-white outline-none">
       <DialogPrimitive.Title className="sr-only">{t('Videos')}</DialogPrimitive.Title>
-      <div ref={scroller} className="h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]">
-        {list.map((post, index) => (
-          <VideoSlide key={post.event.id} post={post} index={index} active={index === active} near={Math.abs(index - active) <= 1}
-            muted={muted} relays={relays} onLeave={onClose} />
-        ))}
-      </div>
+      <ScrollArea asChild>
+        <div ref={scroller} className="h-dvh snap-y snap-mandatory overscroll-contain">
+          {list.map((post, index) => (
+            <VideoSlide key={post.event.id} post={post} index={index} active={index === active} near={Math.abs(index - active) <= 1}
+              muted={muted} relays={relays} onLeave={onClose} />
+          ))}
+        </div>
+      </ScrollArea>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <DialogPrimitive.Close asChild>
           <ViewerButton label={t('Close')}><X aria-hidden="true" /></ViewerButton>

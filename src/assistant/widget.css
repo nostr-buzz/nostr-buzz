@@ -1,3 +1,23 @@
+@import "overlayscrollbars/overlayscrollbars.css";
+
+[data-slot="scroll-area"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.thread-frame {
+  flex: 1;
+}
+
+.os-theme-buzz {
+  --os-size: 12px;
+  --os-handle-bg: var(--muted);
+  --os-handle-bg-hover: var(--ink);
+}
+
 :root {
   color-scheme: light;
   --bg: #fbfaf8;
@@ -189,7 +209,6 @@ h3 {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 22px 18px;
-  scrollbar-width: thin;
 }
 
 .speaker {

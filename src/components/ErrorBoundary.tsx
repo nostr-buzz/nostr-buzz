@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Component, ErrorInfo, ReactNode } from 'react';
 
 import { t } from '@/lib/i18n';
@@ -81,9 +82,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   {this.state.error?.stack && (
                     <div>
                       <strong className="text-foreground">{t('Stack trace:')}</strong>
-                      <pre className="mt-1 max-h-32 overflow-auto text-xs text-muted-foreground">
-                        {this.state.error.stack}
-                      </pre>
+                      <ScrollArea asChild axis="both">
+                        <pre className="mt-1 max-h-32 text-xs text-muted-foreground">
+                          {this.state.error.stack}
+                        </pre>
+                      </ScrollArea>
                     </div>
                   )}
                 </div>

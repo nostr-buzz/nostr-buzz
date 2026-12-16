@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import useEmblaCarousel from 'embla-carousel-react';
 import type { EmblaCarouselType } from 'embla-carousel';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -36,8 +37,10 @@ export function AltBadge({ alt, className }: { alt: string; className?: string }
           ALT
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="max-h-72 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl text-sm leading-relaxed">
-        <p dir="auto" className="break-words whitespace-pre-wrap">{alt}</p>
+      <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] rounded-xl text-sm leading-relaxed">
+        <ScrollArea className="max-h-72">
+          <p dir="auto" className="break-words whitespace-pre-wrap">{alt}</p>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

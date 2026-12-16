@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader2, Locate, LocateFixed, MapPin, Minus, Plus, Search, SendHorizontal, X } from 'lucide-react';
 import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -233,22 +234,24 @@ export function ShareLocationDialog({ conversationId, onClose }: { conversationI
                 : query && <button type="button" aria-label={t('Clear search')} onClick={() => { setQuery(''); clearSearch(); searchField.current?.focus(); }}
                   className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"><X className="size-4" /></button>}
             </div>
-            {showingResults && <div className={cn('mt-2 max-h-56 overflow-y-auto overscroll-contain rounded-2xl py-1', floating)}>
-              {searchError || !results?.length
-                ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{searchError || t('No places found.')}</p>
-                : <ul aria-label={t('Places')}>{results.map((found) => (
-                  <li key={found.id}>
-                    <button type="button" onClick={() => pick(found)}
-                      className="flex w-full items-start gap-3 px-4 py-2.5 text-start outline-none hover:bg-accent focus-visible:bg-accent">
-                      <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0">
-                        <span dir="auto" className="block truncate text-sm font-medium">{found.name}</span>
-                        {found.detail && <span dir="auto" className="block truncate text-xs text-muted-foreground">{found.detail}</span>}
-                      </span>
-                    </button>
-                  </li>
-                ))}</ul>}
-            </div>}
+            {showingResults && <ScrollArea asChild>
+              <div className={cn('mt-2 max-h-56 overscroll-contain rounded-2xl py-1', floating)}>
+                {searchError || !results?.length
+                  ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{searchError || t('No places found.')}</p>
+                  : <ul aria-label={t('Places')}>{results.map((found) => (
+                    <li key={found.id}>
+                      <button type="button" onClick={() => pick(found)}
+                        className="flex w-full items-start gap-3 px-4 py-2.5 text-start outline-none hover:bg-accent focus-visible:bg-accent">
+                        <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0">
+                          <span dir="auto" className="block truncate text-sm font-medium">{found.name}</span>
+                          {found.detail && <span dir="auto" className="block truncate text-xs text-muted-foreground">{found.detail}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  ))}</ul>}
+              </div>
+            </ScrollArea>}
           </form>
 
           <div className="absolute end-2 bottom-2 z-[1000] flex flex-col items-end gap-2">

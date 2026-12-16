@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrowserRouter, matchPath, useLocation } from 'react-router-dom';
@@ -76,13 +77,15 @@ function AppScreens() {
   return (
     <div className="page-frame">
       {mobile && <div ref={setHeaderSlot} className="mobile-header-slot" />}
-      <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>
-        <MobileHeaderContext value={mobile ? headerSlot : null}>
-          <Suspense fallback={<PageLoading shell />}>
-            {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
-          </Suspense>
-        </MobileHeaderContext>
-      </div>
+      <ScrollArea asChild axis="both" className="overlay-rail page-scroll-frame" media="(width < 48rem)">
+        <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>
+          <MobileHeaderContext value={mobile ? headerSlot : null}>
+            <Suspense fallback={<PageLoading shell />}>
+              {full ? <FullApp onSectionCountsChange={mobile ? setCounts : undefined} /> : <LightLanding />}
+            </Suspense>
+          </MobileHeaderContext>
+        </div>
+      </ScrollArea>
       {showSectionDock && <SectionDock {...counts} />}
     </div>
   );

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { MarketSkeleton as GridSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
@@ -162,15 +163,17 @@ export function MarketPage() {
           </div>
         </div>
         {categories.length > 0 && (
-          <div role="group" aria-label={t('Categories')} className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6">
-            {[undefined, ...categories].map((name) => (
-              <button key={name ?? ''} type="button" aria-pressed={tag === name} onClick={() => choose(name)}
-                className={cn('h-8 shrink-0 rounded-full border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-10',
-                  tag === name ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
-                {name === undefined ? t('All') : `#${name}`}
-              </button>
-            ))}
-          </div>
+          <ScrollArea asChild axis="x">
+            <div role="group" aria-label={t('Categories')} className="flex gap-2 px-4 pb-3 sm:px-6">
+              {[undefined, ...categories].map((name) => (
+                <button key={name ?? ''} type="button" aria-pressed={tag === name} onClick={() => choose(name)}
+                  className={cn('h-8 shrink-0 rounded-full border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-10',
+                    tag === name ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+                  {name === undefined ? t('All') : `#${name}`}
+                </button>
+              ))}
+            </div>
+          </ScrollArea>
         )}
       </SocialHeader>
       {body}
@@ -227,21 +230,23 @@ function Gallery({ images, title }: { images: string[]; title: string }) {
 
   return (
     <div className="relative bg-muted">
-      <div ref={strip} role="region" aria-label={t('Photos')} tabIndex={images.length > 1 ? 0 : undefined}
-        onScroll={(event) => setIndex(Math.round(Math.abs(event.currentTarget.scrollLeft) / event.currentTarget.clientWidth))}
-        onKeyDown={(event) => {
-          const forward = getComputedStyle(event.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
-          const backward = forward === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight';
-          if (event.key === forward) { event.preventDefault(); go(index + 1); }
-          if (event.key === backward) { event.preventDefault(); go(index - 1); }
-        }}
-        className="flex aspect-[4/3] snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-        {images.map((url, position) => (
-          <div key={url} className="size-full shrink-0 snap-center" aria-hidden={position !== index}>
-            <BlobImage src={url} alt={title} className="size-full" imgClassName="size-full object-contain" />
-          </div>
-        ))}
-      </div>
+      <ScrollArea asChild axis="x">
+        <div ref={strip} role="region" aria-label={t('Photos')} tabIndex={images.length > 1 ? 0 : undefined}
+          onScroll={(event) => setIndex(Math.round(Math.abs(event.currentTarget.scrollLeft) / event.currentTarget.clientWidth))}
+          onKeyDown={(event) => {
+            const forward = getComputedStyle(event.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+            const backward = forward === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight';
+            if (event.key === forward) { event.preventDefault(); go(index + 1); }
+            if (event.key === backward) { event.preventDefault(); go(index - 1); }
+          }}
+          className="flex aspect-[4/3] snap-x snap-mandatory focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          {images.map((url, position) => (
+            <div key={url} className="size-full shrink-0 snap-center" aria-hidden={position !== index}>
+              <BlobImage src={url} alt={title} className="size-full" imgClassName="size-full object-contain" />
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
       {images.length > 1 && (
         <>
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label={t('Previous photo')}

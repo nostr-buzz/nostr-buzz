@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   ArrowUp,
   AudioLines,
@@ -214,77 +215,79 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
           </button>
         </div>
       )}
-      <div
-        className="thread"
-        ref={log}
-        aria-label="Conversation"
-        role="region"
-        tabIndex={0}
-        onScroll={(event) => {
-          const node = event.currentTarget;
-          pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < 70;
-        }}
-      >
-        <div className="welcome">
-          <span className="speaker">
-            {config.name} <span className="ai">AI assistant</span>
-          </span>
-          <p>{config.welcome}</p>
-        </div>
-        {!state.messages.length && !state.voice && (
-          <div className="starters">
-            {starters.slice(0, more ? 8 : 4).map((question) => (
-              <button
-                type="button"
-                disabled={working || showVoiceSetup}
-                key={question}
-                onClick={() => submit(question)}
-              >
-                {question}
-              </button>
-            ))}
-            <button type="button" className="more" aria-expanded={more} onClick={() => setMore(!more)}>
-              {more ? 'Fewer questions' : 'More questions'}
-            </button>
+      <ScrollArea asChild className="thread-frame">
+        <div
+          className="thread"
+          ref={log}
+          aria-label="Conversation"
+          role="region"
+          tabIndex={0}
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < 70;
+          }}
+        >
+          <div className="welcome">
+            <span className="speaker">
+              {config.name} <span className="ai">AI assistant</span>
+            </span>
+            <p>{config.welcome}</p>
           </div>
-        )}
-        {state.messages.map(
-          (m) =>
-            m.content && (
-              <article
-                className={'message ' + m.role}
-                key={m.id}
-                aria-label={m.role === 'user' ? 'You' : config.name}
-              >
-                <span className="speaker">{m.role === 'user' ? 'You' : config.name}</span>
-                {m.role === 'user' ? (
-                  <p dir="auto">{m.content}</p>
-                ) : (
-                  <>
-                    <Answer content={m.content} sources={m.sources} />
-                    {!!m.sources?.length && (
-                      <div className="sources" aria-label="Sources">
-                        {m.sources.map((source) => (
-                          <a key={source.url} href={source.url} rel="noopener noreferrer" target="_blank">
-                            {source.title}
-                            <ExternalLink />
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                    <CopyAnswer text={m.content} />
-                  </>
-                )}
-              </article>
-            ),
-        )}
-        {state.busy && !state.voice && (
-          <p className="activity" aria-hidden="true">
-            <span />
-            Thinking…
-          </p>
-        )}
-      </div>
+          {!state.messages.length && !state.voice && (
+            <div className="starters">
+              {starters.slice(0, more ? 8 : 4).map((question) => (
+                <button
+                  type="button"
+                  disabled={working || showVoiceSetup}
+                  key={question}
+                  onClick={() => submit(question)}
+                >
+                  {question}
+                </button>
+              ))}
+              <button type="button" className="more" aria-expanded={more} onClick={() => setMore(!more)}>
+                {more ? 'Fewer questions' : 'More questions'}
+              </button>
+            </div>
+          )}
+          {state.messages.map(
+            (m) =>
+              m.content && (
+                <article
+                  className={'message ' + m.role}
+                  key={m.id}
+                  aria-label={m.role === 'user' ? 'You' : config.name}
+                >
+                  <span className="speaker">{m.role === 'user' ? 'You' : config.name}</span>
+                  {m.role === 'user' ? (
+                    <p dir="auto">{m.content}</p>
+                  ) : (
+                    <>
+                      <Answer content={m.content} sources={m.sources} />
+                      {!!m.sources?.length && (
+                        <div className="sources" aria-label="Sources">
+                          {m.sources.map((source) => (
+                            <a key={source.url} href={source.url} rel="noopener noreferrer" target="_blank">
+                              {source.title}
+                              <ExternalLink />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      <CopyAnswer text={m.content} />
+                    </>
+                  )}
+                </article>
+              ),
+          )}
+          {state.busy && !state.voice && (
+            <p className="activity" aria-hidden="true">
+              <span />
+              Thinking…
+            </p>
+          )}
+        </div>
+      </ScrollArea>
       <div className="bottom">
         {state.error && (
           <p role="alert" className="error">
@@ -356,23 +359,25 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
               submit(draft);
             }}
           >
-            <textarea
-              rows={2}
-              aria-label="Your message"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={config.maxInputChars}
-              dir="auto"
-              placeholder="Ask about Nostr…"
-              autoComplete="off"
-              spellCheck={false}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  submit(draft);
-                }
-              }}
-            />
+            <ScrollArea asChild className="w-full">
+              <textarea
+                rows={2}
+                aria-label="Your message"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                maxLength={config.maxInputChars}
+                dir="auto"
+                placeholder="Ask about Nostr…"
+                autoComplete="off"
+                spellCheck={false}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    submit(draft);
+                  }
+                }}
+              />
+            </ScrollArea>
             <div className="composer-actions">
               {config.voiceEnabled && (
                 <button
@@ -410,11 +415,13 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
             </div>
           </form>
         )}
-        <details className="privacy">
-          <summary>AI providers process what you send · Privacy</summary>
-          <p>{config.privacy}</p>
-          <p>Never type or speak a private key, password or recovery phrase.</p>
-        </details>
+        <ScrollArea asChild axis="both">
+          <details className="privacy">
+            <summary>AI providers process what you send · Privacy</summary>
+            <p>{config.privacy}</p>
+            <p>Never type or speak a private key, password or recovery phrase.</p>
+          </details>
+        </ScrollArea>
       </div>
     </main>
   );

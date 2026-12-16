@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -94,17 +95,19 @@ export function SplitBillDialog({ conversation, onClose }: { conversation: Conve
           </div>
           <fieldset className="space-y-1">
             <legend className="mb-1 text-sm font-medium">{t('Who pays')}</legend>
-            <ul className="max-h-56 space-y-1 overflow-y-auto">
-              {everyone.map((pubkey) => (
-                <li key={pubkey}>
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent/60">
-                    <Checkbox checked={!left.has(pubkey)} onCheckedChange={(on) => toggle(pubkey, on === true)} />
-                    <UserAvatar pubkey={pubkey} className="size-8" />
-                    <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate" />
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <ScrollArea asChild>
+              <ul className="max-h-56 space-y-1">
+                {everyone.map((pubkey) => (
+                  <li key={pubkey}>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent/60">
+                      <Checkbox checked={!left.has(pubkey)} onCheckedChange={(on) => toggle(pubkey, on === true)} />
+                      <UserAvatar pubkey={pubkey} className="size-8" />
+                      <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate" />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </ScrollArea>
           </fieldset>
           <p role="status" className="rounded-lg bg-muted p-3 text-center text-sm">
             {share >= 1 ? tf('{n} sats each, from {people} people', { n: share.toLocaleString(), people: members.length }) : t('Enter the total')}

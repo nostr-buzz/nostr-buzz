@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { StreamCardsSkeleton as CardsSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, Eye, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Zap } from 'lucide-react';
@@ -397,20 +398,22 @@ function LiveChat({ stream, items, loading }: { stream: LiveStream; items: ChatI
   return (
     <section aria-label={t('Live chat')} className="border-t">
       <h2 className="px-4 pt-3 pb-2 text-sm font-semibold text-muted-foreground sm:px-6">{t('Live chat')}</h2>
-      <div ref={box} onScroll={(event) => {
-        const element = event.currentTarget;
-        pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
-      }} role="log" aria-live="polite" className="h-[min(28rem,55dvh)] overflow-y-auto overscroll-contain pb-2">
-        {loading && !items.length ? (
-          <p role="status" className="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">{t('Loading')}</p>
-        ) : !items.length ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">{t('No messages yet. Say hi!')}</p>
-        ) : (
-          <ol>
-            {items.map((item) => item.type === 'zap' ? <ZapLine key={item.id} item={item} /> : <ChatLine key={item.id} item={item} />)}
-          </ol>
-        )}
-      </div>
+      <ScrollArea asChild>
+        <div ref={box} onScroll={(event) => {
+          const element = event.currentTarget;
+          pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+        }} role="log" aria-live="polite" className="h-[min(28rem,55dvh)] overscroll-contain pb-2">
+          {loading && !items.length ? (
+            <p role="status" className="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">{t('Loading')}</p>
+          ) : !items.length ? (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">{t('No messages yet. Say hi!')}</p>
+          ) : (
+            <ol>
+              {items.map((item) => item.type === 'zap' ? <ZapLine key={item.id} item={item} /> : <ChatLine key={item.id} item={item} />)}
+            </ol>
+          )}
+        </div>
+      </ScrollArea>
       <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
         {user ? <ChatComposer stream={stream} /> : <div className="flex justify-center py-1"><LoginArea /></div>}
       </div>

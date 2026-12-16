@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -66,18 +67,20 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
           ) : (
             <fieldset className="space-y-1">
               <legend className="mb-1 text-sm font-medium">{tf('Pick up to {n} players', { n: MAX_PLAYERS - 1 })}</legend>
-              <ul className="max-h-64 space-y-1 overflow-y-auto">
-                {everyone.map((pubkey) => (
-                  <li key={pubkey}>
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent/60">
-                      <Checkbox checked={picked.includes(pubkey)} disabled={!picked.includes(pubkey) && picked.length >= MAX_PLAYERS - 1}
-                        onCheckedChange={(on) => toggle(pubkey, on === true)} />
-                      <UserAvatar pubkey={pubkey} className="size-8" />
-                      <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate" />
-                    </label>
-                  </li>
-                ))}
-              </ul>
+              <ScrollArea asChild>
+                <ul className="max-h-64 space-y-1">
+                  {everyone.map((pubkey) => (
+                    <li key={pubkey}>
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent/60">
+                        <Checkbox checked={picked.includes(pubkey)} disabled={!picked.includes(pubkey) && picked.length >= MAX_PLAYERS - 1}
+                          onCheckedChange={(on) => toggle(pubkey, on === true)} />
+                        <UserAvatar pubkey={pubkey} className="size-8" />
+                        <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate" />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </ScrollArea>
             </fieldset>
           )}
           <p className="text-sm text-muted-foreground">{t('Free. Wins and zaps to the winner earn points.')}</p>

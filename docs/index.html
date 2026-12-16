@@ -11,6 +11,12 @@
         <link rel="manifest" href="manifest.webmanifest">
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Pacifico&family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        <link
+            rel="stylesheet"
+            href="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.17.1/styles/overlayscrollbars.min.css"
+            integrity="sha384-UGqZwl/4b40dZeC0lTTTB1Zs06BN+gKQtPRGxWPBMC5ieGIqU0KFbHSvwG7xLmYe"
+            crossorigin="anonymous"
+        >
         <style>
     * {
       margin: 0;
@@ -37,6 +43,7 @@
     }
     
     body {
+      overflow: visible;
       background: linear-gradient(135deg, var(--darker) 0%, var(--dark) 100%);
       color: var(--light);
       display: flex;
@@ -51,23 +58,6 @@
       scroll-padding-top: 20px;
     }
 
-    ::-webkit-scrollbar {
-      width: 5px;
-    }
-
-    ::-webkit-scrollbar-track {
-      background: rgba(0,0,0,0.2);
-    }
-
-    ::-webkit-scrollbar-thumb {
-      background: var(--primary-dark);
-      border-radius: 5px;
-    }
-
-    ::-webkit-scrollbar-thumb:hover {
-      background: var(--primary);
-    }
-    
     .hero {
       padding: 2rem 1rem;
       min-height: 100vh;
@@ -1219,6 +1209,7 @@
             preload="auto"
         ></audio>
 
+        <script src="https://cdn.jsdelivr.net/npm/overlayscrollbars@2.17.1/browser/overlayscrollbars.browser.es6.min.js" integrity="sha384-QRYOeWru38lYyiMMADm1YcA+N3WdXV9HJD73Xx5JXIb7wWboTu1prXN3BTuH/gko" crossorigin="anonymous"></script>
         <script src="main.js"></script>
     </body>
 </html>

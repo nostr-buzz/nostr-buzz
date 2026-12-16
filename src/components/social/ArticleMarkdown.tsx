@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Lexer, type MarkedToken, type Token } from 'marked';
 import { nip19 } from 'nostr-tools';
 import { Fragment, type ReactNode, useMemo, useRef } from 'react';
@@ -87,7 +88,9 @@ function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): Rea
     case 'hr': return <hr className="my-8 border-border" />;
     case 'br': return <br />;
     case 'blockquote': return <blockquote dir="auto" className="space-y-3 border-s-4 border-primary ps-4 italic">{renderTokens(token.tokens, tags)}</blockquote>;
-    case 'code': return <pre dir="ltr" className="max-w-full overflow-x-auto rounded-xl border bg-muted p-4 text-sm leading-relaxed"><code>{token.text}</code></pre>;
+    case 'code': return <ScrollArea asChild axis="x">
+      <pre dir="ltr" className="max-w-full rounded-xl border bg-muted p-4 text-sm leading-relaxed"><code>{token.text}</code></pre>
+    </ScrollArea>;
     case 'codespan': return <code dir="auto" className="rounded bg-muted px-1 font-mono text-[0.88em]">{token.text}</code>;
     case 'list': {
       const items = renderTokens(token.items, tags);
@@ -111,12 +114,14 @@ function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): Rea
       return src ? <ArticleImage src={src} alt={alt} /> : alt;
     }
     case 'table': return (
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full border-collapse text-start text-base [&_td]:border-t [&_td]:p-3 [&_th]:bg-muted [&_th]:p-3 [&_th]:text-start">
-          <thead><tr>{token.header.map((cell, i) => <th key={i} scope="col">{renderTokens(cell.tokens, tags)}</th>)}</tr></thead>
-          <tbody>{token.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens, tags)}</td>)}</tr>)}</tbody>
-        </table>
-      </div>
+      <ScrollArea asChild axis="x">
+        <div className="rounded-lg border">
+          <table className="w-full border-collapse text-start text-base [&_td]:border-t [&_td]:p-3 [&_th]:bg-muted [&_th]:p-3 [&_th]:text-start">
+            <thead><tr>{token.header.map((cell, i) => <th key={i} scope="col">{renderTokens(cell.tokens, tags)}</th>)}</tr></thead>
+            <tbody>{token.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens, tags)}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      </ScrollArea>
     );
   }
 }

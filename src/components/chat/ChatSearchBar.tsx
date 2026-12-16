@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ArrowLeft, ChevronDown, ChevronUp, List, Search, X } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -195,47 +196,49 @@ function SearchResultsList({ matches, needle, current, onPick }: {
       id={RESULTS_ID}
       className="absolute inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-20 flex flex-col bg-background/95 backdrop-blur-md motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
     >
-      <ul aria-label={t('All results')} className="mx-auto min-h-0 w-full max-w-4xl flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-2">
-        {matches.slice(0, MAX_LISTED).map((message, at) => {
-          const text = searchableText(message) ?? '';
-          const match = findMatch(text, needle);
-          const piece = match ? snippet(text, match) : undefined;
-          return (
-            <li key={message.id}>
-              <button
-                type="button"
-                onClick={() => onPick(at)}
-                aria-current={at === current || undefined}
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-start transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  at === current && 'bg-accent/60',
-                )}
-              >
-                <UserAvatar pubkey={message.pubkey} className="size-10 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-2">
-                    <span className="min-w-0 flex-1 truncate font-semibold">
-                      {message.pubkey === user?.pubkey ? t('You') : <AuthorName pubkey={message.pubkey} />}
+      <ScrollArea asChild className="mx-auto min-h-0 w-full max-w-4xl flex-1">
+        <ul aria-label={t('All results')} className="space-y-0.5 overscroll-contain p-2">
+          {matches.slice(0, MAX_LISTED).map((message, at) => {
+            const text = searchableText(message) ?? '';
+            const match = findMatch(text, needle);
+            const piece = match ? snippet(text, match) : undefined;
+            return (
+              <li key={message.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(at)}
+                  aria-current={at === current || undefined}
+                  className={cn(
+                    'flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-start transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    at === current && 'bg-accent/60',
+                  )}
+                >
+                  <UserAvatar pubkey={message.pubkey} className="size-10 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className="min-w-0 flex-1 truncate font-semibold">
+                        {message.pubkey === user?.pubkey ? t('You') : <AuthorName pubkey={message.pubkey} />}
+                      </span>
+                      <RelativeTime seconds={message.created_at} compact interactive={false} className="shrink-0 text-xs text-muted-foreground" />
                     </span>
-                    <RelativeTime seconds={message.created_at} compact interactive={false} className="shrink-0 text-xs text-muted-foreground" />
+                    <span dir="auto" className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">
+                      {piece ? (
+                        <>
+                          <PreviewText text={piece.before} tags={message.tags} />
+                          <mark className="rounded bg-amber-200 px-0.5 text-foreground dark:bg-amber-400/40">{piece.match}</mark>
+                          <PreviewText text={piece.after} tags={message.tags} />
+                        </>
+                      ) : (
+                        <PreviewText text={messagePreview(message)} tags={message.tags} />
+                      )}
+                    </span>
                   </span>
-                  <span dir="auto" className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">
-                    {piece ? (
-                      <>
-                        <PreviewText text={piece.before} tags={message.tags} />
-                        <mark className="rounded bg-amber-200 px-0.5 text-foreground dark:bg-amber-400/40">{piece.match}</mark>
-                        <PreviewText text={piece.after} tags={message.tags} />
-                      </>
-                    ) : (
-                      <PreviewText text={messagePreview(message)} tags={message.tags} />
-                    )}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </ScrollArea>
     </div>
   );
 }

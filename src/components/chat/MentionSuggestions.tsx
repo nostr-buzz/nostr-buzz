@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useEffect, useRef } from 'react';
 
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
@@ -47,33 +48,35 @@ export function MentionSuggestions({
   }, [activeIndex, pubkeys.length]);
   if (pubkeys.length === 0) return null;
   return (
-    <ul
-      ref={list}
-      id={id}
-      role="listbox"
-      aria-label={t('Mention someone')}
-      className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[calc(var(--vv-height,100dvh)*0.4)] overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-1 shadow-md"
-    >
-      {pubkeys.map((pubkey, index) => (
-        <li
-          key={pubkey}
-          id={`${id}-${index}`}
-          role="option"
-          aria-selected={index === activeIndex}
-          // mousedown, not click: the textarea must keep focus (and the keyboard stay open).
-          onMouseDown={(event) => {
-            event.preventDefault();
-            onPick(pubkey);
-          }}
-          className={cn(
-            'flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-sm',
-            index === activeIndex ? 'bg-accent' : 'hover:bg-accent/60',
-          )}
-        >
-          <UserAvatar pubkey={pubkey} className="size-8" />
-          <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium" />
-        </li>
-      ))}
-    </ul>
+    <ScrollArea asChild className="absolute inset-x-0 bottom-full z-20 mb-2">
+      <ul
+        ref={list}
+        id={id}
+        role="listbox"
+        aria-label={t('Mention someone')}
+        className="max-h-[calc(var(--vv-height,100dvh)*0.4)] overscroll-contain rounded-2xl border bg-popover p-1 shadow-md"
+      >
+        {pubkeys.map((pubkey, index) => (
+          <li
+            key={pubkey}
+            id={`${id}-${index}`}
+            role="option"
+            aria-selected={index === activeIndex}
+            // mousedown, not click: the textarea must keep focus (and the keyboard stay open).
+            onMouseDown={(event) => {
+              event.preventDefault();
+              onPick(pubkey);
+            }}
+            className={cn(
+              'flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-sm',
+              index === activeIndex ? 'bg-accent' : 'hover:bg-accent/60',
+            )}
+          >
+            <UserAvatar pubkey={pubkey} className="size-8" />
+            <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium" />
+          </li>
+        ))}
+      </ul>
+    </ScrollArea>
   );
 }
