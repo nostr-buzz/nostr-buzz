@@ -17,5 +17,12 @@
     }
 
     .article-reading-progress:dir(rtl) { transform-origin: right; }
+
+    /* Phones scroll the page pane, not the root: the bar follows that pane. */
+    @media (width < 48rem) {
+      .page-frame { timeline-scope: --page-scroll; }
+      .page-viewport { scroll-timeline: --page-scroll block; }
+      .article-reading-progress { animation-timeline: --page-scroll; }
+    }
   }
 }

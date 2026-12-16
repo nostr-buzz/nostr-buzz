@@ -28,11 +28,11 @@ export function SetupPrompt({ icon, title, text, action, dismiss }: SetupPromptP
         </div>
       </div>
       <div className="mt-3 flex items-center justify-end gap-2">
-        <Button size="sm" variant="ghost" className="h-9 rounded-full px-4" onClick={dismiss.onClick}>
+        <Button size="sm" variant="ghost" className="h-9 rounded-full px-4 pointer-coarse:h-11" onClick={dismiss.onClick}>
           {dismiss.label}
         </Button>
         {action && (
-          <Button size="sm" className="h-9 rounded-full px-5" onClick={action.onClick} disabled={action.disabled}>
+          <Button size="sm" className="h-9 rounded-full px-5 pointer-coarse:h-11" onClick={action.onClick} disabled={action.disabled}>
             {action.label}
           </Button>
         )}

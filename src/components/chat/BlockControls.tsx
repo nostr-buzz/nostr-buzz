@@ -99,7 +99,7 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
                 <li key={pubkey} className="flex items-center gap-3 px-6 py-3">
                   <UserAvatar pubkey={pubkey} className="size-10" />
                   <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium" />
-                  <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => unblock(pubkey)}>
+                  <Button variant="outline" size="sm" className="shrink-0 rounded-full pointer-coarse:h-11" onClick={() => unblock(pubkey)}>
                     {t('Unblock')}
                   </Button>
                 </li>
@@ -123,7 +123,7 @@ export function RequestNotice({ pubkey }: { pubkey: string }) {
           {notContact[0]}<AuthorName pubkey={pubkey} className="font-semibold" />{notContact[1]}
         </p>
         <TrustBadge pubkey={pubkey} />
-        <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-destructive hover:text-destructive" onClick={() => setConfirm(true)}>
+        <Button variant="ghost" size="sm" className="shrink-0 rounded-full text-destructive hover:text-destructive pointer-coarse:h-11" onClick={() => setConfirm(true)}>
           <Ban /> {t('Block')}
         </Button>
       </div>

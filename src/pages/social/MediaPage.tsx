@@ -17,7 +17,9 @@ import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { HeaderAction } from '@/components/HeaderAction';
 import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,7 +44,7 @@ import {
 } from '@/lib/social/media';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
-import { PostPage } from './PostPage';
+import { PostFrame, PostPage } from './PostPage';
 
 const MAX_PHOTOS = 10;
 const HASH = /^[0-9a-f]{64}$/;
@@ -510,6 +512,7 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
   const [sensitive, setSensitive] = useState(false);
+  const discard = useDiscardPrompt(picks.length > 0 || !!title.trim() || !!caption.trim(), () => onOpenChange(false));
   const input = useRef<HTMLInputElement>(null);
   const jobs = useRef(new Map<string, AbortController>());
   const previews = useRef(new Set<string>());
@@ -637,7 +640,8 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
   const clip = picks[0];
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!publish.isPending) onOpenChange(open); }}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open && !publish.isPending) discard.close(); }}>
       <DialogContent>
         <form onSubmit={submit} className="contents">
           <DialogHeader>
@@ -709,7 +713,7 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={publish.isPending} onClick={() => onOpenChange(false)}>{t('Cancel')}</Button>
+            <Button type="button" variant="outline" disabled={publish.isPending} onClick={discard.close}>{t('Cancel')}</Button>
             <Button type="submit" disabled={!ready || publish.isPending}>
               {publish.isPending && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
               {t('Post')}
@@ -718,6 +722,8 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
         </form>
       </DialogContent>
     </Dialog>
+    {discard.prompt}
+    </>
   );
 }
 
@@ -726,7 +732,7 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
 /** A video published as an addressable event (kind 34235 or 34236): its newest version, by its author. */
 export function AddressableVideoPage({ kind, pubkey, identifier, relays }: { kind: number; pubkey: string; identifier: string; relays?: string[] }) {
   const video = useAddressableVideo(kind, pubkey, identifier, relays);
-  if (video.isPending) return <p role="status" className="p-4">{t('Loading')}</p>;
-  if (!video.data) return <FeedEmpty>{t('Video unavailable.')}</FeedEmpty>;
+  if (video.isPending) return <PostFrame title={t('Video')}><div role="status" aria-label={t('Loading')} className="p-4"><Skeleton className="aspect-video w-full rounded-xl" /></div></PostFrame>;
+  if (!video.data) return <PostFrame title={t('Video')}><FeedEmpty>{t('Video unavailable.')}</FeedEmpty></PostFrame>;
   return <PostPage id={video.data.id} relays={relays} />;
 }

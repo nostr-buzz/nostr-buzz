@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 
 import { t, tf } from '@/lib/i18n';
-import { MORE_PATH, keptPageHref, pathKey, scrollPageToTop } from '@/lib/keptPages';
+import { MORE_PATH, keptPageHref, pathKey, scrollPageToTop, sectionHref } from '@/lib/keptPages';
 import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
 
@@ -10,6 +10,15 @@ function currentTab(path: string) {
   if (path === '/social' || path.startsWith('/social/') || path.startsWith('/rooms/') ||
     /^\/(?:npub|nprofile|note|nevent|naddr)1/i.test(path)) return '/social';
   return MORE_PATH;
+}
+
+/**
+ * From another section, Hive comes back to the page it was left on, as the desktop switcher does.
+ * Inside Hive, the tab goes to Hive home.
+ */
+function hiveHref(inHive: boolean) {
+  const left = inHive ? '/social' : sectionHref('social');
+  return left === '/social' ? keptPageHref(left) : left;
 }
 
 /** The persistent mobile bar, also available on the lightweight signed-out landing. */
@@ -25,7 +34,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
           const active = to === selected;
           const count = to === '/' ? messenger : to === '/social' ? social : 0;
           return (
-            <Link key={to} to={to === '/social' ? keptPageHref(to) : to}
+            <Link key={to} to={to !== '/social' ? to : hiveHref(active)}
               aria-current={active ? 'location' : undefined}
               aria-label={count ? tf('{label} ({n} new)', { label: t(label), n: count }) : undefined}
               onClick={event => {

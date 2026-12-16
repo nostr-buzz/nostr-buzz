@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
+import { JoinToastAction } from '@/components/auth/SignInHost';
 import { MessageText } from '@/components/chat/MessageText';
 import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
@@ -172,7 +173,7 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
   );
   const count = (n: number) => loaded && n > 0 ? compactCount(n) : null;
   const signIn = () => {
-    if (!user) toast({ title: labels.signIn });
+    if (!user) toast({ title: labels.signIn, action: <JoinToastAction /> });
     return !!user;
   };
   const failed = {

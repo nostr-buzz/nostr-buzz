@@ -3,6 +3,7 @@ import { PartyPopper, Target, Zap } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { JoinToastAction } from '@/components/auth/SignInHost';
 import { boxOf, playEffect } from '@/components/buzz/effects/load';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -127,7 +128,7 @@ export function GoalView({ event, live = false, variant = 'post' }: {
           )}
           {zappable && (
             <Button type="button" size="sm" className="ms-auto h-9 rounded-full bg-amber-400 px-4 font-semibold text-stone-950 shadow-sm hover:bg-amber-300"
-              onClick={() => user ? setZapping(true) : toast({ title: t('Join to zap this goal') })}>
+              onClick={() => user ? setZapping(true) : toast({ title: t('Join to zap this goal'), action: <JoinToastAction /> })}>
               <Zap className="fill-current" />{t('Zap')}
             </Button>
           )}

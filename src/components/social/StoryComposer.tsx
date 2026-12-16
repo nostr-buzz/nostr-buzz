@@ -5,6 +5,7 @@ import { nip19 } from 'nostr-tools';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -138,6 +139,7 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
   const [saveError, setSaveError] = useState('');
   const [fileError, setFileError] = useState('');
   const inFlight = useRef(false);
+  const discard = useDiscardPrompt(!!text.trim() || !!file, onClose);
   const busy = Boolean(operation) || publish.isPending;
   const readFailed = Boolean(privacy.error);
   // A publish retry can happen before the list query reflects an acknowledged save.
@@ -209,7 +211,8 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
   }
 
   return (
-    <Dialog open onOpenChange={open => { if (!open && !inFlight.current) onClose(); }}>
+    <>
+    <Dialog open onOpenChange={open => { if (!open && !inFlight.current) discard.close(); }}>
       <DialogContent className="sm:max-w-md" showCloseButton={!busy}
         {...(busy && { onTouchStart: undefined })}>
         <DialogHeader>
@@ -341,7 +344,7 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
           </p>}
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="ghost" className="rounded-full" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+          <Button type="button" variant="ghost" className="rounded-full" disabled={busy} onClick={discard.close}>{t('Cancel')}</Button>
           <Button type="button" className="rounded-full px-5 font-bold" disabled={!canPublish} onClick={() => void submit('publish')}>
             {operation === 'publish' && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
             {operation === 'publish' ? t('Publishing…') : canSave ? t('Save and publish') : publish.isError ? t('Retry') : t('Publish')}
@@ -349,5 +352,7 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {discard.prompt}
+    </>
   );
 }

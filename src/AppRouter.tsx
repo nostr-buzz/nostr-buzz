@@ -24,6 +24,7 @@ import { SubscriptionsRunner } from "./components/social/SubscriptionsRunner";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
+import { SignInHost } from "./components/auth/SignInHost";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { MeetingDock } from "./components/meeting/MeetingDock";
 import { AudioRoomDock } from "./components/audio/AudioRoomDock";
@@ -300,6 +301,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
+            {/* Sign-in from anywhere, such as a toast's Join (openSignIn). */}
+            <SignInHost />
             <Sections />
             {onSectionCountsChange && <SectionCounts onChange={onSectionCountsChange} />}
             {/* A meeting under way: its page, or a small window over the others. */}

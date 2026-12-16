@@ -6,6 +6,7 @@ import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
+import { JoinToastAction } from '@/components/auth/SignInHost';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
@@ -230,7 +231,8 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             </p>
           )}
 
-          <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event)} />
+          {/* Unknown (undefined) until the author's profile arrives. */}
+          <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event) || (author.isPending ? undefined : false)} />
           {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
         </div>
       </div>
@@ -238,7 +240,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   );
 }
 
-function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; path: string; stats: PostStats; canZapAuthor: boolean }) {
+function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; path: string; stats: PostStats; canZapAuthor: boolean | undefined }) {
   const { user } = useCurrentUser();
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(user?.pubkey === event.pubkey ? event.pubkey : undefined, stats.incomingLikeIds);
   const actions = useSocialActions();
@@ -262,7 +264,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
   const needLogin = () => {
     if (user) return false;
-    toast({ title: t('Join to like, reply and repost') });
+    toast({ title: t('Join to like, reply and repost'), action: <JoinToastAction /> });
     return true;
   };
 
@@ -341,9 +343,9 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
 
       <ZapButton
         event={event}
-        disabled={!canZapAuthor}
+        zappable={canZapAuthor}
         zapped={zapped}
-        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 dark:hover:text-amber-400')}
+        className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 disabled:opacity-40 aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground dark:hover:text-amber-400 dark:aria-disabled:hover:text-muted-foreground')}
         needLogin={needLogin}
         onOpen={(sats) => {
           setZapSats(sats);
