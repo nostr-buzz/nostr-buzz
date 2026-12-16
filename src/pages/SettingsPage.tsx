@@ -107,7 +107,7 @@ export default function SettingsPage() {
             ))}
           </nav>
           <main className="mx-auto w-full min-w-0 max-w-2xl space-y-10 px-4 pt-6 pb-8 md:pb-[calc(env(safe-area-inset-bottom)+4rem)]">
-            <Group id="settings-general" title={t('General')} description={t('For Messenger and Social')}>
+            <Group id="settings-general" title={t('General')} description={t('For Messenger and Hive')}>
               <ProfileCard />
               <SetupCard />
               <AppearanceSection />
@@ -533,7 +533,7 @@ function NotificationsSection() {
         disabled={!on || !push.serverConfigured}
       />
       <SettingSwitch
-        label={t('Social activity')}
+        label={t('Hive activity')}
         description={t('Likes, follows, mentions, replies and reposts')}
         checked={social}
         onCheckedChange={setSocial}

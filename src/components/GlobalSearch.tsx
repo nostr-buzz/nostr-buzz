@@ -36,7 +36,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Messages', icon: MessageCircle },
-  { to: '/social', label: 'Social', icon: Newspaper },
+  { to: '/social', label: 'Hive', icon: Newspaper },
   { to: MORE_PATH, label: 'More', icon: LayoutGrid },
   { to: '/social/explore', label: 'Explore', icon: Compass },
   { to: '/social/notifications', label: 'Notifications', icon: Bell },

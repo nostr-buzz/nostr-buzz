@@ -41,7 +41,7 @@ export function MeetingInvitation({ link, canSend, shareToSocial = false }: { li
         <Send className="rtl:-scale-x-100" />{t('Send in a chat')}
       </Button>}
       {shareToSocial && <Button variant="outline" type="button" className="h-11" onClick={() => setComposing(true)}>
-        <Newspaper />{t('Share to Social')}
+        <Newspaper />{t('Share to Hive')}
       </Button>}
     </div>
     {manualCopy && <p role="status" className="text-sm text-muted-foreground">{t('Copy the selected link to share it.')}</p>}

@@ -135,7 +135,7 @@ export default function SocialHome() {
     tabList.current?.querySelector<HTMLElement>('[data-state="active"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [mode]);
 
-  useSeoMeta({ title: t('Home · nostr.buzz'), description: t('Posts from people you follow on Nostr.') });
+  useSeoMeta({ title: t('Hive · nostr.buzz'), description: t('Posts from people you follow on Nostr.') });
 
   const tabs: { key: HomeMode; label: string }[] = [
     ...(user ? [{ key: 'following' as const, label: t('Following') }] : []),
@@ -148,7 +148,7 @@ export default function SocialHome() {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
-          <h1 className="me-auto font-display text-xl font-bold">{t('Social')}</h1>
+          <h1 className="me-auto font-display text-xl font-bold">{t('Hive')}</h1>
           <HeaderSearchButton className="md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
