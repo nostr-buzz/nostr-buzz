@@ -1,8 +1,10 @@
 //! Buzz Connect's local-only window and private bundled agent bridge.
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::Mutex;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -12,53 +14,67 @@ use tauri_plugin_opener::OpenerExt;
 
 const LABEL: &str = "buzz-connect";
 const ENGINE: &str = if cfg!(windows) { "buzz-connect-agent.exe" } else { "buzz-connect-agent" };
+// The engine's own waits: a relay publish takes up to 15 s, and Join waits
+// up to 60 s for an invitation. Past these the engine counts as stuck.
+const REPLY_WAIT: Duration = Duration::from_secs(90);
+const JOIN_WAIT: Duration = Duration::from_secs(120);
+const ENDED: &str = "Bundled Buzz Connect engine stopped unexpectedly.";
+const STUCK: &str = "Buzz Connect stopped responding, so it was stopped. Start it again.";
 
+/// The engine's pipes, held for a whole request: the file chooser, or a join
+/// that waits a minute.
 struct Agent {
-    child: Child,
     input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    replies: Receiver<String>,
 }
 
-impl Agent {
-    fn read(&mut self) -> Result<Value, String> {
-        let mut line = String::new();
-        if self.output.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
-            return Err("Bundled Buzz Connect engine stopped unexpectedly.".into());
+/// The process is kept apart from the pipes, so Stop and quitting the app end
+/// it at once instead of waiting for a request in flight. Killing it ends that
+/// request too: its reply channel closes.
+#[derive(Default)]
+pub struct Connect {
+    pipes: Mutex<Option<Agent>>,
+    process: Mutex<Option<Child>>,
+}
+
+impl Connect {
+    fn kill(&self) {
+        let child = self.process.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(mut child) = child {
+            let _ = child.kill();
+            let _ = child.wait();
         }
+    }
+
+    fn running(&self) -> bool {
+        let mut process = self.process.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(child) = process.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) { return true; }
+            if let Some(mut child) = process.take() { let _ = child.wait(); }
+        }
+        false
+    }
+
+    /// One reply. An engine that doesn't answer in time is stopped, so a late
+    /// reply can never be read as the answer to the next request.
+    fn reply(&self, agent: &Agent, wait: Duration) -> Result<Value, String> {
+        let line = match agent.replies.recv_timeout(wait) {
+            Ok(line) => line,
+            Err(RecvTimeoutError::Timeout) => {
+                self.kill();
+                return Err(STUCK.into());
+            }
+            Err(RecvTimeoutError::Disconnected) => return Err(ENDED.into()),
+        };
         let reply: Value = serde_json::from_str(&line).map_err(|_| "Invalid engine response")?;
         if let Some(error) = reply["error"].as_str() { return Err(error.to_owned()); }
         Ok(reply)
     }
 
-    fn request(&mut self, request: Value) -> Result<Value, String> {
-        writeln!(self.input, "{}", request).map_err(|e| e.to_string())?;
-        self.input.flush().map_err(|e| e.to_string())?;
-        let reply = self.read()?;
+    fn request(&self, agent: &mut Agent, request: Value, wait: Duration) -> Result<Value, String> {
+        writeln!(agent.input, "{}", request).and_then(|()| agent.input.flush()).map_err(|_| ENDED)?;
+        let reply = self.reply(agent, wait)?;
         reply.get("result").cloned().ok_or("Missing engine response".into())
-    }
-}
-
-impl Drop for Agent {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-#[derive(Default)]
-pub struct Connect {
-    agent: Option<Agent>,
-}
-
-impl Connect {
-    fn stop(&mut self) { self.agent = None; }
-
-    fn running(&mut self) -> bool {
-        if let Some(agent) = self.agent.as_mut() {
-            if matches!(agent.child.try_wait(), Ok(None)) { return true; }
-            self.stop();
-        }
-        false
     }
 }
 
@@ -119,7 +135,7 @@ fn directory(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn start(app: &AppHandle, reachable: bool) -> Result<Agent, String> {
+fn start(connect: &Connect, app: &AppHandle, reachable: bool) -> Result<Agent, String> {
     let mut command = Command::new(binary_path()?);
     command.arg(directory(app)?);
     if reachable { command.arg("--reachable"); }
@@ -130,36 +146,62 @@ fn start(app: &AppHandle, reachable: bool) -> Result<Agent, String> {
         command.creation_flags(0x08000000);
     }
     let mut child = command.spawn().map_err(|e| e.to_string())?;
-    let input = child.stdin.take().ok_or("Engine stdin unavailable")?;
-    let output = BufReader::new(child.stdout.take().ok_or("Engine stdout unavailable")?);
-    let mut agent = Agent { child, input, output };
-    if agent.read()?["ok"] != true { return Err("Engine startup failed.".into()); }
-    Ok(agent)
+    let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Engine pipes unavailable".into());
+    };
+    // Replies arrive through a channel so a wait can time out. The thread
+    // ends when the engine does.
+    let (sender, replies) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines() {
+            let Ok(line) = line else { break };
+            if sender.send(line).is_err() { break; }
+        }
+    });
+    *connect.process.lock().unwrap_or_else(PoisonError::into_inner) = Some(child);
+    let agent = Agent { input, replies };
+    match connect.reply(&agent, REPLY_WAIT) {
+        Ok(reply) if reply["ok"] == true => Ok(agent),
+        Ok(_) => {
+            connect.kill();
+            Err("Engine startup failed.".into())
+        }
+        Err(error) => {
+            connect.kill();
+            Err(error)
+        }
+    }
 }
 
 fn execute(app: &AppHandle, action: &str, value: Option<String>, reachable: bool) -> Result<Value, String> {
-    let state = app.state::<Mutex<Connect>>();
-    let mut state = state.lock().map_err(|_| "Buzz Connect state unavailable")?;
-    let running = state.running();
+    let connect = app.state::<Connect>();
     if action == "stop" {
-        state.stop();
+        // Never waits for a request in flight: killing the engine ends it.
+        connect.kill();
         return Ok(json!({"running":false}));
     }
     if action == "inbox" {
         let inbox = directory(app)?.join("received");
         std::fs::create_dir_all(&inbox).map_err(|e| e.to_string())?;
         app.opener().open_path(inbox.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
-        return Ok(json!({"running":running,"output":"Opened received files folder."}));
+        return Ok(json!({"running":connect.running(),"output":"Opened received files folder."}));
     }
-    if action == "start" && !running {
-        state.agent = Some(start(app, reachable)?);
-        return state.agent.as_mut().ok_or("Engine unavailable")?.request(json!({"action":"status"}));
+    let mut pipes = connect.pipes.lock().map_err(|_| "Buzz Connect state unavailable")?;
+    if !connect.running() {
+        *pipes = None;
+        match action {
+            "start" => {
+                let agent = pipes.insert(start(&connect, app, reachable)?);
+                return connect.request(agent, json!({"action":"status"}), REPLY_WAIT);
+            }
+            "status" => return Ok(json!({"running":false,"available":binary_path().is_ok()})),
+            _ => return Err("Start Buzz Connect first.".into()),
+        }
     }
-    if action == "status" && !running {
-        return Ok(json!({"running":false,"available":binary_path().is_ok()}));
-    }
+    let agent = pipes.as_mut().ok_or("Start Buzz Connect first.")?;
     let value = value.as_deref().unwrap_or_default().trim();
-    let agent = state.agent.as_mut().ok_or("Start Buzz Connect first.")?;
     let request = match action {
         "status" | "create" => json!({"action":action}),
         "join" if valid_npub(value.strip_prefix("noscat:").unwrap_or(value)) => json!({"action":action,"value":value}),
@@ -169,7 +211,7 @@ fn execute(app: &AppHandle, action: &str, value: Option<String>, reachable: bool
             // Native chooser is the only source of file paths. The webview
             // cannot pass paths or request arbitrary reads or shell commands.
             let Some(file) = app.dialog().file().blocking_pick_file() else {
-                return agent.request(json!({"action":"status"}));
+                return connect.request(agent, json!({"action":"status"}), REPLY_WAIT);
             };
             let path = file.into_path().map_err(|e| e.to_string())?;
             if !path.is_absolute() { return Err("Choose a local file.".into()); }
@@ -178,7 +220,8 @@ fn execute(app: &AppHandle, action: &str, value: Option<String>, reachable: bool
         }
         _ => return Err("Action unavailable or device key invalid.".into()),
     };
-    agent.request(request)
+    let wait = if action == "join" { JOIN_WAIT } else { REPLY_WAIT };
+    connect.request(agent, request, wait)
 }
 
 #[tauri::command]
@@ -191,10 +234,10 @@ pub async fn connect_command(app: AppHandle, window: WebviewWindow, action: Stri
         .await.map_err(|e| e.to_string())?
 }
 
+/// Runs on the main thread as the app quits. It takes only the process lock,
+/// which no request holds while it waits, so quitting never hangs.
 pub fn shutdown(app: &AppHandle) {
-    if let Ok(mut state) = app.state::<Mutex<Connect>>().lock() {
-        state.stop();
-    }
+    app.state::<Connect>().kill();
 }
 
 #[cfg(test)]

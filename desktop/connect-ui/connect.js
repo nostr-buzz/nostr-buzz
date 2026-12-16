@@ -28,63 +28,103 @@ function size(bytes) {
     return bytes + ' B';
 }
 
-function renderDevices() {
-    const members = $('members');
-    const requests = $('requests');
-    members.replaceChildren();
-    requests.replaceChildren();
-    for (const request of snapshot.requests ?? []) {
-        const row = element('article', '', 'device');
-        row.append(element('strong', request.name || 'New device'), element('p', request.peer, 'key'));
-        row.append(actionButton('Verify and invite', 'invite', request.peer));
-        requests.append(row);
-    }
-    for (const member of snapshot.members ?? []) {
-        if (member.self) continue;
-        const row = element('article', '', 'device');
-        const title = element('div', '', 'section-heading');
-        title.append(element('strong', member.name || 'Device'), element('span', member.connected ? 'Connected' : member.online ? 'Online · not connected' : member.state === 'Pending' ? 'Invitation pending' : 'Offline', member.connected ? 'connected' : 'muted'));
-        row.append(title, element('p', member.peer, 'key'));
-        const actions = element('div', '', 'line');
-        actions.append(
-            actionButton('Send file', 'send', member.peer),
-            actionButton(member.receiving ? 'Stop receiving' : 'Allow receiving', member.receiving ? 'deny' : 'allow', member.peer, true),
-            actionButton('Remove', 'remove', member.peer, true),
-        );
-        row.append(actions);
-        if (member.receiving) row.append(element('p', 'This device can send files to you until you stop receiving or stop Buzz Connect.', 'muted'));
-        members.append(row);
-    }
-    if (!(snapshot.members ?? []).some((m) => !m.self) && snapshot.mesh) {
-        members.append(element('p', 'No other devices yet. Pair another device to send files.', 'muted'));
-    }
+// Polls arrive every 1.5 s and change during every transfer. A row is kept
+// while what it shows stays the same, so a poll never takes away the button
+// under the pointer or keyboard focus; progress is updated in place.
+function reconcile(list, items) {
+    const kept = new Map([...list.children].map((node) => [node.dataset.key, node]));
+    const nodes = items.map((item) => {
+        const old = kept.get(item.key);
+        const node = old?.dataset.signature === item.signature ? old : item.build();
+        node.dataset.key = item.key;
+        node.dataset.signature = item.signature;
+        item.update?.(node);
+        return node;
+    });
+    nodes.forEach((node, index) => {
+        if (list.children[index] !== node) list.insertBefore(node, list.children[index] ?? null);
+    });
+    while (list.children.length > nodes.length) list.lastElementChild.remove();
 }
 
+const empty = (text) => ({ key: 'empty', signature: text, build: () => element('p', text, 'muted') });
+
+function memberStatus(member) {
+    if (member.connected) return 'Connected';
+    if (member.online) return 'Online · not connected';
+    return member.state === 'Pending' ? 'Invitation pending' : 'Offline';
+}
+
+function renderDevices() {
+    reconcile($('requests'), (snapshot.requests ?? []).map((request) => ({
+        key: request.peer,
+        signature: JSON.stringify([request.name]),
+        build: () => {
+            const row = element('article', '', 'device');
+            row.append(element('strong', request.name || 'New device'), element('p', request.peer, 'key'));
+            row.append(actionButton('Verify and invite', 'invite', request.peer));
+            return row;
+        },
+    })));
+    const others = (snapshot.members ?? []).filter((member) => !member.self);
+    const members = others.map((member) => ({
+        key: member.peer,
+        signature: JSON.stringify([member.name, memberStatus(member), member.receiving]),
+        build: () => {
+            const row = element('article', '', 'device');
+            const title = element('div', '', 'section-heading');
+            title.append(element('strong', member.name || 'Device'), element('span', memberStatus(member), member.connected ? 'connected' : 'muted'));
+            row.append(title, element('p', member.peer, 'key'));
+            const actions = element('div', '', 'line');
+            actions.append(
+                actionButton('Send file', 'send', member.peer),
+                actionButton(member.receiving ? 'Stop receiving' : 'Allow receiving', member.receiving ? 'deny' : 'allow', member.peer, true),
+                actionButton('Remove', 'remove', member.peer, true),
+            );
+            row.append(actions);
+            if (member.receiving) row.append(element('p', 'This device can send files to you until you stop receiving or stop Buzz Connect.', 'muted'));
+            return row;
+        },
+    }));
+    if (!others.length && snapshot.mesh) members.push(empty('No other devices yet. Pair another device to send files.'));
+    reconcile($('members'), members);
+}
+
+const STATES = { queued: 'Queued', transferring: 'Transferring', complete: 'Verified', partial: 'Incomplete · resumable', failed: 'Failed', cancelled: 'Cancelled' };
+
 function renderTransfers() {
-    const list = $('transfers');
-    list.replaceChildren();
-    for (const transfer of snapshot.transfers ?? []) {
-        const card = element('article', '', 'device');
-        const header = element('div', '', 'section-heading');
-        const labels = { queued: 'Queued', transferring: 'Transferring', complete: 'Verified', partial: 'Incomplete · resumable', failed: 'Failed', cancelled: 'Cancelled' };
-        header.append(element('strong', transfer.name || 'File'), element('span', labels[transfer.state] || transfer.state, transfer.state === 'complete' ? 'connected' : 'muted'));
+    const items = (snapshot.transfers ?? []).map((transfer) => {
         const member = (snapshot.members ?? []).find((m) => m.peer === transfer.peer);
-        card.append(header, element('p', (transfer.incoming ? 'From ' : 'To ') + (member?.name || transfer.peer), 'key'));
-        const progress = document.createElement('progress');
-        progress.max = Math.max(1, transfer.size);
-        progress.value = transfer.state === 'complete' ? progress.max : Math.min(progress.max, transfer.bytes);
-        progress.setAttribute('aria-label', 'File transfer progress');
-        card.append(progress, element('p', size(transfer.bytes) + ' / ' + size(transfer.size), 'muted'));
-        if (transfer.error) card.append(element('p', transfer.error, 'error'));
-        if (!transfer.incoming && ['queued', 'transferring'].includes(transfer.state)) {
-            card.append(actionButton('Cancel', 'cancel', transfer.id, true));
-        }
-        if (transfer.incoming && transfer.state === 'complete') {
-            card.append(actionButton('Open received files', 'inbox', null, true));
-        }
-        list.append(card);
-    }
-    if (!(snapshot.transfers ?? []).length) list.append(element('p', 'No transfers in this session.', 'muted'));
+        const who = (transfer.incoming ? 'From ' : 'To ') + (member?.name || transfer.peer);
+        return {
+            key: 'transfer-' + transfer.id,
+            signature: JSON.stringify([transfer.name, transfer.state, who, transfer.error ?? '']),
+            build: () => {
+                const card = element('article', '', 'device');
+                const header = element('div', '', 'section-heading');
+                header.append(element('strong', transfer.name || 'File'), element('span', STATES[transfer.state] || transfer.state, transfer.state === 'complete' ? 'connected' : 'muted'));
+                const progress = document.createElement('progress');
+                progress.setAttribute('aria-label', 'File transfer progress');
+                card.append(header, element('p', who, 'key'), progress, element('p', '', 'muted transfer-size'));
+                if (transfer.error) card.append(element('p', transfer.error, 'error'));
+                if (!transfer.incoming && ['queued', 'transferring'].includes(transfer.state)) {
+                    card.append(actionButton('Cancel', 'cancel', transfer.id, true));
+                }
+                if (transfer.incoming && transfer.state === 'complete') {
+                    card.append(actionButton('Open received files', 'inbox', null, true));
+                }
+                return card;
+            },
+            update: (card) => {
+                const progress = card.querySelector('progress');
+                progress.max = Math.max(1, transfer.size);
+                progress.value = transfer.state === 'complete' ? progress.max : Math.min(progress.max, transfer.bytes);
+                card.querySelector('.transfer-size').textContent = size(transfer.bytes) + ' / ' + size(transfer.size);
+            },
+        };
+    });
+    if (!items.length) items.push(empty('No transfers in this session.'));
+    reconcile($('transfers'), items);
 }
 
 function render() {
@@ -93,7 +133,8 @@ function render() {
     $('status').dataset.running = String(running);
     $('mesh').hidden = !running;
     $('mesh-title').textContent = snapshot.mesh || 'My devices';
-    $('identity').value = snapshot.pairing || '';
+    // Only when it changed, so a poll doesn't clear the user's selection.
+    if ($('identity').value !== (snapshot.pairing || '')) $('identity').value = snapshot.pairing || '';
     $('copy').disabled = busy || !running;
     $('reachable').disabled = busy || running;
     for (const button of document.querySelectorAll('button[data-action]')) {
@@ -104,6 +145,10 @@ function render() {
     }
     renderDevices();
     renderTransfers();
+    // Kept rows keep their buttons, so busy is applied to them here.
+    for (const button of document.querySelectorAll('#requests button, #members button, #transfers button')) {
+        button.disabled = busy;
+    }
 }
 
 async function run(action, value = null) {

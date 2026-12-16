@@ -31,7 +31,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop/src-tauri -> target
+          # The bundled engine's workspace too, so its dependencies aren't compiled from
+          # scratch every run. The key follows the build script, which pins its revision.
+          workspaces: |
+            desktop/src-tauri -> target
+            desktop/.noscat-build/noscat -> target
+          key: ${{ hashFiles('desktop/build-buzz-connect.mjs') }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
