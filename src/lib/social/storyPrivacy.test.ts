@@ -38,7 +38,7 @@ function network() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const config = { theme: 'light' as const, relayMetadata: { relays: [{ url: home, read: true, write: true }], updatedAt: 0 },
     blossomServerMetadata: { servers: [blossom], updatedAt: 0 }, useAppBlossomServers: false };
-  const wrapper = ({ children }: PropsWithChildren) => createElement(AppContext.Provider, { value: { config, updateConfig: () => {} } },
+  const wrapper = ({ children }: PropsWithChildren) => createElement(AppContext.Provider, { value: { config, resolvedTheme: config.theme, updateConfig: () => {} } },
     createElement(NostrContext.Provider, { value: { nostr: pool } }, createElement(QueryClientProvider, { client }, children)));
   return { wrapper, relay, client };
 }

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { DropdownMenu as RadixDropdownMenu } from "radix-ui"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "@animate-ui/react/primitives/radix-ui/dropdown-menu"
 
@@ -67,13 +68,16 @@ function DropdownMenuItem({
   className,
   inset,
   variant = "default",
+  animateHighlight = true,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
+  animateHighlight?: boolean
   inset?: boolean
   variant?: "default" | "destructive"
 }) {
+  const Item = animateHighlight ? DropdownMenuPrimitive.Item : RadixDropdownMenu.Item
   return (
-    <DropdownMenuPrimitive.Item
+    <Item
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
