@@ -2,7 +2,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
 import { ArrowLeft, ExternalLink, MoreVertical, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 import { pageScrollSurface } from '@/lib/keptPages';
@@ -42,6 +42,24 @@ function countBelow(id: string, byParent: ReadonlyMap<string, readonly NostrEven
   }
   return seen.size - 1;
 }
+/** The post page's bar around a state with nothing else on it, so there is always a way back. */
+export function PostFrame({ title, children }: { title?: string; children: ReactNode }) {
+  const back = useBack('/social');
+  return (
+    <>
+      <SocialHeader>
+        <div className="flex h-14 items-center gap-2 px-2">
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
+            <ArrowLeft className="size-5" />
+          </Button>
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{title ?? t('Post')}</h1>
+        </div>
+      </SocialHeader>
+      {children}
+    </>
+  );
+}
+
 /** A post with the conversation above it and its replies nested below. */
 export function PostPage({ id, relays = [] }: { id: string; relays?: string[] }) {
   const note = useNote(id, relays);
@@ -49,15 +67,15 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
   // Older notification links identify one signed revision by ID. Open its current coordinate.
   if (note.data?.kind === ARTICLE_KIND) {
     const article = parseArticle(note.data);
-    return article ? <Navigate replace to={articleRoute(article, relays)} /> : <FeedEmpty>{t('Article unavailable.')}</FeedEmpty>;
+    return article ? <Navigate replace to={articleRoute(article, relays)} /> : <PostFrame><FeedEmpty>{t('Article unavailable.')}</FeedEmpty></PostFrame>;
   }
   if (note.data?.kind === EMOJI_PACK_KIND) {
     const pack = note.data;
-    if (blocked.has(pack.pubkey)) return <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>;
+    if (blocked.has(pack.pubkey)) return <PostFrame><FeedEmpty>{t('You blocked this person.')}</FeedEmpty></PostFrame>;
     const address = pack.id === id && revisionAddress(pack);
     return address
       ? <Navigate replace to={notificationTarget(address, relays).path} />
-      : <FeedEmpty>{t('Original unavailable')}</FeedEmpty>;
+      : <PostFrame><FeedEmpty>{t('Original unavailable')}</FeedEmpty></PostFrame>;
   }
   return <NoteThread id={id} relays={relays} note={note} />;
 }

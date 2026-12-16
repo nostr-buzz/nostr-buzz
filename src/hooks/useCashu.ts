@@ -1,5 +1,5 @@
 import { useNostr } from '@nostrify/react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { verifyEvent } from 'nostr-tools';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
@@ -7,6 +7,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSocialRelays } from '@/hooks/useSocial';
 import { NUTZAP_INFO, balances, parseNutzapInfo, sameMint, totalBalance } from '@/lib/cashu/nip60';
+import { parseSent, sentSnapshot, subscribeSent } from '@/lib/cashu/sent';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { queryRelays } from '@/lib/social/queryRelays';
 import type { CashuContext, CashuState } from '@/lib/cashu/engine';
@@ -93,6 +94,30 @@ export function useCashu(enabled = true) {
   const perMint = useMemo(() => balances(tokens ?? []), [tokens]);
   const balance = useMemo(() => totalBalance(tokens ?? []), [tokens]);
   return { ...query, perMint, balance };
+}
+
+/**
+ * Ecash tokens this device handed out that nobody has claimed yet, newest first. They are checked
+ * at their mints when shown (again after a few minutes, or when the list changes) and claimed ones
+ * are dropped. `check.data.tokens` holds each token, opened, by entry id.
+ */
+export function useSentTokens(enabled = true) {
+  const ctx = useCashuContext();
+  const pubkey = ctx?.pubkey;
+  const raw = useSyncExternalStore(subscribeSent, () => (pubkey ? sentSnapshot(pubkey) : ''), () => '');
+  const entries = useMemo(() => parseSent(raw).sort((a, b) => b.at - a.at), [raw]);
+  const check = useQuery({
+    queryKey: ['cashu', 'sent', pubkey ?? '', entries.map((entry) => entry.id).join(',')],
+    enabled: enabled && !!ctx && entries.length > 0,
+    staleTime: 5 * 60_000,
+    retry: false,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      if (!ctx) throw new Error('No account');
+      return (await loadEngine()).checkSent(ctx);
+    },
+  });
+  return { entries, check };
 }
 
 /** Run an engine action and keep the wallet shown in step with what it saved. */

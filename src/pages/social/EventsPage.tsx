@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { HeaderAction } from '@/components/HeaderAction';
 import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -518,7 +519,9 @@ function EventDialog({ base, onOpenChange }: { base?: CalendarEvent; onOpenChang
   const upload = useUploadFile();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [form, setForm] = useState(() => initialForm(base));
+  const [initial] = useState(() => initialForm(base));
+  const [form, setForm] = useState(initial);
+  const discard = useDiscardPrompt(JSON.stringify(form) !== JSON.stringify(initial), () => onOpenChange(false));
   const [uploading, setUploading] = useState(false);
   const cover = useRef<HTMLInputElement>(null);
   const ids = {
@@ -580,7 +583,8 @@ function EventDialog({ base, onOpenChange }: { base?: CalendarEvent; onOpenChang
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!save.isPending) onOpenChange(open); }}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) discard.close(); }}>
       <DialogContent>
         <form onSubmit={submit} className="contents">
           <DialogHeader>
@@ -651,7 +655,7 @@ function EventDialog({ base, onOpenChange }: { base?: CalendarEvent; onOpenChang
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>{t('Cancel')}</Button>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={discard.close}>{t('Cancel')}</Button>
             <Button type="submit" disabled={!ready || save.isPending}>
               {save.isPending ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <CalendarDays aria-hidden="true" />}
               {base ? t('Save') : t('Create')}
@@ -660,5 +664,7 @@ function EventDialog({ base, onOpenChange }: { base?: CalendarEvent; onOpenChang
         </form>
       </DialogContent>
     </Dialog>
+    {discard.prompt}
+    </>
   );
 }

@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { HeaderAction } from '@/components/HeaderAction';
 import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -29,6 +30,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useBack } from '@/hooks/useBack';
 import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -212,6 +214,7 @@ export function ListingPage({ pubkey, identifier, relays }: { pubkey: string; id
 function Gallery({ images, title }: { images: string[]; title: string }) {
   const strip = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const viewer = useMediaViewer();
   if (!images.length) return <div className="aspect-[4/3]"><ProductGlyph /></div>;
 
   const go = (next: number) => {
@@ -237,7 +240,12 @@ function Gallery({ images, title }: { images: string[]; title: string }) {
           className="flex aspect-[4/3] snap-x snap-mandatory focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           {images.map((url, position) => (
             <div key={url} className="size-full shrink-0 snap-center" aria-hidden={position !== index}>
-              <BlobImage src={url} alt={title} className="size-full" imgClassName="size-full object-contain" />
+              {/* A tap opens the photos full screen, to zoom and swipe through them. */}
+              <button type="button" tabIndex={position === index ? 0 : -1} aria-label={t('Open photo')}
+                onClick={() => viewer.open(images.map(src => ({ kind: 'image' as const, src })), position)}
+                className="block size-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                <BlobImage src={url} alt={title} className="size-full" imgClassName="size-full object-contain" />
+              </button>
             </div>
           ))}
         </div>
@@ -467,7 +475,9 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
   const upload = useUploadFile();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [form, setForm] = useState(() => initialForm(base));
+  const [initial] = useState(() => initialForm(base));
+  const [form, setForm] = useState(initial);
+  const discard = useDiscardPrompt(JSON.stringify(form) !== JSON.stringify(initial), () => onOpenChange(false));
   const [uploading, setUploading] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   const ids = { title: useId(), amount: useId(), currency: useId(), frequency: useId(), description: useId(), location: useId(), tags: useId(), error: useId() };
@@ -526,7 +536,8 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!save.isPending) onOpenChange(open); }}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) discard.close(); }}>
       <DialogContent>
         <form onSubmit={submit} className="contents">
           <DialogHeader>
@@ -607,7 +618,7 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>{t('Cancel')}</Button>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={discard.close}>{t('Cancel')}</Button>
             <Button type="submit" disabled={!ready || save.isPending}>
               {save.isPending ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <Store aria-hidden="true" />}
               {base ? t('Save') : t('List it')}
@@ -616,5 +627,7 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
         </form>
       </DialogContent>
     </Dialog>
+    {discard.prompt}
+    </>
   );
 }

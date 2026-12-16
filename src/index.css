@@ -728,11 +728,6 @@ body[data-scroll-locked] > .os-scrollbar,
     --mobile-nav-height: 0px;
   }
 
-  /* iOS resizes only the visual viewport for its keyboard. Android with a
-     resized layout viewport already places fixed elements above the keyboard. */
-  :root[data-keyboard] {
-    --mobile-keyboard-inset: max(0px, calc(100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh)));
-  }
 
   .buzz-shell, .min-h-dvh {
     min-height: var(--page-height, calc(100dvh - var(--mobile-nav-height)));
@@ -830,6 +825,11 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 
   [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+  }
+
+  /* Pay, Mark paid, Play and the like inside chat cards: small buttons, finger-sized on touch. */
+  [role="log"] [data-slot="button"]:is([data-size="sm"], [data-size="xs"]):not([data-variant="link"]) {
     min-height: 2.75rem;
   }
 
@@ -942,6 +942,19 @@ body[data-scroll-locked] > .os-scrollbar,
 
   .auth-step [data-slot="dialog-body"] {
     overscroll-behavior: auto;
+  }
+}
+
+/* A landscape phone with the keyboard up leaves about 130px: a fixed header and footer squeezed the
+ * scrolling body, and the focused field with it, to nothing. The whole dialog scrolls as one instead. */
+@media (pointer: coarse) and (height < 32rem) {
+  :root[data-keyboard] [data-slot="dialog-content"]:not(.auth-dialog, .zap-dialog, .search-sheet) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :root[data-keyboard] [data-slot="dialog-content"]:not(.auth-dialog, .zap-dialog, .search-sheet) [data-modal-scroll] {
+    flex: none;
   }
 }
 
@@ -1689,6 +1702,16 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
   .badge-rays {
     animation: none;
   }
+}
+
+/* iOS resizes only the visual viewport for its keyboard, on iPads and landscape phones too.
+   Android with a resized layout viewport already places fixed elements above the keyboard. */
+:root[data-keyboard] {
+  --mobile-keyboard-inset: max(0px, calc(100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh)));
+}
+
+:root[data-keyboard] .notice-stack.fixed {
+  bottom: calc(var(--mobile-keyboard-inset) + 1rem);
 }
 
 /* Page notices stay above the shared navigation and the on-screen keyboard. */

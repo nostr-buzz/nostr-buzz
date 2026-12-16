@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
+import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { articleRelayHints } from '@/lib/social/articles';
 
@@ -50,14 +51,26 @@ function renderText(value: string, tags: string[][]): ReactNode {
   });
 }
 
-function ArticleImage({ src, alt }: { src: string; alt: string }) {
+function ArticleImage({ src, alt, inLink }: { src: string; alt: string; inLink: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const near = useNearViewport(ref);
   const media = useBlobUrl(src, 'image', near);
+  const viewer = useMediaViewer();
+  const image = media.src && <img src={media.src} alt={alt} className="mx-auto max-h-[80dvh] max-w-full rounded-lg object-contain" />;
   return (
     <span ref={ref} className="my-4 block">
-      {media.src ? <img src={media.src} alt={alt} className="mx-auto max-h-[80dvh] max-w-full rounded-lg object-contain" />
-        : <span className="block rounded-lg bg-muted p-4 text-sm text-muted-foreground">{alt || (media.error ? t('Image unavailable') : t('Loading image…'))}</span>}
+      {/* A tap opens it full screen to zoom, unless the picture is itself a link. */}
+      {image ? (inLink ? image : (
+        <button type="button" aria-label={alt ? undefined : t('Open photo')} onClick={() => viewer.open([{ kind: 'image', src }])}
+          className="mx-auto block cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          {image}
+        </button>
+      )) : media.error ? (
+        <span className="block rounded-lg bg-muted p-4 text-sm text-muted-foreground">{alt || t('Image unavailable')}</span>
+      ) : (
+        // Room held for the picture while it loads, so the text below does not jump.
+        <span className="flex aspect-video w-full items-center justify-center rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">{alt || t('Loading image…')}</span>
+      )}
     </span>
   );
 }
@@ -112,7 +125,7 @@ function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): Rea
     case 'image': {
       const src = sanitizeUrl(decodeText(token.href));
       const alt = decodeText(token.text);
-      return src ? <ArticleImage src={src} alt={alt} /> : alt;
+      return src ? <ArticleImage src={src} alt={alt} inLink={inLink} /> : alt;
     }
     // wrap-normal: the article's wrap-anywhere let columns shrink to one letter instead of scrolling.
     case 'table': return (

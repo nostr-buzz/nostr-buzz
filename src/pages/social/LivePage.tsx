@@ -19,6 +19,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { HeaderAction } from '@/components/HeaderAction';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -173,6 +174,7 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
   const streaming = sanitizeUrl(link);
   const cover = image.trim() ? sanitizeUrl(image) : undefined;
   const ready = !!title.trim() && !!streaming && (!image.trim() || !!cover);
+  const discard = useDiscardPrompt([title, link, about, image, tags].some(value => value.trim()), () => onOpenChange(false));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -188,7 +190,8 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
   };
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <>
+    <Dialog open onOpenChange={open => { if (!open && !goLive.isPending) discard.close(); }}>
       <DialogContent>
         <form onSubmit={submit} className="contents">
           <DialogHeader>
@@ -221,7 +224,7 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('Cancel')}</Button>
+            <Button type="button" variant="outline" disabled={goLive.isPending} onClick={discard.close}>{t('Cancel')}</Button>
             <Button type="submit" disabled={!ready || goLive.isPending}>
               {goLive.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Radio aria-hidden="true" />} {t('Go live')}
             </Button>
@@ -229,6 +232,8 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
         </form>
       </DialogContent>
     </Dialog>
+    {discard.prompt}
+    </>
   );
 }
 

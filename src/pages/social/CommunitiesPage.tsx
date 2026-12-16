@@ -13,6 +13,7 @@ import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { HeaderAction } from '@/components/HeaderAction';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -183,6 +184,8 @@ function CommunityEditorDialog({ community, onClose, onSaved }: { community?: Co
   const nameId = useId();
   const aboutId = useId();
   const busy = save.isPending || uploading;
+  const discard = useDiscardPrompt(
+    name !== (community?.name ?? '') || description !== (community?.description ?? '') || image !== community?.image, onClose);
 
   const pick = async (file: File | undefined) => {
     if (!file || !file.type.startsWith('image/')) return;
@@ -212,7 +215,8 @@ function CommunityEditorDialog({ community, onClose, onSaved }: { community?: Co
   };
 
   return (
-    <Dialog open onOpenChange={open => !open && !busy && onClose()}>
+    <>
+    <Dialog open onOpenChange={open => !open && !busy && discard.close()}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
@@ -248,7 +252,7 @@ function CommunityEditorDialog({ community, onClose, onSaved }: { community?: Co
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={discard.close}>{t('Cancel')}</Button>
             <Button type="submit" disabled={!name.trim() || busy}>
               {save.isPending && <Loader2 className="motion-safe:animate-spin" />}{community ? t('Save') : t('Create')}
             </Button>
@@ -256,6 +260,8 @@ function CommunityEditorDialog({ community, onClose, onSaved }: { community?: Co
         </form>
       </DialogContent>
     </Dialog>
+    {discard.prompt}
+    </>
   );
 }
 

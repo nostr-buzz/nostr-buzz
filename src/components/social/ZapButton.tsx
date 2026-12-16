@@ -20,10 +20,12 @@ const HOLD_MS = 550;
 /**
  * A post's zap button. A tap opens the zap window; pressing and holding sends the quick zap
  * amount at once from the connected wallet (or opens the window with that amount, without one).
+ * For an author who can't take zaps it stays muted but tappable, and a tap says why.
  */
-export function ZapButton({ event, disabled, zapped, className, needLogin, onOpen }: {
+export function ZapButton({ event, zappable, zapped, className, needLogin, onOpen }: {
   event: NostrEvent;
-  disabled: boolean;
+  /** Whether the author can take zaps; undefined (off) while their profile loads. */
+  zappable: boolean | undefined;
   zapped: boolean;
   className: string;
   /** Asks the person to log in when they aren't; true then. */
@@ -41,7 +43,8 @@ export function ZapButton({ event, disabled, zapped, className, needLogin, onOpe
   /** The hold already did its thing: the click that ends it does nothing more. */
   const fired = useRef(false);
   const sats = settings.quickZapSats;
-  const holdable = settings.quickZap && !disabled && !hasZapSplits(event);
+  const blocked = zappable === false;
+  const holdable = settings.quickZap && zappable === true && !hasZapSplits(event);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const fire = async () => {
@@ -89,8 +92,10 @@ export function ZapButton({ event, disabled, zapped, className, needLogin, onOpe
       ref={button}
       type="button"
       aria-label={t('Send a zap')}
-      title={holdable ? tf('Press and hold to zap {sats} sats', { sats: sats.toLocaleString(locale()) }) : undefined}
-      disabled={disabled || phase === 'sending'}
+      title={blocked ? t("Can't receive zaps") : holdable ? tf('Press and hold to zap {sats} sats', { sats: sats.toLocaleString(locale()) }) : undefined}
+      // Muted but still focusable and tappable, so a tap can say why nothing opens.
+      aria-disabled={blocked || undefined}
+      disabled={zappable === undefined || phase === 'sending'}
       className={cn(className, 'select-none [-webkit-touch-callout:none]', (zapped || sent) && 'text-amber-600 dark:text-amber-400')}
       onPointerDown={(pointer) => {
         if (!holdable || phase !== 'idle' || pointer.button !== 0) return;
@@ -109,6 +114,10 @@ export function ZapButton({ event, disabled, zapped, className, needLogin, onOpe
       onClick={() => {
         if (fired.current) {
           fired.current = false;
+          return;
+        }
+        if (blocked) {
+          toast({ title: t("Can't receive zaps") });
           return;
         }
         if (!needLogin()) onOpen();

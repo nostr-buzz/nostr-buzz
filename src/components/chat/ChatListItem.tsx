@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/context-menu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
+import { useToast } from '@/hooks/useToast';
+import { ToastAction } from '@/components/ui/toast';
 import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/useSwipe';
 import { chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
@@ -53,11 +55,14 @@ interface SwipeAction {
   icon: LucideIcon;
   className: string;
   run: () => void;
+  /** Said after a full swipe runs it, with Undo: a long swipe is easy to make by mistake. */
+  done?: string;
 }
 
 export function ChatListItem({ conversation, active }: { conversation: Conversation; active: boolean }) {
   const { user } = useCurrentUser();
   const { isMuted, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive } = useDM();
+  const { toast } = useToast();
   const archived = isArchived(conversation.id);
   const last = conversation.lastMessage;
   const mine = !!last && last.pubkey === user?.pubkey;
@@ -88,6 +93,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       icon: pinned ? PinOff : Pin,
       className: 'bg-amber-500 text-stone-950',
       run: () => togglePin(conversation.id),
+      done: pinned ? t('Unpinned') : t('Pinned'),
     },
   ];
   const trailing: SwipeAction[] = [];
@@ -99,6 +105,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
     icon: archived ? ArchiveRestore : Archive,
     className: 'bg-emerald-700 text-white',
     run: () => toggleArchive(conversation.id),
+    done: archived ? t('Unarchived') : t('Archived'),
   });
   if (!conversation.isSelf) {
     trailing.push({
@@ -106,6 +113,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       icon: muted ? Bell : BellOff,
       className: 'bg-stone-600 text-white',
       run: () => toggleMute(conversation.id),
+      done: muted ? t('Unmuted') : t('Muted'),
     });
   }
   const leadingWidth = leading.length * ACTION_WIDTH;
@@ -174,8 +182,14 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
       const velocity = rawVelocity * state.dir;
       if (state.armed) {
         const action = offset > 0 ? leading[0] : trailing.at(-1);
-        if (action) runAction(action);
-        else close();
+        if (!action) close();
+        else {
+          runAction(action);
+          if (action.done) toast({
+            title: action.done,
+            action: <ToastAction altText={t('Undo')} onClick={action.run}>{t('Undo')}</ToastAction>,
+          });
+        }
         return;
       }
       if (leadingWidth > 0 && (offset > leadingWidth / 2 || (velocity > 0.4 && offset > 0))) open(leadingWidth);

@@ -8,6 +8,8 @@
  *   published, and recovered on the next open if publishing didn't finish.
  * - Before spending at a mint, its proofs are checked there, so proofs another app spent are
  *   cleaned up instead of failing the payment.
+ * - A token handed out is kept (encrypted) on this device until its mint says it was claimed, so
+ *   it can still be taken back.
  */
 import {
   type MeltQuoteBolt11Response,
@@ -20,10 +22,12 @@ import {
 } from '@cashu/cashu-ts';
 import type { NostrEvent, NostrFilter, NostrSigner } from '@nostrify/nostrify';
 import type { useNostr } from '@nostrify/react';
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools';
 
 import { t } from '@/lib/i18n';
+import { type SentEntry, addSent, dropSent, readSent } from '@/lib/cashu/sent';
 import {
   CASHU_HISTORY, CASHU_TOKEN, CASHU_WALLET, type HistoryEntry, NUTZAP, NUTZAP_INFO, type Nutzap, type NutzapInfo,
   type PlainProof, type TokenRecord, type WalletInfo, balances, chunks, historyContent, liveTokens, lockKey, lockedTo,
@@ -227,6 +231,87 @@ function dropDeposit(pubkey: string, quote: string): void {
 
 function markRedeemed(pubkey: string, ids: string[]): void {
   writeList(redeemedKey(pubkey), [...new Set([...readList<string>(redeemedKey(pubkey)), ...ids])].slice(-500));
+}
+
+const tokenHash = (token: string) => bytesToHex(sha256(utf8ToBytes(token)));
+const sentPlainKey = (pubkey: string, id: string) => `${pubkey}:sent:${id}`;
+
+/** Keep a token being handed out on this device until it is claimed. False when it couldn't be kept. */
+async function keepSent(ctx: CashuContext, mint: string, token: string, amount: number): Promise<boolean> {
+  try {
+    const id = crypto.randomUUID();
+    const data = await encrypt(ctx, token);
+    plain.set(sentPlainKey(ctx.pubkey, id), token);
+    return addSent(ctx.pubkey, { id, mint, amount, data, hash: tokenHash(token), at: now() });
+  } catch {
+    return false;
+  }
+}
+
+/** `promise`, or a failure after `ms` (only used where the failure is not shown). */
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out')), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+export interface SentCheck {
+  /** The tokens still out, by entry id. */
+  tokens: Record<string, string>;
+  /** Some mint did not answer: its tokens are checked next time. */
+  unchecked: boolean;
+}
+
+/**
+ * The tokens this device handed out, opened and checked once at their mints: the ones the
+ * receiver has claimed are forgotten.
+ */
+export async function checkSent(ctx: CashuContext): Promise<SentCheck> {
+  const entries = readSent(ctx.pubkey);
+  if (!entries.length) return { tokens: {}, unchecked: false };
+  const cipher = nip44(ctx);
+  const tokens = new Map<string, string>();
+  let unchecked = false;
+  const byMint = new Map<string, SentEntry[]>();
+  for (const entry of entries) {
+    const key = sentPlainKey(ctx.pubkey, entry.id);
+    let token = plain.get(key) ?? undefined;
+    if (!token) {
+      try {
+        token = await cipher.decrypt(ctx.pubkey, entry.data);
+        plain.set(key, token);
+      } catch {
+        unchecked = true;
+        continue;
+      }
+    }
+    tokens.set(entry.id, token);
+    byMint.set(entry.mint, [...(byMint.get(entry.mint) ?? []), entry]);
+  }
+  const claimed = new Set<string>();
+  await Promise.all([...byMint].map(async ([mint, list]) => {
+    try {
+      const wallet = await within(mintWallet(mint), 10_000);
+      const decoded = list.flatMap((entry) => {
+        try {
+          return [{ id: entry.id, proofs: wallet.decodeToken(tokens.get(entry.id) ?? '').proofs }];
+        } catch {
+          return [];
+        }
+      });
+      const { spent } = await within(wallet.groupProofsByState(decoded.flatMap((item) => item.proofs)), 10_000);
+      const gone = new Set(spent.map((proof) => proof.secret));
+      for (const item of decoded) {
+        if (item.proofs.length && item.proofs.every((proof) => gone.has(proof.secret))) claimed.add(item.id);
+      }
+    } catch {
+      unchecked = true;
+    }
+  }));
+  if (claimed.size) dropSent(ctx.pubkey, (entry) => claimed.has(entry.id));
+  return { tokens: Object.fromEntries([...tokens].filter(([id]) => !claimed.has(id))), unchecked };
 }
 
 /* ---------- reading ---------- */
@@ -534,8 +619,11 @@ export function pay(ctx: CashuContext, offer: MeltOffer): Promise<PayResult> {
   });
 }
 
-/** Take `amount` out as a Cashu token to hand to someone. */
-export function sendToken(ctx: CashuContext, amount: number): Promise<{ state: CashuState; token: string; amount: number; mint: string }> {
+/**
+ * Take `amount` out as a Cashu token to hand to someone. The token is kept on this device until it
+ * is claimed (`saved`), so it can be taken back later.
+ */
+export function sendToken(ctx: CashuContext, amount: number): Promise<{ state: CashuState; token: string; amount: number; mint: string; saved: boolean }> {
   return locked(ctx.pubkey, async () => {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error(t('Enter an amount.'));
     const loaded = await recover(ctx, await load(ctx));
@@ -546,11 +634,14 @@ export function sendToken(ctx: CashuContext, amount: number): Promise<{ state: C
     if (before < amount) throw new Error(t('Not enough ecash at one mint.'));
     const { keep, send } = await spend.wallet.send(amount, toLib(spend.proofs), { includeFees: true });
     const kept = toPlain(keep);
-    const safe = await keepSafe(ctx, mint, [...kept, ...spend.held]);
     const token = getEncodedToken({ mint: spend.wallet.mint.mintUrl, proofs: send, unit: 'sat' });
+    const sent = proofsTotal(toPlain(send));
+    // The token is the only copy of these sats: kept before anything else can fail.
+    const saved = await keepSent(ctx, mint, token, sent);
+    const safe = await keepSafe(ctx, mint, [...kept, ...spend.held]);
     const state = await commit(ctx, spend.state, { mint, spent: spend.tokens, keep: [...kept, ...spend.held], history: { direction: 'out', amount: before - proofsTotal(kept) } });
     release(ctx.pubkey, safe);
-    return { state, token, amount: proofsTotal(toPlain(send)), mint };
+    return { state, token, amount: sent, mint, saved };
   });
 }
 
@@ -584,6 +675,9 @@ export function receiveToken(ctx: CashuContext, text: string): Promise<{ state: 
     if ([...locks].some((key) => key !== xOnly(owner.pubkey))) throw new Error(t('This ecash is locked to someone else.'));
     const proofs = toPlain(await wallet.receive(token, locks.size ? { privkey: owner.privkey } : undefined));
     const safe = await keepSafe(ctx, mint, proofs);
+    // A token this device handed out is back: no longer waiting to be claimed.
+    const hash = tokenHash(token);
+    dropSent(ctx.pubkey, (entry) => entry.hash === hash);
     state = await commit(ctx, state, { mint, spent: [], keep: proofs, history: { direction: 'in', amount: proofsTotal(proofs) } });
     release(ctx.pubkey, safe);
     if (!owner.mints.includes(mint)) {

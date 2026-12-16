@@ -155,7 +155,7 @@ export function EmojiPicker({ onSelect, children, align = 'start', open, onOpenC
                   title={category.label}
                   onClick={() => setActive(category.id)}
                   className={cn(
-                    'flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    'flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg transition-colors pointer-coarse:h-11 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                     category.id === current.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground',
                   )}
                 >

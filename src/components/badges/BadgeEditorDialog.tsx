@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 
 import { BadgeImage } from '@/components/badges/BadgeImage';
 import { ImageCropDialog } from '@/components/profile/ImageCropDialog';
+import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -51,6 +52,8 @@ export function BadgeEditorDialog({ badge, taken, onClose, onSaved }: {
   const [cropped, setCropped] = useState<{ file: File; preview: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const discard = useDiscardPrompt(
+    name !== (badge?.name ?? '') || description !== (badge?.description ?? '') || !!cropped, onClose);
 
   const trimmed = name.trim();
   const preview = { name: trimmed, image: cropped?.preview ?? badge?.image, thumb: cropped?.preview ?? badge?.thumb };
@@ -93,7 +96,7 @@ export function BadgeEditorDialog({ badge, taken, onClose, onSaved }: {
 
   return (
     <>
-      <Dialog open={!picked} onOpenChange={open => !open && !busy && onClose()}>
+      <Dialog open={!picked} onOpenChange={open => !open && !busy && discard.close()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{badge ? t('Edit badge') : t('New badge')}</DialogTitle>
@@ -124,7 +127,7 @@ export function BadgeEditorDialog({ badge, taken, onClose, onSaved }: {
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button variant="ghost" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+            <Button variant="ghost" disabled={busy} onClick={discard.close}>{t('Cancel')}</Button>
             <Button disabled={!trimmed || busy} onClick={() => void save()}>
               {busy && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
               {badge ? t('Save') : t('Create badge')}
@@ -145,6 +148,7 @@ export function BadgeEditorDialog({ badge, taken, onClose, onSaved }: {
           setPicked(null);
         }}
       />
+      {discard.prompt}
     </>
   );
 }

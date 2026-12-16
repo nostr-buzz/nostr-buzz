@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Check, Copy, Loader2, Nut, Plus, RefreshCw, Trash2, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, Copy, Hourglass, Loader2, Nut, Plus, RefreshCw, Trash2, Zap } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -17,11 +17,12 @@ import { BitcoinRate } from '@/components/wallet/BitcoinRate';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
-import { useCashu, useCashuEngine } from '@/hooks/useCashu';
+import { useCashu, useCashuEngine, useSentTokens } from '@/hooks/useCashu';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
 import type { CashuState, DepositQuote, MeltOffer } from '@/lib/cashu/engine';
 import { DEFAULT_MINTS, type HistoryEntry, mintHost, normalizeMint } from '@/lib/cashu/nip60';
+import type { SentEntry } from '@/lib/cashu/sent';
 import { displayName } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { approxUsd, satsToUsd } from '@/lib/wallet/usd';
@@ -96,6 +97,7 @@ export function CashuSection() {
             <span className="font-medium">{t('Mints')}</span>
             <span className="truncate text-muted-foreground" dir="ltr">{state.wallet.mints.map(mintHost).join(', ')}</span>
           </button>
+          <SentTokens />
           <div>
             <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t('History')}</h2>
             <CashuHistory entries={state.history} />
@@ -200,6 +202,82 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
       <span className={cn('font-semibold tabular-nums', incoming && 'text-emerald-600 dark:text-emerald-400')}>
         {incoming ? '+' : '−'}{sats(entry.amount)}
       </span>
+    </li>
+  );
+}
+
+/** Tokens handed out and not claimed yet: they can still be copied again or taken back. */
+function SentTokens() {
+  const { entries, check } = useSentTokens();
+  const headingId = useId();
+  if (!entries.length) return null;
+  const tokens = check.data?.tokens;
+  const failed = check.isError || !!check.data?.unchecked;
+  return (
+    <div>
+      <h2 id={headingId} className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t('Not claimed yet')}</h2>
+      {!tokens && !check.isError ? (
+        <div role="status" aria-label={t('Loading')} className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {entries.slice(0, 3).map((entry) => (
+            <div key={entry.id} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="size-9 shrink-0 rounded-full motion-reduce:animate-none max-sm:hidden" />
+              <span className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-24 motion-reduce:animate-none" />
+                <Skeleton className="h-3 w-16 motion-reduce:animate-none" />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ul aria-labelledby={headingId} className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {entries.map((entry) => <SentRow key={entry.id} entry={entry} token={tokens?.[entry.id]} onFailed={() => void check.refetch()} />)}
+        </ul>
+      )}
+      {failed && (
+        <p role="alert" className="px-1 pt-2 text-xs text-muted-foreground">
+          {check.isError ? message(check.error, t('Could not check.')) : t('Could not check with the mint.')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SentRow({ entry, token, onFailed }: { entry: SentEntry; token?: string; onFailed: () => void }) {
+  const { run } = useCashuEngine();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  // The same swap as Take back in the Send dialog; it also forgets the entry.
+  const takeBack = async () => {
+    if (!token) return;
+    setBusy(true);
+    try {
+      await run((engine, ctx) => engine.receiveToken(ctx, token));
+      toast({ title: t('Back in your wallet') });
+    } catch (reason) {
+      toast({ title: message(reason, t('Could not take it back.')), variant: 'destructive' });
+      // Claimed by the receiver meanwhile: the check drops it.
+      onFailed();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-700 max-sm:hidden dark:text-amber-400">
+        <Hourglass aria-hidden="true" className="size-4" />
+      </span>
+      <span id={id} className="min-w-0 flex-1">
+        <span className="block truncate font-semibold tabular-nums">{tf('{sats} sats', { sats: sats(entry.amount) })}</span>
+        <span className="block text-xs text-muted-foreground"><RelativeTime seconds={entry.at} interactive={false} /></span>
+      </span>
+      <Button variant="ghost" size="icon" className="rounded-full pointer-coarse:size-11" aria-label={t('Copy token')} aria-describedby={id}
+        disabled={!token} onClick={() => { if (token) void copyText(token, toast); }}>
+        <Copy />
+      </Button>
+      <Button variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" aria-describedby={id} disabled={!token || busy} onClick={() => void takeBack()}>
+        {busy && <Loader2 className="motion-safe:animate-spin" />}{t('Take back')}
+      </Button>
     </li>
   );
 }
@@ -414,16 +492,17 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
   const { run } = useCashuEngine();
   const { toast } = useToast();
   const [amount, setAmount] = useState('');
-  const [token, setToken] = useState<{ value: string; amount: number }>();
+  const [token, setToken] = useState<{ value: string; amount: number; saved: boolean }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [takenBack, setTakenBack] = useState(false);
-  // The token is the only copy of these sats: closing before copying it or taking it back lost them.
+  // A token kept on this device can be taken back later from the wallet. If it couldn't be kept,
+  // it is the only copy of these sats: closing before copying it or taking it back loses them.
   const [copied, setCopied] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const close = (open: boolean) => {
     if (open) return;
-    if (token && !copied && !takenBack) setLeaving(true);
+    if (token && !token.saved && !copied && !takenBack) setLeaving(true);
     else onOpenChange(false);
   };
 
@@ -432,7 +511,7 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
     setError(undefined);
     try {
       const result = await run((engine, ctx) => engine.sendToken(ctx, wholeSats(amount)));
-      setToken({ value: result.token, amount: result.amount });
+      setToken({ value: result.token, amount: result.amount, saved: result.saved });
     } catch (reason) {
       setError(message(reason, t('Could not make the token.')));
     } finally {
