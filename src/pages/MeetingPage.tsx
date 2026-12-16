@@ -263,7 +263,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
       <MeetingTitle title={title} />
-      <div className="mx-auto max-w-5xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
+      <div className="mx-auto max-w-5xl px-4 pt-4 md:pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <PageHeader className="max-md:px-4 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2">
           <Button variant="ghost" asChild className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
         </PageHeader>

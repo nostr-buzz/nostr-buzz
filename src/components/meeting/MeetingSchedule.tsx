@@ -100,7 +100,7 @@ export function HostSchedules({ owner }: { owner: string }) {
                 <time dateTime={start.toISOString()}>{time}</time>
               </p>
             </div>
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           </Link>
           <AlertDialog>
             <AlertDialogTrigger asChild>

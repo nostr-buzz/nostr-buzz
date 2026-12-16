@@ -117,7 +117,9 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
-              <span aria-live="polite" className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} fallback={subtitle} /> : subtitle}</span>
+              {/* Only "Typing…" is announced: the "Active N minutes ago" label changes every minute. */}
+              <span aria-live="polite" className="sr-only">{isTyping ? t('Typing…') : ''}</span>
+              <span className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} fallback={subtitle} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`${t('Messages disappear after')} ${t(timerLabel(conversation.disappearAfter))}`}>
                   <Timer className="size-3" /> {t(timerLabel(conversation.disappearAfter))}

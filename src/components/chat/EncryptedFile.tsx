@@ -112,7 +112,7 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
         <div className="flex items-center gap-2 rounded-lg bg-black/5 p-3 text-sm dark:bg-white/5">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
           <span className="flex-1">{t('Couldn\'t load file.')}</span>
-          <Button size="xs" variant="outline" onClick={() => (encrypted ? void query.refetch() : plain.retry())}>
+          <Button size="xs" variant="outline" className="pointer-coarse:h-11 pointer-coarse:px-3" onClick={() => (encrypted ? void query.refetch() : plain.retry())}>
             {t('Retry')}
           </Button>
         </div>

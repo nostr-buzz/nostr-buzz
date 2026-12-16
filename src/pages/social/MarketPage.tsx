@@ -195,7 +195,7 @@ export function ListingPage({ pubkey, identifier, relays }: { pubkey: string; id
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
           <Button variant="ghost" size="icon" className="rounded-full" onClick={back} aria-label={t('Back')}>
-            <ArrowLeft className="rtl:rotate-180" />
+            <ArrowLeft />
           </Button>
           <h1 dir="auto" className="min-w-0 truncate font-display text-lg font-bold">{listing?.title || t('Market')}</h1>
         </div>
@@ -251,11 +251,11 @@ function Gallery({ images, title }: { images: string[]; title: string }) {
         <>
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label={t('Previous photo')}
             className="absolute start-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-0">
-            <ChevronLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
+            <ChevronLeft aria-hidden="true" className="size-5" />
           </button>
           <button type="button" onClick={() => go(index + 1)} disabled={index === images.length - 1} aria-label={t('Next photo')}
             className="absolute end-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-0">
-            <ChevronRight aria-hidden="true" className="size-5 rtl:rotate-180" />
+            <ChevronRight aria-hidden="true" className="size-5" />
           </button>
           <span aria-live="polite" className="absolute end-3 bottom-3 rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums">
             {number(index + 1)} / {number(images.length)}

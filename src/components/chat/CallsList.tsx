@@ -43,7 +43,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
               </span>
             </span>
           </Link>
-          <RelativeTime seconds={message.created_at} className="shrink-0 text-xs text-muted-foreground" />
+          <RelativeTime seconds={message.created_at} interactive={false} className="shrink-0 text-xs text-muted-foreground" />
           <button
             type="button"
             disabled={!canCall}

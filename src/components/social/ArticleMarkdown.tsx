@@ -114,10 +114,11 @@ function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): Rea
       const alt = decodeText(token.text);
       return src ? <ArticleImage src={src} alt={alt} /> : alt;
     }
+    // wrap-normal: the article's wrap-anywhere let columns shrink to one letter instead of scrolling.
     case 'table': return (
       <ScrollArea asChild axis="x">
         <div className="rounded-lg border">
-          <table className="w-full border-collapse text-start text-base [&_td]:border-t [&_td]:p-3 [&_th]:bg-muted [&_th]:p-3 [&_th]:text-start">
+          <table className="w-full border-collapse text-start wrap-normal text-base [&_td]:border-t [&_td]:p-3 [&_th]:bg-muted [&_th]:p-3 [&_th]:text-start">
             <thead><tr>{token.header.map((cell, i) => <th key={i} scope="col">{renderTokens(cell.tokens, tags)}</th>)}</tr></thead>
             <tbody>{token.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens, tags)}</td>)}</tr>)}</tbody>
           </table>

@@ -89,14 +89,14 @@ export function ChatTools({ conversation, onClose, onJump }: {
         <button ref={galleryRow} type="button" className={ROW} onClick={() => setOpen('gallery')}>
           <Images className={ICON} />
           <span className="flex-1">{t('Shared gallery')}</span>
-          <ChevronRight className={cn(ICON, 'rtl:-scale-x-100')} />
+          <ChevronRight className={ICON} />
         </button>
         {other && !blocked && (
           <button type="button" className={ROW} onClick={() => setOpen('encryption')}>
             <ShieldCheck className={ICON} />
             <span className="flex-1">{t('Encryption')}</span>
             <Value><EncryptionModeName conversationId={conversation.id} /></Value>
-            <ChevronRight className={cn(ICON, 'rtl:-scale-x-100')} />
+            <ChevronRight className={ICON} />
           </button>
         )}
         {canSetTimer && (
@@ -104,7 +104,7 @@ export function ChatTools({ conversation, onClose, onJump }: {
             <Timer className={ICON} />
             <span className="flex-1">{t('Disappearing messages')}</span>
             <Value>{t(timerLabel(conversation.disappearAfter))}</Value>
-            <ChevronRight className={cn(ICON, 'rtl:-scale-x-100')} />
+            <ChevronRight className={ICON} />
           </button>
         )}
         {canPost && (

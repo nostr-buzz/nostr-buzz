@@ -247,7 +247,7 @@ export function CalendarEventPage({ kind, pubkey, identifier, relays }: { kind: 
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
           <Button variant="ghost" size="icon" className="rounded-full" onClick={back} aria-label={t('Back')}>
-            <ArrowLeft className="rtl:rotate-180" />
+            <ArrowLeft />
           </Button>
           <h1 dir="auto" className="min-w-0 truncate font-display text-lg font-bold">{event?.title || t('Events')}</h1>
         </div>

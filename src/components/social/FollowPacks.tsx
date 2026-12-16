@@ -159,7 +159,7 @@ export function PacksEntry({ className }: { className?: string }) {
         <span className="block font-semibold group-hover:underline">{t('Follow packs')}</span>
         <span className="block truncate text-sm text-muted-foreground">{t('Follow a group of people in one tap')}</span>
       </span>
-      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
     </Link>
   );
 }

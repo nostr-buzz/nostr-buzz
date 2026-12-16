@@ -192,9 +192,9 @@ function Lobby({ slug, info, room }: { slug: string; info: UseQueryResult<Meetin
 
   return (
     <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
-      <div className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
+      <div className="mx-auto max-w-xl px-4 pt-4 md:pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
         <PageHeader className="max-md:px-4 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2">
-          <Button variant="ghost" asChild className="rounded-full"><Link to={ROOMS}><ArrowLeft className="rtl:rotate-180" />{t('Audio rooms')}</Link></Button>
+          <Button variant="ghost" asChild className="rounded-full"><Link to={ROOMS}><ArrowLeft />{t('Audio rooms')}</Link></Button>
         </PageHeader>
         {body}
       </div>
@@ -291,7 +291,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
 
       <footer className="sticky bottom-0 border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4">
-          <Button variant="outline" className="h-11 rounded-full" onClick={leave}><LogOut className="rtl:rotate-180" />{t('Leave')}</Button>
+          <Button variant="outline" className="h-11 rounded-full" onClick={leave}><LogOut />{t('Leave')}</Button>
           {canEnd && (
             <AlertDialog>
               <AlertDialogTrigger asChild>

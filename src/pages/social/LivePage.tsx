@@ -293,7 +293,7 @@ export function LiveStreamPage({ pubkey, identifier, relays }: { pubkey: string;
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
           <Button asChild variant="ghost" size="icon" className="rounded-full">
-            <Link to="/social/live" aria-label={t('Back to live streams')}><ArrowLeft className="rtl:rotate-180" /></Link>
+            <Link to="/social/live" aria-label={t('Back to live streams')}><ArrowLeft /></Link>
           </Button>
           <h1 dir="auto" className="min-w-0 truncate font-display text-lg font-bold">{stream?.title || t('Live')}</h1>
         </div>
@@ -480,7 +480,7 @@ function ChatComposer({ stream }: { stream: LiveStream }) {
         placeholder={t('Say something')} aria-label={t('Message')} maxLength={2000}
         className="max-h-32 min-h-11 resize-none rounded-3xl py-2.5 field-sizing-content" />
       <Button type="submit" size="icon" className="size-11 shrink-0 rounded-full" disabled={!text.trim() || send.isPending} aria-label={t('Send')}>
-        {send.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <SendHorizontal className="rtl:rotate-180" />}
+        {send.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <SendHorizontal />}
       </Button>
     </form>
   );

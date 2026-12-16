@@ -161,7 +161,7 @@ export function MorePage() {
                         </span>
                         <span className="flex-1 font-medium">{item.label}</span>
                         <Count item={item} />
-                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground rtl:-scale-x-100" />
+                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
                       </Link>
                     </li>
                   ))}

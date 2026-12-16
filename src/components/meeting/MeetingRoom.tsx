@@ -196,7 +196,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
       <div className={cn('mx-auto grid grid-cols-1',
         display.fullscreen ? 'h-[calc(100dvh-var(--mobile-nav-height))] grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] md:pb-[var(--safe-bottom)]'
-          : 'max-w-screen-2xl gap-4 px-3 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
+          : 'max-w-screen-2xl gap-4 px-3 pt-4 md:pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
         <PageHeader className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:px-3 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2',
           (minimized || display.fullscreen) && 'hidden')}>
           <div className="flex min-w-0 max-w-full items-center gap-3">

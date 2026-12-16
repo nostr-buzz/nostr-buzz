@@ -879,13 +879,13 @@ export function MessageBubble(props: MessageBubbleProps) {
         )}
 
         {isLocal && message.status === 'sending' && (
-          <button type="button" className="mt-1 text-xs font-medium text-muted-foreground underline underline-offset-2" onClick={() => discardMessage(message)}>
+          <button type="button" className="mt-1 text-xs font-medium text-muted-foreground underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:pe-3" onClick={() => discardMessage(message)}>
             {t('Cancel')}
           </button>
         )}
 
         {message.status === 'failed' && (
-          <div className={cn('mt-1 flex items-center gap-3 text-xs font-medium', waiting ? 'text-muted-foreground' : 'text-destructive')}>
+          <div className={cn('mt-1 flex items-center gap-3 text-xs font-medium pointer-coarse:gap-1', waiting ? 'text-muted-foreground' : 'text-destructive')}>
             {waiting ? (
               <span className="flex items-center gap-1">
                 <Clock aria-hidden="true" className="size-3.5" />
@@ -895,11 +895,11 @@ export function MessageBubble(props: MessageBubbleProps) {
               <span>{online ? t('Not delivered') : t('Sends when online')}</span>
             )}
             {canRetry && !waiting && (
-              <button type="button" className="underline underline-offset-2" onClick={() => void retryMessage(message)}>
+              <button type="button" className="underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-2" onClick={() => void retryMessage(message)}>
                 {t('Retry')}
               </button>
             )}
-            <button type="button" className="underline underline-offset-2" onClick={() => discardMessage(message)}>
+            <button type="button" className="underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-2" onClick={() => discardMessage(message)}>
               {t('Discard')}
             </button>
           </div>

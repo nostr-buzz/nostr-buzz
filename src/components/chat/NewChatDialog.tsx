@@ -23,6 +23,9 @@ import { displayName, shortNpub } from '@/lib/format';
 
 import { t, tf } from '@/lib/i18n';
 const HEX64 = /^[0-9a-f]{64}$/;
+
+/** A phone or tablet: focusing a field there raises the on-screen keyboard. */
+const touchScreen = () => window.matchMedia('(pointer: coarse)').matches;
 /** Turns "npub…", "nprofile…", hex or "name@domain" into a pubkey. */
 function useResolvedIdentifier(input: string) {
   const value = input.trim();
@@ -81,7 +84,14 @@ interface NewChatDialogProps {
 export function NewChatDialog({ open, onOpenChange, pick, onScan }: NewChatDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent flush className="flex h-[min(42rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden sm:max-w-md">
+      <DialogContent flush className="flex h-[min(42rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          // As in ForwardDialog: on a phone, focusing the search box raised the keyboard while the
+          // sheet slid in, and the sheet jumped with it. The keyboard comes up when they tap the box.
+          if (!touchScreen()) return;
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
+        }}>
         {open && <NewChatPanel onDone={() => onOpenChange(false)} pick={pick} onScan={onScan} />}
       </DialogContent>
     </Dialog>
@@ -205,7 +215,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
           <div className="relative mt-3">
             <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              autoFocus
+              autoFocus={!touchScreen()}
               value={input}
               onChange={(event) => setInput(event.target.value)}
               placeholder={t('name, npub1…, or you@domain.com')}

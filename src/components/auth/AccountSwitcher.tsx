@@ -1,4 +1,5 @@
-import { ChevronDown, LogOut, UserIcon, UserPlus } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, UserIcon, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
 import {
@@ -8,9 +9,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx';
+import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { BlobAvatarImage } from '@/components/media/BlobMedia';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
+import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLoggedInAccounts, type Account } from '@/hooks/useLoggedInAccounts';
 
 import { displayName } from '@/lib/format';
@@ -21,6 +36,10 @@ interface AccountSwitcherProps {
 
 export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
   const { currentUser, otherUsers, isLoading, setLogin, removeLogin } = useLoggedInAccounts();
+  const backup = useKeyBackup();
+  // Logging out of a key that was never backed up loses the account: ask first, as Settings does.
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
 
   if (!currentUser) return null;
 
@@ -33,6 +52,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
   const isCurrentUserPending = isLoading && !currentUser.metadata.name && !currentUser.metadata.display_name;
 
   return (
+    <>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={tf('Open account menu for {name}', { name: getDisplayName(currentUser) })}
@@ -119,13 +139,36 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
           <span>{t('Add another account')}</span>
         </DropdownMenuItem>
         <DropdownMenuItem
-          onClick={() => removeLogin(currentUser.id)}
-          className='flex items-center gap-2 cursor-pointer p-2 rounded-md text-red-500'
+          onSelect={() => setConfirmLogout(true)}
+          className='flex items-center gap-2 cursor-pointer p-2 rounded-md text-destructive'
         >
           <LogOut className='w-4 h-4' />
           <span>{t('Log out')}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <KeyBackupDialog open={backingUp} onOpenChange={setBackingUp} />
+    <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('Log out of nostr.buzz?')}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogBody>
+          <AlertDialogDescription>{t('Back up your secret key (nsec) first.')}</AlertDialogDescription>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+          {backup.needed && (
+            <Button variant="outline" onClick={() => { setConfirmLogout(false); setBackingUp(true); }}>
+              <KeyRound /> {t('Back up key')}
+            </Button>
+          )}
+          <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => removeLogin(currentUser.id)}>
+            {t('Log out')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

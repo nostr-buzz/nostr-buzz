@@ -80,7 +80,7 @@ function OpenLink({ path, close }: { path: string; close: () => void }) {
       <ul><li><Link to={path} onClick={close} className={rowClass}>
         <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-amber-800 dark:text-amber-300"><Link2 aria-hidden="true" className="size-4" /></span>
         <span className="min-w-0 flex-1 font-medium">{t('Open this link')}</span>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </Link></li></ul>
     </Group>
   );
@@ -155,7 +155,7 @@ function Results({ query, close }: { query: string; close: () => void }) {
         <Link to={postsPath(query)} onClick={close} className={rowClass}>
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted"><Search aria-hidden="true" className="size-4" /></span>
           <span className="min-w-0 flex-1 truncate font-medium">{tf('Posts with “{q}”', { q: query })}</span>
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </Link>
       </Group>
     </>

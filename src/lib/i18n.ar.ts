@@ -3484,4 +3484,13 @@ export const ar: Record<string, string> = {
   "Only the available recipients will share this amount.": "سيُقسّم هذا المبلغ بين المستلمين المتاحين فقط.",
   "Subscription is no longer due.": "لم يعد تجديد هذا الاشتراك مستحقًا.",
   "Could not save the payment attempt on this device.": "تعذّر حفظ محاولة الدفع على هذا الجهاز.",
+  "Manage app access": "إدارة وصول التطبيقات",
+  "Back up your wallet": "انسخ محفظتك احتياطيًا",
+  "Pop": "فرقعة",
+  "Chime": "رنين",
+  "Ding": "دينغ",
+  "Drop": "قطرة",
+  "Paid, adding…": "تم الدفع، جارٍ الإضافة…",
+  "Close anyway": "إغلاق على أي حال",
+  "These sats are only in this token. Copy it or take it back first.": "هذه الساتوشيات موجودة في هذا الرمز فقط. انسخه أو استرجعه أولًا.",
 };

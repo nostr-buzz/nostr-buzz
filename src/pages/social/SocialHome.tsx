@@ -56,7 +56,13 @@ function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }
             </Button>
           </FeedEmpty>
         ) : (
-          <FeedEmpty>{t('No posts yet. Check your relays or try again in a moment.')}</FeedEmpty>
+          // Relays that time out look like an empty feed; the query keeps that forever, so give a way out.
+          <FeedEmpty>
+            <p>{t('No posts yet. Check your relays or try again in a moment.')}</p>
+            <Button variant="outline" className="mt-4 h-11 rounded-full" disabled={feed.isFetching} onClick={() => void feed.refetch()}>
+              {t('Try again')}
+            </Button>
+          </FeedEmpty>
         )
       }
     />

@@ -173,7 +173,7 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
             <Link to={`/${npub}`} className={ROW}>
               <Newspaper className="size-5 text-muted-foreground" />
               <span className="flex-1">{t('Posts and full profile')}</span>
-              <ChevronRight className="size-5 text-muted-foreground rtl:-scale-x-100" />
+              <ChevronRight className="size-5 text-muted-foreground" />
             </Link>
           </div>
 
@@ -451,7 +451,8 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
               onClick={() => {
                 leaveGroup(group.id);
                 onClose();
-                navigate('/');
+                // Replace, as Delete chat does: Back must not reopen the group just left.
+                navigate('/', { replace: true });
               }}
             >
               {t('Leave')}
