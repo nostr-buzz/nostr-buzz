@@ -211,7 +211,11 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   );
 }
 
-export function SocialHeader({ children, className }: { children: ReactNode; className?: string }) {
+export function SocialHeader({ children, className, ownAction = false }: {
+  children: ReactNode; className?: string;
+  /** The page has its own main button in the bar, so the post button steps aside on phones: one main button per bar, as on Reads. */
+  ownAction?: boolean;
+}) {
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   const compose = useContext(MobileComposeContext);
   const [toolbar, ...below] = Children.toArray(children);
@@ -220,7 +224,7 @@ export function SocialHeader({ children, className }: { children: ReactNode; cla
       <div className="flex items-center gap-2 pe-2">
         <div className="min-w-0 flex-1">{toolbar}</div>
         <HeaderSearchButton className="hidden md:inline-flex" />
-        {compose}
+        {!ownAction && compose}
         {!wide && <MobileSupporters />}
       </div>
       {below}

@@ -12,6 +12,7 @@ import { FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -133,10 +134,10 @@ export function CommunitiesPage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Communities')}</h1>
-          {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New community')}</Button>}
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Communities')}</h1>
+          {user && <HeaderAction icon={Plus} label={t('New community')} onClick={() => setCreating(true)} />}
         </div>
         <div className="px-4 pb-3 sm:px-6">
           <label htmlFor={searchId} className="sr-only">{t('Search communities')}</label>

@@ -24,6 +24,9 @@ function Elapsed({ since }: { since: number }) {
   return <span className="tabular-nums" dir="ltr">{hours ? `${hours}:${clock}` : clock}</span>;
 }
 
+/** In the meeting's top bar: on phones the button is its icon alone. */
+const phoneIcon = 'h-11 rounded-xl max-sm:w-11 max-sm:px-0 max-sm:has-[>svg]:px-0';
+
 function Dot({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full bg-red-600 motion-safe:animate-pulse', className)} />;
 }
@@ -38,8 +41,8 @@ export function RecordButton({ recording, blocked = false }: {
   if (!supportsMeetingRecording()) return null;
   if (blocked && recording.status === 'idle') {
     return (
-      <Button type="button" variant="outline" className="h-11 rounded-xl" disabled title={t('Close breakout rooms to record')}>
-        <Dot className="motion-safe:animate-none" /> {t('Record')}
+      <Button type="button" variant="outline" className={phoneIcon} disabled title={t('Close breakout rooms to record')}>
+        <Dot className="motion-safe:animate-none" /><span className="max-sm:sr-only">{t('Record')}</span>
       </Button>
     );
   }
@@ -47,21 +50,21 @@ export function RecordButton({ recording, blocked = false }: {
     return (
       <Button type="button" variant="outline" className="h-11 rounded-xl border-red-600/40 text-red-700 dark:text-red-300"
         aria-label={t('Stop recording')} onClick={() => void recording.stop()}>
-        <Square className="fill-current" /> {t('Stop')} <Elapsed since={recording.startedAt} />
+        <Square className="fill-current" /><span className="max-sm:sr-only">{t('Stop')}</span> <Elapsed since={recording.startedAt} />
       </Button>
     );
   }
   if (recording.status !== 'idle') {
     return (
-      <Button type="button" variant="outline" className="h-11 rounded-xl" disabled>
-        <Loader2 className="motion-safe:animate-spin" /> {recording.status === 'saving' ? t('Saving…') : t('Record')}
+      <Button type="button" variant="outline" className={phoneIcon} disabled>
+        <Loader2 className="motion-safe:animate-spin" /><span className="max-sm:sr-only">{recording.status === 'saving' ? t('Saving…') : t('Record')}</span>
       </Button>
     );
   }
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="outline" className="h-11 rounded-xl"><Dot className="motion-safe:animate-none" /> {t('Record')}</Button>
+        <Button type="button" variant="outline" className={phoneIcon}><Dot className="motion-safe:animate-none" /><span className="max-sm:sr-only">{t('Record')}</span></Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>

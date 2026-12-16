@@ -69,8 +69,8 @@ function ConfirmExit({ end = false, trigger, extra, onConfirm }: {
     }}>
       <AlertDialogTrigger asChild>
         {trigger ?? (end ? (
-          <Button type="button" variant="outline" className="h-11 rounded-xl text-red-700 dark:text-red-300">
-            {t('End for everyone')}
+          <Button type="button" variant="outline" className="h-11 rounded-xl text-red-700 max-sm:w-11 max-sm:has-[>svg]:px-0 dark:text-red-300">
+            <PhoneOff aria-hidden="true" /><span className="max-sm:sr-only">{t('End for everyone')}</span>
           </Button>
         ) : (
           <Button type="button" variant="destructive" aria-label={t('Leave meeting')}
@@ -119,9 +119,9 @@ function CopyInvite({ link }: { link: string }) {
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <Button type="button" disabled={!link} onClick={() => void copy()} className="h-11 rounded-xl">
+      <Button type="button" disabled={!link} onClick={() => void copy()} className="h-11 rounded-xl max-sm:w-11 max-sm:has-[>svg]:px-0">
         {status === 'copied' ? <Check /> : <Link2 />}
-        <span aria-live="polite">{status === 'copied' ? t('Invite copied') : t('Copy invite')}</span>
+        <span aria-live="polite" className="max-sm:sr-only">{status === 'copied' ? t('Invite copied') : t('Copy invite')}</span>
       </Button>
       {status === 'manual' && (
         <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">

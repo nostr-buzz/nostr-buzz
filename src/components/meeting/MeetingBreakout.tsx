@@ -139,9 +139,9 @@ export function BreakoutButton({ rooms, plan, room, everyone, blocked }: {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className={cn('h-11 rounded-xl', plan.rooms > 0 && 'border-primary')}>
-          <DoorOpen /> {t('Breakout rooms')}
-          {plan.rooms > 0 && <span className="rounded bg-primary px-1.5 text-primary-foreground tabular-nums">{plan.rooms}</span>}
+        <Button type="button" variant="outline" className={cn('relative h-11 rounded-xl max-sm:w-11 max-sm:has-[>svg]:px-0', plan.rooms > 0 && 'border-primary')}>
+          <DoorOpen /><span className="max-sm:sr-only">{t('Breakout rooms')}</span>
+          {plan.rooms > 0 && <span className="rounded bg-primary px-1.5 text-primary-foreground tabular-nums max-sm:absolute max-sm:-end-1.5 max-sm:-top-1.5 max-sm:text-xs">{plan.rooms}</span>}
         </Button>
       </DialogTrigger>
       <DialogContent>

@@ -49,9 +49,9 @@ export function MeetingHostControls({ room, slug, owner, observer, waitingRoom }
   }
 
   return <Dialog open={open} onOpenChange={value => { setOpen(value); setConfirmRemove(''); setError(''); }}>
-    <DialogTrigger asChild><Button type="button" variant="outline" className="h-11">
-      <ShieldCheck />{t('Manage room')}
-      {waiting.length > 0 && <span aria-label={tf('{n} waiting', { n: waiting.length })} className="rounded bg-primary px-1.5 text-primary-foreground">{waiting.length}</span>}
+    <DialogTrigger asChild><Button type="button" variant="outline" className="relative h-11 max-sm:w-11 max-sm:has-[>svg]:px-0">
+      <ShieldCheck /><span className="max-sm:sr-only">{t('Manage room')}</span>
+      {waiting.length > 0 && <span aria-label={tf('{n} waiting', { n: waiting.length })} className="rounded bg-primary px-1.5 text-primary-foreground max-sm:absolute max-sm:-end-1.5 max-sm:-top-1.5 max-sm:text-xs">{waiting.length}</span>}
     </Button></DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>{t('Manage room')}</DialogTitle><DialogDescription>{t('Control who can enter and manage participants.')}</DialogDescription></DialogHeader>

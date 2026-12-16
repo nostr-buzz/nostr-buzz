@@ -2,8 +2,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { MarketSkeleton as GridSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
-  ArrowLeft, Check, ChevronLeft, ChevronRight, ImageOff, ImagePlus, Link2, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, ShoppingBag,
-  Store, Tag, Trash2, Undo2, UsersRound, X, Zap,
+  ArrowLeft, ChevronLeft, ChevronRight, ImageOff, ImagePlus, Link2, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, ShoppingBag,
+  Store, Tag, Trash2, Undo2, X, Zap,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
@@ -20,6 +20,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { HeaderAction } from '@/components/HeaderAction';
+import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -138,20 +140,13 @@ export function MarketPage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Market')}</h1>
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Market')}</h1>
           {user && (
             <div className="flex min-w-0 items-center gap-2">
-              <button type="button" aria-pressed={followsOnly} onClick={() => setFollowsOnly(!followsOnly)}
-                className={cn('inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
-                  followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
-                {followsOnly ? <Check aria-hidden="true" className="size-4 shrink-0" /> : <UsersRound aria-hidden="true" className="size-4 shrink-0" />}
-                <span className="truncate">{t('People I follow')}</span>
-              </button>
-              <Button className="shrink-0 rounded-full" onClick={() => setSelling(true)}>
-                <Plus aria-hidden="true" /><span className="max-sm:sr-only">{t('Sell')}</span>
-              </Button>
+              <FollowsOnlyToggle pressed={followsOnly} onPressedChange={setFollowsOnly} />
+              <HeaderAction icon={Plus} label={t('Sell')} onClick={() => setSelling(true)} />
             </div>
           )}
         </div>

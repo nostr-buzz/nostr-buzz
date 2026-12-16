@@ -185,7 +185,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       <SocialHeader>
         <div className="flex items-center gap-2 px-2 py-3 sm:px-4">
           <BackToReads />
-          <h1 className="flex-1 font-display text-xl font-bold">{t('Write article')}</h1>
+          <h1 className="min-w-0 flex-1 truncate font-display text-xl font-bold">{t('Write article')}</h1>
           <Button className="rounded-full px-5 font-semibold motion-safe:active:scale-95 motion-reduce:transition-none" disabled={busy || upload.isPending || bodyPending || !draft.body.trim() || invalidImage} onClick={() => void publish()}>
             {busy ? t('Publishing…') : t('Publish')}
           </Button>

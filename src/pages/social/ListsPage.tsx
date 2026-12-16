@@ -16,6 +16,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -74,10 +75,10 @@ export function ListsPage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Lists')}</h1>
-          {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New list')}</Button>}
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Lists')}</h1>
+          {user && <HeaderAction icon={Plus} label={t('New list')} onClick={() => setCreating(true)} />}
         </div>
       </SocialHeader>
       {!user ? (
@@ -229,7 +230,7 @@ export function ListPage({ pubkey, identifier, kind = PEOPLE_LIST }: { pubkey: s
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction={!!list && mine}>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
           <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full">
             <Link to={pack ? '/social/packs' : mine ? '/social/lists' : `/${nip19.npubEncode(pubkey)}`}
@@ -245,9 +246,7 @@ export function ListPage({ pubkey, identifier, kind = PEOPLE_LIST }: { pubkey: s
             )}
           </div>
           {list && mine && (
-            <Button size="sm" className="shrink-0 rounded-full" onClick={() => setDialog('add')} aria-label={t('Add people')}>
-              <UserPlus aria-hidden="true" /><span className="max-sm:sr-only">{t('Add people')}</span>
-            </Button>
+            <HeaderAction icon={UserPlus} label={t('Add people')} onClick={() => setDialog('add')} />
           )}
           {list && (
             <DropdownMenu>

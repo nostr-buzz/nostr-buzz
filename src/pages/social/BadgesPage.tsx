@@ -9,6 +9,7 @@ import { BadgeImage } from '@/components/badges/BadgeImage';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ReceivedBadge, useBadgeActions, useBadgesBy, usePersonBadges } from '@/hooks/useBadges';
@@ -150,10 +151,10 @@ export function BadgesPage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Badges')}</h1>
-          {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New badge')}</Button>}
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Badges')}</h1>
+          {user && <HeaderAction icon={Plus} label={t('New badge')} onClick={() => setCreating(true)} />}
         </div>
         <nav aria-label={t('Badge lists')} className="page-tabs px-4 pb-2 sm:px-6">
           {[
