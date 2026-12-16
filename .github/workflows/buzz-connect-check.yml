@@ -25,7 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # Apple Silicon runners are sometimes never handed out and the job is cancelled. Like the
+    # release, a rerun goes to an Intel Mac instead: the engine builds for whichever Mac runs it.
+    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-15-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
