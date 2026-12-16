@@ -7,6 +7,7 @@ import { ArticleCard } from '@/components/social/ArticleCard';
 import { ArticleDraftList } from '@/components/social/ArticleDraftList';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { ArticleListSkeleton } from '@/components/loading/ContentSkeletons';
 import { useArticles } from '@/hooks/useArticles';
@@ -46,10 +47,8 @@ export function ReadsPage() {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Reads')}</h1>
-          <Button asChild className="rounded-full">
-            <Link to={newDraftRoute}><PenLine aria-hidden="true" /> {drafts ? t('New draft') : t('Write article')}</Link>
-          </Button>
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Reads')}</h1>
+          <HeaderAction to={newDraftRoute} icon={PenLine} label={drafts ? t('New draft') : t('Write article')} />
         </div>
         <nav aria-label={t('Article feeds')} className="page-tabs px-4 pb-2 sm:px-6">
           {[

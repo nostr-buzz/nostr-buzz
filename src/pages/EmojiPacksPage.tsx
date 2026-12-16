@@ -9,6 +9,7 @@ import { EmojiPackEditor } from '@/components/EmojiPackEditor';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiCollectionEntry, EmojiPackCard } from '@/components/social/EmojiPackCard';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, PageTabsList, PageTabsTrigger } from '@/components/ui/tabs';
@@ -88,10 +89,10 @@ function Library() {
     tab === 'mine' ? t('Your published packs will appear here.') : tab === 'following' ? t('No emoji packs from people you follow yet.') : t('No emoji packs found on your relays.');
 
   return <Tabs value={tab} onValueChange={value => { setTab(value); setSearch(''); setLimit(30); }} className="gap-0">
-    <SocialHeader>
+    <SocialHeader ownAction>
       <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2 sm:px-6">
-        <h1 className="font-display text-xl font-bold sm:text-2xl">{t('Emoji library')}</h1>
-        {owner ? <Button size="sm" className="rounded-full" onClick={() => setCreating(true)}><Plus />{t('Create emoji pack')}</Button> : <LoginArea />}
+        <h1 className="min-w-0 truncate font-display text-xl font-bold sm:text-2xl">{t('Emoji library')}</h1>
+        {owner ? <HeaderAction icon={Plus} label={t('Create emoji pack')} onClick={() => setCreating(true)} /> : <LoginArea />}
       </div>
       {owner && <PageTabsList aria-label={t('Emoji packs')} className="px-4 pb-2 sm:px-6">
         <PageTabsTrigger value="mine">{t('My packs')}</PageTabsTrigger>

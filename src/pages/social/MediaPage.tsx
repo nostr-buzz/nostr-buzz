@@ -2,7 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { PhotoSkeleton, VideoSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
-  Check, ChevronDown, ChevronUp, Clapperboard, EyeOff, ImageOff, ImagePlus, Images, Loader2, MessageCircle, Play, Plus, RotateCcw, UsersRound, Volume2, VolumeX, X,
+  ChevronDown, ChevronUp, Clapperboard, EyeOff, ImageOff, ImagePlus, Images, Loader2, MessageCircle, Play, Plus, RotateCcw, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Dialog as DialogPrimitive } from 'radix-ui';
@@ -15,6 +15,8 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
+import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -101,20 +103,13 @@ export function MediaPage() {
 
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(value === 'videos' ? 'videos' : 'photos')} className="gap-0">
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Media')}</h1>
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Media')}</h1>
           {user && (
             <div className="flex min-w-0 items-center gap-2">
-              <button type="button" aria-pressed={followsOnly} onClick={() => setFollowsOnly(!followsOnly)}
-                className={cn('inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:h-11',
-                  followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
-                {followsOnly ? <Check aria-hidden="true" className="size-4 shrink-0" /> : <UsersRound aria-hidden="true" className="size-4 shrink-0" />}
-                <span className="truncate">{t('People I follow')}</span>
-              </button>
-              <Button className="shrink-0 rounded-full" onClick={() => setPosting(true)}>
-                <Plus aria-hidden="true" /><span className="max-sm:sr-only">{t('Post')}</span>
-              </Button>
+              <FollowsOnlyToggle pressed={followsOnly} onPressedChange={setFollowsOnly} />
+              <HeaderAction icon={Plus} label={t('Post')} onClick={() => setPosting(true)} />
             </div>
           )}
         </div>

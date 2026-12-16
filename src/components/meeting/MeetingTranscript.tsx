@@ -25,7 +25,7 @@ export function TranscriptButton({ transcript }: { transcript: Transcript }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="h-11 rounded-xl"><ScrollText /> {t('Transcript')}</Button>
+        <Button type="button" variant="outline" className="h-11 rounded-xl max-sm:w-11 max-sm:has-[>svg]:px-0"><ScrollText /><span className="max-sm:sr-only">{t('Transcript')}</span></Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

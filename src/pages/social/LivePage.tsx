@@ -18,6 +18,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -128,10 +129,10 @@ export function LivePage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Live')}</h1>
-          {user && <Button className="rounded-full" onClick={() => setStarting(true)}><Plus aria-hidden="true" /> {t('Go live')}</Button>}
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Live')}</h1>
+          {user && <HeaderAction icon={Plus} label={t('Go live')} onClick={() => setStarting(true)} />}
         </div>
       </SocialHeader>
 

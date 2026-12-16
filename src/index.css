@@ -852,6 +852,13 @@ body[data-scroll-locked] > .os-scrollbar,
   padding-inline-end: 1.75rem;
 }
 
+/* On phones the header is centred: the same room on the other side keeps the title in the middle. */
+@media (width < 40rem) {
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-close"]) [data-slot="dialog-header"].text-center [data-slot="dialog-title"] {
+    padding-inline-start: 1.75rem;
+  }
+}
+
 /* Fixed dialogs use layout-viewport coordinates. Anchor them to the actual
  * visible rectangle, even when only the visual viewport shrinks. */
 @media (width < 40rem), (pointer: coarse) {

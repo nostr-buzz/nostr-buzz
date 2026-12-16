@@ -13,6 +13,7 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -123,10 +124,10 @@ export function GroupsPage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Groups')}</h1>
-          {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New group')}</Button>}
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Groups')}</h1>
+          {user && <HeaderAction icon={Plus} label={t('New group')} onClick={() => setCreating(true)} />}
         </div>
         <div className="px-4 pb-3 sm:px-6">
           <label htmlFor={searchId} className="sr-only">{t('Search groups')}</label>
@@ -296,11 +297,17 @@ export function GroupPage() {
     }
   };
   const canWrite = !!user && (member || (!!group && !group.restricted && !group.closed));
+  const canJoin = !!user && !loading && !member;
+  const joinContent = <>
+    {join.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
+    {group?.closed && !invite ? t('Ask to join') : t('Join')}
+  </>;
 
   return (
     <>
-      <SocialHeader>
-        <div className="flex h-16 items-center gap-3 px-2 sm:px-4">
+      {/* The group has its own place to write: a New post button here would post outside it. */}
+      <SocialHeader ownAction>
+        <div className="flex h-16 items-center gap-2 px-2 sm:gap-3 sm:px-4">
           <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full">
             <Link to="/social/groups" aria-label={t('Back to groups')}><ArrowLeft /></Link>
           </Button>
@@ -314,11 +321,8 @@ export function GroupPage() {
               {people > 0 && <> · {people === 1 ? t('1 member') : tf('{n} members', { n: number().format(people) })}</>}
             </p>
           </div>
-          {user && !loading && !member && (
-            <Button size="sm" className="shrink-0 rounded-full" disabled={join.isPending} onClick={() => toggle(true)}>
-              {join.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
-              {group?.closed && !invite ? t('Ask to join') : t('Join')}
-            </Button>
+          {canJoin && (
+            <Button size="sm" className="shrink-0 rounded-full max-sm:hidden" disabled={join.isPending} onClick={() => toggle(true)}>{joinContent}</Button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -330,6 +334,12 @@ export function GroupPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {/* On a phone the bar keeps its room for the name: Join gets a full row below it. */}
+        {canJoin && (
+          <div className="px-4 pb-3 sm:hidden">
+            <Button className="h-11 w-full rounded-full text-base" disabled={join.isPending} onClick={() => toggle(true)}>{joinContent}</Button>
+          </div>
+        )}
       </SocialHeader>
 
       {group?.about && <p dir="auto" className="border-b px-4 py-3 text-sm whitespace-pre-line text-muted-foreground sm:px-6">{group.about}</p>}

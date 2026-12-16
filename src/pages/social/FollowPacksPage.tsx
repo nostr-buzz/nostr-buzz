@@ -7,6 +7,7 @@ import { FeedEmpty } from '@/components/social/FeedList';
 import { PackGrid, PackGridSkeleton } from '@/components/social/FollowPacks';
 import { ListEditorDialog } from '@/components/social/Lists';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowPacks } from '@/hooks/useFollowPacks';
@@ -36,10 +37,10 @@ export default function FollowPacksPage() {
 
   return (
     <>
-      <SocialHeader>
+      <SocialHeader ownAction>
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="font-display text-xl font-bold">{t('Follow packs')}</h1>
-          {user && <Button className="rounded-full" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> {t('New pack')}</Button>}
+          <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Follow packs')}</h1>
+          {user && <HeaderAction icon={Plus} label={t('New pack')} onClick={() => setCreating(true)} />}
         </div>
       </SocialHeader>
       <p className="px-4 pt-3 text-muted-foreground sm:px-6">{t('Follow a group of people in one tap')}</p>
