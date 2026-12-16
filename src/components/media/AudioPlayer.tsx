@@ -145,11 +145,36 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
     return rect && rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
   };
 
+  // A finger landing on the wave may be scrolling the feed: on touch, seek on a tap or a
+  // sideways drag, not as soon as it lands (the track lets vertical scrolls through).
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const onTrackDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!src) return;
+    if (event.pointerType === 'touch') {
+      touchStart.current = { x: event.clientX, y: event.clientY };
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     setSeeking(true);
     seekTo(fractionAt(event.clientX));
+  };
+  const onTrackMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    if (start) {
+      const dx = Math.abs(event.clientX - start.x);
+      if (dx < 6 || dx < Math.abs(event.clientY - start.y)) return;
+      touchStart.current = null;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setSeeking(true);
+      seekTo(fractionAt(event.clientX));
+      return;
+    }
+    if (seeking) seekTo(fractionAt(event.clientX));
+  };
+  const onTrackUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (touchStart.current) seekTo(fractionAt(event.clientX));
+    touchStart.current = null;
+    setSeeking(false);
   };
 
   const onTrackKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -230,12 +255,12 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
           aria-valuetext={tf('{time} of {total}', { time: formatClock(time), total: formatClock(total) })}
           aria-disabled={!src}
           onPointerDown={onTrackDown}
-          onPointerMove={(event) => seeking && seekTo(fractionAt(event.clientX))}
-          onPointerUp={() => setSeeking(false)}
-          onPointerCancel={() => setSeeking(false)}
+          onPointerMove={onTrackMove}
+          onPointerUp={onTrackUp}
+          onPointerCancel={() => { touchStart.current = null; setSeeking(false); }}
           onKeyDown={onTrackKey}
           className={cn(
-            'flex h-9 min-w-0 flex-1 touch-none items-center gap-[2px] rounded-md select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            'flex h-9 min-w-0 flex-1 touch-pan-y items-center gap-[2px] rounded-md select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
             src ? 'cursor-pointer' : 'cursor-default',
           )}
         >

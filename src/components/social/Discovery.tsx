@@ -58,7 +58,9 @@ export function DiscoverySearch({ initial = '', section }: { initial?: string; s
           <Search aria-hidden="true" className="size-4" />
         </button>
       </div>
-      {suggest && <div className="mt-2 rounded-xl border bg-popover p-2 text-popover-foreground shadow-sm">
+      {/* Keep the field focused through a tap: Safari focuses nothing on tap, so the blur above
+          closed the list before the tap's click reached a suggestion. */}
+      {suggest && <div onPointerDown={event => event.preventDefault()} className="mt-2 rounded-xl border bg-popover p-2 text-popover-foreground shadow-sm">
         <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">{t('People')}</p>
         {term === query && !!results.data?.length ? <ul>{results.data.slice(0, 3).map(person =>
           <li key={person.pubkey} className="flex rounded-lg px-2 py-1.5 hover:bg-accent"><ProfileSearchLink {...person} /></li>

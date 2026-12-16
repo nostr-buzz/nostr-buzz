@@ -97,7 +97,7 @@ export function trackDialogViewport(): () => void {
     revealOnFocus = false;
     const field = document.activeElement;
     if (!reveal || !isTextField(field)) return;
-    const container = field.closest('[role="dialog"], .app-viewport');
+    const container = field.closest('[role="dialog"], .app-viewport, .page-viewport');
     if (!container) return;
     const scroller = scrollArea(field.parentElement, true);
     if (!scroller || !container.contains(scroller)) return;
@@ -114,13 +114,43 @@ export function trackDialogViewport(): () => void {
     schedule();
   };
 
+  // iPhone: with the keyboard up, a drag in a sheet panned the whole page instead of scrolling the
+  // sheet, and the sheet (which follows the visible area) jumped after it. Like native forms, a
+  // vertical drag in a sheet puts the keyboard away instead; the sheet then scrolls normally.
+  const apple = isAppleTouchDevice();
+  let touchStart: { x: number; y: number } | null = null;
+  const onTouchStart = (event: TouchEvent) => {
+    const touch = event.touches[0];
+    touchStart = apple && event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
+  };
+  const onTouchMove = (event: TouchEvent) => {
+    const start = touchStart;
+    const touch = event.touches[0];
+    const field = document.activeElement;
+    if (!start || !touch || !root.hasAttribute('data-keyboard') || !isTextField(field)) return;
+    const target = event.target;
+    const sheet = field.closest('[role="dialog"], [role="alertdialog"]');
+    // A drag inside the field itself moves the caret, selects text or scrolls a long text.
+    if (!(target instanceof Node) || !sheet?.contains(target) || field.contains(target)) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(dx)) return;
+    touchStart = null;
+    if (event.cancelable) event.preventDefault();
+    field.blur();
+  };
+
   update();
   window.addEventListener('resize', schedule);
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
   document.addEventListener('focusin', onFocus);
   document.addEventListener('focusout', schedule);
+  document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+  document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
   return () => {
+    document.removeEventListener('touchstart', onTouchStart, { capture: true });
+    document.removeEventListener('touchmove', onTouchMove, { capture: true });
     cancelAnimationFrame(frame);
     window.removeEventListener('resize', schedule);
     viewport.removeEventListener('resize', schedule);

@@ -58,7 +58,7 @@ export function StoryRail() {
   const sharing = stories.canSendReceipts && stories.receiptsEnabled;
   const PrivacyIcon = sharing ? Eye : EyeOff;
   return <section aria-label={t('Stories')} data-testid="story-rail"
-    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-4 pt-[calc(var(--safe-top)+0.5rem)] pb-2 sm:px-6">
+    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-4 pt-2 pb-2 sm:px-6 md:pt-[calc(var(--safe-top)+0.5rem)]">
     <ScrollArea asChild axis="x">
       <ul className="social-stories-strip">
         <li>

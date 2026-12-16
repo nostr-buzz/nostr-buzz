@@ -302,7 +302,7 @@ export function GroupPage() {
       <SocialHeader>
         <div className="flex h-16 items-center gap-3 px-2 sm:px-4">
           <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full">
-            <Link to="/social/groups" aria-label={t('Back to groups')}><ArrowLeft className="rtl:rotate-180" /></Link>
+            <Link to="/social/groups" aria-label={t('Back to groups')}><ArrowLeft /></Link>
           </Button>
           {loading ? <Skeleton className="size-10 rounded-2xl" /> : <GroupPicture group={group} className="size-10 rounded-xl" />}
           <div className="min-w-0 flex-1">
@@ -350,7 +350,8 @@ export function GroupPage() {
             ))}
           </ol>
         )}
-        <div ref={end} />
+        {/* Room for the sticky composer, so the newest message is not under it. */}
+        <div ref={end} className="scroll-mb-20" />
       </div>
 
       <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
@@ -419,7 +420,7 @@ function GroupComposer({ group, messages }: { group: GroupRef; messages: NostrEv
         placeholder={t('Message')} aria-label={t('Message')} maxLength={8000}
         className="max-h-40 min-h-11 resize-none rounded-3xl py-2.5 field-sizing-content" />
       <Button type="submit" size="icon" className="size-11 shrink-0 rounded-full" disabled={!text.trim() || send.isPending} aria-label={t('Send')}>
-        {send.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <SendHorizontal className="rtl:rotate-180" />}
+        {send.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <SendHorizontal />}
       </Button>
     </form>
   );

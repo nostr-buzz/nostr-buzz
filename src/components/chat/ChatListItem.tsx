@@ -245,7 +245,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                     <DeliveryIcon status={last.status} read={last.created_at <= conversation.peerReadUntil} className="text-amber-600 dark:text-amber-400" />
                   )}
                   {last && (
-                    <RelativeTime seconds={last.created_at} compact className={cn('relative z-10 shrink-0 text-xs', unread > 0 && !muted ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} />
+                    <RelativeTime seconds={last.created_at} compact interactive={false} className={cn('shrink-0 text-xs', unread > 0 && !muted ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} />
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-2">

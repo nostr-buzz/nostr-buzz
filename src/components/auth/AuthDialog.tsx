@@ -115,7 +115,7 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
           aria-label={t('Back')}
           className="absolute start-3 top-3 z-10 flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/15 focus-visible:text-foreground"
         >
-          <ArrowLeft className="size-4 rtl:-scale-x-100" />
+          <ArrowLeft className="size-4" />
         </button>
       )}
 

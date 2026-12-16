@@ -3484,4 +3484,13 @@ export const fa: Record<string, string> = {
   "Only the available recipients will share this amount.": "این مبلغ فقط بین گیرندگانی تقسیم می‌شود که کیف پولشان در دسترس است.",
   "Subscription is no longer due.": "موعد تمدید این اشتراک نیست.",
   "Could not save the payment attempt on this device.": "امکان ثبت درخواست پرداخت روی این دستگاه وجود ندارد.",
+  "Manage app access": "مدیریت دسترسی برنامه‌ها",
+  "Back up your wallet": "پشتیبان‌گیری از کیف پول",
+  "Pop": "پاپ",
+  "Chime": "زنگوله",
+  "Ding": "دینگ",
+  "Drop": "قطره",
+  "Paid, adding…": "پرداخت شد، در حال افزودن…",
+  "Close anyway": "بستن در هر حال",
+  "These sats are only in this token. Copy it or take it back first.": "این ساتوشی‌ها فقط در همین توکن هستند. اول کپی‌اش کنید یا پس بگیرید.",
 };

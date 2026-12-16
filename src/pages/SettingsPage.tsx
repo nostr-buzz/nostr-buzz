@@ -138,6 +138,9 @@ export default function SettingsPage() {
   );
 }
 
+/** The tones' names, shown in the user's language. */
+const TONE_LABELS: Record<(typeof MESSAGE_TONE_NAMES)[number], string> = { pop: 'Pop', chime: 'Chime', ding: 'Ding', drop: 'Drop' };
+
 function Group({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
     <div className="space-y-5">
@@ -582,8 +585,8 @@ function NotificationsSection() {
           disabled={!messageSound}
         >
           {MESSAGE_TONE_NAMES.map((name) => (
-            <ToggleGroupItem key={name} value={name} className="flex-1 px-3 capitalize">
-              {name}
+            <ToggleGroupItem key={name} value={name} className="flex-1 px-3">
+              {t(TONE_LABELS[name])}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

@@ -61,7 +61,7 @@ import { formatPostTime } from '@/lib/social/postQueue';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
 function isInteractive(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest('a, button, video, audio, [role="menuitem"], [role="dialog"], input, textarea');
+  return target instanceof Element && !!target.closest('a, button, video, audio, [role="menuitem"], [role="dialog"], [role="slider"], input, textarea');
 }
 
 export { PostSkeleton } from '@/components/loading/ContentSkeletons';

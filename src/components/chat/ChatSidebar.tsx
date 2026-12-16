@@ -133,11 +133,12 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       const next = tabs.find(folder => folder === value);
       if (next) setTab(next);
     }} className="relative flex h-full min-h-0 flex-col">
-      <header className="app-bar gap-2 px-3">
+      <header className="app-bar gap-1 px-3 min-[400px]:gap-2">
         <AppSwitcher current="messenger" compactBelow="xl" className="me-auto hidden md:flex xl:px-0" />
-        <h1 className="me-auto flex items-center gap-2 ps-1 font-display text-xl font-bold md:hidden">
+        {/* min-w-0 + truncate: at 360px the title and four round buttons did not fit. */}
+        <h1 className="me-auto flex min-w-0 items-center gap-2 ps-1 font-display text-xl font-bold md:hidden">
           <MessageCircle aria-hidden="true" className="size-6 shrink-0 text-amber-700 dark:text-amber-400" />
-          {t('Messenger')}
+          <span className="truncate">{t('Messenger')}</span>
         </h1>
         <HeaderSearchButton />
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>

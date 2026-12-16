@@ -297,7 +297,7 @@ function FindRoom() {
       </div>
       {error && <p id="meeting-join-error" role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       <Button type="submit" className="h-12 w-full rounded-xl text-base font-semibold">
-        {t('Join a meeting')} <ArrowRight aria-hidden="true" className="rtl:rotate-180" />
+        {t('Join a meeting')} <ArrowRight aria-hidden="true" />
       </Button>
     </form>
   );

@@ -21,7 +21,7 @@ export function WrappedCard({ pubkey }: { pubkey: string }) {
           <p className="font-display text-lg leading-tight font-bold">{tf('Your {year} Wrapped', { year: label })}</p>
           <p className="text-sm text-white/85">{t('Your year on Nostr, in a story')}</p>
         </Link>
-        <ChevronRight aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
         <button type="button" onClick={() => setHidden(true)} aria-label={t('Hide')}
           className="absolute end-1 top-1 z-10 grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
           <X className="size-4" />

@@ -87,7 +87,7 @@ export function PlannedMeeting({ slug, hash, user, renderLobby }: {
   if (!plan && !hash) return renderLobby();
   return <main className="safe-sides min-h-dvh bg-muted/30 text-foreground">
     <MeetingTitle title={plan?.title ?? t('Meeting unavailable')} />
-    <div className="mx-auto max-w-xl space-y-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
+    <div className="mx-auto max-w-xl space-y-4 px-4 pt-4 md:pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,var(--safe-bottom))]">
       <PageHeader className="max-md:px-4 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2">
         <Button asChild variant="ghost" className="rounded-full"><Link to="/meeting"><ArrowLeft />{t('Meeting')}</Link></Button>
       </PageHeader>

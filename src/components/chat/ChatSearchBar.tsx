@@ -152,27 +152,28 @@ export function ChatSearchBar({ conversation, onClose }: { conversation: Convers
             </button>
           )}
         </div>
-        <span role="status" aria-live="polite" className="min-w-12 shrink-0 text-center text-sm text-muted-foreground tabular-nums">
+        {/* Empty, it takes no room: on a narrow phone the field needs every pixel. */}
+        <span role="status" aria-live="polite" className="min-w-12 shrink-0 text-center text-sm text-muted-foreground tabular-nums empty:min-w-0">
           {status}
         </span>
-        <Button
+        {/* The result controls show once there are results, so the field keeps its width while typing. */}
+        {matches.length > 0 && <Button
           variant="ghost"
           size="icon"
           className={cn('shrink-0 rounded-full', showList && 'bg-accent text-accent-foreground')}
           aria-label={t('All results')}
           aria-pressed={showList}
           aria-controls={showList ? RESULTS_ID : undefined}
-          disabled={matches.length === 0}
           onClick={() => setListOpen((open) => !open)}
         >
           <List className="size-5" />
-        </Button>
-        {!showList && (
+        </Button>}
+        {!showList && matches.length > 1 && (
           <>
-            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Older match')} disabled={matches.length < 2} onClick={() => go(1)}>
+            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Older match')} onClick={() => go(1)}>
               <ChevronUp className="size-5" />
             </Button>
-            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Newer match')} disabled={matches.length < 2} onClick={() => go(-1)}>
+            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Newer match')} onClick={() => go(-1)}>
               <ChevronDown className="size-5" />
             </Button>
           </>

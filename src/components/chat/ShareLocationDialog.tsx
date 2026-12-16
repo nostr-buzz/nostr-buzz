@@ -289,7 +289,7 @@ export function ShareLocationDialog({ conversationId, onClose }: { conversationI
       </DialogBody>
       <DialogFooter>
         <Button disabled={!place || busy} onClick={() => void send()}>
-          {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal className="rtl:-scale-x-100" />}
+          {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
           {busy ? t('Sending…') : t('Send')}
         </Button>
       </DialogFooter>

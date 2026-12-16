@@ -307,6 +307,7 @@ function AddDialog({ mints, onOpenChange }: { mints: string[]; onOpenChange: (op
   const [quote, setQuote] = useState<DepositQuote>();
   const [added, setAdded] = useState<number>();
   const [busy, setBusy] = useState(false);
+  const [paid, setPaid] = useState(false);
   const [error, setError] = useState<string>();
   const checking = useRef(false);
 
@@ -353,6 +354,8 @@ function AddDialog({ mints, onOpenChange }: { mints: string[]; onOpenChange: (op
     try {
       const backend = await wallet.connect();
       await backend.payInvoice(quote.request);
+      // Paid: the mint adds the sats at its next check. Tapping again would pay twice.
+      setPaid(true);
     } catch (reason) {
       toast({ title: message(reason, t('Your wallet could not pay.')), variant: 'destructive' });
     } finally {
@@ -393,8 +396,8 @@ function AddDialog({ mints, onOpenChange }: { mints: string[]; onOpenChange: (op
           </DialogBody>
           <DialogFooter className="flex-row">
             {wallet.configured ? (
-              <Button className="h-11 flex-1 rounded-xl" disabled={busy} onClick={() => void payFromWallet()}>
-                {busy ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}{t('Pay from my wallet')}
+              <Button className="h-11 flex-1 rounded-xl" disabled={busy || paid} onClick={() => void payFromWallet()}>
+                {busy || paid ? <Loader2 className="motion-safe:animate-spin" /> : <Zap />}{paid ? t('Paid, adding…') : t('Pay from my wallet')}
               </Button>
             ) : (
               <Button asChild className="h-11 flex-1 rounded-xl"><a href={`lightning:${quote.request}`}><Zap />{t('Open wallet')}</a></Button>
@@ -415,6 +418,14 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [takenBack, setTakenBack] = useState(false);
+  // The token is the only copy of these sats: closing before copying it or taking it back lost them.
+  const [copied, setCopied] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const close = (open: boolean) => {
+    if (open) return;
+    if (token && !copied && !takenBack) setLeaving(true);
+    else onOpenChange(false);
+  };
 
   const create = async () => {
     setBusy(true);
@@ -444,7 +455,7 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
   };
 
   return (
-    <Shell title={t('Send ecash')} description={t('Make a token anyone can redeem.')} onOpenChange={onOpenChange} busy={busy}>
+    <Shell title={t('Send ecash')} description={t('Make a token anyone can redeem.')} onOpenChange={close} busy={busy}>
       {takenBack ? (
         <Done text={t('Back in your wallet')} onClose={() => onOpenChange(false)} />
       ) : !token ? (
@@ -467,9 +478,15 @@ function SendTokenDialog({ onOpenChange }: { onOpenChange: (open: boolean) => vo
             <Textarea readOnly value={token.value} dir="ltr" aria-label={t('Token')} className="max-h-28 font-mono text-xs break-all" onFocus={(event) => event.currentTarget.select()} />
             <p className="text-center text-xs text-muted-foreground">{t('Anyone with this token can take the sats. Copy it now.')}</p>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {leaving && (
+              <div role="alert" className="w-full space-y-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                <p>{t('These sats are only in this token. Copy it or take it back first.')}</p>
+                <Button variant="ghost" className="h-11 w-full rounded-xl text-destructive" onClick={() => onOpenChange(false)}>{t('Close anyway')}</Button>
+              </div>
+            )}
           </DialogBody>
           <DialogFooter className="flex-row">
-            <Button className="h-11 flex-1 rounded-xl" onClick={() => void copyText(token.value, toast)}><Copy />{t('Copy')}</Button>
+            <Button className="h-11 flex-1 rounded-xl" onClick={() => { setCopied(true); setLeaving(false); void copyText(token.value, toast); }}><Copy />{t('Copy')}</Button>
             <Button variant="outline" className="h-11 rounded-xl" disabled={busy} onClick={() => void takeBack()}>{t('Take back')}</Button>
           </DialogFooter>
         </>

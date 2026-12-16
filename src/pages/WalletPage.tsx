@@ -326,7 +326,7 @@ function WalletHome({ scanned, supportZap, clearScan, reviewWallet, finishReview
 /** Settings for the built-in wallet. */
 function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen: (dialog: 'address' | 'phrase' | 'offline') => void }) {
   const address = useWalletAddress(backend);
-  const connections = <Row disabled={!backend} icon={Link2} title={t('Connected apps')} value="Manage app access" />;
+  const connections = <Row disabled={!backend} icon={Link2} title={t('Connected apps')} value={t('Manage app access')} />;
   return (
     <div className="divide-y overflow-hidden rounded-2xl border bg-card">
       {(backend ? backend.addresses : nip05ServiceAvailable()) && (
@@ -340,7 +340,7 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen:
       )}
       <Row disabled={!backend} icon={CloudDownload} title={t('Offline receiving')} value={t('Manage receiving while your device is offline')} onClick={() => onOpen('offline')} />
       {backend ? <SparkConnectionsDialog>{connections}</SparkConnectionsDialog> : connections}
-      <Row disabled={!backend} icon={KeyRound} title={t('Recovery phrase')} value="Back up your wallet" onClick={() => onOpen('phrase')} />
+      <Row disabled={!backend} icon={KeyRound} title={t('Recovery phrase')} value={t('Back up your wallet')} onClick={() => onOpen('phrase')} />
     </div>
   );
 }
@@ -365,7 +365,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
           type="button"
           onClick={() => setHidden(!hidden)}
           aria-label={hidden ? t('Show balance') : t('Hide balance')}
-          className="rounded-full p-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-white/10"
+          className="relative rounded-full p-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-white/10 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
         >
           {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
@@ -373,7 +373,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
       <div className="mt-4 flex min-h-12 items-center gap-2 font-display font-extrabold tracking-tight tabular-nums">
         {hidden ? <span className="text-5xl" aria-label={t('Balance hidden')}>•••••</span>
           : balance.isPending ? <Skeleton aria-hidden="true" className="h-9 w-28 motion-reduce:animate-none" />
-          : <span className="text-5xl">{balance.data?.toLocaleString() ?? '—'}</span>}
+          : <span className="text-5xl">{balance.data?.toLocaleString() ?? '-'}</span>}
         <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">{t('sats')}</span>
       </div>
       {!hidden && (

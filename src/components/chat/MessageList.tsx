@@ -378,7 +378,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
                     heightBeforeLoadRef.current = scrollRef.current?.scrollHeight ?? null;
                     setLimit((current) => current + PAGE_SIZE);
                   }}
-                  className="rounded-full bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur hover:bg-background"
+                  className="rounded-full bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur hover:bg-background pointer-coarse:min-h-11 pointer-coarse:px-4 pointer-coarse:text-sm"
                 >
                   {t('Load earlier messages')}
                 </button>

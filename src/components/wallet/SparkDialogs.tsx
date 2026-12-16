@@ -174,7 +174,7 @@ export function CreateSparkDialog({ open, onOpenChange, onReviewReceiving }: {
                 <Label htmlFor={switchId + '-offline'}>{t('Offline receiving')}</Label>
                 <Switch id={switchId + '-offline'} checked={offlineReceiving} onCheckedChange={setOfflineReceiving} disabled={busy} />
               </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             </DialogBody>
             <DialogFooter>
               <Button className="h-11 w-full rounded-full font-bold" disabled={!saved || busy} onClick={() => void finish()}>
@@ -245,7 +245,7 @@ export function RestoreSparkDialog({ open, onOpenChange }: { open: boolean; onOp
             className="font-mono"
           />
           <p className="-mt-2 text-xs text-muted-foreground tabular-nums">{tf('{n} words', { n: count })}</p>
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </DialogBody>
         <DialogFooter>
           <Button className="h-11 w-full rounded-full font-bold" disabled={(count !== 12 && count !== 24) || busy} onClick={() => void restore()}>
@@ -288,7 +288,7 @@ export function RecoveryPhraseDialog({ open, onOpenChange }: { open: boolean; on
         </DialogHeader>
         <DialogBody>
           {phrase.error ? (
-            <p className="text-sm text-destructive">{phrase.error}</p>
+            <p role="alert" className="text-sm text-destructive">{phrase.error}</p>
           ) : !phrase.words ? (
             <div className="flex justify-center py-8">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />

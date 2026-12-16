@@ -1,11 +1,12 @@
 import { bech32 } from '@scure/base';
 import { useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { PaymentQRCode } from '@/components/wallet/PaymentQRCode';
 import { useInvoiceExpired } from '@/hooks/useWalletInvoiceStatus';
 import { useToast } from '@/hooks/useToast';
+import { useWallet } from '@/hooks/useWallet';
 import { locale, t, tf } from '@/lib/i18n';
 import { readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { sharedPaymentRequest } from '@/lib/wallet/paymentRequest';
@@ -24,6 +25,8 @@ function readLink(fragment: string) {
 export default function PaymentLinkPage() {
   const { hash } = useLocation();
   const { toast } = useToast();
+  const wallet = useWallet();
+  const navigate = useNavigate();
   const result = useMemo(() => {
     try { return { payment: readLink(hash) }; }
     catch (error) { return { error: error instanceof URIError ? t('Invalid payment link') : error instanceof Error ? t(error.message) : t('Invalid payment link') }; }
@@ -36,8 +39,15 @@ export default function PaymentLinkPage() {
       <p dir="auto" className="break-all text-xl font-semibold">{payment.title}</p>
       {payment.description && <p dir="auto" className="break-words">{payment.description}</p>}
       <PaymentQRCode invoice={payment.code} />
-      <Button asChild><a href={`lightning:${payment.code}`}>{t('Open wallet')}</a></Button>
-      <Button variant="outline" onClick={async () => {
+      {/* Someone using only the built-in wallet has no wallet app for a lightning: link to open. */}
+      {wallet.configured && (
+        <Button className="h-12 rounded-full" onClick={() => {
+          wallet.setIncomingScan({ type: 'payment', request: sharedPaymentRequest(hash) });
+          navigate('/wallet');
+        }}>{t('Pay')}</Button>
+      )}
+      <Button asChild variant={wallet.configured ? 'outline' : 'default'} className="h-12 rounded-full"><a href={`lightning:${payment.code}`}>{t('Open wallet')}</a></Button>
+      <Button variant="outline" className="h-12 rounded-full" onClick={async () => {
         try { await navigator.clipboard.writeText(payment.code); toast({ title: t('Copied') }); }
         catch { toast({ title: t('Could not copy'), variant: 'destructive' }); }
       }}>{t('Copy payment request')}</Button>

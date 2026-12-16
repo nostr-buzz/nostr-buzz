@@ -106,8 +106,10 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
           <line
             key={wall}
             {...line(wall)}
-            strokeWidth={SIZE * 0.55}
-            strokeLinecap="round"
+            // A wide invisible stroke: on a phone the walls were about 18px wide to tap.
+            // Butt ends keep each wall's target from reaching over its neighbours at the corners.
+            strokeWidth={SIZE * 0.8}
+            strokeLinecap="butt"
             stroke="transparent"
             className="cursor-pointer outline-none focus-visible:stroke-sky-500/40"
             role="button"

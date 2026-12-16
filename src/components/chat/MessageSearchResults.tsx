@@ -46,7 +46,7 @@ export function MessageSearchResults({
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
                     <ConversationTitle conversation={conversation} className="block truncate font-semibold" />
                   </Link>
-                  <RelativeTime seconds={message.created_at} className="relative z-10 shrink-0 text-xs text-muted-foreground" />
+                  <RelativeTime seconds={message.created_at} interactive={false} className="shrink-0 text-xs text-muted-foreground" />
                 </span>
                 <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground" dir="auto">
                   {(conversation.isGroup || mine) && (
