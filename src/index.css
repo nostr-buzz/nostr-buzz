@@ -707,7 +707,7 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 
   :root:has(.mobile-section-nav) {
-    --mobile-nav-height: calc(max(48px, 3.5rem) + var(--safe-bottom));
+    --mobile-nav-height: calc(max(56px, 4rem) + var(--safe-bottom));
     background-color: var(--background);
     scroll-padding-bottom: var(--mobile-nav-offset);
   }
