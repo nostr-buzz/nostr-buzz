@@ -147,8 +147,8 @@ export default function SocialHome() {
   return (
     <>
       <SocialHeader>
-        <div className="flex h-14 items-center justify-end gap-2 ps-4 md:px-6">
-          <h1 className="sr-only">{t('Social')}</h1>
+        <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
+          <h1 className="me-auto font-display text-xl font-bold">{t('Social')}</h1>
           <HeaderSearchButton className="md:hidden" />
           {user && <div className="md:hidden"><AccountMenu /></div>}
         </div>
