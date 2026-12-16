@@ -1,7 +1,7 @@
 import { ChatListSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
+import { MessageCircle, MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Tabs } from 'radix-ui';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -135,7 +135,10 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
     }} className="relative flex h-full min-h-0 flex-col">
       <header className="app-bar gap-2 px-3">
         <AppSwitcher current="messenger" compactBelow="xl" className="me-auto hidden md:flex xl:px-0" />
-        <h1 className="me-auto ps-1 font-display text-xl font-bold md:hidden">{t('Messenger')}</h1>
+        <h1 className="me-auto flex items-center gap-2 ps-1 font-display text-xl font-bold md:hidden">
+          <MessageCircle aria-hidden="true" className="size-6 shrink-0 text-amber-700 dark:text-amber-400" />
+          {t('Messenger')}
+        </h1>
         <HeaderSearchButton />
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
           <MessageSquarePlus className="size-5" />
