@@ -23,6 +23,7 @@ import { nostrLinkTarget } from '@/lib/nostrLinks';
 import { findMessageHits, foldText } from '@/lib/search';
 import { articleRoute } from '@/lib/social/articles';
 import { contentWarning } from '@/lib/social/notes';
+import { isAppleTouchDevice } from '@/lib/visualViewport';
 
 const rowClass = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-start transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
@@ -213,6 +214,40 @@ export function GlobalSearch() {
     };
   }, [open]);
 
+  // With the iPhone keyboard up, a swipe on the results moved the whole page (and the sheet
+  // chasing it) instead of the list. Like native search screens, a vertical swipe on the sheet
+  // puts the keyboard away instead; the list then scrolls normally.
+  useEffect(() => {
+    if (!open) return;
+    const holdPage = isAppleTouchDevice();
+    let start: { x: number; y: number } | null = null;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      start = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
+    };
+    const onMove = (event: TouchEvent) => {
+      const input = field.current;
+      const touch = event.touches[0];
+      if (!start || !touch || !input || document.activeElement !== input) return;
+      const target = event.target;
+      const sheet = input.closest('[role="dialog"]');
+      // Dragging inside the field itself moves the caret or selects text.
+      if (!(target instanceof Node) || !sheet?.contains(target) || input.parentElement?.contains(target)) return;
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(dx)) return;
+      start = null;
+      if (holdPage && event.cancelable) event.preventDefault();
+      input.blur();
+    };
+    document.addEventListener('touchstart', onStart, { capture: true, passive: true });
+    document.addEventListener('touchmove', onMove, { capture: true, passive: false });
+    return () => {
+      document.removeEventListener('touchstart', onStart, { capture: true });
+      document.removeEventListener('touchmove', onMove, { capture: true });
+    };
+  }, [open]);
+
   const close = () => {
     setInput('');
     setOpen(false);
@@ -221,7 +256,7 @@ export function GlobalSearch() {
 
   return (
     <Dialog open onOpenChange={next => !next && close()}>
-      <DialogContent flush showCloseButton={false} className="gap-0 overflow-hidden sm:max-w-lg sm:pointer-fine:top-[8dvh] sm:pointer-fine:max-h-[84dvh] sm:pointer-fine:translate-y-0"
+      <DialogContent flush showCloseButton={false} className="search-sheet gap-0 overflow-hidden sm:max-w-lg sm:pointer-fine:top-[8dvh] sm:pointer-fine:max-h-[84dvh] sm:pointer-fine:translate-y-0"
         onOpenAutoFocus={event => {
           event.preventDefault();
           field.current?.focus({ preventScroll: true });
@@ -266,8 +301,8 @@ export function GlobalSearch() {
             <X aria-hidden="true" className="size-4" />
           </DialogClose>
         </DialogHeader>
-        <ScrollArea asChild>
-          <div className="max-h-[68dvh] overscroll-contain p-2">
+        <ScrollArea asChild className="flex-auto">
+          <div className="overscroll-contain p-2 sm:max-h-[68dvh]">
             {privateKey ? (
               <p role="alert" className="px-3 py-2 text-sm text-destructive">{t('This is a private key (nsec). Never share it.')}</p>
             ) : linkPath ? <OpenLink path={linkPath} close={close} /> : (

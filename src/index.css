@@ -830,7 +830,7 @@ body[data-scroll-locked] > .os-scrollbar,
 @media (width < 40rem), (pointer: coarse) {
   [data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
     --dialog-top-gap: max(0.5rem, env(safe-area-inset-top));
-    --dialog-bottom-gap: max(0.5rem, env(safe-area-inset-bottom));
+    --dialog-bottom-gap: max(0.5rem, var(--safe-bottom));
     top: calc(var(--visible-top, 0px) + (var(--visible-height, 100dvh) + var(--dialog-top-gap) - var(--dialog-bottom-gap)) / 2);
     max-height: calc(var(--visible-height, 100dvh) - var(--dialog-top-gap) - var(--dialog-bottom-gap));
     overscroll-behavior-y: contain;
@@ -851,8 +851,9 @@ body[data-scroll-locked] > .os-scrollbar,
     max-width: none;
     max-height: calc(var(--visible-height, 100dvh) - var(--dialog-top-gap));
     border-inline-width: 0;
-    /* Extra room above the home indicator, whatever padding the dialog uses. */
-    border-bottom: env(safe-area-inset-bottom, 0px) solid transparent;
+    /* Extra room above the home indicator, whatever padding the dialog uses. None while the
+       keyboard is up (--safe-bottom is 0 then): it left an empty band above the keyboard. */
+    border-bottom: var(--safe-bottom) solid transparent;
     border-radius: 1.5rem 1.5rem 0 0;
     --tw-enter-scale: 1;
     --tw-exit-scale: 1;
@@ -862,6 +863,12 @@ body[data-scroll-locked] > .os-scrollbar,
     --tw-exit-translate-y: 100%;
     animation-duration: 0.32s;
     animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Search takes the whole screen, like a native search page. Its top stays put, so the
+     keyboard opening or closing moves only the bottom edge instead of the whole sheet. */
+  [data-slot="dialog-content"].search-sheet {
+    top: calc(var(--visible-top, 0px) + var(--dialog-top-gap));
   }
 
   /* The grabber: drag the top of a sheet down to dismiss it. */
