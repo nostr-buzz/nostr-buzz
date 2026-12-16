@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="description" content="Manage your private Buzz Connect device mesh in the desktop app.">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'">
+        <title>Buzz Connect</title>
+        <link rel="stylesheet" href="connect.css">
+        <script src="connect.js" defer></script>
+    </head>
+    <body>
+        <main>
+            <header>
+                <div class="mark" aria-hidden="true">BC</div>
+                <div>
+                    <h1>Buzz Connect</h1>
+                    <p>Private device network · Preview</p>
+                </div>
+            </header>
+            <p id="status" role="status">Connecting to the local app…</p>
+            <section>
+                <h2>Noscat</h2>
+                <label for="exe">Path to your installed Noscat 0.10.x executable</label>
+                <div class="line">
+                    <input
+                        id="exe"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="/path/to/noscat"
+                    >
+                    <button data-action="configure">Connect</button>
+                </div>
+                <p class="muted">Install Noscat separately from its official repository. Enter the absolute executable path. Only run software you trust.</p>
+            </section>
+            <section id="mesh" hidden>
+                <h2>My devices</h2>
+                <p class="muted">This mesh has a separate device identity from your Nostr.buzz account. Create and join only with trusted devices. All members can manage membership. This preview uses the default public Noscat relays, which may see pairing metadata. Private-relay pairing codes are not supported yet.</p>
+                <div class="line">
+                    <button data-action="identity">My device key</button>
+                    <button data-action="create">Create mesh</button>
+                    <button data-action="pairing">Show pairing code</button>
+                    <button data-action="members">List devices</button>
+                    <button data-action="requests">Join requests</button>
+                </div>
+                <p class="muted">On a new device, show its key, then join using an existing device’s pairing code. On the existing device, list requests and invite the verified new key.</p>
+                <label for="pair">Pairing code or device npub</label>
+                <input
+                    id="pair"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="noscat:npub1…"
+                >
+                <div class="line">
+                    <button data-action="join">Join</button>
+                    <button data-action="invite">Invite</button>
+                    <button data-action="remove" class="secondary">Remove device</button>
+                </div>
+            </section>
+            <section id="network" hidden>
+                <h2>Connection</h2>
+                <label class="check">
+                    <input type="checkbox" id="reachable">
+                    This device is reachable from the internet (configured independently)
+                </label>
+                <div class="line">
+                    <button data-action="start">Start mesh</button>
+                    <button data-action="stop" class="secondary">Stop mesh</button>
+                </div>
+                <p class="muted">File, service and terminal access are disabled in this preview. The connection stays running if you close this window; stop it here or quit the desktop app.</p>
+            </section>
+            <section>
+                <h2>Activity</h2>
+                <pre id="output" aria-live="polite">Configure Noscat to get started.</pre>
+            </section>
+        </main>
+    </body>
+</html>

@@ -25,7 +25,7 @@ export interface DesktopUpdateBridge {
 
 declare global {
   interface Window {
-    nostrBuzzDesktop?: { readonly version: string; readonly update?: DesktopUpdateBridge };
+    nostrBuzzDesktop?: { readonly version: string; readonly update?: DesktopUpdateBridge; readonly connect?: { open(): Promise<void> } };
   }
 }
 

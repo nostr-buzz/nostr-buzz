@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "identifier": "buzz.nostr.desktop",
   "build": {
-    "frontendDist": "https://nostr.buzz"
+    "frontendDist": "../connect-ui"
   },
   "app": {
     "windows": [],

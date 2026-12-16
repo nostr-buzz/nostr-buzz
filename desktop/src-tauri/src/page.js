@@ -14,6 +14,7 @@
   Object.defineProperty(window, 'nostrBuzzDesktop', {
     value: Object.freeze({
       version: '__APP_VERSION__',
+      connect: Object.freeze({ open: () => invoke('open_connect') }),
       update: Object.freeze({
         state: () => invoke('update_state'),
         check: () => invoke('update_check'),

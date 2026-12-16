@@ -65,6 +65,15 @@ export default defineConfig(
     },
   },
   {
+    files: ["desktop/connect-ui/index.html"],
+    // This asset is bundled in a local Tauri window, never served as a website or installed as a PWA.
+    // Keep the other HTML checks (including the no-inline-script rule) active.
+    rules: {
+      "custom/require-webmanifest": "off",
+      "@html-eslint/require-open-graph-protocol": "off",
+    },
+  },
+  {
     files: ["assistant.html"],
     // The cross-origin embed does not install another PWA.
     rules: { "custom/require-webmanifest": "off" },

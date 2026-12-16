@@ -1,8 +1,8 @@
 fn main() {
-    // The app's own commands. Only nostr.buzz may call them (capabilities/site.json).
+    // Each window receives only its explicitly listed commands.
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
-            tauri_build::AppManifest::new().commands(&["update_state", "update_check", "update_install"]),
+            tauri_build::AppManifest::new().commands(&["update_state", "update_check", "update_install", "open_connect", "connect_command"]),
         ),
     )
     .expect("failed to run tauri-build");

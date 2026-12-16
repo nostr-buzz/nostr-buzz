@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "connect",
+  "description": "Local bundled Buzz Connect window only. No remote URL has permission to run Noscat.",
+  "windows": [
+    "buzz-connect"
+  ],
+  "local": true,
+  "permissions": [
+    "allow-connect-command"
+  ]
+}
