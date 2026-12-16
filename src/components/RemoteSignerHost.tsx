@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useRemoteSigner } from '@/hooks/useRemoteSigner';
 import { t, tf } from '@/lib/i18n';
@@ -151,7 +151,7 @@ function SignerPrompt({ question, onAnswer }: { question: SignerQuestion; onAnsw
             )}
             {question.type !== 'connect' && (
               <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-                <Checkbox checked={always} onCheckedChange={(value) => setAlways(value === true)} />
+                <Switch checked={always} onCheckedChange={setAlways} />
                 {question.type === 'sign' ? tf('Always allow: {kind}', { kind: kindLabel(question.kind) }) : t('Always allow')}
               </label>
             )}

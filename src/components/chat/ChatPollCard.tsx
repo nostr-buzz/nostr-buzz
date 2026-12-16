@@ -1,3 +1,4 @@
+import { SwitchIndicator } from '@/components/ui/switch';
 import { Check, ChartBar } from 'lucide-react';
 import { useState } from 'react';
 
@@ -55,7 +56,9 @@ export function ChatPollCard({ message, poll, reactions, canVote }: {
             <button
               key={index}
               type="button"
-              aria-pressed={chosen}
+              role={poll.multi ? 'switch' : undefined}
+              aria-checked={poll.multi ? chosen : undefined}
+              aria-pressed={poll.multi ? undefined : chosen}
               disabled={!canVote || busy}
               onClick={() => void vote(index)}
               className={cn(
@@ -66,9 +69,9 @@ export function ChatPollCard({ message, poll, reactions, canVote }: {
             >
               <span aria-hidden="true" className="absolute inset-y-0 start-0 -z-10 bg-current/10 motion-safe:transition-[width]"
                 style={{ width: `${voters ? Math.round((count / top) * 100) : 0}%` }} />
-              <span className={cn('grid size-5 shrink-0 place-items-center rounded-full border border-current/40', poll.multi && 'rounded-md', chosen && 'bg-current')}>
+              {poll.multi ? <SwitchIndicator checked={chosen} /> : <span className={cn('grid size-5 shrink-0 place-items-center rounded-full border border-current/40', chosen && 'bg-current')}>
                 {chosen && <Check className="size-3.5 text-background" aria-hidden="true" />}
-              </span>
+              </span>}
               <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{option}</span>
               {voters > 0 && <span className="shrink-0 text-xs tabular-nums opacity-80">{share}%</span>}
             </button>

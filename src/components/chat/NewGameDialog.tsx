@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
@@ -72,8 +72,8 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
                   {everyone.map((pubkey) => (
                     <li key={pubkey}>
                       <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-accent/60">
-                        <Checkbox checked={picked.includes(pubkey)} disabled={!picked.includes(pubkey) && picked.length >= MAX_PLAYERS - 1}
-                          onCheckedChange={(on) => toggle(pubkey, on === true)} />
+                        <Switch checked={picked.includes(pubkey)} disabled={!picked.includes(pubkey) && picked.length >= MAX_PLAYERS - 1}
+                          onCheckedChange={(on) => toggle(pubkey, on)} />
                         <UserAvatar pubkey={pubkey} className="size-8" />
                         <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate" />
                       </label>

@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -478,7 +478,7 @@ function History({ backend }: { backend: WalletBackend }) {
 
 function DisconnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { disconnect, configured } = useWallet();
-  const checkboxId = useId();
+  const switchId = useId();
   const [hasPhrase, setHasPhrase] = useState(false);
   const builtIn = configured === 'spark';
   const toggle = (value: boolean) => {
@@ -499,8 +499,8 @@ function DisconnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           </AlertDialogDescription>
           {builtIn && (
             <div className="flex items-start gap-3 rounded-xl border p-3">
-              <Checkbox id={checkboxId} checked={hasPhrase} onCheckedChange={(value) => setHasPhrase(value === true)} className="mt-0.5" />
-              <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
+              <Switch id={switchId} checked={hasPhrase} onCheckedChange={setHasPhrase} className="mt-0.5" />
+              <Label htmlFor={switchId} className="text-sm leading-snug font-normal">
                 {t('I have my recovery phrase written down.')}
               </Label>
             </div>

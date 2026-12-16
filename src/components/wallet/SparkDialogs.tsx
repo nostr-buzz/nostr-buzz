@@ -3,7 +3,6 @@ import { AtSign, Check, Copy, Eye, Loader2, Pencil, ShieldAlert, Trash2, UserRou
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,7 +76,7 @@ export function CreateSparkDialog({ open, onOpenChange, onReviewReceiving }: {
 }) {
   const { createSpark } = useWallet();
   const { toast } = useToast();
-  const checkboxId = useId();
+  const switchId = useId();
   const [words, setWords] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [offlineReceiving, setOfflineReceiving] = useState(true);
@@ -166,14 +165,14 @@ export function CreateSparkDialog({ open, onOpenChange, onReviewReceiving }: {
                 <Copy /> {t('Copy')}
               </Button>
               <div className="flex items-start gap-3 rounded-xl border p-3">
-                <Checkbox id={checkboxId} checked={saved} disabled={busy} onCheckedChange={(value) => setSaved(value === true)} className="mt-0.5" />
-                <Label htmlFor={checkboxId} className="text-sm leading-snug font-normal">
+                <Switch id={switchId} checked={saved} disabled={busy} onCheckedChange={setSaved} className="mt-0.5" />
+                <Label htmlFor={switchId} className="text-sm leading-snug font-normal">
                   {tf('I wrote down these {n} words and keep them safe.', { n: words.length })}
                 </Label>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
-                <Label htmlFor={checkboxId + '-offline'}>{t('Offline receiving')}</Label>
-                <Switch id={checkboxId + '-offline'} checked={offlineReceiving} onCheckedChange={setOfflineReceiving} disabled={busy} />
+                <Label htmlFor={switchId + '-offline'}>{t('Offline receiving')}</Label>
+                <Switch id={switchId + '-offline'} checked={offlineReceiving} onCheckedChange={setOfflineReceiving} disabled={busy} />
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
             </DialogBody>

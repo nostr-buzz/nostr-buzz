@@ -34,7 +34,7 @@ import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { useSetupNeeded } from '@/hooks/useSetupStatus';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
+import { SwitchIndicator } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { lockNow } from '@/lib/appLock';
@@ -153,7 +153,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
             <DropdownMenuItem className={row} role="menuitemcheckbox" aria-checked={dark}
               onSelect={(event) => { event.preventDefault(); setTheme(dark ? 'light' : 'dark'); }}>
               <Moon /> <span className="flex-1">{t('Dark mode')}</span>
-              <Switch checked={dark} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
+              <SwitchIndicator checked={dark} />
             </DropdownMenuItem>
             {!installed && (
               <DropdownMenuItem className={row} onSelect={() => (canInstall ? void promptInstall() : setInstallHelp(true))}>

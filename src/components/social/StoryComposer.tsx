@@ -1,3 +1,4 @@
+import { Switch } from '@/components/ui/switch';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Camera, Check, Earth, ImagePlus, Loader2, LockKeyhole, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -98,8 +99,8 @@ function FriendPicker({ owner, selected, onChange, disabled }: {
           {results.slice(0, limit).map(key => (
             <li key={key}>
               <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-muted">
-                <input type="checkbox" className="size-4 shrink-0 accent-primary focus-visible:outline-ring"
-                  checked={selected.includes(key)} onChange={event => onChange(event.target.checked
+                <Switch disabled={disabled}
+                  checked={selected.includes(key)} onCheckedChange={checked => onChange(checked
                     ? [...selected, key] : selected.filter(person => person !== key))} />
                 <span dir="auto" className="min-w-0 flex-1 truncate">{displayName(key, names.get(key))}</span>
                 {(names.get(key)?.display_name || names.get(key)?.name) &&

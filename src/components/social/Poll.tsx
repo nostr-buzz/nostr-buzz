@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import { Switch, SwitchIndicator } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePollVotes, useVote } from '@/hooks/usePoll';
@@ -76,15 +76,14 @@ export function PollView({ event }: { event: NostrEvent }) {
         const selected = picked.includes(option.id);
         return (
           <button key={option.id} type="button" onClick={() => choose(option.id)} disabled={vote.isPending}
-            role={poll.multiple ? 'checkbox' : undefined} aria-checked={poll.multiple ? selected : undefined}
+            role={poll.multiple ? 'switch' : undefined} aria-checked={poll.multiple ? selected : undefined}
             className={cn(
               'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-start motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               selected ? 'border-primary bg-primary/10' : 'hover:border-primary/60 hover:bg-primary/5',
             )}>
-            <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center border-2', poll.multiple ? 'rounded-md' : 'rounded-full',
-              selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/50')}>
-              {selected && <Check className="size-3.5" strokeWidth={3} />}
-            </span>
+            {poll.multiple ? <SwitchIndicator checked={selected} /> : (
+              <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-muted-foreground/50" />
+            )}
             <span dir="auto" className="min-w-0 flex-1 break-words">{option.label}</span>
             {vote.isPending && vote.variables?.includes(option.id) && <Loader2 className="size-4 shrink-0 motion-safe:animate-spin" />}
           </button>

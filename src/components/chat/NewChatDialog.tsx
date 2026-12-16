@@ -1,6 +1,7 @@
+import { SwitchIndicator } from '@/components/ui/switch';
 import { NIP05, type NostrMetadata } from '@nostrify/nostrify';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, Check, Loader2, Megaphone, ScanLine, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Loader2, Megaphone, ScanLine, Search, Users, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -19,7 +20,6 @@ import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -348,7 +348,8 @@ function PersonRow({
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={selectable ? selected : undefined}
+      role={selectable ? 'switch' : undefined}
+      aria-checked={selectable ? selected : undefined}
       className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <UserAvatar pubkey={candidate.pubkey} className="size-10" />
@@ -358,17 +359,7 @@ function PersonRow({
         </span>
         <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
       </span>
-      {selectable && (
-        <span
-          className={cn(
-            'flex size-6 items-center justify-center rounded-full border-2 transition-colors',
-            selected ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40',
-          )}
-          aria-hidden="true"
-        >
-          {selected && <Check className="size-4" />}
-        </span>
-      )}
+      {selectable && <SwitchIndicator checked={selected} />}
     </button>
   );
 }

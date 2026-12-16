@@ -45,7 +45,7 @@ function openComposer() {
 const button = (name: string) => screen.getByRole('button', { name });
 const audience = (value: 'friends' | 'public') => fireEvent.change(screen.getByLabelText('Audience'), { target: { value } });
 const typeStory = () => fireEvent.change(screen.getByLabelText('Story text'), { target: { value: 'Draft' } });
-const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('checkbox', { name }));
+const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('switch', { name }));
 
 test('the composer enables close-friends reads only while the private audience is selected', () => {
   vi.mocked(useCloseFriends).mockClear();
@@ -145,7 +145,7 @@ test('explicit saves require a membership change and can be retried without publ
   toggle(/Ada/);
   fireEvent.click(button('Save list'));
   await screen.findByText('Signer cancelled');
-  expect(screen.getByRole('checkbox', { name: /Sam/ })).toBeChecked();
+  expect(screen.getByRole('switch', { name: /Sam/ })).toBeChecked();
   fireEvent.click(button('Save list'));
   await waitFor(() => expect(button('Saved')).toBeDisabled());
   expect(saveFriends.mock.calls).toEqual([[[sam]], [[sam]]]);
@@ -180,7 +180,7 @@ test('a failed read followed by recovery cannot replace the saved list with a on
   const { refresh, onPublished } = openComposer();
   typeStory();
   audience('friends');
-  expect(screen.getByRole('checkbox', { name: /Ada/ })).not.toBeChecked();
+  expect(screen.getByRole('switch', { name: /Ada/ })).not.toBeChecked();
   toggle(/Sam/);
   expect(button('Save list')).toBeDisabled();
   privacy.error = null;
@@ -208,7 +208,7 @@ test('switching accounts while a save is pending discards the old draft and stop
   await act(async () => { pending.resolve(); await pending.promise; });
   expect(screen.getByLabelText('Story text')).toHaveValue('');
   audience('friends');
-  expect(screen.getByRole('checkbox', { name: /Ada/ })).not.toBeChecked();
+  expect(screen.getByRole('switch', { name: /Ada/ })).not.toBeChecked();
   expect(send).not.toHaveBeenCalled();
   expect(onPublished).not.toHaveBeenCalled();
 });
@@ -222,7 +222,7 @@ test('a refused list save stops the private publish and preserves the exact reci
   fireEvent.click(button('Save and publish'));
   await screen.findByText('List write declined');
   expect(send).not.toHaveBeenCalled();
-  expect(screen.getByRole('checkbox', { name: /Sam/ })).toBeChecked();
+  expect(screen.getByRole('switch', { name: /Sam/ })).toBeChecked();
   fireEvent.click(button('Save and publish'));
   await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
   expect(saveFriends.mock.calls).toEqual([[[sam]], [[sam]]]);

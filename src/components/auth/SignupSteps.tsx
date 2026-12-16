@@ -6,7 +6,7 @@ import { type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction, u
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -336,7 +336,7 @@ export function KeyStep({ secret, profile, onDone }: {
         </p>
 
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 motion-safe:transition-colors has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5">
-          <Checkbox checked={confirmed} onCheckedChange={(value) => setConfirmed(value === true)} className="size-5 rounded-md" />
+          <Switch checked={confirmed} onCheckedChange={setConfirmed} />
           <span className="text-sm font-medium">{t('I saved my key somewhere safe')}</span>
         </label>
       </DialogBody>

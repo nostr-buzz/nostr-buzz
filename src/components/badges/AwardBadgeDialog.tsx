@@ -1,4 +1,5 @@
-import { Check, Loader2, Search, X } from 'lucide-react';
+import { SwitchIndicator } from '@/components/ui/switch';
+import { Loader2, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { BadgeImage } from '@/components/badges/BadgeImage';
@@ -15,7 +16,6 @@ import { useToast } from '@/hooks/useToast';
 import { displayName, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import type { Badge } from '@/lib/social/badges';
-import { cn } from '@/lib/utils';
 
 /** How many people one award may name: enough for a group, small enough for every relay. */
 const MAX_RECIPIENTS = 100;
@@ -25,7 +25,7 @@ function PersonRow({ profile, selected, held, onToggle }: { profile: ContactProf
     <li>
       <button
         type="button"
-        role="checkbox"
+        role="switch"
         aria-checked={selected || held}
         disabled={held}
         onClick={onToggle}
@@ -36,9 +36,7 @@ function PersonRow({ profile, selected, held, onToggle }: { profile: ContactProf
           <span className="block truncate font-medium" dir="auto"><ProfileEmojiText text={displayName(profile.pubkey, profile.metadata)} tags={profile.emojiTags} /></span>
           <span className="block truncate text-xs text-muted-foreground" dir="ltr">{held ? t('Already has it') : shortNpub(profile.pubkey)}</span>
         </span>
-        <span aria-hidden="true" className={cn('grid size-6 shrink-0 place-items-center rounded-full border', (selected || held) && 'border-primary bg-primary text-primary-foreground')}>
-          {(selected || held) && <Check className="size-4" />}
-        </span>
+        <SwitchIndicator checked={selected || held} />
       </button>
     </li>
   );

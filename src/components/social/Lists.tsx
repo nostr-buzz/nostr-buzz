@@ -1,5 +1,6 @@
+import { SwitchIndicator } from '@/components/ui/switch';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Bookmark, BookmarkMinus, Check, Loader2, Plus, Search } from 'lucide-react';
+import { Bookmark, BookmarkMinus, Loader2, Plus, Search } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
@@ -19,7 +20,6 @@ import { useToast } from '@/hooks/useToast';
 import { displayName, shortNpub } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { isPack, PEOPLE_LIST, type PeopleList, peopleCount } from '@/lib/social/lists';
-import { cn } from '@/lib/utils';
 
 type Toast = ReturnType<typeof useToast>['toast'];
 const fail = (toast: Toast, title: string) => (error: unknown) =>
@@ -40,8 +40,8 @@ export function BookmarkMenuItem({ event }: { event: NostrEvent }) {
   );
 }
 
-/** A tick box row for a list or a person. */
-function CheckRow({ checked, busy, disabled, onToggle, children }: {
+/** A switch row for a list or a person. */
+function SwitchRow({ checked, busy, disabled, onToggle, children }: {
   checked: boolean;
   busy: boolean;
   disabled?: boolean;
@@ -49,12 +49,10 @@ function CheckRow({ checked, busy, disabled, onToggle, children }: {
   children: ReactNode;
 }) {
   return (
-    <button type="button" role="checkbox" aria-checked={checked} aria-busy={busy} disabled={busy || disabled} onClick={onToggle}
+    <button type="button" role="switch" aria-checked={checked} aria-busy={busy} disabled={busy || disabled} onClick={onToggle}
       className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default">
-      <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center rounded-md border-2 motion-safe:transition-colors',
-        checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/50')}>
-        {busy ? <Loader2 className="size-3.5 motion-safe:animate-spin" /> : checked && <Check className="size-3.5" strokeWidth={3} />}
-      </span>
+      <SwitchIndicator checked={checked} />
+      {busy && <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
       {children}
     </button>
   );
@@ -128,12 +126,12 @@ export function AddToListDialog({ pubkey, onClose }: { pubkey: string; onClose: 
             <ul className="-mx-3">
               {lists.map(list => (
                 <li key={list.d}>
-                  <CheckRow checked={list.members.includes(pubkey)} busy={busy.has(list.d)} onToggle={() => toggle(list)}>
+                  <SwitchRow checked={list.members.includes(pubkey)} busy={busy.has(list.d)} onToggle={() => toggle(list)}>
                     <span className="min-w-0 flex-1">
                       <span dir="auto" className="block truncate font-medium">{list.title}</span>
                       <span className="block text-sm text-muted-foreground">{peopleCount(list.members.length)}</span>
                     </span>
-                  </CheckRow>
+                  </SwitchRow>
                 </li>
               ))}
             </ul>
@@ -261,13 +259,13 @@ export function AddPeopleDialog({ list, onClose }: { list: PeopleList; onClose: 
             <ul className="-mx-3">
               {people.map(person => (
                 <li key={person.pubkey}>
-                  <CheckRow checked={current.members.includes(person.pubkey)} busy={busy.has(person.pubkey)} disabled={busy.size > 0} onToggle={() => toggle(person.pubkey)}>
+                  <SwitchRow checked={current.members.includes(person.pubkey)} busy={busy.has(person.pubkey)} disabled={busy.size > 0} onToggle={() => toggle(person.pubkey)}>
                     <ProfileAvatar pubkey={person.pubkey} metadata={person.metadata} emojiTags={person.emojiTags} className="size-9 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <bdi className="block truncate font-medium"><ProfileEmojiText text={displayName(person.pubkey, person.metadata)} tags={person.emojiTags} /></bdi>
                       <bdi className="block truncate text-sm text-muted-foreground">{person.metadata?.nip05 || shortNpub(person.pubkey)}</bdi>
                     </span>
-                  </CheckRow>
+                  </SwitchRow>
                 </li>
               ))}
             </ul>

@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { SatsInput } from '@/components/wallet/SatsInput';
 import { wholeSats } from '@/lib/wallet/amount';
@@ -97,8 +97,8 @@ export function SupportInvoiceForm({ lnurl, external, initialAmount = '', onChoo
     <DialogBody className="space-y-3">
       <p className="text-sm font-semibold"><bdi dir="ltr">{SUPPORT_ADDRESS}</bdi></p>
       {canSign && <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-        <Checkbox checked={showProfile} disabled={busy} onCheckedChange={checked => {
-          setShowProfile(checked === true);
+        <Switch checked={showProfile} disabled={busy} onCheckedChange={checked => {
+          setShowProfile(checked);
           setDraft({ audience: '', text: '' });
           setError('');
         }} />{t('Show my Nostr profile')}

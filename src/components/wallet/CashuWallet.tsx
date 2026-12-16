@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SatsInput } from '@/components/wallet/SatsInput';
 import { wholeSats } from '@/lib/wallet/amount';
@@ -272,7 +272,7 @@ function CreateDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
     <Shell title={t('Ecash wallet')} description={t('Pick the mints that hold your ecash.')} onOpenChange={onOpenChange} busy={busy}>
       <DialogBody className="space-y-3">
         <fieldset disabled={busy} className="space-y-2">
-          {DEFAULT_MINTS.map((mint) => <MintCheckbox key={mint} mint={mint} checked={chosen.includes(mint)}
+          {DEFAULT_MINTS.map((mint) => <MintSwitch key={mint} mint={mint} checked={chosen.includes(mint)}
             onChange={(on) => setChosen((current) => (on ? [...current, mint] : current.filter((item) => item !== mint)))} />)}
           <Input placeholder={t('Another mint (https://…)')} aria-label={t('Another mint')} dir="ltr" value={other} onChange={(event) => setOther(event.target.value)} />
         </fieldset>
@@ -288,11 +288,11 @@ function CreateDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
   );
 }
 
-function MintCheckbox({ mint, checked, onChange }: { mint: string; checked: boolean; onChange: (on: boolean) => void }) {
+function MintSwitch({ mint, checked, onChange }: { mint: string; checked: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
     <div className="flex items-center gap-3 rounded-xl border p-3">
-      <Checkbox id={id} checked={checked} onCheckedChange={(value) => onChange(value === true)} />
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
       <Label htmlFor={id} className="min-w-0 flex-1 truncate font-normal" dir="ltr">{mintHost(mint)}</Label>
     </div>
   );

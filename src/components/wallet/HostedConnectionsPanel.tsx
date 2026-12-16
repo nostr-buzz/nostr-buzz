@@ -2,7 +2,6 @@ import { Loader2 } from 'lucide-react';
 import { type FormEvent, useLayoutEffect, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -265,7 +264,7 @@ export function HostedConnectionsPanel({ creating, setCreating }: { creating: bo
                 {t('Creating a hosted connection sends nostr.buzz the encrypted account extended private key (xprv) for this Spark wallet. The server can decrypt it and spend your whole balance, even when payments are blocked for the app. Your recovery phrase stays on this device. Revoking the app stops its access. It cannot invalidate a copy of the wallet keys.')}
               </p>
               <div className="flex items-start gap-2">
-                <Checkbox id={field + '-consent'} checked={consent} onCheckedChange={value => setConsent(value === true)}
+                <Switch id={field + '-consent'} checked={consent} onCheckedChange={setConsent}
                   disabled={busy} aria-describedby={field + '-custody'} />
                 <Label htmlFor={field + '-consent'} className="leading-snug">{t('I authorize nostr.buzz to hold spending keys for this wallet.')}</Label>
               </div>

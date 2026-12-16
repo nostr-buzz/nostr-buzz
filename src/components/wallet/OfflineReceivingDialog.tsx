@@ -2,7 +2,7 @@ import type { NUser } from '@nostrify/react/login';
 import { useId, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -117,7 +117,7 @@ function ReceivingSettings({ user, backend, instance, onRefresh, onClose }: {
             </p>
             {!status.enabled && (
               <div className="flex items-start gap-3 rounded-xl border p-3">
-                <Checkbox id={field} checked={consent} onCheckedChange={value => setConsent(value === true)} aria-describedby={field + '-custody'} />
+                <Switch id={field} checked={consent} onCheckedChange={setConsent} aria-describedby={field + '-custody'} />
                 <Label htmlFor={field} className="leading-snug">{t('I authorize nostr.buzz to hold a key that can spend this wallet’s full balance.')}</Label>
               </div>
             )}

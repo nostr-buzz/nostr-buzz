@@ -1,6 +1,6 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, type LucideIcon } from 'lucide-react';
+import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Newspaper, Search, Settings, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { AuthorName, ConversationAvatar, ConversationTitle, ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useArticles } from '@/hooks/useArticles';
 import { useDM } from '@/hooks/useDM';
@@ -63,7 +63,7 @@ function Places({ needle, close }: { needle: string; close: () => void }) {
     <Group title={t('Go to')}>
       <ul>{places.map(({ to, label, icon: Icon }) => (
         <li key={to}><Link to={to} onClick={close} className={rowClass}>
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted"><Icon aria-hidden="true" className="size-4" /></span>
+          <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-muted"><Icon aria-hidden="true" className="size-4" /></span>
           <span className="font-medium">{t(label)}</span>
         </Link></li>
       ))}</ul>
@@ -76,7 +76,7 @@ function OpenLink({ path, close }: { path: string; close: () => void }) {
   return (
     <Group title={t('Link')}>
       <ul><li><Link to={path} onClick={close} className={rowClass}>
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-amber-800 dark:text-amber-300"><Link2 aria-hidden="true" className="size-4" /></span>
+        <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-amber-800 dark:text-amber-300"><Link2 aria-hidden="true" className="size-4" /></span>
         <span className="min-w-0 flex-1 font-medium">{t('Open this link')}</span>
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" />
       </Link></li></ul>
@@ -220,7 +220,7 @@ export function GlobalSearch() {
 
   return (
     <Dialog open onOpenChange={next => !next && close()}>
-      <DialogContent flush className="gap-0 overflow-hidden sm:max-w-lg sm:pointer-fine:top-[8dvh] sm:pointer-fine:max-h-[84dvh] sm:pointer-fine:translate-y-0"
+      <DialogContent flush showCloseButton={false} className="gap-0 overflow-hidden sm:max-w-lg sm:pointer-fine:top-[8dvh] sm:pointer-fine:max-h-[84dvh] sm:pointer-fine:translate-y-0"
         onOpenAutoFocus={event => {
           event.preventDefault();
           field.current?.focus({ preventScroll: true });
@@ -233,10 +233,10 @@ export function GlobalSearch() {
             target.focus({ preventScroll: true });
           }
         }}>
-        <DialogHeader className="border-b px-4 pt-4 pb-3">
+        <DialogHeader className="flex-row items-center gap-2 border-b px-4 pt-4 pb-3">
           <DialogTitle className="sr-only">{t('Search everything')}</DialogTitle>
           <DialogDescription className="sr-only">{t('Chats, people, posts and articles')}</DialogDescription>
-          <div className="me-9 flex h-11 items-center gap-2 rounded-full border border-transparent bg-muted px-3 focus-within:border-ring focus-within:bg-background">
+          <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-transparent bg-muted px-3 focus-within:border-ring focus-within:bg-background">
             <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <input
               type="text"
@@ -261,6 +261,9 @@ export function GlobalSearch() {
               className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
           </div>
+          <DialogClose aria-label={t('Close')} className="relative grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+            <X aria-hidden="true" className="size-4" />
+          </DialogClose>
         </DialogHeader>
         <ScrollArea asChild>
           <div className="max-h-[68dvh] overscroll-contain p-2">
