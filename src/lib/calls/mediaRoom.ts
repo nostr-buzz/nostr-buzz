@@ -1,6 +1,6 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
+  ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, LocalVideoTrack, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
   VideoQuality, createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
@@ -65,6 +65,14 @@ const AUDIO_BITRATE = 48_000;
 const WEAK_AUDIO_BITRATE = 24_000;
 /** Avoid switching back to HD on the first good report while a mobile link is fluctuating. */
 const CAMERA_RECOVERY_MS = 12_000;
+/**
+ * The sharpest picture to ask for while a connection is weak. A poor one still carries 360p well:
+ * the server already steps down on its own when even that doesn't fit, so only a lost link drops
+ * to the smallest layer. (Asking for less also lets the sender stop encoding the larger ones.)
+ */
+const weakCameraCap = (local?: LinkQuality, remote?: LinkQuality) =>
+  local === 'lost' || remote === 'lost' ? VideoQuality.LOW : VideoQuality.MEDIUM;
+const lower = (a: VideoQuality, b: VideoQuality) => (a < b ? a : b);
 const videoQuality: Record<RemoteVideoSize, VideoQuality> = { large: VideoQuality.HIGH, medium: VideoQuality.MEDIUM, small: VideoQuality.LOW };
 const linkQuality: Partial<Record<ConnectionQuality, LinkQuality>> = {
   [ConnectionQuality.Excellent]: 'excellent', [ConnectionQuality.Good]: 'good',
@@ -251,7 +259,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let screen: LocalTrack | undefined;
   let remoteVideoVisible = true;
   let remoteVideoSize: RemoteVideoSize = 'large';
-  let limitCamera = false;
+  /** While a connection is (or just was) weak: the most the other person's camera is asked for. */
+  let cameraCap: VideoQuality | undefined;
   let cameraRecovery: ReturnType<typeof setTimeout> | undefined;
   let peerState: PeerState = { muted: false, videoPaused: false, speaking: false };
   const quality: { local?: LinkQuality; remote?: LinkQuality } = {};
@@ -333,12 +342,13 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     if (weak || !peer || (!local && !remote)) {
       clearTimeout(cameraRecovery);
       cameraRecovery = undefined;
-      if (weak) limitCamera = true;
-    } else if (limitCamera && cameraRecovery === undefined) {
+      // Down at once; back up only once the connection has held for a while.
+      if (weak) cameraCap = lower(cameraCap ?? VideoQuality.HIGH, weakCameraCap(local, remote));
+    } else if (cameraCap !== undefined && cameraRecovery === undefined) {
       cameraRecovery = setTimeout(() => {
         cameraRecovery = undefined;
         if (active.aborted || room.state !== ConnectionState.Connected) return;
-        limitCamera = false;
+        cameraCap = undefined;
         syncPeer();
       }, CAMERA_RECOVERY_MS);
     }
@@ -378,7 +388,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         }
         if (source === Track.Source.Camera && pub.isSubscribed) {
           const size = dataSaver && remoteVideoSize === 'large' ? 'medium' : remoteVideoSize;
-          pub.setVideoQuality(limitCamera ? VideoQuality.LOW : videoQuality[size]);
+          pub.setVideoQuality(lower(cameraCap ?? VideoQuality.HIGH, videoQuality[size]));
         }
         if (pub.track && pub.isSubscribed && !pub.isMuted && hasTransform(pub.track.receiver)) {
           const output = source === Track.Source.ScreenShare ? screens : tracks;
@@ -629,12 +639,22 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       },
       switchCamera: next => change(async () => {
         if (next === facing && !cameraDevice) return;
+        const before = { facing, cameraDevice };
         facing = next;
         cameraDevice = undefined;
-        if (camera) {
-          await setCamera(false);
-          active.throwIfAborted();
-          await setCamera(true);
+        if (!(camera instanceof LocalVideoTrack)) return;
+        try {
+          // The new camera goes into the same publication: nothing to negotiate again, so it
+          // takes a moment instead of seconds and the other person's picture never drops out.
+          // Phones open one camera at a time, so LiveKit lets go of this one first. Effects follow.
+          await camera.restartTrack(cameraOptions());
+        } catch (error) {
+          // The other side is missing or busy: back to the camera that was on.
+          ({ facing, cameraDevice } = before);
+          await camera.restartTrack(cameraOptions()).catch(() => undefined);
+          throw error;
+        } finally {
+          if (!active.aborted) syncLocal();
         }
       }),
       setInput: (kind, deviceId) => change(async () => {

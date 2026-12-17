@@ -8,8 +8,10 @@ import { DeviceSettings, type DeviceToggle } from './DeviceSettings';
 import { t } from '@/lib/i18n';
 
 /** Microphone, camera and speaker for the call under way, and its data saver and noise removal. */
-export function CallSettings({ audioRef, inputDevice, video, visible, onOpenChange, onChooseInput, toggles }: {
+export function CallSettings({ audioRef, inputDevice, microphoneTrack, video, visible, onOpenChange, onChooseInput, toggles }: {
   audioRef: RefObject<HTMLAudioElement | null>;
+  /** Your microphone as sent, for its level meter. */
+  microphoneTrack?: MediaStreamTrack;
   /** The microphone or camera in use. */
   inputDevice: (kind: InputKind) => string;
   /** The call has a camera to choose. */
@@ -41,7 +43,7 @@ export function CallSettings({ audioRef, inputDevice, video, visible, onOpenChan
         <ScrollArea className="max-h-[65dvh]">
           <PopoverTitle className="mb-3">{t('Call settings')}</PopoverTitle>
           <DeviceSettings
-            microphone={{ current: inUse.microphone, choose: id => onChooseInput('audioinput', id) }}
+            microphone={{ current: inUse.microphone, choose: id => onChooseInput('audioinput', id), track: microphoneTrack }}
             camera={video ? { current: inUse.camera, choose: id => onChooseInput('videoinput', id) } : undefined}
             speaker={{
               current: inUse.speaker,

@@ -2,7 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ConnectionState, MediaDeviceFailure, Track, type Room } from 'livekit-client';
-import { Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Sparkles, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, Captions, Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Sparkles, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
 import { DeviceSettings, type DeviceToggle } from '@/components/calls/DeviceSettings';
 import { EffectsPanel } from '@/components/calls/EffectsPanel';
@@ -60,17 +60,18 @@ function MeetingDevices({ room }: { room: Room }) {
   };
   const route = (kind: DeviceKind) => ({
     current: inUse(kind),
+    track: kind === 'audioinput' ? local.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack : undefined,
     choose: async (deviceId: string) => {
       if (!await room.switchActiveDevice(kind, deviceId, true)) throw new Error('Device unavailable');
     },
   });
   const toggles: DeviceToggle[] = [
     ...(supportsNoiseFilter() ? [{
-      label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
+      label: t('Noise removal'), description: t('Keeps only your voice'), icon: <AudioLines />, checked: noiseRemoval,
       onChange: (on: boolean) => updateSettings({ noiseRemoval: on }),
     }] : []),
     ...(supportsLiveCaptions() ? [{
-      label: t('Live captions'), description: t('Written on this device'), checked: liveCaptions,
+      label: t('Live captions'), description: t('Written on this device'), icon: <Captions />, checked: liveCaptions,
       onChange: (on: boolean) => updateSettings({ liveCaptions: on }),
       detail: <CaptionChoices />,
     }] : []),

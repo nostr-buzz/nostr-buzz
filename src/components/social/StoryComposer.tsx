@@ -7,6 +7,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'rea
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
@@ -300,19 +301,18 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
           <div className="grid grid-cols-2 gap-3 border-t pt-3">
             <div className="space-y-1 text-sm font-medium">
               <label htmlFor={id + '-audience'}>{t('Audience')}</label>
-              <select id={id + '-audience'} className="block h-10 w-full rounded-lg border bg-background px-2 focus-visible:outline-ring"
-                value={privateStory ? 'friends' : 'public'} disabled={busy}
-                onChange={event => { setPrivateStory(event.target.value === 'friends'); setSaveError(''); }}>
-                <option value="public">{t('Public')}</option>
-                <option value="friends">{t('Close friends')}</option>
-              </select>
+              <Combobox id={id + '-audience'} value={privateStory ? 'friends' : 'public'} disabled={busy}
+                options={[
+                  { value: 'public', label: t('Public'), icon: <Earth /> },
+                  { value: 'friends', label: t('Close friends'), icon: <LockKeyhole /> },
+                ]}
+                onValueChange={value => { setPrivateStory(value === 'friends'); setSaveError(''); }} />
             </div>
             <div className="space-y-1 text-sm font-medium">
               <label htmlFor={id + '-expiry'}>{t('Expires after')}</label>
-              <select id={id + '-expiry'} className="block h-10 w-full rounded-lg border bg-background px-2 focus-visible:outline-ring"
-                value={hours} disabled={busy} onChange={event => setHours(Number(event.target.value))}>
-                {STORY_HOURS.map(n => <option key={n} value={n}>{n === 1 ? t('1 hour') : tf('{n} hours', { n })}</option>)}
-              </select>
+              <Combobox id={id + '-expiry'} value={String(hours)} disabled={busy}
+                options={STORY_HOURS.map(n => ({ value: String(n), label: n === 1 ? t('1 hour') : tf('{n} hours', { n }) }))}
+                onValueChange={value => setHours(Number(value))} />
             </div>
           </div>
           {privateStory && (

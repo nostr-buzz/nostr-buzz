@@ -1,4 +1,4 @@
-import { ChevronDown, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff, VolumeX } from 'lucide-react';
+import { AudioLines, Captions, ChevronDown, Gauge, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff, VolumeX } from 'lucide-react';
 import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
   useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
@@ -15,6 +15,7 @@ import { useLiveCaptions } from './useLiveCaptions';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useCanFlipCamera } from '@/hooks/useCanFlipCamera';
 import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
@@ -46,6 +47,8 @@ const RECONNECT_MS = 30_000;
 const CONNECT_MS = 30_000;
 /** Controls over a video call step aside after this long without a touch. */
 const CONTROLS_IDLE_MS = 5000;
+/** The camera on calls straight between two devices: HD, at a steady frame rate. */
+const LEGACY_CAMERA = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } satisfies MediaTrackConstraints;
 const idlePeer: PeerState = { muted: false, videoPaused: false, speaking: false };
 const weakLink = (quality?: LinkQuality) => quality === 'poor' || quality === 'lost';
 const qualityRank: Record<LinkQuality, number> = { lost: 0, poor: 1, good: 2, excellent: 3 };
@@ -157,6 +160,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
+  const [flipping, setFlipping] = useState(false);
+  const flipBusy = useRef(false);
   /** The other device confirmed it is ringing. */
   const [ringing, setRinging] = useState(false);
   /** The media path dropped and is being re-established. */
@@ -236,7 +241,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const [stream, servers] = await Promise.all([
         navigator.mediaDevices.getUserMedia({
           audio: voiceCapture,
-          video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+          video: video ? { facingMode: 'user', ...LEGACY_CAMERA } : false,
         }),
         iceServers(),
       ]);
@@ -753,35 +758,53 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const flipCamera = async () => {
-    const pc = pcRef.current;
-    const stream = streamRef.current;
-    const next = facing === 'user' ? 'environment' : 'user';
+    if (flipBusy.current) return;
+    flipBusy.current = true;
+    setFlipping(true);
+    try {
+      await flipTo(facing === 'user' ? 'environment' : 'user');
+    } finally {
+      flipBusy.current = false;
+      setFlipping(false);
+    }
+  };
+
+  const flipTo = async (next: 'user' | 'environment') => {
     const activeRoom = room.current;
     if (session?.roomCall) {
       if (activeRoom && !cameraOff) await changeControl(() => activeRoom.switchCamera(next), t('This camera is unavailable'), () => setFacing(next));
       return;
     }
-    if (!pc || !stream || shareBusy.current || legacyScreen.current) return;
-    try {
-      const fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next } } });
-      const [track] = fresh.getVideoTracks();
-      const sender = pc.getSenders().find((item) => item.track?.kind === 'video');
-      if (!track || !sender || pcRef.current !== pc || shareBusy.current || legacyScreen.current) {
-        for (const item of fresh.getTracks()) item.stop();
-        return;
-      }
-      await sender.replaceTrack(track);
-      for (const old of stream.getVideoTracks()) {
-        stream.removeTrack(old);
-        old.stop();
-      }
-      track.enabled = !cameraOff;
-      stream.addTrack(track);
-      setFacing(next);
-      setLocalStream(new MediaStream(stream.getTracks()));
-    } catch {
-      // This device has one camera.
+    const pc = pcRef.current;
+    const stream = streamRef.current;
+    const sender = pc?.getSenders().find((item) => item.track?.kind === 'video');
+    if (!pc || !stream || !sender || shareBusy.current || legacyScreen.current) return;
+    const open = (side: 'user' | 'environment') => navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: side }, ...LEGACY_CAMERA } });
+    // Phones open one camera at a time: this one closes before the other can open.
+    for (const old of stream.getVideoTracks()) {
+      stream.removeTrack(old);
+      old.stop();
     }
+    let side = next;
+    let fresh: MediaStream | undefined;
+    try {
+      fresh = await open(next);
+    } catch {
+      // Only one camera, or the other one is busy: the one that was on comes back.
+      side = facing;
+      fresh = await open(facing).catch(() => navigator.mediaDevices.getUserMedia({ video: LEGACY_CAMERA }).catch(() => undefined));
+      setControlError(t('This camera is unavailable'));
+    }
+    const [track] = fresh?.getVideoTracks() ?? [];
+    if (!track || pcRef.current !== pc || shareBusy.current || legacyScreen.current) {
+      for (const item of fresh?.getTracks() ?? []) item.stop();
+      return;
+    }
+    await sender.replaceTrack(track).catch(() => undefined);
+    track.enabled = !cameraOff;
+    stream.addTrack(track);
+    setFacing(side);
+    setLocalStream(new MediaStream(stream.getTracks()));
   };
 
   /** Move to another microphone or camera; the settings panel shows the error when it can't. */
@@ -841,13 +864,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // Older calls run straight between the two devices, without these.
     ...(!session?.roomCall ? [] : [
       ...(supportsNoiseFilter() ? [{
-        label: t('Noise removal'), description: t('Keeps only your voice'), checked: noiseRemoval,
+        label: t('Noise removal'), description: t('Keeps only your voice'), icon: <AudioLines />, checked: noiseRemoval,
         onChange: (on: boolean) => updateSettings({ noiseRemoval: on }),
       }] : []),
-      { label: t('Use less data'), description: t('Video at 360p'), checked: callDataSaver, onChange: (on: boolean) => updateSettings({ callDataSaver: on }) },
+      { label: t('Use less data'), description: t('Video at 360p'), icon: <Gauge />, checked: callDataSaver, onChange: (on: boolean) => updateSettings({ callDataSaver: on }) },
     ]),
     ...(supportsLiveCaptions() ? [{
-      label: t('Live captions'), description: t('Written on this device'), checked: liveCaptions,
+      label: t('Live captions'), description: t('Written on this device'), icon: <Captions />, checked: liveCaptions,
       onChange: (on: boolean) => updateSettings({ liveCaptions: on }),
       detail: <CaptionChoices />,
     }] : []),
@@ -887,6 +910,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
           onFlipCamera={() => void flipCamera()}
+          flipping={flipping}
           onChooseInput={chooseInput}
           inputDevice={inputDevice}
           toggles={toggles}
@@ -930,6 +954,8 @@ interface CallScreenProps {
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onFlipCamera: () => void;
+  /** The camera is changing sides. */
+  flipping: boolean;
   onChooseInput: (kind: InputKind, deviceId: string) => Promise<void>;
   inputDevice: (kind: InputKind) => string;
   toggles: DeviceToggle[];
@@ -1062,6 +1088,7 @@ function CallScreen(props: CallScreenProps) {
 
   const showRemoteVideo = phase === 'active' && !!remoteVideo;
   const showLocalVideo = !!localStream?.getVideoTracks().length && !cameraOff && phase !== 'ended';
+  const canFlip = useCanFlipCamera(showLocalVideo);
 
   // Shrinking the call only makes sense once it is under way; a ringing phone stays full screen.
   const canMinimize = phase === 'outgoing' || phase === 'connecting' || phase === 'active';
@@ -1265,7 +1292,9 @@ function CallScreen(props: CallScreenProps) {
       )}
 
       {showLocalVideo && !screenVideo && !collapsed && (
-        <SelfView stream={localStream} mirrored={props.mirrored} raised={!controlsHidden} />
+        <SelfView stream={localStream} mirrored={props.mirrored} raised={!controlsHidden}
+          onFlip={canFlip ? props.onFlipCamera : undefined} flipping={props.flipping}
+          flipDisabled={!props.controlsReady || (!session.roomCall && (props.sharing || props.sharePending))} />
       )}
 
       <ScrollArea
@@ -1351,7 +1380,8 @@ function CallScreen(props: CallScreenProps) {
             </RoundButton>
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
-                <CallSettings audioRef={audioRef} inputDevice={props.inputDevice} video={!!(session.video || session.roomCall)} visible={!collapsed}
+                <CallSettings audioRef={audioRef} inputDevice={props.inputDevice} microphoneTrack={localStream?.getAudioTracks()[0]}
+                  video={!!(session.video || session.roomCall)} visible={!collapsed}
                   onOpenChange={setSettingsOpen} onChooseInput={props.onChooseInput} toggles={props.toggles} />
                 <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Settings')}</span>
               </div>
@@ -1361,12 +1391,7 @@ function CallScreen(props: CallScreenProps) {
                 <RoundButton label={cameraOff ? t('Turn camera on') : t('Turn camera off')} caption={t('Camera')} disabled={!props.controlsReady} active={!cameraOff} onClick={props.onToggleCamera}>
                   {cameraOff ? <VideoOff className="size-6" /> : <Video className="size-6" />}
                 </RoundButton>
-                {/* Only while the camera is on: a dead button would crowd a voice call. */}
-                {!cameraOff && (
-                  <RoundButton label={t('Switch camera')} caption={t('Flip')} className="sm:hidden" disabled={!props.controlsReady || (!session.roomCall && (props.sharing || props.sharePending))} onClick={props.onFlipCamera}>
-                    <SwitchCamera className="size-6" />
-                  </RoundButton>
-                )}
+                {/* Turning the camera around sits on your own picture, where you see what it shows. */}
               </>
             )}
             {effectsShown && (
@@ -1416,15 +1441,27 @@ const cornerClass: Record<Corner, string> = {
   'bottom-start': 'start-4',
 };
 
-/** Your own camera in a corner. Drag it to any other corner, out of the way of their face. */
-function SelfView({ stream, mirrored, raised }: { stream: MediaStream | null; mirrored: boolean; raised: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
+/**
+ * Your own camera in a corner. Drag it to any other corner, out of the way of their face. On a phone
+ * it carries the button that turns the camera around, right where you see what it shows.
+ */
+function SelfView({ stream, mirrored, raised, onFlip, flipping, flipDisabled }: {
+  stream: MediaStream | null;
+  mirrored: boolean;
+  raised: boolean;
+  /** Turn the camera around; none where there is only one side to show. */
+  onFlip?: () => void;
+  flipping: boolean;
+  flipDisabled: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
   const [corner, setCorner] = useState<Corner>('top-end');
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const dropped = useRef<DOMRect | null>(null);
 
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
+    if (video.current) video.current.srcObject = stream;
   }, [stream]);
 
   // Glide from where it was let go into its corner.
@@ -1444,14 +1481,14 @@ function SelfView({ stream, mirrored, raised }: { stream: MediaStream | null; mi
     if (from) glide(from);
   }, [corner]);
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLVideoElement>) => {
-    if (event.button !== 0) return;
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target instanceof Element && event.target.closest('button'))) return;
     event.stopPropagation();
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* The pointer already let go. */ }
     event.currentTarget.style.transition = 'none';
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   };
-  const onPointerMove = (event: ReactPointerEvent<HTMLVideoElement>) => {
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const state = drag.current;
     if (!state || state.id !== event.pointerId) return;
     const dx = event.clientX - state.x;
@@ -1460,7 +1497,7 @@ function SelfView({ stream, mirrored, raised }: { stream: MediaStream | null; mi
     state.moved = true;
     event.currentTarget.style.translate = `${dx}px ${dy}px`;
   };
-  const onPointerEnd = (event: ReactPointerEvent<HTMLVideoElement>) => {
+  const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
     const state = drag.current;
     const element = event.currentTarget;
     if (!state || state.id !== event.pointerId) return;
@@ -1480,23 +1517,41 @@ function SelfView({ stream, mirrored, raised }: { stream: MediaStream | null; mi
   };
 
   return (
-    <video
+    <div
       ref={ref}
       data-self-view
-      autoPlay
-      playsInline
-      muted
-      aria-label={t('Your camera')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
-      className={cn('absolute z-10 aspect-[3/4] w-28 cursor-grab touch-none rounded-2xl bg-stone-800 object-cover shadow-lg ring-1 ring-white/20 select-none active:cursor-grabbing sm:w-36',
+      className={cn('absolute z-10 aspect-[3/4] w-28 cursor-grab touch-none overflow-hidden rounded-2xl bg-stone-800 shadow-lg ring-1 ring-white/20 select-none active:cursor-grabbing sm:w-36',
         'transition-[bottom] duration-300 motion-reduce:transition-none',
         cornerClass[corner],
-        corner.startsWith('bottom') && (raised ? 'bottom-[calc(env(safe-area-inset-bottom)+8.5rem)]' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'),
-        mirrored && '-scale-x-100')}
-    />
+        corner.startsWith('bottom') && (raised ? 'bottom-[calc(env(safe-area-inset-bottom)+8.5rem)]' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'))}
+    >
+      <video
+        ref={video}
+        autoPlay
+        playsInline
+        muted
+        aria-label={t('Your camera')}
+        className={cn('size-full object-cover transition-[filter,scale] duration-300 motion-reduce:transition-none',
+          mirrored && '-scale-x-100', flipping && 'blur-md')}
+      />
+      {onFlip && (
+        <button
+          type="button"
+          aria-label={t('Switch camera')}
+          title={t('Switch camera')}
+          aria-busy={flipping || undefined}
+          disabled={flipDisabled || flipping}
+          onClick={onFlip}
+          className="absolute end-1.5 bottom-1.5 grid size-10 place-items-center rounded-full bg-black/50 text-white shadow-md ring-1 ring-white/25 backdrop-blur-md transition-[background-color,scale] hover:bg-black/65 active:scale-90 disabled:opacity-60 focus-visible:ring-4 focus-visible:ring-white/60 focus-visible:outline-none motion-reduce:transition-none"
+        >
+          <SwitchCamera aria-hidden="true" className={cn('size-5 transition-transform duration-500 motion-reduce:transition-none', flipping && 'rotate-180')} />
+        </button>
+      )}
+    </div>
   );
 }
 

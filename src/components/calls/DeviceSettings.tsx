@@ -1,7 +1,10 @@
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Mic, Video, Volume2 } from 'lucide-react';
+import { Combobox } from '@/components/ui/combobox';
 import { Switch } from '@/components/ui/switch';
 
 import { t, tf } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
 type Kind = 'audioinput' | 'videoinput' | 'audiooutput';
 type OutputPicker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
@@ -10,6 +13,7 @@ type OutputPicker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDevi
 export interface DeviceToggle {
   label: string;
   description: string;
+  icon?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   /** More choices, shown while it is on. */
@@ -21,8 +25,15 @@ export interface DeviceRoute {
   /** The device's id, or '' for the system's default. */
   current: string;
   choose: (deviceId: string) => Promise<void>;
+  /** What it gives now, for the microphone's level meter. */
+  track?: MediaStreamTrack;
 }
 
+const icons: Record<Kind, ReactNode> = {
+  audioinput: <Mic />,
+  videoinput: <Video />,
+  audiooutput: <Volume2 />,
+};
 const labels: Record<Kind, () => string> = {
   audioinput: () => t('Microphone'),
   videoinput: () => t('Camera'),
@@ -40,6 +51,51 @@ function unnamed(kind: Kind, n: number) {
 }
 
 const canRouteAudio = typeof HTMLMediaElement !== 'undefined' && typeof HTMLMediaElement.prototype.setSinkId === 'function';
+
+/** How loud the microphone hears you, so you can see it works before anyone has to say so. */
+function MicLevel({ track }: { track: MediaStreamTrack }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    if (track.readyState !== 'live' || typeof AudioContext === 'undefined') return;
+    const context = new AudioContext();
+    const source = context.createMediaStreamSource(new MediaStream([track]));
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let frame = 0;
+    let level = 0;
+    const draw = () => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) sum += sample * sample;
+      // Loudness from -60 dB (silence) up, rising at once and falling back gently.
+      const db = 20 * Math.log10(Math.sqrt(sum / samples.length) || 1e-8);
+      const target = Math.min(1, Math.max(0, (db + 60) / 50));
+      level = target > level ? target : level * 0.85 + target * 0.15;
+      if (bar.current) bar.current.style.transform = `scaleX(${level.toFixed(3)})`;
+      frame = requestAnimationFrame(draw);
+    };
+    const started = () => { if (context.state === 'running') setRunning(true); };
+    context.addEventListener('statechange', started);
+    void context.resume().then(started, () => undefined);
+    draw();
+    return () => {
+      cancelAnimationFrame(frame);
+      context.removeEventListener('statechange', started);
+      source.disconnect();
+      void context.close().catch(() => undefined);
+    };
+  }, [track]);
+  // A meter that can't hear stays away rather than look like a dead microphone.
+  if (!running) return null;
+  return (
+    <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <div ref={bar} className="h-full origin-left scale-x-0 rounded-full bg-linear-to-r from-emerald-500 to-emerald-400 rtl:origin-right" />
+    </div>
+  );
+}
 
 /** Microphone, camera and speaker pickers for a call or meeting under way, and its on/off choices. */
 export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
@@ -109,17 +165,16 @@ export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
     const options = list.map((device, i) => ({ id: device.deviceId, name: device.label || unnamed(kind, i + 1) }));
     const value = chosen[kind] ?? (kind === 'audiooutput' && route.current === 'default' ? '' : route.current);
     if (kind === 'audiooutput' || !options.some(option => option.id === value)) options.unshift({ id: kind === 'audiooutput' ? '' : value, name: t('System default') });
-    // One microphone or one camera leaves nothing to choose.
-    if (kind !== 'audiooutput' && options.length < 2) return null;
+    if (!options.length) return null;
+    const id = `${toggleId}-${kind}`;
     return (
-      <label key={kind} className="grid gap-1.5 text-sm font-medium">
-        {labels[kind]()}
-        <select value={value} disabled={!!pending} aria-busy={pending === kind || undefined}
-          onChange={event => void choose(kind, route, event.target.value)}
-          className="min-h-11 w-full rounded-md border bg-background px-2 text-sm font-normal text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          {options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>
+      <div key={kind} className="grid gap-2">
+        <label htmlFor={id} className="text-sm font-medium">{labels[kind]()}</label>
+        <Combobox id={id} value={value} options={options.map(option => ({ value: option.id, label: option.name }))}
+          icon={icons[kind]} busy={pending === kind} disabled={!!pending && pending !== kind}
+          onValueChange={next => void choose(kind, route, next)} />
+        {kind === 'audioinput' && route.track && <MicLevel track={route.track} />}
+      </div>
     );
   };
   const rows = [row('audioinput', microphone), row('videoinput', camera), row('audiooutput', speaker)].filter(Boolean);
@@ -133,14 +188,23 @@ export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
         </button>
       )}
       {speaker && !canRouteAudio && (
-        <p className="text-sm text-muted-foreground">{t('This browser uses your system audio route. Check your device’s sound controls for available outputs.')}</p>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Volume2 aria-hidden="true" className="size-4 shrink-0" />
+          {t('Choose the speaker in your device’s sound controls.')}
+        </p>
       )}
       {toggles.length > 0 && (
         <div className={rows.length || speaker ? 'grid gap-4 border-t pt-4' : 'grid gap-4'}>
-          {toggles.map(({ label, description, checked, onChange, detail }, i) => (
+          {toggles.map(({ label, description, icon, checked, onChange, detail }, i) => (
             <div key={label} className="grid gap-3">
-              <div className="flex items-center justify-between gap-4">
-                <label htmlFor={`${toggleId}-${i}`} className="grid gap-0.5">
+              <div className="flex items-center justify-between gap-3">
+                {icon && (
+                  <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg transition-colors [&_svg]:size-[1.125rem]',
+                    checked ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>
+                    {icon}
+                  </span>
+                )}
+                <label htmlFor={`${toggleId}-${i}`} className="grid min-w-0 flex-1 gap-0.5">
                   <span className="text-sm font-medium">{label}</span>
                   <span className="text-xs text-muted-foreground">{description}</span>
                 </label>

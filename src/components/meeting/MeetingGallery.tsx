@@ -1,6 +1,7 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Focus, Maximize, Minimize } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Focus, LayoutGrid, Maximize, Minimize, Monitor, Sparkles, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
 import { OffStageReactions } from './MeetingReactions';
@@ -22,7 +23,7 @@ interface GalleryProps {
 export function MeetingGallery({ people, speaker, focused, onFocusChange, display, children }: GalleryProps) {
   const [page, setPage] = useState(0);
   const [source, setSource] = useState('auto');
-  const picker = useRef<HTMLSelectElement>(null);
+  const pickerId = useId();
   const mobile = useIsMobile();
   const screens = people.filter(person => person.sharing);
   const pinnedPerson = people.find(person => source === 'camera:' + person.identity);
@@ -48,7 +49,7 @@ export function MeetingGallery({ people, speaker, focused, onFocusChange, displa
   function pin(value: string) {
     choose(value === source ? 'auto' : value);
     // A tile can move or disappear when pinned. Keep keyboard focus on a stable control.
-    picker.current?.focus({ preventScroll: true });
+    document.getElementById(pickerId)?.focus({ preventScroll: true });
   }
 
   return <>
@@ -75,17 +76,14 @@ export function MeetingGallery({ people, speaker, focused, onFocusChange, displa
       {children}
     </div>
     <div role="group" aria-label={t('Stage view')} className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t px-2 py-1">
-      <select ref={picker} aria-label={t('Stage source')} title={t('Choose what to pin on your stage')} value={source}
-        onChange={event => choose(event.target.value)} className="h-9 min-w-0 max-w-44 flex-[1_1_9rem] truncate rounded-md border bg-background px-2 text-sm">
-        <option value="auto">{t('Automatic view')}</option>
-        <option value="gallery">{t('Participant gallery')}</option>
-        {screens.length > 0 && <optgroup label={t('Pin a shared screen')}>
-          {screens.map(person => <option key={person.identity} value={'screen:' + person.identity}>{tf('{name} · Screen', { name: person.name })}</option>)}
-        </optgroup>}
-        <optgroup label={t('Pin a participant')}>
-          {people.map(person => <option key={person.identity} value={'camera:' + person.identity}>{tf('{name} · Camera', { name: person.name })}</option>)}
-        </optgroup>
-      </select>
+      <Combobox id={pickerId} aria-label={t('Stage source')} title={t('Choose what to pin on your stage')} value={source} size="sm"
+        onValueChange={choose} className="max-w-56 flex-[1_1_10rem]" contentClassName="min-w-64"
+        options={[
+          { value: 'auto', label: t('Automatic view'), icon: <Sparkles /> },
+          { value: 'gallery', label: t('Participant gallery'), icon: <LayoutGrid /> },
+          ...screens.map(person => ({ value: 'screen:' + person.identity, label: tf('{name} · Screen', { name: person.name }), icon: <Monitor />, keywords: [t('Pin a shared screen')] })),
+          ...people.map(person => ({ value: 'camera:' + person.identity, label: tf('{name} · Camera', { name: person.name }), icon: <Video />, keywords: [t('Pin a participant')] })),
+        ]} />
       <Button type="button" variant={focused ? 'secondary' : 'ghost'} size="sm" aria-label={t('Focus stage')} aria-pressed={focused}
         title={focused ? t('Exit focus view') : t('Focus stage')} onClick={() => onFocusChange(!focused)}>
         <Focus aria-hidden="true" /> {t('Focus')}

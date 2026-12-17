@@ -1,8 +1,10 @@
-import { useCallback } from 'react';
-import type { Track } from 'livekit-client';
-import { AudioLines, Mic, MicOff, Monitor, Pin, PinOff, UserRound } from 'lucide-react';
+import { useCallback, useReducer, useState } from 'react';
+import { LocalVideoTrack, type Track } from 'livekit-client';
+import { AudioLines, Mic, MicOff, Monitor, Pin, PinOff, SwitchCamera, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useCanFlipCamera } from '@/hooks/useCanFlipCamera';
 import { mirrorSelfView } from '@/lib/calls/selfView';
+import { turnCamera } from '@/lib/calls/turnCamera';
 import { cn } from '@/lib/utils';
 import { TileHand, TileReactions } from './MeetingReactions';
 import type { MeetingParticipant } from './useMeetingMedia';
@@ -35,7 +37,36 @@ function TilePin({ label, pinned, onPin }: { label: string } & Pick<TileProps, '
   </Button>;
 }
 
+/** On your own tile, on a phone: turns your camera around, where you see what it shows. */
+function TileFlip({ track, onTurned }: { track: LocalVideoTrack; onTurned: () => void }) {
+  const [turning, setTurning] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const label = failed ? t('This camera is unavailable') : t('Switch camera');
+  const turn = async () => {
+    setTurning(true);
+    setFailed(false);
+    try {
+      await turnCamera(track);
+    } catch {
+      setFailed(true);
+    } finally {
+      setTurning(false);
+      // The picture is mirrored for the front camera only.
+      onTurned();
+    }
+  };
+  return (
+    <button type="button" aria-label={label} title={label} aria-busy={turning || undefined} disabled={turning} onClick={() => void turn()}
+      className="absolute end-2 top-2 z-10 grid size-10 place-items-center rounded-full bg-black/55 text-white shadow-md ring-1 ring-white/20 backdrop-blur-md transition-[background-color,scale] hover:bg-black/70 active:scale-90 disabled:opacity-60 focus-visible:ring-4 focus-visible:ring-white/60 focus-visible:outline-none motion-reduce:transition-none">
+      <SwitchCamera aria-hidden="true" className={cn('size-5 transition-transform duration-500 motion-reduce:transition-none', turning && 'rotate-180')} />
+    </button>
+  );
+}
+
 export function ParticipantTile({ person, solo, compact, pinned, onPin }: TileProps & { solo: boolean; compact: boolean }) {
+  const ownCamera = person.isLocal && person.camera instanceof LocalVideoTrack ? person.camera : undefined;
+  const canFlip = useCanFlipCamera(!!ownCamera && !person.cameraPaused);
+  const [, turned] = useReducer((count: number) => count + 1, 0);
   const initials = person.name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
   const label = person.isLocal && person.name !== t('You') ? tf('{name} (you)', { name: person.name }) : person.name;
   const micLabel = person.micEnabled ? (person.speaking ? t('Speaking') : t('Microphone on')) : t('Microphone off');
@@ -54,6 +85,7 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
           {person.name === 'You' ? <UserRound className="size-1/2" /> : initials}
         </div>
       )}
+      {ownCamera && canFlip && <TileFlip track={ownCamera} onTurned={turned} />}
       <TileReactions identity={person.identity} compact={compact} />
       <figcaption className={cn('absolute inset-x-0 bottom-0 flex min-w-0 items-end justify-between gap-2 bg-linear-to-t from-black/85 to-transparent px-3 pt-6 pb-2 sm:px-4 sm:pb-3',
         compact && 'items-center px-2 pt-1 pb-1 sm:px-2 sm:pb-1')}>

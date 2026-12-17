@@ -3,8 +3,8 @@ import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 
 import { PinPad } from '@/components/AppLock';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useAppLock } from '@/hooks/useAppLock';
 import { useToast } from '@/hooks/useToast';
@@ -187,19 +187,13 @@ export function AppLockSetting() {
         <>
           <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
             <span className="min-w-0 font-medium">{t('Lock when away')}</span>
-            <Select value={String(config.after)} onValueChange={(value) => {
-              const after = LOCK_AFTER.find((seconds) => String(seconds) === value);
-              if (after !== undefined) setLockAfter(after);
-            }}>
-              <SelectTrigger className="min-w-28 shrink-0 rounded-full" aria-label={t('Lock when away')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {LOCK_AFTER.map((seconds) => (
-                  <SelectItem key={seconds} value={String(seconds)}>{t(AFTER_LABELS[seconds])}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Combobox size="sm" align="end" className="w-fit min-w-28 shrink-0 rounded-full" aria-label={t('Lock when away')}
+              value={String(config.after)}
+              options={LOCK_AFTER.map((seconds) => ({ value: String(seconds), label: t(AFTER_LABELS[seconds]) }))}
+              onValueChange={(value) => {
+                const after = LOCK_AFTER.find((seconds) => String(seconds) === value);
+                if (after !== undefined) setLockAfter(after);
+              }} />
           </div>
           {(canBiometrics || config.credential) && (
             <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">

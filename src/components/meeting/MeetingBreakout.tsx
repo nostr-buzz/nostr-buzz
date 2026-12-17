@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import type { Room } from 'livekit-client';
 import { DoorOpen, Hand, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,8 +28,6 @@ function TimeLeft({ ends }: { ends: number }) {
   return <span dir="ltr" className="tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;
 }
 
-const field = 'h-11 w-full rounded-lg border bg-background px-2 text-base text-foreground focus-visible:outline-2 focus-visible:outline-ring';
-
 function Setup({ rooms, everyone, blocked }: { rooms: BreakoutRooms; everyone: MeetingParticipant[]; blocked: boolean }) {
   const guests = everyone.filter(person => !person.isHost).length;
   const id = useId();
@@ -48,16 +47,18 @@ function Setup({ rooms, everyone, blocked }: { rooms: BreakoutRooms; everyone: M
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-rooms`}>{t('Rooms')}</Label>
-          <select id={`${id}-rooms`} className={field} value={count} onChange={event => setCount(Number(event.target.value))}>
-            {Array.from({ length: MAX_ROOMS - 1 }, (_, index) => index + 2).map(n => <option key={n} value={n}>{n}</option>)}
-          </select>
+          <Combobox id={`${id}-rooms`} value={String(count)} searchable={false}
+            options={Array.from({ length: MAX_ROOMS - 1 }, (_, index) => String(index + 2)).map(n => ({ value: n, label: n }))}
+            onValueChange={value => setCount(Number(value))} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-time`}>{t('Duration')}</Label>
-          <select id={`${id}-time`} className={field} value={minutes} onChange={event => setMinutes(Number(event.target.value))}>
-            <option value={0}>{t('No limit')}</option>
-            {[5, 10, 15, 30, 45].map(n => <option key={n} value={n}>{tf('{n} min', { n })}</option>)}
-          </select>
+          <Combobox id={`${id}-time`} value={String(minutes)}
+            options={[
+              { value: '0', label: t('No limit') },
+              ...[5, 10, 15, 30, 45].map(n => ({ value: String(n), label: tf('{n} min', { n }) })),
+            ]}
+            onValueChange={value => setMinutes(Number(value))} />
         </div>
       </div>
       <p className="text-sm text-muted-foreground">{t('People are split at random. Hosts stay in the main room and can move anyone.')}</p>
@@ -104,10 +105,9 @@ function Manage({ rooms, plan, room, everyone }: { rooms: BreakoutRooms; plan: B
               {members.map(person => (
                 <li key={person.identity} className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate"><bdi>{person.isLocal ? tf('{name} (you)', { name: person.name }) : person.name}</bdi></span>
-                  <select aria-label={tf('Room for {name}', { name: person.name })} className={cn(field, 'w-36 shrink-0')}
-                    value={group} onChange={event => void rooms.move(person.identity, Number(event.target.value))}>
-                    {groups.map(choice => <option key={choice} value={choice}>{roomName(choice)}</option>)}
-                  </select>
+                  <Combobox aria-label={tf('Room for {name}', { name: person.name })} className="w-36 shrink-0" align="end"
+                    value={String(group)} options={groups.map(choice => ({ value: String(choice), label: roomName(choice) }))}
+                    onValueChange={value => void rooms.move(person.identity, Number(value))} />
                 </li>
               ))}
             </ul>

@@ -37,6 +37,9 @@ if (typeof window !== 'undefined') {
     thresholds = [];
   });
 
+  // jsdom lays nothing out: lists that keep their highlighted option in view have nothing to scroll.
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = function scrollIntoView() {};
+
   // Mock ResizeObserver
   global.ResizeObserver = vi.fn(class {
     observe = vi.fn();

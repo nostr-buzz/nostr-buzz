@@ -3501,4 +3501,8 @@ export const ar: Record<string, string> = {
   "Unmuted": "أُلغي الكتم",
   "Archived": "أُرشفت",
   "Unarchived": "أُخرجت من الأرشيف",
+  "Choose…": "اختر…",
+  "Nothing found": "لا توجد نتائج",
+  "Search languages": "ابحث عن لغة",
+  "Choose the speaker in your device’s sound controls.": "اختر مكبّر الصوت من إعدادات الصوت في جهازك.",
 };

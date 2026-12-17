@@ -34,8 +34,8 @@ import {
 import { HapticPress } from '@/components/HapticPress';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
+import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
@@ -630,16 +630,10 @@ function TrustScoreSetting() {
             <span className="block font-medium">{t('Let in by trust score')}</span>
             <span className="mt-0.5 block text-sm text-muted-foreground">{t('Shows people outside your network with this score or more')}</span>
           </span>
-          <Select value={String(threshold)} onValueChange={(value) => setThreshold(Number(value))}>
-            <SelectTrigger className="min-w-24 shrink-0 rounded-full" aria-label={t('Let in by trust score')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {TRUST_THRESHOLDS.map((value) => (
-                <SelectItem key={value} value={String(value)}>{value ? `${value}+` : t('Off')}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Combobox size="sm" align="end" className="w-fit min-w-24 shrink-0 rounded-full" aria-label={t('Let in by trust score')}
+            value={String(threshold)}
+            options={TRUST_THRESHOLDS.map((value) => ({ value: String(value), label: value ? `${value}+` : t('Off') }))}
+            onValueChange={(value) => setThreshold(Number(value))} />
         </div>
       )}
     </>
@@ -683,16 +677,10 @@ function SafetySection() {
       />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Disappearing messages')} description={t('For new chats you start')} />
-        <Select value={String(defaultTimer)} onValueChange={(value) => setDefaultTimer(Number(value))}>
-          <SelectTrigger className="min-w-28 shrink-0 rounded-full" aria-label={t('Disappearing messages for new chats')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {TIMER_OPTIONS.map((option) => (
-              <SelectItem key={option.seconds} value={String(option.seconds)}>{t(option.label)}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Combobox size="sm" align="end" className="w-fit min-w-28 shrink-0 rounded-full" aria-label={t('Disappearing messages for new chats')}
+          value={String(defaultTimer)}
+          options={TIMER_OPTIONS.map((option) => ({ value: String(option.seconds), label: t(option.label) }))}
+          onValueChange={(value) => setDefaultTimer(Number(value))} />
       </div>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline
