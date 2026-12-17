@@ -1,9 +1,9 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
-import { Loader2, Plus, RefreshCw } from 'lucide-react';
+import { Bell, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { pageScrollSurface } from '@/lib/keptPages';
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
@@ -21,12 +21,34 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { FeedProblem, useDvmFeed } from '@/hooks/useDvmFeeds';
 import { useFollowedTopics } from '@/hooks/useLists';
+import { useSectionCounts } from '@/hooks/useSectionCounts';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
 import type { SavedFeed } from '@/lib/social/dvmFeeds';
 import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
+
+/**
+ * Phones have no rail, so the activity counted on the Hive tab gets its own way in here. The
+ * count is the tab's: new notifications and badges, both listed under All.
+ */
+function NotificationsButton() {
+  const count = useSectionCounts().social;
+  const label = t('Notifications');
+  return (
+    <Button asChild variant="ghost" size="icon" className="relative size-11 shrink-0 rounded-full bg-muted hover:bg-accent md:hidden">
+      <Link to="/social/notifications" title={label} aria-label={count ? tf('{label} ({n} new)', { label, n: count }) : label}>
+        <Bell aria-hidden="true" className="size-5" />
+        {count > 0 && (
+          <span aria-hidden="true" className="absolute -end-1 -top-1 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-bold text-primary-foreground ring-2 ring-card">
+            {count > 99 ? '99+' : count}
+          </span>
+        )}
+      </Link>
+    </Button>
+  );
+}
 
 /** 'following', 'global', 'topics', or a saved custom feed's address. */
 type HomeMode = string;
@@ -155,12 +177,13 @@ export default function SocialHome() {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
-          <h1 className="me-auto flex items-center gap-2 font-display text-xl font-bold">
+          <h1 className="me-auto flex min-w-0 items-center gap-2 font-display text-xl font-bold">
             <HiveIcon aria-hidden="true" className="size-6 shrink-0 text-amber-700 dark:text-amber-400" />
-            {t('Hive')}
+            <span className="truncate">{t('Hive')}</span>
           </h1>
-          <HeaderSearchButton className="md:hidden" />
-          {user && <div className="md:hidden"><AccountMenu /></div>}
+          <HeaderSearchButton className="shrink-0 md:hidden" />
+          {user && <NotificationsButton />}
+          {user && <div className="shrink-0 md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>
 
