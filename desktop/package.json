@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "description": "nostr.buzz for Mac, Windows and Linux",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build"
+    "prepare:connect": "node build-buzz-connect.mjs",
+    "dev": "npm run prepare:connect && tauri dev",
+    "build": "npm run prepare:connect && tauri build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0"

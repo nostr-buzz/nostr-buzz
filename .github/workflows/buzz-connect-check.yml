@@ -1,4 +1,4 @@
-name: Buzz Connect preview checks
+name: Buzz Connect checks
 on:
   pull_request:
     paths:
@@ -6,6 +6,7 @@ on:
       - 'src/lib/desktop.ts'
       - 'src/pages/MorePage.tsx'
       - '.github/workflows/buzz-connect-check.yml'
+      - '.github/workflows/release.yml'
 permissions:
   contents: read
 jobs:
@@ -20,13 +21,29 @@ jobs:
       - run: npm ci
       - run: npm test
   desktop:
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    # Apple Silicon runners are sometimes never handed out and the job is cancelled. Like the
+    # release, a rerun goes to an Intel Mac instead: the engine builds for whichever Mac runs it.
+    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-15-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop/src-tauri -> target
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          # The bundled engine's workspace too, so its dependencies aren't compiled from
+          # scratch every run. The key follows the build script, which pins its revision.
+          workspaces: |
+            desktop/src-tauri -> target
+            desktop/.noscat-build/noscat -> target
+          key: ${{ hashFiles('desktop/build-buzz-connect.mjs') }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: node desktop/build-buzz-connect.mjs --test
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked
       - run: node --check desktop/connect-ui/connect.js

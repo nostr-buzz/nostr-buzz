@@ -248,7 +248,7 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
 fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(Updates::default()))
-        .manage(Mutex::new(connect::Connect::default()))
+        .manage(connect::Connect::default())
         .invoke_handler(tauri::generate_handler![update_state, update_check, update_install, connect::open_connect, connect::connect_command])
         // A second start (a nostr: link on Windows and Linux) brings the open window forward
         // and hands it the link.
