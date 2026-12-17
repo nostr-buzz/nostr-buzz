@@ -20,6 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 mod connect;
+mod received_files;
 
 const SITE: &str = "https://nostr.buzz";
 const HOST: &str = "nostr.buzz";
@@ -249,7 +250,8 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(Updates::default()))
         .manage(connect::Connect::default())
-        .invoke_handler(tauri::generate_handler![update_state, update_check, update_install, connect::open_connect, connect::connect_command])
+        .manage(Mutex::new(received_files::ReceivedFiles::default()))
+        .invoke_handler(tauri::generate_handler![update_state, update_check, update_install, connect::open_connect, connect::connect_command, received_files::received_save_begin, received_files::received_save_chunk, received_files::received_save_finish, received_files::received_save_cancel, received_files::received_open_saved])
         // A second start (a nostr: link on Windows and Linux) brings the open window forward
         // and hands it the link.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))

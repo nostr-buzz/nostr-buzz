@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "site",
-  "description": "What nostr.buzz itself may ask of the app: notifications, and the app's own updates.",
+  "description": "What nostr.buzz itself may ask of the app: notifications, updates, and explicitly chosen received-file saves.",
   "windows": [
     "main"
   ],
@@ -15,6 +15,11 @@
     "allow-update-state",
     "allow-update-check",
     "allow-update-install",
-    "allow-open-connect"
+    "allow-open-connect",
+    "allow-received-save-begin",
+    "allow-received-save-chunk",
+    "allow-received-save-finish",
+    "allow-received-save-cancel",
+    "allow-received-open-saved"
   ]
 }

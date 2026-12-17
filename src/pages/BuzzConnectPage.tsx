@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Copy, Download, FileUp, Link2, Monitor, Network, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Eye, FileUp, FolderOpen, Link2, Monitor, Network, Smartphone, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import QRCode from 'qrcode';
 
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
+import { receivedImageType } from '@/lib/buzz-connect/receivedPreview';
 import { CONNECT_PATH, inviteCode, readInvite, type Invite } from '@/lib/buzz-connect/signaling';
 import { MAX_FILE_BYTES, WebConnectSession, type SessionView, type TransferView } from '@/lib/buzz-connect/session';
 
@@ -39,6 +40,115 @@ function TransferStatus({ transfer }: { transfer: TransferView }) {
   );
 }
 
+type ReceivedFile = { name: string; url: string; blob: Blob };
+
+function ReceivedFileCard({ file, onDiscard, onBusy }: {
+  file: ReceivedFile;
+  onDiscard: () => void;
+  onBusy: (busy: boolean) => void;
+}) {
+  const [imageUrl, setImageUrl] = useState<string>();
+  const [preview, setPreview] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ id: string; canOpen: boolean }>();
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
+  const savingRef = useRef<AbortController | null>(null);
+  const desktop = window.nostrBuzzDesktop;
+  const bridge = desktop?.receivedFiles;
+
+  useEffect(() => {
+    let disposed = false;
+    let url: string | undefined;
+    void receivedImageType(file.blob).then(mime => {
+      if (disposed || !mime) return;
+      url = URL.createObjectURL(file.blob.slice(0, file.blob.size, mime));
+      setImageUrl(url);
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+      if (url) URL.revokeObjectURL(url);
+      savingRef.current?.abort();
+    };
+  }, [file.blob]);
+
+  async function save() {
+    if (savingRef.current) return;
+    if (!bridge) {
+      setFailed(true);
+      setMessage(t('Update the desktop app to save received files. You can still preview supported images here.'));
+      return;
+    }
+    const controller = new AbortController();
+    savingRef.current = controller;
+    onBusy(true);
+    setSaving(true);
+    setFailed(false);
+    setMessage('');
+    try {
+      const result = await bridge.save(file.name, file.blob, controller.signal);
+      if (controller.signal.aborted) return;
+      if (result === null) {
+        setMessage(t('Save cancelled. The received file is still available.'));
+      } else {
+        setSaved(result);
+        setMessage(t('File saved successfully.'));
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setFailed(true);
+        setMessage(t('Could not save the file. Check the destination and try again.'));
+      }
+    } finally {
+      savingRef.current = null;
+      if (!controller.signal.aborted) {
+        setSaving(false);
+        onBusy(false);
+      }
+    }
+  }
+
+  async function openSaved(reveal: boolean) {
+    if (!saved || !bridge) return;
+    try {
+      await (reveal ? bridge.reveal(saved.id) : bridge.open(saved.id));
+    } catch {
+      setFailed(true);
+      setMessage(t('Could not locate the saved file. Save it again and try again.'));
+    }
+  }
+
+  return (
+    <section className={panel}>
+      <h2 className="text-xl font-semibold">{t('Received file')}</h2>
+      <p className="break-all font-medium">{file.name}</p>
+      <p className="text-sm text-muted-foreground">{formatBytes(file.blob.size)} · {t('SHA-256 verified')}</p>
+      {preview && imageUrl && !previewFailed && (
+        <div className="rounded-xl border bg-muted/30 p-2">
+          <img src={imageUrl} alt={file.name} className="mx-auto max-h-[60vh] max-w-full rounded-lg object-contain" onError={() => setPreviewFailed(true)} />
+        </div>
+      )}
+      {previewFailed && <p role="status" className="text-sm text-muted-foreground">{t('This image could not be previewed. Save it and open it on your device.')}</p>}
+      <div className="flex flex-wrap gap-2">
+        {desktop ? (
+          <Button onClick={() => void save()} disabled={saving}><Download className="size-4" />{saving ? t('Saving…') : t('Save file')}</Button>
+        ) : (
+          <Button asChild><a href={file.url} download={file.name}><Download className="size-4" />{t('Save file')}</a></Button>
+        )}
+        {imageUrl && !previewFailed && <Button variant="outline" aria-expanded={preview} onClick={() => setPreview(value => !value)}><Eye className="size-4" />{preview ? t('Hide preview') : t('Preview image')}</Button>}
+        {saved && bridge && <>
+          {saved.canOpen && <Button variant="outline" disabled={saving} onClick={() => void openSaved(false)}>{t('Open file')}</Button>}
+          <Button variant="outline" disabled={saving} onClick={() => void openSaved(true)}><FolderOpen className="size-4" />{t('Show in folder')}</Button>
+        </>}
+        <Button variant="outline" onClick={onDiscard} disabled={saving}>{t('Discard')}</Button>
+      </div>
+      {message && <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>{message}</p>}
+      <p className="text-xs text-muted-foreground">{t('Save the file before leaving this page. Only open files you trust.')}</p>
+    </section>
+  );
+}
+
 export default function BuzzConnectPage() {
   useSeoMeta({ title: 'Buzz Connect · nostr.buzz', robots: 'noindex' });
   const location = useLocation();
@@ -47,7 +157,8 @@ export default function BuzzConnectPage() {
   const [link, setLink] = useState('');
   const [qr, setQr] = useState('');
   const [note, setNote] = useState('');
-  const [received, setReceived] = useState<{ name: string; url: string; size: number } | null>(null);
+  const [received, setReceived] = useState<ReceivedFile | null>(null);
+  const [savingReceived, setSavingReceived] = useState(false);
   const session = useRef<WebConnectSession | null>(null);
   const receivedUrl = useRef<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -99,7 +210,7 @@ export default function BuzzConnectPage() {
       if (receivedUrl.current) URL.revokeObjectURL(receivedUrl.current);
       const url = URL.createObjectURL(blob);
       receivedUrl.current = url;
-      setReceived({ name, url, size: blob.size });
+      setReceived({ name, url, blob });
     });
     session.current = next;
     if (!invite) {
@@ -208,25 +319,14 @@ export default function BuzzConnectPage() {
             {view.transfer && <TransferStatus transfer={view.transfer} />}
             {view.transfer?.phase === 'offer' && (
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => { forgetReceived(); session.current?.accept(); }}>{t('Accept file')}</Button>
+                <Button disabled={savingReceived} onClick={() => { forgetReceived(); session.current?.accept(); }}>{t('Accept file')}</Button>
                 <Button variant="outline" onClick={() => session.current?.reject()}>{t('Decline file')}</Button>
               </div>
             )}
             {busy && view.transfer?.phase !== 'offer' && <p className="text-xs text-muted-foreground">{t('Disconnect to cancel. Incomplete files are discarded.')}</p>}
           </section>
         )}
-        {received && (
-          <section className={panel}>
-            <h2 className="text-xl font-semibold">{t('Received file')}</h2>
-            <p className="break-all font-medium">{received.name}</p>
-            <p className="text-sm text-muted-foreground">{formatBytes(received.size)} · {t('SHA-256 verified')}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild><a href={received.url} download={received.name}><Download className="size-4" />{t('Save file')}</a></Button>
-              <Button variant="outline" onClick={forgetReceived}>{t('Discard')}</Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{t('Save the file before leaving this page. Only open files you trust.')}</p>
-          </section>
-        )}
+        {received && <ReceivedFileCard key={received.url} file={received} onDiscard={forgetReceived} onBusy={setSavingReceived} />}
         {note && <p role="status" className="break-words text-sm text-muted-foreground">{note}</p>}
         <p className="px-1 text-xs leading-relaxed text-muted-foreground">{t('Pairing uses encrypted Nostr messages and disposable device keys. File bytes travel over encrypted WebRTC, not Nostr or Blossom. Direct connections may fail across restrictive networks; there is no upload fallback.')}</p>
         {native && (

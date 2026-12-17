@@ -23,9 +23,16 @@ export interface DesktopUpdateBridge {
   install(): Promise<unknown>;
 }
 
+/** Explicit native Save As and access only to the last successfully saved Buzz Connect file. */
+export interface DesktopReceivedFilesBridge {
+  save(name: string, blob: Blob, signal?: AbortSignal): Promise<{ id: string; canOpen: boolean } | null>;
+  open(id: string): Promise<void>;
+  reveal(id: string): Promise<void>;
+}
+
 declare global {
   interface Window {
-    nostrBuzzDesktop?: { readonly version: string; readonly update?: DesktopUpdateBridge; readonly connect?: { open(): Promise<void> } };
+    nostrBuzzDesktop?: { readonly version: string; readonly update?: DesktopUpdateBridge; readonly connect?: { open(): Promise<void> }; readonly receivedFiles?: DesktopReceivedFilesBridge };
   }
 }
 
