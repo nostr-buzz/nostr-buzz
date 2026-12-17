@@ -24,10 +24,10 @@ import { HeaderAction } from '@/components/HeaderAction';
 import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
 import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
@@ -587,19 +587,15 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
               <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
                 <Input id={ids.amount} inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} placeholder="0"
                   aria-label={t('Price')} aria-invalid={!!error} aria-describedby={error ? ids.error : undefined} dir="ltr" />
-                <Select value={form.currency} onValueChange={(currency) => set({ currency })}>
-                  <SelectTrigger id={ids.currency} aria-label={t('Currency')} className="w-24"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {currencies.map((code) => <SelectItem key={code} value={code}>{code === 'SAT' ? 'sats' : code}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <Select value={form.frequency} onValueChange={(frequency) => set({ frequency })}>
-                  <SelectTrigger id={ids.frequency} aria-label={t('How often')} className="max-sm:col-span-2 sm:w-36"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {FREQUENCIES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label()}</SelectItem>)}
-                    {!FREQUENCIES.some((item) => item.value === form.frequency) && <SelectItem value={form.frequency}>{form.frequency}</SelectItem>}
-                  </SelectContent>
-                </Select>
+                <Combobox id={ids.currency} size="sm" aria-label={t('Currency')} className="w-24" value={form.currency}
+                  options={currencies.map((code) => ({ value: code, label: code === 'SAT' ? 'sats' : code }))}
+                  onValueChange={(currency) => set({ currency })} />
+                <Combobox id={ids.frequency} size="sm" aria-label={t('How often')} className="max-sm:col-span-2 sm:w-36" value={form.frequency}
+                  options={[
+                    ...FREQUENCIES.map((item) => ({ value: item.value, label: item.label() })),
+                    ...(FREQUENCIES.some((item) => item.value === form.frequency) ? [] : [{ value: form.frequency, label: form.frequency }]),
+                  ]}
+                  onValueChange={(frequency) => set({ frequency })} />
               </div>
               {error ? <p id={ids.error} className="text-sm text-destructive">{error}</p>
                 : !form.amount.trim() && <p className="text-sm text-muted-foreground">{t('Leave it empty to take offers.')}</p>}

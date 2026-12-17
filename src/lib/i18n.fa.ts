@@ -3501,4 +3501,8 @@ export const fa: Record<string, string> = {
   "Unmuted": "صدا وصل شد",
   "Archived": "بایگانی شد",
   "Unarchived": "از بایگانی درآمد",
+  "Choose…": "انتخاب کنید…",
+  "Nothing found": "چیزی پیدا نشد",
+  "Search languages": "جستجوی زبان",
+  "Choose the speaker in your device’s sound controls.": "بلندگو را از تنظیمات صدای دستگاه انتخاب کنید.",
 };

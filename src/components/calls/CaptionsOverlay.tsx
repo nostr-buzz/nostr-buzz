@@ -1,13 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
-import { Captions } from 'lucide-react';
+import { Captions, Languages, ScanSearch } from 'lucide-react';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { CAPTION_LANGUAGES, captionLanguage, type CaptionLanguage } from '@/lib/captions/languages';
 import { canTranslatePair, pairTranslator } from '@/lib/translate';
 import { cn } from '@/lib/utils';
 import type { CaptionLine, CaptionsState } from './useLiveCaptions';
 
-import { t, tf } from '@/lib/i18n';
+import { language as appLanguage, t, tf } from '@/lib/i18n';
+
+type Spoken = CaptionLanguage | '' | 'auto';
+
+/** Each language under its own name, found by its code and its English or app-language name too. */
+function languageOptions(): ComboboxOption<CaptionLanguage>[] {
+  let names: Intl.DisplayNames[] = [];
+  try {
+    names = [new Intl.DisplayNames([appLanguage()], { type: 'language' }), new Intl.DisplayNames(['en'], { type: 'language' })];
+  } catch {
+    // Searching by the languages' own names still works.
+  }
+  return (Object.entries(CAPTION_LANGUAGES) as [CaptionLanguage, string][]).map(([code, name]) => ({
+    value: code,
+    label: name,
+    keywords: [code, ...names.map(list => list.of(code) ?? '')],
+  }));
+}
 
 // Long sentences show their end, where the words are coming in.
 const LONGEST = 160;
@@ -68,37 +86,35 @@ export function CaptionChoices() {
   });
   const spokenId = useId();
   const targetId = useId();
-  const select = 'min-h-11 w-full rounded-md border bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
-  const languages = Object.entries(CAPTION_LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>);
+  const languages = languageOptions();
   // A choice is a tap: the moment the browser allows a translation model to download.
-  const prepare = (from: string, to: string) => {
-    const said = captionLanguage(from as CaptionLanguage | '' | 'auto');
+  const prepare = (from: Spoken, to: string) => {
+    const said = captionLanguage(from);
     if (said !== 'auto' && to && said !== to) void pairTranslator(said, to);
   };
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
         <label htmlFor={spokenId} className="text-sm font-medium">{t('Spoken language')}</label>
-        <select id={spokenId} value={spoken} className={select} onChange={event => {
-          const value = event.target.value as CaptionLanguage | '' | 'auto';
-          updateSettings({ captionLanguage: value });
-          prepare(value, target);
-        }}>
-          <option value="">{t('Same as app')}</option>
-          <option value="auto">{t('Detect')}</option>
-          {languages}
-        </select>
+        <Combobox<Spoken> id={spokenId} value={spoken} icon={<Languages />} searchPlaceholder={t('Search languages')}
+          options={[
+            { value: '', label: t('Same as app') },
+            { value: 'auto', label: t('Detect'), icon: <ScanSearch /> },
+            ...languages,
+          ]}
+          onValueChange={value => {
+            updateSettings({ captionLanguage: value });
+            prepare(value, target);
+          }} />
       </div>
       <div className="grid gap-1.5">
         <label htmlFor={targetId} className="text-sm font-medium">{t('Translate to')}</label>
-        <select id={targetId} value={target} className={select} onChange={event => {
-          const value = event.target.value as CaptionLanguage | '';
-          updateSettings({ captionTranslate: value });
-          prepare(spoken, value);
-        }}>
-          <option value="">{t('Don’t translate')}</option>
-          {languages}
-        </select>
+        <Combobox<CaptionLanguage | ''> id={targetId} value={target} icon={<Languages />} searchPlaceholder={t('Search languages')}
+          options={[{ value: '', label: t('Don’t translate') }, ...languages]}
+          onValueChange={value => {
+            updateSettings({ captionTranslate: value });
+            prepare(spoken, value);
+          }} />
         {target && said !== target && !translates && (
           <p className="text-xs text-muted-foreground">{t('This browser can’t translate into this language. Captions stay as spoken.')}</p>
         )}

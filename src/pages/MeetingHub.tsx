@@ -9,6 +9,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { CalendarReminder, HostSchedules } from '@/components/meeting/MeetingSchedule';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -184,12 +185,12 @@ function CreateRoom({ user, active }: { user: NonNullable<ReturnType<typeof useC
             </div>
             {starts.length > 1 && <div className="space-y-2">
               <Label htmlFor="meeting-offset">{t('Choose which occurrence')}</Label>
-              <select id="meeting-offset" value={startsAt} disabled={busy} className="h-12 w-full rounded-xl border border-input bg-background px-3"
-                onChange={e => setLaterStart(Number(e.target.value) === starts[1])}>
-                {starts.map(start => <option key={start} value={start}>{formatStart(start, locale())}</option>)}
-              </select>
+              <Combobox id="meeting-offset" value={String(startsAt)} disabled={busy} size="lg"
+                options={starts.map(start => ({ value: String(start), label: formatStart(start, locale()) }))}
+                onValueChange={value => { setLaterStart(Number(value) === starts[1]); setError(undefined); }} />
             </div>}
-            <CalendarReminder value={reminderMinutes} onChange={setReminder} disabled={busy} />
+            {/* Lists don't send the form a change event, so they clear its error themselves. */}
+            <CalendarReminder value={reminderMinutes} onChange={value => { setReminder(value); setError(undefined); }} disabled={busy} />
           </div>}
         </div>
 

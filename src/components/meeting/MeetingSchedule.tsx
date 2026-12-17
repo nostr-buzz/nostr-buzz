@@ -7,6 +7,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
 import { locale, t, tf } from '@/lib/i18n';
 import { meetingPath } from '@/lib/meetings/api';
@@ -19,16 +20,16 @@ export function CalendarReminder({ value, onChange, disabled }: {
   const id = useId();
   return <div className="space-y-2">
     <Label htmlFor={id}>{t('Calendar reminder')}</Label>
-    <select id={id} value={value ?? ''} disabled={disabled}
-      onChange={event => onChange(reminderOptions.find(m => String(m) === event.target.value) ?? null)}
-      className="h-11 w-full rounded-md border border-input bg-background px-3 focus-visible:ring-2 focus-visible:ring-ring">
-      <option value="">{t('No reminder')}</option>
-      {reminderOptions.map(m => {
-        const unit = m === 1440 ? 'day' : m === 60 ? 'hour' : 'minute';
-        const duration = new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'long' }).format(unit === 'minute' ? m : 1);
-        return <option key={m} value={m}>{tf('{duration} before', { duration })}</option>;
-      })}
-    </select>
+    <Combobox id={id} value={value === null ? '' : String(value)} disabled={disabled}
+      onValueChange={next => onChange(reminderOptions.find(m => String(m) === next) ?? null)}
+      options={[
+        { value: '', label: t('No reminder') },
+        ...reminderOptions.map(m => {
+          const unit = m === 1440 ? 'day' : m === 60 ? 'hour' : 'minute';
+          const duration = new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'long' }).format(unit === 'minute' ? m : 1);
+          return { value: String(m), label: tf('{duration} before', { duration }) };
+        }),
+      ]} />
   </div>;
 }
 

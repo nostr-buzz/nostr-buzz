@@ -43,19 +43,25 @@ function openComposer() {
   return { onPublished, refresh: () => view.rerender(form()) };
 }
 const button = (name: string) => screen.getByRole('button', { name });
-const audience = (value: 'friends' | 'public') => fireEvent.change(screen.getByLabelText('Audience'), { target: { value } });
+/** Opens a list by its label and taps one of its options. */
+async function choose(label: string, option: string) {
+  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(await screen.findByRole('option', { name: option }));
+  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+}
+const audience = (value: 'friends' | 'public') => choose('Audience', value === 'friends' ? 'Close friends' : 'Public');
 const typeStory = () => fireEvent.change(screen.getByLabelText('Story text'), { target: { value: 'Draft' } });
 const toggle = (name: RegExp) => fireEvent.click(screen.getByRole('switch', { name }));
 
-test('the composer enables close-friends reads only while the private audience is selected', () => {
+test('the composer enables close-friends reads only while the private audience is selected', async () => {
   vi.mocked(useCloseFriends).mockClear();
   openComposer();
   typeStory();
   expect(useCloseFriends).toHaveBeenLastCalledWith(false);
   expect(useCloseFriends).not.toHaveBeenCalledWith(true);
-  audience('friends');
+  await audience('friends');
   expect(useCloseFriends).toHaveBeenLastCalledWith(true);
-  audience('public');
+  await audience('public');
   expect(useCloseFriends).toHaveBeenLastCalledWith(false);
 });
 
@@ -67,9 +73,12 @@ test('camera and gallery use separate inputs; the preview and public payload use
   expect(screen.getByLabelText('Record video')).toHaveAttribute('accept', 'video/*');
   expect(screen.getByLabelText('Record video')).toHaveAttribute('capture', 'environment');
   expect(screen.getByLabelText('Take photo')).toHaveAttribute('capture', 'environment');
-  const expiry = screen.getByLabelText<HTMLSelectElement>('Expires after');
-  expect([...expiry.options].map(option => option.value)).toEqual(['1', '6', '12', '24']);
-  expect(expiry.value).toBe('24');
+  const expiry = screen.getByLabelText('Expires after');
+  expect(expiry).toHaveTextContent('24 hours');
+  fireEvent.click(expiry);
+  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['1 hour', '6 hours', '12 hours', '24 hours']);
+  fireEvent.click(expiry);
+  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   const file = new File(['frame'], 'clip.webm', { type: 'video/webm' });
   fireEvent.change(gallery, { target: { files: [file] } });
   const preview = screen.getByLabelText(file.name).parentElement;
@@ -77,7 +86,7 @@ test('camera and gallery use separate inputs; the preview and public payload use
   expect(preview).toHaveStyle({ filter: storyFilterStyle('warm') });
   fireEvent.click(button('Mono'));
   expect(preview).toHaveStyle({ filter: storyFilterStyle('mono') });
-  fireEvent.change(expiry, { target: { value: '6' } });
+  await choose('Expires after', '6 hours');
   fireEvent.change(screen.getByLabelText('Caption (optional)'), { target: { value: 'A caption' } });
   fireEvent.click(button('Publish'));
   await waitFor(() => expect(onPublished).toHaveBeenCalledWith(slide));
@@ -90,7 +99,7 @@ test('name and npub selection survive publish failure; retry keeps the audience 
   send.mockRejectedValueOnce(new Error('Relay offline'));
   const { onPublished } = openComposer();
   typeStory();
-  audience('friends');
+  await audience('friends');
   const search = screen.getByRole('searchbox');
   fireEvent.change(search, { target: { value: 'sAm' } });
   toggle(/Sam/);
@@ -138,7 +147,7 @@ test('explicit saves require a membership change and can be retried without publ
   privacy.friends = [sam, ada];
   saveFriends.mockRejectedValueOnce(new Error('Signer cancelled'));
   openComposer();
-  audience('friends');
+  await audience('friends');
   toggle(/Sam/);
   toggle(/Sam/);
   expect(button('Save list')).toBeDisabled();
@@ -157,7 +166,7 @@ test('private sharing requires support and a nonempty audience; public sharing i
   privacy.friends = [author];
   const { refresh, onPublished } = openComposer();
   typeStory();
-  audience('friends');
+  await audience('friends');
   expect(button('Publish')).toBeDisabled();
   privacy.isLoading = false;
   privacy.supported = false;
@@ -167,7 +176,7 @@ test('private sharing requires support and a nonempty audience; public sharing i
   refresh();
   expect(button('Publish')).toBeDisabled();
   toggle(/Ada/);
-  audience('public');
+  await audience('public');
   fireEvent.click(button('Publish'));
   await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
   expect(saveFriends).not.toHaveBeenCalled();
@@ -179,7 +188,7 @@ test('a failed read followed by recovery cannot replace the saved list with a on
   privacy.friends = [ada];
   const { refresh, onPublished } = openComposer();
   typeStory();
-  audience('friends');
+  await audience('friends');
   expect(screen.getByRole('switch', { name: /Ada/ })).not.toBeChecked();
   toggle(/Sam/);
   expect(button('Save list')).toBeDisabled();
@@ -198,7 +207,7 @@ test('switching accounts while a save is pending discards the old draft and stop
   saveFriends.mockReturnValueOnce(pending.promise);
   const { refresh, onPublished } = openComposer();
   typeStory();
-  audience('friends');
+  await audience('friends');
   toggle(/Ada/);
   fireEvent.click(button('Save and publish'));
   expect(saveFriends).toHaveBeenCalledTimes(1);
@@ -207,7 +216,7 @@ test('switching accounts while a save is pending discards the old draft and stop
   refresh();
   await act(async () => { pending.resolve(); await pending.promise; });
   expect(screen.getByLabelText('Story text')).toHaveValue('');
-  audience('friends');
+  await audience('friends');
   expect(screen.getByRole('switch', { name: /Ada/ })).not.toBeChecked();
   expect(send).not.toHaveBeenCalled();
   expect(onPublished).not.toHaveBeenCalled();
@@ -217,7 +226,7 @@ test('a refused list save stops the private publish and preserves the exact reci
   saveFriends.mockRejectedValueOnce(new Error('List write declined'));
   const { onPublished } = openComposer();
   typeStory();
-  audience('friends');
+  await audience('friends');
   toggle(/Sam/);
   fireEvent.click(button('Save and publish'));
   await screen.findByText('List write declined');

@@ -15,11 +15,11 @@ import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { HeaderAction } from '@/components/HeaderAction';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -219,12 +219,8 @@ function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; onCreated
             </div>
             <div className="space-y-2">
               <Label>{t('Relay')}</Label>
-              <Select value={relay} onValueChange={setRelay}>
-                <SelectTrigger className="w-full" aria-label={t('Relay')}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {GROUP_RELAYS.map((item) => <SelectItem key={item} value={item}>{relayHost(item)}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Combobox size="sm" aria-label={t('Relay')} value={relay}
+                options={GROUP_RELAYS.map((item) => ({ value: item, label: relayHost(item) }))} onValueChange={setRelay} />
             </div>
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor={openId} className="flex-1">

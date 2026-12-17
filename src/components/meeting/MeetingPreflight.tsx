@@ -1,6 +1,7 @@
 import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { cn } from '@/lib/utils';
 import { captureOptions, deviceError, type MeetingDeviceChoice, type MeetingInput } from './meetingPreflightMedia';
@@ -193,16 +194,17 @@ function DeviceInput({ device, devices, enabled, deviceId, disabled, change, onR
         }}>
         <Icon aria-hidden="true" /> {enabled ? t('On') : t('Off')}
       </Button>
-      <select aria-label={camera ? t('Camera device') : t('Microphone device')} value={deviceId ?? ''} disabled={disabled}
-        className="h-11 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        onChange={event => {
+      <Combobox aria-label={camera ? t('Camera device') : t('Microphone device')} value={deviceId ?? ''} disabled={disabled}
+        icon={camera ? <Video /> : <Mic />} size="lg"
+        options={[
+          { value: '', label: camera ? t('Camera: system default') : t('Microphone: system default') },
+          ...(deviceId && !options.some(d => d.deviceId === deviceId) ? [{ value: deviceId, label: camera ? t('Selected camera') : t('Selected microphone') }] : []),
+          ...options.map((d, i) => ({ value: d.deviceId, label: d.label || `${label} ${i + 1}` })),
+        ]}
+        onValueChange={next => {
           setError('');
-          change({ [camera ? 'cameraId' : 'microphoneId']: event.target.value || undefined });
-        }}>
-        <option value="">{camera ? t('Camera: system default') : t('Microphone: system default')}</option>
-        {deviceId && !options.some(d => d.deviceId === deviceId) && <option value={deviceId}>{camera ? t('Selected camera') : t('Selected microphone')}</option>}
-        {options.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${label} ${i + 1}`}</option>)}
-      </select>
+          change({ [camera ? 'cameraId' : 'microphoneId']: next || undefined });
+        }} />
     </div>
   );
   const preview = enabled && !disabled ? (

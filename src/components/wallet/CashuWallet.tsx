@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SatsInput } from '@/components/wallet/SatsInput';
@@ -10,7 +11,6 @@ import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { BitcoinRate } from '@/components/wallet/BitcoinRate';
@@ -450,10 +450,10 @@ function AddDialog({ mints, onOpenChange }: { mints: string[]; onOpenChange: (op
           <DialogBody className="space-y-3">
             <AmountInput value={amount} onChange={setAmount} />
             {mints.length > 1 && (
-              <Select value={mint} onValueChange={setMint}>
-                <SelectTrigger aria-label={t('Mint')} dir="ltr"><SelectValue /></SelectTrigger>
-                <SelectContent>{mints.map((item) => <SelectItem key={item} value={item} dir="ltr">{mintHost(item)}</SelectItem>)}</SelectContent>
-              </Select>
+              <div dir="ltr">
+                <Combobox size="sm" className="w-fit" contentClassName="[direction:ltr]" aria-label={t('Mint')} value={mint}
+                  options={mints.map((item) => ({ value: item, label: mintHost(item) }))} onValueChange={setMint} />
+              </div>
             )}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </DialogBody>
