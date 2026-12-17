@@ -79,6 +79,7 @@ const EmojiPacksPage = lazy(pages.emojis);
 const SettingsPage = lazy(pages.settings);
 const WalletPage = lazy(pages.wallet);
 const PaymentLinkPage = lazy(() => import("./pages/PaymentLinkPage"));
+const BuzzConnectPage = lazy(() => import("./pages/BuzzConnectPage"));
 const JoinPage = lazy(pages.join);
 const PeoplePage = lazy(pages.people);
 const FollowPacksPage = lazy(pages.packs);
@@ -181,6 +182,7 @@ const OTHER_PAGES = (
     <Route path="/social/more" element={<Navigate to={MORE_PATH} replace />} />
     {/* Wallet connections live in WalletProvider; sheets and payment intents end when the page closes. */}
     <Route path="/wallet" element={loading(<WalletPage />)} />
+    <Route path="/buzz-connect" element={loading(<BuzzConnectPage />)} />
     <Route path="/emojis" element={<Navigate to="/social/emojis" replace />} />
     <Route element={<StoriesProvider><Outlet /></StoriesProvider>}>
       <Route path="/:nip19" element={loading(<NIP19Page />, true)} />

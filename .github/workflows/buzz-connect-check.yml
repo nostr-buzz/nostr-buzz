@@ -4,6 +4,9 @@ on:
     paths:
       - 'desktop/**'
       - 'src/lib/desktop.ts'
+      - 'src/lib/buzz-connect/**'
+      - 'src/pages/BuzzConnectPage.tsx'
+      - 'src/AppRouter.tsx'
       - 'src/pages/MorePage.tsx'
       - '.github/workflows/buzz-connect-check.yml'
       - '.github/workflows/release.yml'

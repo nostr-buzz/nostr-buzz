@@ -574,3 +574,8 @@ Brainstorm), at least 4 walls drawn when a game ended by leaving, and count at m
 same two people. Totals are published as [NIP-85](https://github.com/nostr-protocol/nips/blob/master/85.md)
 kind `30382` assertions (`d` = player, `game_points`, `game_wins`) by the server's games key, which
 signs a kind `0` named "nostr.buzz games".
+
+
+## Buzz Connect browser pairing
+
+The phone/computer mode exchanges short-lived application messages inside existing NIP-17 kind 14 rumors, NIP-59 kind 13 seals and kind 1059 gift wraps (NIP-44). No new event kind is allocated. All keys are disposable session device keys; signed-in Nostr identities and the DM inbox are not used. The encrypted rumor content contains `protocol: buzz-connect-webrtc-v1`, the one-time invitation `secret`, `expires`, and `signal` (`join`, `offer`, `answer`, or `decline`). Offer and answer carry SDP; a receiver verifies the gift wrap, seal signature, rumor hash, sender binding, invitation, recipient and expiry before handling it. Gift wraps carry a NIP-40 expiration tag. The host explicitly compares a pairing code and approves the guest. After connection the signaling subscription is closed. Binary file data is transmitted only over WebRTC, not in Nostr events.
