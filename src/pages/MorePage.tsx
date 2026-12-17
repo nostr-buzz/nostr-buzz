@@ -1,7 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
 import { ChevronRight, Settings, Network } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
@@ -110,13 +109,6 @@ const SHORTCUTS = [
 export function MorePage() {
   useSeoMeta({ title: t('More · nostr.buzz') });
   const nav = useSocialNav();
-  const connect = window.nostrBuzzDesktop?.connect;
-  const [connectError, setConnectError] = useState(false);
-  async function openConnect() {
-    if (!connect) return;
-    try { setConnectError(false); await connect.open(); }
-    catch { setConnectError(true); }
-  }
   const apps = sectionDestinations.flatMap(({ to, label, icon }) => {
     const item = nav.find(link => link.to === to);
     return item ? [{ ...item, label: t(label), icon }] : [];
@@ -141,10 +133,9 @@ export function MorePage() {
       </PageHeader>
       <main className="mx-auto max-w-5xl px-4 py-4 md:px-8 md:py-6">
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-          {connect && <li className="min-w-0"><button type="button" onClick={() => void openConnect()} className={cn(card, 'flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl bg-card p-4 text-start')}><span className="text-lg font-semibold">{t('Buzz Connect')}</span><span className={cn('grid size-9 place-items-center rounded-xl', TONE.amber)}><Network aria-hidden="true" className="size-6" /></span></button></li>}
+          <li className="min-w-0"><Link to="/buzz-connect" className={cn(card, 'flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl bg-card p-4 text-start')}><span className="text-lg font-semibold">{t('Buzz Connect')}</span><span className={cn('grid size-9 place-items-center rounded-xl', TONE.amber)}><Network aria-hidden="true" className="size-6" /></span></Link></li>
           {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
         </ul>
-        {connectError && <p role="alert" className="mt-3 text-sm text-destructive">{t('Could not open Buzz Connect. Try again.')}</p>}
         <div className="mt-7 grid items-start gap-7 md:grid-cols-2">
           {GROUPS.map(group => {
             const rows = rest.filter(({ entry }) => entry.group === group);
