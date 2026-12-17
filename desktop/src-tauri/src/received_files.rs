@@ -1,5 +1,6 @@
 //! Save verified WebRTC files from the hosted site without relying on WebView blob downloads.
 //! The site never supplies a destination path or gets general filesystem/opener permissions.
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,12 +13,73 @@ use tempfile::NamedTempFile;
 
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const CHUNK_BYTES: usize = 256 * 1024;
+/// File systems allow about 255 bytes per name, and Persian or Arabic letters take two each.
+const MAX_NAME_BYTES: usize = 200;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+/// The chosen file itself, written directly. Removed again unless the save finishes.
+struct DirectFile {
+    file: File,
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Drop for DirectFile {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+enum Output {
+    /// Beside the destination and renamed over it at the end, so an interrupted save never
+    /// truncates the chosen destination or leaves a partial final file.
+    Atomic(NamedTempFile),
+    /// When only the chosen file may be written (macOS privacy protection of Downloads, say,
+    /// declines a file beside it).
+    Direct(DirectFile),
+}
+
+impl Output {
+    fn create(target: &Path) -> Result<Self, String> {
+        let parent = target.parent().ok_or("Invalid destination.")?;
+        let mut builder = tempfile::Builder::new();
+        builder.prefix(".buzz-received-");
+        // Readable like any download (the umask still applies), not only by its owner.
+        #[cfg(unix)]
+        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+        if let Ok(temporary) = builder.tempfile_in(parent) {
+            return Ok(Output::Atomic(temporary));
+        }
+        let file = File::create(target).map_err(|e| format!("Could not create file: {e}"))?;
+        Ok(Output::Direct(DirectFile { file, path: target.to_path_buf(), keep: false }))
+    }
+
+    fn file(&mut self) -> &mut File {
+        match self {
+            Output::Atomic(temporary) => temporary.as_file_mut(),
+            Output::Direct(direct) => &mut direct.file,
+        }
+    }
+
+    fn finish(mut self, target: &Path) -> Result<(), String> {
+        self.file().sync_all().map_err(|e| e.to_string())?;
+        match self {
+            Output::Atomic(temporary) => {
+                // The native save dialog has already asked before replacing a file.
+                temporary.persist(target).map_err(|e| format!("Could not save file: {e}"))?;
+            }
+            Output::Direct(mut direct) => direct.keep = true,
+        }
+        Ok(())
+    }
+}
 
 struct PendingFile {
     id: String,
     target: PathBuf,
-    temporary: NamedTempFile,
+    output: Output,
     expected: u64,
     written: u64,
 }
@@ -44,7 +106,7 @@ fn authorize(window: &WebviewWindow) -> Result<(), String> {
 fn suggested_name(name: &str) -> String {
     let safe: String = name
         .chars()
-        .take(200)
+        .take(1024)
         .map(|c| {
             if c.is_control() || "/\\:*?\"<>|".contains(c)
                 || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -56,7 +118,22 @@ fn suggested_name(name: &str) -> String {
         })
         .collect();
     let safe = safe.trim().trim_matches('.');
-    if safe.is_empty() { "file".into() } else { safe.into() }
+    if safe.is_empty() {
+        return "file".into();
+    }
+    // A long name is shortened by bytes, not letters, and keeps its extension.
+    let ext = match safe.rfind('.') {
+        Some(dot) if dot > 0 && safe.len() - dot <= 16 => &safe[dot..],
+        _ => "",
+    };
+    let mut stem = String::new();
+    for c in safe[..safe.len() - ext.len()].chars() {
+        if stem.len() + c.len_utf8() + ext.len() > MAX_NAME_BYTES {
+            break;
+        }
+        stem.push(c);
+    }
+    format!("{}{ext}", stem.trim_end())
 }
 
 #[tauri::command]
@@ -92,11 +169,9 @@ pub async fn received_save_begin(
             let Some(path) = dialog.blocking_save_file() else { return Ok(None) };
             authorize(&window)?;
             let target = path.into_path().map_err(|e| e.to_string())?;
-            let parent = target.parent().ok_or("Invalid destination.")?;
-            let temporary = tempfile::Builder::new().prefix(".buzz-received-")
-                .tempfile_in(parent).map_err(|e| format!("Could not create file: {e}"))?;
+            let output = Output::create(&target)?;
             let id = NEXT_ID.fetch_add(1, Ordering::Relaxed).to_string();
-            Ok::<_, String>(Some(PendingFile { id, target, temporary, expected: size, written: 0 }))
+            Ok::<_, String>(Some(PendingFile { id, target, output, expected: size, written: 0 }))
         })();
         let mut state = state.lock().map_err(|_| "File save unavailable.")?;
         state.choosing = false;
@@ -129,7 +204,7 @@ pub async fn received_save_chunk(
     if offset != file.written || bytes.is_empty() || bytes.len() as u64 > file.expected - file.written {
         return Err("Unexpected file chunk.".into());
     }
-    file.temporary.write_all(&bytes).map_err(|e| e.to_string())?;
+    file.output.file().write_all(&bytes).map_err(|e| e.to_string())?;
     file.written += bytes.len() as u64;
     Ok(())
 }
@@ -148,10 +223,7 @@ pub async fn received_save_finish(
     if file.written != file.expected {
         return Err("Incomplete file.".into());
     }
-    file.temporary.as_file().sync_all().map_err(|e| e.to_string())?;
-    // The native save dialog handles replacement confirmation. Persist atomically so an
-    // interrupted write never truncates the chosen destination or leaves a partial final file.
-    file.temporary.persist(&file.target).map_err(|e| format!("Could not save file: {e}"))?;
+    file.output.finish(&file.target)?;
     let openable = can_open(&file.target);
     state.saved = Some((file.id, file.target));
     Ok(openable)
@@ -223,6 +295,39 @@ mod tests {
         assert_eq!(suggested_name("../photo.png"), "_photo.png");
         assert_eq!(suggested_name("..."), "file");
         assert_eq!(suggested_name("a\\b.jpg"), "a_b.jpg");
+        let long = suggested_name(&format!("{}.jpg", "عکس".repeat(100)));
+        assert!(long.len() <= MAX_NAME_BYTES && long.ends_with(".jpg"), "{long}");
+        assert!(suggested_name(&"x".repeat(500)).len() <= MAX_NAME_BYTES);
+    }
+
+    #[test]
+    fn an_unfinished_save_leaves_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("photo.png");
+        let mut output = Output::create(&target).unwrap();
+        assert!(matches!(output, Output::Atomic(_)));
+        output.file().write_all(b"part").unwrap();
+        drop(output);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+
+        let mut output = Output::create(&target).unwrap();
+        output.file().write_all(b"done").unwrap();
+        output.finish(&target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"done");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let plain = dir.path().join("plain.txt");
+            File::create(&plain).unwrap();
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&target), mode(&plain), "permissions like any new file");
+            std::fs::remove_file(plain).unwrap();
+        }
+
+        let direct = dir.path().join("direct.png");
+        let file = File::create(&direct).unwrap();
+        drop(Output::Direct(DirectFile { file, path: direct.clone(), keep: false }));
+        assert!(!direct.exists());
     }
 
     #[test]

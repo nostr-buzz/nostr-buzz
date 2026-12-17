@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Copy, Download, Eye, FileUp, FolderOpen, Link2, Monitor, Network, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, Copy, Download, ExternalLink, Eye, FileUp, FolderOpen, Link2, Monitor, Network, Smartphone, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import QRCode from 'qrcode';
 
@@ -74,12 +74,7 @@ function ReceivedFileCard({ file, onDiscard, onBusy }: {
   }, [file.blob]);
 
   async function save() {
-    if (savingRef.current) return;
-    if (!bridge) {
-      setFailed(true);
-      setMessage(t('Update the desktop app to save received files. You can still preview supported images here.'));
-      return;
-    }
+    if (savingRef.current || !bridge) return;
     const controller = new AbortController();
     savingRef.current = controller;
     onBusy(true);
@@ -90,15 +85,15 @@ function ReceivedFileCard({ file, onDiscard, onBusy }: {
       const result = await bridge.save(file.name, file.blob, controller.signal);
       if (controller.signal.aborted) return;
       if (result === null) {
-        setMessage(t('Save cancelled. The received file is still available.'));
+        setMessage(t('Save cancelled.'));
       } else {
         setSaved(result);
-        setMessage(t('File saved successfully.'));
+        setMessage(t('File saved.'));
       }
     } catch {
       if (!controller.signal.aborted) {
         setFailed(true);
-        setMessage(t('Could not save the file. Check the destination and try again.'));
+        setMessage(t('Could not save. Try again.'));
       }
     } finally {
       savingRef.current = null;
@@ -115,7 +110,7 @@ function ReceivedFileCard({ file, onDiscard, onBusy }: {
       await (reveal ? bridge.reveal(saved.id) : bridge.open(saved.id));
     } catch {
       setFailed(true);
-      setMessage(t('Could not locate the saved file. Save it again and try again.'));
+      setMessage(t('Saved file not found. Save it again.'));
     }
   }
 
@@ -129,21 +124,24 @@ function ReceivedFileCard({ file, onDiscard, onBusy }: {
           <img src={imageUrl} alt={file.name} className="mx-auto max-h-[60vh] max-w-full rounded-lg object-contain" onError={() => setPreviewFailed(true)} />
         </div>
       )}
-      {previewFailed && <p role="status" className="text-sm text-muted-foreground">{t('This image could not be previewed. Save it and open it on your device.')}</p>}
+      {previewFailed && <p role="status" className="text-sm text-muted-foreground">{t('Preview unavailable.')}</p>}
       <div className="flex flex-wrap gap-2">
-        {desktop ? (
+        {bridge ? (
           <Button onClick={() => void save()} disabled={saving}><Download className="size-4" />{saving ? t('Saving…') : t('Save file')}</Button>
         ) : (
+          // Browsers, and desktop apps from before the native save, which still save this way
+          // on Windows and Linux.
           <Button asChild><a href={file.url} download={file.name}><Download className="size-4" />{t('Save file')}</a></Button>
         )}
         {imageUrl && !previewFailed && <Button variant="outline" aria-expanded={preview} onClick={() => setPreview(value => !value)}><Eye className="size-4" />{preview ? t('Hide preview') : t('Preview image')}</Button>}
         {saved && bridge && <>
-          {saved.canOpen && <Button variant="outline" disabled={saving} onClick={() => void openSaved(false)}>{t('Open file')}</Button>}
+          {saved.canOpen && <Button variant="outline" disabled={saving} onClick={() => void openSaved(false)}><ExternalLink className="size-4" />{t('Open file')}</Button>}
           <Button variant="outline" disabled={saving} onClick={() => void openSaved(true)}><FolderOpen className="size-4" />{t('Show in folder')}</Button>
         </>}
         <Button variant="outline" onClick={onDiscard} disabled={saving}>{t('Discard')}</Button>
       </div>
       {message && <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>{message}</p>}
+      {desktop && !bridge && <p className="text-xs text-muted-foreground">{t('Not saving? Update the desktop app.')}</p>}
       <p className="text-xs text-muted-foreground">{t('Save the file before leaving this page. Only open files you trust.')}</p>
     </section>
   );
@@ -303,7 +301,7 @@ export default function BuzzConnectPage() {
               <p className="text-sm">{t('Compare this code on both devices')}</p>
               <p className="text-2xl font-mono font-bold tracking-widest">{view.code}</p>
               {view.phase === 'approval' && <div className="flex flex-wrap justify-center gap-2">
-                <Button onClick={() => void session.current?.approve()}>{t('Codes match — connect')}</Button>
+                <Button onClick={() => void session.current?.approve()}>{t('Codes match')}</Button>
                 <Button variant="outline" onClick={() => void session.current?.decline()}>{t('Decline')}</Button>
               </div>}
             </div>
