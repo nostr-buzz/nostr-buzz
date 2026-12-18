@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { DEFAULT_INBOX_RELAYS } from '@/lib/dm/relays';
 
 export const CONNECT_PATH = '/buzz-connect';
+export const PAIRING_EXPIRED = 'Code expired. Make a new one.';
 const RELAYS = [...DEFAULT_INBOX_RELAYS];
 const TTL = 5 * 60;
 const now = () => Math.floor(Date.now() / 1000);
@@ -133,7 +134,7 @@ export class Signaling {
   }
 
   async send(peer: string, signal: Signal) {
-    if (this.stopped || now() >= this.invite.expires) throw new Error('Pairing expired. Create a new link.');
+    if (this.stopped || now() >= this.invite.expires) throw new Error(PAIRING_EXPIRED);
     const event = wrap(this.key, peer, this.invite, signal);
     try {
       await Promise.any(this.pool.publish(RELAYS, event, {
@@ -141,7 +142,7 @@ export class Signaling {
         onauth: async (challenge) => finalizeEvent(challenge, this.key),
       }));
     } catch {
-      throw new Error('Could not exchange pairing messages. Check the connection and try again.');
+      throw new Error('Could not reach the other device. Check your internet.');
     }
   }
 
