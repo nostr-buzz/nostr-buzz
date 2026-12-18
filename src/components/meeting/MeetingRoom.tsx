@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useSystemPip } from '@/hooks/useSystemPip';
+import { weakLink } from '@/lib/calls/linkQuality';
 import { supportsLiveCaptions } from '@/lib/calls/support';
 import { captionLanguage } from '@/lib/captions/languages';
 import { cn } from '@/lib/utils';
@@ -144,6 +145,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
 }) {
   const media = useMeetingMedia(room);
   const everyone = [media.local, ...media.remotes];
+  const weakNetwork = media.connection === ConnectionState.Connected && weakLink(media.local.quality);
   const { rooms: breakouts, plan } = useBreakoutRooms(room);
   // In a breakout room, only its people are on the stage, in the small window and in chat.
   const myRoom = roomOf(plan, media.local.identity);
@@ -218,9 +220,9 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span role="status" className="inline-flex items-center gap-2">
                   <span aria-hidden="true" className={cn('size-2 rounded-full bg-amber-500',
-                    media.connection === ConnectionState.Connected && 'bg-emerald-600',
+                    media.connection === ConnectionState.Connected && !weakNetwork && 'bg-emerald-600',
                     media.connection === ConnectionState.Disconnected && 'bg-red-600')} />
-                  {connectionLabels[media.connection]}
+                  {weakNetwork ? t('Your network is weak') : connectionLabels[media.connection]}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="size-4" aria-hidden="true" /> {everyone.length === 1 ? t('1 participant') : tf('{n} participants', { n: everyone.length })}

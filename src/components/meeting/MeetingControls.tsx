@@ -12,6 +12,7 @@ import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from 
 import { hasVideoEffects } from '@/lib/calls/videoEffects';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { SCREEN_CODEC } from '@/lib/meetings/videoCodec';
 import { cn } from '@/lib/utils';
 import { MeetingAudio } from './MeetingTracks';
 import type { useMeetingMedia } from './useMeetingMedia';
@@ -149,7 +150,7 @@ export function MeetingControls({ room, media, react, leave }: {
           setError(t('This browser can view shared screens. To share yours, use a browser that supports screen capture.'));
           return;
         }
-        await local.setScreenShareEnabled(!local.isScreenShareEnabled, { audio: true });
+        await local.setScreenShareEnabled(!local.isScreenShareEnabled, { audio: true }, { videoCodec: SCREEN_CODEC });
       }
     } catch (cause) {
       setError(captureError(device, cause));

@@ -31,6 +31,7 @@ import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
   retryAdmission, temporaryMeetingIdentity, validSlug, verifyPlannedRoom } from '@/lib/meetings/api';
 import { removeLocalPlan } from '@/lib/meetings/localSchedule';
+import { meetingCameraCodec } from '@/lib/meetings/videoCodec';
 
 import { t } from '@/lib/i18n';
 function pause(ms: number, signal: AbortSignal) {
@@ -179,12 +180,14 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       controller.signal.throwIfAborted();
       setWaiting(false);
       room = new Room({
+        // Each picture is sent in layers; every viewer asks for the one their tile needs, and the server sends
+        // the best of those their own connection carries. Pictures nobody watches stop being encoded.
         // The data saver asks for pictures by their size on screen, not by the screen's pixels (3x on many phones),
         // and sends 360p video and lighter voice.
         adaptiveStream: callDataSaver ? { pixelDensity: 1 } : true, dynacast: true, singlePeerConnection: false, reconnectPolicy: patientReconnect,
         audioCaptureDefaults: voiceCapture,
         videoCaptureDefaults: { resolution: callDataSaver ? VideoPresets.h360.resolution : { width: 1280, height: 720, frameRate: 24 } },
-        ...(callDataSaver && { publishDefaults: { audioPreset: AudioPresets.speech } }),
+        publishDefaults: { videoCodec: meetingCameraCodec(), ...(callDataSaver && { audioPreset: AudioPresets.speech }) },
       });
       session.current = room;
       const joined = room;

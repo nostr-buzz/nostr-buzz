@@ -1,6 +1,7 @@
 import { t } from '@/lib/i18n';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { RoomEvent, Track, type Participant, type Room } from 'livekit-client';
+import { linkQualityOf } from '@/lib/calls/linkQuality';
 import { hasHostRole } from '@/lib/meetings/api';
 
 const mediaEvents = [
@@ -9,7 +10,7 @@ const mediaEvents = [
   RoomEvent.ActiveSpeakersChanged, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished,
   RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed,
   RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.TrackStreamStateChanged,
-  RoomEvent.AudioPlaybackStatusChanged, RoomEvent.VideoPlaybackStatusChanged,
+  RoomEvent.AudioPlaybackStatusChanged, RoomEvent.VideoPlaybackStatusChanged, RoomEvent.ConnectionQualityChanged,
 ] as const;
 
 function participantMedia(person: Participant) {
@@ -26,6 +27,7 @@ function participantMedia(person: Participant) {
     camera: person.isCameraEnabled ? camera : undefined,
     cameraPaused: camera?.streamState === Track.StreamState.Paused,
     screen, screenPaused: !!screenPublication?.isMuted || screen?.streamState === Track.StreamState.Paused,
+    quality: linkQualityOf(person.connectionQuality),
   };
 }
 

@@ -10,6 +10,7 @@ import { CaptionChoices, CaptionsOverlay } from './CaptionsOverlay';
 import type { DeviceToggle } from './DeviceSettings';
 import { CallEffects } from './EffectsPanel';
 import { PipButton, PipOverlay } from './PipTile';
+import { SignalBars } from './SignalBars';
 import { SystemPip } from './SystemPip';
 import { useLiveCaptions } from './useLiveCaptions';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -30,7 +31,8 @@ import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from 
 import { voiceCapture } from '@/lib/calls/voiceCapture';
 import { captionLanguage } from '@/lib/captions/languages';
 import type { VideoEffects } from '@/lib/calls/videoEffects';
-import type { InputKind, joinMediaRoom, LinkQuality, PeerState } from '@/lib/calls/mediaRoom';
+import type { InputKind, joinMediaRoom, PeerState } from '@/lib/calls/mediaRoom';
+import { qualityRank, weakLink, type LinkQuality } from '@/lib/calls/linkQuality';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
@@ -50,8 +52,6 @@ const CONTROLS_IDLE_MS = 5000;
 /** The camera on calls straight between two devices: HD, at a steady frame rate. */
 const LEGACY_CAMERA = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } satisfies MediaTrackConstraints;
 const idlePeer: PeerState = { muted: false, videoPaused: false, speaking: false };
-const weakLink = (quality?: LinkQuality) => quality === 'poor' || quality === 'lost';
-const qualityRank: Record<LinkQuality, number> = { lost: 0, poor: 1, good: 2, excellent: 3 };
 
 interface Session {
   callId: string;
@@ -1414,21 +1414,6 @@ function CallScreen(props: CallScreenProps) {
         )}
       </div>
     </div>
-  );
-}
-
-/** Four bars for the weaker of the two connections, like a phone's signal. */
-function SignalBars({ quality, side }: { quality: LinkQuality; side?: 'local' | 'remote' }) {
-  const filled = qualityRank[quality] + 1;
-  const label = quality === 'excellent' ? t('Excellent connection') : quality === 'good' ? t('Good connection')
-    : side === 'remote' ? t('Their network is weak') : t('Your network is weak');
-  const tone = quality === 'lost' ? 'bg-red-400' : quality === 'poor' ? 'bg-amber-300' : 'bg-emerald-300';
-  return (
-    <span role="img" aria-label={label} title={label} dir="ltr" className="flex h-3.5 items-end gap-0.5 drop-shadow">
-      {['h-1/4', 'h-2/4', 'h-3/4', 'h-full'].map((height, bar) => (
-        <span key={height} className={cn('w-1 rounded-sm', height, bar < filled ? tone : 'bg-white/30')} />
-      ))}
-    </span>
   );
 }
 

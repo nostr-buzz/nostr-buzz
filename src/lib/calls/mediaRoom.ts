@@ -1,6 +1,6 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  ConnectionQuality, ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, LocalVideoTrack, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
+  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, LocalVideoTrack, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
   VideoQuality, createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
@@ -8,6 +8,7 @@ import EncryptionWorker from 'livekit-client/e2ee-worker?worker';
 import { finalizeEvent } from 'nostr-tools';
 import { applyVideoEffects, warmVideoEffects } from './effects/attach';
 import { iceServers, mediaRelay } from './ice';
+import { linkQualityOf, weakLink, type LinkQuality } from './linkQuality';
 import { filterMicrophone, warmNoiseFilter } from './noiseFilter';
 import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
@@ -16,8 +17,7 @@ import { voiceCapture } from './voiceCapture';
 
 export { isE2EESupported };
 
-/** How well a connection carries the call, as the media server measures it. */
-export type LinkQuality = 'excellent' | 'good' | 'poor' | 'lost';
+export type { LinkQuality };
 
 export interface PeerState {
   /** Their microphone is off. */
@@ -74,11 +74,6 @@ const weakCameraCap = (local?: LinkQuality, remote?: LinkQuality) =>
   local === 'lost' || remote === 'lost' ? VideoQuality.LOW : VideoQuality.MEDIUM;
 const lower = (a: VideoQuality, b: VideoQuality) => (a < b ? a : b);
 const videoQuality: Record<RemoteVideoSize, VideoQuality> = { large: VideoQuality.HIGH, medium: VideoQuality.MEDIUM, small: VideoQuality.LOW };
-const linkQuality: Partial<Record<ConnectionQuality, LinkQuality>> = {
-  [ConnectionQuality.Excellent]: 'excellent', [ConnectionQuality.Good]: 'good',
-  [ConnectionQuality.Poor]: 'poor', [ConnectionQuality.Lost]: 'lost',
-};
-const weakLink = (quality?: LinkQuality) => quality === 'poor' || quality === 'lost';
 const cameraResolution = (dataSaver: boolean) => (dataSaver ? VideoPresets.h360 : VideoPresets.h720).resolution;
 
 export interface MediaRoomHandle {
@@ -330,8 +325,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     callbacks.onPeerState?.(next);
   }
   function updateQuality(peer?: RemoteParticipant) {
-    const local = linkQuality[room.localParticipant.connectionQuality];
-    const remote = peer && linkQuality[peer.connectionQuality];
+    const local = linkQualityOf(room.localParticipant.connectionQuality);
+    const remote = peer && linkQualityOf(peer.connectionQuality);
     if (local !== quality.local || remote !== quality.remote) {
       quality.local = local;
       quality.remote = remote;
