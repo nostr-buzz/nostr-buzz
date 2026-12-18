@@ -40,7 +40,7 @@ services:
       retries: 3
   sfu:
     <<: *restricted
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.1
     command: ["--config", "/etc/livekit.yaml", "--node-ip", "${MEDIA_IP:?Set MEDIA_IP to the public address reachable by participants}"]
     ports:
       - "7881:7881/tcp"
@@ -53,7 +53,7 @@ services:
   # Add compose.meeting-turn.yaml to enable the authenticated meeting relay.
   meeting-sfu:
     <<: *restricted
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.1
     command: ["--config", "/etc/livekit.yaml", "--node-ip", "${MEDIA_IP:?Set MEDIA_IP to the public address reachable by participants}"]
     ports:
       - "7891:7891/tcp"

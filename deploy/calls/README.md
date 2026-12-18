@@ -88,10 +88,10 @@ docker run -d --rm --name buzz-meeting-dev \
   -p 127.0.0.1:17880:7880 -p 127.0.0.1:7891:7891/tcp -p 127.0.0.1:7892:7892/udp \
   -v "$CALL_TEST_DIR/meetings.keys:/run/calls/meetings.keys:ro" \
   -v "$PWD/meetings-livekit.yaml:/etc/livekit.yaml:ro" \
-  livekit/livekit-server:v1.13.11 --config /etc/livekit.yaml --node-ip 127.0.0.1
+  livekit/livekit-server:v1.14.1 --config /etc/livekit.yaml --node-ip 127.0.0.1
 ```
 
-For the native macOS alternative, start LiveKit v1.13.11 with this configuration. It binds signaling and media to the Mac's loopback interface for testing with multiple browser sessions on that Mac.
+For the native macOS alternative, start LiveKit v1.14.1 with this configuration. It binds signaling and media to the Mac's loopback interface for testing with multiple browser sessions on that Mac.
 
 ```sh
 cat > "$CALL_TEST_DIR/mac.yaml" <<EOF
@@ -130,7 +130,7 @@ The app includes Meetings in every web and PWA build. Before publishing a deploy
 - Set the web build's `VITE_CALL_BROKER_URL` to the HTTPS origin when overriding its default. The project's Pages workflow reads `CALL_BROKER_URL` for that setting.
 - Keep the host clock synchronized. Plan a brief call interruption for SFU upgrades.
 
-The coturn listener at `turn.nostr.buzz` (3478, and TLS on 443) serves peer-to-peer calls, and the web client adds its TLS address on 443 to calls and meetings on this host. Its peer policy excludes private ranges and allows the media host's own public IP, so it can relay to the SFUs' UDP ports. The optional meeting relay runs inside `meeting-sfu` and uses that service's signing key. LiveKit gives each admitted participant expiring TURN credentials over signaling. New allocations have a five-minute credential lifetime and a limit of 12 concurrent allocations per participant. Established allocations can refresh during longer meetings. [LiveKit TURN authentication](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/turn.go)
+The coturn listener at `turn.nostr.buzz` (3478, and TLS on 443) serves peer-to-peer calls, and the web client adds its TLS address on 443 to calls and meetings on this host. Its peer policy excludes private ranges and allows the media host's own public IP, so it can relay to the SFUs' UDP ports. The optional meeting relay runs inside `meeting-sfu` and uses that service's signing key. LiveKit gives each admitted participant expiring TURN credentials over signaling. New allocations have a five-minute credential lifetime and a limit of 24 concurrent allocations per participant identity in a room, counted across rejoins. Established allocations can refresh during longer meetings. [LiveKit TURN authentication](https://github.com/livekit/livekit/blob/v1.13.11/pkg/service/turn.go)
 
 ### Meeting TURN/TLS ingress
 

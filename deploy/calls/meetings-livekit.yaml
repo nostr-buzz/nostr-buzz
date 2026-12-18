@@ -4,6 +4,11 @@ rtc:
   tcp_port: 7891
   udp_port: 7892
   use_external_ip: false
+  # Each viewer gets the best layer their own connection carries. When it can't carry even
+  # the smallest picture, the server pauses that video for them so their sound stays clear.
+  congestion_control:
+    enabled: true
+    allow_pause: true
 turn:
   # compose.meeting-turn.yaml enables the listener once DNS, TLS and TCP 443 are ready.
   enabled: false
@@ -13,7 +18,8 @@ turn:
   cert_file: /run/meeting-turn/fullchain.pem
   key_file: /run/meeting-turn/privkey.pem
   ttl_seconds: 300
-  per_user_relay_allocation_limit: 12
+  # From v1.14 this counts one person's sessions in a room together: about three of them.
+  per_user_relay_allocation_limit: 24
   relay_range_start: 30000
   relay_range_end: 30999
 room:

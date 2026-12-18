@@ -1,8 +1,10 @@
 import { useCallback, useReducer, useState } from 'react';
 import { LocalVideoTrack, type Track } from 'livekit-client';
 import { AudioLines, Mic, MicOff, Monitor, Pin, PinOff, SwitchCamera, UserRound } from 'lucide-react';
+import { SignalBars } from '@/components/calls/SignalBars';
 import { Button } from '@/components/ui/button';
 import { useCanFlipCamera } from '@/hooks/useCanFlipCamera';
+import { weakLink } from '@/lib/calls/linkQuality';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { turnCamera } from '@/lib/calls/turnCamera';
 import { cn } from '@/lib/utils';
@@ -98,6 +100,12 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
         </span>
         <TileHand identity={person.identity} compact={compact} />
         <TilePin label={label} pinned={pinned} onPin={onPin} />
+        {/* Only a weak connection is worth a mark: a full set of bars on every tile would be noise. */}
+        {person.quality && weakLink(person.quality) && (
+          <span className={cn('grid size-8 shrink-0 place-items-center rounded-full bg-black/65', compact && 'size-6')}>
+            <SignalBars quality={person.quality} side={person.isLocal ? 'local' : 'remote'} />
+          </span>
+        )}
         <span role="img" aria-label={micLabel} title={micLabel}
           className={cn('shrink-0 rounded-full bg-black/65 p-2', compact && 'p-1', person.speaking && person.micEnabled && 'bg-honey text-honey-foreground')}>
           <MicIcon aria-hidden="true" className="size-4" />

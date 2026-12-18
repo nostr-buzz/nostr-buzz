@@ -4,6 +4,11 @@ rtc:
   tcp_port: 7881
   udp_port: 7882
   use_external_ip: false
+  # Each viewer gets the best layer their own connection carries. When it can't carry even
+  # the smallest picture, the server pauses that video for them so their sound stays clear.
+  congestion_control:
+    enabled: true
+    allow_pause: true
 room:
   auto_create: true
   max_participants: 4
