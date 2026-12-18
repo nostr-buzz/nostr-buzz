@@ -1,7 +1,0 @@
-**
-!api/
-!api/*.mjs
-!api/package*.json
-!knowledge/
-!knowledge/*.mjs
-knowledge/*.test.mjs
