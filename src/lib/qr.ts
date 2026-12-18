@@ -86,6 +86,10 @@ export function parseScannedCode(raw: string): ScannedCode {
   if (!url) return unknown;
   const segments = url.pathname.split('/').filter(Boolean);
   const ours = url.origin === 'https://nostr.buzz' || url.origin === globalThis.location?.origin;
+  // A Buzz Connect pairing code: open the page, which joins at once.
+  if (ours && segments.length === 1 && segments[0] === 'buzz-connect' && /^#bc1\./.test(url.hash) && !url.search) {
+    return { type: 'route', path: `/buzz-connect${url.hash}` };
+  }
   if (ours && segments[0] === 'join') {
     return segments.length === 2 && parseInviteLink(segments[1], url.hash)
       ? { type: 'route', path: `/join/${segments[1]}${url.hash}` }
