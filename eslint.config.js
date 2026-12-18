@@ -73,9 +73,4 @@ export default defineConfig(
       "@html-eslint/require-open-graph-protocol": "off",
     },
   },
-  {
-    files: ["assistant.html"],
-    // The cross-origin embed does not install another PWA.
-    rules: { "custom/require-webmanifest": "off" },
-  },
 );

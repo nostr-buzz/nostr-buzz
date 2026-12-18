@@ -40,8 +40,6 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 Protocol details (including the buzz convention) are documented in [NIP.md](NIP.md).
 For public slides, encrypted close-friends stories and profile highlights, see the [Stories guide](docs/stories-nip.md).
 
-The optional **Nostr AI** landing-page assistant answers anonymous text questions about Nostr and this app. Operators can configure a local or external model and enable the isolated widget after validation. See the [assistant architecture and deployment guide](assistant/README.md).
-
 ## Development
 
 ```bash
