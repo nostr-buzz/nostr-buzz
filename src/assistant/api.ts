@@ -2,7 +2,6 @@ import { sanitizeUrl } from '@/lib/sanitize';
 
 export interface AssistantConfig {
   enabled: boolean;
-  voiceEnabled: boolean;
   name: string;
   welcome: string;
   languages: string[];
@@ -22,13 +21,6 @@ export interface Message {
   role: 'user' | 'assistant';
   content: string;
   sources?: Source[];
-}
-export interface Grant {
-  url: string;
-  token: string;
-  expiresAt: number;
-  participantIdentity: string;
-  agentIdentity: string;
 }
 
 export function sourcesOf(input: unknown): Source[] {

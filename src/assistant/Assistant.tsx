@@ -7,19 +7,13 @@ import {
   Copy,
   ExternalLink,
   Maximize2,
-  MessageCircle,
-  Mic,
-  MicOff,
   Minimize2,
   RotateCcw,
   Square,
-  Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Answer } from './Answer';
 import { Conversation } from './conversation';
-import { VoiceSetup } from './VoiceSetup';
-import { preferredVoiceLanguage, voiceSetupCopy, voiceSetupLocale } from './voiceLanguage';
 import type { AssistantConfig } from './api';
 
 const starters = [
@@ -32,7 +26,6 @@ const starters = [
   'How do I protect my private key?',
   'How is Nostr different from traditional social media?',
 ];
-const heights = [12, 21, 34, 22, 38, 28, 18, 32, 24, 14, 28, 19];
 
 function Tool({
   label,
@@ -88,15 +81,6 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
   const [more, setMore] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const [showVoiceSetup, setShowVoiceSetup] = useState(false);
-  const [voiceLanguage, setVoiceLanguage] = useState(() =>
-    preferredVoiceLanguage(
-      config.languages,
-      navigator.languages.length ? navigator.languages : [navigator.language],
-    ),
-  );
-  const locale = voiceSetupLocale(navigator.language);
-  const voiceButton = useRef<HTMLButtonElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -134,12 +118,8 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
   useEffect(() => {
     if (pinned.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [state.messages, state.error, state.busy]);
-  function cancelVoiceSetup() {
-    setShowVoiceSetup(false);
-    requestAnimationFrame(() => voiceButton.current?.focus({ preventScroll: true }));
-  }
   function submit(value: string) {
-    if (state.busy || state.voice) return;
+    if (state.busy) return;
     const sending = chat.send(value);
     if (chat.snapshot().busy) {
       setDraft('');
@@ -147,7 +127,6 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
     }
     void sending;
   }
-  const working = state.busy || !!state.voice;
   const minimize = () => {
     chat.suspend();
     post('nostr-ai:minimize');
@@ -159,7 +138,6 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
         if (event.key === 'Escape') {
           event.preventDefault();
           if (confirmReset) setConfirmReset(false);
-          else if (showVoiceSetup) cancelVoiceSetup();
           else minimize();
         }
       }}
@@ -178,7 +156,7 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
           <Tool
             label="Reset conversation"
             action={() => setConfirmReset(true)}
-            disabled={!state.messages.length && !state.voice}
+            disabled={!state.messages.length}
           >
             <RotateCcw />
           </Tool>
@@ -233,12 +211,12 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
             </span>
             <p>{config.welcome}</p>
           </div>
-          {!state.messages.length && !state.voice && (
+          {!state.messages.length && (
             <div className="starters">
               {starters.slice(0, more ? 8 : 4).map((question) => (
                 <button
                   type="button"
-                  disabled={working || showVoiceSetup}
+                  disabled={state.busy}
                   key={question}
                   onClick={() => submit(question)}
                 >
@@ -280,7 +258,7 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
                 </article>
               ),
           )}
-          {state.busy && !state.voice && (
+          {state.busy && (
             <p className="activity" aria-hidden="true">
               <span />
               Thinking…
@@ -295,131 +273,61 @@ export function Assistant({ config, parentOrigin }: { config: AssistantConfig; p
           </p>
         )}
         <p className="sr" role="status" aria-live="polite">
-          {state.voice ??
-            (state.busy ? 'Thinking' : state.messages.at(-1)?.role === 'assistant' ? 'Answer ready' : '')}
+          {state.busy ? 'Thinking' : state.messages.at(-1)?.role === 'assistant' ? 'Answer ready' : ''}
         </p>
-        {state.voice ? (
-          <div className="voice-panel">
-            <div className="voice-state">
-              <span
-                className={
-                  'wave phase-' +
-                  state.voice.toLowerCase() +
-                  ' intensity-' +
-                  Math.min(4, Math.round(state.level * 7))
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit(draft);
+          }}
+        >
+          <ScrollArea asChild className="w-full">
+            <textarea
+              rows={2}
+              aria-label="Your message"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              maxLength={config.maxInputChars}
+              dir="auto"
+              placeholder="Ask about Nostr…"
+              autoComplete="off"
+              spellCheck={false}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  submit(draft);
                 }
-                aria-hidden="true"
+              }}
+            />
+          </ScrollArea>
+          <div className="composer-actions">
+            {state.busy ? (
+              <button
+                type="button"
+                className="send"
+                aria-label="Stop response"
+                onClick={() => void chat.interrupt()}
               >
-                {heights.map((height, i) => (
-                  <i key={i} className={'bar-' + height} />
-                ))}
-              </span>
-              <strong>{state.muted && state.voice === 'Listening' ? 'Mic muted' : state.voice}</strong>
-            </div>
-            <div className="voice-actions">
-              <Tool
-                label={state.muted ? 'Unmute microphone' : 'Mute microphone'}
-                action={() => void chat.toggleMute()}
-                disabled={state.voice === 'Connecting'}
-              >
-                {state.muted ? <MicOff /> : <Mic />}
-              </Tool>
-              {state.blocked && (
-                <Tool label="Play voice audio" action={() => void chat.play()}>
-                  <Volume2 />
-                </Tool>
-              )}
-              {(state.voice === 'Speaking' || state.voice === 'Thinking') && (
-                <Tool label="Interrupt response" action={() => void chat.interrupt()}>
-                  <Square />
-                </Tool>
-              )}
-              <button type="button" className="mode" onClick={() => void chat.endVoice()}>
-                <MessageCircle />
-                Back to text
+                <Square />
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                className="send"
+                aria-label="Send message"
+                disabled={!draft.trim()}
+                onClick={() => submit(draft)}
+              >
+                <ArrowUp />
+              </button>
+            )}
           </div>
-        ) : showVoiceSetup ? (
-          <VoiceSetup
-            languages={config.languages}
-            language={voiceLanguage}
-            locale={locale}
-            change={setVoiceLanguage}
-            cancel={cancelVoiceSetup}
-            start={() => {
-              setShowVoiceSetup(false);
-              void chat.startVoice(voiceLanguage);
-            }}
-          />
-        ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit(draft);
-            }}
-          >
-            <ScrollArea asChild className="w-full">
-              <textarea
-                rows={2}
-                aria-label="Your message"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                maxLength={config.maxInputChars}
-                dir="auto"
-                placeholder="Ask about Nostr…"
-                autoComplete="off"
-                spellCheck={false}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    submit(draft);
-                  }
-                }}
-              />
-            </ScrollArea>
-            <div className="composer-actions">
-              {config.voiceEnabled && (
-                <button
-                  type="button"
-                  ref={voiceButton}
-                  className="mode"
-                  disabled={working}
-                  lang={locale}
-                  onClick={() => setShowVoiceSetup(true)}
-                >
-                  <Mic aria-hidden="true" />
-                  {voiceSetupCopy[locale].voice}
-                </button>
-              )}
-              {state.busy ? (
-                <button
-                  type="button"
-                  className="send"
-                  aria-label="Stop response"
-                  onClick={() => void chat.interrupt()}
-                >
-                  <Square />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="send"
-                  aria-label="Send message"
-                  disabled={!draft.trim()}
-                  onClick={() => submit(draft)}
-                >
-                  <ArrowUp />
-                </button>
-              )}
-            </div>
-          </form>
-        )}
+        </form>
         <ScrollArea asChild axis="both">
           <details className="privacy">
             <summary>AI providers process what you send · Privacy</summary>
             <p>{config.privacy}</p>
-            <p>Never type or speak a private key, password or recovery phrase.</p>
+            <p>Never type a private key, password or recovery phrase.</p>
           </details>
         </ScrollArea>
       </div>

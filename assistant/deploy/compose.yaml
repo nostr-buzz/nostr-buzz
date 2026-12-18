@@ -14,7 +14,7 @@ x-service: &service
 services:
   api:
     <<: *service
-    profiles: [text, voice]
+    profiles: [text]
     build: { context: .., dockerfile: Dockerfile }
     env_file: [{ path: ./api.env, required: false }]
     environment:
@@ -29,39 +29,6 @@ services:
       interval: 20s
       timeout: 5s
       retries: 3
-
-  worker:
-    <<: *service
-    profiles: [voice]
-    build: ../voice
-    env_file: [{ path: ./worker.env, required: false }]
-    environment:
-      ASSISTANT_API_URL: http://api:8793
-    depends_on:
-      api: { condition: service_healthy }
-    mem_limit: 3g
-    pids_limit: 384
-    shm_size: 256m
-    stop_grace_period: 35s
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/',timeout=4).close()"]
-      interval: 30s
-      timeout: 6s
-      retries: 3
-      start_period: 90s
-
-  sfu:
-    <<: *service
-    profiles: [self-hosted]
-    image: livekit/livekit-server:v1.13.11
-    user: "10001:10001"
-    command: ["--config", "/config/livekit.yaml", "--node-ip", "${ASSISTANT_MEDIA_IP:-127.0.0.1}"]
-    ports: ["127.0.0.1:7900:7880", "7901:7901/tcp", "7902:7902/udp"]
-    volumes:
-      - ./livekit.yaml:/config/livekit.yaml:ro
-      - ./livekit.keys:/config/livekit.keys:ro
-    mem_limit: 1g
-    pids_limit: 192
 
 volumes:
   state:

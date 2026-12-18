@@ -70,19 +70,7 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
       ASSISTANT_LLM_MODEL: 'test',
       ASSISTANT_LLM_BASE_URL: 'http://127.0.0.1:' + provider.address().port,
     });
-    // The unavailable worker is deliberately separate from the functioning text provider.
-    config.voiceEnabled = true;
-    const service = createAssistant({
-      config,
-      retrieve: () => [reference],
-      voice: {
-        create: async () => {
-          throw Error('No voice provider');
-        },
-        close: async () => {},
-        interrupt: async () => {},
-      },
-    });
+    const service = createAssistant({ config, retrieve: () => [reference] });
     service.server.listen(0, '127.0.0.1');
     await once(service.server, 'listening');
     t.after(() => service.close());
@@ -161,8 +149,9 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
         animations: 'disabled',
       });
     };
-    assert.equal(a.urls.filter((url) => url.includes('/sessions') || url.includes('/voice')).length, 0);
-    assert.ok(!a.urls.some((href) => new URL(href).pathname.startsWith('/assets/nostrai-voice-')));
+    assert.equal(a.urls.filter((url) => url.includes('/sessions')).length, 0);
+    // Text only: no voice mode to offer.
+    assert.equal(await a.frame.getByRole('button', { name: 'Voice', exact: true }).count(), 0);
     assert.equal(
       await a.page.frames()[1].evaluate(() => {
         try {
@@ -190,42 +179,6 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
     await a.frame.getByRole('button', { name: 'Minimize assistant' }).click();
     await a.launcher.click();
     await a.frame.getByText('نستر یک پروتکل باز است.').waitFor();
-    if (name === 'chromium') {
-      const cdp = await a.context.newCDPSession(a.page);
-      const { targetInfo } = await cdp.send('Target.getTargetInfo');
-      // A missing worker loads the SDK on demand and returns the visitor to the same text conversation.
-      await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
-      const language = a.frame.getByRole('combobox', { name: 'Spoken language' });
-      assert.equal(await language.inputValue(), 'en');
-      await language.selectOption('fa');
-      assert.ok(!a.urls.some((href) => href.startsWith(widget + '/assets/nostrai-voice-')));
-      assert.ok(!a.urls.includes(widget + '/api/assistant/voice'));
-      await a.frame.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
-      assert.equal(await language.inputValue(), 'fa');
-      await a.frame.getByRole('button', { name: 'Start voice', exact: true }).click();
-      await a.frame.getByRole('alert').filter({ hasText: 'Voice is unavailable' }).waitFor();
-      assert.ok(a.urls.some((href) => href.startsWith(widget + '/assets/nostrai-voice-')));
-      await a.frame.getByRole('button', { name: 'Stop response' }).waitFor({ state: 'hidden' });
-      await cdp.send('Browser.setPermission', {
-        browserContextId: targetInfo.browserContextId,
-        origin: landing,
-        embeddedOrigin: widget,
-        permission: { name: 'microphone' },
-        setting: 'denied',
-      });
-      assert.equal(
-        await a.frame
-          .locator('body')
-          .evaluate(async () => (await navigator.permissions.query({ name: 'microphone' })).state),
-        'denied',
-      );
-      await a.frame.getByRole('button', { name: 'Voice', exact: true }).click();
-      await language.selectOption('');
-      await a.frame.getByRole('button', { name: 'Start voice', exact: true }).press('Enter');
-      await a.frame.getByRole('alert').filter({ hasText: 'Microphone access was denied' }).waitFor();
-      await a.frame.getByRole('button', { name: 'Stop response' }).waitFor({ state: 'hidden' });
-    }
     await input.fill('provider unavailable');
     await input.press('Enter');
     await a.frame
@@ -242,12 +195,6 @@ for (const name of (process.env.ASSISTANT_TEST_BROWSERS || 'chromium').split(','
     assert.ok(bounds.height <= 740 && bounds.height >= 730);
     assert.equal(await b.frame.locator('body').evaluate((el) => el.scrollWidth <= innerWidth), true);
     await screenshot('mobile', b.page);
-    await b.frame.getByRole('button', { name: 'Voice', exact: true }).click();
-    const consent = b.frame.getByRole('button', { name: 'Start voice', exact: true });
-    const startBounds = await consent.boundingBox();
-    assert.ok(startBounds && startBounds.y >= 0 && startBounds.y + startBounds.height <= bounds.height);
-    assert.ok(await b.frame.locator('body').evaluate((el) => el.scrollWidth <= innerWidth));
-    await b.frame.getByRole('button', { name: 'Cancel', exact: true }).click();
     await b.context.close();
     await a.context.close();
   });

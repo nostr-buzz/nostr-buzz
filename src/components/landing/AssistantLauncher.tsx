@@ -191,7 +191,7 @@ export function AssistantLauncher() {
             ref={frame}
             src={origin + '/assistant.html'}
             title={name}
-            allow="microphone; clipboard-write"
+            allow="clipboard-write"
             referrerPolicy="origin"
             sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             className="block h-full w-full border-0"

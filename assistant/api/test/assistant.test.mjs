@@ -10,7 +10,6 @@ import { configFrom } from '../config.mjs';
 import { containsCredential } from '../sensitive.mjs';
 import { createAssistant } from '../server.mjs';
 import { streamCompletion } from '../provider.mjs';
-import { voiceBackend } from '../voice.mjs';
 import { usageStore } from '../usage.mjs';
 
 const servers = [];
@@ -37,8 +36,7 @@ const doc = {
   text: 'A signed event can be stored by multiple relays.',
 };
 const origin = 'https://ai.nostr.buzz';
-const worker = 'worker-test-secret-'.repeat(3),
-  admin = 'admin-test-secret-'.repeat(3);
+const admin = 'admin-test-secret-'.repeat(3);
 async function setup(overrides = {}, plugins = {}) {
   const config = {
     ...configFrom({
@@ -48,7 +46,6 @@ async function setup(overrides = {}, plugins = {}) {
       ASSISTANT_ADMIN_SECRET: admin,
       ASSISTANT_STATE_DB: ':memory:',
     }),
-    worker,
     ...overrides,
   };
   const app = createAssistant({ config, retrieve: () => [doc], ...plugins });
@@ -185,43 +182,6 @@ test('reviewed text uses only its verified source and normal session controls wi
   assert.deepEqual([completed, calls, input_tokens, output_tokens, estimated_micro_usd], [1, 0, 0, 0, 0]);
 });
 
-test('only a direct-speech worker gets the reviewed answer, source and unbilled model turn', async () => {
-  let grant;
-  const api = await setup({ voiceEnabled: true }, {
-    retrieve: () => [doc, receiptSource],
-    voice: {
-      create: async data => { grant = data; return { token: 'visitor' }; },
-      close: async () => {},
-    },
-  });
-  const visitor = await api.join();
-  assert.equal((await api.post('/api/assistant/voice', visitor)).status, 201);
-  const bridge = (action, data) => api.post('/internal/assistant/' + action, worker, {
-    ...data, room: grant.room, lease: grant.lease,
-  });
-  const legacyTurn = randomUUID();
-  const legacy = await (await bridge('context', { text: receiptQuestion, turnId: legacyTurn })).json();
-  assert.equal(legacy.reviewedReply, undefined);
-  assert.equal(legacy.sources.length, 2);
-  assert.ok((await api.stats()).input_tokens > 0);
-  assert.equal((await bridge('turn', { turnId: legacyTurn, userText: receiptQuestion, assistantText: 'Spoken answer',
-    inputTokens: 13, outputTokens: 7 })).status, 200);
-  const before = await api.stats();
-  const turnId = randomUUID();
-  const reviewed = await (await bridge('context', { acceptsReviewedReply: true, text: receiptQuestion, turnId })).json();
-  assert.match(reviewed.reviewedReply, /9735|٩٧٣٥/u);
-  assert.deepEqual(reviewed.sources.map(source => source.url), [receiptSource.url]);
-  assert.equal((await api.stats()).input_tokens, before.input_tokens);
-  const commit = { turnId, userText: receiptQuestion };
-  assert.equal((await bridge('turn', { ...commit, assistantText: 'Unrelated reply' })).status, 400);
-  const audible = reviewed.reviewedReply.split(/\s+/u).slice(0, 3).join(' ') + '…';
-  assert.equal((await bridge('turn', { ...commit, assistantText: audible })).status, 200);
-  assert.equal((await api.history(visitor)).at(-1).content, audible);
-  const after = await api.stats();
-  assert.deepEqual([after.input_tokens, after.output_tokens, after.estimated_micro_usd],
-    [before.input_tokens, before.output_tokens, before.estimated_micro_usd]);
-});
-
 test('credentials blocked before retrieval and completion, known mnemonic sequences blocked within text', async () => {
   const prompts = [];
   const api = await setup(
@@ -265,7 +225,7 @@ test('configuration, origins, rate limits, budgets & concurrency deny before pro
     },
   );
   const cfg = await api.request('/api/assistant/config', { from: 'https://nostr.buzz' });
-  assert.equal((await cfg.json()).voiceEnabled, false);
+  assert.equal((await cfg.json()).enabled, true);
   assert.equal(cfg.headers.get('Access-Control-Allow-Origin'), 'https://nostr.buzz');
   assert.equal(
     (await api.request('/api/assistant/sessions', { method: 'POST', json: {}, from: 'https://outside.example' }))
@@ -276,7 +236,6 @@ test('configuration, origins, rate limits, budgets & concurrency deny before pro
   assert.equal((await api.post('/api/assistant/sessions', null, {})).status, 429);
   assert.equal((await api.send(user)).status, 429);
   assert.equal(calls, 0);
-  assert.equal((await api.post('/api/assistant/voice', user)).status, 503);
 });
 
 test('stream failure keeps text usable; interrupted and duplicate active responses are cleaned up', async () => {
@@ -311,112 +270,6 @@ test('stream failure keeps text usable; interrupted and duplicate active respons
   assert.equal((await parse(await api.send(user))).at(-1).type, 'done');
   assert.equal((await api.history(user)).length, 2);
 });
-test('voice grants bridge both modes, bind worker lease, limit rooms, deduplicate commits and expire', async () => {
-  let v;
-  const released = [];
-  let stops = 0,
-    now = Date.now();
-  const api = await setup(
-    { voiceEnabled: true, maxVoice: 1 },
-    {
-      clock: () => now,
-      completion: constant,
-      voice: {
-        create: async (info) => {
-          v = info;
-          return {
-            token: 'visitor',
-            url: 'wss://sfu.example',
-            participantIdentity: info.participantIdentity,
-            expiresAt: info.expiresAt,
-          };
-        },
-        close: async (name) => {
-          released.push(name);
-        },
-        interrupt: async () => {
-          stops++;
-        },
-      },
-    },
-  );
-  const a = await api.join(),
-    b = await api.join();
-  await parse(await api.send(a));
-  for (const options of [{ language: 'unsupported' }, { language: ['fa'] }, { model: 'unknown' }]) {
-    assert.equal((await api.post('/api/assistant/voice', a, options)).status, 400);
-  }
-  const grant = await api.post('/api/assistant/voice', a, { language: 'fa' });
-  assert.equal(grant.status, 201);
-  assert.ok(!(await grant.text()).includes(v.lease));
-  assert.equal((await api.post('/api/assistant/voice', b)).status, 429);
-  const bridge = (action, data = {}, auth = worker) =>
-    api.post('/internal/assistant/' + action, auth, { room: v.room, lease: v.lease, ...data });
-  assert.equal((await bridge('join', {}, a)).status, 403);
-  assert.equal((await bridge('join', { lease: 'invalid' })).status, 410);
-  const ctx = await (await bridge('join')).json();
-  assert.equal(ctx.language, 'fa');
-  assert.equal(ctx.history.length, 2);
-  assert.equal(ctx.participantIdentity, v.participantIdentity);
-  const turnId = randomUUID();
-  const result = await bridge('context', { text: 'سلام', turnId });
-  assert.match((await result.json()).context, /NIP-01/);
-  const data = { turnId, userText: 'سلام', assistantText: 'سلام!', inputTokens: 23, outputTokens: 5 };
-  assert.equal((await bridge('turn', data)).status, 200);
-  assert.equal((await bridge('turn', data)).status, 200);
-  assert.equal((await api.send(a)).status, 409);
-  await api.post('/api/assistant/interrupt', a);
-  assert.equal(stops, 1);
-  assert.equal((await api.request('/api/assistant/voice', { method: 'DELETE', auth: a })).status, 204);
-  assert.equal(released[0], v.room);
-  assert.equal((await bridge('join')).status, 410);
-  assert.equal((await api.history(a)).at(-1).content, 'سلام!');
-  assert.deepEqual(await api.history(b), []);
-  assert.equal((await parse(await api.send(a))).at(-1).type, 'done');
-  await api.post('/api/assistant/voice', a);
-  now += 1250000;
-  assert.equal((await bridge('join')).status, 410);
-  assert.equal((await api.request('/api/assistant/history', { auth: a })).status, 401);
-});
-
-test('LiveKit SDK creates a two-person room with private dispatch and a microphone-only short-lived signed token', async () => {
-  const requests = [];
-  const host = await mockUpstream(async (req, res) => {
-    let raw = '';
-    for await (const c of req) raw += c;
-    requests.push({ url: req.url, body: JSON.parse(raw) });
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
-  });
-  const media = voiceBackend({
-    lkUrl: 'wss://sfu.example',
-    lkInternal: host,
-    lkKey: 'test-key',
-    lkSecret: 'fixture-only-'.repeat(4),
-    agentName: 'nostr-ai',
-  });
-  const input = {
-    room: 'nostr-ai-fixture',
-    lease: 'dispatch-only-lease',
-    participantIdentity: 'visitor-test',
-    expiresAt: Date.now() + 300000,
-  };
-  const grant = await media.create(input);
-  const jwt = JSON.parse(Buffer.from(grant.token.split('.')[1], 'base64url'));
-  assert.equal(jwt.video.room, input.room);
-  assert.equal(jwt.video.canPublishData, false);
-  assert.equal(jwt.video.canUpdateOwnMetadata, false);
-  assert.deepEqual(jwt.video.canPublishSources, ['microphone']);
-  assert.equal(jwt.video.roomAdmin, undefined);
-  assert.ok(jwt.exp * 1000 - Date.now() <= 61000);
-  assert.ok(!JSON.stringify(jwt).includes(input.lease));
-  assert.equal(JSON.parse(requests[0].body.agents[0].metadata).lease, input.lease);
-  assert.equal(requests[0].body.maxParticipants, 2);
-  await media.interrupt(input.room);
-  await media.close(input.room);
-  assert.match(requests[1].url, /SendData$/);
-  assert.match(requests[2].url, /DeleteRoom$/);
-});
-
 test('incomplete upstream streams fail and never commit a truncated answer', async () => {
   const stream = new Response('data: {"choices":[{"delta":{"content":"test"}}]}\n\n', {
     headers: { 'Content-Type': 'text/event-stream' },
@@ -502,28 +355,24 @@ test('reservations enforce the daily ceiling across crashes, refund exactly once
   const config = {
     ...configFrom({}),
     dailyTokens: 100,
-    dailyVoice: 120,
     dailyCost: 20,
     inputPrice: 100000,
     outputPrice: 100000,
-    voicePrice: 10,
     db: join(dir, 'usage.sqlite'),
   };
   let db;
   try {
     db = usageStore(config);
-    const settle = db.reserve(20, 30, 30); // Reserve 50 tokens and 30 seconds.
-    settle(10, 10, 10);
-    settle(0, 0, 0);
+    const settle = db.reserve(20, 30); // Reserve 50 tokens.
+    settle(10, 10);
+    settle(0, 0);
     db.reserve(60, 10); // Simulate a process failure before provider usage arrives.
     db.close();
     db = usageStore(config);
     assert.equal(db.stats().input_tokens, 70);
     assert.equal(db.stats().output_tokens, 20);
-    assert.equal(db.stats().voice_seconds, 10);
-    assert.equal(db.stats().estimated_micro_usd, 11);
+    assert.equal(db.stats().estimated_micro_usd, 9);
     assert.throws(() => db.reserve(10, 1), /limit/);
-    assert.throws(() => db.reserve(0, 0, 120), /limit/);
     assert.ok(!Object.keys(db.stats()).some((k) => /user|room|message|prompt|address|email/u.test(k)));
   } finally {
     db?.close();

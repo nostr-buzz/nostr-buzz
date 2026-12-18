@@ -10,7 +10,6 @@ const columns = [
   'conversations',
   'input_tokens',
   'output_tokens',
-  'voice_seconds',
   'estimated_micro_usd',
   'completed',
   'latency_ms',
@@ -43,34 +42,30 @@ export function usageStore(config, clock = Date.now) {
   function bump(values, d = day()) {
     add.run(...columns.map((k) => values[k] ?? 0), d);
   }
-  function estimate(input, output, seconds) {
-    return Math.ceil(
-      (input * config.inputPrice + output * config.outputPrice) / 1000000 + (seconds * config.voicePrice) / 60,
-    );
+  function estimate(input, output) {
+    return Math.ceil((input * config.inputPrice + output * config.outputPrice) / 1000000);
   }
   // Reserve the maximum upfront. On process failure the reservation remains charged for the day.
-  function reserve(input, output, seconds = 0) {
+  function reserve(input, output) {
     const d = day();
     const previous = row.get(d);
-    const cost = estimate(input, output, seconds);
+    const cost = estimate(input, output);
     if (
       previous.input_tokens + previous.output_tokens + input + output > config.dailyTokens ||
-      previous.voice_seconds + seconds > config.dailyVoice ||
       previous.estimated_micro_usd + cost > config.dailyCost
     ) {
       throw new HttpError(429, 'Daily assistant usage limit reached.');
     }
-    bump({ input_tokens: input, output_tokens: output, voice_seconds: seconds, estimated_micro_usd: cost }, d);
+    bump({ input_tokens: input, output_tokens: output, estimated_micro_usd: cost }, d);
     let settled = false;
-    return (usedInput, usedOutput, usedSeconds = 0) => {
+    return (usedInput, usedOutput) => {
       if (settled) return;
       settled = true;
       bump(
         {
           input_tokens: usedInput - input,
           output_tokens: usedOutput - output,
-          voice_seconds: usedSeconds - seconds,
-          estimated_micro_usd: estimate(usedInput, usedOutput, usedSeconds) - cost,
+          estimated_micro_usd: estimate(usedInput, usedOutput) - cost,
         },
         d,
       );

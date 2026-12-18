@@ -181,7 +181,6 @@ h3 {
 }
 
 .tools,
-.voice-actions,
 .composer-actions {
   display: flex;
   align-items: center;
@@ -246,7 +245,6 @@ h3 {
 }
 
 .starters button,
-.mode,
 .confirm button,
 .sources a {
   border: 1px solid var(--line);
@@ -259,7 +257,6 @@ h3 {
 }
 
 .starters button:hover,
-.mode:hover,
 .confirm button:hover {
   background: var(--soft);
 }
@@ -390,9 +387,7 @@ h3 {
   background: var(--bg);
 }
 
-.bottom form,
-.voice-setup,
-.voice-panel {
+.bottom form {
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 10px;
@@ -412,50 +407,9 @@ textarea {
 }
 
 .composer-actions {
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
-.mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border-radius: 24px;
-  min-height: 40px;
-}
-
-.voice-setup label {
-  display: grid;
-  gap: 4px;
-  font-weight: 600;
-}
-.voice-setup select {
-  width: 100%;
-  min-height: 44px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding-inline: 8px;
-}
-.voice-setup p {
-  font-size: 14px;
-  margin-block: 8px;
-  color: var(--muted);
-}
-.voice-setup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: end;
-}
-.voice-setup-actions .mode {
-  min-height: 44px;
-}
-.voice-setup-actions .start-voice {
-  background: var(--accent);
-  color: #211a0e;
-  border-color: transparent;
-}
 
 .send {
   display: grid;
@@ -514,65 +468,6 @@ textarea {
   border-radius: 8px;
 }
 
-.voice-state,
-.wave {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.voice-state {
-  min-height: 52px;
-  gap: 16px;
-}
-
-.wave i {
-  width: 3px;
-  height: 18px;
-  border-radius: 3px;
-  background: var(--link);
-  transform: scaleY(0.5);
-}
-
-.wave .bar-34,
-.wave .bar-38 {
-  height: 32px;
-}
-
-.wave .bar-22,
-.wave .bar-24,
-.wave .bar-28,
-.wave .bar-32 {
-  height: 25px;
-}
-
-.wave .bar-12,
-.wave .bar-14 {
-  height: 10px;
-}
-
-.wave.intensity-1 i {
-  transform: scaleY(0.65);
-}
-
-.wave.intensity-2 i {
-  transform: scaleY(0.8);
-}
-
-.wave.intensity-3 i,
-.wave.intensity-4 i {
-  transform: scaleY(1);
-}
-
-.wave i {
-  transition: transform 0.15s;
-}
-
-.voice-actions {
-  justify-content: center;
-  gap: 10px;
-}
 
 .activity {
   margin-top: 12px;

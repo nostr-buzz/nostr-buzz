@@ -3,11 +3,11 @@ ai.nostr.buzz {
 	import headers
 	header {
 		Content-Security-Policy "frame-ancestors https://nostr.buzz; object-src 'none'; base-uri 'none'"
-		Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(), display-capture=()"
+		Permissions-Policy "microphone=(), camera=(), geolocation=(), payment=(), display-capture=()"
 		Referrer-Policy "no-referrer"
 		Cache-Control "no-store"
 	}
-	@publicAPI path /api/assistant/config /api/assistant/sessions /api/assistant/chat /api/assistant/history /api/assistant/voice /api/assistant/interrupt
+	@publicAPI path /api/assistant/config /api/assistant/sessions /api/assistant/chat /api/assistant/history /api/assistant/interrupt
 	handle @publicAPI {
 		request_body {
 			max_size 64KB
@@ -15,15 +15,6 @@ ai.nostr.buzz {
 		reverse_proxy 127.0.0.1:8793 {
 			import upstream
 			flush_interval -1
-		}
-	}
-	# Dedicated self-hosted signaling. Cloud deployments can omit this handler.
-	@assistantRtc path_regexp ^/rtc(/v1)?(/validate)?$
-	handle @assistantRtc {
-		@other not method GET
-		respond @other 405
-		reverse_proxy 127.0.0.1:7900 {
-			import signaling
 		}
 	}
 	@widget path /assistant.html /assets/nostrai-*

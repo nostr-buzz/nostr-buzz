@@ -1,15 +1,13 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
 import { reviewedAnswer } from '../knowledge/reviewed.mjs';
 import { configFrom, isEnabled } from './config.mjs';
 import { containsCredential, safePrefixLength } from './sensitive.mjs';
 import { buildPrompt, streamCompletion } from './provider.mjs';
 import { HttpError, usageStore } from './usage.mjs';
-import { voiceBackend } from './voice.mjs';
 
 const token = () => randomBytes(32).toString('base64url');
 const digest = (value) => createHash('sha256').update(value).digest();
@@ -40,14 +38,11 @@ async function body(req) {
   throw new HttpError(400, 'Invalid request.');
 }
 
-export function createAssistant({ config, retrieve, completion = streamCompletion, voice, clock = Date.now }) {
+export function createAssistant({ config, retrieve, completion = streamCompletion, clock = Date.now }) {
   if (config.enabled && !retrieve('What is Nostr?', { limit: 1 }).length)
     throw new Error('Initialize the assistant knowledge index before enabling the service.');
   const usage = usageStore(config, clock);
-  const rooms = new Map(),
-    sessions = new Map();
-  const pendingDeletes = new Map();
-  const media = voice ?? (config.voiceEnabled && config.enabled ? voiceBackend(config) : undefined);
+  const sessions = new Map();
   let minute = -1,
     rates = new Map();
   function limit(key, maximum) {
@@ -124,119 +119,19 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       session.history.splice(0, 2);
     usage.bump({ completed: 1, latency_ms: Math.max(0, clock() - turn.started) });
   }
-  async function deleteRoom(room) {
-    if (!media) return;
-    // Room deletion is idempotent; retry transient control-plane failures without retaining transcripts.
-    try {
-      await media.close(room);
-      pendingDeletes.delete(room);
-    } catch (err) {
-      if (err?.code === 'not_found' || err?.status === 404) pendingDeletes.delete(room);
-      else if (!pendingDeletes.has(room)) pendingDeletes.set(room, clock());
-    }
-  }
-  function clearVoice(session, v) {
-    if (session.voice !== v) return;
-    session.voice = undefined;
-    rooms.delete(v.room);
-    const elapsed = Math.max(0, Math.min(v.seconds, Math.ceil((clock() - v.started) / 1000)));
-    v.settle(0, 0, elapsed);
-    v.final?.();
-  }
-  async function stopVoice(session, grace = false) {
-    const v = session.voice;
-    if (!v) return;
-    v.closing = true;
-    // Give the participant-disconnect callback a chance to commit the last audible words.
-    if (grace && v.pending)
-      await Promise.race([
-        new Promise((resolve) => {
-          v.final = resolve;
-        }),
-        delay(1500),
-      ]);
-    clearVoice(session, v);
-    await deleteRoom(v.room);
-  }
   function expire(session) {
     sessions.delete(session.id);
     session.active?.abort();
-    void stopVoice(session);
     session.history.length = 0;
     session.evidence = undefined;
   }
   function sweep() {
     for (const session of sessions.values()) {
       if (!isEnabled(config) || session.expiresAt <= clock()) expire(session);
-      else if (session.voice && session.voice.expiresAt <= clock()) void stopVoice(session);
-    }
-    for (const [room, attempt] of pendingDeletes) {
-      if (clock() - attempt >= 10000) {
-        pendingDeletes.set(room, clock());
-        void deleteRoom(room);
-      }
     }
   }
   const interval = setInterval(sweep, 1000);
   interval.unref();
-  async function worker(action, req, res, auth) {
-    if (!same(config.worker, auth) || !config.voiceEnabled) throw new HttpError(403, 'Forbidden.');
-    const data = await body(req),
-      s = rooms.get(data.room),
-      v = s?.voice;
-    if (!v || !same(v.lease, data.lease) || v.expiresAt <= clock())
-      throw new HttpError(410, 'Voice session has ended.');
-    if (action === 'end') {
-      clearVoice(s, v);
-      void deleteRoom(v.room);
-      return reply(res, 200, {});
-    }
-    if (action === 'join' && !v.closing)
-      return reply(res, 200, {
-        instructions: config.policy,
-        history: s.history,
-        expiresAt: v.expiresAt,
-        languages: config.languages,
-        language: v.language,
-        participantIdentity: v.participantIdentity,
-        agentIdentity: 'nostr-ai-agent',
-        maxOutputTokens: config.maxOutput,
-      });
-    if (action === 'context' && !v.closing) {
-      if (v.pending) throw new HttpError(409, 'Previous turn is active.');
-      const turn = prepare(s, checkedText(data.text), data.turnId, data.acceptsReviewedReply === true);
-      v.pending = turn;
-      return reply(res, 200, {
-        instructions: config.policy,
-        context: turn.prompt.context,
-        reviewedReply: turn.reviewedReply,
-        sources: turn.sources,
-        history: s.history,
-        maxOutputTokens: config.maxOutput,
-        expiresAt: v.expiresAt,
-      });
-    }
-    if (typeof data.turnId !== 'string' || !v.pending || v.pending.id !== data.turnId) {
-      if (action === 'turn' && v.lastCommitted === data.turnId && v.lastCommitted) return reply(res, 200, {});
-      throw new HttpError(409, 'No matching active turn.');
-    }
-    if (action === 'turn') {
-      if (checkedText(data.userText) !== v.pending.text)
-        throw new HttpError(400, 'Transcript does not match this turn.');
-      const text = checkedText(data.assistantText, config.maxOutput * 16);
-      if (v.pending.reviewedReply) {
-        // Interrupted playout may end early and LiveKit may append an ellipsis.
-        const prefix = text.replace(/(?:…|\.{3})$/u, '').trimEnd().replace(/\s+/gu, ' ');
-        if (!prefix || !v.pending.reviewedReply.replace(/\s+/gu, ' ').startsWith(prefix))
-          throw new HttpError(400, 'Spoken response does not match the reviewed answer.');
-      }
-      complete(s, v.pending, text, data.inputTokens, data.outputTokens);
-      v.lastCommitted = data.turnId;
-    } else if (action !== 'cancel') throw new HttpError(404, 'Unknown endpoint.');
-    v.pending = undefined;
-    v.final?.();
-    return reply(res, 200, {});
-  }
   async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -250,7 +145,6 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
       return reply(res, 200, {
         ...stats,
         active_sessions: sessions.size,
-        active_voice: rooms.size,
         avg_response_ms: stats.completed ? Math.round(stats.latency_ms / stats.completed) : 0,
       });
     }
@@ -270,7 +164,6 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
     if (configPath && method === 'GET')
       return reply(res, 200, {
         enabled: isEnabled(config),
-        voiceEnabled: isEnabled(config) && config.voiceEnabled,
         name: config.name,
         welcome: config.welcome,
         languages: config.languages,
@@ -278,8 +171,6 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
         maxInputChars: config.maxInput,
       });
     if (!isEnabled(config)) throw new HttpError(503, 'Assistant is disabled.');
-    if (path?.startsWith('/internal/assistant/') && method === 'POST')
-      return worker(path.slice('/internal/assistant/'.length), req, res, auth);
     if (!path?.startsWith('/api/assistant/')) throw new HttpError(404, 'Unknown endpoint.');
     const ip = config.trustProxy ? req.headers['x-real-ip'] : req.socket.remoteAddress;
     if (typeof ip !== 'string' || !isIP(ip)) throw new HttpError(400, 'Missing client address.');
@@ -309,55 +200,14 @@ export function createAssistant({ config, retrieve, completion = streamCompletio
     if (path === '/api/assistant/interrupt' && method === 'POST') {
       await body(req);
       s.active?.abort();
-      if (s.voice) await media.interrupt(s.voice.room);
       return reply(res, 204);
-    }
-    if (path === '/api/assistant/voice' && method === 'DELETE') {
-      await stopVoice(s, true);
-      return reply(res, 204);
-    }
-    if (path === '/api/assistant/voice' && method === 'POST') {
-      const options = await body(req);
-      if (!media) throw new HttpError(503, 'Voice unavailable.');
-      if (Object.keys(options).some(key => key !== 'language') ||
-          (options.language !== undefined && !config.languages.includes(options.language)))
-        throw new HttpError(400, 'Unsupported voice options.');
-      if (!sessions.has(s.id) || s.expiresAt <= clock()) throw new HttpError(401, 'Session expired.');
-      if (s.active || s.voice) throw new HttpError(409, 'Session is busy.');
-      if (rooms.size >= config.maxVoice || pendingDeletes.size >= config.maxVoice * 2)
-        throw new HttpError(429, 'Voice is busy.');
-      limit('grant:' + s.id, 3);
-      const now = clock(),
-        seconds = Math.max(1, Math.min(config.voiceDuration, Math.ceil((s.expiresAt - now) / 1000)));
-      const v = {
-        room: 'nostr-ai-' + randomUUID(),
-        lease: token(),
-        language: options.language,
-        participantIdentity: 'visitor-' + randomUUID(),
-        started: now,
-        expiresAt: Math.min(s.expiresAt, now + seconds * 1000),
-        seconds,
-        settle: usage.reserve(0, 0, seconds),
-      };
-      s.voice = v;
-      rooms.set(v.room, s);
-      try {
-        const grant = await media.create(v);
-        if (s.voice !== v || v.closing || res.destroyed) throw new Error('Session closed');
-        return reply(res, 201, grant);
-      } catch {
-        clearVoice(s, v);
-        await deleteRoom(v.room);
-        usage.bump({ failed: 1 });
-        throw new HttpError(503, 'Voice unavailable. You can continue in text.');
-      }
     }
     if (path !== '/api/assistant/chat' || method !== 'POST') throw new HttpError(404, 'Unknown endpoint.');
     const data = await body(req),
       text = checkedText(data.text);
     if (Object.keys(data).some((k) => !['text', 'requestId'].includes(k)))
       throw new HttpError(400, 'Unexpected message fields.');
-    if (s.active || s.voice) throw new HttpError(409, 'Session is busy.');
+    if (s.active) throw new HttpError(409, 'Session is busy.');
     if (!sessions.has(s.id)) throw new HttpError(401, 'Session expired.');
     const turn = prepare(s, text, data.requestId, true);
     const ctrl = new AbortController();
