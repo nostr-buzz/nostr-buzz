@@ -1,6 +1,6 @@
 import { Copy, MessageSquareText, Trophy, UserRound, X, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { pageScrollSurface, pageScrollTop } from '@/lib/keptPages';
@@ -173,7 +173,8 @@ export function SocialSidebar() {
   </ScrollArea>;
 }
 
-export function MobileSupporters() {
+/** The supporters board in a sheet. `children` is what opens it; a round trophy button by default. */
+export function MobileSupporters({ children }: { children?: ReactElement }) {
   const location = useLocation();
   const navigate = useNavigate();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -194,10 +195,10 @@ export function MobileSupporters() {
   }
 
   return <Sheet open={open} onOpenChange={toggle}>
-    <SheetTrigger asChild>
-      <Button ref={trigger} variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="size-11 shrink-0 rounded-full bg-muted hover:bg-accent">
+    <SheetTrigger asChild ref={trigger}>
+      {children ?? <Button variant="ghost" size="icon" aria-label={t('Supporters')} title={t('Supporters')} className="size-11 shrink-0 rounded-full bg-muted hover:bg-accent">
         <Trophy aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />
-      </Button>
+      </Button>}
     </SheetTrigger>
     <SheetContent side="top" showCloseButton={false} aria-describedby={undefined}
       onCloseAutoFocus={event => {
