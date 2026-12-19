@@ -28,7 +28,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
 
   return (
     <nav aria-label={t('Sections')}
-      className="mobile-section-nav safe-sides relative z-30 shrink-0 h-[var(--mobile-nav-height)] pb-[var(--safe-bottom)] md:hidden">
+      className="mobile-section-nav safe-sides relative z-30 shrink-0 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
       <div className="mx-auto grid h-full max-w-lg grid-cols-3 items-stretch px-2">
         {sectionDestinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;
@@ -48,7 +48,7 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
                 active ? 'font-semibold text-foreground dark:text-white' : 'text-muted-foreground hover:text-foreground dark:text-neutral-400',
               )}>
               <span className={cn('relative grid h-8 w-14 place-items-center rounded-full motion-safe:transition-colors',
-                active ? 'bg-foreground/10 dark:bg-white/12' : 'group-active:bg-foreground/5')}>
+                active ? 'bg-foreground/10 dark:bg-neutral-800' : 'group-active:bg-muted')}>
                 <Icon aria-hidden="true" className={cn('size-5', active && 'stroke-[2.5]')} />
                 {count > 0 && <span aria-hidden="true" className="absolute -top-px end-0 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-bold text-primary-foreground">
                   {count > 99 ? '99+' : count}

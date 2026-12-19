@@ -63,8 +63,7 @@ function AppScreens() {
   useLayoutEffect(() => {
     const pane = viewport.current;
     if (!mobile || !pane) return;
-    // The room for a page: the pane without the space it keeps under the glass section bar.
-    const measure = () => pane.style.setProperty('--page-height', pane.clientHeight - (parseFloat(getComputedStyle(pane).paddingBottom) || 0) + 'px');
+    const measure = () => pane.style.setProperty('--page-height', pane.clientHeight + 'px');
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(pane);
