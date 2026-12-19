@@ -1,25 +1,20 @@
 /**
- * The chat of one game. It belongs to that game alone: messages travel in ephemeral gift wraps
- * (kind 21059), which relays pass on and never keep, and this device holds them in memory only
- * until the game ends. Nothing reaches the ordinary chat.
+ * The chat of one game. It belongs to that game alone and lasts as long as it: every message is
+ * a signed event (kind 8194) that names the game, its text encrypted to the player it is for.
+ * When the game ends each player deletes their own, and nothing ever reaches the ordinary chat.
  */
 import type { NostrEvent, NostrSigner } from '@nostrify/nostrify';
-import { finalizeEvent, generateSecretKey, nip44 } from 'nostr-tools';
 
-import { createRumor, nowSeconds, sealRumor, unwrapGiftWrap } from '@/lib/dm/nip17';
-import type { Rumor } from '@/lib/dm/types';
-
-/** NIP-59 ephemeral gift wrap. */
-export const GAME_CHAT_WRAP = 21059;
-/** The rumor inside is an ordinary NIP-17 chat message that names the game in an `e` tag. */
-const CHAT_KIND = 14;
+export const GAME_CHAT_KIND = 8194;
 export const GAME_CHAT_MAX = 1000;
 /** How many messages of one game are kept. */
-const KEPT = 200;
-/** A message dated further than this from now is not from this sitting. */
-const DRIFT_SECONDS = 600;
+const KEPT = 300;
+/** Relays that honour NIP-40 drop a message by then even if nobody deleted it. */
+const LIFETIME_SECONDS = 30 * 24 * 3600;
+const MARK = /^[0-9a-f]{16}$/;
 
 export interface GameChatMessage {
+  /** The same for every copy of one message: its author and the mark they gave it. */
   id: string;
   pubkey: string;
   created_at: number;
@@ -32,6 +27,7 @@ const EMPTY: readonly GameChatMessage[] = [];
 const rooms = new Map<string, readonly GameChatMessage[]>();
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((listener) => listener());
+const tagOf = (event: Pick<NostrEvent, 'tags'>, name: string) => event.tags.find((tag) => tag[0] === name)?.[1];
 
 export function subscribeGameChat(listener: () => void): () => void {
   listeners.add(listener);
@@ -43,13 +39,14 @@ export function gameChatMessages(gameId: string): readonly GameChatMessage[] {
   return rooms.get(gameId) ?? EMPTY;
 }
 
-/** Adds a message, or settles one already there (a copy that came back, or a send that ended). */
+export const hasGameChat = (gameId: string, id: string) => !!rooms.get(gameId)?.some((message) => message.id === id);
+
+/** Adds a message, or settles one already there (a copy from a relay, or a send that ended). */
 export function putGameChat(gameId: string, message: GameChatMessage) {
   const room = rooms.get(gameId) ?? EMPTY;
   const index = room.findIndex((item) => item.id === message.id);
   if (index !== -1) {
     if (room[index].status === message.status) return;
-    // A copy from the relay means it went out, whatever the send itself reported.
     rooms.set(gameId, room.map((item, at) => (at === index ? { ...item, status: message.status } : item)));
   } else {
     rooms.set(gameId, [...room, message].sort((a, b) => a.created_at - b.created_at).slice(-KEPT));
@@ -62,38 +59,47 @@ export function clearGameChat(gameId: string) {
   if (rooms.delete(gameId)) changed();
 }
 
-function wrapFor(seal: NostrEvent, recipient: string, gameId: string): NostrEvent {
-  const key = generateSecretKey();
-  const content = nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(key, recipient));
-  const wrap = finalizeEvent({ kind: GAME_CHAT_WRAP, content, created_at: nowSeconds(), tags: [['p', recipient], ['e', gameId]] }, key);
-  key.fill(0);
-  return wrap;
+/** A message as it is shown at once, before anything is encrypted or sent. */
+export function draftGameChat(me: string, text: string): GameChatMessage & { mark: string } {
+  const mark = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { id: `${me}:${mark}`, mark, pubkey: me, created_at: Math.floor(Date.now() / 1000), content: text.trim().slice(0, GAME_CHAT_MAX) };
+}
+
+/** The events that carry a message: one for each other player, encrypted to them. */
+export async function signGameChat(signer: NostrSigner, gameId: string, players: readonly string[], draft: GameChatMessage & { mark: string }): Promise<NostrEvent[]> {
+  if (!signer.nip44) throw new Error('This login cannot encrypt.');
+  const events: NostrEvent[] = [];
+  // One at a time: a signer that asks the user shows its requests in order.
+  for (const player of new Set(players)) {
+    if (player === draft.pubkey) continue;
+    events.push(await signer.signEvent({
+      kind: GAME_CHAT_KIND,
+      content: await signer.nip44.encrypt(player, draft.content),
+      created_at: draft.created_at,
+      tags: [['e', gameId], ['p', player], ['m', draft.mark], ['expiration', String(draft.created_at + LIFETIME_SECONDS)], ['alt', 'A private message in a game on nostr.buzz']],
+    }));
+  }
+  return events;
 }
 
 /**
- * A message for everyone in the game: one sealed copy each, the sender included (their other
- * devices). Returns the message and the wraps to publish.
+ * Whose message an event is and who can read it here, or nothing when it is not this player's
+ * to read: it must be of this game, between two of its players, one of them the reader.
  */
-export async function writeGameChat(signer: NostrSigner, me: string, gameId: string, players: readonly string[], text: string): Promise<{ message: GameChatMessage; wraps: NostrEvent[] }> {
-  const content = text.trim().slice(0, GAME_CHAT_MAX);
-  const rumor = createRumor({ pubkey: me, kind: CHAT_KIND, content, tags: [['e', gameId], ...players.filter((player) => player !== me).map((player) => ['p', player])] });
-  const wraps: NostrEvent[] = [];
-  // One at a time: a signer that asks the user shows its requests in order.
-  for (const player of new Set(players)) wraps.push(wrapFor(await sealRumor(signer, rumor, player), player, gameId));
-  return { message: { id: rumor.id, pubkey: me, created_at: rumor.created_at, content }, wraps };
+export function gameChatHeader(event: NostrEvent, gameId: string, players: readonly string[], me: string): { id: string; other: string } | undefined {
+  if (event.kind !== GAME_CHAT_KIND || tagOf(event, 'e') !== gameId || !players.includes(event.pubkey)) return undefined;
+  const to = tagOf(event, 'p');
+  const mark = tagOf(event, 'm');
+  if (!to || !mark || !MARK.test(mark) || !players.includes(to) || to === event.pubkey) return undefined;
+  // The author reads their own message from the copy made for someone else.
+  const other = event.pubkey === me ? to : to === me ? event.pubkey : undefined;
+  return other ? { id: `${event.pubkey}:${mark}`, other } : undefined;
 }
 
-/** What a rumor says in this game's chat, or nothing if it does not belong there. */
-export function parseGameChat(rumor: Rumor, gameId: string, players: readonly string[]): GameChatMessage | undefined {
-  if (rumor.kind !== CHAT_KIND || !players.includes(rumor.pubkey)) return undefined;
-  if (!rumor.tags.some(([name, value]) => name === 'e' && value === gameId)) return undefined;
-  const content = rumor.content.trim();
-  if (!content || content.length > GAME_CHAT_MAX || Math.abs(rumor.created_at - nowSeconds()) > DRIFT_SECONDS) return undefined;
-  return { id: rumor.id, pubkey: rumor.pubkey, created_at: rumor.created_at, content };
-}
-
-/** Opens a wrap addressed to this player. Throws when it is not readable or not theirs. */
-export async function readGameChat(signer: NostrSigner, wrap: NostrEvent, gameId: string, players: readonly string[]): Promise<GameChatMessage | undefined> {
-  if (wrap.kind !== GAME_CHAT_WRAP) return undefined;
-  return parseGameChat(await unwrapGiftWrap(signer, wrap), gameId, players);
+/** Decrypts a message whose header was accepted. */
+export async function openGameChat(signer: NostrSigner, event: NostrEvent, header: { id: string; other: string }): Promise<GameChatMessage | undefined> {
+  if (!signer.nip44) return undefined;
+  const content = (await signer.nip44.decrypt(header.other, event.content)).trim();
+  if (!content || content.length > GAME_CHAT_MAX) return undefined;
+  return { id: header.id, pubkey: event.pubkey, created_at: event.created_at, content };
 }
