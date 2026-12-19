@@ -1,12 +1,13 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useQuery } from '@tanstack/react-query';
-import { Handshake, Loader2, LogOut, SkipForward, Trophy, Zap } from 'lucide-react';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { Handshake, Loader2, LogOut, MessageCircle, SkipForward, Trophy, Zap } from 'lucide-react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ChessBoard } from '@/components/games/ChessBoard';
 import { CombsBoard } from '@/components/games/CombsBoard';
 import { DicePanel } from '@/components/games/DicePanel';
+import { GameChat } from '@/components/games/GameChat';
 import { HokmPanel } from '@/components/games/HokmPanel';
 import { GameIcon } from '@/components/games/GameIcon';
 import { gameHint, gameName } from '@/lib/games/names';
@@ -28,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useGame } from '@/hooks/useGame';
+import { useGameChat } from '@/hooks/useGameChat';
 import { useToast } from '@/hooks/useToast';
 import type { AnyAction, Game } from '@/lib/games';
 import { LUDO_DONE } from '@/lib/games/dice';
@@ -60,14 +62,23 @@ function endReason(end: ChessEnd | undefined): string | undefined {
 /** Each board's width over height on a wide screen, and the height (rem) the rest of its window needs. */
 const BOARD_SHAPES: Record<Game['type'], [aspect: number, chrome: number]> = {
   chess: [1.2, 11],
-  combs: [1, 11.5],
+  combs: [1.26, 11.5],
   snakes: [1.25, 14.75],
   ludo: [1.25, 14.75],
   backgammon: [1.6, 14.75],
-  hokm: [4 / 3, 22.5],
+  hokm: [1.42, 13.5],
 };
 
-/** The game window: players, the board, and at the end the winner, points and a zap. */
+/** How wide (rem) the chat beside the board is, and the gap between the two. */
+const CHAT_WIDTH = 20;
+const CHAT_GAP = 1;
+const NOBODY: readonly string[] = [];
+
+/**
+ * The game window: players, the board, and at the end the winner, points and a zap. While the
+ * game lasts its players have a chat of their own beside the board (over it, when asked for,
+ * where there is no room).
+ */
 export default function GameDialog({ gameId, onClose }: { gameId: string; onClose: () => void }) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
@@ -86,6 +97,20 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   const myIndex = state ? state.setup.players.indexOf(me) : -1;
   const playing = !!state && myIndex !== -1 && state.active[myIndex];
   const inPlay = !!state && state.started && !state.finished;
+  // The game's own chat: for its players, from the invitation until the game ends.
+  const seats = state?.setup.players ?? NOBODY;
+  const chatting = !!state && myIndex !== -1 && !state.finished && seats.length > 1;
+  const chat = useGameChat(gameId, seats, { open: chatting, over: !!state?.finished });
+  const others = useMemo(() => seats.filter((pubkey) => pubkey !== me), [seats, me]);
+  const newest = chat.messages.at(-1);
+  // On a small window the chat opens over the board; `seen` is the newest message read there.
+  const [talking, setTalking] = useState(false);
+  const [seen, setSeen] = useState<string>();
+  const unread = !talking && !!newest && newest.id !== seen && newest.pubkey !== me;
+  const toggleChat = () => {
+    setSeen(newest?.id);
+    setTalking((open) => !open);
+  };
   const myTurn = inPlay && playing && state.turn === myIndex;
   // A pick belongs to the position it was made in: a new move clears it.
   const selected = state && pick?.after === state.last.id ? pick.wall : undefined;
@@ -115,8 +140,8 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-sm:[&_[data-slot=dialog-body]]:-mx-6 max-sm:[&_[data-slot=dialog-body]]:px-6 sm:w-(--game-width) sm:max-w-[calc(100%-2rem)]"
-        style={{ '--board-extra': `${extra}rem`, '--game-width': width } as CSSProperties}>
+      <DialogContent data-game-window="" className="max-sm:[&_[data-slot=dialog-body]]:-mx-6 max-sm:[&_[data-slot=dialog-body]]:px-6 sm:w-(--game-width) sm:max-w-[calc(100%-2rem)] lg:w-(--game-wide)"
+        style={{ '--board-extra': `${extra}rem`, '--game-width': width, '--game-wide': chatting ? `calc(${width} + ${CHAT_WIDTH + CHAT_GAP}rem)` : width } as CSSProperties}>
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-10 text-start">
           <DialogTitle className="flex items-center gap-2 font-display text-xl max-sm:flex-1">
             <GameIcon type={game?.type} className="size-5 text-amber-500" />
@@ -155,13 +180,21 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
               <Handshake /> {chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')}
             </Button>
           )}
+          {chatting && (
+            <Button variant={talking ? 'secondary' : 'ghost'} size="icon" className="relative size-8 rounded-full lg:hidden" aria-pressed={talking}
+              aria-label={unread ? `${t('Game chat')}: ${t('New message')}` : t('Game chat')} title={t('Game chat')} onClick={toggleChat}>
+              <MessageCircle />
+              {unread && <span className="absolute end-0.5 top-0.5 size-2.5 rounded-full bg-amber-500 ring-2 ring-background motion-safe:animate-pulse" aria-hidden="true" />}
+            </Button>
+          )}
           {inPlay && playing && (
             <Button variant="ghost" size="icon" className="size-8 rounded-full text-destructive hover:text-destructive" aria-label={t('Leave game')} title={t('Leave game')} onClick={() => setLeaving(true)}>
               <LogOut />
             </Button>
           )}
         </DialogHeader>
-        <DialogBody className="space-y-3">
+        <div className="relative flex min-h-0 flex-auto gap-(--chat-gap)" style={{ '--chat-gap': `${CHAT_GAP}rem`, '--chat-width': `${CHAT_WIDTH}rem` } as CSSProperties}>
+        <DialogBody className="min-w-0 flex-1 space-y-3">
           {loading ? (
             <div className="space-y-3">
               <Skeleton className="h-12 w-full rounded-xl" />
@@ -177,7 +210,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
                   onMove={(move) => run({ type: 'move', move })} />
               ) : game.type === 'combs' ? (
                 <CombsBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} selected={selected} onPick={onPick}
-                  className="mx-auto" />
+                />
               ) : game.type === 'hokm' ? (
                 <HokmPanel state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} busy={act.isPending}
                   events={events ?? []} dealer={dealer} player={user} addEvents={addEvents} onAct={run} />
@@ -195,6 +228,13 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
             </>
           )}
         </DialogBody>
+        {chatting && (
+          // Beside the board on a wide window. On a small one it covers the board while open.
+          <aside className={cn('lg:relative lg:block lg:w-(--chat-width) lg:shrink-0', talking ? 'absolute inset-0 z-10 bg-background max-sm:-inset-x-6 max-sm:px-6 max-lg:motion-safe:animate-in max-lg:motion-safe:fade-in max-lg:motion-safe:slide-in-from-bottom-2 max-lg:motion-safe:duration-200' : 'max-lg:hidden')}>
+            <GameChat messages={chat.messages} me={me} others={others} canSend={chat.canSend} onSend={chat.send} active={talking} className="h-full lg:absolute lg:inset-0 lg:h-auto" />
+          </aside>
+        )}
+        </div>
         {(needsJoin || stalled) && (
           <DialogFooter className="gap-2">
             {needsJoin && (

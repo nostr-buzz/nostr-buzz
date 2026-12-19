@@ -355,13 +355,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [finish, sendRoomSignal]);
 
-  const startCall = useCallback((peer: string, video: boolean) => {
+  const startCall = useCallback((peer: string, video: boolean, options?: { small?: boolean }) => {
     if (!supported || !me || peer === me || activeId.current) return;
     const { callId, secret } = mintRoomCall();
     const broker = CALL_BROKER;
     const invite = { secret, broker };
     const next = { callId, peer, incoming: false, video, roomCall: invite };
     beginSession(next);
+    if (options?.small) setMinimized(true);
     timers.current.ring = window.setTimeout(() => {
       if (activeId.current !== callId) return;
       void sendRoomSignal(peer, callId, 'end');
@@ -426,7 +427,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const accept = () => {
-    if (session && phase === 'incoming') acceptSession(session);
+    if (!session || phase !== 'incoming') return;
+    acceptSession(session);
+    // Answered in the middle of a game: the call goes small, so the board stays in view.
+    if (document.querySelector('[data-game-window]')) setMinimized(true);
   };
 
   const declineSession = (incoming: Session) => {
@@ -1180,6 +1184,7 @@ function CallScreen(props: CallScreenProps) {
     <div
       ref={screenRef}
       tabIndex={-1}
+      data-call-screen=""
       role={collapsed ? 'region' : 'dialog'}
       aria-modal={collapsed ? undefined : true}
       aria-label={callLabel}
@@ -1189,7 +1194,8 @@ function CallScreen(props: CallScreenProps) {
       onKeyDown={immersive ? wake : undefined}
       onFocus={immersive ? wake : undefined}
       className={cn(
-        'overflow-hidden text-white outline-none',
+        // An open window (a dialog) switches the page behind it off: a call must still answer to touch.
+        'pointer-events-auto overflow-hidden text-white outline-none',
         collapsed
           ? tile.className
           : 'fixed inset-0 z-[95] flex flex-col bg-stone-950 animate-in fade-in duration-200 motion-reduce:animate-none',

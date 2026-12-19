@@ -662,6 +662,25 @@ answer `dealt`: the events, also published to the game relays) and read its key 
 
 Points for all of these follow the Combs rules; a game that ended by leaving or skipping counts after 8 steps.
 
+### Game chat
+
+While a game lasts, its players can talk in a chat that belongs to that game alone. No new kinds:
+a message is an ordinary NIP-17 kind `14` rumor whose `e` tag names the game's start event (`p` tags =
+the other players), sealed (kind `13`) and wrapped once for every player, the sender included, in a
+NIP-59 **ephemeral** gift wrap (kind `21059`) sent to the game relays:
+
+```json
+{ "kind": 21059, "tags": [["p", "<player>"], ["e", "<start id>"]], "content": "<NIP-44 sealed rumor>" }
+```
+
+- Relays pass ephemeral events on and do not keep them, so a message reaches only players who have
+  the game open. Clients keep the messages in memory and drop them when the game ends.
+- A client shows a message only when the rumor's author is one of the game's players, its `e` tag is
+  the game, and it is dated within 10 minutes of now. Text is at most 1000 characters.
+- The `e` tag on the wrap lets players subscribe to one game. It shows that someone wrote in that
+  (already public) game, not who or what.
+- These messages never appear in the ordinary chat. A call started from the game chat is an ordinary call.
+
 ## Mini apps
 
 Mini apps are the `action` and `tool` Smart Widgets of
