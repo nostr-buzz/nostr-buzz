@@ -187,6 +187,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   // On a page the composer is one quiet line until it is used: its tools show with focus.
   const [focused, setFocused] = useState(!!autoFocus);
   const pressedInside = useRef(false);
+  /** When the composer was last pressed, to tell a press on its tools from focus moving away. */
+  const pressedAt = useRef(-Infinity);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Set when a menu choice puts the cursor back in the text, so the menu does not take focus. */
   const keepFocus = useRef(false);
@@ -449,6 +451,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       className={cn('flex min-w-0 flex-col', inDialog ? 'min-h-0 flex-auto' : 'px-4 py-3', className)}
       onPointerDownCapture={() => {
         pressedInside.current = true;
+        pressedAt.current = performance.now();
       }}
       onFocus={() => {
         clearTimeout(leaving.current);
@@ -458,6 +461,11 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         // Focus moved on with the keyboard. A press is judged by where it lands instead:
         // Safari does not focus a pressed button, and that must not hide the tools under it.
         if (!event.relatedTarget || !document.hasFocus()) return;
+        // Pressing one of the composer's own buttons: Safari then gives focus to whatever
+        // focusable thing is around the composer (the page's scroller), which is not leaving it.
+        if (performance.now() - pressedAt.current < 700) return;
+        // Focus that stays within the composer is not leaving it either.
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
         clearTimeout(leaving.current);
         leaving.current = setTimeout(() => setFocused(false));
       }}

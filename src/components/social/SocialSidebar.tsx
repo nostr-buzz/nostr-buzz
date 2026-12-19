@@ -1,6 +1,6 @@
-import { Copy, MessageSquareText, Trophy, UserRound, X, Zap } from 'lucide-react';
+import { Compass, Copy, MessageSquareText, Trophy, UserRound, X, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { pageScrollSurface, pageScrollTop } from '@/lib/keptPages';
@@ -14,6 +14,7 @@ import { TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
 import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
+import { useHasDiscover } from '@/hooks/useDiscover';
 import { useSupporters } from '@/hooks/useSupporters';
 import { useToast } from '@/hooks/useToast';
 import { SUPPORT_ADDRESS, type Supporter } from '@/lib/social/supporters';
@@ -31,6 +32,12 @@ const MEDALS = [
   { badge: 'bg-slate-300 text-slate-800', ring: 'ring-slate-300' },
   { badge: 'bg-orange-300 text-orange-950', ring: 'ring-orange-300' },
 ];
+
+type View = 'supporters' | 'discover';
+const VIEWS = [
+  { id: 'supporters', label: 'Supporters', Icon: Trophy },
+  { id: 'discover', label: 'Discover', Icon: Compass },
+] as const;
 
 function SupportCard({ walletInactive }: { walletInactive: boolean }) {
   const { toast } = useToast();
@@ -94,13 +101,13 @@ function SupporterRow({ rank, entry, name, avatar, href, open, onToggle }: {
       </span>
     </span>
   </>;
-  return <li className={cn('rounded-xl motion-safe:transition-colors', open && 'bg-muted/60')}>
+  return <li className={cn('rounded-xl motion-safe:transition-colors', open ? 'bg-muted/60' : 'hover:bg-accent/70')}>
     <div className="flex min-h-14 items-center gap-2.5 px-1.5 py-1.5">
       <span className={cn('grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums', medal ? medal.badge : 'text-muted-foreground')}>
         {number.format(rank)}
       </span>
       {href
-        ? <Link to={href} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&:hover_bdi]:underline">{identity}</Link>
+        ? <Link to={href} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg no-underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{identity}</Link>
         : <div className="flex min-w-0 flex-1 items-center gap-2.5">{identity}</div>}
       {entry.message && <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bubble} aria-label={t('Message')} title={t('Message')}
         className={cn(
@@ -125,11 +132,46 @@ function SupporterBoard({ discover = false }: { discover?: boolean }) {
   const byKey = new Map(profiles.data?.map(person => [person.pubkey, person]));
   const [shown, setShown] = useState(PAGE);
   const [opened, setOpened] = useState<string>();
-  return <>
+  // The side column shows the ranking and the suggestions in turn, a minute each.
+  const turns = useHasDiscover() && discover;
+  const [chosen, setChosen] = useState<View>('supporters');
+  const [fading, setFading] = useState(false);
+  const fade = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(fade.current), []);
+  const view: View = turns ? chosen : 'supporters';
+  const show = (next: View) => {
+    if (next === chosen || fading) return;
+    // The old part fades out, then the new one fades in.
+    setFading(true);
+    fade.current = setTimeout(() => {
+      setChosen(next);
+      setFading(false);
+    }, 300);
+  };
+  const tabs = useId();
+  return <div className="group/turn space-y-5">
     <SupportCard walletInactive={board.data?.active === false} />
-    {discover && <WhoToFollow />}
-    {discover && <TrendingNow />}
-    <section aria-label={t('Top 100 supporters')}>
+    {turns && <div>
+      <div role="tablist" aria-label={t('Supporters')} className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+        {VIEWS.map(({ id, label, Icon }) => (
+          <button key={id} type="button" role="tab" id={`${tabs}-${id}`} aria-selected={view === id} aria-controls={`${tabs}-panel`} onClick={() => show(id)}
+            className={cn('flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11',
+              view === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+            <Icon aria-hidden="true" className={cn('size-4 shrink-0', view === id && 'text-amber-700 dark:text-amber-400')} />
+            <span className="truncate">{t(label)}</span>
+          </button>
+        ))}
+      </div>
+      {/* The line fills in a minute, then the other part takes its turn. It waits while the
+          pointer is over the column, a key has focus in it, or a message is open. */}
+      <div aria-hidden="true" className="mx-4 mt-2 h-0.5 overflow-hidden rounded-full bg-muted motion-reduce:hidden">
+        <div key={view} onAnimationEnd={() => show(view === 'supporters' ? 'discover' : 'supporters')} data-paused={opened !== undefined || undefined}
+          className="h-full origin-left rounded-full bg-primary/70 motion-safe:animate-[board-turn_60s_linear_both] group-hover/turn:[animation-play-state:paused] group-has-[:focus-visible]/turn:[animation-play-state:paused] data-paused:[animation-play-state:paused] rtl:origin-right" />
+      </div>
+    </div>}
+    <div id={turns ? `${tabs}-panel` : undefined} role={turns ? 'tabpanel' : undefined} aria-labelledby={turns ? `${tabs}-${view}` : undefined}
+      className={cn('space-y-5 motion-safe:transition-opacity motion-safe:duration-300', fading ? 'opacity-0' : 'opacity-100')}>
+    {view === 'discover' ? <><WhoToFollow /><TrendingNow /></> : <section aria-label={t('Top 100 supporters')}>
       <h2 className="mb-2 flex items-center gap-2 px-1.5 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
       {board.isError && <div role="status" className="flex items-center justify-between gap-2 px-1.5 text-sm text-muted-foreground">
         {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
@@ -164,8 +206,9 @@ function SupporterBoard({ discover = false }: { discover?: boolean }) {
           {t('Show more')}
         </Button>}
       </>}
-    </section>
-  </>;
+    </section>}
+    </div>
+  </div>;
 }
 
 export function SocialSidebar() {
