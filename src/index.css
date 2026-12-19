@@ -659,38 +659,9 @@ body[data-scroll-locked] > .os-scrollbar,
     padding-inline: 0;
   }
 
-  /* The app's window: the bar above and the tabs below are one frame, and the page sits in it
-     as a pane with rounded corners. No line under the bar: the pane's own edge is the divide. */
-  :root { --chrome: hsl(40 22% 93%); }
-  :root.dark { --chrome: #161616; }
-  .page-frame,
-  .mobile-header-slot,
-  .page-frame > .mobile-section-nav {
-    background: var(--chrome);
-  }
+  /* No line under the bar on phones. */
   .mobile-header-slot header {
     border-bottom-width: 0;
-    background-color: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .page-scroll-frame {
-    --pane-radius: 1.25rem;
-    overflow: hidden;
-    background: var(--background);
-  }
-  .mobile-header-slot:not(:empty) + .page-scroll-frame {
-    border-start-start-radius: var(--pane-radius);
-    border-start-end-radius: var(--pane-radius);
-  }
-  :root:not([data-keyboard]) .page-frame:has(> .mobile-section-nav) .page-scroll-frame {
-    border-end-start-radius: var(--pane-radius);
-    border-end-end-radius: var(--pane-radius);
-  }
-  /* Bars that stick inside the pane (feed tabs) take the pane's colour, so its rounded top
-     reads against the frame. */
-  .page-viewport .sticky.bg-card\/95 {
-    background-color: color-mix(in oklab, var(--background) 92%, transparent);
   }
 
   .page-scroll-frame {
@@ -754,7 +725,7 @@ body[data-scroll-locked] > .os-scrollbar,
 
   :root:has(.mobile-section-nav) {
     --mobile-nav-height: calc(max(56px, 4rem) + var(--safe-bottom));
-    background-color: var(--chrome);
+    background-color: var(--background);
     scroll-padding-bottom: var(--mobile-nav-offset);
   }
 
