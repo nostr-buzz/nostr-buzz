@@ -1,7 +1,7 @@
 import { TransactionSkeleton as HistoryLoading } from '@/components/loading/ContentSkeletons';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, Nut, RefreshCw, Wallet, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, Nut, RefreshCw, Settings, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -242,7 +243,7 @@ function WalletHome({ scanned, supportZap, clearScan, reviewWallet, finishReview
 }) {
   const wallet = useWallet();
   const { connect, backend, status, error, configured } = wallet;
-  const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | 'offline' | null>(null);
+  const [dialog, setDialog] = useState<'send' | 'receive' | 'disconnect' | 'address' | 'phrase' | 'offline' | 'settings' | null>(null);
   const newlyCreated = !!backend && backend === reviewWallet;
   const showOfflineReceiving = newlyCreated || dialog === 'offline';
 
@@ -286,17 +287,35 @@ function WalletHome({ scanned, supportZap, clearScan, reviewWallet, finishReview
           <ArrowUpRight /> {t('Send')}
         </Button>
       </div>
-      {configured === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
-      {backend && <WalletActivity backend={backend} />}
+      {backend && <WalletActivity backend={backend} part="pending" />}
       <section aria-label={t('History')}>
-        <h2 className="px-1 pb-2 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t('History')}</h2>
+        <div className="flex items-center justify-between gap-2 ps-1 pb-1">
+          <h2 className="font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t('History')}</h2>
+          {/* Everything that is not money (address, backup, limits, removing the wallet) is behind this. */}
+          <Button variant="ghost" size="sm" className="h-11 rounded-full text-muted-foreground" onClick={() => setDialog('settings')}>
+            <Settings /> {t('Wallet settings')}
+          </Button>
+        </div>
         <div className="overflow-hidden rounded-2xl border bg-card">
           {backend ? <History backend={backend} /> : <HistoryLoading />}
         </div>
       </section>
-      <Button disabled={!backend} variant="ghost" className="w-full rounded-full text-muted-foreground" onClick={() => setDialog('disconnect')}>
-        <LogOut /> {t('Disconnect wallet')}
-      </Button>
+
+      <Dialog open={dialog === 'settings'} onOpenChange={(open) => setDialog(open ? 'settings' : null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('Wallet settings')}</DialogTitle>
+            <DialogDescription className="sr-only">{backend?.label ?? t('Wallet')}</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            {configured === 'spark' && <SparkRows backend={backend} onOpen={setDialog} />}
+            {backend && <WalletActivity backend={backend} part="settings" />}
+            <Button disabled={!backend} variant="ghost" className="h-11 w-full rounded-full text-destructive hover:text-destructive" onClick={() => setDialog('disconnect')}>
+              <LogOut /> {t('Disconnect wallet')}
+            </Button>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       {backend && (
         <SendDialog

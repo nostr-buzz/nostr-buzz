@@ -3591,4 +3591,8 @@ export const ar: Record<string, string> = {
   "Up to 128 MB each": "حتى 128 ميغابايت لكل ملف",
   "Use the bundled Noscat engine for persistent computer-to-computer mesh connections and larger files.": "استخدم محرك Noscat المضمّن لاتصالات دائمة بين الحواسيب وللملفات الأكبر.",
   "{n} more after this": "{n} أخرى بعد هذا",
+  "Name, address or invoice": "اسم أو عنوان أو فاتورة",
+  "Add amount": "إضافة مبلغ",
+  "Wallet settings": "إعدادات المحفظة",
+  "Available: {n} sats": "المتاح: {n} ساتوشي",
 };
