@@ -81,7 +81,7 @@ export function LudoBoard({ state, myIndex, movable, dice, step, onPick, classNa
   }, [scene, pieces, players, dice, step, focus]);
 
   return (
-    <BoardFrame aspect={1.25} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
+    <BoardFrame aspect={1.25} compactAspect={1.04} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
     <svg viewBox="0 0 15 15" className="w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10" role="group" aria-label={t('Ludo board')}
       onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.token))} onBlur={() => setFocus(undefined)}>
       <rect width="15" height="15" className="fill-stone-50" />

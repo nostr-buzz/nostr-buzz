@@ -34,6 +34,9 @@ export interface StageView {
   fit?: [width: number, depth: number, height: number];
 }
 
+/** A phone-sized window: boards are then seen from higher up and fill the screen's width. */
+export const compact = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+
 /**
  * A game board in 3D: one canvas, a studio-lit scene with soft shadows, and the few things every
  * board needs: moving pieces, glowing marks, and finding what was tapped. It draws only when
@@ -152,7 +155,7 @@ export class BoardStage {
       for (let step = 0; step < 24; step++) {
         const middle = (near + far) / 2;
         const { across, low, high } = bounds(middle);
-        if (Math.max(across, (high - low) / 2) > 0.95) near = middle; else far = middle;
+        if (Math.max(across, (high - low) / 2) > 0.97) near = middle; else far = middle;
       }
       distance = far;
       // Slide the point it looks at so the box sits in the middle, top to bottom.

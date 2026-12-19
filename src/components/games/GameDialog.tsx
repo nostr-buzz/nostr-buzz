@@ -57,6 +57,16 @@ function endReason(end: ChessEnd | undefined): string | undefined {
   }
 }
 
+/** Each board's width over height on a wide screen, and the height (rem) the rest of its window needs. */
+const BOARD_SHAPES: Record<Game['type'], [aspect: number, chrome: number]> = {
+  chess: [1.2, 11],
+  combs: [1, 11.5],
+  snakes: [1.25, 14.75],
+  ludo: [1.25, 14.75],
+  backgammon: [1.6, 14.75],
+  hokm: [4 / 3, 22.5],
+};
+
 /** The game window: players, the board, and at the end the winner, points and a zap. */
 export default function GameDialog({ gameId, onClose }: { gameId: string; onClose: () => void }) {
   const { user } = useCurrentUser();
@@ -87,6 +97,11 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
     : needsJoin || stalled ? 3.5
     : inPlay && game?.type === 'chess' && game.state.drawOffer !== -1 ? 2.5 : 0;
 
+  // The window is as wide as its board (plus its own padding), never wider.
+  const [aspect, chrome] = BOARD_SHAPES[game?.type ?? 'combs'];
+  const least = (state?.setup.players.length ?? 2) > 2 ? 34 : 24;
+  const width = `min(64rem, max(${least}rem, calc((100dvh - ${chrome}rem - ${extra}rem) * ${aspect} + 3rem)))`;
+
   const run = (action: AnyAction) => act.mutate(action, {
     onError: (error) => toast({ title: t('Could not send the move'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
   });
@@ -100,15 +115,16 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-5xl">
+      <DialogContent className="max-sm:[&_[data-slot=dialog-body]]:-mx-6 max-sm:[&_[data-slot=dialog-body]]:px-6 sm:w-(--game-width) sm:max-w-[calc(100%-2rem)]"
+        style={{ '--board-extra': `${extra}rem`, '--game-width': width } as CSSProperties}>
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-10 text-start">
-          <DialogTitle className="flex items-center gap-2 font-display text-xl">
+          <DialogTitle className="flex items-center gap-2 font-display text-xl max-sm:flex-1">
             <GameIcon type={game?.type} className="size-5 text-amber-500" />
             {gameName(game?.type)}
           </DialogTitle>
           <DialogDescription className="sr-only">{gameHint(game?.type)}</DialogDescription>
           {game && state && (
-            <p className={cn('min-w-0 flex-1 truncate text-end font-medium', myTurn && 'text-amber-600 dark:text-amber-400')} role="status" aria-live="polite">
+            <p className={cn('min-w-0 truncate font-medium max-sm:order-last max-sm:basis-full max-sm:text-center sm:flex-1 sm:text-end', myTurn && 'text-amber-600 dark:text-amber-400')} role="status" aria-live="polite">
                 {!state.started ? (
                   myIndex !== -1 && !state.joined.includes(me)
                     ? t('Join to start')
@@ -145,7 +161,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
             </Button>
           )}
         </DialogHeader>
-        <DialogBody className="space-y-3" style={{ '--board-extra': `${extra}rem` } as CSSProperties}>
+        <DialogBody className="space-y-3">
           {loading ? (
             <div className="space-y-3">
               <Skeleton className="h-12 w-full rounded-xl" />
@@ -220,7 +236,7 @@ function Players({ game, me }: { game: Game; me: string }) {
   const { state } = game;
   const inPlay = state.started && !state.finished;
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <ul className={cn('grid grid-cols-2 gap-2', state.setup.players.length > 2 && 'sm:grid-cols-4')}>
       {state.setup.players.map((pubkey, index) => (
         <li key={pubkey}
           className={cn('flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-colors',

@@ -94,7 +94,7 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, dic
   }, [scene, points, board, viewer, sources, targets, selected, focus, dice, step]);
 
   return (
-    <BoardFrame aspect={1.6} flatAspect={WIDTH / HEIGHT} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
+    <BoardFrame aspect={1.6} compactAspect={0.84} flatAspect={WIDTH / HEIGHT} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={t('Backgammon board')}
       className="w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10"
       onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.point))} onBlur={() => setFocus(undefined)}>
