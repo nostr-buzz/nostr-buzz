@@ -10,6 +10,8 @@
  */
 import type { NostrEvent } from '@nostrify/nostrify';
 
+import { longestChain } from '@/lib/games/chain';
+
 export const GAME_KIND = 8193;
 export const COMBS = 'combs-v1';
 export const MIN_PLAYERS = 2;
@@ -267,19 +269,7 @@ export function replayGame(setup: GameSetup, events: readonly NostrEvent[], veri
     if ('join' in parsed) joined.add(event.pubkey);
     else children.set(parsed.prev, [...(children.get(parsed.prev) ?? []), parsed]);
   }
-  // Each event names one parent, so the steps form a tree: walk it once and keep the longest valid line.
-  const best = (state: GameState): GameState => {
-    let chosen = state;
-    const options = [...(children.get(state.last.id) ?? [])].sort((a, b) => (a.event.id < b.event.id ? -1 : 1));
-    for (const step of options) {
-      const next = apply(state, step);
-      if (!next) continue;
-      const end = best(next);
-      if (end.last.n > chosen.last.n) chosen = end;
-    }
-    return chosen;
-  };
-  return best(initial(setup, setup.players.filter((pubkey) => joined.has(pubkey))));
+  return longestChain(initial(setup, setup.players.filter((pubkey) => joined.has(pubkey))), children, apply);
 }
 
 /* ------------------------------ chat invitation ---------------------------- */
@@ -287,8 +277,8 @@ export function replayGame(setup: GameSetup, events: readonly NostrEvent[], veri
 const INVITE_LINE = /^buzz-game-v1:([0-9a-f]{64})$/;
 
 /** The chat message that brings a game to a chat: readable in any app, with a line this app reads. */
-export function gameInviteText(gameId: string): string {
-  return `🐝 Let's play Combs on nostr.buzz\nbuzz-game-v1:${gameId}`;
+export function gameInviteText(gameId: string, game: 'combs' | 'chess' = 'combs'): string {
+  return `${game === 'chess' ? "♟️ Let's play chess" : "🐝 Let's play Combs"} on nostr.buzz\nbuzz-game-v1:${gameId}`;
 }
 
 export function parseGameInvite(content: string): string | undefined {

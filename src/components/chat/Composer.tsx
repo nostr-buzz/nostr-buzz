@@ -4,8 +4,8 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Bell, BellOff, CalendarClock, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
+import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
@@ -18,7 +18,6 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { SendSatsDialog } from '@/components/chat/SendSatsDialog';
 import { SplitBillDialog } from '@/components/chat/SplitBillDialog';
 import { ChatPollDialog } from '@/components/chat/ChatPollDialog';
-import { NewGameDialog } from '@/components/chat/NewGameDialog';
 import { ScheduledMessagesButton } from '@/components/chat/ScheduledMessages';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
@@ -53,6 +52,11 @@ import { cn } from '@/lib/utils';
 import { type Gif, gifSearchAvailable } from '@/lib/gifs';
 import { rememberMediaSize } from '@/lib/media/dimensions';
 import { t, tf } from '@/lib/i18n';
+
+import { miniAppInviteText } from '@/lib/miniapps';
+
+const MiniAppsDialog = lazy(() => import('@/components/miniapps/MiniAppsDialog'));
+const NewGameDialog = lazy(() => import('@/components/chat/NewGameDialog').then((module) => ({ default: module.NewGameDialog })));
 const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
@@ -163,6 +167,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const [splittingBill, setSplittingBill] = useState(false);
   const [makingPoll, setMakingPoll] = useState(false);
   const [startingGame, setStartingGame] = useState(false);
+  const [pickingApp, setPickingApp] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [choosingGif, setChoosingGif] = useState(false);
   const [scheduling, setScheduling] = useState(false);
@@ -516,7 +521,14 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
         {sendingSats && payee && <SendSatsDialog conversationId={conversation.id} pubkey={payee} onClose={() => setSendingSats(false)} />}
         {splittingBill && <SplitBillDialog conversation={conversation} onClose={() => setSplittingBill(false)} />}
         {makingPoll && <ChatPollDialog conversationId={conversation.id} onClose={() => setMakingPoll(false)} />}
-        {startingGame && <NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} />}
+        {pickingApp && (
+          <Suspense fallback={null}>
+            <MiniAppsDialog onClose={() => setPickingApp(false)}
+              onShare={async (app) => { await sendText(conversation.id, miniAppInviteText(app)); }}
+              onInsert={(value) => update(text.trim() ? `${text.trimEnd()} ${value}` : value)} />
+          </Suspense>
+        )}
+        {startingGame && <Suspense fallback={null}><NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} /></Suspense>}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
         {choosingGif && <GifPicker onPick={sendGif} onClose={() => setChoosingGif(false)} />}
         {recordingVideo && <VideoNoteRecorder onSend={sendVideoNote} onClose={() => setRecordingVideo(false)} />}
@@ -623,7 +635,8 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
                 {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
                 {!basic && !conversation.isSelf && <DropdownMenuItem onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
-                {!conversation.isSelf && <DropdownMenuItem onSelect={() => setStartingGame(true)}><Hexagon />{t('Play Combs')}</DropdownMenuItem>}
+                {!conversation.isSelf && <DropdownMenuItem onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
+                {!basic && <DropdownMenuItem onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
                 {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>}

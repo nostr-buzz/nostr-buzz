@@ -1,9 +1,10 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useQuery } from '@tanstack/react-query';
-import { Hexagon, Loader2, LogOut, SkipForward, Trophy, Zap } from 'lucide-react';
+import { Handshake, Hexagon, Loader2, LogOut, SkipForward, Swords, Trophy, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { ChessBoard } from '@/components/games/ChessBoard';
 import { CombsBoard } from '@/components/games/CombsBoard';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
@@ -24,7 +25,9 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useGame } from '@/hooks/useGame';
 import { useToast } from '@/hooks/useToast';
-import { type GameAction, type GameState, PLAYER_COLORS, TIMEOUT_SECONDS } from '@/lib/games/combs';
+import type { AnyAction, Game } from '@/lib/games';
+import type { ChessEnd } from '@/lib/games/chess';
+import { PLAYER_COLORS, TIMEOUT_SECONDS } from '@/lib/games/combs';
 import { fetchGameAwards } from '@/lib/games/points';
 import { t, tf } from '@/lib/i18n';
 import { PUSH_SERVER } from '@/lib/push/client';
@@ -36,11 +39,25 @@ function NameLine({ template, pubkey }: { template: string; pubkey: string }) {
   return <>{before}<AuthorName pubkey={pubkey} className="font-semibold" />{after}</>;
 }
 
+/** Why a game of chess ended, when the board decided it. */
+function endReason(end: ChessEnd | undefined): string | undefined {
+  switch (end) {
+    case 'checkmate': return t('Checkmate');
+    case 'stalemate': return t('Stalemate');
+    case 'repetition': return t('Same position three times');
+    case 'fifty': return t('Fifty moves without progress');
+    case 'material': return t('Not enough pieces to win');
+    case 'agreed': return t('Draw agreed');
+    default: return undefined;
+  }
+}
+
 /** The game window: players, the board, and at the end the winner, points and a zap. */
 export default function GameDialog({ gameId, onClose }: { gameId: string; onClose: () => void }) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
-  const { start, state, loading, act } = useGame(gameId, { live: true });
+  const { start, game, state, loading, act } = useGame(gameId, { live: true });
+  const chess = game?.type === 'chess' ? game.state : undefined;
   const { toast } = useToast();
   const [pick, setPick] = useState<{ wall: number; after: string }>();
   const [leaving, setLeaving] = useState(false);
@@ -58,7 +75,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   const selected = state && pick?.after === state.last.id ? pick.wall : undefined;
   const stalled = inPlay && playing && !myTurn && now / 1000 - state.last.at >= TIMEOUT_SECONDS;
 
-  const run = (action: GameAction) => act.mutate(action, {
+  const run = (action: AnyAction) => act.mutate(action, {
     onError: (error) => toast({ title: t('Could not send the move'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
   });
   const onPick = (wall: number) => {
@@ -74,9 +91,10 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-display text-xl">
-            <Hexagon className="size-5 text-amber-500" aria-hidden="true" /> {t('Combs')}
+            {chess ? <Swords className="size-5 text-amber-500" aria-hidden="true" /> : <Hexagon className="size-5 text-amber-500" aria-hidden="true" />}
+            {chess ? t('Chess') : t('Combs')}
           </DialogTitle>
-          <DialogDescription>{t('Close a cell to fill it and go again.')}</DialogDescription>
+          <DialogDescription>{chess ? t('Checkmate wins. Sides are random.') : t('Close a cell to fill it and go again.')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
           {loading ? (
@@ -84,28 +102,42 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
               <Skeleton className="h-12 w-full rounded-xl" />
               <Skeleton className="mx-auto aspect-square w-full max-w-sm rounded-3xl" />
             </div>
-          ) : !state ? (
+          ) : !game || !state ? (
             <p className="py-10 text-center text-sm text-muted-foreground">{t('Game not found')}</p>
           ) : (
             <>
-              <Players state={state} me={me} />
+              <Players game={game} me={me} />
               <p className="min-h-6 text-center font-medium" role="status" aria-live="polite">
                 {!state.started ? (
                   myIndex !== -1 && !state.joined.includes(me)
                     ? t('Join to start')
                     : tf('Waiting for {n} to join', { n: state.setup.players.length - state.joined.length })
                 ) : state.finished ? (
-                  state.winners.includes(me) ? t('You won!')
-                    : state.winners.length > 1 ? t('A tie')
-                    : <NameLine template={t('{name} won')} pubkey={state.winners[0]} />
+                  <>
+                    {endReason(chess?.end) && `${endReason(chess?.end)} · `}
+                    {state.winners.length > 1 ? (chess ? t('Draw') : state.winners.includes(me) ? t('You won!') : t('A tie'))
+                      : state.winners.includes(me) ? t('You won!')
+                      : <NameLine template={t('{name} won')} pubkey={state.winners[0]} />}
+                  </>
                 ) : myTurn ? (
-                  selected !== undefined ? t('Tap again to draw') : t('Your turn')
+                  chess ? (chess.check ? t('Check. Your turn') : t('Your turn'))
+                    : selected !== undefined ? t('Tap again to draw') : t('Your turn')
                 ) : (
                   <NameLine template={t("{name}'s turn")} pubkey={state.setup.players[state.turn]} />
                 )}
               </p>
-              <CombsBoard state={state} myIndex={myIndex} canPlay={myTurn && !act.isPending} selected={selected} onPick={onPick}
-                className={cn('mx-auto max-w-sm', state.setup.radius === 2 && 'max-w-md')} />
+              {game.type === 'chess' ? (
+                <ChessBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} className="mx-auto max-w-md"
+                  onMove={(move) => run({ type: 'move', move })} />
+              ) : (
+                <CombsBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} selected={selected} onPick={onPick}
+                  className={cn('mx-auto max-w-sm', game.state.setup.radius === 2 && 'max-w-md')} />
+              )}
+              {chess && inPlay && chess.drawOffer !== -1 && (
+                <p className="text-center text-sm text-muted-foreground" role="status">
+                  {chess.drawOffer === myIndex ? t('You offered a draw') : <NameLine template={t('{name} offers a draw')} pubkey={chess.setup.players[chess.drawOffer]} />}
+                </p>
+              )}
               {state.finished && start && myIndex !== -1 && <GameEnd state={state} me={me} start={start} />}
             </>
           )}
@@ -120,6 +152,11 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
             <Button variant="outline" className="rounded-full" disabled={act.isPending}
               onClick={() => run({ type: 'timeout', player: state.setup.players[state.turn] })}>
               <SkipForward /> {t('Skip (no move for a day)')}
+            </Button>
+          )}
+          {chess && inPlay && playing && chess.drawOffer !== myIndex && (
+            <Button variant="outline" className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'draw' })}>
+              <Handshake /> {chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')}
             </Button>
           )}
           {state && state.started && !state.finished && playing && (
@@ -151,7 +188,8 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   );
 }
 
-function Players({ state, me }: { state: GameState; me: string }) {
+function Players({ game, me }: { game: Game; me: string }) {
+  const { state } = game;
   const inPlay = state.started && !state.finished;
   return (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -173,7 +211,9 @@ function Players({ state, me }: { state: GameState; me: string }) {
               <AuthorName pubkey={pubkey} />{pubkey === me && <span className="text-muted-foreground"> {t('(you)')}</span>}
             </span>
             <span className="block text-xs text-muted-foreground">
-              {!state.joined.includes(pubkey) ? t('Invited') : !state.active[index] ? t('Left') : tf('{n} cells', { n: state.scores[index] })}
+              {!state.joined.includes(pubkey) ? t('Invited') : !state.active[index] ? t('Left')
+                : game.type === 'chess' ? (index === game.state.setup.white ? t('White') : t('Black'))
+                : tf('{n} cells', { n: game.state.scores[index] })}
             </span>
           </span>
         </li>
@@ -183,7 +223,7 @@ function Players({ state, me }: { state: GameState; me: string }) {
 }
 
 /** Points for this game, and for those who lost, the winner's wallet. */
-function GameEnd({ state, me, start }: { state: GameState; me: string; start: NostrEvent }) {
+function GameEnd({ state, me, start }: { state: Game['state']; me: string; start: NostrEvent }) {
   const gameId = state.setup.id;
   const awards = useQuery({
     queryKey: ['game-awards', gameId],

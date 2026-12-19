@@ -6,7 +6,8 @@ import { useEffect, useMemo } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { t } from '@/lib/i18n';
-import { actionTemplate, GAME_KIND, GAME_RELAYS, type GameAction, MAX_GAME_EVENTS, parseStart, replayGame } from '@/lib/games/combs';
+import { type AnyAction, replayAny, stepTemplate } from '@/lib/games';
+import { GAME_KIND, GAME_RELAYS, MAX_GAME_EVENTS } from '@/lib/games/combs';
 import { queryRelays } from '@/lib/social/queryRelays';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
@@ -39,7 +40,7 @@ export async function publishGame(nostr: Pool, queryClient: QueryClient, gameId:
 }
 
 /**
- * A game of Combs: its events from the game relays, replayed. `live` keeps a subscription open
+ * A game (Combs or chess): its events from the game relays, replayed. `live` keeps a subscription open
  * (the game window); a chat card only loads it and checks again now and then.
  */
 export function useGame(gameId: string, { live = false }: { live?: boolean } = {}) {
@@ -79,17 +80,20 @@ export function useGame(gameId: string, { live = false }: { live?: boolean } = {
 
   const events = query.data;
   const start = events?.find((event) => event.id === gameId && event.kind === GAME_KIND);
-  const setup = useMemo(() => (start && verifyOnce(start) ? parseStart(start) : undefined), [start]);
-  const state = useMemo(() => (setup && events ? replayGame(setup, events, verifyOnce) : undefined), [setup, events]);
+  const game = useMemo(
+    () => (start && events && verifyOnce(start) ? replayAny(start, events, verifyOnce) : undefined),
+    [start, events],
+  );
+  const state = game?.state;
 
   const act = useMutation({
-    mutationFn: async (action: GameAction) => {
+    mutationFn: async (action: AnyAction) => {
       if (!user) throw new Error(t('You need to be logged in.'));
-      if (!state) throw new Error(t('The game is still loading.'));
-      const event = await user.signer.signEvent(actionTemplate(gameId, action, action.type === 'join' ? undefined : state.last));
+      if (!game) throw new Error(t('The game is still loading.'));
+      const event = await user.signer.signEvent(stepTemplate(game, action));
       await publishGame(nostr, queryClient, gameId, event);
     },
   });
 
-  return { start, setup, state, loading: query.isLoading, failed: query.isError, act };
+  return { start, game, state, loading: query.isLoading, failed: query.isError, act };
 }

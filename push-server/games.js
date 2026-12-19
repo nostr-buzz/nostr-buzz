@@ -1,18 +1,20 @@
 /**
- * Combs game points. Games are public signed events (kind 8193); this server replays one, checks
+ * Game points (Combs and chess). Games are public signed events (kind 8193); this server replays one, checks
  * who won, and awards points: the winners a fixed amount, and a loser who zapped a winner points
  * for the zap. Totals are published as NIP-85 assertions (kind 30382) by a key of their own.
  *
- * The rules mirror src/lib/games/combs.ts. Keep the two in step.
+ * The rules mirror src/lib/games/combs.ts and src/lib/games/chess.ts. Keep them in step.
  */
 import { closeSync, openSync } from 'node:fs';
 import { createHash, createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { Chess } from 'chess.js';
 import { decode } from 'light-bolt11-decoder';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 
 export const GAME_KIND = 8193;
 export const COMBS = 'combs-v1';
+export const CHESS = 'chess-v1';
 export const TIMEOUT_SECONDS = 24 * 60 * 60;
 export const GAME_RELAYS = ['wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.primal.net/', 'wss://relay.ditto.pub/'];
 export const MAX_GAME_EVENTS = 400;
@@ -26,6 +28,8 @@ export const PAIR_DAILY_CAP = 3;
 export const TRUST_MIN_RANK = 10;
 /** Walls drawn before a game that ended by leaving can earn anything. */
 export const MIN_WALLS = 4;
+/** Moves made (each side's counted) before a game of chess that ended by leaving can earn anything. */
+export const MIN_PLIES = 8;
 export const BRAINSTORM = { pubkey: '78ed0837eba0ba244384195ce41d2a21575476a8e99e43f02d6e9729860e29e6', relay: 'wss://nip85.brainstorm.world/' };
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -67,13 +71,14 @@ export function makeBoard(radius) {
 const tagOf = (event, name) => event.tags.find(([key]) => key === name)?.[1];
 
 export function parseStart(event) {
+  if (event?.kind === GAME_KIND && tagOf(event, 'game') === CHESS) return parseChessStart(event);
   if (event?.kind !== GAME_KIND || tagOf(event, 'game') !== COMBS || tagOf(event, 'e')) return;
   const players = event.tags.filter(([name]) => name === 'p').map(([, value]) => value);
   if (players.length < 2 || players.length > 4 || new Set(players).size !== players.length) return;
   if (!players.every(pubkey => HEX64.test(pubkey)) || players[0] !== event.pubkey) return;
   const radius = Number(tagOf(event, 'size'));
   if (radius !== 1 && radius !== 2) return;
-  return { id: event.id, host: event.pubkey, players, radius, createdAt: event.created_at };
+  return { game: 'combs', id: event.id, host: event.pubkey, players, radius, createdAt: event.created_at };
 }
 
 function parseAction(event, gameId) {
@@ -148,6 +153,7 @@ function apply(state, step) {
 }
 
 export function replayGame(setup, events, verify) {
+  if (setup.game === 'chess') return replayChess(setup, events, verify);
   const joined = new Set([setup.host]);
   const children = new Map();
   const seen = new Set();
@@ -178,6 +184,126 @@ export function replayGame(setup, events, verify) {
     active: setup.players.map(() => true), turn: 0, last: { id: setup.id, n: 0, at: setup.createdAt },
     finished: false, winners: [],
   });
+}
+
+/* ---------------------------------- chess ---------------------------------- */
+
+const MOVE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+function parseChessStart(event) {
+  if (tagOf(event, 'e')) return;
+  const players = event.tags.filter(([name]) => name === 'p').map(([, value]) => value);
+  if (players.length !== 2 || players[0] === players[1] || !players.every(pubkey => HEX64.test(pubkey))) return;
+  if (players[0] !== event.pubkey || !HEX64.test(event.id)) return;
+  return { game: 'chess', id: event.id, host: event.pubkey, players, white: parseInt(event.id[63], 16) % 2, createdAt: event.created_at };
+}
+
+function parseChessAction(event, gameId) {
+  if (event.kind !== GAME_KIND || tagOf(event, 'e') !== gameId) return;
+  const type = tagOf(event, 'action');
+  if (type === 'join') return { join: true };
+  const prev = tagOf(event, 'prev') ?? '';
+  const n = Number(tagOf(event, 'n'));
+  if (!HEX64.test(prev) || !Number.isSafeInteger(n) || n < 1) return;
+  if (type === 'move') {
+    const move = tagOf(event, 'move') ?? '';
+    return MOVE.test(move) ? { event, n, prev, action: { type, move } } : undefined;
+  }
+  if (type === 'resign' || type === 'draw') return { event, n, prev, action: { type } };
+  if (type === 'timeout') {
+    const player = tagOf(event, 'p') ?? '';
+    return HEX64.test(player) ? { event, n, prev, action: { type, player } } : undefined;
+  }
+}
+
+const positionKey = fen => fen.split(' ').slice(0, 4).join(' ');
+
+function chessLeave(state, index) {
+  return {
+    ...state, active: state.active.map((value, i) => (i === index ? false : value)),
+    finished: true, winners: [state.setup.players[1 - index]], end: 'left',
+  };
+}
+
+function applyChess(state, step) {
+  if (!state.started || state.finished || step.n !== state.last.n + 1 || step.prev !== state.last.id) return;
+  const { players } = state.setup;
+  const by = players.indexOf(step.event.pubkey);
+  if (by === -1) return;
+  const next = { ...state, last: { id: step.event.id, n: step.n, at: step.event.created_at } };
+  const { action } = step;
+  if (action.type === 'resign') return chessLeave(next, by);
+  if (action.type === 'timeout') {
+    if (by === state.turn || action.player !== players[state.turn] || step.event.created_at < state.last.at + TIMEOUT_SECONDS) return;
+    return chessLeave(next, state.turn);
+  }
+  if (action.type === 'draw') {
+    if (state.drawOffer === by) return;
+    if (state.drawOffer === -1) return { ...next, drawOffer: by };
+    return { ...next, drawOffer: -1, finished: true, winners: [...players], end: 'agreed' };
+  }
+  if (by !== state.turn) return;
+  const chess = new Chess(state.fen);
+  try {
+    const made = chess.move({ from: action.move.slice(0, 2), to: action.move.slice(2, 4), promotion: action.move[4] });
+    if ((made.promotion ?? '') !== (action.move[4] ?? '')) return;
+  } catch {
+    return;
+  }
+  const fen = chess.fen();
+  const key = positionKey(fen);
+  const seen = { ...state.seen, [key]: (state.seen[key] ?? 0) + 1 };
+  const end = chess.isCheckmate() ? 'checkmate'
+    : chess.isStalemate() ? 'stalemate'
+    : chess.isInsufficientMaterial() ? 'material'
+    : seen[key] >= 3 ? 'repetition'
+    : chess.isDrawByFiftyMoves() ? 'fifty'
+    : undefined;
+  return {
+    ...next, fen, seen, plies: state.plies + 1, drawOffer: -1,
+    turn: fen.split(' ')[1] === 'w' ? state.setup.white : 1 - state.setup.white,
+    finished: !!end,
+    winners: !end ? [] : end === 'checkmate' ? [players[by]] : [...players],
+    end,
+  };
+}
+
+function replayChess(setup, events, verify) {
+  const joined = new Set([setup.host]);
+  const children = new Map();
+  const seen = new Set();
+  for (const event of events.slice(0, MAX_GAME_EVENTS)) {
+    if (seen.has(event.id) || !setup.players.includes(event.pubkey)) continue;
+    seen.add(event.id);
+    const parsed = parseChessAction(event, setup.id);
+    if (!parsed || !verify(event)) continue;
+    if (parsed.join) joined.add(event.pubkey);
+    else children.set(parsed.prev, [...(children.get(parsed.prev) ?? []), parsed]);
+  }
+  const best = state => {
+    let chosen = state;
+    const options = [...(children.get(state.last.id) ?? [])].sort((a, b) => (a.event.id < b.event.id ? -1 : 1));
+    for (const step of options) {
+      const next = applyChess(state, step);
+      if (!next) continue;
+      const end = best(next);
+      if (end.last.n > chosen.last.n) chosen = end;
+    }
+    return chosen;
+  };
+  return best({
+    setup, joined: setup.players.filter(pubkey => joined.has(pubkey)), started: setup.players.every(pubkey => joined.has(pubkey)),
+    active: [true, true], turn: setup.white, last: { id: setup.id, n: 0, at: setup.createdAt },
+    finished: false, winners: [], fen: START_FEN, seen: { [positionKey(START_FEN)]: 1 }, plies: 0, drawOffer: -1,
+  });
+}
+
+/** Whether a finished game was played far enough to earn points. */
+export function playedEnough(state) {
+  if (state.setup.game === 'chess') return state.end !== 'left' || state.plies >= MIN_PLIES;
+  const walls = state.drawnBy.filter(by => by !== -1).length;
+  return walls === state.drawnBy.length || walls >= MIN_WALLS;
 }
 
 /* ----------------------------------- zaps ---------------------------------- */
@@ -252,9 +378,7 @@ export function openGames(filename, zapKey, now = () => Date.now()) {
     settle(state, receipts, ranks, issuers, verify) {
       if (!state.finished) return [];
       const { id, players } = state.setup;
-      const walls = state.drawnBy.filter(by => by !== -1).length;
-      const complete = walls === state.drawnBy.length;
-      if (!complete && walls < MIN_WALLS) return [];
+      if (!playedEnough(state)) return [];
       const trusted = player => (ranks.get(player) ?? 0) >= TRUST_MIN_RANK;
       const losers = players.filter(player => !state.winners.includes(player));
       const changed = new Set();

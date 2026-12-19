@@ -2,7 +2,8 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { makeZapRequest } from 'nostr-tools/nip57';
 
 import { parseEmojiPackAddress } from '@/lib/customEmoji';
-import { GAME_KIND, parseStart } from '@/lib/games/combs';
+import { GAME_KIND } from '@/lib/games/combs';
+import { gamePlayers } from '@/lib/games/starts';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
 import { ARTICLE_KIND, addressableCoordinate, parseArticle } from '@/lib/social/articles';
@@ -13,7 +14,7 @@ import { SUBSCRIBE_KIND } from '@/lib/social/subscriptions';
 
 /** A zap on an event goes to its author, or, on a live stream, to the host it names (often signed by a streaming service). */
 export function zapsGoTo(event: NostrEvent, pubkey: string): boolean {
-  if (event.kind === GAME_KIND) return !!parseStart(event)?.players.includes(pubkey);
+  if (event.kind === GAME_KIND) return !!gamePlayers(event)?.includes(pubkey);
   // A monthly subscription is paid to the creator it names (draft NIP-88).
   if (event.kind === SUBSCRIBE_KIND) {
     const named = event.tags.filter(([name]) => name === 'p');

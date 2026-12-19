@@ -541,7 +541,7 @@ devices all survive. Only the author's own event is read (`authors` = the user).
 
 ## Combs (game)
 
-A free game for 2 to 4 people, started from a chat. Every step is a public, signed kind `8193` event
+A free game for 2 to 4 people, started from a chat (chess, below, is played the same way). Every step is a public, signed kind `8193` event
 (regular), so anyone can replay a game and check who won. All events carry an `alt` tag and are
 published to `wss://relay.damus.io`, `wss://nos.lol`, `wss://relay.primal.net` and `wss://relay.ditto.pub`.
 
@@ -575,6 +575,46 @@ same two people. Totals are published as [NIP-85](https://github.com/nostr-proto
 kind `30382` assertions (`d` = player, `game_points`, `game_wins`) by the server's games key, which
 signs a kind `0` named "nostr.buzz games".
 
+### Chess
+
+Chess for two uses the same kind `8193`, relays, chain of steps (`prev`, `n`), join, leave and skip
+events as Combs, with these differences:
+
+| Event | Tags |
+| --- | --- |
+| Start (signed by the first player) | `["game","chess-v1"]`, two `p` tags (the author first) |
+| Move | `["e",<start id>]`, `["action","move"]`, `["move",<from><to>[q\|r\|b\|n]]` (for example `e2e4`, `e7e8q`; the letter only when a pawn is promoted), `prev`, `n` |
+| Draw | as a move, with `["action","draw"]`: an offer, or, when the other player's offer is open, its acceptance. Any move takes an offer back. A player can't answer their own offer. |
+
+White is the first player when the last hex digit of the start event id is even, otherwise the second.
+The game ends by checkmate (the mover wins), or as a draw by stalemate, not enough pieces to mate,
+the same position (pieces, side to move, castling rights, en passant square) for the third time,
+100 moves by either side without a capture or pawn move, or agreement. After a draw both players
+count as winners and nobody earns win points. A game that ended by leaving or skipping earns points
+only after 8 moves (each side's counted).
+
+The chat message is the same, with `♟️ Let's play chess on nostr.buzz` as its readable line.
+
+## Mini apps
+
+Mini apps are the `action` and `tool` Smart Widgets of
+[nostr-protocol/nips#2025](https://github.com/nostr-protocol/nips/pull/2025) (kind `30033`): the
+page is the URL of the event's `["button",<label>,"app",<url>]` tag, the title its `content`, the
+icon its `icon` tag. No new kind is defined. Only `https` pages on another origin are opened.
+
+The page runs in a sandboxed frame of its own origin and talks to the app with the
+`smart-widget-handler` messages (`window.postMessage`, `scope: "sw-data"`). Messages are accepted
+only from the frame, from the origin that was opened:
+
+| From the page | The app does |
+| --- | --- |
+| `app-loaded` | Asks the user once per origin, then sends `user-metadata` (`{user: {pubkey, name, display_name, picture, banner, nip05, lud16, lud06, website}, host_origin}`). |
+| `sign-event`, `sign-publish` | Shows the event to the user. On yes, signs it (and publishes it for `sign-publish`) and sends `nostr-event` (`{event, status: "success"}`); otherwise `err-msg`. Kinds `0`, `3`, `5`, `13`, `62`, `1059`, `10002`, `10050`, `22242`, `24133` and `27235` are always refused. |
+| `custom-data` (a string, from a `tool`) | Puts the text in the message being written. |
+| `payment-request` | Not supported yet: answers `err-msg`. |
+
+A mini app is sent to a chat as an ordinary text message of three lines: `🧩 <title>`, the page's
+URL, and `buzz-app-v1` (or `buzz-app-v1:<icon url>`).
 
 ## Buzz Connect browser pairing
 

@@ -1,7 +1,7 @@
 import { useOnline } from '@/lib/install';
 import { Bell, BellRing, CircleCheck, Clock, Copy, EyeOff, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
 import { canForwardMessage, isSelectable, useMessageSelection } from '@/components/chat/selectionContext';
@@ -19,11 +19,13 @@ import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
 import { ChatPollCard } from '@/components/chat/ChatPollCard';
-import { GameCard } from '@/components/chat/GameCard';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { isPollKey, parseChatPoll } from '@/lib/dm/chatPoll';
+import { Skeleton } from '@/components/ui/skeleton';
+import { MiniAppCard } from '@/components/chat/MiniAppCard';
+import { parseMiniAppInvite } from '@/lib/miniapps';
 import { parseGameInvite } from '@/lib/games/combs';
 import { isEditable } from '@/lib/dm/editable';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
@@ -79,6 +81,8 @@ import { watchTimeLeft } from '@/lib/relativeTime';
 import { t, tf } from '@/lib/i18n';
 import { useReminder } from '@/lib/reminders';
 import { formatPostTime } from '@/lib/social/postQueue';
+
+const GameCard = lazy(() => import('@/components/chat/GameCard').then((module) => ({ default: module.GameCard })));
 const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
 /** Horizontal travel beyond the gesture dead zone needed to quote a message. */
 const REPLY_SWIPE = 56;
@@ -191,6 +195,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const receipt = (privateText && chatReceipt(message.content)) || !!splitUpdate;
   const poll = useMemo(() => message.kind === DM_KIND.chat && !conversation.isSelf ? parseChatPoll(message.content) : undefined, [message.kind, message.content, conversation.isSelf]);
   const game = useMemo(() => message.kind === DM_KIND.chat ? parseGameInvite(message.content) : undefined, [message.kind, message.content]);
+  const miniApp = useMemo(() => message.kind === DM_KIND.chat ? parseMiniAppInvite(message.content) : undefined, [message.kind, message.content]);
   // A poll's votes are keycap reactions: counted on the poll, not shown again as reactions.
   const reactions = useMemo(() => poll ? allReactions?.filter((group) => !isPollKey(group.emoji)) : allReactions, [poll, allReactions]);
   const isLocal = message.id.startsWith('local-');
@@ -230,7 +235,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
-  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !game && !receipt ? message.content : undefined);
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !game && !miniApp && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
   const translate = async () => {
     if (translation) return setTranslation(undefined);
@@ -835,7 +840,9 @@ export function MessageBubble(props: MessageBubbleProps) {
                 ) : split ? (
                   <BillSplitCard message={message} split={split} viewer={props.viewer} conversation={conversation} />
                 ) : game ? (
-                  <GameCard gameId={game} />
+                  <Suspense fallback={<Skeleton className="h-20 w-64 max-w-full rounded-xl" />}><GameCard gameId={game} /></Suspense>
+                ) : miniApp ? (
+                  <MiniAppCard app={miniApp} />
                 ) : poll ? (
                   <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !message.status} />
                 ) : splitUpdate ? (
