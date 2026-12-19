@@ -1,0 +1,1 @@
+function e(){let e=window.history.state;if(typeof e!=`object`||!e)return;let t=e.idx;return typeof t==`number`?t:void 0}var t=typeof window>`u`?0:e()??0;function n(){let n=e();return n===void 0||n<=t}export{n as t};

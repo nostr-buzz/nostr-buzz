@@ -1,0 +1,1 @@
+import{t as e}from"./PeoplePage-DKfARyCj.js";export{e as default};

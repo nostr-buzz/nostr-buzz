@@ -1,0 +1,1 @@
+{"tag":"payRequest","callback":"https://push.nostr.buzz/lnurlp/milad/callback","minSendable":1000,"maxSendable":10000000000,"metadata":"[[\"text/plain\",\"Pay milad on nostr.buzz\"],[\"text/identifier\",\"milad@nostr.buzz\"]]","commentAllowed":140,"allowsNostr":true,"nostrPubkey":"9e890b9a50d66676338627b6b4d695954e3a74fb3da6608660c790a81d3b1335"}

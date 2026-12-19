@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-B0Z9INg1.js";import{t}from"./react-Bb87lxh8.js";var n=e(t(),1),r=768;function i(){let[e,t]=(0,n.useState)(()=>window.innerWidth<r);return(0,n.useEffect)(()=>{let e=window.matchMedia(`(max-width: 767px)`),n=()=>{t(window.innerWidth<r)};return e.addEventListener(`change`,n),()=>e.removeEventListener(`change`,n)},[]),e}export{i as t};

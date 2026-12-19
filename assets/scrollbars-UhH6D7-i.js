@@ -1,0 +1,1 @@
+import{t as e}from"./scrollbars-C7O5p7Gu.js";export{e as attachScrollbars};
