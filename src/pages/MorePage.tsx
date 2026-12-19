@@ -1,11 +1,12 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight, Settings, Network } from 'lucide-react';
+import { ChevronRight, Settings, Network, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/components/PageHeader';
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
+import { MobileSupporters } from '@/components/social/SocialSidebar';
 import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { t } from '@/lib/i18n';
 import { sectionDestinations } from '@/lib/sectionNavigation';
@@ -135,6 +136,14 @@ export function MorePage() {
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
           <li className="min-w-0"><Link to="/buzz-connect" className={cn(card, 'flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl bg-card p-4 text-start')}><span className="text-lg font-semibold">{t('Buzz Connect')}</span><span className={cn('grid size-9 place-items-center rounded-xl', TONE.amber)}><Network aria-hidden="true" className="size-6" /></span></Link></li>
           {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
+          <li className="min-w-0">
+            <MobileSupporters>
+              <button type="button" className={cn(card, 'flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border-black/[.07] bg-white p-4 text-start shadow-xs dark:border-white/[.055] dark:bg-[#222] dark:hover:bg-neutral-800')}>
+                <span className="break-words text-lg font-semibold leading-tight">{t('Supporters')}</span>
+                <span aria-hidden="true" className={cn('grid size-9 place-items-center rounded-xl', TONE.amber)}><Trophy className="size-6 stroke-[2.4]" /></span>
+              </button>
+            </MobileSupporters>
+          </li>
         </ul>
         <div className="mt-7 grid items-start gap-7 md:grid-cols-2">
           {GROUPS.map(group => {

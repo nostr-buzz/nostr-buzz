@@ -12,7 +12,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { KeptOutlet } from '@/components/KeepAlive';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { ComposeDialog } from '@/components/social/PostComposer';
-import { MobileSupporters, SocialSidebar } from '@/components/social/SocialSidebar';
+import { SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -216,7 +216,6 @@ export function SocialHeader({ children, className, ownAction = false }: {
   /** The page has its own main button in the bar, so the post button steps aside on phones: one main button per bar, as on Reads. */
   ownAction?: boolean;
 }) {
-  const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   const compose = useContext(MobileComposeContext);
   const [toolbar, ...below] = Children.toArray(children);
   return (
@@ -225,7 +224,6 @@ export function SocialHeader({ children, className, ownAction = false }: {
         <div className="min-w-0 flex-1">{toolbar}</div>
         <HeaderSearchButton className="hidden md:inline-flex" />
         {!ownAction && compose}
-        {!wide && <MobileSupporters />}
       </div>
       {below}
     </PageHeader>
