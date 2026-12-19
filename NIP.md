@@ -664,22 +664,34 @@ Points for all of these follow the Combs rules; a game that ended by leaving or 
 
 ### Game chat
 
-While a game lasts, its players can talk in a chat that belongs to that game alone. No new kinds:
-a message is an ordinary NIP-17 kind `14` rumor whose `e` tag names the game's start event (`p` tags =
-the other players), sealed (kind `13`) and wrapped once for every player, the sender included, in a
-NIP-59 **ephemeral** gift wrap (kind `21059`) sent to the game relays:
+While a game lasts, its players can talk in a chat that belongs to that game alone. A message is
+a regular event of kind `8194`, signed by its author, with the text NIP-44 encrypted to one other
+player. For a game of more than two there is one event for each other player, sharing an `m` mark:
 
 ```json
-{ "kind": 21059, "tags": [["p", "<player>"], ["e", "<start id>"]], "content": "<NIP-44 sealed rumor>" }
+{
+  "kind": 8194,
+  "content": "<NIP-44 encrypted text, at most 1000 characters>",
+  "tags": [
+    ["e", "<start id>"],
+    ["p", "<the player it is for>"],
+    ["m", "<16 hex characters, the same on every copy of one message>"],
+    ["expiration", "<30 days from now>"],
+    ["alt", "A private message in a game on nostr.buzz"]
+  ]
+}
 ```
 
-- Relays pass ephemeral events on and do not keep them, so a message reaches only players who have
-  the game open. Clients keep the messages in memory and drop them when the game ends.
-- A client shows a message only when the rumor's author is one of the game's players, its `e` tag is
-  the game, and it is dated within 10 minutes of now. Text is at most 1000 characters.
-- The `e` tag on the wrap lets players subscribe to one game. It shows that someone wrote in that
-  (already public) game, not who or what.
-- These messages never appear in the ordinary chat. A call started from the game chat is an ordinary call.
+- Events go to the game relays and are read with `{"kinds":[8194],"#e":[<start id>]}`. A client accepts
+  one only when its author and its `p` are both players of that game and one of them is the reader.
+  The author reads their own message from a copy made for someone else (the NIP-44 key is shared).
+- Copies with the same author and `m` are one message.
+- When the game ends, clients drop the chat, and each player deletes their own messages with a
+  NIP-09 kind `5` event (`e` tags, `["k","8194"]`). The `expiration` tag removes whatever is left.
+- These messages never appear in the ordinary chat. Who wrote to whom and when is public, as the
+  game's moves already are; the text is not.
+- A call started from the game chat is an ordinary call. While a game window is open, the other
+  players may ring even if they are not followed and have no accepted chat.
 
 ## Mini apps
 

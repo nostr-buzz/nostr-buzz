@@ -29,6 +29,7 @@ import { useFollows } from '@/hooks/useFollows';
 import { useDmReadSync } from '@/hooks/useDmReadSync';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
+import { atTableWith } from '@/lib/games/table';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
 import { pushGet, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import {
@@ -910,7 +911,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (message.kind === DM_KIND.call) {
       // Only people the user knows can make the app ring, and only while the call is live.
       const offer = parseCallOffer(message);
-      if (!offer || !isKnown || message.via || conversation?.isGroup || now - message.created_at > RING_SECONDS) return;
+      if (!offer || (!isKnown && !atTableWith(message.pubkey)) || message.via || conversation?.isGroup || now - message.created_at > RING_SECONDS) return;
       emitCallEvent({ kind: 'offer', offer });
       if (!attending && settings.notifications) {
         const label = offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call');
@@ -953,7 +954,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!me || peer === me || blocked.has(peer) || prefs.muted.includes(peer) || !freshRoomCall(rumor, nowSeconds())) return;
     const conversation = conversationMap.get(peer);
     const following = queryClient.getQueryData<string[]>(['nostr', 'follows', me]);
-    if (!following?.includes(peer) && (!conversation || conversation.isRequest)) return;
+    // Known people ring, and so does someone the user is playing a game with right now.
+    if (!following?.includes(peer) && (!conversation || conversation.isRequest) && !atTableWith(peer)) return;
     emitCallEvent(event);
     if (settings.notifications && (document.visibilityState !== 'visible' || !document.hasFocus())) {
       const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', peer]);
