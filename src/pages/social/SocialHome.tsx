@@ -196,7 +196,7 @@ export default function SocialHome() {
         <PostComposer
           className={cn(
             'border-0 px-4 py-4 sm:px-6',
-            user && '[&>div:last-child]:ms-0 sm:[&>div:last-child]:ms-[3.25rem] [&_textarea]:min-h-16 [&_textarea]:text-xl',
+            user && '[&>[data-composer-tools]]:ms-0 sm:[&>[data-composer-tools]]:ms-[3.25rem] [&[data-open=true]_textarea]:min-h-16 [&_textarea]:text-xl',
           )}
         />
       </section>
