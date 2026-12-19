@@ -1,7 +1,8 @@
-import { Hexagon, Swords } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { GameIcon } from '@/components/games/GameIcon';
+import { gameName } from '@/lib/games/names';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -11,7 +12,7 @@ import { t, tf } from '@/lib/i18n';
 
 const GameDialog = lazy(() => import('@/components/games/GameDialog'));
 
-/** A game (Combs or chess) sent to a chat: who plays, how it stands, and a button to open it. */
+/** A game sent to a chat: who plays, how it stands, and a button to open it. */
 export function GameCard({ gameId }: { gameId: string }) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
@@ -27,8 +28,7 @@ export function GameCard({ gameId }: { gameId: string }) {
   return (
     <div className="grid w-64 max-w-full gap-2 py-1">
       <div className="flex items-center gap-2 text-xs font-semibold">
-        {chess ? <Swords className="size-4" aria-hidden="true" /> : <Hexagon className="size-4" aria-hidden="true" />}
-        {loading ? t('Game') : chess ? t('Chess') : t('Combs')}
+        <GameIcon type={game?.type} className="size-4" /> {gameName(game?.type)}
       </div>
       {loading ? (
         <Skeleton className="h-9 w-full rounded-xl" />
@@ -46,7 +46,8 @@ export function GameCard({ gameId }: { gameId: string }) {
             </div>
             <p className="min-w-0 flex-1 truncate text-sm">
               {!state.started ? tf('{n} of {total} joined', { n: state.joined.length, total: state.setup.players.length })
-                : state.finished ? (state.winners.includes(me) && !(chess && state.winners.length > 1) ? t('You won!') : state.winners.length === 1
+                : state.finished ? (game?.type === 'hokm' ? (state.winners.includes(me) ? t('Your team won!') : t('Game over'))
+                  : state.winners.includes(me) && !(chess && state.winners.length > 1) ? t('You won!') : state.winners.length === 1
                   ? <>{before}<AuthorName pubkey={state.winners[0]} className="font-semibold" />{after}</> : chess ? t('Draw') : t('A tie'))
                 : myTurn ? t('Your turn') : t('In play')}
             </p>

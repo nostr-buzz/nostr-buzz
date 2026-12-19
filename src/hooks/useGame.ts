@@ -2,12 +2,13 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { verifyEvent } from 'nostr-tools';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { t } from '@/lib/i18n';
 import { type AnyAction, replayAny, stepTemplate } from '@/lib/games';
 import { GAME_KIND, GAME_RELAYS, MAX_GAME_EVENTS } from '@/lib/games/combs';
+import { fetchGamesKey, HOKM } from '@/lib/games/hokm';
 import { queryRelays } from '@/lib/social/queryRelays';
 
 type Pool = ReturnType<typeof useNostr>['nostr'];
@@ -80,20 +81,25 @@ export function useGame(gameId: string, { live = false }: { live?: boolean } = {
 
   const events = query.data;
   const start = events?.find((event) => event.id === gameId && event.kind === GAME_KIND);
+  // Hokm is dealt by the nostr.buzz server: its events count only when signed by its key.
+  const dealt = !!start && start.tags.some((tag) => tag[0] === 'game' && tag[1] === HOKM);
+  const dealer = useQuery({ queryKey: ['games-key'], queryFn: ({ signal }) => fetchGamesKey(signal), enabled: dealt, staleTime: Infinity, retry: 1 }).data;
   const game = useMemo(
-    () => (start && events && verifyOnce(start) ? replayAny(start, events, verifyOnce) : undefined),
-    [start, events],
+    () => (start && events && verifyOnce(start) ? replayAny(start, events, verifyOnce, dealer) : undefined),
+    [start, events, dealer],
   );
+  const addEvents = useCallback((found: readonly NostrEvent[]) => remember(queryClient, gameId, found), [queryClient, gameId]);
   const state = game?.state;
 
   const act = useMutation({
     mutationFn: async (action: AnyAction) => {
       if (!user) throw new Error(t('You need to be logged in.'));
       if (!game) throw new Error(t('The game is still loading.'));
-      const event = await user.signer.signEvent(stepTemplate(game, action));
+      if (!start || !events) throw new Error(t('The game is still loading.'));
+      const event = await user.signer.signEvent(await stepTemplate(game, action, { start, events, player: user }));
       await publishGame(nostr, queryClient, gameId, event);
     },
   });
 
-  return { start, game, state, loading: query.isLoading, failed: query.isError, act };
+  return { start, events, game, state, dealer, addEvents, loading: query.isLoading, failed: query.isError, act };
 }

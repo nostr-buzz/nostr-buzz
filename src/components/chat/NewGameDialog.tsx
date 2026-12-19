@@ -2,7 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Gamepad2, Hexagon, Loader2, Swords } from 'lucide-react';
+import { Gamepad2, Loader2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
@@ -13,12 +13,20 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { publishGame } from '@/hooks/useGame';
 import type { Conversation } from '@/lib/dm/types';
+import { GameIcon } from '@/components/games/GameIcon';
+import { gameHint, gameName } from '@/lib/games/names';
 import { chessStartTemplate } from '@/lib/games/chess';
+import { BACKGAMMON, LUDO, newDiceGame, SNAKES } from '@/lib/games/dice';
+import { hokmStartTemplate } from '@/lib/games/hokm';
 import { gameInviteText, MAX_PLAYERS, startTemplate } from '@/lib/games/combs';
 import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 
-/** Start a game of Combs or chess with people from this chat. The game goes to the chat as a card. */
+type Choice = 'combs' | 'chess' | 'backgammon' | 'ludo' | 'snakes' | 'hokm';
+const CHOICES: Choice[] = ['combs', 'chess', 'backgammon', 'ludo', 'snakes', 'hokm'];
+const DICE_TAGS = { backgammon: BACKGAMMON, ludo: LUDO, snakes: SNAKES } as const;
+
+/** Start a game with people from this chat. The game goes to the chat as a card. */
 export function NewGameDialog({ conversation, onClose }: { conversation: Conversation; onClose(): void }) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
@@ -31,25 +39,31 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
   );
   const oneToOne = !conversation.isGroup && everyone.length === 1;
   const [picked, setPicked] = useState<string[]>(() => (oneToOne ? everyone : []));
-  const [game, setGame] = useState<'combs' | 'chess'>('combs');
-  /** Others who can be invited: chess is for two. */
-  const most = game === 'chess' ? 1 : MAX_PLAYERS - 1;
+  const [game, setGame] = useState<Choice>('combs');
+  /** Others who can be invited: chess and backgammon are for two. */
+  const most = game === 'chess' || game === 'backgammon' ? 1 : MAX_PLAYERS - 1;
+  /** Hokm needs exactly four at the table. */
+  const ready = game === 'hokm' ? picked.length === 3 : picked.length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const toggle = (pubkey: string, on: boolean) =>
     setPicked((current) => (on ? (current.length < most ? [...current, pubkey] : current) : current.filter((p) => p !== pubkey)));
-  const choose = (next: 'combs' | 'chess') => {
+  const choose = (next: Choice) => {
     setGame(next);
-    if (next === 'chess') setPicked((current) => current.slice(0, 1));
+    if (next === 'chess' || next === 'backgammon') setPicked((current) => current.slice(0, 1));
   };
 
   async function start() {
-    if (!user || busy || picked.length === 0) return;
+    if (!user || busy || !ready) return;
     setBusy(true);
     setError('');
     try {
-      const event: NostrEvent = await user.signer.signEvent(game === 'chess' ? chessStartTemplate(me, picked[0]) : startTemplate(me, picked));
+      const template = game === 'chess' ? chessStartTemplate(me, picked[0])
+        : game === 'combs' ? startTemplate(me, picked)
+        : game === 'hokm' ? hokmStartTemplate(me, picked)
+        : await newDiceGame(DICE_TAGS[game], user, picked);
+      const event: NostrEvent = await user.signer.signEvent(template);
       await publishGame(nostr, queryClient, event.id, event);
       await sendText(conversation.id, gameInviteText(event.id, game));
       onClose();
@@ -65,15 +79,15 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Gamepad2 className="size-5 text-amber-500" aria-hidden="true" /> {t('Play a game')}</DialogTitle>
-          <DialogDescription>{game === 'chess' ? t('Checkmate wins. Sides are random.') : t('Close a cell to fill it and go again.')}</DialogDescription>
+          <DialogDescription>{gameHint(game)}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
           <div role="radiogroup" aria-label={t('Game')} className="grid grid-cols-2 gap-2">
-            {([['combs', t('Combs'), Hexagon], ['chess', t('Chess'), Swords]] as const).map(([id, name, Icon]) => (
+            {CHOICES.map((id) => (
               <button key={id} type="button" role="radio" aria-checked={game === id} onClick={() => choose(id)}
-                className={cn('flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                className={cn('flex min-h-11 items-center gap-2 rounded-xl border px-3 text-start font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
                   game === id ? 'border-amber-500 bg-amber-50 dark:bg-amber-400/10' : 'hover:bg-accent/60')}>
-                <Icon className="size-5 text-amber-500" aria-hidden="true" /> {name}
+                <GameIcon type={id} className="size-5 shrink-0 text-amber-500" /> <span className="min-w-0 truncate">{gameName(id)}</span>
               </button>
             ))}
           </div>
@@ -84,7 +98,7 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
             </div>
           ) : (
             <fieldset className="space-y-1">
-              <legend className="mb-1 text-sm font-medium">{most === 1 ? t('Pick a player') : tf('Pick up to {n} players', { n: most })}</legend>
+              <legend className="mb-1 text-sm font-medium">{game === 'hokm' ? t('Pick three players') : most === 1 ? t('Pick a player') : tf('Pick up to {n} players', { n: most })}</legend>
               <ScrollArea asChild>
                 <ul className="max-h-64 space-y-1">
                   {everyone.map((pubkey) => (
@@ -101,11 +115,12 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
               </ScrollArea>
             </fieldset>
           )}
+          {game === 'hokm' && <p className="text-sm text-muted-foreground">{oneToOne ? t('Hokm needs a group of four.') : t('Your teammate is the second player you pick.')}</p>}
           <p className="text-sm text-muted-foreground">{t('Free. Wins and zaps to the winner earn points.')}</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </DialogBody>
         <DialogFooter>
-          <Button disabled={busy || picked.length === 0} onClick={() => void start()}>
+          <Button disabled={busy || !ready} onClick={() => void start()}>
             {busy && <Loader2 className="animate-spin" />} {t('Start game')}
           </Button>
         </DialogFooter>

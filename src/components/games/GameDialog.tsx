@@ -1,11 +1,15 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useQuery } from '@tanstack/react-query';
-import { Handshake, Hexagon, Loader2, LogOut, SkipForward, Swords, Trophy, Zap } from 'lucide-react';
+import { Handshake, Loader2, LogOut, SkipForward, Trophy, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ChessBoard } from '@/components/games/ChessBoard';
 import { CombsBoard } from '@/components/games/CombsBoard';
+import { DicePanel } from '@/components/games/DicePanel';
+import { HokmPanel } from '@/components/games/HokmPanel';
+import { GameIcon } from '@/components/games/GameIcon';
+import { gameHint, gameName } from '@/lib/games/names';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
   AlertDialog,
@@ -26,6 +30,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useGame } from '@/hooks/useGame';
 import { useToast } from '@/hooks/useToast';
 import type { AnyAction, Game } from '@/lib/games';
+import { LUDO_DONE } from '@/lib/games/dice';
 import type { ChessEnd } from '@/lib/games/chess';
 import { PLAYER_COLORS, TIMEOUT_SECONDS } from '@/lib/games/combs';
 import { fetchGameAwards } from '@/lib/games/points';
@@ -56,7 +61,8 @@ function endReason(end: ChessEnd | undefined): string | undefined {
 export default function GameDialog({ gameId, onClose }: { gameId: string; onClose: () => void }) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
-  const { start, game, state, loading, act } = useGame(gameId, { live: true });
+  const { start, events, game, state, dealer, addEvents, loading, act } = useGame(gameId, { live: true });
+  const hokm = game?.type === 'hokm' ? game.state : undefined;
   const chess = game?.type === 'chess' ? game.state : undefined;
   const { toast } = useToast();
   const [pick, setPick] = useState<{ wall: number; after: string }>();
@@ -91,10 +97,10 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-display text-xl">
-            {chess ? <Swords className="size-5 text-amber-500" aria-hidden="true" /> : <Hexagon className="size-5 text-amber-500" aria-hidden="true" />}
-            {chess ? t('Chess') : t('Combs')}
+            <GameIcon type={game?.type} className="size-5 text-amber-500" />
+            {gameName(game?.type)}
           </DialogTitle>
-          <DialogDescription>{chess ? t('Checkmate wins. Sides are random.') : t('Close a cell to fill it and go again.')}</DialogDescription>
+          <DialogDescription>{gameHint(game?.type)}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
           {loading ? (
@@ -115,13 +121,19 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
                 ) : state.finished ? (
                   <>
                     {endReason(chess?.end) && `${endReason(chess?.end)} · `}
-                    {state.winners.length > 1 ? (chess ? t('Draw') : state.winners.includes(me) ? t('You won!') : t('A tie'))
+                    {hokm?.end === 'cheat' && `${t('A wrong card was played')} · `}
+                    {hokm ? (state.winners.includes(me) ? t('Your team won!') : myIndex === -1 ? t('Game over') : t('The other team won'))
+                      : state.winners.length > 1 ? (chess ? t('Draw') : state.winners.includes(me) ? t('You won!') : t('A tie'))
                       : state.winners.includes(me) ? t('You won!')
                       : <NameLine template={t('{name} won')} pubkey={state.winners[0]} />}
                   </>
+                ) : hokm && !hokm.commit ? (
+                  t('Dealing cards')
+                ) : hokm && !hokm.trump ? (
+                  myTurn ? t('Pick the trump suit') : <NameLine template={t('{name} picks trump')} pubkey={state.setup.players[state.turn]} />
                 ) : myTurn ? (
                   chess ? (chess.check ? t('Check. Your turn') : t('Your turn'))
-                    : selected !== undefined ? t('Tap again to draw') : t('Your turn')
+                    : game.type === 'combs' && selected !== undefined ? t('Tap again to draw') : t('Your turn')
                 ) : (
                   <NameLine template={t("{name}'s turn")} pubkey={state.setup.players[state.turn]} />
                 )}
@@ -129,9 +141,16 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
               {game.type === 'chess' ? (
                 <ChessBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} className="mx-auto max-w-md"
                   onMove={(move) => run({ type: 'move', move })} />
-              ) : (
+              ) : game.type === 'combs' ? (
                 <CombsBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} selected={selected} onPick={onPick}
                   className={cn('mx-auto max-w-sm', game.state.setup.radius === 2 && 'max-w-md')} />
+              ) : game.type === 'hokm' ? (
+                <HokmPanel state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} busy={act.isPending}
+                  events={events ?? []} dealer={dealer} player={user} addEvents={addEvents} onAct={run} />
+              ) : (
+                <DicePanel game={game} myIndex={myIndex} canPlay={myTurn && !act.isPending} busy={act.isPending}
+                  context={user && start && events ? { start, events, player: user } : undefined}
+                  onPlay={(m) => run({ type: 'play', m })} />
               )}
               {chess && inPlay && chess.drawOffer !== -1 && (
                 <p className="text-center text-sm text-muted-foreground" role="status">
@@ -213,7 +232,11 @@ function Players({ game, me }: { game: Game; me: string }) {
             <span className="block text-xs text-muted-foreground">
               {!state.joined.includes(pubkey) ? t('Invited') : !state.active[index] ? t('Left')
                 : game.type === 'chess' ? (index === game.state.setup.white ? t('White') : t('Black'))
-                : tf('{n} cells', { n: game.state.scores[index] })}
+                : game.type === 'combs' ? tf('{n} cells', { n: game.state.scores[index] })
+                : game.type === 'snakes' ? tf('Square {n}', { n: game.state.board.pos[index] })
+                : game.type === 'hokm' ? tf('{n} tricks', { n: game.state.tricks[index % 2] })
+                : game.type === 'ludo' ? tf('{n} home', { n: game.state.board.tokens[index].filter((pos) => pos === LUDO_DONE).length })
+                : tf('{n} off', { n: game.state.board.off[index] })}
             </span>
           </span>
         </li>
