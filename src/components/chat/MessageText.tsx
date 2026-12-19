@@ -1,6 +1,6 @@
 import { Image as ImageIcon, PlayCircle } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -51,13 +51,29 @@ interface MessageTextProps {
   compact?: boolean;
   /** Fit the full frame of published media and composer previews. */
   fullMedia?: boolean;
+  /** In a feed: long text stops after twelve lines, with Show more to read the rest in place. */
+  clamp?: boolean;
 }
+
+/** Shorter text than this never needs measuring: it cannot fill twelve lines. */
+const CLAMP_MIN_CHARS = 280;
+const CLAMP_MIN_BREAKS = 8;
 
 /**
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false }: MessageTextProps) {
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [cut, setCut] = useState(false);
+  const mayBeLong = clamp && (content.length > CLAMP_MIN_CHARS || content.split('\n', CLAMP_MIN_BREAKS + 1).length > CLAMP_MIN_BREAKS);
+  const clamped = mayBeLong && !expanded;
+  useLayoutEffect(() => {
+    const element = paragraph.current;
+    // One line of slack: a post a hair over the limit is shown whole.
+    if (clamped && element) setCut(element.scrollHeight > element.clientHeight + 1);
+  }, [clamped, content]);
   const viewer = useMediaViewer();
   const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
   const keepCode = tagged || !!renderShared;
@@ -190,9 +206,19 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   return (
     <div className={cn('min-w-0', className)}>
       {!onlyMedia && (
-        <p dir="auto" data-message-text="" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+        <p ref={paragraph} dir="auto" data-message-text="" className={cn('whitespace-pre-wrap break-words [overflow-wrap:anywhere]', clamped && 'line-clamp-[12]')}>
           {nodes}
         </p>
+      )}
+      {!onlyMedia && mayBeLong && (cut || expanded) && (
+        <button type="button" aria-expanded={expanded}
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded(!expanded);
+          }}
+          className="relative mt-1 rounded-sm font-semibold text-amber-700 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-amber-400 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
+          {expanded ? t('Show less') : t('Show more')}
+        </button>
       )}
       {slides && <MediaCarousel slides={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
       {!slides && images.length > 0 && (

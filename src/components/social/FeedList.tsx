@@ -12,6 +12,7 @@ import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
 import { FeedSkeleton } from '@/components/loading/ContentSkeletons';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
+import { PullToRefresh } from '@/components/social/PullToRefresh';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { Button } from '@/components/ui/button';
 import { useVisibleArticles } from '@/hooks/useArticles';
@@ -115,10 +116,15 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   // A block seen before (Back from a post) resolves its reposts at once, so the posts above the
   // reader keep their height and the feed opens where it was left.
   const [visited, setVisited] = useState(() => visible || visitedChunks.has(first));
+  // A block far from the screen keeps its measured height and skips its drawing, so a long
+  // feed scrolls as lightly as a short one. Blocks not read yet are left as they are.
+  const [height, setHeight] = useState<number>();
   useEffect(() => {
     if (!element.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(([entry]) => {
       setVisible(entry.isIntersecting);
+      // A hidden page reports no height: keep the last real one.
+      if (!entry.isIntersecting && entry.boundingClientRect.height > 0) setHeight(entry.boundingClientRect.height);
       if (!entry.isIntersecting) return;
       setVisited(true);
       visitedChunks.add(first);
@@ -138,7 +144,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   const stats = usePostStats(ids, visible);
   const reposts = useAddressableReposts(events, visited, blocked);
   return (
-    <div ref={element}>
+    <div ref={element} style={!visible && height ? { contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${height}px` } : undefined}>
       {events.map(event => {
         if (event.kind === NOTE || event.kind === POLL || event.kind === ZAP_GOAL) return <PostCard key={event.id} event={event} stats={stats} />;
         if (event.kind === EMOJI_PACK_KIND) {
@@ -247,9 +253,31 @@ interface FeedListProps {
   holdNew?: { className: string; id: string };
   /** Shown after the last post; "You're all caught up" by default, nothing with null. */
   end?: ReactNode;
+  /**
+   * Asks the relays again. With it, pulling down at the top refreshes, and a failed feed
+   * offers Try again.
+   */
+  onRefresh?: () => Promise<unknown>;
+  /** The last load failed. */
+  failed?: boolean;
 }
 
-export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, empty, holdNew, end }: FeedListProps) {
+/** Asks again; for an empty feed, where relays that timed out look the same as no posts. */
+export function RetryButton({ onRetry }: { onRetry: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button variant="outline" className="mt-4 h-11 rounded-full" disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void onRetry().catch(() => undefined).finally(() => setBusy(false));
+      }}>
+      {busy && <Loader2 className="motion-safe:animate-spin" />}
+      {t('Try again')}
+    </Button>
+  );
+}
+
+export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, empty, holdNew, end, onRefresh, failed }: FeedListProps) {
   const { user } = useCurrentUser();
   const sentinel = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -279,10 +307,29 @@ export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, e
     return () => observer.disconnect();
   }, [hasMore, events.length]);
 
+  // Pulling down also brings in the posts that were waiting behind "new posts".
+  const showWaiting = useRef(reveal);
+  useEffect(() => {
+    showWaiting.current = reveal;
+  });
+  const pull = onRefresh && <PullToRefresh onRefresh={async () => {
+    await onRefresh();
+    showWaiting.current();
+  }} />;
+
   if (loading && events.length === 0) {
     return <FeedSkeleton />;
   }
-  if (events.length === 0 && !hasMore) return <>{empty}</>;
+  if (events.length === 0 && !hasMore) {
+    return (
+      <>
+        {pull}
+        {failed && onRefresh
+          ? <FeedEmpty><p>{t('Could not load')}</p><RetryButton onRetry={onRefresh} /></FeedEmpty>
+          : empty}
+      </>
+    );
+  }
 
   const showNew = () => {
     reveal();
@@ -295,6 +342,7 @@ export function FeedList({ events: all, loading, hasMore, loadingMore, onMore, e
 
   return (
     <div>
+      {pull}
       <div ref={top} className="scroll-mt-14 md:scroll-mt-[calc(7rem+env(safe-area-inset-top))]" />
       {holdNew && waiting.length > 0 && <NewPostsButton events={waiting} onReveal={showNew} className={holdNew.className} />}
       {chunks.map((chunk) => (

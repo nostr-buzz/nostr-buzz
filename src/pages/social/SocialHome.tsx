@@ -10,7 +10,7 @@ import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { HiveIcon } from '@/components/brand/HiveIcon';
-import { FeedEmpty, FeedList } from '@/components/social/FeedList';
+import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { FeedsDialog } from '@/components/social/FeedsDialog';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
 import { PostComposer } from '@/components/social/PostComposer';
@@ -68,6 +68,8 @@ function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }
       onMore={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
       }}
+      onRefresh={() => feed.refetch()}
+      failed={feed.isError}
       empty={
         mode === 'following' && feed.followsCount === 0 ? (
           <FeedEmpty>
@@ -81,9 +83,7 @@ function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }
           // Relays that time out look like an empty feed; the query keeps that forever, so give a way out.
           <FeedEmpty>
             <p>{t('No posts yet. Check your relays or try again in a moment.')}</p>
-            <Button variant="outline" className="mt-4 h-11 rounded-full" disabled={feed.isFetching} onClick={() => void feed.refetch()}>
-              {t('Try again')}
-            </Button>
+            <RetryButton onRetry={() => feed.refetch()} />
           </FeedEmpty>
         )
       }
@@ -105,7 +105,9 @@ function TopicsTimeline({ tags }: { tags: string[] }) {
       onMore={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
       }}
-      empty={<FeedEmpty>{t('No posts with your topics yet.')}</FeedEmpty>}
+      onRefresh={() => feed.refetch()}
+      failed={feed.isError}
+      empty={<FeedEmpty><p>{t('No posts with your topics yet.')}</p><RetryButton onRetry={() => feed.refetch()} /></FeedEmpty>}
     />
   );
 }

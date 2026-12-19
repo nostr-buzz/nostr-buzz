@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ProfileSearchLink } from '@/components/social/Discovery';
-import { FeedEmpty, FeedList } from '@/components/social/FeedList';
+import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { FollowButton } from '@/components/social/FollowButton';
 import { FollowAllButton, PackHero } from '@/components/social/FollowPacks';
 import { AddPeopleDialog, ListEditorDialog } from '@/components/social/Lists';
@@ -139,7 +139,9 @@ function ListFeed({ list, mine, onAdd }: { list: PeopleList; mine: boolean; onAd
       onMore={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
       }}
-      empty={<FeedEmpty>{t('No posts yet.')}</FeedEmpty>}
+      onRefresh={() => feed.refetch()}
+      failed={feed.isError}
+      empty={<FeedEmpty><p>{t('No posts yet.')}</p><RetryButton onRetry={() => feed.refetch()} /></FeedEmpty>}
     />
   );
 }
