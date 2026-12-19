@@ -307,6 +307,9 @@ export function compactCount(value: number): string {
   return compact.format(value);
 }
 
+/** Where a hashtag's posts are shown. */
+export const topicRoute = (topic: string) => `/social/explore?q=${encodeURIComponent('#' + topic)}`;
+
 export interface TrendingTopic {
   topic: string;
   /** People who used it: one account posting it many times counts once. */

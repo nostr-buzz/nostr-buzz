@@ -75,6 +75,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { pushGet } from '@/lib/push/store';
 import { supportsLiveCaptions, supportsNoiseFilter } from '@/lib/calls/support';
 import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
+import { CHAT_WALLPAPERS, FIAT_CURRENCIES, type FiatCurrency, WALLPAPER_LABEL } from '@/lib/chatWallpaper';
 import { cn } from '@/lib/utils';
 
 import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '@/lib/i18n';
@@ -105,10 +106,10 @@ interface SettingsSection {
 const SECTIONS: SettingsSection[] = [
   { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
   { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes'], render: () => <SafetySection /> },
-  { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount'], render: () => <ZapsSection /> },
+  { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount', 'Currency'], render: () => <ZapsSection /> },
   { id: 'buzz', group: 'Messenger', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
   { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
-  { id: 'chats', group: 'Messenger', title: 'Chats', icon: MessageCircle, words: ['Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
+  { id: 'chats', group: 'Messenger', title: 'Chats', icon: MessageCircle, words: ['Chat background', 'Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
   { id: 'inbox', group: 'Messenger', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
   { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay'], render: () => <NetworkRelaysSection /> },
   {
@@ -194,7 +195,7 @@ function SettingsIndex() {
               <span className="block font-medium">{t(section.title)}</span>
               {hit && <span className="block truncate text-sm text-muted-foreground">{hit}</span>}
             </span>
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           </Link>
         </li>
       ))}
@@ -464,10 +465,16 @@ function BuzzSection() {
 function ZapsSection() {
   const [quickZap, setQuickZap] = useSetting('quickZap');
   const [quickZapSats, setQuickZapSats] = useSetting('quickZapSats');
+  const [currency, setCurrency] = useSetting('currency');
   const wallet = useWallet();
   return (
     <Section id="zaps" title={t('Zaps')}>
       <SettingSwitch label={t('Quick zap')} description={t('Press and hold ⚡ on a post to send at once.')} checked={quickZap} onCheckedChange={setQuickZap} />
+      <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5 last:border-b-0">
+        <SettingInline label={t('Currency')} description={t('Wallet amounts are also shown in it.')} />
+        <Combobox<FiatCurrency> size="sm" align="end" className="w-fit min-w-24 shrink-0 rounded-full" aria-label={t('Currency')}
+          value={currency} onValueChange={setCurrency} options={FIAT_CURRENCIES.map(code => ({ value: code, label: code }))} />
+      </div>
       {quickZap && (
         <div className="space-y-3 px-4 py-3.5">
           <SettingInline
@@ -804,6 +811,7 @@ function ChatsSection() {
   const [strangers, setStrangers] = useSetting('buzzFromStrangers');
   const [legacy, setLegacy] = useSetting('legacyDMs');
   const [shareTyping, setShareTyping] = useSetting('shareTyping');
+  const [wallpaper, setWallpaper] = useSetting('chatWallpaper');
   const [receipts, setReceipts] = useSetting('readReceipts');
   const [compressVideos, setCompressVideos] = useSetting('compressVideos');
   const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
@@ -812,10 +820,25 @@ function ChatsSection() {
 
   return (
     <Section title={t('Chats')}>
+      <div className="space-y-3 border-b px-4 py-3.5">
+        <span className="block font-medium">{t('Chat background')}</span>
+        <div role="radiogroup" aria-label={t('Chat background')} className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+          {CHAT_WALLPAPERS.map(item => (
+            <button key={item} type="button" role="radio" aria-checked={wallpaper === item} onClick={() => setWallpaper(item)}
+              className="group flex flex-col items-center gap-1.5 rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none">
+              <span data-wallpaper={item} className={cn(
+                'chat-wallpaper block aspect-square w-full rounded-xl border-2 transition-colors',
+                wallpaper === item ? 'border-primary' : 'border-border group-hover:border-muted-foreground',
+              )} />
+              <span className={cn('max-w-full truncate text-xs', wallpaper === item ? 'font-semibold' : 'text-muted-foreground')}>{t(WALLPAPER_LABEL[item])}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <SettingSwitch label={t('Enter to send')} description={t('Shift + Enter for a new line')} checked={enterToSend} onCheckedChange={setEnterToSend} />
       <SettingSwitch
         label={t('Typing indicator')}
-        description={t('Show when you’re typing in one-to-one chats')}
+        description={t('Show when you’re typing')}
         checked={shareTyping}
         onCheckedChange={setShareTyping}
       />

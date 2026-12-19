@@ -50,11 +50,13 @@ import {
   type DraftMedia,
   formatPostTime,
   loadAutosave,
+  loadReplyAutosave,
   type PostDraft,
   putDraft,
   putScheduled,
   removeDraft,
   saveAutosave,
+  saveReplyAutosave,
   usePostDrafts,
   useScheduledPosts,
 } from '@/lib/social/postQueue';
@@ -134,7 +136,11 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   // New posts can be saved and scheduled. The home composer also keeps what is typed.
   const allowDrafts = !replyTo && !quote && !community;
   const autosaveOwner = allowDrafts && !inDialog && !initialText ? owner : undefined;
-  const [restored] = useState(() => autosaveOwner ? loadAutosave(autosaveOwner) : undefined);
+  // A reply or quote keeps what is typed too, per post, so closing the window by mistake loses nothing.
+  const replySlot = owner && !initialText && !community ? (replyTo ? `r:${replyTo.id}` : quote ? `q:${quote.id}` : undefined) : undefined;
+  const [restored] = useState(() => autosaveOwner ? loadAutosave(autosaveOwner) : owner && replySlot ? loadReplyAutosave(owner, replySlot) : undefined);
+  /** Set once the reply is sent, so leaving does not save it again. */
+  const replySent = useRef(false);
   const actions = useSocialActions();
   const emoji = useComposerEmoji(restored ? readCustomEmoji(restored.emojis) : undefined);
   const upload = useUploadFile();
@@ -226,6 +232,19 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   useEffect(() => () => {
     if (autosaveOwner) saveAutosave(autosaveOwner, latest.current());
   }, [autosaveOwner]);
+  useEffect(() => {
+    if (!owner || !replySlot) return;
+    // After sending, the same composer may stay open: a new reply typed there is kept again.
+    if (replySent.current) {
+      if (!text.trim() && attachments.length === 0) return;
+      replySent.current = false;
+    }
+    const timer = setTimeout(() => saveReplyAutosave(owner, replySlot, latest.current()), 400);
+    return () => clearTimeout(timer);
+  }, [owner, replySlot, text, attachments]);
+  useEffect(() => () => {
+    if (owner && replySlot && !replySent.current) saveReplyAutosave(owner, replySlot, latest.current());
+  }, [owner, replySlot]);
 
   useLayoutEffect(() => {
     const element = textareaRef.current;
@@ -380,6 +399,10 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       else await actions.post(content, tags);
       if (scheduleAt === undefined && !exclusive) toast({ title: replyTo ? t('Replied') : t('Posted') });
       if (draftId) removeDraft(user.pubkey, draftId);
+      if (replySlot) {
+        replySent.current = true;
+        saveReplyAutosave(user.pubkey, replySlot, undefined);
+      }
       setPreview(false);
       setText('');
       emoji.clear();

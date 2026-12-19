@@ -1,7 +1,8 @@
 import { EventsSkeleton as ListSkeleton } from '@/components/loading/ContentSkeletons';
+import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
 import {
-  ArrowLeft, CalendarDays, CalendarPlus, Check, CircleHelp, Clock, Globe, ImageOff, ImagePlus, Link2, Loader2, MapPin, Pencil, Plus, Trash2, Users, X,
+  CalendarDays, CalendarPlus, Check, CircleHelp, Clock, Globe, ImageOff, ImagePlus, Link2, Loader2, MapPin, Pencil, Plus, Trash2, Users, X,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
@@ -242,9 +243,7 @@ export function CalendarEventPage({ kind, pubkey, identifier, relays }: { kind: 
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
-          <Button variant="ghost" size="icon" className="rounded-full" onClick={back} aria-label={t('Back')}>
-            <ArrowLeft />
-          </Button>
+          <HeaderBack onClick={back} />
           <h1 dir="auto" className="min-w-0 truncate font-display text-lg font-bold">{event?.title || t('Events')}</h1>
         </div>
       </SocialHeader>

@@ -43,7 +43,7 @@ test('a post keeps one action row as zaps arrive and its counters update', async
   // As in the app, every post sits inside the wallet (its zap button can pay in one press).
   const card = (likes: number, zaps: PostZap[]) => <WalletProvider><PostCard event={post} stats={{
     needsExternalIssuer: () => false,
-    forPost: () => ({ likes, zaps, replies: 0, reposts: 1, reactions: [], myReposts: [], incomingLikeIds: [] }),
+    forPost: () => ({ likes, zaps, replies: 0, reposts: 1, reactions: [], myReposts: [], incomingLikeIds: [], likers: [], reposters: [] }),
   }} /></WalletProvider>;
   const view = render(card(0, []), { wrapper: TestApp });
   try {

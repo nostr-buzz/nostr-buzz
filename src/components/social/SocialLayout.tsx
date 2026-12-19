@@ -21,6 +21,7 @@ import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { LISTING } from '@/lib/social/market';
+import { NEW_POST_EVENT } from '@/lib/shortcuts';
 import { focusHomeComposer } from '@/lib/social/homeComposer';
 import { LIVE_EVENT } from '@/lib/social/live';
 import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
@@ -140,6 +141,17 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const newPost = () => {
     if (!focusHomeComposer()) setComposeOpen(true);
   };
+  // The N key, from anywhere in Hive.
+  const canPost = !!user;
+  useEffect(() => {
+    if (!canPost) return;
+    const onNewPost = (event: Event) => {
+      event.preventDefault();
+      if (!focusHomeComposer()) setComposeOpen(true);
+    };
+    window.addEventListener(NEW_POST_EVENT, onNewPost);
+    return () => window.removeEventListener(NEW_POST_EVENT, onNewPost);
+  }, [canPost]);
 
   const composeAction = (mobile: boolean) => {
     if (writing || (mobile && readsIndex) || (!user && !readingArticle)) return null;

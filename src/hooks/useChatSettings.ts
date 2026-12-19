@@ -18,6 +18,8 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   notificationPreviews: true,
   readReceipts: true,
   shareTyping: true,
+  chatWallpaper: 'honeycomb',
+  currency: 'USD',
   legacyDMs: true,
   buzzFromStrangers: false,
   edgeToEdge: false,

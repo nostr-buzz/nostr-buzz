@@ -13,7 +13,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { SatsInput } from '@/components/wallet/SatsInput';
 import { SendRecipients } from '@/components/wallet/SendRecipients';
 import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
-import { approxUsd, satsToUsd } from '@/lib/wallet/usd';
+import { approxFiat, satsToFiat } from '@/lib/wallet/usd';
 import { WEBSITE_URL } from '@/lib/desktop';
 import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
@@ -379,8 +379,8 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned, onPaid }: SendDi
     queryKey: ['wallet', 'balance', backend.kind], queryFn: () => backend.getBalance(), staleTime: 30_000, retry: false,
   });
   const fiat = (sats: number) => {
-    const dollars = satsToUsd(sats, price.data);
-    return dollars === undefined ? undefined : approxUsd(dollars);
+    const value = satsToFiat(sats, price.data);
+    return value === undefined || !price.data ? undefined : approxFiat(value, price.data.currency);
   };
   const typedSats = wholeSats(amount);
   useWalletInvoiceStatus(backend, step.name === 'done' && step.pending ? step.invoice : undefined, 'outgoing', status => {

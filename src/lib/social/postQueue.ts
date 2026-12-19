@@ -158,6 +158,31 @@ export function saveAutosave(owner: string, draft: PostDraft | undefined): void 
   write(autosaveKey(owner), draft, empty);
 }
 
+const replyAutosaveKey = (owner: string) => `${PREFIX}reply-autosave:${owner}`;
+/** Unfinished replies and quotes kept per account; the oldest go first. */
+const MAX_REPLY_AUTOSAVES = 20;
+
+function replyAutosaves(owner: string): Record<string, PostDraft> {
+  const value = read<unknown>(replyAutosaveKey(owner), undefined);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, PostDraft] => isDraft(entry[1])));
+}
+
+/** What was being written as a reply to (or quote of) a post. `slot` names that post. */
+export function loadReplyAutosave(owner: string, slot: string): PostDraft | undefined {
+  return replyAutosaves(owner)[slot];
+}
+
+export function saveReplyAutosave(owner: string, slot: string, draft: PostDraft | undefined): void {
+  const all = replyAutosaves(owner);
+  const empty = !draft || (!draft.text.trim() && draft.media.length === 0);
+  if (empty && !(slot in all)) return;
+  if (empty) delete all[slot];
+  else all[slot] = draft;
+  const kept = Object.entries(all).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, MAX_REPLY_AUTOSAVES);
+  write(replyAutosaveKey(owner), Object.fromEntries(kept), kept.length === 0);
+}
+
 /** Accounts on this device with scheduled posts. */
 export function scheduledOwners(): string[] {
   const owners: string[] = [];

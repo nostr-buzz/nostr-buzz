@@ -369,9 +369,15 @@ export class SparkWallet implements WalletBackend {
   }
 
   async listTransactions(limit = 30): Promise<WalletTx[]> {
-    const { transfers } = await this.wallet.getTransfers(Math.min(100, limit * 2), 0);
-    return transfers
-      .filter((transfer) => SHOWN_TYPES.has(String(transfer.type)))
+    // Older payments come page by page: the wallet gives at most 100 transfers at a time.
+    const size = Math.min(100, limit * 2);
+    const shown = new Map<string, Awaited<ReturnType<typeof this.wallet.getTransfers>>['transfers'][number]>();
+    for (let offset = 0; shown.size < limit && offset < 2000; offset += size) {
+      const { transfers } = await this.wallet.getTransfers(size, offset);
+      for (const transfer of transfers) if (SHOWN_TYPES.has(String(transfer.type))) shown.set(transfer.id, transfer);
+      if (transfers.length < size) break;
+    }
+    return [...shown.values()]
       .slice(0, limit)
       .map((transfer) => {
         const incoming = String(transfer.transferDirection) === 'INCOMING';

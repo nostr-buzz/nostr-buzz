@@ -1,5 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Award, Eye, EyeOff, Link2, Loader2, Pencil, Trash2, Users } from 'lucide-react';
+import { HeaderBack } from '@/components/HeaderBack';
+import { Award, Eye, EyeOff, Link2, Loader2, Pencil, Trash2, Users } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -183,7 +184,7 @@ export function BadgePage({ pubkey, identifier, relays = [] }: { pubkey: string;
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-4 px-2 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="rounded-full"><Link to="/social/badges" aria-label={t('Back to Badges')}><ArrowLeft /></Link></Button>
+          <HeaderBack to="/social/badges" label={t('Back to Badges')} />
           <span className="font-display text-xl font-bold">{t('Badge')}</span>
           {badge.data && <Button variant="ghost" size="icon" className="ms-auto rounded-full" aria-label={t('Copy badge link')} title={t('Copy badge link')} onClick={() => void copyLink()}><Link2 /></Button>}
         </div>

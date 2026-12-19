@@ -404,6 +404,40 @@
   background-size: 56px 100px;
 }
 
+/* The post the J and K keys are on. */
+article[data-kbd-current] {
+  box-shadow: inset 3px 0 0 var(--primary);
+  background-color: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+[dir="rtl"] article[data-kbd-current] {
+  box-shadow: inset -3px 0 0 var(--primary);
+}
+
+/* The other chat backgrounds (Settings, Chats). Colours follow the theme. */
+.chat-wallpaper[data-wallpaper="plain"] {
+  background-image: none;
+}
+.chat-wallpaper[data-wallpaper="dots"] {
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 11%, transparent) 1.2px, transparent 1.6px);
+  background-size: 20px 20px;
+}
+.chat-wallpaper[data-wallpaper="lines"] {
+  background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--foreground) 6%, transparent) 0 1px, transparent 1px 14px);
+  background-size: auto;
+}
+.chat-wallpaper[data-wallpaper="mint"] {
+  background-color: color-mix(in oklab, var(--background) 86%, #10b981);
+  background-image: none;
+}
+.chat-wallpaper[data-wallpaper="sky"] {
+  background-color: color-mix(in oklab, var(--background) 86%, #0ea5e9);
+  background-image: none;
+}
+.chat-wallpaper[data-wallpaper="rose"] {
+  background-color: color-mix(in oklab, var(--background) 88%, #f43f5e);
+  background-image: none;
+}
+
 /* An overflowing pane reserves a rail beside its viewport, including while the thumb fades. */
 :root {
   --scrollbar-rail: 12px;

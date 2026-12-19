@@ -25,7 +25,7 @@ import { DEFAULT_MINTS, type HistoryEntry, mintHost, normalizeMint } from '@/lib
 import type { SentEntry } from '@/lib/cashu/sent';
 import { displayName } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
-import { approxUsd, satsToUsd } from '@/lib/wallet/usd';
+import { approxFiat, satsToFiat } from '@/lib/wallet/usd';
 import { cn } from '@/lib/utils';
 
 const message = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
@@ -47,7 +47,7 @@ export function CashuSection() {
   const toggle = (name: NonNullable<typeof dialog>) => (open: boolean) => setDialog(open ? name : null);
   const state = cashu.data;
   const price = useBitcoinPrice();
-  const dollars = satsToUsd(state?.wallet ? cashu.balance : undefined, price.data);
+  const dollars = satsToFiat(state?.wallet ? cashu.balance : undefined, price.data);
   useResumeDeposits(!!state?.wallet);
 
   return (
@@ -80,7 +80,7 @@ export function CashuSection() {
               <span className="self-end pb-0.5 text-xl text-amber-700 dark:text-amber-400">{t('sats')}</span>
             </p>
             <div className="mt-1 min-h-5 text-sm text-muted-foreground tabular-nums dark:text-white/70">
-              {dollars !== undefined && <span aria-label={t('Estimated balance in US dollars')}>{approxUsd(dollars)}</span>}
+              {dollars !== undefined && price.data && <span aria-label={t('Estimated value')}>{approxFiat(dollars, price.data.currency)}</span>}
             </div>
             <p className="mt-3 min-h-5 text-sm text-muted-foreground dark:text-white/70">{t('Nutzaps arrive here.')}</p>
             <BitcoinRate price={price} />

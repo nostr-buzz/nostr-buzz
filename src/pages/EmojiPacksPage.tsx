@@ -1,9 +1,9 @@
 import { EmojiPackSkeleton as PackSkeleton } from '@/components/loading/ContentSkeletons';
+import { HeaderBack } from '@/components/HeaderBack';
 import type { NostrFilter } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Plus, Search, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { EmojiPackEditor } from '@/components/EmojiPackEditor';
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -36,7 +36,7 @@ export function EmojiPackPermalink({ pubkey, identifier, relays: hints = [] }: {
   useSeoMeta({ title: (pack?.title || t('Emoji pack')) + ' · nostr.buzz' });
   return <>
     <SocialHeader><div className="flex h-14 items-center gap-3 px-4 sm:px-6">
-      <Button asChild variant="ghost" size="icon"><Link to="/social/emojis" aria-label={t('Emoji library')}><ArrowLeft /></Link></Button>
+      <HeaderBack to="/social/emojis" label={t('Emoji library')} />
       <h1 className="font-display text-xl font-bold">{t('Emoji pack')}</h1>
     </div></SocialHeader>
     {pack ? <EmojiPackCard key={pack.address + collection.owner} pack={pack} collection={collection} hints={relays} /> : feed.isLoading ? <PackSkeleton /> :

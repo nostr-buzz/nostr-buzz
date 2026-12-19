@@ -15,6 +15,7 @@ import { LikeButton } from '@/components/social/LikeButton';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
+import { EngagementSummary } from '@/components/social/EngagementSummary';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
@@ -232,6 +233,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               <RelativeTime seconds={event.created_at} />
             </p>
           )}
+          {focus && <EngagementSummary stats={postStats} />}
 
           {/* Unknown (undefined) until the author's profile arrives. */}
           <PostActions event={event} path={path} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event) || (author.isPending ? undefined : false)} />

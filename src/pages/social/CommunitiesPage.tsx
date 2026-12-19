@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
+import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Check, ChevronRight, Clock, ImagePlus, Link2, Loader2, MoreHorizontal, Pencil, Plus, Search, UsersRound, X } from 'lucide-react';
+import { Check, ChevronRight, Clock, ImagePlus, Link2, Loader2, MoreHorizontal, Pencil, Plus, Search, UsersRound, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -382,9 +383,7 @@ export function CommunityPage({ pubkey, identifier, relays = [] }: { pubkey: str
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11">
-            <Link to="/social/communities" aria-label={t('Back to Communities')}><ArrowLeft /></Link>
-          </Button>
+          <HeaderBack to="/social/communities" label={t('Back to Communities')} />
           <h1 dir="auto" className="min-w-0 flex-1 truncate font-display text-xl leading-tight font-bold">{community?.name ?? t('Community')}</h1>
           {community && (
             <DropdownMenu>
