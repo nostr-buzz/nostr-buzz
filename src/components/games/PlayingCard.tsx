@@ -9,12 +9,23 @@ export function SuitMark({ suit, className }: { suit: string; className?: string
 
 const rankText = (rank: string) => (rank === 'T' ? '10' : rank);
 
-/** A playing card, face up (`card` like `AS`, `TD`). */
+/** A playing card, face up (`card` like `AS`, `TD`): its rank and suit in two corners and the suit in the middle. */
 export function PlayingCard({ card, className }: { card: string; className?: string }) {
+  const [rank, suit] = [card[0], card[1]];
+  const ink = suit === 'H' || suit === 'D' ? 'text-red-600' : 'text-stone-900';
+  const corner = (
+    <span className={cn('flex flex-col items-center text-[0.8125rem] leading-none tracking-tighter', ink)}>
+      {rankText(rank)}
+      <SuitMark suit={suit} className="text-[0.6875rem]" />
+    </span>
+  );
   return (
-    <span dir="ltr" className={cn('flex h-16 w-11 shrink-0 flex-col items-center justify-center rounded-lg border border-stone-300 bg-white font-bold leading-none shadow-sm', className)}>
-      <span className={cn('text-base', card[1] === 'H' || card[1] === 'D' ? 'text-red-600' : 'text-stone-900')}>{rankText(card[0])}</span>
-      <SuitMark suit={card[1]} className="text-xl" />
+    <span dir="ltr" className={cn(
+      'relative flex h-16 w-11 shrink-0 select-none items-center justify-center rounded-lg border border-stone-300 font-bold leading-none',
+      'bg-[linear-gradient(160deg,#ffffff,#f1ece1)] shadow-[0_1px_2px_rgba(0,0,0,0.3),0_6px_12px_-6px_rgba(0,0,0,0.45)]', className)}>
+      <span className="absolute left-1 top-1">{corner}</span>
+      <SuitMark suit={suit} className={rank === 'A' ? 'text-3xl' : 'text-2xl'} />
+      <span className="absolute bottom-1 right-1 rotate-180">{corner}</span>
     </span>
   );
 }

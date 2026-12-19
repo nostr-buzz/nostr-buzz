@@ -1,3 +1,8 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { BackgammonScene } from '@/components/games/three/backgammonScene';
+import { BoardFrame } from '@/components/games/three/BoardFrame';
+import { useBoard3D } from '@/components/games/three/useBoard3D';
 import { PLAYER_COLORS } from '@/lib/games/combs';
 import { type BackgammonBoard as Board, BG_BAR, BG_OFF } from '@/lib/games/dice';
 import { t, tf } from '@/lib/i18n';
@@ -35,7 +40,7 @@ function Checkers({ x, count, owner, top, from }: { x: number; count: number; ow
   );
 }
 
-export function BackgammonBoard({ board, viewer, sources, targets, selected, onPoint, className }: {
+export function BackgammonBoard({ board, viewer, sources, targets, selected, dice, step, onPoint, className }: {
   board: Board;
   /** Whose side the board is seen from (their home is at the bottom right). */
   viewer: number;
@@ -44,13 +49,16 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, onP
   /** Points (0 is off the board) the picked checker may go to. */
   targets: number[];
   selected?: number;
+  /** The dice to show on the board, and a mark that changes when they are rolled again. */
+  dice?: number[];
+  step: string;
   onPoint: (point: number) => void;
   className?: string;
 }) {
   const other = 1 - viewer;
   const active = (point: number) => targets.includes(point) || sources.includes(point);
   const hit = (point: number, label: string, x: number, y: number, width: number, height: number) => active(point) && (
-    <rect key={`hit-${point}`} x={x} y={y} width={width} height={height} rx="0.2" role="button" tabIndex={0} aria-label={label} aria-pressed={selected === point}
+    <rect key={`hit-${point}`} x={x} y={y} width={width} height={height} rx="0.2" role="button" tabIndex={0} data-point={point} aria-label={label} aria-pressed={selected === point}
       className={cn('cursor-pointer outline-none focus-visible:stroke-sky-500', targets.includes(point) ? 'fill-sky-500/25 stroke-sky-500' : 'fill-transparent stroke-transparent hover:fill-sky-500/10')}
       strokeWidth="0.06"
       onClick={() => onPoint(point)}
@@ -61,9 +69,35 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, onP
       }} />
   );
 
+  const tapped = useRef(onPoint);
+  useEffect(() => {
+    tapped.current = onPoint;
+  });
+  const { canvasRef, scene, flat } = useBoard3D((canvas) => {
+    const made = new BackgammonScene(canvas);
+    made.onPoint = (point) => tapped.current(point);
+    return made;
+  });
+  const [focus, setFocus] = useState<number>();
+  const points = useMemo(
+    () => Array.from({ length: 24 }, (_, index) => {
+      const { count, owner } = stack(board, viewer, index + 1);
+      return { count, owner: owner === viewer ? 0 : 1 };
+    }),
+    [board, viewer],
+  );
+  useEffect(() => {
+    scene?.update({
+      points, bar: [board.bar[viewer], board.bar[1 - viewer]], off: [board.off[viewer], board.off[1 - viewer]],
+      colors: [PLAYER_COLORS[viewer], PLAYER_COLORS[1 - viewer]], sources, targets, selected, focus, dice, step,
+    });
+  }, [scene, points, board, viewer, sources, targets, selected, focus, dice, step]);
+
   return (
+    <BoardFrame aspect={1.6} flatAspect={WIDTH / HEIGHT} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={t('Backgammon board')}
-      className={cn('w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10', className)}>
+      className="w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10"
+      onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.point))} onBlur={() => setFocus(undefined)}>
       <rect width={WIDTH} height={HEIGHT} className="fill-amber-900" />
       <rect x="0.3" y="0.3" width="12.9" height={HEIGHT - 0.6} rx="0.2" className="fill-amber-100" />
       <rect x="6.15" y="0.3" width="1" height={HEIGHT - 0.6} className="fill-amber-900" />
@@ -103,5 +137,6 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, onP
       ))}
       {hit(BG_OFF, t('Take off the board'), 13.5, HEIGHT / 2, 1.2, HEIGHT / 2 - 0.3)}
     </svg>
+    </BoardFrame>
   );
 }

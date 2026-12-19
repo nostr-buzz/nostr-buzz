@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useQuery } from '@tanstack/react-query';
 import { Handshake, Loader2, LogOut, SkipForward, Trophy, Zap } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ChessBoard } from '@/components/games/ChessBoard';
@@ -81,6 +81,12 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   const selected = state && pick?.after === state.last.id ? pick.wall : undefined;
   const stalled = inPlay && playing && !myTurn && now / 1000 - state.last.at >= TIMEOUT_SECONDS;
 
+  // Height (rem) the lines under the board take, so the board gives way and nothing needs scrolling.
+  const needsJoin = !!state && !state.started && myIndex !== -1 && !state.joined.includes(me);
+  const extra = state?.finished && myIndex !== -1 ? (state.winners.includes(me) ? 4 : 9)
+    : needsJoin || stalled ? 3.5
+    : inPlay && game?.type === 'chess' && game.state.drawOffer !== -1 ? 2.5 : 0;
+
   const run = (action: AnyAction) => act.mutate(action, {
     onError: (error) => toast({ title: t('Could not send the move'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
   });
@@ -94,26 +100,15 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-5xl">
+        <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-10 text-start">
           <DialogTitle className="flex items-center gap-2 font-display text-xl">
             <GameIcon type={game?.type} className="size-5 text-amber-500" />
             {gameName(game?.type)}
           </DialogTitle>
-          <DialogDescription>{gameHint(game?.type)}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-4">
-          {loading ? (
-            <div className="space-y-3">
-              <Skeleton className="h-12 w-full rounded-xl" />
-              <Skeleton className="mx-auto aspect-square w-full max-w-sm rounded-3xl" />
-            </div>
-          ) : !game || !state ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">{t('Game not found')}</p>
-          ) : (
-            <>
-              <Players game={game} me={me} />
-              <p className="min-h-6 text-center font-medium" role="status" aria-live="polite">
+          <DialogDescription className="sr-only">{gameHint(game?.type)}</DialogDescription>
+          {game && state && (
+            <p className={cn('min-w-0 flex-1 truncate text-end font-medium', myTurn && 'text-amber-600 dark:text-amber-400')} role="status" aria-live="polite">
                 {!state.started ? (
                   myIndex !== -1 && !state.joined.includes(me)
                     ? t('Join to start')
@@ -138,12 +133,35 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
                   <NameLine template={t("{name}'s turn")} pubkey={state.setup.players[state.turn]} />
                 )}
               </p>
+          )}
+          {chess && inPlay && playing && chess.drawOffer !== myIndex && (
+            <Button variant="outline" size="sm" className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'draw' })}>
+              <Handshake /> {chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')}
+            </Button>
+          )}
+          {inPlay && playing && (
+            <Button variant="ghost" size="icon" className="size-8 rounded-full text-destructive hover:text-destructive" aria-label={t('Leave game')} title={t('Leave game')} onClick={() => setLeaving(true)}>
+              <LogOut />
+            </Button>
+          )}
+        </DialogHeader>
+        <DialogBody className="space-y-3" style={{ '--board-extra': `${extra}rem` } as CSSProperties}>
+          {loading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="mx-auto aspect-square w-full max-w-sm rounded-3xl" />
+            </div>
+          ) : !game || !state ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">{t('Game not found')}</p>
+          ) : (
+            <>
+              <Players game={game} me={me} />
               {game.type === 'chess' ? (
-                <ChessBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} className="mx-auto max-w-md"
+                <ChessBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending}
                   onMove={(move) => run({ type: 'move', move })} />
               ) : game.type === 'combs' ? (
                 <CombsBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} selected={selected} onPick={onPick}
-                  className={cn('mx-auto max-w-sm', game.state.setup.radius === 2 && 'max-w-md')} />
+                  className="mx-auto" />
               ) : game.type === 'hokm' ? (
                 <HokmPanel state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending} busy={act.isPending}
                   events={events ?? []} dealer={dealer} player={user} addEvents={addEvents} onAct={run} />
@@ -161,30 +179,21 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
             </>
           )}
         </DialogBody>
-        <DialogFooter className="gap-2">
-          {state && !state.started && myIndex !== -1 && !state.joined.includes(me) && (
-            <Button className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'join' })}>
-              {act.isPending && <Loader2 className="animate-spin" />} {t('Join')}
-            </Button>
-          )}
-          {stalled && (
-            <Button variant="outline" className="rounded-full" disabled={act.isPending}
-              onClick={() => run({ type: 'timeout', player: state.setup.players[state.turn] })}>
-              <SkipForward /> {t('Skip (no move for a day)')}
-            </Button>
-          )}
-          {chess && inPlay && playing && chess.drawOffer !== myIndex && (
-            <Button variant="outline" className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'draw' })}>
-              <Handshake /> {chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')}
-            </Button>
-          )}
-          {state && state.started && !state.finished && playing && (
-            <Button variant="ghost" className="rounded-full text-destructive hover:text-destructive" onClick={() => setLeaving(true)}>
-              <LogOut /> {t('Leave game')}
-            </Button>
-          )}
-          <Button variant="ghost" className="rounded-full" onClick={onClose}>{t('Close')}</Button>
-        </DialogFooter>
+        {(needsJoin || stalled) && (
+          <DialogFooter className="gap-2">
+            {needsJoin && (
+              <Button className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'join' })}>
+                {act.isPending && <Loader2 className="animate-spin" />} {t('Join')}
+              </Button>
+            )}
+            {stalled && (
+              <Button variant="outline" className="rounded-full" disabled={act.isPending}
+                onClick={() => run({ type: 'timeout', player: state.setup.players[state.turn] })}>
+                <SkipForward /> {t('Skip (no move for a day)')}
+              </Button>
+            )}
+          </DialogFooter>
+        )}
       </DialogContent>
 
       <AlertDialog open={leaving} onOpenChange={setLeaving}>

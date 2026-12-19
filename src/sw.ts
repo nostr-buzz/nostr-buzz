@@ -27,6 +27,7 @@ import { isExpired } from '@/lib/dm/disappearing';
 import { unwrapGiftWrap } from '@/lib/dm/nip17';
 import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
+import { invitedGame, parseGameInvite } from '@/lib/games/combs';
 import { channelHides, fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
@@ -38,6 +39,16 @@ import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { type PushLanguage, say } from '@/lib/push/words';
 import { serveMobilePairing, stopPairingSession } from '@/lib/wallet/sparkPairingWorker';
+
+/** What a game invite says in its notification: each game by its own name. */
+const GAME_INVITES: Record<ReturnType<typeof invitedGame>, string> = {
+  combs: '🐝 Invited you to play Combs',
+  chess: '♟️ Invited you to play chess',
+  backgammon: '🎲 Invited you to play backgammon',
+  ludo: '🎲 Invited you to play Ludo',
+  snakes: '🐍 Invited you to play Snakes and Ladders',
+  hokm: '🃏 Invited you to play Hokm',
+};
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -919,7 +930,10 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
 
   let text: string;
   if (rumor.kind === DM_KIND.chat || rumor.kind === DM_KIND.file) {
-    text = state.previews ? readableMentions(messagePreview(rumor), (pubkey) => nameOf(state, pubkey)) : say(state.language, 'New message');
+    // A game invite says which game it is, in the reader's language.
+    const game = state.previews && rumor.kind === DM_KIND.chat && parseGameInvite(rumor.content) ? invitedGame(rumor.content) : undefined;
+    text = game ? say(state.language, GAME_INVITES[game])
+      : state.previews ? readableMentions(messagePreview(rumor), (pubkey) => nameOf(state, pubkey)) : say(state.language, 'New message');
   } else if (rumor.kind === DM_KIND.reaction && !isRoom) {
     const emoji = rumor.content.trim();
     if (emoji === '-') return undefined;

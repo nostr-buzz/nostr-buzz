@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
 
 /** Where each seat sits around the table, counted from the viewer: below, left, above, right. */
 const PLACES = ['bottom-1 left-1/2 -translate-x-1/2', 'left-1 top-1/2 -translate-y-1/2', 'top-1 left-1/2 -translate-x-1/2', 'right-1 top-1/2 -translate-y-1/2'];
+/** How a played card lies in front of each seat. */
+const TILTS = ['rotate-2', '-rotate-6', '-rotate-3', 'rotate-6'];
 const sortHand = (cards: string[]) => [...cards].sort((a, b) => SUITS.indexOf(a[1]) - SUITS.indexOf(b[1]) || RANKS.indexOf(b[0]) - RANKS.indexOf(a[0]));
 
 /**
@@ -88,23 +90,29 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
         </span>
       </div>
 
-      <div className="relative mx-auto aspect-[4/3] w-full max-w-sm rounded-3xl bg-emerald-800 shadow-inner ring-4 ring-emerald-950/40" role="group" aria-label={t('Table')}>
-        {state.setup.players.map((pubkey, index) => {
-          const played = shown.find((item) => item.by === index);
-          const turn = state.started && !state.finished && state.turn === index;
-          return (
-            <div key={pubkey} className={cn('absolute flex flex-col items-center gap-1', PLACES[seatAt(index)])}>
-              {played
-                ? <PlayingCard card={played.card} className={cn(!state.trick.length && 'opacity-70', state.lastTrick && !state.trick.length && state.lastTrick.winner === index && 'ring-2 ring-amber-400')} />
-                : <span className={cn('flex h-16 w-11 items-center justify-center rounded-lg border-2 border-dashed border-white/25', turn && 'border-amber-300 motion-safe:animate-pulse')} />}
-              <span className="flex size-5 items-center justify-center rounded-full text-[0.625rem] font-bold text-stone-900 ring-1 ring-stone-900" style={{ background: PLAYER_COLORS[index] }} aria-hidden="true">{index + 1}</span>
-            </div>
-          );
-        })}
-        <p className="absolute inset-0 m-auto flex h-fit w-fit flex-col items-center text-center text-xs font-semibold text-white/90" aria-live="polite">
-          <span>{tf('{a} : {b}', { a: state.tricks[mine ? teamOf(myIndex) : 0], b: state.tricks[mine ? 1 - teamOf(myIndex) : 1] })}</span>
-          <span className="font-normal text-white/70">{mine ? t('us : them') : t('tricks')}</span>
-        </p>
+      {/* A wooden table with green felt. It is no taller than the window leaves room for. */}
+      <div className="mx-auto w-full rounded-[2rem] bg-[linear-gradient(145deg,#8a5632,#3a2012)] p-2 shadow-lg ring-1 ring-black/40"
+        style={{ maxWidth: 'min(40rem, max(15rem, calc((100dvh - 22.5rem - var(--board-extra, 0rem)) * 4 / 3)))' }}>
+        <div className="relative aspect-[4/3] w-full rounded-3xl bg-[radial-gradient(ellipse_at_50%_38%,#23915f,#0c5236_65%,#06301f)] shadow-[inset_0_2px_14px_rgba(0,0,0,0.6)] ring-1 ring-amber-200/30" role="group" aria-label={t('Table')}>
+          {state.setup.players.map((pubkey, index) => {
+            const played = shown.find((item) => item.by === index);
+            const turn = state.started && !state.finished && state.turn === index;
+            const seat = seatAt(index);
+            return (
+              <div key={pubkey} className={cn('absolute flex flex-col items-center gap-1', PLACES[seat])}>
+                {played
+                  ? <PlayingCard key={played.card} card={played.card} className={cn(TILTS[seat], 'motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-75 motion-safe:duration-300',
+                    !state.trick.length && 'brightness-75', state.lastTrick && !state.trick.length && state.lastTrick.winner === index && 'brightness-100 ring-2 ring-amber-400')} />
+                  : <span className={cn('flex h-16 w-11 items-center justify-center rounded-lg border-2 border-dashed border-white/20', turn && 'border-amber-300 bg-amber-300/10 motion-safe:animate-pulse')} />}
+                <span className={cn('flex size-5 items-center justify-center rounded-full text-[0.625rem] font-bold text-stone-900 ring-1 ring-stone-900', turn && 'ring-2 ring-amber-300')} style={{ background: PLAYER_COLORS[index] }} aria-hidden="true">{index + 1}</span>
+              </div>
+            );
+          })}
+          <p className="absolute inset-0 m-auto flex h-fit w-fit flex-col items-center rounded-2xl bg-black/30 px-3 py-1.5 text-center text-sm font-semibold text-white" aria-live="polite">
+            <span className="tabular-nums">{tf('{a} : {b}', { a: state.tricks[mine ? teamOf(myIndex) : 0], b: state.tricks[mine ? 1 - teamOf(myIndex) : 1] })}</span>
+            <span className="text-xs font-normal text-white/80">{mine ? t('us : them') : t('tricks')}</span>
+          </p>
+        </div>
       </div>
 
       {choosing && (
@@ -122,7 +130,7 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
       )}
 
       {mine && (
-        <div className="min-h-16" aria-live="polite">
+        <div className="min-h-18" aria-live="polite">
           {!state.started ? null : !dealer ? (
             <p className="text-center text-sm text-muted-foreground">{t('The card dealer is not reachable.')}</p>
           ) : !parts.has('deal') || hand.isLoading ? (
@@ -130,14 +138,15 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
           ) : hand.isError ? (
             <p role="alert" className="text-center text-sm text-destructive">{hand.error instanceof Error ? hand.error.message : t("Couldn't open your cards")}</p>
           ) : (
-            <ul className="flex flex-wrap justify-center gap-1.5" aria-label={t('Your cards')}>
-              {held.map((card) => {
+            // The hand is one fanned row: each card shows a strip, the last one whole.
+            <ul dir="ltr" className="mx-auto flex max-w-md justify-center pt-2" aria-label={t('Your cards')}>
+              {held.map((card, index) => {
                 const can = allowed.includes(card) && !busy;
                 return (
-                  <li key={card}>
+                  <li key={card} className={cn('h-16', index === held.length - 1 ? 'w-11 flex-none' : 'min-w-4 max-w-8 flex-1 basis-0')}>
                     <button type="button" disabled={!can} aria-label={cardName(card)} onClick={() => onAct({ type: 'card', card })}
-                      className={cn('rounded-lg outline-none motion-safe:transition-transform focus-visible:ring-4 focus-visible:ring-sky-500',
-                        can ? 'cursor-pointer hover:-translate-y-1' : canPlay && state.trump ? 'opacity-45' : '')}>
+                      className={cn('block w-11 rounded-lg outline-none motion-safe:transition-transform motion-safe:duration-150 focus-visible:ring-4 focus-visible:ring-sky-500',
+                        can ? 'cursor-pointer -translate-y-2 hover:-translate-y-3.5' : canPlay && state.trump ? 'brightness-[0.6]' : '')}>
                       <PlayingCard card={card} />
                     </button>
                   </li>

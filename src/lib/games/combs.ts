@@ -286,7 +286,7 @@ const INVITE_NAMES = {
   chess: "♟️ Let's play chess",
   backgammon: "🎲 Let's play backgammon",
   ludo: "🎲 Let's play Ludo",
-  snakes: "🎲 Let's play Snakes and Ladders",
+  snakes: "🐍 Let's play Snakes and Ladders",
   hokm: "🃏 Let's play Hokm",
 };
 
@@ -294,6 +294,15 @@ const INVITE_NAMES = {
 export function gameInvitePreview(content: string): string {
   const match = /^(\S+) Let's play (.+) on nostr\.buzz$/.exec(content.split('\n')[0]);
   return match ? `${match[1]} ${match[2][0].toUpperCase()}${match[2].slice(1)}` : '🐝 Combs';
+}
+
+/** Which game an invite is for, from its readable line (Combs when it names none this app knows). */
+export function invitedGame(content: string): keyof typeof INVITE_NAMES {
+  // Matched by its words, not its mark, so an invite sent with an older mark still names its game.
+  const words = (text: string) => text.replace(/^\S+ /, '');
+  const line = words(content.split('\n')[0]);
+  const known = (Object.keys(INVITE_NAMES) as (keyof typeof INVITE_NAMES)[]).find((game) => line === `${words(INVITE_NAMES[game])} on nostr.buzz`);
+  return known ?? 'combs';
 }
 
 export function parseGameInvite(content: string): string | undefined {

@@ -1,9 +1,12 @@
 import { Star } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { BoardFrame } from '@/components/games/three/BoardFrame';
+import { LudoScene } from '@/components/games/three/ludoScene';
+import { useBoard3D } from '@/components/games/three/useBoard3D';
 import { PLAYER_COLORS } from '@/lib/games/combs';
 import { type DiceState, LUDO_DONE, LUDO_SAFE, type LudoBoard as Board, ludoSeats, ludoSquare } from '@/lib/games/dice';
 import { t, tf } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 /** The shared track as [row, column] on a 15 by 15 grid, from the first seat's start, clockwise. */
 const TRACK: [number, number][] = [
@@ -27,11 +30,19 @@ function place(seat: number, pos: number, token: number): [number, number] {
   return [column + 0.5, row + 0.5];
 }
 
-export function LudoBoard({ state, myIndex, movable, onPick, className }: {
+const STRETCHES = STRETCH.map((cell) => [1, 2, 3, 4, 5].map(cell));
+
+/** Empty corners keep a soft colour of their own, so the board never looks half grey. */
+const SPARE = ['#e9c98a', '#a9cfe6', '#dcb0e6', '#a5d9c2'];
+
+export function LudoBoard({ state, myIndex, movable, dice, step, onPick, className }: {
   state: DiceState<Board>;
   myIndex: number;
   /** The viewer's pieces that may move now (after their roll). */
   movable: number[];
+  /** The dice to show on the board, and a mark that changes when they are rolled again. */
+  dice?: number[];
+  step: string;
   onPick: (token: number) => void;
   className?: string;
 }) {
@@ -44,8 +55,35 @@ export function LudoBoard({ state, myIndex, movable, onPick, className }: {
   const drawn = state.board.tokens.flatMap((list, player) => list.map((pos, token) => ({ player, token, pos, at: place(seats[player], pos, token) })));
   const crowd = new Map<string, number>();
 
+  const picked = useRef(onPick);
+  useEffect(() => {
+    picked.current = onPick;
+  });
+  const { canvasRef, scene, flat } = useBoard3D((canvas) => {
+    const made = new LudoScene(canvas);
+    made.onPiece = (token) => picked.current(token);
+    return made;
+  });
+  const [focus, setFocus] = useState<number>();
+  const players = state.setup.players.length;
+  const pieces = useMemo(
+    () => state.board.tokens.flatMap((list, player) => list.map((pos, token) => ({
+      player, token, at: place(ludoSeats(players)[player], pos, token), home: pos === -1, movable: player === myIndex && movable.includes(token),
+    }))),
+    [state.board.tokens, players, myIndex, movable],
+  );
+  useEffect(() => {
+    const seated = ludoSeats(players);
+    scene?.update({
+      pieces, playerColors: PLAYER_COLORS, seatColors: [0, 1, 2, 3].map((seat) => (seated.includes(seat) ? PLAYER_COLORS[seated.indexOf(seat)] : SPARE[seat])),
+      track: TRACK, safe: LUDO_SAFE, stretches: STRETCHES, bases: BASES, dice, step, focus,
+    });
+  }, [scene, pieces, players, dice, step, focus]);
+
   return (
-    <svg viewBox="0 0 15 15" className={cn('w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10', className)} role="group" aria-label={t('Ludo board')}>
+    <BoardFrame aspect={1.25} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
+    <svg viewBox="0 0 15 15" className="w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10" role="group" aria-label={t('Ludo board')}
+      onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.token))} onBlur={() => setFocus(undefined)}>
       <rect width="15" height="15" className="fill-stone-50" />
       {BASES.map(([x, y], seat) => (
         <g key={seat}>
@@ -87,7 +125,7 @@ export function LudoBoard({ state, myIndex, movable, onPick, className }: {
         const style = { transform: `translate(${x}px, ${at[1]}px)` };
         return can ? (
           <g key={`${player}-${token}`} style={style} role="button" tabIndex={0} className="cursor-pointer outline-none motion-safe:transition-transform motion-safe:duration-500"
-            aria-label={tf('Move piece {n}', { n: token + 1 })}
+            data-token={token} aria-label={tf('Move piece {n}', { n: token + 1 })}
             onClick={() => onPick(token)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -103,5 +141,6 @@ export function LudoBoard({ state, myIndex, movable, onPick, className }: {
         );
       })}
     </svg>
+    </BoardFrame>
   );
 }

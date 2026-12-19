@@ -1,5 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { BoardFrame } from '@/components/games/three/BoardFrame';
+import { ChessScene } from '@/components/games/three/chessScene';
+import { useBoard3D } from '@/components/games/three/useBoard3D';
 import { type ChessState, movesFrom, piecesOf } from '@/lib/games/chess';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -66,10 +69,45 @@ export function ChessBoard({ state, myIndex, canPlay, onMove, className }: {
     }
   };
 
+  const tapped = useRef(onSquare);
+  useEffect(() => {
+    tapped.current = onSquare;
+  });
+  const { canvasRef, scene, flat } = useBoard3D((canvas) => {
+    const made = new ChessScene(canvas);
+    made.onSquare = (square) => tapped.current(square);
+    return made;
+  });
+  // The square the keyboard is on, to show in the 3D picture.
+  const [focus, setFocus] = useState<string>();
+  const checkSquare = useMemo(() => {
+    if (!state.check) return undefined;
+    for (const [square, code] of pieces) if (code === `${sideInCheck}k`) return square;
+    return undefined;
+  }, [state.check, pieces, sideInCheck]);
+  const targetSquares = useMemo(() => [...targets.keys()], [targets]);
+  useEffect(() => {
+    scene?.update({ pieces, flipped: blackBelow, selected, targets: targetSquares, lastMove: state.lastMove, check: checkSquare, focus });
+  }, [scene, pieces, blackBelow, selected, targetSquares, state.lastMove, checkSquare, focus]);
+
   return (
     // Files always run from a to h, also in right-to-left languages.
-    <div dir="ltr" className={cn('relative w-full select-none', className)}>
-      <div className="grid aspect-square grid-cols-8 overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10" role="group" aria-label={t('Chess board')}>
+    <BoardFrame aspect={1.1} chrome={11} flat={flat} canvasRef={canvasRef} className={className}
+      overlay={promotion && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/40" role="dialog" aria-label={t('Promote to')}>
+          <div className="flex gap-2 rounded-2xl bg-background p-2 shadow-lg">
+            {PROMOTIONS.map((letter) => (
+              <button key={letter} type="button" className="size-14 rounded-xl bg-amber-100 p-1 outline-none hover:bg-amber-200 focus-visible:ring-4 focus-visible:ring-sky-500"
+                aria-label={pieceName(myColor + letter)}
+                onClick={() => { setPromoting(undefined); onMove(promotion + letter); }}>
+                <img src={PICTURES[myColor + letter]} alt="" className="size-full" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}>
+      <div className="grid aspect-square grid-cols-8 overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10" role="group" aria-label={t('Chess board')}
+        onFocus={(event) => setFocus((event.target as HTMLElement).dataset.square)} onBlur={() => setFocus(undefined)}>
         {squares.map((square, index) => {
           const code = pieces.get(square);
           const dark = (FILES.indexOf(square[0]) + Number(square[1])) % 2 === 1;
@@ -96,7 +134,7 @@ export function ChessBoard({ state, myIndex, canPlay, onMove, className }: {
           );
           return canPlay ? (
             <button key={square} type="button" className={cn(look, 'cursor-pointer outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-500')}
-              aria-label={label} aria-pressed={selected === square} onClick={() => onSquare(square)}>
+              data-square={square} aria-label={label} aria-pressed={selected === square} onClick={() => onSquare(square)}>
               {content}
             </button>
           ) : (
@@ -105,19 +143,6 @@ export function ChessBoard({ state, myIndex, canPlay, onMove, className }: {
         })}
       </div>
 
-      {promotion && (
-        <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/40" role="dialog" aria-label={t('Promote to')}>
-          <div className="flex gap-2 rounded-2xl bg-background p-2 shadow-lg">
-            {PROMOTIONS.map((letter) => (
-              <button key={letter} type="button" className="size-14 rounded-xl bg-amber-100 p-1 outline-none hover:bg-amber-200 focus-visible:ring-4 focus-visible:ring-sky-500"
-                aria-label={pieceName(myColor + letter)}
-                onClick={() => { setPromoting(undefined); onMove(promotion + letter); }}>
-                <img src={PICTURES[myColor + letter]} alt="" className="size-full" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+    </BoardFrame>
   );
 }
