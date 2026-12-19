@@ -2,6 +2,7 @@ import { Shield, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useTrustScore } from '@/hooks/useTrustScore';
 import { t, tf } from '@/lib/i18n';
 import type { TrustScore } from '@/lib/social/trustScore';
@@ -23,7 +24,7 @@ function Row({ label, value }: { label: string; value: number | undefined }) {
   );
 }
 
-function Details({ score, own }: { score: TrustScore; own: boolean }) {
+function Details({ score, own, mine }: { score: TrustScore; own: boolean; mine: boolean }) {
   return (
     <>
       <div className="flex items-baseline gap-1">
@@ -42,6 +43,9 @@ function Details({ score, own }: { score: TrustScore; own: boolean }) {
         {/* Hops count from the provider's owner: only the user's own provider measures them from the user. */}
         {own && <Row label={t('Follow distance')} value={score.hops} />}
       </dl>
+      {mine && (
+        <Link to="/social/standing" className="mt-2 inline-block text-sm font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-400">{t('See who')}</Link>
+      )}
       <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">
         {own ? t('From your NIP-85 provider') : t('From Brainstorm (NIP-85)')} ·{' '}
         <Link to="/settings" className="underline underline-offset-2 hover:text-foreground">{t('Settings')}</Link>
@@ -53,6 +57,7 @@ function Details({ score, own }: { score: TrustScore; own: boolean }) {
 /** A small shield with someone's NIP-85 rank. Shows nothing when there is no score or it's turned off. */
 export function TrustBadge({ pubkey, className }: { pubkey: string | undefined; className?: string }) {
   const { score, provider } = useTrustScore(pubkey);
+  const me = useCurrentUser().user?.pubkey;
   if (!score) return null;
   const Icon = score.rank >= 25 ? ShieldCheck : Shield;
   return (
@@ -73,7 +78,7 @@ export function TrustBadge({ pubkey, className }: { pubkey: string | undefined; 
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-60" onClick={(event) => event.stopPropagation()}>
-        <Details score={score} own={provider.own} />
+        <Details score={score} own={provider.own} mine={!!me && me === pubkey} />
       </PopoverContent>
     </Popover>
   );

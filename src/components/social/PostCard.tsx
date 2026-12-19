@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellRing, Copy, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellRing, Copy, Flag, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -19,6 +19,7 @@ import { AddReactionButton, SocialReactions } from '@/components/social/SocialRe
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { BookmarkMenuItem, PinMenuItem } from '@/components/social/Lists';
+import { ReportDialog } from '@/components/social/ReportDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapButton } from '@/components/social/ZapButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -393,6 +394,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const { toast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [reminding, setReminding] = useState(false);
   const reminder = useReminder(user?.pubkey, event.id);
   const mine = user?.pubkey === event.pubkey;
@@ -445,9 +447,14 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
                   <Trash2 /> {t('Delete post')}
                 </DropdownMenuItem>
               ) : (
-                <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
-                  <Ban /> {t('Block')}
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuItem variant="destructive" onSelect={() => setReporting(true)}>
+                    <Flag /> {t('Report post')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
+                    <Ban /> {t('Block')}
+                  </DropdownMenuItem>
+                </>
               )}
             </>
           )}
@@ -460,6 +467,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
           onClose={() => setReminding(false)} />
       )}
       {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
+      {user && !mine && reporting && <ReportDialog pubkey={event.pubkey} eventId={event.id} onClose={() => setReporting(false)} />}
     </>
   );
 }

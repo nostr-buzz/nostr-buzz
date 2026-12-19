@@ -1,8 +1,9 @@
-import { Ban, ListPlus, MoreHorizontal } from 'lucide-react';
+import { Ban, Flag, ListPlus, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { AddToListDialog } from '@/components/social/Lists';
+import { ReportDialog } from '@/components/social/ReportDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { shortNpub } from '@/lib/format';
@@ -10,11 +11,12 @@ import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 
-/** A quiet "…" menu with Add to list and Block, for rows that show someone (reposts, zaps, people, cards). */
+/** A quiet "…" menu with Add to list, Report and Block, for rows that show someone (reposts, zaps, people, cards). */
 export function SocialBlockMenu({ pubkey, className }: { pubkey: string; className?: string }) {
   const { user } = useCurrentUser();
   const [confirm, setConfirm] = useState(false);
   const [listing, setListing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   if (!user || user.pubkey === pubkey) return null;
   return (
     <>
@@ -37,6 +39,9 @@ export function SocialBlockMenu({ pubkey, className }: { pubkey: string; classNa
             <ListPlus /> {t('Add to list')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => setReporting(true)}>
+            <Flag /> {t('Report')}
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirm(true)}>
             <Ban /> {t('Block')}
           </DropdownMenuItem>
@@ -44,6 +49,7 @@ export function SocialBlockMenu({ pubkey, className }: { pubkey: string; classNa
       </DropdownMenu>
       <BlockDialog key={user.pubkey + pubkey} pubkey={pubkey} open={confirm} onOpenChange={setConfirm} />
       {listing && <AddToListDialog pubkey={pubkey} onClose={() => setListing(false)} />}
+      {reporting && <ReportDialog pubkey={pubkey} onClose={() => setReporting(false)} />}
     </>
   );
 }

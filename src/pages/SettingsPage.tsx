@@ -104,7 +104,7 @@ interface SettingsSection {
 /** Every section once: the long page on wide screens, and one page each on phones. */
 const SECTIONS: SettingsSection[] = [
   { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
-  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words'], render: () => <SafetySection /> },
+  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes'], render: () => <SafetySection /> },
   { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount'], render: () => <ZapsSection /> },
   { id: 'buzz', group: 'Messenger', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
   { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
@@ -789,6 +789,12 @@ function SafetySection() {
         </Button>
       </div>
       <MutedWordsDialog open={mutedOpen} onOpenChange={setMutedOpen} />
+      <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
+        <SettingInline label={t('Reports and mutes')} description={t('Who reported or muted you')} />
+        <Button asChild variant="outline" size="sm" className="shrink-0 rounded-full">
+          <Link to="/social/standing">{t('Open')}</Link>
+        </Button>
+      </div>
     </Section>
   );
 }

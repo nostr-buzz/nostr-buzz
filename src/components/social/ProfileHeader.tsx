@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -107,11 +107,11 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
 
   // What sits opposite the name.
   const primary = isMe ? (
-    <Button variant="outline" className="h-9 rounded-full px-4 font-bold" onClick={() => setDialog('edit')}>
+    <Button variant="outline" className="h-9 rounded-full px-4 font-bold pointer-coarse:h-11" onClick={() => setDialog('edit')}>
       <Pencil /> {t('Edit profile')}
     </Button>
   ) : blocked ? (
-    <Button variant="outline" className="h-9 rounded-full px-4 font-bold" onClick={() => unblock(pubkey)}>
+    <Button variant="outline" className="h-9 rounded-full px-4 font-bold pointer-coarse:h-11" onClick={() => unblock(pubkey)}>
       <ShieldCheck /> {t('Unblock')}
     </Button>
   ) : user ? (
@@ -150,7 +150,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
               </button>}
         </div>
 
-        <div className="mt-2 flex items-start gap-3">
+        <div className="mt-2 flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-xl leading-tight font-extrabold break-words sm:text-2xl" dir="auto">
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
@@ -170,8 +170,13 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
               {!blocked && <TrustBadge pubkey={pubkey} />}
             </div>
           </div>
-          {primary && <div className="shrink-0 pt-0.5">{primary}</div>}
-          {page && !blocked && <SocialBlockMenu pubkey={pubkey} />}
+          {/* The main button and the menu: one row, one height, one outline. */}
+          <div className="flex shrink-0 items-center gap-2">
+            {primary}
+            {page && !blocked && (
+              <SocialBlockMenu pubkey={pubkey} className="my-0 size-9 border bg-background text-foreground shadow-xs pointer-coarse:my-0 pointer-coarse:size-11 [&_svg]:size-5" />
+            )}
+          </div>
         </div>
 
         {metadata?.about && <MessageText content={metadata.about} emojiTags={author.data?.event?.tags} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
@@ -200,12 +205,16 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
 
         {!blocked && <ProfileBadges pubkey={pubkey} mine={isMe} />}
 
-        <nav aria-label={t('Profile connections')} className="mt-2 flex items-center gap-4 text-sm">
-          <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-            {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}{t('Following')}
+        <nav aria-label={t('Profile connections')} className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          <Link to={`/${npub}?list=following`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <UserCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            {theirFollows.data && <strong className="font-bold tabular-nums">{theirFollows.data.length.toLocaleString()}</strong>}
+            <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{t('Following')}</span>
           </Link>
-          <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-            {!!followerCount && <strong>{compactCount(followerCount)} </strong>}{t('Followers')}
+          <Link to={`/${npub}?list=followers`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <UsersRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            {!!followerCount && <strong className="font-bold tabular-nums">{compactCount(followerCount)}</strong>}
+            <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{t('Followers')}</span>
           </Link>
         </nav>
 
