@@ -1,5 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Clock, ClipboardPaste, Copy, Loader2, ScanLine } from 'lucide-react';
+import { bech32 } from '@scure/base';
+import { ArrowLeft, Check, Clock, ClipboardPaste, Copy, Loader2, ScanLine, Share2 } from 'lucide-react';
 import { type ReactElement, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
@@ -10,6 +11,9 @@ import { QrScanner } from '@/components/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { SatsInput } from '@/components/wallet/SatsInput';
+import { SendRecipients } from '@/components/wallet/SendRecipients';
+import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
+import { approxUsd, satsToUsd } from '@/lib/wallet/usd';
 import { WEBSITE_URL } from '@/lib/desktop';
 import { wholeSats } from '@/lib/wallet/amount';
 import { Input } from '@/components/ui/input';
@@ -30,6 +34,7 @@ import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
 import { fetchLnurlPay, fetchZapInvoice, requireLocalSparkRoute } from '@/lib/zap';
 
 import { locale, t, tf } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 async function readClipboard(): Promise<string> {
   try {
     return (await navigator.clipboard.readText()).trim();
@@ -183,6 +188,20 @@ export function ConnectNwcDialog({ onOpenChange, scanned }: {
   );
 }
 
+/** One-tap amounts on the amount step. */
+const AMOUNT_PRESETS = [1000, 5000, 10_000, 21_000];
+
+/**
+ * What a Lightning address looks like in a QR code: its LNURL-pay link (LUD-16 to LUD-06),
+ * which wallets read more widely than the bare address.
+ */
+function addressQr(address: string): string {
+  const match = /^([a-z0-9._+-]+)@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(address.trim());
+  if (!match) return address;
+  const url = `https://${match[2].toLowerCase()}/.well-known/lnurlp/${match[1].toLowerCase()}`;
+  return bech32.encode('lnurl', bech32.toWords(new TextEncoder().encode(url)), false);
+}
+
 type SendStep =
   | { name: 'input' }
   | Extract<PaymentRequest['step'], { name: 'amount' }>
@@ -273,10 +292,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     if (!active.current) onOpenChange(value);
   };
 
-  const next = () => {
+  const next = (value = input) => {
     setError(undefined);
     try {
-      setStep(paymentRequest(input).step);
+      setStep(paymentRequest(value).step);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('Could not read that payment request.'));
     }
@@ -349,6 +368,16 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
     queryFn: reviewInvoice && !paymentExpired ? async () => (await estimatePaymentFee(backend, reviewInvoice)) ?? null : skipToken,
     staleTime: 30_000, networkMode: 'always', retry: false,
   });
+  const price = useBitcoinPrice();
+  // The same answer the wallet page shows, so the amount step can say what is there to send.
+  const balance = useQuery({
+    queryKey: ['wallet', 'balance', backend.kind], queryFn: () => backend.getBalance(), staleTime: 30_000, retry: false,
+  });
+  const fiat = (sats: number) => {
+    const dollars = satsToUsd(sats, price.data);
+    return dollars === undefined ? undefined : approxUsd(dollars);
+  };
+  const typedSats = wholeSats(amount);
   useWalletInvoiceStatus(backend, step.name === 'done' && step.pending ? step.invoice : undefined, 'outgoing', status => {
     if (step.name !== 'done' || !step.pending || backend !== openingWallet) return;
     if (status === 'completed') setStep({ ...step, pending: false });
@@ -393,18 +422,26 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
         {step.name === 'input' && (
           <>
             <DialogBody className="space-y-3">
-              <Textarea
+              <Input
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                rows={3}
-                dir="ltr"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && input.trim()) next();
+                }}
+                dir="auto"
                 spellCheck={false}
-                placeholder={t('Invoice (lnbc…) or name@wallet.com')}
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder={t('Name, address or invoice')}
                 aria-label={t('Invoice or Lightning address')}
                 aria-invalid={!!error}
-                className="font-mono text-sm"
+                className="h-12 rounded-full px-4"
               />
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <SendRecipients term={input} onPick={(address) => {
+                setInput(address);
+                next(address);
+              }} />
             </DialogBody>
             <DialogFooter className="flex-row flex-wrap">
               {/* Touch events from the portaled scanner reach this sheet too. Only the scanner should handle its swipe. */}
@@ -419,7 +456,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
               <Button variant="outline" className="h-11 rounded-full" onClick={() => void readClipboard().then((text) => text && setInput(text))}>
                 <ClipboardPaste /> {t('Paste')}
               </Button>
-              <Button className="h-11 flex-1 rounded-full font-bold" disabled={!input.trim()} onClick={next}>
+              <Button className="h-11 flex-1 rounded-full font-bold" disabled={!input.trim()} onClick={() => next()}>
                 {t('Next')}
               </Button>
             </DialogFooter>
@@ -453,8 +490,24 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
                 disabled={busy}
                 value={amount}
                 onValueChange={setAmount}
-                className="h-12 text-lg"
+                className="h-16 rounded-2xl text-center font-display text-3xl font-extrabold tabular-nums md:text-3xl"
               />
+              <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
+                <span>{typedSats > 0 ? fiat(typedSats) : ''}</span>
+                {balance.data !== undefined && (
+                  <span className={cn(typedSats > balance.data && 'font-semibold text-destructive')}>
+                    {tf('Available: {n} sats', { n: balance.data.toLocaleString(locale()) })}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t('Amount in sats')}>
+                {AMOUNT_PRESETS.map(sats => (
+                  <Button key={sats} type="button" variant={typedSats === sats ? 'default' : 'outline'} disabled={busy}
+                    className="h-11 flex-1 rounded-full px-3 font-semibold tabular-nums" onClick={() => setAmount(String(sats))}>
+                    {sats.toLocaleString(locale())}
+                  </Button>
+                ))}
+              </div>
               <Input disabled={busy} placeholder={t('Note (optional)')} aria-label={t('Note')} aria-describedby="send-comment-help" maxLength={140} value={comment} onChange={(event) => setComment(event.target.value)} dir="auto" />
               <p id="send-comment-help" className="text-xs text-muted-foreground">{t('Continuing shares your note with the recipient’s wallet if it accepts comments.')}</p>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -473,6 +526,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
               <p className="font-display text-4xl font-extrabold tabular-nums">
                 {step.sats.toLocaleString()} <span className="text-lg font-bold text-muted-foreground">{t('sats')}</span>
               </p>
+              {fiat(step.sats) && <p className="-mt-3 text-sm text-muted-foreground tabular-nums">{fiat(step.sats)}</p>}
               {step.name === 'confirm' && <p className="truncate text-sm text-muted-foreground">{tf('To {name}', { name: step.label })}</p>}
               {step.name === 'confirm' && (step.lnurlNote ? step.lnurlNote.text && (
                 <div className="space-y-1">
@@ -552,6 +606,9 @@ function OpenReceiveDialog({ open, onOpenChange, backend }: ReceiveProps) {
   const [error, setError] = useState<string>();
   const [invoice, setInvoice] = useState<{ value: string; sats: number }>();
   const [paid, setPaid] = useState(false);
+  // With a Lightning address the dialog opens on its QR code; an amount is asked for on request.
+  const [withAmount, setWithAmount] = useState(!backend.lightningAddress);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const expired = useInvoiceExpired(invoice?.value);
   const active = useRef<AbortController | null>(null);
   const [openingWallet] = useState(backend);
@@ -606,7 +663,37 @@ function OpenReceiveDialog({ open, onOpenChange, backend }: ReceiveProps) {
           <DialogDescription className="sr-only">{backend.kind === 'spark' ? t('Receive sats with Spark or Lightning.') : t('Create a Lightning invoice.')}</DialogDescription>
         </DialogHeader>
 
-        {!invoice && (
+        {!invoice && !withAmount && backend.lightningAddress && (
+          <>
+            <DialogBody className="flex flex-col items-center gap-3">
+              <PaymentQRCode invoice={addressQr(backend.lightningAddress)} />
+              <div className="min-w-0 max-w-full text-center">
+                <p className="text-xs text-muted-foreground">{t('Your Lightning address')}</p>
+                <p dir="ltr" className="truncate font-semibold">{backend.lightningAddress}</p>
+              </div>
+              <div className="flex w-full gap-2">
+                <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={() => void copy(backend.lightningAddress ?? '', toast, t('Address copied'))}>
+                  <Copy /> {t('Copy address')}
+                </Button>
+                {canShare ? (
+                  <Button variant="outline" className="h-11 flex-1 rounded-full"
+                    onClick={() => void navigator.share({ text: backend.lightningAddress }).catch(() => undefined)}>
+                    <Share2 /> {t('Share')}
+                  </Button>
+                ) : (
+                  <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={() => void copyLink(backend.lightningAddress!)}>
+                    {t('Copy link')}
+                  </Button>
+                )}
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button className="h-11 w-full rounded-full font-bold" onClick={() => setWithAmount(true)}>{t('Add amount')}</Button>
+            </DialogFooter>
+          </>
+        )}
+
+        {!invoice && withAmount && (
           <>
             <DialogBody className="space-y-3">
               {backend.lightningAddress && (

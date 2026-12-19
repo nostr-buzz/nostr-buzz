@@ -10,24 +10,27 @@ import { dailyLimit, trackedPayments, setDailyLimit, type PaymentAttempt } from 
 import { walletActivityScope } from '@/lib/wallet/paymentNotes';
 import type { WalletBackend } from '@/lib/wallet/types';
 
-export function WalletActivity({ backend }: { backend: WalletBackend }) {
+/** What to show: payments still on their way (on the wallet page), or the limit and past checks (in settings). */
+type Part = 'pending' | 'settings';
+
+export function WalletActivity({ backend, part }: { backend: WalletBackend; part: Part }) {
   const scope = walletActivityScope(backend);
-  return scope ? <Activity key={scope} backend={backend} scope={scope} /> : null;
+  return scope ? <Activity key={scope} backend={backend} scope={scope} part={part} /> : null;
 }
 
-function Activity({ backend, scope }: { backend: WalletBackend; scope: string }) {
+function Activity({ backend, scope, part }: { backend: WalletBackend; scope: string; part: Part }) {
   const activity = useQuery({
     queryKey: ['wallet', 'pending-attempts', scope], queryFn: () => trackedPayments(scope), refetchInterval: 30_000,
   });
   return <>
-    <LimitSetting scope={scope} />
+    {part === 'settings' && <LimitSetting scope={scope} />}
     {activity.isError && <p role="alert">{t('Could not read saved payments on this device.')}</p>}
-    {!!activity.data?.pending.length && <section className="rounded-2xl border bg-card p-4">
+    {part === 'pending' && !!activity.data?.pending.length && <section className="rounded-2xl border bg-card p-4">
       <h2 className="font-semibold">{t('Pending payments')}</h2>
       <ul className="divide-y">{activity.data.pending.map(attempt =>
         <TrackedPaymentRow key={attempt.attemptId} backend={backend} attempt={attempt} />)}</ul>
     </section>}
-    {!!activity.data?.checked.length && <details className="rounded-2xl border bg-card p-4">
+    {part === 'settings' && !!activity.data?.checked.length && <details className="rounded-2xl border bg-card p-4">
       <summary className="cursor-pointer font-semibold">{t('Recently resolved payments')}</summary>
       <ul className="divide-y">{activity.data.checked.map(attempt =>
         <TrackedPaymentRow key={attempt.attemptId} backend={backend} attempt={attempt} />)}</ul>
