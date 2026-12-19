@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Lock, Pencil, Smile, Split, Target, X } from 'lucide-react';
+import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
@@ -69,6 +70,29 @@ import { locale, t, tf } from '@/lib/i18n';
 const MAX_ATTACHMENTS = 4;
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const toolClass = 'size-10 rounded-full text-amber-700 hover:bg-amber-500/10 dark:text-amber-400';
+
+/** One labelled choice in the composer's More menu; a tick marks one that is on. */
+function ToolItem({ icon: Icon, label, on, count, disabled, onSelect }: {
+  icon: LucideIcon;
+  label: string;
+  on?: boolean;
+  count?: number;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem disabled={disabled} onSelect={onSelect} className="min-h-11 cursor-pointer gap-3 rounded-xl px-3 font-medium">
+      <Icon aria-hidden="true" className="size-5 text-amber-700 dark:text-amber-400" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {on && <Check aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />}
+      {count !== undefined && (
+        <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs leading-5 font-bold text-primary-foreground tabular-nums">
+          {count > 9 ? '9+' : new Intl.NumberFormat(locale()).format(count)}
+        </span>
+      )}
+    </DropdownMenuItem>
+  );
+}
 
 interface Attachment {
   id: string;
@@ -154,6 +178,26 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const { settings: chatSettings } = useChatSettings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // On a page the composer is one quiet line until it is used: its tools show with focus.
+  const [focused, setFocused] = useState(!!autoFocus);
+  const pressedInside = useRef(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Set when a menu choice puts the cursor back in the text, so the menu does not take focus. */
+  const keepFocus = useRef(false);
+  // A press anywhere else puts the tools away. Menus and dialogs are portals: React hands
+  // their presses to the composer first, so they count as inside.
+  useEffect(() => {
+    if (inDialog) return;
+    const onPress = () => {
+      if (!pressedInside.current) setFocused(false);
+      pressedInside.current = false;
+    };
+    document.addEventListener('pointerdown', onPress);
+    return () => {
+      document.removeEventListener('pointerdown', onPress);
+      clearTimeout(leaving.current);
+    };
+  }, [inDialog]);
 
   const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0 || poll !== null || goal !== null;
   useEffect(() => {
@@ -188,7 +232,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     if (!element) return;
     element.style.height = 'auto';
     element.style.height = `${Math.min(element.scrollHeight, 320)}px`;
-  }, [text, preview]);
+  }, [text, preview, focused]);
 
   const addFiles = async (files: File[]) => {
     if (busy || uploadLock.current || !files.length) return;
@@ -282,6 +326,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
   const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
   const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading && (!exclusive || !!subscribers.data);
+  const open = inDialog || focused || busy || uploading || preview || text.trim().length > 0 || attachments.length > 0
+    || poll !== null || goal !== null || scheduleAt !== undefined || splits !== null || exclusive;
   const paying = exclusive ? (subscribers.data ?? []).filter(member => isActive(member, nowSeconds())).length : 0;
 
   const insertText = (value: string, hashtag = false) => {
@@ -376,7 +422,22 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
 
   return (
     <div
+      data-open={open}
       className={cn('flex min-w-0 flex-col', inDialog ? 'min-h-0 flex-auto' : 'px-4 py-3', className)}
+      onPointerDownCapture={() => {
+        pressedInside.current = true;
+      }}
+      onFocus={() => {
+        clearTimeout(leaving.current);
+        setFocused(true);
+      }}
+      onBlur={(event) => {
+        // Focus moved on with the keyboard. A press is judged by where it lands instead:
+        // Safari does not focus a pressed button, and that must not hide the tools under it.
+        if (!event.relatedTarget || !document.hasFocus()) return;
+        clearTimeout(leaving.current);
+        leaving.current = setTimeout(() => setFocused(false));
+      }}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) event.preventDefault();
       }}
@@ -422,7 +483,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                     void addFiles(files);
                   }
                 }}
-                rows={2}
+                rows={open ? 2 : 1}
                 dir="auto"
                 placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
                 aria-label={replyTo ? t('Reply') : t('Post')}
@@ -519,7 +580,19 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         </div>
       </Body>
 
-      <Footer className={cn('flex flex-row flex-wrap items-center justify-start gap-1 border-t pt-2 sm:justify-start', inDialog ? 'px-4 pb-3' : 'ms-[3.25rem] mt-2')}>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="hidden"
+        tabIndex={-1}
+        onChange={(event) => {
+          void addFiles([...(event.target.files ?? [])]);
+          event.target.value = '';
+        }}
+      />
+      {open && <Footer data-composer-tools="" className={cn('flex flex-row flex-wrap items-center justify-start gap-1 border-t pt-2 sm:justify-start', inDialog ? 'px-4 pb-3' : 'ms-[3.25rem] mt-2 animate-in fade-in-0 slide-in-from-top-1 duration-200')}>
         <Button
           variant="ghost"
           size="icon"
@@ -549,129 +622,70 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             <Smile />
           </Button>
         </EmojiPicker>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={toolClass}
-          aria-label={t('Insert hashtag')}
-          title={t('Insert hashtag')}
-          disabled={busy || preview}
-          onClick={() => insertText('#', true)}
-        >
-          <Hash />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={toolClass}
-          aria-label={preview ? t('Edit text') : t('Preview post')}
-          title={preview ? t('Edit text') : t('Preview post')}
-          disabled={busy || (!preview && !hasContent)}
-          onClick={() => {
-            setPreview(!preview);
-            if (preview) requestAnimationFrame(() => textareaRef.current?.focus());
-          }}
-        >
-          {preview ? <Pencil /> : <Eye />}
-        </Button>
-        {allowDrafts && (
+        {/* Everything else, by name: the row stays short on a phone. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" className={cn(toolClass, 'relative data-[state=open]:bg-amber-500/15')}
+              aria-label={allowDrafts && savedCount > 0 ? `${t('More')}, ${tf('Drafts ({n})', { n: savedCount })}` : t('More')}
+              title={t('More')} disabled={busy}>
+              <CirclePlus />
+              {allowDrafts && savedCount > 0 && (
+                <span aria-hidden="true" className="absolute top-1 end-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-bold text-primary-foreground tabular-nums">
+                  {savedCount > 9 ? '9+' : new Intl.NumberFormat(locale()).format(savedCount)}
+                </span>
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" collisionPadding={8} className="w-60 rounded-2xl p-1.5 motion-reduce:animate-none"
+            onCloseAutoFocus={(event) => {
+              if (keepFocus.current) event.preventDefault();
+              keepFocus.current = false;
+            }}>
+            {allowDrafts && (
+              <>
+                <ToolItem icon={ListChecks} label={poll ? t('Remove poll') : t('Add poll')} on={poll !== null}
+                  disabled={attachments.length > 0 || scheduleAt !== undefined || goal !== null || exclusive}
+                  onSelect={() => setPoll(poll ? null : NEW_POLL)} />
+                <ToolItem icon={Target} label={goal ? t('Remove goal') : t('Add zap goal')} on={goal !== null}
+                  disabled={attachments.length > 1 || scheduleAt !== undefined || poll !== null || exclusive}
+                  onSelect={() => setGoal(goal ? null : NEW_GOAL)} />
+                <ToolItem icon={CalendarClock} label={t('Schedule post')} on={scheduleAt !== undefined}
+                  disabled={poll !== null || goal !== null || exclusive}
+                  onSelect={() => setScheduling(true)} />
+                <ToolItem icon={Split} label={t('Split zaps')} on={splits !== null} disabled={exclusive} onSelect={() => setSplitting(true)} />
+                {tiers.length > 0 && (
+                  <ToolItem icon={Lock} label={t('Subscribers only')} on={exclusive}
+                    disabled={poll !== null || goal !== null || scheduleAt !== undefined || splits !== null}
+                    onSelect={() => setExclusive(!exclusive)} />
+                )}
+                <DropdownMenuSeparator className="mx-1" />
+              </>
+            )}
+            <ToolItem icon={Hash} label={t('Insert hashtag')} disabled={preview}
+              onSelect={() => {
+                keepFocus.current = true;
+                insertText('#', true);
+              }} />
+            <ToolItem icon={Eye} label={t('Preview post')} disabled={preview || !hasContent} onSelect={() => setPreview(true)} />
+            {allowDrafts && savedCount > 0 && <ToolItem icon={FileText} label={t('Drafts')} count={savedCount} onSelect={() => setDraftsOpen(true)} />}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {preview && (
           <Button
             variant="ghost"
             size="icon"
-            className={cn(toolClass, poll && 'bg-amber-500/15')}
-            aria-label={poll ? t('Remove poll') : t('Add poll')}
-            title={poll ? t('Remove poll') : t('Add poll')}
-            aria-pressed={poll !== null}
-            disabled={busy || attachments.length > 0 || scheduleAt !== undefined || goal !== null || exclusive}
-            onClick={() => setPoll(poll ? null : NEW_POLL)}
-          >
-            <ListChecks />
-          </Button>
-        )}
-        {allowDrafts && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(toolClass, goal && 'bg-amber-500/15')}
-            aria-label={goal ? t('Remove goal') : t('Add zap goal')}
-            title={goal ? t('Remove goal') : t('Add zap goal')}
-            aria-pressed={goal !== null}
-            disabled={busy || attachments.length > 1 || scheduleAt !== undefined || poll !== null || exclusive}
-            onClick={() => setGoal(goal ? null : NEW_GOAL)}
-          >
-            <Target />
-          </Button>
-        )}
-        {allowDrafts && !poll && !goal && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(toolClass, scheduleAt !== undefined && 'bg-amber-500/15')}
-            aria-label={t('Schedule post')}
-            title={t('Schedule post')}
-            aria-pressed={scheduleAt !== undefined}
-            disabled={busy || exclusive}
-            onClick={() => setScheduling(true)}
-          >
-            <CalendarClock />
-          </Button>
-        )}
-        {allowDrafts && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(toolClass, splits && 'bg-amber-500/15')}
-            aria-label={t('Split zaps')}
-            title={t('Split zaps')}
-            aria-pressed={splits !== null}
-            disabled={busy || exclusive}
-            onClick={() => setSplitting(true)}
-          >
-            <Split />
-          </Button>
-        )}
-        {allowDrafts && tiers.length > 0 && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(toolClass, exclusive && 'bg-amber-500/15')}
-            aria-label={t('Subscribers only')}
-            title={t('Subscribers only')}
-            aria-pressed={exclusive}
-            disabled={busy || poll !== null || goal !== null || scheduleAt !== undefined || splits !== null}
-            onClick={() => setExclusive(!exclusive)}
-          >
-            <Lock />
-          </Button>
-        )}
-        {allowDrafts && savedCount > 0 && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(toolClass, 'relative')}
-            aria-label={tf('Drafts ({n})', { n: savedCount })}
-            title={t('Drafts')}
+            className={cn(toolClass, 'bg-amber-500/15')}
+            aria-label={t('Edit text')}
+            title={t('Edit text')}
             disabled={busy}
-            onClick={() => setDraftsOpen(true)}
+            onClick={() => {
+              setPreview(false);
+              requestAnimationFrame(() => textareaRef.current?.focus());
+            }}
           >
-            <FileText />
-            <span aria-hidden="true" className="absolute top-1 end-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-bold text-primary-foreground tabular-nums">
-              {savedCount > 9 ? '9+' : new Intl.NumberFormat(locale()).format(savedCount)}
-            </span>
+            <Pencil />
           </Button>
         )}
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*,video/*"
-          multiple
-          className="hidden"
-          tabIndex={-1}
-          onChange={(event) => {
-            void addFiles([...(event.target.files ?? [])]);
-            event.target.value = '';
-          }}
-        />
         <div className="ms-auto flex items-center gap-2">
           {text && (
             <span className="text-xs tabular-nums text-muted-foreground" title={t('Character count')}>
@@ -683,7 +697,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             {scheduleAt !== undefined ? t('Schedule') : replyTo ? t('Reply') : t('Post')}
           </Button>
         </div>
-      </Footer>
+      </Footer>}
       {scheduling && <ScheduleDialog value={scheduleAt} onChange={setScheduleAt} onOpenChange={setScheduling} />}
       {splitting && <ZapSplitEditor value={splits} onChange={setSplits} onOpenChange={setSplitting} />}
       {draftsOpen && <DraftsDialog owner={user.pubkey} onOpen={openDraft} onOpenChange={setDraftsOpen} />}
