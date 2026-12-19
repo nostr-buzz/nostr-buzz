@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useFollows } from '@/hooks/useFollows';
 import { useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useSocialRelays } from '@/hooks/useSocial';
@@ -72,6 +73,44 @@ export function useMutedBy() {
         .map(list => list.pubkey);
     },
   });
+}
+
+/**
+ * People the account follows who reported this person. Strangers' reports are left out: anyone
+ * can file one, so only those from people the account chose to trust say something.
+ */
+export function useReportedByFollows(pubkey: string | undefined) {
+  const { nostr } = useNostr();
+  const me = useCurrentUser().user?.pubkey;
+  const follows = useFollows(me).data;
+  const relays = useStandingRelays();
+  const enabled = !!me && !!pubkey && pubkey !== me && !!follows?.length;
+  const query = useQuery({
+    queryKey: ['social', 'reported-by-follows', me, pubkey, follows?.length ?? 0, relays],
+    enabled,
+    staleTime: 10 * 60_000,
+    queryFn: async ({ signal }) => {
+      if (!pubkey || !follows?.length) return [];
+      // Relays cap how many authors one filter may name.
+      const filters = [];
+      for (let i = 0; i < follows.length && i < 2000; i += 500) {
+        filters.push({ kinds: [REPORT_KIND], '#p': [pubkey], authors: follows.slice(i, i + 500), limit: 100 });
+      }
+      return queryRelays(nostr, relays, filters, signal);
+    },
+  });
+  const kept = useUndeleted(query.data ?? none, relays, !!query.data?.length);
+  return useMemo(() => {
+    const trusted = new Set(follows ?? []);
+    const latest = new Map<string, Report>();
+    for (const event of kept) {
+      const report = parseReport(event);
+      if (!report || report.subject !== pubkey || !trusted.has(report.reporter)) continue;
+      const known = latest.get(report.reporter);
+      if (!known || report.at > known.at) latest.set(report.reporter, report);
+    }
+    return newestFirst([...latest.values()]);
+  }, [kept, follows, pubkey]);
 }
 
 /** Reports the account sent, newest first. */

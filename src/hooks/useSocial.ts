@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
-import { useBlockedSet, useMuteMatcher } from '@/hooks/useBlockList';
+import { useBlockedSet, useMuteMatcher, useMutedThreads } from '@/hooks/useBlockList';
 import { acceptSocialEvent, useLiveSocialEvents, useSteadySnapshot, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
@@ -549,12 +549,20 @@ function useNotificationRevisions(events: NostrEvent[], owner: string | undefine
   }, [references, lookup.events, owner]);
 }
 
+/** The post sits in one of these threads (named by the id of the thread's first post). */
+function inThread(event: NostrEvent, threads: ReadonlySet<string>): boolean {
+  if (threads.has(event.id)) return true;
+  const { rootId, parentId } = replyInfo(event);
+  return (!!rootId && threads.has(rootId)) || (!!parentId && threads.has(parentId));
+}
+
 /** Replies, mentions, reposts, likes, follows and zaps for the user. */
 export function useSocialNotifications() {
   const { user } = useCurrentUser();
   const relays = useSocialRelays();
   const blocked = useBlockedSet();
   const muted = useMuteMatcher();
+  const quiet = useMutedThreads();
   const trusted = useTrusted();
   const { data: issuers } = useZapIssuers();
   // The account-wide receipt subscription supplies both history and live updates.
@@ -598,10 +606,12 @@ export function useSocialNotifications() {
     () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
       .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey))
         && !([NOTE, COMMENT].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
+      // A muted thread: its replies and mentions stay out (likes and zaps of one's own posts still show).
+      .filter((item) => !quiet.size || (item.type !== 'mention' && item.type !== 'reply') || !inThread(item.event, quiet))
       // The same choice as for push alerts: mentions and replies only from people the user follows.
       .filter((item) => !followsOnly || (item.type !== 'mention' && item.type !== 'reply') || trusted.has(item.actor))
       .sort((a, b) => b.event.created_at - a.event.created_at),
-    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly, muted],
+    [notifications, followers.data, visibleZaps, blocked, trusted, followsOnly, muted, quiet],
   );
   // The spam filter folds away replies and mentions from strangers: that is where spam is, and
   // asking about everyone who liked a post would cost more than it saves.

@@ -60,7 +60,7 @@ function ActiveLabel({ seconds, fallback }: { seconds: number; fallback: ReactNo
 
 export function ConversationHeader({ conversation, onOpenInfo, onSearch }: ConversationHeaderProps) {
   const navigate = useNavigate();
-  const { typingPeer, isMuted, toggleMute, usesBasicSecurity, canEncrypt } = useDM();
+  const { typingIn, isMuted, toggleMute, usesBasicSecurity, canEncrypt } = useDM();
   const basic = usesBasicSecurity(conversation.id);
   const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
   const author = useAuthor(other);
@@ -73,7 +73,12 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const noInbox = !!other && relayInfo.isSuccess && relayInfo.data.inbox.length === 0 && !basic;
 
   const online = useOnline();
-  const isTyping = online && !!other && typingPeer === other && !blocked;
+  const typist = typingIn[conversation.id];
+  const isTyping = online && !!typist && !blocked && !conversation.isSelf;
+  // In a group the name says who; in a direct chat there is only one person it can be.
+  const typingLabel = conversation.isGroup && typist
+    ? <><AuthorName pubkey={typist} /> {t('is typing…')}</>
+    : t('Typing…');
   // Nostr has no presence, and announcing one would tell everyone when a person is around.
   // What is already known is when they last wrote here, so that is what is shown.
   const lastWrote = useMemo(
@@ -119,7 +124,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
               {/* Only "Typing…" is announced: the "Active N minutes ago" label changes every minute. */}
               <span aria-live="polite" className="sr-only">{isTyping ? t('Typing…') : ''}</span>
-              <span className="truncate">{isTyping ? t('Typing…') : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} fallback={subtitle} /> : subtitle}</span>
+              <span className="truncate">{isTyping ? typingLabel : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} fallback={subtitle} /> : subtitle}</span>
               {!basic && conversation.disappearAfter > 0 && (
                 <span className="flex shrink-0 items-center gap-0.5" aria-label={`${t('Messages disappear after')} ${t(timerLabel(conversation.disappearAfter))}`}>
                   <Timer className="size-3" /> {t(timerLabel(conversation.disappearAfter))}

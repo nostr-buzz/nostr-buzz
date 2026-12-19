@@ -217,7 +217,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const update = (value: string) => {
     setText(value);
     if (!editing) saveDraft(draftId, value);
-    if (editing || basic || !canEncrypt || conversation.isSelf || conversation.isGroup || !settings.shareTyping || !value.trim()) return;
+    if (editing || basic || !canEncrypt || conversation.isSelf || !settings.shareTyping || !value.trim()) return;
     if (typingInFlight.current || Date.now() < nextTypingAt.current) return;
     nextTypingAt.current = Date.now() + 3000;
     typingInFlight.current = true;

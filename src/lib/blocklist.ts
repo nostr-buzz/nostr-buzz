@@ -55,8 +55,17 @@ export function mutedPubkeys(list: MuteList): string[] {
   return [...seen];
 }
 
-/** Items a mute list can hold that this app edits: people, hashtags and words. */
-export type MuteTag = 'p' | 't' | 'word';
+/** Items a mute list can hold that this app edits: people, hashtags, words and threads. */
+export type MuteTag = 'p' | 't' | 'word' | 'e';
+
+/** Muted threads (the id of each thread's first post), public or private, in list order. */
+export function mutedThreads(list: MuteList): string[] {
+  const seen = new Set<string>();
+  for (const [name, value] of [...list.publicTags, ...(list.privateTags ?? [])]) {
+    if (name === 'e' && value && HEX64.test(value)) seen.add(value);
+  }
+  return [...seen];
+}
 
 /** The longest muted word or hashtag. */
 export const MAX_MUTE_TERM = 64;
@@ -114,7 +123,7 @@ export function setMuted(list: MuteList, tag: MuteTag, value: string, muted: boo
   const privateTags = list.privateTags;
   if (!privateTags) throw new Error(t("Your block list couldn't be read, so it was left unchanged."));
   // Words and hashtags match however another app wrote them (case, a leading #).
-  const key = (other: string) => tag === 'p' ? other : other.trim().toLowerCase().replace(/^#+/, '');
+  const key = (other: string) => tag === 'p' || tag === 'e' ? other : other.trim().toLowerCase().replace(/^#+/, '');
   const isTarget = ([name, other]: string[]) => name === tag && !!other && key(other) === value;
 
   if (muted) {

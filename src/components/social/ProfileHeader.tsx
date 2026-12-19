@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Bookmark, Copy, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,7 +9,7 @@ import { ProfileBadges } from '@/components/badges/ProfileBadges';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { MessageText } from '@/components/chat/MessageText';
-import { ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
+import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { GoalView } from '@/components/social/Goal';
@@ -21,7 +21,9 @@ import { ProfileSubscription } from '@/components/social/Subscriptions';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
@@ -32,10 +34,12 @@ import { useFollows } from '@/hooks/useFollows';
 import { useOpenGoal } from '@/hooks/useGoals';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useNip05Verified } from '@/hooks/useNip05';
+import { useReportedByFollows } from '@/hooks/useReports';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
 import { displayName, prettyNip05, shortNpub } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { REASON_LABEL } from '@/lib/social/reports';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
@@ -60,6 +64,39 @@ function Tile({
       <Icon className={cn('size-6', iconClassName)} />
       <span className="truncate">{label}</span>
     </button>
+  );
+}
+
+/** "Reported by 2 you follow": a warning from people the account trusts, with who and why. */
+function ReportedChip({ pubkey }: { pubkey: string }) {
+  const reports = useReportedByFollows(pubkey);
+  if (!reports.length) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" className="inline-flex items-center gap-1 rounded-md bg-red-500/10 px-1.5 py-0.5 text-xs font-medium text-red-700 hover:bg-red-500/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-red-400">
+          <Flag aria-hidden="true" className="size-3.5" />
+          {reports.length === 1 ? t('Reported by 1 you follow') : tf('Reported by {n} you follow', { n: reports.length.toLocaleString() })}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-0">
+        <ScrollArea className="max-h-64">
+        <ul className="divide-y">
+          {reports.map(report => (
+            <li key={report.id}>
+              <Link to={`/${nip19.npubEncode(report.reporter)}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+                <UserAvatar pubkey={report.reporter} className="size-8" />
+                <span className="min-w-0 flex-1">
+                  <AuthorName pubkey={report.reporter} className="block truncate text-sm font-semibold" />
+                  <span className="block truncate text-xs text-muted-foreground">{t(REASON_LABEL[report.reason])}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -168,6 +205,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
               </button>
               {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{t('Follows you')}</span>}
               {!blocked && <TrustBadge pubkey={pubkey} />}
+              {!isMe && <ReportedChip pubkey={pubkey} />}
             </div>
           </div>
           {/* The main button and the menu: one row, one height, one outline. */}

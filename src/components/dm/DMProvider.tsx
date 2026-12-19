@@ -128,6 +128,8 @@ const RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 10 * 60_000;
 const STATUS_KIND = 30315;
 const TYPING_SECONDS = 7;
+/** How many "Delete for me" marks one device keeps. */
+const MAX_HIDDEN = 5000;
 const BUZZ_COOLDOWN_MS = 8000;
 /** Receipts are only sent for messages this recent, so an old inbox doesn't send a flood. */
 const RECEIPT_WINDOW = 3 * 24 * 60 * 60;
@@ -273,6 +275,8 @@ interface DMPrefs extends ReadCursors {
   archived?: string[];
   /** Starred message id -> unix seconds it was starred. */
   starred?: Record<string, number>;
+  /** Message id -> unix seconds it was deleted on this device only ("Delete for me"). */
+  hidden?: Record<string, number>;
 }
 
 const prefsSchema = z.object({
@@ -286,6 +290,7 @@ const prefsSchema = z.object({
   cleared: z.record(z.string(), z.number()).optional(),
   archived: z.array(z.string()).optional(),
   starred: z.record(z.string(), z.number()).optional(),
+  hidden: z.record(z.string(), z.number()).optional(),
 });
 
 const prefsKey = (pubkey: string) => `nostr-buzz:dm-prefs:${pubkey}`;
@@ -356,6 +361,8 @@ function buildConversation(
   const iParticipated = list.some((message) => message.pubkey === me);
   // "Delete chat" hides everything up to that moment on this device; newer messages show again.
   const clearedAt = prefs.cleared?.[id] ?? 0;
+  // "Delete for me": gone on this device, untouched for everyone else.
+  const hidden = prefs.hidden;
   // The newest timer message (from anyone in the chat) sets the disappearing messages timer.
   let disappearAfter = 0;
   for (const message of list) if (isTimerMessage(message)) disappearAfter = timerSeconds(message);
@@ -384,7 +391,7 @@ function buildConversation(
   const messages: ChatMessage[] = [];
   const deletedSlots = new Set<string>();
   for (const message of list) {
-    if (!VISIBLE_KINDS.has(message.kind) || message.created_at <= clearedAt) continue;
+    if (!VISIBLE_KINDS.has(message.kind) || message.created_at <= clearedAt || hidden?.[message.id]) continue;
     if (isDeleted(message)) deletedSlots.add(`${message.pubkey}:${message.created_at}`);
     else messages.push(message);
   }
@@ -656,10 +663,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const [security] = useState(() => new ChatSecurityPreferences(me));
   const choices = useSyncExternalStore(security.subscribe, security.getSnapshot);
   const [activeConversationId, setActiveConversationId] = useState<string>();
-  const [typing, setTyping] = useState<{ peer: string; at: number; expires: number }>();
+  /** Chat id -> who is typing there, since when, and when the signal runs out. */
+  const [typing, setTyping] = useState<Record<string, { who: string; at: number; expires: number }>>({});
   useEffect(() => {
-    if (!typing) return;
-    const timer = setTimeout(() => setTyping(undefined), typing.expires * 1000 - Date.now());
+    const ends = Object.values(typing).map((entry) => entry.expires);
+    if (!ends.length) return;
+    const timer = setTimeout(() => setTyping((current) => {
+      const now = Date.now() / 1000;
+      return Object.fromEntries(Object.entries(current).filter(([, entry]) => entry.expires > now));
+    }), Math.max(0, Math.min(...ends) * 1000 - Date.now()) + 50);
     return () => clearTimeout(timer);
   }, [typing]);
   /** "Now" for disappearing messages; moves forward when the next one expires. */
@@ -852,17 +864,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   /* ----------------------------- incoming events ---------------------------- */
 
-  const receiveTyping = useEffectEvent((rumor: Rumor) => {
+  /** A "typing" pulse: sent to the account in a direct chat, or to a group (`groupId`). */
+  const receiveTyping = useEffectEvent((rumor: Rumor, groupId?: string) => {
     const peer = rumor.pubkey;
-    if (peer !== activeConversationId || peer === me || blocked.has(peer)) return;
+    if (peer === me || blocked.has(peer)) return;
     const recipients = rumor.tags.filter(([name]) => name === 'p');
-    if (recipients.length !== 1 || recipients[0][1] !== me) return;
+    if (recipients.length !== 1 || recipients[0][1] !== (groupId ?? me)) return;
     if (rumor.content !== 'typing' || !rumor.tags.some(([name, value]) => name === 'd' && value === 'typing')) return;
     const now = nowSeconds();
     const expires = Math.min(now, rumor.created_at) + TYPING_SECONDS;
     if (expires <= now || rumor.created_at > now + TYPING_SECONDS) return;
-    setTyping((current) => current?.peer === peer && current.at >= rumor.created_at
-      ? current : { peer, at: rumor.created_at, expires });
+    const chat = groupId ?? peer;
+    setTyping((current) => current[chat]?.who === peer && current[chat].at >= rumor.created_at
+      ? current : { ...current, [chat]: { who: peer, at: rumor.created_at, expires } });
   });
 
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
@@ -1229,6 +1243,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (keys) applyGroupState(event, keys);
         return;
       }
+      if (event.kind === EPHEMERAL_WRAP_KIND) {
+        // "Typing" in a group: never stored, only shown while it is fresh.
+        const key = event.tags.find(([name, value]) => name === 'p' && value && epochs.has(value))?.[1];
+        const group = key ? epochs.get(key) : undefined;
+        if (!group || isExpired(event, nowSeconds())) return;
+        try {
+          const rumor = await unwrapGiftWrap(group.signer, event);
+          if (!signal.aborted && rumor.kind === STATUS_KIND) receiveTyping(rumor, group.groupId);
+        } catch {
+          // Not readable with this key: nothing to show.
+        }
+        return;
+      }
       if (event.kind !== 1059 || knownIds.current.has(event.id)) return;
       knownIds.current.add(event.id);
       if (isStoryGiftWrap(event) || isSubscriberPostWrap(event)) return;
@@ -1266,6 +1293,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         history: [{ kinds: [1059], '#p': [...epochs.keys()] }],
         live: [
           { kinds: [1059], '#p': [...epochs.keys()], since: nowSeconds() - TWO_DAYS - 600 },
+          { kinds: [EPHEMERAL_WRAP_KIND], '#p': [...epochs.keys()], since: nowSeconds() - TYPING_SECONDS },
           { kinds: [GROUP_STATE_KIND], authors: groupIds, '#d': [GROUP_STATE_D], since: nowSeconds() - 5 },
         ],
         isKnown: (id) => knownIds.current.has(id),
@@ -1508,16 +1536,20 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!user?.signer.nip44 || !me || peer === me || blocked.has(peer) || !settings.shareTyping || usesBasicSecurity(peer)) return;
     const rumor = createRumor({ pubkey: me, kind: STATUS_KIND, content: 'typing', tags: [['p', peer], ['d', 'typing']] });
     try {
-      const relays = await relaysFor(peer);
-      const seal = await sealRumor(user.signer, rumor, peer);
+      // A group reads with its shared key, so one pulse reaches every member.
+      const groupKeys = keyring[peer];
+      const group = isActiveGroup(groupKeys) ? groupKeys : undefined;
+      const to = group?.current ?? peer;
+      const relays = group ? uniqueRelays([...group.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6) : await relaysFor(peer);
+      const seal = await sealRumor(user.signer, rumor, to);
       if (nowSeconds() >= rumor.created_at + TYPING_SECONDS) return;
-      const wrap = wrapSeal(seal, peer, EPHEMERAL_WRAP_KIND);
+      const wrap = wrapSeal(seal, to, EPHEMERAL_WRAP_KIND);
       assertProtocol(peer, 'nip17');
       await nostr.event(wrap, { relays, signal: AbortSignal.timeout(5000) });
     } catch {
       // Best effort. A missed pulse must never interrupt composing or sending a DM.
     }
-  }, [user, me, blocked, settings.shareTyping, relaysFor, nostr, usesBasicSecurity, assertProtocol]);
+  }, [user, me, blocked, settings.shareTyping, relaysFor, nostr, usesBasicSecurity, assertProtocol, keyring]);
 
   const sendCallSignal = useCallback(
     async (to: string, callId: string, type: CallSignalType, sdp = '', opts: { copySelf?: boolean; store?: boolean } = {}): Promise<boolean> => {
@@ -2364,6 +2396,22 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     });
   }, []);
 
+  const hideMessages = useCallback((messages: readonly ChatMessage[]) => {
+    if (!messages.length) return;
+    setPrefs((current) => {
+      const now = nowSeconds();
+      const hidden = { ...current.hidden };
+      const starred = { ...current.starred };
+      for (const message of messages) {
+        hidden[message.id] = now;
+        delete starred[message.id];
+      }
+      // The list stays small: the oldest marks go first (those messages are long out of sight).
+      const kept = Object.entries(hidden).sort((a, b) => b[1] - a[1]).slice(0, MAX_HIDDEN);
+      return { ...current, hidden: Object.fromEntries(kept), starred };
+    });
+  }, []);
+
   const toggleMute = useCallback((conversationId: string) => {
     setPrefs((current) => ({
       ...current,
@@ -2447,8 +2495,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   });
 
   // A message supersedes earlier pulses even when decryptions finish out of order.
-  const lastPeerMessage = typing && conversationMap.get(typing.peer)?.messages.findLast((message) => message.pubkey === typing.peer);
-  const typingPeer = typing && typing.at > (lastPeerMessage?.created_at ?? 0) ? typing.peer : undefined;
+  /** Who is typing in each chat. A pulse older than that person's newest message there is over. */
+  const typingIn = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [chat, entry] of Object.entries(typing)) {
+      const last = conversationMap.get(chat)?.messages.findLast((message) => message.pubkey === entry.who);
+      if (entry.at > (last?.created_at ?? 0)) out[chat] = entry.who;
+    }
+    return out;
+  }, [typing, conversationMap]);
 
   const value = useMemo<DMContextValue>(() => {
     return {
@@ -2468,7 +2523,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       getConversation,
       activeConversationId,
       setActiveConversationId,
-      typingPeer,
+      typingIn,
       sendTyping,
       sendText,
       sendBuzz,
@@ -2491,6 +2546,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleArchive,
       isStarred: (id) => !!prefs.starred?.[id],
       toggleStar,
+      hideMessages,
       syncedPrefs,
       applySyncedPrefs,
       clearLocalCache,
@@ -2524,7 +2580,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     prefs,
     getConversation,
     activeConversationId,
-    typingPeer,
+    typingIn,
     sendTyping,
     sendText,
     sendBuzz,
@@ -2543,6 +2599,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     togglePin,
     toggleArchive,
     toggleStar,
+    hideMessages,
     syncedPrefs,
     applySyncedPrefs,
     clearLocalCache,

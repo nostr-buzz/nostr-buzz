@@ -61,7 +61,8 @@ interface SwipeAction {
 
 export function ChatListItem({ conversation, active }: { conversation: Conversation; active: boolean }) {
   const { user } = useCurrentUser();
-  const { isMuted, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive } = useDM();
+  const { isMuted, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive, typingIn } = useDM();
+  const typist = conversation.isRequest ? undefined : typingIn[conversation.id];
   const { toast } = useToast();
   const archived = isArchived(conversation.id);
   const last = conversation.lastMessage;
@@ -271,7 +272,11 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
                       buzz && !(draft && !active) && cn('font-semibold', effect ? EFFECT_TEXT[effect.name] : 'text-amber-700 dark:text-amber-400'),
                     )}
                   >
-                    {draft && !active ? (
+                    {typist ? (
+                      <span className="font-medium text-amber-700 dark:text-amber-400">
+                        {conversation.isGroup ? <><AuthorName pubkey={typist} /> {t('is typing…')}</> : t('Typing…')}
+                      </span>
+                    ) : draft && !active ? (
                       <>
                         <span className="font-medium text-red-600 dark:text-red-400">{t('Draft:')}{' '}</span>
                         {draft.replace(/\s+/g, ' ').trim()}

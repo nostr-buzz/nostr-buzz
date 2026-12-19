@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellRing, Copy, Flag, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellOff, BellRing, Copy, Flag, Link2, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
-import { useIsBlocked } from '@/hooks/useBlockList';
+import { useIsBlocked, useMuteThread, useMutedThreads } from '@/hooks/useBlockList';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { noteQueryKey, type PostStats, usePostStats, useNote, useSocialRelays, useSocialActions } from '@/hooks/useSocial';
@@ -43,7 +43,7 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { displayName, prettyNip05 } from '@/lib/format';
-import { compactCount, contentWarning, isReply, NOTE, postRoute, shareUrl } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, NOTE, postRoute, replyInfo, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { ZAP_GOAL } from '@/lib/social/goals';
 import { imetaMedia, mediaPostText } from '@/lib/social/media';
@@ -398,6 +398,10 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const [reminding, setReminding] = useState(false);
   const reminder = useReminder(user?.pubkey, event.id);
   const mine = user?.pubkey === event.pubkey;
+  // A thread is named by its first post, so muting works from any reply in it.
+  const threadId = replyInfo(event).rootId ?? event.id;
+  const quiet = useMutedThreads().has(threadId);
+  const muteThread = useMuteThread();
 
   const copy = async (value: string, copied: string) => {
     try {
@@ -432,6 +436,11 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
           {user && (
             <DropdownMenuItem onSelect={() => setReminding(true)}>
               {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
+            </DropdownMenuItem>
+          )}
+          {user && event.kind === NOTE && (
+            <DropdownMenuItem onSelect={() => muteThread(threadId, !quiet)}>
+              {quiet ? <Bell /> : <BellOff />} {quiet ? t('Unmute thread') : t('Mute thread')}
             </DropdownMenuItem>
           )}
           {user && !mine && (

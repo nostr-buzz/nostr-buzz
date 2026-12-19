@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
-import { AtSign, Award, CheckCheck, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
+import { AtSign, Award, CheckCheck, Flag, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -23,6 +23,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFollows } from '@/hooks/useFollows';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { useReportsAboutMe } from '@/hooks/useReports';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type NotificationType, type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
@@ -35,6 +36,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { badgeRoute } from '@/lib/social/badges';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { postRoute } from '@/lib/social/notes';
+import { REASON_LABEL } from '@/lib/social/reports';
 import { formatDay, isDue, RENEW_AHEAD } from '@/lib/social/subscriptions';
 import { cn } from '@/lib/utils';
 
@@ -296,9 +298,24 @@ function useElsewhere(owner: string | undefined): Entry[] {
   const { conversations, isMuted, isArchived } = useDM();
   const { pending } = usePersonBadges(owner);
   const subscriptions = useMySubscriptions(!!owner);
+  const { reports } = useReportsAboutMe();
   return useMemo(() => {
     if (!owner) return [];
     const now = nowSeconds();
+    // Someone reported the account: said once here, the whole picture is on its own page.
+    const reported = reports
+      .filter(report => now - report.at < 30 * 86_400)
+      .map((report): Entry => ({
+        key: `report:${report.id}`,
+        time: report.at,
+        node: (
+          <ElsewhereRow icon={Flag} iconClassName="text-red-500" to="/social/standing" time={report.at}
+            avatar={<UserAvatar pubkey={report.reporter} className="size-8" />}>
+            <AuthorName pubkey={report.reporter} className="font-bold" /> {t(report.eventId ? 'reported your post' : 'reported you')}
+            <span className="mt-1 block text-sm text-muted-foreground">{t(REASON_LABEL[report.reason])}</span>
+          </ElsewhereRow>
+        ),
+      }));
     // A subscription that needs paying (the wallet renews it on its own when it can).
     const renewals = (subscriptions.data ?? [])
       .filter(member => member.offered && member.paidUntil > 0 && isDue(member, now) && now - member.paidUntil < 30 * 86_400)
@@ -346,8 +363,8 @@ function useElsewhere(owner: string | undefined): Entry[] {
         </ElsewhereRow>
       ),
     }));
-    return [...chats, ...badges, ...renewals];
-  }, [owner, conversations, isMuted, isArchived, pending, subscriptions.data]);
+    return [...chats, ...badges, ...renewals, ...reported];
+  }, [owner, conversations, isMuted, isArchived, pending, subscriptions.data, reports]);
 }
 
 function ElsewhereRow({ icon: Icon, iconClassName, to, time, avatar, children }: {

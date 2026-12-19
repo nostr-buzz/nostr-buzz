@@ -40,7 +40,7 @@ export function SelectableRow({ messages, mine, children }: { messages: readonly
 
 /** Takes the composer's place while messages are picked: how many, and what to do with them. */
 export function SelectionBar({ conversation, messages, onClear }: { conversation: Conversation; messages: readonly ChatMessage[]; onClear(): void }) {
-  const { deleteMessage, usesBasicSecurity } = useDM();
+  const { deleteMessage, hideMessages, usesBasicSecurity } = useDM();
   const { toast } = useToast();
   const [forwarding, setForwarding] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -82,21 +82,24 @@ export function SelectionBar({ conversation, messages, onClear }: { conversation
         </p>
         <Button variant="ghost" size="icon" className={action} aria-label={t('Copy')} title={t('Copy')} disabled={!text} onClick={copy}><Copy /></Button>
         <Button variant="ghost" size="icon" className={action} aria-label={t('Forward')} title={t('Forward')} disabled={!canForward} onClick={() => setForwarding(true)}><Forward /></Button>
-        <Button variant="ghost" size="icon" className={cn(action, 'text-destructive hover:text-destructive')} aria-label={t('Delete for everyone')} title={t('Delete for everyone')}
-          disabled={!canDelete} onClick={() => setConfirmDelete(true)}><Trash2 /></Button>
+        <Button variant="ghost" size="icon" className={cn(action, 'text-destructive hover:text-destructive')} aria-label={t('Delete')} title={t('Delete')}
+          onClick={() => setConfirmDelete(true)}><Trash2 /></Button>
       </div>
       {forwarding && <ForwardDialog messages={messages} onClose={() => setForwarding(false)} onForwarded={onClear} />}
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{count === 1 ? t('Delete for everyone?') : tf('Delete {n} messages for everyone?', { n: count.toLocaleString(locale()) })}</AlertDialogTitle>
+            <AlertDialogTitle>{count === 1 ? t('Delete message?') : tf('Delete {n} messages?', { n: count.toLocaleString(locale()) })}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogBody>
-            <AlertDialogDescription>{t('Some apps may still show it.')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {canDelete ? t('For me: only on this device. For everyone: some apps may still show it.') : t('Only on this device. Others still see it.')}
+            </AlertDialogDescription>
           </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void remove()}>{t('Delete')}</AlertDialogAction>
+            <AlertDialogAction variant={canDelete ? 'outline' : 'destructive'} onClick={() => { hideMessages(messages); onClear(); }}>{t('Delete for me')}</AlertDialogAction>
+            {canDelete && <AlertDialogAction variant="destructive" onClick={() => void remove()}>{t('Delete for everyone')}</AlertDialogAction>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

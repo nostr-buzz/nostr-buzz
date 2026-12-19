@@ -51,7 +51,8 @@ export interface DMContextValue {
   activeConversationId?: string;
   setActiveConversationId(id: string | undefined): void;
 
-  typingPeer?: string;
+  /** Chat id -> the person typing there right now. */
+  typingIn: Readonly<Record<string, string>>;
   sendTyping(peer: string): Promise<void>;
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
   sendBuzz(conversationId: string): Promise<void>;
@@ -83,6 +84,8 @@ export interface DMContextValue {
   toggleArchive(conversationId: string): void;
   isStarred(messageId: string): boolean;
   toggleStar(message: ChatMessage): void;
+  /** "Delete for me": hides the messages on this device only. Nobody else is told. */
+  hideMessages(messages: readonly ChatMessage[]): void;
   /** Muted, pinned, archived and starred chats: the part kept in step across devices. */
   syncedPrefs: SyncedChatPrefs;
   /** Takes those from another device (Settings sync). */

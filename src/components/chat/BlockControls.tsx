@@ -19,9 +19,15 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useBlockList } from '@/hooks/useBlockList';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { nowSeconds } from '@/lib/dm/nip17';
+import { BLOCK_TERMS, readTempBlocks } from '@/lib/tempBlocks';
+import { cn } from '@/lib/utils';
 import { displayName } from '@/lib/format';
 
-import { t } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
+
+const endTime = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 /** "Block X?" confirmation. */
 export function BlockDialog({ pubkey, open, onOpenChange, children }: {
   pubkey: string; open?: boolean; onOpenChange?: (open: boolean) => void; children?: ReactElement;
@@ -39,16 +45,29 @@ export function BlockDialog({ pubkey, open, onOpenChange, children }: {
 function BlockConfirmation({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const { block } = useBlockActions();
+  const [term, setTerm] = useState<(typeof BLOCK_TERMS)[number]['id']>('forever');
+  const seconds = BLOCK_TERMS.find(item => item.id === term)?.seconds ?? 0;
   return <>
     <AlertDialogHeader>
       <AlertDialogTitle>{t('Block')}{' '}<span dir="auto">{displayName(pubkey, author.data?.metadata)}</span>?</AlertDialogTitle>
     </AlertDialogHeader>
     <AlertDialogBody>
       <AlertDialogDescription>{t('Their posts and notifications will be hidden. You won\'t receive messages, buzzes or calls from them. They won\'t be told.')}</AlertDialogDescription>
+      <div role="radiogroup" aria-label={t('How long')} className="mt-4 grid grid-cols-3 gap-2">
+        {BLOCK_TERMS.map(item => (
+          <button key={item.id} type="button" role="radio" aria-checked={term === item.id} onClick={() => setTerm(item.id)}
+            className={cn(
+              'min-h-11 rounded-xl border px-2 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              term === item.id ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent',
+            )}>
+            {t(item.label)}
+          </button>
+        ))}
+      </div>
     </AlertDialogBody>
     <AlertDialogFooter>
       <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-      <AlertDialogAction variant="destructive" onClick={() => block(pubkey)}>{t('Block')}</AlertDialogAction>
+      <AlertDialogAction variant="destructive" onClick={() => block(pubkey, seconds ? nowSeconds() + seconds : undefined)}>{t('Block')}</AlertDialogAction>
     </AlertDialogFooter>
   </>;
 }
@@ -76,7 +95,10 @@ export function BlockedNotice({ pubkey }: { pubkey: string }) {
 export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { data } = useBlockList();
   const { unblock } = useBlockActions();
+  const me = useCurrentUser().user?.pubkey;
   const pubkeys = data?.pubkeys ?? [];
+  // Read as the list opens: when each temporary block ends.
+  const ends = open && me ? readTempBlocks(me) : {};
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -98,7 +120,12 @@ export function BlockedPeopleDialog({ open, onOpenChange }: { open: boolean; onO
               {pubkeys.map((pubkey) => (
                 <li key={pubkey} className="flex items-center gap-3 px-6 py-3">
                   <UserAvatar pubkey={pubkey} className="size-10" />
-                  <AuthorName pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium" />
+                  <span className="min-w-0 flex-1">
+                    <AuthorName pubkey={pubkey} className="block truncate font-medium" />
+                    {ends[pubkey] !== undefined && (
+                      <span className="block truncate text-sm text-muted-foreground">{tf('Until {when}', { when: endTime.format(ends[pubkey] * 1000) })}</span>
+                    )}
+                  </span>
                   <Button variant="outline" size="sm" className="shrink-0 rounded-full pointer-coarse:h-11" onClick={() => unblock(pubkey)}>
                     {t('Unblock')}
                   </Button>

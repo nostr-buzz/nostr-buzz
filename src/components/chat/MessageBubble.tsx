@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, Clock, Copy, EyeOff, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -167,7 +167,7 @@ function reminderText(message: ChatMessage): string {
 
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions: allReactions, edited, onReply, onEdit, onJump, tile = false } = props;
-  const { toggleReaction, deleteMessage, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
+  const { toggleReaction, deleteMessage, hideMessages, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
   const { settings } = useChatSettings();
   const starred = isStarred(message.id);
   const online = useOnline();
@@ -416,6 +416,11 @@ export function MessageBubble(props: MessageBubbleProps) {
         {message.status === 'failed' && (
           <Item variant="destructive" onSelect={() => discardMessage(message)}>
             <Trash2 /> {t('Discard')}
+          </Item>
+        )}
+        {message.status !== 'failed' && message.status !== 'sending' && (
+          <Item variant="destructive" onSelect={() => { hideMessages([message]); toast({ title: t('Deleted for you') }); }}>
+            <EyeOff /> {t('Delete for me')}
           </Item>
         )}
         {canDelete && message.status !== 'failed' && (

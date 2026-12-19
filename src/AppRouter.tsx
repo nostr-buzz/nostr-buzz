@@ -21,6 +21,7 @@ import OpenLinkPage from "./pages/OpenLinkPage";
 import { WalletProvider } from "./components/wallet/WalletProvider";
 import { NutzapReceiver } from "./components/wallet/NutzapReceiver";
 import { SubscriptionsRunner } from "./components/social/SubscriptionsRunner";
+import { TempBlocksRunner } from "./components/TempBlocksRunner";
 import { MediaViewerProvider } from "./components/media/MediaViewer";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
@@ -302,6 +303,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <NutzapReceiver />
             {/* Monthly subscriptions paid from the wallet when they come due. */}
             <SubscriptionsRunner />
+            {/* Blocks set for a day or a week end on their own. */}
+            <TempBlocksRunner />
             {/* Other Nostr apps logged in with this account: answered here (Settings, Connected apps). */}
             <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
