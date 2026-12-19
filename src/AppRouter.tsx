@@ -54,6 +54,7 @@ const pages = {
   reads: () => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })),
   write: () => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })),
   badges: () => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })),
+  standing: () => import("./pages/social/StandingPage").then(module => ({ default: module.StandingPage })),
   bookmarks: () => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })),
   lists: () => import("./pages/social/ListsPage").then(module => ({ default: module.ListsPage })),
   communities: () => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })),
@@ -87,6 +88,7 @@ const ExplorePage = lazy(pages.explore);
 const ReadsPage = lazy(pages.reads);
 const WriteArticlePage = lazy(pages.write);
 const BadgesPage = lazy(pages.badges);
+const StandingPage = lazy(pages.standing);
 const BookmarksPage = lazy(pages.bookmarks);
 const ListsPage = lazy(pages.lists);
 const CommunitiesPage = lazy(pages.communities);
@@ -149,6 +151,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/emojis" element={loading(<EmojiPacksPage />)} />
           <Route path="/social/explore" element={loading(<ExplorePage />)} />
           <Route path="/social/badges" element={loading(<BadgesPage />)} />
+          <Route path="/social/standing" element={loading(<StandingPage />)} />
           <Route path="/social/people" element={loading(<PeoplePage />)} />
           <Route path="/social/packs" element={loading(<FollowPacksPage />)} />
           <Route path="/social/bookmarks" element={loading(<BookmarksPage />)} />
