@@ -1,7 +1,7 @@
 import type { NostrSigner } from '@nostrify/nostrify';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hex } from '@scure/base';
-import { getToken } from 'nostr-tools/nip98';
+import { signedToken } from '@/lib/serverTime';
 
 import { PUSH_SERVER } from '@/lib/push/client';
 import type { WalletTx } from './types';
@@ -26,7 +26,7 @@ async function authorize(signer: NostrSigner, owner: string, spark: string, acce
   // A captured signed NIP-98 template cannot be exchanged for a usable history credential.
   const secret = hex.encode(crypto.getRandomValues(new Uint8Array(32)));
   const payload = { owner, spark, ...(access === 'outgoing' && { access }), challenge: hex.encode(sha256(encoder.encode(secret))) };
-  const authorization = await getToken(url, 'POST', async template => {
+  const authorization = await signedToken(url, 'POST', async template => {
     const event = await signer.signEvent(template);
     if (event.pubkey !== owner) throw new Error('The signing account changed.');
     return event;

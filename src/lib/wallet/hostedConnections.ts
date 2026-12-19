@@ -4,7 +4,7 @@ import { hex } from '@scure/base';
 import { HDKey } from '@scure/bip32';
 import { mnemonicToSeed } from '@scure/bip39';
 import { generateSecretKey, getPublicKey, nip44 } from 'nostr-tools';
-import { getToken } from 'nostr-tools/nip98';
+import { signedToken } from '@/lib/serverTime';
 import { z } from 'zod';
 
 import { PUSH_SERVER } from '@/lib/push/client';
@@ -100,7 +100,7 @@ async function hostRequest(session: HostedSession, path: string, payload?: Recor
   const headers = new Headers();
   if (payload) {
     headers.set('Content-Type', 'application/json');
-    const token = await getToken(url, method, async template => {
+    const token = await signedToken(url, method, async template => {
       const event = await session.signer.signEvent(template);
       if (event.pubkey !== session.owner) throw new Error(t('The signing account changed. Reopen Connected apps.'));
       return event;

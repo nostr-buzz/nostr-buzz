@@ -359,7 +359,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
 
   return (
     <div className="relative min-h-0 flex-1">
-      <ScrollArea asChild className="h-full">
+      <ScrollArea asChild className="overlay-rail h-full">
         <div
           ref={scrollRef}
           onScroll={onScroll}
