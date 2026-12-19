@@ -1,6 +1,6 @@
 import { t } from '@/lib/i18n';
 import type { NostrSigner } from '@nostrify/nostrify';
-import { getToken } from 'nostr-tools/nip98';
+import { signedToken } from '@/lib/serverTime';
 
 import { PUSH_SERVER } from '@/lib/push/client';
 
@@ -42,7 +42,7 @@ export async function lookupNip05Name(pubkey: string, signal?: AbortSignal): Pro
 
 async function signedPost<T>(path: string, payload: Record<string, unknown>, signer: NostrSigner): Promise<T> {
   const url = `${PUSH_SERVER}${path}`;
-  const authorization = await getToken(url, 'POST', (template) => signer.signEvent(template), true, payload);
+  const authorization = await signedToken(url, 'POST', (template) => signer.signEvent(template), true, payload);
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: authorization },

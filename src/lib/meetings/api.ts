@@ -1,7 +1,7 @@
 import { t } from '@/lib/i18n';
 import { NSecSigner, type NostrSigner } from '@nostrify/nostrify';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { getToken } from 'nostr-tools/nip98';
+import { signedToken } from '@/lib/serverTime';
 import { z } from 'zod';
 import { reminderOptions } from './calendar';
 
@@ -114,7 +114,7 @@ async function request(path: string, signal: AbortSignal, payload?: Record<strin
   const headers = new Headers();
   if (payload) headers.set('Content-Type', 'application/json');
   if (author) {
-    const token = await getToken(url, 'POST', async template => {
+    const token = await signedToken(url, 'POST', async template => {
       signal.throwIfAborted();
       const event = await author.signer.signEvent({
         ...template, tags: [...template.tags, ['nonce', crypto.randomUUID()]],

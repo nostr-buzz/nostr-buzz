@@ -1,3 +1,4 @@
+import { serverNow, syncServerClock } from '@/lib/serverTime';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, LocalVideoTrack, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
@@ -102,8 +103,9 @@ async function brokerGrant(broker: string, callId: string, roomKey: Uint8Array, 
   const origin = new URL(broker);
   if (origin.protocol !== 'https:' || origin.username || origin.password) throw new Error('Invalid call broker.');
   const url = new URL('/.well-known/concord/av/' + callId, origin).href;
+  await syncServerClock();
   const event = finalizeEvent({
-    kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
+    kind: 27235, content: '', created_at: serverNow(),
     tags: [['u', url], ['method', 'GET'], ['nonce', bytesToHex(crypto.getRandomValues(new Uint8Array(32)))]],
   }, roomKey);
   const res = await fetch(url, {

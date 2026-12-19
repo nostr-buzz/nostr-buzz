@@ -3,6 +3,7 @@ import { OverlayScrollbars } from 'overlayscrollbars';
 export type ScrollAxis = 'x' | 'y' | 'both';
 
 export function attachScrollbars(viewport: HTMLElement, slot: HTMLElement, axis: ScrollAxis) {
+  const touch = window.matchMedia('(pointer: coarse)').matches;
   const instance = OverlayScrollbars({
     target: viewport,
     elements: { viewport },
@@ -14,8 +15,10 @@ export function attachScrollbars(viewport: HTMLElement, slot: HTMLElement, axis:
     },
     scrollbars: {
       theme: 'os-theme-buzz',
-      autoHide: 'leave',
-      autoHideDelay: 600,
+      // With a mouse the thumb shows while the pointer is over the pane. A finger never
+      // "leaves", so there it shows while the pane moves and fades soon after.
+      autoHide: touch ? 'scroll' : 'leave',
+      autoHideDelay: touch ? 900 : 600,
       clickScroll: 'instant',
     },
   });

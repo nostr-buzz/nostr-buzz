@@ -1,5 +1,5 @@
 import type { NUser } from '@nostrify/react/login';
-import { getToken } from 'nostr-tools/nip98';
+import { signedToken } from '@/lib/serverTime';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { covers, MESSAGE_READ_WINDOW, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
@@ -15,7 +15,7 @@ async function openSession(user: NUser, signal: AbortSignal, renew: boolean): Pr
   const stored = await storedReadSession(user.pubkey);
   if (!renew && stored?.owner === user.pubkey && stored.server === PUSH_SERVER && stored.expires > Date.now() + 60_000) return stored;
   const url = new URL(PUSH_SERVER + '/dm-read/session', location.origin).href;
-  const auth = await getToken(url, 'POST', event => user.signer.signEvent(event), true, {});
+  const auth = await signedToken(url, 'POST', event => user.signer.signEvent(event), true, {});
   signal.throwIfAborted();
   const response = await fetch(url, {
     method: 'POST', redirect: 'error', credentials: 'omit', headers: { Authorization: auth, 'Content-Type': 'application/json' },

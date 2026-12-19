@@ -2060,6 +2060,13 @@ async function handleGames(request, pathname, searchParams, headers, send) {
     send(200, { issuer: games.pubkey, ...games.totals(pubkey) });
     return true;
   }
+  // The app signs requests with this clock, so a device whose own clock is off can still be let in.
+  if (request.method === 'GET' && pathname === '/time') {
+    headers['Access-Control-Allow-Origin'] = '*';
+    headers['Cache-Control'] = 'no-store';
+    send(200, { now: Date.now() / 1000 });
+    return true;
+  }
   if (request.method === 'GET' && pathname === '/games/key') {
     headers['Access-Control-Allow-Origin'] = '*';
     headers['Cache-Control'] = 'public, max-age=86400';
