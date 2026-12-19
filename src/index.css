@@ -728,53 +728,6 @@ body[data-scroll-locked] > .os-scrollbar,
     --mobile-nav-height: 0px;
   }
 
-  /* The section bar is frosted glass that dissolves upward: no top edge, the page showing
-     through softly. The glass is one layer behind the tabs, taller than the bar by --dock-fade. */
-  .mobile-section-nav {
-    --dock-fade: 1.75rem;
-    isolation: isolate;
-  }
-  .mobile-section-nav::before {
-    content: "";
-    position: absolute;
-    inset: calc(-1 * var(--dock-fade)) 0 0;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(to top,
-      color-mix(in oklab, var(--background) 90%, transparent),
-      color-mix(in oklab, var(--background) 62%, transparent) 55%,
-      color-mix(in oklab, var(--background) 40%, transparent));
-    -webkit-backdrop-filter: blur(22px) saturate(1.7);
-    backdrop-filter: blur(22px) saturate(1.7);
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--dock-fade) + 0.75rem));
-    mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--dock-fade) + 0.75rem));
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .mobile-section-nav::before {
-      background: var(--background);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-
-  /* Pages that scroll as a whole run under the glass: the bar lies over the end of the scroll
-     pane, and the pane keeps that much room after its last line. The messenger's panes scroll
-     on their own (data-app-shell), so there the bar stays below them and only the fade overlaps. */
-  :root:not([data-app-shell]) .page-frame > .mobile-section-nav {
-    margin-top: calc(-1 * var(--mobile-nav-height));
-  }
-  :root:not([data-app-shell]):has(.mobile-section-nav) .page-viewport {
-    padding-bottom: var(--mobile-nav-height);
-    scroll-padding-bottom: var(--mobile-nav-height);
-  }
-  /* A bar that sticks to the end of such a page stops at the glass, not under it. */
-  :root:not([data-app-shell]):has(.mobile-section-nav) .page-viewport .sticky.bottom-0 {
-    bottom: var(--mobile-nav-height);
-  }
-  :root[data-app-shell] .mobile-section-nav {
-    --dock-fade: 1rem;
-  }
-
 
   .buzz-shell, .min-h-dvh {
     min-height: var(--page-height, calc(100dvh - var(--mobile-nav-height)));
