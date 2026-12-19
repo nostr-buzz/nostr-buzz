@@ -482,6 +482,12 @@ article[data-kbd-current] {
   initial-value: 0px;
 }
 
+/* The line under the side column's switch: it fills while one part has its turn. */
+@keyframes board-turn {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
 @keyframes scroll-fade-y {
   from { --fade-start: 0px; --fade-end: 1.5rem; }
   10%, 90% { --fade-start: 1.5rem; --fade-end: 1.5rem; }
