@@ -57,13 +57,16 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
 }) {
   const shape = useMemo(() => geometry(state.setup.radius), [state.setup.radius]);
   const mine = PLAYER_COLORS[Math.max(0, myIndex)];
+  const [, , wide, high] = shape.viewBox.split(' ').map(Number);
   const line = (wall: number) => {
     const [[x1, y1], [x2, y2]] = shape.walls[wall];
     return { x1, y1, x2, y2 };
   };
 
   return (
-    <svg viewBox={shape.viewBox} className={cn('w-full touch-manipulation select-none', className)} role="group" aria-label={tf('{n} walls left', { n: state.drawnBy.filter((by) => by === -1).length })}>
+    <svg viewBox={shape.viewBox} className={cn('w-full touch-manipulation select-none', className)}
+      // No taller than the window leaves room for, so the whole board is in view.
+      style={{ maxWidth: `max(15rem, calc((100dvh - 11.5rem - var(--board-extra, 0rem)) * ${wide / high}))` }} role="group" aria-label={tf('{n} walls left', { n: state.drawnBy.filter((by) => by === -1).length })}>
       {shape.centers.map((center, cell) => {
         const owner = state.owner[cell];
         return (

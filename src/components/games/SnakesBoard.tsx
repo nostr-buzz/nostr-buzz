@@ -1,3 +1,8 @@
+import { useEffect } from 'react';
+
+import { BoardFrame } from '@/components/games/three/BoardFrame';
+import { SnakesScene } from '@/components/games/three/snakesScene';
+import { useBoard3D } from '@/components/games/three/useBoard3D';
 import { PLAYER_COLORS } from '@/lib/games/combs';
 import { type DiceState, type SnakesBoard as Board, SNAKES_END, SNAKES_JUMPS } from '@/lib/games/dice';
 import { t } from '@/lib/i18n';
@@ -54,8 +59,15 @@ function Snake({ from, to, hue }: { from: number; to: number; hue: number }) {
 
 export function SnakesBoard({ state, className }: { state: DiceState<Board>; className?: string }) {
   const waiting = state.board.pos.map((pos, index) => ({ pos, index })).filter(({ pos }) => pos === 0);
+  const { canvasRef, scene, flat } = useBoard3D((canvas) => new SnakesScene(canvas));
+  const { board, roll, last } = state;
+  useEffect(() => {
+    scene?.update({ positions: board.pos, colors: PLAYER_COLORS, jumps: SNAKES_JUMPS, roll, step: last.id });
+  }, [scene, board.pos, roll, last.id]);
+
   return (
-    <div className={cn('w-full select-none', className)} dir="ltr">
+    <BoardFrame aspect={1.25} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
+    <div className={cn('w-full select-none')} dir="ltr">
       <svg viewBox="0 0 100 100" className="w-full overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10" role="img" aria-label={t('Snakes and Ladders board')}>
         {Array.from({ length: SNAKES_END }, (_, index) => {
           const square = index + 1;
@@ -90,5 +102,6 @@ export function SnakesBoard({ state, className }: { state: DiceState<Board>; cla
         </p>
       )}
     </div>
+    </BoardFrame>
   );
 }

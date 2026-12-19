@@ -86,12 +86,12 @@ export function DicePanel({ game, myIndex, canPlay, busy, context, onPlay }: {
   return (
     <div className="space-y-3">
       {game.type === 'snakes' ? (
-        <SnakesBoard state={game.state} className="mx-auto max-w-md" />
+        <SnakesBoard state={game.state} />
       ) : game.type === 'ludo' ? (
-        <LudoBoard state={game.state} myIndex={myIndex} className="mx-auto max-w-md"
+        <LudoBoard state={game.state} myIndex={myIndex} dice={dice ?? lastRoll?.dice} step={rolled ? `${at}:rolled` : at}
           movable={dice && !busy ? ludoMovable(game.state.board, myIndex, dice[0]) : []} onPick={(token) => onPlay(String(token))} />
       ) : (
-        <BackgammonBoard viewer={Math.max(0, myIndex)} className="mx-auto max-w-lg"
+        <BackgammonBoard viewer={Math.max(0, myIndex)} dice={dice ?? lastRoll?.dice} step={rolled ? `${at}:rolled` : at}
           board={dice ? bgPreview(game.state.board, myIndex, steps, dice) : game.state.board}
           sources={dice && !busy ? [...new Set(next.map((step) => step.from))] : []}
           targets={from === undefined ? [] : next.filter((step) => step.from === from).map((step) => step.to)}
