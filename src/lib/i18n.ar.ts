@@ -3801,4 +3801,6 @@ export const ar: Record<string, string> = {
   "Pick three players": "اختر ثلاثة لاعبين",
   "Hokm needs a group of four.": "الحكم يحتاج مجموعة من أربعة.",
   "Your teammate is the second player you pick.": "زميلك هو ثاني لاعب تختاره.",
+  "Game chat": "دردشة اللعبة",
+  "Only for this game. Gone when it ends.": "لهذه اللعبة فقط. تُحذف عند انتهائها.",
 };

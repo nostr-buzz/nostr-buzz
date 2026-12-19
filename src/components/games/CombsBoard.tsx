@@ -1,4 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { BoardFrame } from '@/components/games/three/BoardFrame';
+import { CombsScene } from '@/components/games/three/combsScene';
+import { useBoard3D } from '@/components/games/three/useBoard3D';
 
 import { type GameState, makeBoard, PLAYER_COLORS } from '@/lib/games/combs';
 import { tf } from '@/lib/i18n';
@@ -9,6 +13,7 @@ const SQRT3 = Math.sqrt(3);
 
 interface Geometry {
   viewBox: string;
+  box: [number, number, number, number];
   centers: [number, number][];
   /** Each wall's two ends. */
   walls: [[number, number], [number, number]][];
@@ -34,6 +39,7 @@ function geometry(radius: number): Geometry {
   const minY = Math.min(...ys) - pad;
   return {
     viewBox: `${minX} ${minY} ${Math.max(...xs) + pad - minX} ${Math.max(...ys) + pad - minY}`,
+    box: [minX, minY, Math.max(...xs) + pad - minX, Math.max(...ys) + pad - minY],
     centers,
     walls,
     corners: [...corners.values()],
@@ -57,16 +63,32 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
 }) {
   const shape = useMemo(() => geometry(state.setup.radius), [state.setup.radius]);
   const mine = PLAYER_COLORS[Math.max(0, myIndex)];
-  const [, , wide, high] = shape.viewBox.split(' ').map(Number);
+  const [, , wide, high] = shape.box;
+
+  const tapped = useRef(onPick);
+  useEffect(() => {
+    tapped.current = onPick;
+  });
+  const { canvasRef, scene, flat } = useBoard3D((canvas) => {
+    const made = new CombsScene(canvas, shape);
+    made.onWall = (wall) => tapped.current(wall);
+    return made;
+  });
+  const [focus, setFocus] = useState<number>();
+  useEffect(() => {
+    scene?.update({
+      owner: state.owner, drawnBy: state.drawnBy, colors: PLAYER_COLORS, last: state.last.edge, selected, mine, canPlay, focus,
+    });
+  }, [scene, state.owner, state.drawnBy, state.last.edge, selected, mine, canPlay, focus]);
   const line = (wall: number) => {
     const [[x1, y1], [x2, y2]] = shape.walls[wall];
     return { x1, y1, x2, y2 };
   };
 
   return (
-    <svg viewBox={shape.viewBox} className={cn('w-full touch-manipulation select-none', className)}
-      // No taller than the window leaves room for, so the whole board is in view.
-      style={{ maxWidth: `max(15rem, calc((100dvh - 11.5rem - var(--board-extra, 0rem)) * ${wide / high}))` }} role="group" aria-label={tf('{n} walls left', { n: state.drawnBy.filter((by) => by === -1).length })}>
+    <BoardFrame aspect={(wide / high) * 1.2} compactAspect={(wide / high) * 1.04} flatAspect={wide / high} chrome={11.5} flat={flat} canvasRef={canvasRef} className={className}>
+    <svg viewBox={shape.viewBox} className="w-full touch-manipulation select-none"
+      onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.wall))} onBlur={() => setFocus(undefined)} role="group" aria-label={tf('{n} walls left', { n: state.drawnBy.filter((by) => by === -1).length })}>
       {shape.centers.map((center, cell) => {
         const owner = state.owner[cell];
         return (
@@ -116,6 +138,7 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
             stroke="transparent"
             className="cursor-pointer outline-none focus-visible:stroke-sky-500/40"
             role="button"
+            data-wall={wall}
             tabIndex={0}
             aria-pressed={selected === wall}
             aria-label={tf('Wall {n}', { n: wall + 1 })}
@@ -129,5 +152,6 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
         ) : null,
       )}
     </svg>
+    </BoardFrame>
   );
 }

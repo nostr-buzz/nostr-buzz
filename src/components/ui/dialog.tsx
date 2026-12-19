@@ -111,6 +111,7 @@ function DialogContent({
   children,
   showCloseButton = true,
   flush = false,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -125,6 +126,11 @@ function DialogContent({
       <DialogPrimitive.Content
         {...sheetDrag}
         data-slot="dialog-content"
+        onInteractOutside={(event) => {
+          // A call on screen is not "outside": using it must not close the window under it.
+          if (event.target instanceof Element && event.target.closest('[data-call-screen]')) event.preventDefault()
+          onInteractOutside?.(event)
+        }}
         className={cn(
           "fixed top-[50%] left-[50%] z-50 flex flex-col max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background shadow-lg outline-none sm:max-w-lg",
           !flush && "modal-padding",

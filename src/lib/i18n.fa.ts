@@ -3801,4 +3801,6 @@ export const fa: Record<string, string> = {
   "Pick three players": "سه بازیکن انتخاب کنید",
   "Hokm needs a group of four.": "حکم به گروه چهارنفره نیاز دارد.",
   "Your teammate is the second player you pick.": "هم‌تیمی شما دومین بازیکنی است که انتخاب می‌کنید.",
+  "Game chat": "چت بازی",
+  "Only for this game. Gone when it ends.": "فقط برای همین بازی. با پایان بازی پاک می‌شود.",
 };
