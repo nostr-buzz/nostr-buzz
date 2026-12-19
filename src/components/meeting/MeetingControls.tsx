@@ -2,7 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ConnectionState, MediaDeviceFailure, Track, type Room } from 'livekit-client';
-import { AudioLines, Captions, Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Sparkles, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, Captions, Ellipsis, Loader2, Mic, MicOff, MonitorUp, Play, ScreenShareOff, Settings2, Sparkles, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
 import { DeviceSettings, type DeviceToggle } from '@/components/calls/DeviceSettings';
 import { EffectsPanel } from '@/components/calls/EffectsPanel';
@@ -12,6 +12,7 @@ import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from 
 import { hasVideoEffects } from '@/lib/calls/videoEffects';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { SCREEN_CODEC } from '@/lib/meetings/videoCodec';
 import { cn } from '@/lib/utils';
 import { MeetingAudio } from './MeetingTracks';
@@ -120,10 +121,14 @@ function MeetingEffects() {
   );
 }
 
-export function MeetingControls({ room, media, react, leave }: {
+export function MeetingControls({ room, media, react, leave, compact = false, viewSlot }: {
   room: Room; media: Media; leave: ReactNode;
   /** Reactions and the raised hand. */
   react?: ReactNode;
+  /** On a phone: Mic, Camera, React, More and Leave; the rest waits in the More sheet. */
+  compact?: boolean;
+  /** Told the element in the More sheet where the stage draws its view choices. */
+  viewSlot?: (element: HTMLElement | null) => void;
 }) {
   const { settings: { videoEffects } } = useChatSettings();
   const [pending, setPending] = useState<Capture>();
@@ -181,8 +186,35 @@ export function MeetingControls({ room, media, react, leave }: {
     }
   }
 
+  const mic = (
+    <Control label={t('Mic')} action={media.local.micEnabled ? t('Mute microphone') : t('Unmute microphone')} active={media.local.micEnabled}
+      pending={pending === 'microphone'} disabled={disabled} onClick={() => void toggle('microphone')}>
+      {media.local.micEnabled ? <Mic className="size-5" /> : <MicOff className="size-5" />}
+    </Control>
+  );
+  const camera = (
+    <Control label={t('Camera')} action={media.local.cameraEnabled ? t('Turn camera off') : t('Turn camera on')} active={media.local.cameraEnabled}
+      pending={pending === 'camera'} disabled={disabled} onClick={() => void toggle('camera')}>
+      {media.local.cameraEnabled ? <Video className="size-5" /> : <VideoOff className="size-5" />}
+    </Control>
+  );
+  const effects = media.local.cameraEnabled && supportsVideoEffects() && <MeetingEffects />;
+  // Phones can't share their screen from a browser: no button that only says so.
+  const share = (media.local.sharing || !!navigator.mediaDevices?.getDisplayMedia) && (
+    <Control label={t('Share')} action={media.local.sharing ? t('Stop sharing screen') : t('Share screen')} active={media.local.sharing}
+      pending={pending === 'screen'} disabled={disabled} onClick={() => void toggle('screen')}>
+      {media.local.sharing ? <ScreenShareOff className="size-5" /> : <MonitorUp className="size-5" />}
+    </Control>
+  );
+  const soundControl = (
+    <Control label={t('Sound')} action={soundPlaying ? t('Mute room sound') : t('Play room sound')} active={soundPlaying}
+      disabled={startingPlayback} onClick={() => void playback(true)}>
+      {soundPlaying ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+    </Control>
+  );
+
   return (
-    <div className="border-t bg-card p-2 sm:p-3">
+    <div className="shrink-0 border-t bg-card p-2 sm:p-3">
       {sound && media.audio.map(({ sid, track }) => <MeetingAudio key={sid} track={track} />)}
       {sound && !media.canPlayAudio && <p role="status" className="mb-2 text-center text-sm text-muted-foreground">{t('Tap Sound to hear the room.')}</p>}
       {!media.canPlayVideo && (
@@ -193,31 +225,42 @@ export function MeetingControls({ room, media, react, leave }: {
         </div>
       )}
       {error && <p role="alert" className="mb-2 px-2 text-sm text-destructive">{error}</p>}
-      {/* Up to seven on a narrow phone: tighter, so every label fits under its own button. */}
       <div role="group" aria-label={t('Meeting controls')}
         className="flex items-center justify-center gap-1 max-[24rem]:gap-0.5 max-[24rem]:*:text-[0.6875rem] sm:gap-2">
-        <Control label={t('Mic')} action={media.local.micEnabled ? t('Mute microphone') : t('Unmute microphone')} active={media.local.micEnabled}
-          pending={pending === 'microphone'} disabled={disabled} onClick={() => void toggle('microphone')}>
-          {media.local.micEnabled ? <Mic className="size-5" /> : <MicOff className="size-5" />}
-        </Control>
-        <Control label={t('Camera')} action={media.local.cameraEnabled ? t('Turn camera off') : t('Turn camera on')} active={media.local.cameraEnabled}
-          pending={pending === 'camera'} disabled={disabled} onClick={() => void toggle('camera')}>
-          {media.local.cameraEnabled ? <Video className="size-5" /> : <VideoOff className="size-5" />}
-        </Control>
-        {media.local.cameraEnabled && supportsVideoEffects() && <MeetingEffects />}
-        {/* Phones can't share their screen from a browser: no button that only says so. */}
-        {(media.local.sharing || !!navigator.mediaDevices?.getDisplayMedia) && (
-          <Control label={t('Share')} action={media.local.sharing ? t('Stop sharing screen') : t('Share screen')} active={media.local.sharing}
-            pending={pending === 'screen'} disabled={disabled} onClick={() => void toggle('screen')}>
-            {media.local.sharing ? <ScreenShareOff className="size-5" /> : <MonitorUp className="size-5" />}
-          </Control>
-        )}
+        {mic}
+        {camera}
+        {!compact && effects}
+        {!compact && share}
         {react}
-        <Control label={t('Sound')} action={soundPlaying ? t('Mute room sound') : t('Play room sound')} active={soundPlaying}
-          disabled={startingPlayback} onClick={() => void playback(true)}>
-          {soundPlaying ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
-        </Control>
-        <MeetingDevices room={room} />
+        {/* On a phone Sound lives under More, except while the room is silent: then it is one tap away. */}
+        {(!compact || !soundPlaying) && soundControl}
+        {!compact && <MeetingDevices room={room} />}
+        {compact && (
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button type="button" variant="ghost" aria-label={t('More')} title={t('More')}
+                className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl bg-muted px-1 text-xs text-muted-foreground sm:max-w-24">
+                <Ellipsis className="size-5" />
+                {t('More')}
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="bottom" className="gap-0 rounded-t-3xl pb-[var(--safe-bottom)]">
+              <SheetHeader>
+                <SheetTitle>{t('More')}</SheetTitle>
+                <SheetDescription className="sr-only">{t('Meeting controls')}</SheetDescription>
+              </SheetHeader>
+              <SheetBody className="space-y-4 px-4 pb-4">
+                <div role="group" aria-label={t('Meeting controls')} className="flex items-center gap-2">
+                  {effects}
+                  {share}
+                  {soundControl}
+                  <MeetingDevices room={room} />
+                </div>
+                <div ref={viewSlot} />
+              </SheetBody>
+            </SheetContent>
+          </Sheet>
+        )}
         {leave}
       </div>
     </div>

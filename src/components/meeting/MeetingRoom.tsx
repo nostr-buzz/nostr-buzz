@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { ConnectionState, Track, type Room } from 'livekit-client';
-import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, PictureInPicture2, Users } from 'lucide-react';
+import { Check, ChevronDown, Link2, Loader2, MessagesSquare, PhoneOff, PictureInPicture2, Users, X } from 'lucide-react';
 import { BeeMark } from '@/components/brand/Brand';
 import { PipButton } from '@/components/calls/PipTile';
 import { SystemPip } from '@/components/calls/SystemPip';
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { weakLink } from '@/lib/calls/linkQuality';
 import { supportsLiveCaptions } from '@/lib/calls/support';
@@ -170,6 +171,9 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const countActivity = useCallback((count: number, visible: boolean) => setUnread(seen => visible ? 0 : seen + count), [setUnread]);
   const unseen = panelOpen ? 0 : unread;
   const panelId = useId();
+  // On a phone the meeting is a call screen: a bar, the stage filling the rest, five controls.
+  const phone = useIsMobile();
+  const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const display = useMeetingFocusFullscreen();
   const stageOnly = focused || display.fullscreen;
   useEffect(() => {
@@ -195,13 +199,15 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const keep = transcript && <SaveTranscript transcript={transcript} className="w-full sm:w-auto" />;
   return (<>
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
-    <main className={cn('safe-sides min-h-dvh bg-background text-foreground', minimized && 'hidden')}>
+    <main className={cn('safe-sides min-h-dvh bg-background text-foreground max-md:min-h-0', minimized && 'hidden')}>
       <div className={cn('mx-auto grid grid-cols-1',
         display.fullscreen ? 'h-[calc(100dvh-var(--mobile-nav-height))] grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] md:pb-[var(--safe-bottom)]'
-          : 'max-w-screen-2xl gap-4 px-3 pt-4 md:pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8')}>
-        <PageHeader className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:px-3 max-md:pt-[max(0.5rem,var(--safe-top))] max-md:pb-2',
+          : 'max-w-screen-2xl gap-4 px-3 pt-4 md:pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8',
+        // Phone: exactly the screen above the app's bottom bar, nothing to scroll, the stage edge to edge.
+        !display.fullscreen && 'max-md:h-[calc(100dvh-var(--mobile-nav-height))] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-0 max-md:p-0!')}>
+        <PageHeader className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:gap-x-2 max-md:gap-y-1 max-md:px-2 max-md:pt-[max(0.25rem,var(--safe-top))] max-md:pb-1',
           (minimized || display.fullscreen) && 'hidden')}>
-          <div className="flex min-w-0 max-w-full items-center gap-3">
+          <div className="flex min-w-0 max-w-full items-center gap-3 max-md:flex-1 max-md:gap-1">
             <Button type="button" variant="ghost" size="icon" aria-label={t('Minimize meeting')} title={t('Minimize meeting')}
               className="size-11 shrink-0 rounded-full" onClick={onMinimize}>
               <ChevronDown aria-hidden="true" className="size-6" />
@@ -212,12 +218,12 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
                 <PictureInPicture2 aria-hidden="true" className="size-5" />
               </Button>
             )}
-            <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent sm:size-16">
+            <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-honey/40 bg-accent max-md:hidden sm:size-16">
               <BeeMark className="size-9 sm:size-12" />
             </div>
-            <div className="min-w-0">
-              <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight sm:text-4xl lg:text-[2.5rem]">{title || t('Meeting')}</h1>
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <div className="min-w-0 max-md:flex-1">
+              <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight max-md:text-lg! max-md:leading-6! sm:text-4xl lg:text-[2.5rem]">{title || t('Meeting')}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground max-md:mt-0 max-md:flex-nowrap max-md:gap-x-3 max-md:text-xs max-md:whitespace-nowrap">
                 <span role="status" className="inline-flex items-center gap-2">
                   <span aria-hidden="true" className={cn('size-2 rounded-full bg-amber-500',
                     media.connection === ConnectionState.Connected && !weakNetwork && 'bg-emerald-600',
@@ -229,8 +235,16 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
                 </span>
               </div>
             </div>
+            {phone && (
+              <Button type="button" variant="ghost" size="icon" aria-expanded={panelOpen} aria-controls={panelId}
+                aria-label={unseen ? tf('Collaboration, {n} new', { n: unseen }) : t('Collaboration')} title={t('Collaboration')}
+                className="relative size-11 shrink-0 rounded-full" onClick={() => { setPanelOpen(true); setUnread(0); }}>
+                <MessagesSquare aria-hidden="true" className="size-5" />
+                {unseen > 0 && <span aria-hidden="true" className="absolute end-0 top-0 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-bold text-primary-foreground tabular-nums">{unseen > 99 ? '99+' : unseen}</span>}
+              </Button>
+            )}
           </div>
-          <div role="group" aria-label={t('Meeting actions')} className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <div role="group" aria-label={t('Meeting actions')} className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:ps-1">
             <CopyInvite key={link} link={link} />
             {transcript && <TranscriptButton transcript={transcript} />}
             {isHost && <BreakoutButton rooms={breakouts} plan={plan} room={room} everyone={everyone}
@@ -241,30 +255,42 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           </div>
         </PageHeader>
 
-        <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
+        <div className={cn('grid min-h-0 min-w-0 grid-cols-1 gap-4 max-md:grid-rows-[minmax(0,1fr)] max-md:gap-0 lg:grid-rows-[minmax(0,1fr)] lg:gap-6',
           !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>
-          <section aria-label={t('Meeting stage')} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm',
+          <section aria-label={t('Meeting stage')} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-none',
             display.fullscreen && 'rounded-none border-0')}>
             <RecordingBadge recording={recording} />
             <BreakoutBadge rooms={breakouts} plan={plan} room={room} />
             <ReactionsContext value={onStage}>
               <HandsBadge session={reactions} people={people} />
-              <MeetingGallery people={people} speaker={speaker} focused={focused} onFocusChange={setFocused} display={display}>
+              <MeetingGallery people={people} speaker={speaker} focused={focused} onFocusChange={setFocused} display={display}
+                compact={phone} viewSlot={viewSlot}>
                 <CaptionsOverlay {...captions} className="absolute inset-x-3 bottom-3 z-10" />
               </MeetingGallery>
             </ReactionsContext>
-            <MeetingControls room={room} media={shown} react={<ReactButton session={reactions} handUp={reacted.handUp} />}
+            <MeetingControls room={room} media={shown} compact={phone} viewSlot={setViewSlot}
+              react={<ReactButton session={reactions} handUp={reacted.handUp} />}
               leave={<ConfirmExit onConfirm={onLeave} extra={keep} />} />
           </section>
-          {!stageOnly && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
+          {!stageOnly && !phone && <Button type="button" variant="outline" aria-expanded={panelOpen} aria-controls={panelId}
             aria-label={unseen ? tf('Collaboration, {n} new', { n: unseen }) : undefined}
             className="h-11 w-full justify-start lg:hidden" onClick={() => { setPanelOpen(open => !open); setUnread(0); }}>
             <MessagesSquare aria-hidden="true" /> {t('Collaboration')}
             {unseen > 0 && <span aria-hidden="true" className="rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground tabular-nums">{unseen > 99 ? '99+' : unseen}</span>}
             <ChevronDown aria-hidden="true" className={cn('ms-auto', panelOpen && 'rotate-180')} />
           </Button>}
+          {/* On a phone the panel opens over the whole screen and stays above the keyboard. */}
           <aside id={panelId} aria-label={t('Collaboration panel')} className={cn('min-h-0 min-w-0 flex-col',
-            stageOnly ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex')}>
+            stageOnly && !(phone && panelOpen) ? 'hidden' : panelOpen ? 'flex' : 'hidden lg:flex',
+            'max-md:fixed max-md:inset-x-0 max-md:top-[var(--visible-top,0px)] max-md:z-40 max-md:h-[var(--visible-height,100dvh)] max-md:bg-background max-md:pt-[var(--safe-top)]')}>
+            {phone && (
+              <div className="flex shrink-0 items-center justify-between border-b ps-4 pe-2">
+                <h2 className="font-display text-lg font-bold">{t('Collaboration')}</h2>
+                <Button type="button" variant="ghost" size="icon" aria-label={t('Close')} className="size-11 rounded-full" onClick={() => setPanelOpen(false)}>
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            )}
             <MeetingCollaboration room={room} onActivity={countActivity} audience={audience} />
           </aside>
         </div>
