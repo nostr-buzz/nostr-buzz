@@ -1,7 +1,8 @@
 import { GroupChatSkeleton as ChatSkeleton } from '@/components/loading/ContentSkeletons';
+import { HeaderBack } from '@/components/HeaderBack';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Link2, Loader2, Lock, LogOut, MessagesSquare, MoreHorizontal, Plus, Search, SendHorizontal } from 'lucide-react';
+import { Link2, Loader2, Lock, LogOut, MessagesSquare, MoreHorizontal, Plus, Search, SendHorizontal } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -304,9 +305,7 @@ export function GroupPage() {
       {/* The group has its own place to write: a New post button here would post outside it. */}
       <SocialHeader ownAction>
         <div className="flex h-16 items-center gap-2 px-2 sm:gap-3 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full">
-            <Link to="/social/groups" aria-label={t('Back to groups')}><ArrowLeft /></Link>
-          </Button>
+          <HeaderBack to="/social/groups" label={t('Back to groups')} />
           {loading ? <Skeleton className="size-10 rounded-2xl" /> : <GroupPicture group={group} className="size-10 rounded-xl" />}
           <div className="min-w-0 flex-1">
             {loading ? <Skeleton className="h-5 w-32" /> : (

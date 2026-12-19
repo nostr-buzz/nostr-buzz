@@ -1,8 +1,9 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { HeaderBack } from '@/components/HeaderBack';
 import { MarketSkeleton as GridSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, ImageOff, ImagePlus, Link2, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, ShoppingBag,
+  ChevronLeft, ChevronRight, ImageOff, ImagePlus, Link2, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, ShoppingBag,
   Store, Tag, Trash2, Undo2, X, Zap,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
@@ -191,9 +192,7 @@ export function ListingPage({ pubkey, identifier, relays }: { pubkey: string; id
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
-          <Button variant="ghost" size="icon" className="rounded-full" onClick={back} aria-label={t('Back')}>
-            <ArrowLeft />
-          </Button>
+          <HeaderBack onClick={back} />
           <h1 dir="auto" className="min-w-0 truncate font-display text-lg font-bold">{listing?.title || t('Market')}</h1>
         </div>
       </SocialHeader>

@@ -2,6 +2,7 @@ import { createContext } from "react";
 
 import type { VideoEffects } from "@/lib/calls/videoEffects";
 import type { CaptionLanguage } from "@/lib/captions/languages";
+import type { ChatWallpaper, FiatCurrency } from "@/lib/chatWallpaper";
 import type { SavedFeed } from "@/lib/social/dvmFeeds";
 
 export type Theme = "dark" | "light" | "system";
@@ -51,6 +52,10 @@ export interface ChatSettings {
   /** Let people see when their messages were read (two ticks). */
   readReceipts: boolean;
   shareTyping: boolean;
+  /** The background behind chats. */
+  chatWallpaper: ChatWallpaper;
+  /** The currency wallet amounts are also shown in. */
+  currency: FiatCurrency;
   /** Also load legacy NIP-04 (kind 4) direct messages. */
   legacyDMs: boolean;
   /** Let people you don't follow (message requests) shake your app. */

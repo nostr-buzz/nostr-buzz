@@ -173,7 +173,7 @@ export function MorePage() {
                         </span>
                         <span className="flex-1 font-medium">{item.label}</span>
                         <Count item={item} />
-                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground rtl:rotate-180" />
+                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
                       </Link>
                     </li>
                   ))}

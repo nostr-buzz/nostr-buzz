@@ -1,7 +1,7 @@
 import { TransactionSkeleton as HistoryLoading } from '@/components/loading/ContentSkeletons';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, LogOut, Nut, RefreshCw, Settings, Wallet, Zap } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, CloudDownload, Eye, EyeOff, KeyRound, Link2, Loader2, LogOut, Nut, RefreshCw, Search, Settings, Wallet, Zap } from 'lucide-react';
 import { type ComponentProps, type ComponentType, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -45,11 +45,11 @@ import type { PaymentRequest } from '@/lib/wallet/paymentRequest';
 import { nip05ServiceAvailable } from '@/lib/nip05';
 import { outgoingNote, paymentNotesVersion, subscribePaymentNotes } from '@/lib/wallet/paymentNotes';
 import { readStoredWallet } from '@/lib/wallet/storage';
-import type { WalletBackend } from '@/lib/wallet/types';
+import type { WalletBackend, WalletTx } from '@/lib/wallet/types';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
-import { approxUsd, satsToUsd } from '@/lib/wallet/usd';
+import { approxFiat, satsToFiat } from '@/lib/wallet/usd';
 type WalletIntent = WalletScan | { type: 'support-zap' };
 type WalletTab = 'lightning' | 'ecash';
 
@@ -375,7 +375,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
     refetchInterval: 30_000,
     retry: false,
   });
-  const dollars = hidden ? undefined : satsToUsd(balance.data, price.data);
+  const dollars = hidden ? undefined : satsToFiat(balance.data, price.data);
   return (
     <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
       <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
@@ -398,8 +398,8 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
       </div>
       {!hidden && (
         <div className="mt-1 min-h-5 text-sm text-muted-foreground tabular-nums dark:text-white/70">
-          {dollars !== undefined && <span aria-label={t('Estimated balance in US dollars')}>
-            {approxUsd(dollars)}
+          {dollars !== undefined && price.data && <span aria-label={t('Estimated value')}>
+            {approxFiat(dollars, price.data.currency)}
           </span>}
         </div>
       )}
@@ -418,14 +418,24 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
   );
 }
 
+/** Payments asked for at first, added by each "Show older", and the most ever asked for. */
+const HISTORY_PAGE = 30;
+const HISTORY_MORE = 60;
+const HISTORY_MAX = 510;
+
 function History({ backend }: { backend: WalletBackend }) {
   const { user } = useCurrentUser();
   const scope = [backend.kind, user?.pubkey, user && readStoredWallet(user.pubkey)?.instance];
+  // How many payments are asked for: "Show older" raises it.
+  const [limit, setLimit] = useState(HISTORY_PAGE);
+  const [search, setSearch] = useState('');
   const txs = useQuery({
-    queryKey: ['wallet', 'txs', ...scope],
-    queryFn: () => backend.listTransactions(30),
+    queryKey: ['wallet', 'txs', ...scope, limit],
+    queryFn: () => backend.listTransactions(limit),
     refetchInterval: 30_000,
     retry: false,
+    // The list stays while older payments load.
+    placeholderData: keepPreviousData,
   });
   const zaps = useWalletZapMessages(user?.pubkey, txs.data);
   useSyncExternalStore(subscribePaymentNotes, paymentNotesVersion);
@@ -449,9 +459,17 @@ function History({ backend }: { backend: WalletBackend }) {
     );
   }
   if (!txs.data?.length) return <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t('No payments yet.')}</p>;
+  const noteOf = (tx: WalletTx) => outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id]?.message;
+  // Search looks at what a row shows: its title, its message and its amount.
+  const needle = search.trim().toLowerCase();
+  const found = needle
+    ? txs.data.filter(tx => [tx.description, noteOf(tx), String(tx.amountSats), tx.amountSats.toLocaleString(), tx.direction === 'incoming' ? t('Received') : t('Sent')]
+      .some(part => part?.toLowerCase().includes(needle)))
+    : txs.data;
+  const mayHaveOlder = txs.data.length >= limit && limit < HISTORY_MAX;
   // Payments under the day they happened, newest day first, with what the day came to.
   const days: { key: number; txs: typeof txs.data }[] = [];
-  for (const tx of [...txs.data].sort((x, y) => y.createdAt - x.createdAt)) {
+  for (const tx of [...found].sort((x, y) => y.createdAt - x.createdAt)) {
     const key = dayKey(tx.createdAt);
     const day = days.at(-1);
     if (day?.key === key) day.txs.push(tx);
@@ -459,6 +477,15 @@ function History({ backend }: { backend: WalletBackend }) {
   }
   return (
     <>
+      {(txs.data.length > 5 || needle) && (
+        <div className="relative border-b">
+          <Search aria-hidden="true" className="pointer-events-none absolute start-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} dir="auto" maxLength={80}
+            aria-label={t('Search payments')} placeholder={t('Search payments')}
+            className="h-11 w-full bg-transparent ps-11 pe-4 text-base outline-none placeholder:text-muted-foreground focus-visible:bg-accent/40 sm:text-sm" />
+        </div>
+      )}
+      {needle && !found.length && <p role="status" className="px-4 py-8 text-center text-sm text-muted-foreground">{t('No payments match.')}</p>}
       {days.map(day => {
         const net = day.txs.reduce((sum, tx) => tx.status !== 'completed' ? sum : sum + (tx.direction === 'incoming' ? tx.amountSats : -tx.amountSats), 0);
         return (
@@ -470,7 +497,7 @@ function History({ backend }: { backend: WalletBackend }) {
             <ul className="divide-y">
       {day.txs.map((tx) => {
         const incoming = tx.direction === 'incoming';
-        const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id]?.message;
+        const message = noteOf(tx);
         const title = tx.description && tx.description !== message ? tx.description : (incoming ? t('Received') : t('Sent'));
         return (
           <li key={tx.direction + ':' + tx.id}>
@@ -513,6 +540,14 @@ function History({ backend }: { backend: WalletBackend }) {
           </section>
         );
       })}
+      {mayHaveOlder && (
+        <div className="p-2">
+          <Button variant="ghost" className="h-11 w-full rounded-full text-muted-foreground" disabled={txs.isFetching && txs.isPlaceholderData}
+            onClick={() => setLimit(Math.min(HISTORY_MAX, limit + HISTORY_MORE))}>
+            {txs.isFetching && txs.isPlaceholderData && <Loader2 className="animate-spin motion-reduce:animate-none" />} {t('Show older')}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

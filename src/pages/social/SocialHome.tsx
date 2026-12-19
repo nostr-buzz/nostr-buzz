@@ -14,6 +14,7 @@ import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { FeedsDialog } from '@/components/social/FeedsDialog';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
 import { PostComposer } from '@/components/social/PostComposer';
+import { WhoToFollow } from '@/components/social/WhoToFollow';
 import { WrappedCard } from '@/components/social/WrappedCard';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { Button } from '@/components/ui/button';
@@ -206,6 +207,8 @@ export default function SocialHome() {
 
       {user && <div className="border-b pt-3 empty:hidden"><KeyBackupBanner /></div>}
       {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
+      {/* Wider screens show it in the side column. */}
+      {user && <WhoToFollow key={`suggest-${user.pubkey}`} inline className="lg:hidden" />}
       {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {

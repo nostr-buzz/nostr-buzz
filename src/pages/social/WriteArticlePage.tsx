@@ -1,7 +1,8 @@
 import { useNostr } from '@nostrify/react';
+import { HeaderBack } from '@/components/HeaderBack';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, FolderOpen, ImagePlus, Loader2 } from 'lucide-react';
+import { FolderOpen, ImagePlus, Loader2 } from 'lucide-react';
 import { verifyEvent } from 'nostr-tools';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -38,9 +39,7 @@ type Field = 'title' | 'summary' | 'topics' | 'image' | 'body';
 const ArticleEditor = lazy(async () => ({ default: (await import('@/components/social/ArticleEditor')).ArticleEditor }));
 
 function BackToReads() {
-  return <Button asChild variant="ghost" size="icon" className="rounded-full">
-    <Link to="/social/reads" aria-label={t('Back to Reads')}><ArrowLeft /></Link>
-  </Button>;
+  return <HeaderBack to="/social/reads" label={t('Back to Reads')} />;
 }
 
 const fieldClass = 'focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none';

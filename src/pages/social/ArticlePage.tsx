@@ -1,6 +1,7 @@
 import { ReaderSkeleton } from '@/components/loading/ContentSkeletons';
+import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Clock3, Link2 } from 'lucide-react';
+import { Clock3, Link2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -92,7 +93,7 @@ export function ArticlePage({ pubkey, identifier, relays = [] }: { pubkey: strin
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
-          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}><ArrowLeft className="size-5" /></Button>
+          <HeaderBack onClick={back} />
           <span className="font-display text-xl font-bold">{t('Article')}</span>
           {article && <Button variant="ghost" size="icon" className="ms-auto rounded-full" aria-label={t('Copy article link')} title={t('Copy article link')} onClick={copyLink}><Link2 /></Button>}
         </div>

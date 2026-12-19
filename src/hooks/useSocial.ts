@@ -298,9 +298,12 @@ interface PostInteractions {
   /** The user's own like (kind 7), so it can be undone. */
   myLike?: NostrEvent;
   myReposts: NostrEvent[];
+  /** Who liked and who reposted, each person once, newest first. */
+  likers: string[];
+  reposters: string[];
 }
 
-const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, incomingLikeIds: [], myReposts: [] };
+const EMPTY_INTERACTIONS: PostInteractions = { reactions: [], replies: 0, reposts: 0, likes: 0, incomingLikeIds: [], myReposts: [], likers: [], reposters: [] };
 
 export interface PostStats extends PostInteractions {
   zaps: PostZap[];
@@ -326,15 +329,17 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       if (blocked.has(event.pubkey)) continue;
       const id = event.kind === NOTE ? replyInfo(event).parentId : event.kind === REPOST ? repostedId(event) : targetId(event);
       if (!id || (event.kind === NOTE && isProbablySpam(event, trusted)) || (event.kind === REACTION && event.content.trim() === '-')) continue;
-      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], incomingLikeIds: [], myReposts: [] };
+      const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], incomingLikeIds: [], myReposts: [], likers: [], reposters: [] };
       if (event.kind === NOTE) entry.replies++;
       if (event.kind === REPOST) {
         entry.reposts++;
+        if (!entry.reposters.includes(event.pubkey)) entry.reposters.push(event.pubkey);
         if (event.pubkey === user?.pubkey) entry.myReposts.push(event);
       }
       if (event.kind === REACTION) {
         if (['', '+'].includes(event.content.trim())) {
           entry.likes++;
+          if (!entry.likers.includes(event.pubkey)) entry.likers.push(event.pubkey);
           if (event.pubkey === user?.pubkey) entry.myLike ??= event;
           else if (user) entry.incomingLikeIds.push(event.id);
         } else entry.reactions.push(event);

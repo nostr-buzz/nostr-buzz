@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
+import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, ExternalLink, MoreVertical, RefreshCw } from 'lucide-react';
+import { ExternalLink, MoreVertical, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -49,9 +50,7 @@ export function PostFrame({ title, children }: { title?: string; children: React
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
-          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
-            <ArrowLeft className="size-5" />
-          </Button>
+          <HeaderBack onClick={back} />
           <h1 className="min-w-0 truncate font-display text-xl font-bold">{title ?? t('Post')}</h1>
         </div>
       </SocialHeader>
@@ -158,9 +157,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
-          <Button variant="ghost" size="icon" className="rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
-            <ArrowLeft className="size-5" />
-          </Button>
+          <HeaderBack onClick={back} />
           <h1 className="font-display text-xl font-bold">{t('Post')}</h1>
         </div>
       </SocialHeader>

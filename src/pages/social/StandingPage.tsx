@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft } from 'lucide-react';
+import { HeaderBack } from '@/components/HeaderBack';
 import { nip19 } from 'nostr-tools';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -133,9 +133,7 @@ export function StandingPage() {
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
-          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
-            <ArrowLeft className="size-5 rtl:rotate-180" />
-          </Button>
+          <HeaderBack onClick={back} />
           <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Reports and mutes')}</h1>
         </div>
         {user && (

@@ -5,6 +5,7 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
 import { BACKGROUNDS, FACE_FILTERS, LOOKS, NO_VIDEO_EFFECTS } from '@/lib/calls/videoEffects';
 import { CAPTION_LANGUAGE_CODES } from '@/lib/captions/languages';
+import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 import { isSavedFeed, MAX_SAVED_FEEDS, type SavedFeed } from '@/lib/social/dvmFeeds';
 
 interface AppProviderProps {
@@ -49,6 +50,8 @@ const ChatSettingsSchema = z.partial(z.object({
   notificationSound: z.boolean(),
   readReceipts: z.boolean(),
   shareTyping: z.boolean(),
+  chatWallpaper: z.catch(z.enum(CHAT_WALLPAPERS), 'honeycomb'),
+  currency: z.catch(z.enum(FIAT_CURRENCIES), 'USD'),
   edgeToEdge: z.boolean(),
   linkPreviews: z.boolean(),
   smallPictures: z.boolean(),

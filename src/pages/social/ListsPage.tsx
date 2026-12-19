@@ -1,5 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, ChevronRight, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { HeaderBack } from '@/components/HeaderBack';
+import { ChevronRight, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -234,10 +235,8 @@ export function ListPage({ pubkey, identifier, kind = PEOPLE_LIST }: { pubkey: s
     <>
       <SocialHeader ownAction={!!list && mine}>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full">
-            <Link to={pack ? '/social/packs' : mine ? '/social/lists' : `/${nip19.npubEncode(pubkey)}`}
-              aria-label={pack ? t('Back to packs') : mine ? t('Back to Lists') : t('Back')}><ArrowLeft /></Link>
-          </Button>
+          <HeaderBack to={pack ? '/social/packs' : mine ? '/social/lists' : `/${nip19.npubEncode(pubkey)}`}
+            label={pack ? t('Back to packs') : mine ? t('Back to Lists') : t('Back')} />
           <div className="min-w-0 flex-1">
             <h1 dir="auto" className="truncate font-display text-xl leading-tight font-bold">{list?.title ?? fallbackTitle}</h1>
             {list && (

@@ -17,6 +17,7 @@ import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useConversation, useDM } from '@/hooks/useDM';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useToast } from '@/hooks/useToast';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
@@ -27,6 +28,7 @@ const Composer = lazy(() => import('@/components/chat/Composer').then(module => 
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const conversation = useConversation(conversationId);
+  const wallpaper = useChatSettings().settings.chatWallpaper;
   const { setActiveConversationId, markRead, status, synced, canEncrypt, usesBasicSecurity } = useDM();
   // Opened from a notification before the relays answered: the chat is not empty, only not
   // loaded yet. Show the loading rows for a few seconds instead of "Say hi".
@@ -120,6 +122,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
   return (
     <div
       className="chat-wallpaper relative flex h-full min-h-0 flex-1 flex-col"
+      data-wallpaper={wallpaper}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) {
           event.preventDefault();

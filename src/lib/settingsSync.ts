@@ -9,6 +9,8 @@ import type { ChatSettings } from '@/contexts/AppContext';
 import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
 import { isSavedFeed, MAX_SAVED_FEEDS } from '@/lib/social/dvmFeeds';
 
+import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
+
 export const SYNC_KIND = 30078;
 export const SYNC_D = 'nostr.buzz/settings';
 
@@ -17,7 +19,7 @@ export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
   'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
   'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds',
-  'autoRenew',
+  'autoRenew', 'chatWallpaper', 'currency',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
@@ -75,6 +77,8 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
     }
     if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;
     if (key === 'messageTone' && !TONES.includes(item as string)) continue;
+    if (key === 'chatWallpaper' && !(CHAT_WALLPAPERS as readonly string[]).includes(item as string)) continue;
+    if (key === 'currency' && !(FIAT_CURRENCIES as readonly string[]).includes(item as string)) continue;
     const range = LIMITS[key];
     if (typeof item === 'number' && (!Number.isInteger(item) || (range && (item < range[0] || item > range[1])))) continue;
     clean[key] = item;

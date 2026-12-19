@@ -9,10 +9,9 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowedTopics, useFollowTopic } from '@/hooks/useLists';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
-import type { TrendingTopic } from '@/lib/social/notes';
+import { topicRoute, type TrendingTopic } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
-const topicRoute = (topic: string) => `/social/explore?q=${encodeURIComponent('#' + topic)}`;
 
 /** A hashtag's name with Follow and Mute, above its posts in Explore. */
 export function TopicHeader({ tag }: { tag: string }) {

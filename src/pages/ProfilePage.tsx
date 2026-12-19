@@ -1,6 +1,7 @@
 import { useSeoMeta } from '@unhead/react';
+import { HeaderBack } from '@/components/HeaderBack';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { ArrowLeft, Pin, Play } from 'lucide-react';
+import { Pin, Play } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -12,7 +13,6 @@ import { PostCard } from '@/components/social/PostCard';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
 import { SubscriberPosts } from '@/components/social/Subscriptions';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBack } from '@/hooks/useBack';
@@ -127,9 +127,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
     <SocialLayout>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
-          <Button variant="ghost" size="icon" className="shrink-0 rounded-full pointer-coarse:size-11" aria-label={t('Back')} onClick={back}>
-            <ArrowLeft className="size-5" />
-          </Button>
+          <HeaderBack onClick={back} />
           <div className="min-w-0">
             <h1 className="truncate font-display text-xl leading-tight font-bold" dir="auto">
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />

@@ -1,7 +1,8 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { HeaderBack } from '@/components/HeaderBack';
 import { StreamCardsSkeleton as CardsSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft, Eye, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Zap } from 'lucide-react';
+import { Eye, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -298,9 +299,7 @@ export function LiveStreamPage({ pubkey, identifier, relays }: { pubkey: string;
     <>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
-          <Button asChild variant="ghost" size="icon" className="rounded-full">
-            <Link to="/social/live" aria-label={t('Back to live streams')}><ArrowLeft /></Link>
-          </Button>
+          <HeaderBack to="/social/live" label={t('Back to live streams')} />
           <h1 dir="auto" className="min-w-0 truncate font-display text-lg font-bold">{stream?.title || t('Live')}</h1>
         </div>
       </SocialHeader>

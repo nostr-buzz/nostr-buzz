@@ -10,6 +10,7 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
 import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
@@ -116,7 +117,7 @@ function SupporterRow({ rank, entry, name, avatar, href, open, onToggle }: {
   </li>;
 }
 
-function SupporterBoard() {
+function SupporterBoard({ discover = false }: { discover?: boolean }) {
   const board = useSupporters();
   const entries = board.data?.supporters ?? [];
   const blocked = useBlockedSet();
@@ -126,6 +127,8 @@ function SupporterBoard() {
   const [opened, setOpened] = useState<string>();
   return <>
     <SupportCard walletInactive={board.data?.active === false} />
+    {discover && <WhoToFollow />}
+    {discover && <TrendingNow />}
     <section aria-label={t('Top 100 supporters')}>
       <h2 className="mb-2 flex items-center gap-2 px-1.5 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
       {board.isError && <div role="status" className="flex items-center justify-between gap-2 px-1.5 text-sm text-muted-foreground">
@@ -169,7 +172,7 @@ export function SocialSidebar() {
   // The rail fits in the aside's padding. Changing its content width here can
   // resize the QR and repeatedly switch the ranking between fitting and overflowing.
   return <ScrollArea asChild className="overlay-rail sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
-    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5"><SupporterBoard /></aside>
+    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5"><SupporterBoard discover /></aside>
   </ScrollArea>;
 }
 
