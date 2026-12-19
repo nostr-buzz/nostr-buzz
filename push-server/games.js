@@ -9,6 +9,9 @@ import { closeSync, openSync } from 'node:fs';
 import { createHash, createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { Chess } from 'chess.js';
+import * as nip44 from 'nostr-tools/nip44';
+import { parseDiceStart, replayDice } from './rules/dice-games.js';
+import { FIRST_CARDS, fullDeck, handOf, parseHokmStart, replayHokm } from './rules/hokm.js';
 import { decode } from 'light-bolt11-decoder';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 
@@ -28,7 +31,7 @@ export const PAIR_DAILY_CAP = 3;
 export const TRUST_MIN_RANK = 10;
 /** Walls drawn before a game that ended by leaving can earn anything. */
 export const MIN_WALLS = 4;
-/** Moves made (each side's counted) before a game of chess that ended by leaving can earn anything. */
+/** Moves made (each player's counted) before a game other than Combs that ended by leaving can earn anything. */
 export const MIN_PLIES = 8;
 export const BRAINSTORM = { pubkey: '78ed0837eba0ba244384195ce41d2a21575476a8e99e43f02d6e9729860e29e6', relay: 'wss://nip85.brainstorm.world/' };
 
@@ -70,7 +73,11 @@ export function makeBoard(radius) {
 
 const tagOf = (event, name) => event.tags.find(([key]) => key === name)?.[1];
 
+const sha256Hex = text => createHash('sha256').update(text).digest('hex');
+
 export function parseStart(event) {
+  const shared = parseDiceStart(event) ?? parseHokmStart(event);
+  if (shared) return shared;
   if (event?.kind === GAME_KIND && tagOf(event, 'game') === CHESS) return parseChessStart(event);
   if (event?.kind !== GAME_KIND || tagOf(event, 'game') !== COMBS || tagOf(event, 'e')) return;
   const players = event.tags.filter(([name]) => name === 'p').map(([, value]) => value);
@@ -152,8 +159,11 @@ function apply(state, step) {
   return finish({ ...next, turn: claimed ? by : nextActive(next, by) });
 }
 
-export function replayGame(setup, events, verify) {
+/** `dealer`: this server's games key, which deals the cards of a game of Hokm. */
+export function replayGame(setup, events, verify, dealer) {
   if (setup.game === 'chess') return replayChess(setup, events, verify);
+  if (setup.game === 'hokm') return replayHokm(setup, events, { verify, sha256: sha256Hex, dealer });
+  if (setup.tag) return replayDice(setup, events, { verify, sha256: sha256Hex });
   const joined = new Set([setup.host]);
   const children = new Map();
   const seen = new Set();
@@ -301,7 +311,7 @@ function replayChess(setup, events, verify) {
 
 /** Whether a finished game was played far enough to earn points. */
 export function playedEnough(state) {
-  if (state.setup.game === 'chess') return state.end !== 'left' || state.plies >= MIN_PLIES;
+  if (state.setup.game !== 'combs') return state.end !== 'left' || state.plies >= MIN_PLIES;
   const walls = state.drawnBy.filter(by => by !== -1).length;
   return walls === state.drawnBy.length || walls >= MIN_WALLS;
 }
@@ -349,7 +359,10 @@ export function openGames(filename, zapKey, now = () => Date.now()) {
       game TEXT NOT NULL, pubkey TEXT NOT NULL, reason TEXT NOT NULL, points INTEGER NOT NULL,
       partner TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(game,pubkey,reason)
     ) WITHOUT ROWID;
-    CREATE INDEX IF NOT EXISTS game_award_pairs ON game_awards(pubkey,partner,reason,day);`);
+    CREATE INDEX IF NOT EXISTS game_award_pairs ON game_awards(pubkey,partner,reason,day);
+    CREATE TABLE IF NOT EXISTS game_dealt (
+      game TEXT NOT NULL, part TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY(game,part)
+    ) WITHOUT ROWID;`);
   const key = gamesKey(zapKey);
   const pubkey = getPublicKey(key);
   const pairCount = db.prepare('SELECT COUNT(*) AS n FROM game_awards WHERE pubkey=? AND partner=? AND reason=? AND day=?');
@@ -357,6 +370,48 @@ export function openGames(filename, zapKey, now = () => Date.now()) {
   const sums = db.prepare(`SELECT COALESCE(SUM(points),0) AS points, COUNT(CASE WHEN reason='win' THEN 1 END) AS wins
     FROM game_awards WHERE pubkey=?`);
   const ofGame = db.prepare('SELECT pubkey,reason,points FROM game_awards WHERE game=?');
+
+  /* Hokm: this server deals. The deck comes from a secret and the game id, so it is the same
+     however often it is asked for, and nothing about it is stored before it is shown. */
+  const hokmSecret = createHmac('sha256', Buffer.from(key)).update('nostr.buzz/games/hokm/v1').digest();
+  const deckOf = game => {
+    const deck = fullDeck();
+    let pool = Buffer.alloc(0);
+    let at = 0;
+    let round = 0;
+    const byte = () => {
+      if (at >= pool.length) {
+        pool = createHmac('sha256', hokmSecret).update(`deck:${game}:${round++}`).digest();
+        at = 0;
+      }
+      return pool[at++];
+    };
+    // Fisher-Yates; bytes that would favour some cards are thrown away.
+    for (let i = deck.length - 1; i > 0; i--) {
+      const span = i + 1;
+      const limit = 256 - (256 % span);
+      let value;
+      do value = byte(); while (value >= limit);
+      const j = value % span;
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  };
+  const saltOf = game => createHmac('sha256', hokmSecret).update(`salt:${game}`).digest('hex');
+  const dealtGet = db.prepare('SELECT event FROM game_dealt WHERE game=? AND part=?');
+  const dealtPut = db.prepare('INSERT OR IGNORE INTO game_dealt(game,part,event) VALUES(?,?,?)');
+  /** One event per game and part, made once and kept: asking again returns the same event. */
+  const dealtOnce = (game, part, make) => {
+    const stored = dealtGet.get(game, part);
+    if (stored) return { event: JSON.parse(stored.event), fresh: false };
+    dealtPut.run(game, part, JSON.stringify(make()));
+    return { event: JSON.parse(dealtGet.get(game, part).event), fresh: true };
+  };
+  const sealTo = (player, cards) => nip44.v2.encrypt(cards.join(','), nip44.v2.utils.getConversationKey(key, player));
+  const dealerEvent = (game, tags) => finalizeEvent({
+    kind: GAME_KIND, created_at: Math.floor(now() / 1000), content: '',
+    tags: [['e', game], ...tags, ['alt', 'Cards dealt for a game of Hokm on nostr.buzz']],
+  }, key);
 
   const totals = player => {
     const row = sums.get(player);
@@ -397,6 +452,33 @@ export function openGames(filename, zapKey, now = () => Date.now()) {
       }
       return [...changed];
     },
+    /**
+     * What the dealer owes a game of Hokm as it stands: the deal once everyone joined, the
+     * ruler's other cards once trump is named, and the whole deck once the game is over.
+     * Returns every such event, and which of them are new (to publish).
+     */
+    dealHokm(state) {
+      const { id, players, hakem } = state.setup;
+      if (state.setup.game !== 'hokm' || !state.started) return { events: [], fresh: [] };
+      const deck = deckOf(id);
+      const salt = saltOf(id);
+      const parts = [dealtOnce(id, 'deal', () => dealerEvent(id, [
+        ['action', 'deal'],
+        ['deck', sha256Hex(`${deck.join(',')}:${salt}`)],
+        ...players.map((player, index) => ['hand', player, sealTo(player, index === hakem ? handOf(deck, index).slice(0, FIRST_CARDS) : handOf(deck, index))]),
+      ]))];
+      if (state.trump) {
+        parts.push(dealtOnce(id, 'deal2', () => dealerEvent(id, [
+          ['action', 'deal2'], ['hand', players[hakem], sealTo(players[hakem], handOf(deck, hakem).slice(FIRST_CARDS))],
+        ])));
+      }
+      if (state.finished) {
+        parts.push(dealtOnce(id, 'reveal', () => dealerEvent(id, [
+          ['action', 'reveal'], ['cards', deck.join(',')], ['salt', salt], ['last', state.last.id],
+        ])));
+      }
+      return { events: parts.map(part => part.event), fresh: parts.filter(part => part.fresh).map(part => part.event) };
+    },
     awards: game => ofGame.all(game).map(row => ({ pubkey: row.pubkey, reason: row.reason, points: Number(row.points) })),
     /** A player's totals as a NIP-85 assertion. */
     assertion(player) {
@@ -414,7 +496,7 @@ export function openGames(filename, zapKey, now = () => Date.now()) {
         created_at: PROFILE_AT,
         content: JSON.stringify({
           name: 'nostr.buzz games',
-          about: 'Points from Combs games on nostr.buzz, as NIP-85 assertions (game_points, game_wins).',
+          about: 'Points from Combs games on nostr.buzz, as NIP-85 assertions (game_points, game_wins).', // Kept as first published: the event's time is fixed.
           picture: 'https://nostr.buzz/bee.png',
           website: 'https://nostr.buzz',
           bot: true,

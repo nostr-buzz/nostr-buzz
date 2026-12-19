@@ -38,7 +38,9 @@ export function useSuggestedFollows() {
   const blocked = useBlockedSet();
   const [day] = useState(() => Math.floor(Date.now() / 86_400_000));
   const query = useQuery({
-    queryKey: ['social', 'suggested-follows', me, day, follows?.length ?? 0],
+    // The follow list is not part of the key: following someone must not empty the box and load
+    // it again. Whoever is followed since drops out below.
+    queryKey: ['social', 'suggested-follows', me, day],
     enabled: !!me && !!follows && follows.length >= 3,
     staleTime: 60 * 60_000,
     gcTime: 6 * 60 * 60_000,

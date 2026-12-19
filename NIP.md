@@ -595,6 +595,73 @@ only after 8 moves (each side's counted).
 
 The chat message is the same, with `♟️ Let's play chess on nostr.buzz` as its readable line.
 
+### Dice games: Snakes and Ladders, Ludo, backgammon
+
+These use the same kind `8193`, relays, chain of steps, leave and skip events. The dice need no
+referee. Before the game every player picks a random 64-hex seed and hashes it (SHA-256 of the hex
+text) 400 times. The last value is the player's `commit`; each move then shows the value one hash
+earlier (`r`), so anyone can hash it once and see it matches the value that player showed before.
+
+| Event | Tags |
+| --- | --- |
+| Start | `["game","snakes-v1"\|"ludo-v1"\|"backgammon-v1"]`, one `p` per player (2 to 4; backgammon 2; the author first), `["commit",<hex>]`, `["seed",<the seed, NIP-44 encrypted to the author>]` |
+| Join | `["e",<start id>]`, `["action","join"]`, `commit`, `seed` |
+| Move | `["e",<start id>]`, `["action","move"]`, `["m",<move>]`, `["r",<next chain value>]`, `prev`, `n` |
+
+The first player always moves first. Their first step carries one `["j",<join event id>]` per other
+player, which fixes whose join (and commit) counts; later joins are ignored.
+
+The dice of a move are read from `sha256("<start id>:<n>:<r>:<others>")`, where `others` is the latest
+value shown by every player in turn order joined by `:` (their commit until they have moved, empty
+for the mover). Each byte below 252 gives one die, `byte % 6 + 1`; other bytes are skipped. A mover
+can't change their dice (the chain was fixed before the game) and can't know them before the others
+have moved.
+
+- **Snakes and Ladders** (`m` empty): one die. Squares 1 to 100; ladders `3→22 8→30 15→44 27→56 38→59
+  50→69 63→82 72→91`, snakes `17→5 34→12 48→29 58→37 67→46 79→41 88→53 94→71 99→61`. Reaching or
+  passing 100 wins. A 6 rolls again.
+- **Ludo** (`m` = `0`, `1` or `pass`): one die, two pieces each. A track of 52 squares; seats start
+  13 squares apart (two players sit opposite). A piece leaves base with a 6, goes 51 squares round,
+  then 5 squares of its own, and is home at 56 (exact roll). Landing on another player's piece sends
+  it back to base, except on the safe squares `0 8 13 21 26 34 39 47`. `pass` only when no piece can
+  move. A 6 rolls again. The first with both pieces home wins.
+- **Backgammon** (`m` = `from/to` pairs joined by `,`, empty when nothing can be played): two dice,
+  a double plays four times. Points are counted by the mover from 24 down to 1, `25` is the bar and
+  `0` is off. The usual rules: enter from the bar first, as many dice as possible must be played, the
+  higher one when only one can be, bearing off once all fifteen are in the home board. The first to
+  bear off all fifteen wins. There is no doubling cube.
+
+### Hokm
+
+Hokm for four (`["game","hokm-v1"]`, four `p` tags; players 1 and 3 against 2 and 4) needs hidden
+cards, so the nostr.buzz games key deals. Cards are written rank then suit (`2`-`9 T J Q K A`, `S H D C`).
+The ruler (hakem) is the player at `last hex digit of the start id % 4`.
+
+| Event | Tags |
+| --- | --- |
+| Join | `["e",<start id>]`, `["action","join"]` |
+| Deal (games key) | `["e",<start id>]`, `["action","deal"]`, `["deck",<sha256("<52 cards joined by ,>:<salt>")>]`, one `["hand",<player>,<cards, NIP-44 encrypted to the player>]` each: 13 cards, but only the first 5 for the ruler |
+| Trump (ruler) | `["action","trump"]`, `["suit",<S\|H\|D\|C>]`, `prev`, `n` |
+| Rest (games key) | `["action","deal2"]`, `["hand",<ruler>,<the other 8 cards>]` |
+| Play | `["action","play"]`, `["card",<card>]`, `prev`, `n` |
+| Reveal (games key) | `["action","reveal"]`, `["cards",<the deck>]`, `["salt",<salt>]`, `["last",<final step id>]` |
+
+Player `i` holds cards `13i` to `13i + 12` of the deck. The ruler leads the first trick, the winner
+of a trick leads the next, the suit led must be followed when held, and the highest trump (or else
+the highest card of the suit led) wins. The first team to 7 tricks wins. Leaving or being skipped
+loses the game for the team.
+
+The reveal closes the game at the step it names. Everyone then checks the deck against the `deck`
+hash and every card played against the hands: a player who played a card they did not hold, or did
+not follow suit, loses the game for their team. The server is trusted not to tell anyone the cards
+during the game; it can't change them afterwards.
+
+Clients ask for the dealer's events with `POST https://push.nostr.buzz/games/deal` (`{"game":<start id>}`,
+answer `dealt`: the events, also published to the game relays) and read its key from
+`GET https://push.nostr.buzz/games/key`.
+
+Points for all of these follow the Combs rules; a game that ended by leaving or skipping counts after 8 steps.
+
 ## Mini apps
 
 Mini apps are the `action` and `tool` Smart Widgets of

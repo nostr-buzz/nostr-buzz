@@ -277,8 +277,23 @@ export function replayGame(setup: GameSetup, events: readonly NostrEvent[], veri
 const INVITE_LINE = /^buzz-game-v1:([0-9a-f]{64})$/;
 
 /** The chat message that brings a game to a chat: readable in any app, with a line this app reads. */
-export function gameInviteText(gameId: string, game: 'combs' | 'chess' = 'combs'): string {
-  return `${game === 'chess' ? "♟️ Let's play chess" : "🐝 Let's play Combs"} on nostr.buzz\nbuzz-game-v1:${gameId}`;
+export function gameInviteText(gameId: string, game: keyof typeof INVITE_NAMES = 'combs'): string {
+  return `${INVITE_NAMES[game]} on nostr.buzz\nbuzz-game-v1:${gameId}`;
+}
+
+const INVITE_NAMES = {
+  combs: "🐝 Let's play Combs",
+  chess: "♟️ Let's play chess",
+  backgammon: "🎲 Let's play backgammon",
+  ludo: "🎲 Let's play Ludo",
+  snakes: "🎲 Let's play Snakes and Ladders",
+  hokm: "🃏 Let's play Hokm",
+};
+
+/** A short line for the chat list: the game's mark and name. */
+export function gameInvitePreview(content: string): string {
+  const match = /^(\S+) Let's play (.+) on nostr\.buzz$/.exec(content.split('\n')[0]);
+  return match ? `${match[1]} ${match[2][0].toUpperCase()}${match[2].slice(1)}` : '🐝 Combs';
 }
 
 export function parseGameInvite(content: string): string | undefined {

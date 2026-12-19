@@ -1993,7 +1993,7 @@ const games = openGames(path.join(DATA_DIR, 'received.sqlite'), zapKey);
 const gamePool = new SimplePool({ maxWaitForConnection: 5000, websocketImplementation: QuietWebSocket });
 /** game id -> the check in progress or just done, so a burst of requests replays a game once. */
 const gameChecks = new Map();
-const publishGameEvent = event => publishZap(event, ZAP_RELAYS, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a game event.'));
+const publishGameEvent = (event, relays = ZAP_RELAYS) => publishZap(event, relays, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a game event.'));
 setTimeout(() => publishGameEvent(games.profile()), 4000).unref();
 
 /** The nostrPubkey of the Lightning service behind a person's lightning address (NIP-57), if any. */
@@ -2023,8 +2023,13 @@ async function checkGame(id) {
   const start = found.find(event => event.id === id && verifyEvent(event));
   const setup = start && parseStart(start);
   if (!setup) throw new HttpError(404, 'Game not found');
-  const state = replayGame(setup, moves, verifyEvent);
+  let state = replayGame(setup, moves, verifyEvent, games.pubkey);
+  // Hokm: deal what the game is owed. Once it is over that shows the deck, which settles the result.
+  const dealt = games.dealHokm(state);
+  for (const event of dealt.fresh) publishGameEvent(event, GAME_RELAYS);
+  if (dealt.events.length) state = replayGame(setup, [...moves, ...dealt.events], verifyEvent, games.pubkey);
   const result = () => ({
+    dealt: dealt.events,
     finished: state.finished,
     winners: state.winners,
     awards: games.awards(id),
@@ -2055,11 +2060,18 @@ async function handleGames(request, pathname, searchParams, headers, send) {
     send(200, { issuer: games.pubkey, ...games.totals(pubkey) });
     return true;
   }
-  if (request.method === 'POST' && pathname === '/games/award') {
+  if (request.method === 'GET' && pathname === '/games/key') {
+    headers['Access-Control-Allow-Origin'] = '*';
+    headers['Cache-Control'] = 'public, max-age=86400';
+    send(200, { pubkey: games.pubkey });
+    return true;
+  }
+  // `/games/deal` is the same check under the name a game of Hokm asks for: it deals, then awards.
+  if (request.method === 'POST' && (pathname === '/games/award' || pathname === '/games/deal')) {
     const { game } = await readBody(request);
     if (typeof game !== 'string' || !HEX64.test(game)) throw new HttpError(400, 'Invalid game.');
     const now = Date.now();
-    for (const [id, check] of gameChecks) if (now - check.at > 20_000) gameChecks.delete(id);
+    for (const [id, check] of gameChecks) if (now - check.at > 5000) gameChecks.delete(id);
     let check = gameChecks.get(game);
     if (!check) {
       if (gameChecks.size >= 64) throw new HttpError(503, 'Busy');

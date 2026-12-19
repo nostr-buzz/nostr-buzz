@@ -4,7 +4,7 @@
  */
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { GAME_KIND, parseStart } from '@/lib/games/combs';
+import { GAME_KIND } from '@/lib/games/combs';
 
 export const CHESS = 'chess-v1';
 
@@ -29,7 +29,10 @@ export function parseChessStart(event: NostrEvent): ChessSetup | undefined {
   return { id: event.id, host: event.pubkey, players, white: parseInt(event.id[63], 16) % 2, createdAt: event.created_at };
 }
 
-/** The players of any game this app knows, from its start event. */
+/** The players of any game, from its start event: two to four, the author first. */
 export function gamePlayers(event: NostrEvent): string[] | undefined {
-  return (parseStart(event) ?? parseChessStart(event))?.players;
+  if (event.kind !== GAME_KIND || !tagOf(event, 'game') || tagOf(event, 'e')) return undefined;
+  const players = event.tags.filter(([name]) => name === 'p').map(([, value]) => value);
+  if (players.length < 2 || players.length > 4 || new Set(players).size !== players.length) return undefined;
+  return players.every((pubkey) => HEX64.test(pubkey)) && players[0] === event.pubkey ? players : undefined;
 }

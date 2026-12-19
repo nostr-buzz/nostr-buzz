@@ -6,6 +6,8 @@ import { isVideoCall } from '@/lib/calls/protocol';
 import { isLocationMessage } from '@/lib/location';
 import { hasSupporterProof, PROOF_TAG } from '@/lib/supporterBadge';
 
+import { gameInvitePreview } from '@/lib/games/combs';
+
 import { DM_KIND, type Rumor } from './types';
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -198,7 +200,7 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (/^Payment (received|proof)\nbuzz-payment-v1:/.test(message.content)) return 'Payment update';
   if (/^Split bill:.*\n(?:.*\n)?buzz-split-v1:/.test(message.content)) return '🧾 Split bill';
   if (/^📊 .*\n[\s\S]*\nbuzz-poll-v1:(single|multi)$/.test(message.content)) return `📊 ${message.content.split('\n')[0].slice(3).trim()}`;
-  if (/\nbuzz-game-v1:[0-9a-f]{64}$/.test(message.content.trim())) return message.content.startsWith('♟') ? '♟️ Chess' : '🐝 Combs';
+  if (/\nbuzz-game-v1:[0-9a-f]{64}$/.test(message.content.trim())) return gameInvitePreview(message.content);
   if (/^🧩 .*\nhttps:\/\/\S+\nbuzz-app-v1(:\S+)?$/.test(message.content.trim())) return message.content.split('\n')[0];
   if (/^Split (paid|marked paid)\nbuzz-split-(paid|mark)-v1:/.test(message.content)) return 'Payment update';
   if (message.kind === DM_KIND.file) {
