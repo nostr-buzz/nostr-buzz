@@ -1,7 +1,7 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
-import { AtSign, Award, Check, CheckCheck, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { AtSign, Award, CheckCheck, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { nip19 } from 'nostr-tools';
@@ -26,7 +26,7 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { type NotificationType, type SocialNotification, useNote, useSocialNotifications } from '@/hooks/useSocial';
-import { useMarkAllNotificationsRead, useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
+import { useIsUnseen, useMarkAllNotificationsRead, useMarkNotificationsSeen } from '@/hooks/useSocialSeen';
 import { useMySubscriptions } from '@/hooks/useSubscriptions';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
@@ -69,19 +69,44 @@ export default function NotificationsPage() {
   const [followsOnly, setFollowsOnly] = useLocalStorage('nostr:notifications-follows-only', false);
   const follows = useFollows(user?.pubkey);
   const elsewhere = useElsewhere(user?.pubkey);
+  // Opening the page marks things read, so what was unread on arrival is kept here: those rows
+  // stay marked until the reader leaves the page or marks all as read.
+  const isUnseen = useIsUnseen(user?.pubkey);
+  const unseenKey = items.filter(isUnseen).map(item => item.event.id).join(' ');
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+  const arrived = unseenKey ? unseenKey.split(' ').filter(id => !fresh.has(id)) : [];
+  if (arrived.length) setFresh(new Set([...fresh, ...arrived]));
+  useEffect(() => () => setFresh(new Set()), []);
   // One list, newest first: social activity, and (under All) what waits in Messages and Badges.
   const activity = useMemo(() => {
     const following = new Set(follows.data);
-    const social: Entry[] = items
+    const social: Entry[] = bundle(items
       .filter(item => !filter.types || filter.types.includes(item.type))
-      .filter(item => !followsOnly || (!item.anonymous && following.has(item.actor)))
-      .map(item => ({
-        key: item.paymentHash ?? item.event.id,
-        time: item.event.created_at,
-        node: user ? <NotificationRow item={item} owner={user.pubkey} /> : null,
-      }));
+      .filter(item => !followsOnly || (!item.anonymous && following.has(item.actor))))
+      .map(({ key, items: members }) => {
+        const unread = members.some(item => fresh.has(item.event.id));
+        return {
+          key,
+          time: members[0].event.created_at,
+          node: !user ? null
+            : members.length > 1 ? <BundleRow items={members} owner={user.pubkey} unread={unread} />
+            : <NotificationRow item={members[0]} owner={user.pubkey} unread={unread} />,
+        };
+      });
     return filter.types ? social : [...social, ...elsewhere].sort((a, b) => b.time - a.time);
-  }, [items, filter, followsOnly, follows.data, elsewhere, user]);
+  }, [items, filter, followsOnly, follows.data, elsewhere, user, fresh]);
+  // The next rows come in on their own as the end of the list nears.
+  const sentinel = useRef<HTMLDivElement>(null);
+  const more = visibleCount < activity.length;
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || !more || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisibleCount(count => count + 25);
+    }, { rootMargin: '600px', scrollMargin: '600px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [more, visibleCount]);
   const folded = followsOnly ? 0 : filtered.filter(item => !filter.types || filter.types.includes(item.type)).length;
   const fold = <SpamFold count={folded} open={showFiltered} checking={checking} onToggle={() => setShowFiltered(open => !open)} />;
 
@@ -95,8 +120,21 @@ export default function NotificationsPage() {
   return (
     <>
       <SocialHeader>
-        <div className="flex min-h-14 items-center ps-4 sm:ps-6">
-          <h1 className="min-w-0 font-display text-xl font-bold wrap-anywhere">{t('Notifications')}</h1>
+        <div className="flex min-h-14 items-center gap-1 ps-4 sm:ps-6">
+          <h1 className="min-w-0 flex-1 font-display text-xl font-bold wrap-anywhere">{t('Notifications')}</h1>
+          {user && (
+            <>
+              <Button variant="ghost" size="icon" aria-pressed={followsOnly} aria-label={t('People I follow')} title={t('People I follow')}
+                onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
+                className={cn('shrink-0 rounded-full pointer-coarse:size-11', followsOnly && 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
+                <UsersRound aria-hidden="true" className="size-5" />
+              </Button>
+              <Button variant="ghost" size="icon" aria-label={t('Mark all as read')} title={t('Mark all as read')} disabled={unread === 0 && fresh.size === 0}
+                onClick={() => { setFresh(new Set()); void markAllRead(); }} className="shrink-0 rounded-full pointer-coarse:size-11">
+                <CheckCheck aria-hidden="true" className="size-5" />
+              </Button>
+            </>
+          )}
         </div>
         {user && (
           <ScrollArea asChild axis="x">
@@ -118,22 +156,6 @@ export default function NotificationsPage() {
           </ScrollArea>
         )}
       </SocialHeader>
-      {user && (
-        <div role="group" aria-label={t('Notifications')}
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-2 sm:px-6">
-          <button type="button" aria-pressed={followsOnly} onClick={() => { setFollowsOnly(!followsOnly); setVisibleCount(25); }}
-            className={cn('inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border px-3.5 text-start text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',
-              followsOnly ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
-            {followsOnly ? <Check aria-hidden="true" className="size-4 shrink-0" /> : <UsersRound aria-hidden="true" className="size-4 shrink-0" />}
-            {t('People I follow')}
-          </button>
-          <button type="button" onClick={() => void markAllRead()} disabled={unread === 0}
-            className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full px-2.5 text-start text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 motion-safe:transition-colors">
-            <CheckCheck aria-hidden="true" className="size-4 shrink-0" />
-            {t('Mark all as read')}
-          </button>
-        </div>
-      )}
       {!user ? (
         <FeedEmpty>{t('Join to see who likes, reposts and replies to your posts.')}</FeedEmpty>
       ) : (isLoading || (followsOnly && follows.isPending)) && activity.length === 0 ? (
@@ -151,8 +173,8 @@ export default function NotificationsPage() {
       ) : (
         <>
           {activity.slice(0, visibleCount).map(entry => <Fragment key={entry.key}>{entry.node}</Fragment>)}
-          {visibleCount < activity.length ? (
-            <div className="flex justify-center py-4">
+          {more ? (
+            <div ref={sentinel} className="flex justify-center py-4">
               <Button variant="outline" className="rounded-full" onClick={() => setVisibleCount(count => count + 25)}>{t('Show more')}</Button>
             </div>
           ) : fold}
@@ -163,6 +185,111 @@ export default function NotificationsPage() {
 }
 
 interface Entry { key: string; time: number; node: ReactNode }
+
+interface Bundle { key: string; items: SocialNotification[] }
+
+/**
+ * Rows that say the same thing become one: likes and reposts of one post, and a day's new
+ * followers. Each bundle sits where its newest part would, newest first.
+ */
+function bundle(items: readonly SocialNotification[]): Bundle[] {
+  const bundles = new Map<string, Bundle>();
+  for (const item of [...items].sort((a, b) => b.event.created_at - a.event.created_at)) {
+    const target = item.addressTarget?.path ?? item.targetId;
+    const shared = item.anonymous ? undefined
+      : (item.type === 'like' || item.type === 'repost') && target ? `${item.type}:${target}`
+      : item.type === 'follow' ? `follow:${new Date(item.event.created_at * 1000).toDateString()}`
+      : undefined;
+    const key = shared ?? item.paymentHash ?? item.event.id;
+    const known = bundles.get(key);
+    // One person liking twice (two emoji) still counts once.
+    if (!known) bundles.set(key, { key, items: [item] });
+    else if (!known.items.some(other => other.actor === item.actor)) known.items.push(item);
+  }
+  return [...bundles.values()];
+}
+
+/** The mark on a row that was unread when the page opened. */
+function UnreadDot() {
+  return <span className="relative z-10 size-2 shrink-0 rounded-full bg-primary"><span className="sr-only">{t('Unread')}</span></span>;
+}
+
+const BUNDLE_TEXT = {
+  like: {
+    post: ['and 1 other liked your post', 'and {n} others liked your post'],
+    article: ['and 1 other liked your article', 'and {n} others liked your article'],
+    pack: ['and 1 other liked your emoji pack', 'and {n} others liked your emoji pack'],
+  },
+  repost: {
+    post: ['and 1 other reposted your post', 'and {n} others reposted your post'],
+    article: ['and 1 other reposted your article', 'and {n} others reposted your article'],
+    pack: ['and 1 other reposted your emoji pack', 'and {n} others reposted your emoji pack'],
+  },
+} as const;
+
+/** How many faces a bundle shows before the rest become a number. */
+const FACES = 6;
+
+/** Several people doing the same thing, as one row: their faces, the first name and how many more. */
+function BundleRow({ items, owner, unread }: { items: SocialNotification[]; owner: string; unread: boolean }) {
+  const navigate = useNavigate();
+  const [first] = items;
+  const type = first.type === 'repost' ? 'repost' : first.type === 'follow' ? 'follow' : 'like';
+  const target = useNote(first.addressTarget || type === 'follow' ? undefined : first.targetId);
+  const hiddenPreview = useIsBlocked(target.data?.pubkey);
+  const likeIds = useMemo(() => type === 'like' ? items.map(item => item.event.id) : undefined, [type, items]);
+  const rowRef = useVisibleReactionReads<HTMLDivElement>(owner, likeIds);
+  const action = ACTION[type];
+  const others = items.length - 1;
+  const about = first.addressTarget?.kind === EMOJI_PACK_KIND ? 'pack' : first.addressTarget ? 'article' : 'post';
+  const [one, many] = type === 'follow' ? ['and 1 other followed you', 'and {n} others followed you'] : BUNDLE_TEXT[type][about];
+  const open = () => {
+    if (type === 'follow') navigate(`/${nip19.npubEncode(owner)}?list=followers`);
+    else if (first.addressTarget) navigate(first.addressTarget.path);
+    else if (target.data) navigate(postRoute(target.data));
+    else if (first.targetId) navigate(`/${nip19.neventEncode({ id: first.targetId })}`);
+  };
+
+  return (
+    <div ref={rowRef} className={cn('relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30', unread && 'bg-primary/[.06]')}>
+      <action.icon className={`mt-1 size-7 shrink-0 ${action.className}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center -space-x-2 rtl:space-x-reverse">
+            {items.slice(0, FACES).map(item => (
+              <Link key={item.actor} to={`/${nip19.npubEncode(item.actor)}`} aria-label={t('Open sender profile')} className="relative z-10 rounded-full ring-2 ring-background">
+                <UserAvatar pubkey={item.actor} className="size-8" />
+              </Link>
+            ))}
+            {items.length > FACES && (
+              <span className="relative z-10 grid h-8 min-w-8 place-items-center rounded-full bg-muted px-1.5 text-xs font-bold ring-2 ring-background">
+                +{(items.length - FACES).toLocaleString(locale())}
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" role="link" aria-label={t('Open notification')} onClick={open}
+              className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" />
+            <RelativeTime seconds={first.event.created_at} className="relative z-10 text-sm text-muted-foreground" />
+            {unread && <UnreadDot />}
+          </div>
+        </div>
+        <p className="mt-1.5 text-[15px]">
+          <AuthorName pubkey={first.actor} className="font-bold" />{' '}
+          {others === 1 ? t(one) : tf(many, { n: others.toLocaleString(locale()) })}
+        </p>
+        {target.isLoading ? (
+          <div className="mt-1.5 space-y-1.5" aria-hidden="true">
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-2/3" />
+          </div>
+        ) : target.data && !hiddenPreview && (
+          <MessageText content={target.data.content} emojiTags={target.data.tags} previews={false} className="mt-1 line-clamp-2 text-sm text-muted-foreground [&_a]:relative [&_a]:z-10 [&_button]:relative [&_button]:z-10" />
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** What waits outside Social: chats with unread messages or a missed call, and badges not yet looked at. */
 function useElsewhere(owner: string | undefined): Entry[] {
@@ -252,13 +379,15 @@ const ACTION = {
   zap: { icon: Zap, className: 'fill-amber-400 text-amber-500', text: 'zapped you', article: 'zapped you', pack: 'zapped your emoji pack' },
 } as const;
 
-function NotificationRow({ item, owner }: { item: SocialNotification; owner: string }) {
+function NotificationRow({ item, owner, unread }: { item: SocialNotification; owner: string; unread: boolean }) {
   const navigate = useNavigate();
   const target = useNote(item.addressTarget || item.type === 'reply' || item.type === 'mention' || item.type === 'follow' ? undefined : item.targetId);
   const hiddenPreview = useIsBlocked(target.data?.pubkey);
   const likeRowRef = useVisibleReactionReads<HTMLDivElement>(owner, item.type === 'like' ? [item.event.id] : undefined);
 
-  if ((item.type === 'reply' && !item.addressTarget) || item.type === 'mention') return <PostCard event={item.event} />;
+  if ((item.type === 'reply' && !item.addressTarget) || item.type === 'mention') {
+    return unread ? <div className="bg-primary/[.06]"><PostCard event={item.event} /></div> : <PostCard event={item.event} />;
+  }
 
   const action = ACTION[item.type];
   const pack = item.addressTarget?.kind === EMOJI_PACK_KIND;
@@ -275,7 +404,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
   };
 
   return (
-    <div ref={item.type === 'like' ? likeRowRef : undefined} className="relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30">
+    <div ref={item.type === 'like' ? likeRowRef : undefined} className={cn('relative isolate flex gap-3 border-b px-4 py-3 transition-colors hover:bg-accent/30', unread && 'bg-primary/[.06]')}>
       {item.type === 'zap'
         ? <ZapTierMark sats={item.sats} className="mt-0.5 size-8 rounded-[10px] shadow-md" iconClassName="size-4" />
         : <action.icon className={`mt-1 size-7 shrink-0 ${action.className}`} aria-hidden="true" />}
@@ -292,6 +421,7 @@ function NotificationRow({ item, owner }: { item: SocialNotification; owner: str
             <button type="button" role="link" aria-label={t('Open notification')} onClick={open}
               className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" />
             <RelativeTime seconds={item.event.created_at} className="relative z-10 text-sm text-muted-foreground" />
+            {unread && <UnreadDot />}
             {!item.anonymous && <SocialBlockMenu pubkey={item.actor} />}
           </div>
         </div>

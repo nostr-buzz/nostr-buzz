@@ -1,5 +1,5 @@
 import { ImageUp, Pin, X } from 'lucide-react';
-import { type DragEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { type DragEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
@@ -9,6 +9,8 @@ import { ChatSearchBar } from '@/components/chat/ChatSearchBar';
 import { ConversationHeader } from '@/components/chat/ConversationHeader';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageList } from '@/components/chat/MessageList';
+import { SelectionBar } from '@/components/chat/MessageSelection';
+import { type MessageSelection, MessageSelectionContext } from '@/components/chat/selectionContext';
 import type { ComposerHandle } from '@/components/chat/Composer';
 import { ProfileSheet } from '@/components/chat/ProfileSheet';
 import { AuthorName } from '@/components/chat/UserAvatar';
@@ -74,6 +76,24 @@ export function ConversationView({ conversationId }: { conversationId: string })
     };
   }, [conversationId, markRead, reading]);
 
+  // Messages picked in this chat. Another chat starts with none.
+  const [picked, setPicked] = useState<{ chat: string; ids: ReadonlySet<string> }>({ chat: '', ids: new Set() });
+  const pickedIds = picked.chat === conversationId ? picked.ids : undefined;
+  const clearPicked = useCallback(() => setPicked({ chat: '', ids: new Set() }), []);
+  const selection = useMemo((): MessageSelection => ({
+    active: !!pickedIds?.size,
+    has: id => !!pickedIds?.has(id),
+    toggle: messages => setPicked(current => {
+      const ids = new Set(current.chat === conversationId ? current.ids : []);
+      const all = messages.every(message => ids.has(message.id));
+      for (const message of messages) {
+        if (all) ids.delete(message.id);
+        else ids.add(message.id);
+      }
+      return { chat: conversationId, ids };
+    }),
+  }), [pickedIds, conversationId]);
+
   if (!conversation) return null;
 
   const subjectParam = searchParams.get('subject')?.trim().slice(0, 80);
@@ -82,6 +102,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const basic = usesBasicSecurity(conversationId);
   const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.readOnly;
   if (basic && editing) setEditing(null);
+  // A picked message that was deleted meanwhile is simply no longer there.
+  const pickedMessages = pickedIds?.size ? conversation.messages.filter(message => pickedIds.has(message.id)) : [];
   const edit = (message: ChatMessage) => {
     setReplyTo(null);
     setEditText(undefined);
@@ -115,6 +137,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
         <ConversationHeader conversation={displayed} onOpenInfo={() => setInfoOpen(true)} onSearch={() => setSearching(true)} />
       )}
       <PinnedBar conversation={displayed} />
+      <MessageSelectionContext value={selection}>
       <MessageList
         conversation={displayed}
         loading={status === 'loading' || (!synced && patient)}
@@ -129,8 +152,11 @@ export function ConversationView({ conversationId }: { conversationId: string })
         }}
         onEdit={edit}
       />
+      </MessageSelectionContext>
       <ChatNoticeAnchor />
-      {other && blocked ? (
+      {pickedMessages.length > 0 ? (
+        <SelectionBar conversation={displayed} messages={pickedMessages} onClear={clearPicked} />
+      ) : other && blocked ? (
         <BlockedNotice pubkey={other} />
       ) : (
         <>

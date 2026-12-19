@@ -12,6 +12,8 @@ import { sanitizeUrl } from '@/lib/sanitize';
 import { CLOSE_FRIENDS_D } from '@/lib/social/storyPrivacy';
 
 export const BOOKMARKS = 10003;
+/** Posts someone keeps at the top of their profile (NIP-51 pinned notes). */
+export const PINS = 10001;
 export const INTERESTS = 10015;
 export const PEOPLE_LIST = 30000;
 /** A named set of people shared to be followed together (NIP-51 starter pack). */

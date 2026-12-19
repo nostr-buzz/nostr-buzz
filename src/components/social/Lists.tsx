@@ -1,6 +1,6 @@
 import { SwitchIndicator } from '@/components/ui/switch';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Bookmark, BookmarkMinus, Loader2, Plus, Search } from 'lucide-react';
+import { Bookmark, BookmarkMinus, Loader2, Pin, PinOff, Plus, Search } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
@@ -14,7 +14,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
-import { useBookmarkIds, usePeopleLists, useSavePeopleList, useSetBookmark, useToggleListMember } from '@/hooks/useLists';
+import { useBookmarkIds, usePeopleLists, usePinnedId, useSavePeopleList, useSetBookmark, useSetPin, useToggleListMember } from '@/hooks/useLists';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { useToast } from '@/hooks/useToast';
 import { displayName, shortNpub } from '@/lib/format';
@@ -36,6 +36,21 @@ export function BookmarkMenuItem({ event }: { event: NostrEvent }) {
       onError: fail(toast, saved ? t('Could not remove the bookmark') : t('Could not bookmark')),
     })}>
       {saved ? <BookmarkMinus /> : <Bookmark />} {saved ? t('Remove bookmark') : t('Bookmark')}
+    </DropdownMenuItem>
+  );
+}
+
+/** "Pin to profile" in the menu of one's own post. */
+export function PinMenuItem({ event }: { event: NostrEvent }) {
+  const pinned = usePinnedId(event.pubkey) === event.id;
+  const pin = useSetPin();
+  const { toast } = useToast();
+  return (
+    <DropdownMenuItem onSelect={() => pin.mutate({ id: event.id, pin: !pinned }, {
+      onSuccess: () => toast({ title: pinned ? t('Unpinned') : t('Pinned') }),
+      onError: fail(toast, pinned ? t('Could not unpin') : t('Could not pin')),
+    })}>
+      {pinned ? <PinOff /> : <Pin />} {pinned ? t('Unpin from profile') : t('Pin to profile')}
     </DropdownMenuItem>
   );
 }

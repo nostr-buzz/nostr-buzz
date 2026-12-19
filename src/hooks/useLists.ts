@@ -20,6 +20,7 @@ import {
   type PeopleList,
   parsePeopleList,
   peopleListTags,
+  PINS,
 } from '@/lib/social/lists';
 import { queryRelays } from '@/lib/social/queryRelays';
 
@@ -114,6 +115,36 @@ export function useSetBookmark() {
   const edit = useEditOwnList(BOOKMARKS);
   return useMutation({
     mutationFn: ({ id, save }: { id: string; save: boolean }) => edit.mutateAsync({ item: ['e', id], add: save }),
+  });
+}
+
+/**
+ * The post someone pinned to their profile: the newest entry of their pin list (kind 10001).
+ * Only the person's own list counts, so nobody else can pin a post to it.
+ */
+export function usePinnedId(pubkey: string): string | undefined {
+  const { nostr } = useNostr();
+  const { user } = useCurrentUser();
+  const relays = useSocialRelays();
+  const mine = user?.pubkey === pubkey;
+  // One's own list comes from the cache that pinning writes to, so the change shows at once.
+  const own = useOwnList(PINS);
+  const theirs = useQuery({
+    queryKey: ['social', 'pins', pubkey, relays],
+    enabled: !mine,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) =>
+      latestByAddress(await queryRelays(nostr, relays, [{ kinds: [PINS], authors: [pubkey], limit: 5 }], signal))[0] ?? null,
+  });
+  const list = mine ? own.data : theirs.data;
+  return useMemo(() => bookmarkIds(list ?? undefined).at(-1), [list]);
+}
+
+/** Pin one of the account's posts to its profile, or take the pin off. */
+export function useSetPin() {
+  const edit = useEditOwnList(PINS);
+  return useMutation({
+    mutationFn: ({ id, pin }: { id: string; pin: boolean }) => edit.mutateAsync({ item: ['e', id], add: pin }),
   });
 }
 

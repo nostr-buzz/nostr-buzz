@@ -10,7 +10,8 @@ import { useBlockedSet } from '@/hooks/useBlockList';
 import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 
-const searchRelays = ['wss://relay.ditto.pub/', 'wss://search.nos.today/'];
+/** Relays that answer word searches (NIP-50). */
+export const SEARCH_RELAYS = ['wss://relay.ditto.pub/', 'wss://search.nos.today/'];
 
 export function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -48,7 +49,7 @@ export function useProfileSearch(input: string, enabled = true) {
   const blocked = useBlockedSet();
   const term = input.trim().replace(/^@/, '').replace(/^nostr:/i, '').normalize('NFKC').slice(0, 160);
   const key = publicKey(term);
-  const relays = key ? discovery : searchRelays;
+  const relays = key ? discovery : SEARCH_RELAYS;
   const needle = term.toLowerCase();
   const query = useQuery({
     queryKey: ['nostr', 'profile-search', needle, relays],

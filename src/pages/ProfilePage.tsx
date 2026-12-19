@@ -1,11 +1,14 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowLeft } from 'lucide-react';
+import type { NostrEvent } from '@nostrify/nostrify';
+import { ArrowLeft, Pin, Play } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
+import { BlobImage } from '@/components/media/BlobMedia';
 import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
+import { PostCard } from '@/components/social/PostCard';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
 import { SubscriberPosts } from '@/components/social/Subscriptions';
@@ -15,13 +18,56 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useProfileFeed } from '@/hooks/useSocial';
+import { useNote, useProfileFeed } from '@/hooks/useSocial';
+import { usePinnedId } from '@/hooks/useLists';
 import { useTiers } from '@/hooks/useSubscriptions';
 import { displayName, shortNpub } from '@/lib/format';
-import { isReply } from '@/lib/social/notes';
+import { tokenize } from '@/lib/messageParts';
+import { imetaMedia } from '@/lib/social/media';
+import { contentWarning, isReply, NOTE, postRoute } from '@/lib/social/notes';
+import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-type Tab = 'posts' | 'replies' | 'reposts' | 'exclusive';
+type Tab = 'posts' | 'replies' | 'reposts' | 'media' | 'exclusive';
+const isTab = (value: string | null): value is Tab => value === 'posts' || value === 'replies' || value === 'reposts' || value === 'media' || value === 'exclusive';
+
+interface MediaTile { event: NostrEvent; url: string; video: boolean; poster?: string }
+
+/** The photos and videos in someone's posts, newest first, each leading back to its post. */
+function mediaTiles(events: readonly NostrEvent[]): MediaTile[] {
+  return events.flatMap(event => {
+    if (event.kind !== NOTE) return [];
+    const media = imetaMedia(event);
+    return tokenize(event.content, media.images, media.videos).flatMap((part): MediaTile[] =>
+      part.type === 'url' && part.safe && (part.media === 'image' || part.media === 'video')
+        ? [{ event, url: part.safe, video: part.media === 'video', poster: media.posters.get(part.value) }]
+        : []);
+  });
+}
+
+function MediaGrid({ tiles }: { tiles: readonly MediaTile[] }) {
+  return (
+    <ul aria-label={t('Media')} className="grid grid-cols-3 gap-0.5 sm:gap-1">
+      {tiles.map(tile => {
+        const hidden = contentWarning(tile.event) !== undefined;
+        const picture = tile.video ? tile.poster : tile.url;
+        return (
+          <li key={tile.event.id + tile.url} className="min-w-0">
+            <Link to={postRoute(tile.event)} aria-label={tile.video ? t('Video') : t('Photo')}
+              className="group relative block aspect-square overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+              {picture && <BlobImage src={picture} fallback={<span />} className={cn('size-full', hidden ? 'scale-110 blur-xl' : 'motion-safe:transition-transform motion-safe:group-hover:scale-105')} />}
+              {tile.video && (
+                <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
+                  <span className="grid size-10 place-items-center rounded-full bg-black/55 text-white"><Play className="size-5 fill-current" /></span>
+                </span>
+              )}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /** A person's public profile and posts (like X), inside the social layout. */
 export function ProfilePage({ pubkey }: { pubkey: string }) {
@@ -32,10 +78,10 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   // The tab lives in the address, so Back from a post returns to the same tab.
   const [params, setParams] = useSearchParams();
   const chosen = params.get('tab');
-  const tab: Tab = chosen === 'replies' || chosen === 'reposts' || chosen === 'exclusive' ? chosen : 'posts';
+  const tab: Tab = isTab(chosen) ? chosen : 'posts';
   // Posts for subscribers have their own tab on the page of a creator who offers a subscription.
   const { tiers } = useTiers(blocked ? undefined : pubkey);
-  const tabs: Tab[] = ['posts', 'replies', 'reposts', ...(tiers.length || tab === 'exclusive' ? ['exclusive' as const] : [])];
+  const tabs: Tab[] = ['posts', 'replies', 'reposts', 'media', ...(tiers.length || tab === 'exclusive' ? ['exclusive' as const] : [])];
   const setTab = (next: Tab) => setParams((current) => {
     const value = new URLSearchParams(current);
     if (next === 'posts') value.delete('tab');
@@ -51,15 +97,32 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
     description: metadata?.about?.slice(0, 160) || tf('Send {name} a private message or a BUZZ on nostr.buzz.', { name }),
   });
 
-  const events = useMemo(() => feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event))), [feed.events, tab]);
+  // The post they pinned sits above their posts, and not a second time among them.
+  const pinnedId = usePinnedId(pubkey);
+  const pinnedNote = useNote(blocked ? undefined : pinnedId).data;
+  const pinned = pinnedNote && pinnedNote.pubkey === pubkey && tab === 'posts' ? pinnedNote : undefined;
+  const events = useMemo(() => feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event)) && event.id !== pinned?.id), [feed.events, tab, pinned?.id]);
+  const tiles = useMemo(() => tab === 'media' ? mediaTiles(feed.events) : [], [feed.events, tab]);
+  const found = tab === 'media' ? tiles.length : events.length;
 
   // Someone who mostly replies can fill a page with no posts (or the other way round): fetch on a
   // few more pages so the tab isn't empty while there is more to load.
   const pages = feed.data?.pages.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isLoading, fetchNextPage } = feed;
   useEffect(() => {
-    if (events.length < 5 && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
-  }, [events.length, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
+    if (found < (tab === 'media' ? 12 : 5) && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
+  }, [found, tab, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
+  // The media grid asks for older posts as its end nears.
+  const gridEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = gridEnd.current;
+    if (!element || tab !== 'media' || !hasNextPage || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+    }, { rootMargin: '600px', scrollMargin: '600px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [tab, hasNextPage, isFetchingNextPage, fetchNextPage, tiles.length]);
   return (
     <SocialLayout>
       <SocialHeader>
@@ -92,18 +155,37 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
       )}
 
       <Tabs.Root value={tab} onValueChange={(value) => {
-        if (value === 'posts' || value === 'replies' || value === 'reposts' || value === 'exclusive') setTab(value);
+        if (isTab(value)) setTab(value);
       }}>
         <Tabs.List aria-label={t('Profile')} className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
           {tabs.map((key) => (
             <Tabs.Trigger key={key} value={key}>
-              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : t('Exclusive')}
+              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : key === 'media' ? t('Media') : t('Exclusive')}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
 
         <Tabs.Content value={tab} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} /> : <FeedList
+          {pinned && (
+            <section aria-label={t('Pinned')}>
+              <p className="flex items-center gap-2 px-4 pt-3 text-sm font-medium text-muted-foreground"><Pin aria-hidden="true" className="size-4" />{t('Pinned')}</p>
+              <PostCard event={pinned} />
+            </section>
+          )}
+          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} /> : tab === 'media' ? (
+            blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
+              : tiles.length ? <><MediaGrid tiles={tiles} /><div ref={gridEnd} className="h-px" /></>
+              : feed.isLoading || feed.isFetchingNextPage ? (
+                <div aria-hidden="true" className="grid grid-cols-3 gap-0.5 sm:gap-1">
+                  {Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="aspect-square rounded-none" />)}
+                </div>
+              ) : (
+                <FeedEmpty>
+                  <p>{feed.isError ? t('Could not load') : t('No media yet.')}</p>
+                  <RetryButton onRetry={() => feed.refetch()} />
+                </FeedEmpty>
+              )
+          ) : <FeedList
             key={tab}
             events={events}
             loading={feed.isLoading}

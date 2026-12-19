@@ -33,7 +33,8 @@ function useLastSeen(key: string): number {
   return useSyncExternalStore(subscribe, () => read(key), () => 0);
 }
 
-function useIsUnseen(owner: string | undefined) {
+/** Tells whether a notification is still unread on this device. */
+export function useIsUnseen(owner: string | undefined) {
   const readIds = useReactionReadIds(owner);
   const legacySeen = useLastSeen(legacySeenKey(owner));
   const nonReactionSeen = useLastSeen(nonReactionSeenKey(owner));

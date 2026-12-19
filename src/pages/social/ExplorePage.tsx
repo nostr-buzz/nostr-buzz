@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { DiscoverySearch, ProfileSearchLink } from '@/components/social/Discovery';
-import { FeedEmpty, FeedList } from '@/components/social/FeedList';
+import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { FollowButton } from '@/components/social/FollowButton';
 import { PacksEntry } from '@/components/social/FollowPacks';
 import { SocialHeader } from '@/components/social/SocialLayout';
@@ -17,6 +17,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork';
 import { useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { feedFilters, mergeFeedPages, useFeed, useRecentNotes, useSocialRelays, useVisible } from '@/hooks/useSocial';
+import { usePostSearch } from '@/hooks/usePostSearch';
 import { useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
@@ -43,6 +44,18 @@ function SearchPeople({ query }: { query: string }) {
     <button type="button" onClick={() => void search.refetch()} className="mt-2 rounded-lg px-3 py-2 font-semibold text-foreground underline">{t('Try again')}</button>
   </FeedEmpty>;
   return <FeedEmpty>{t('No matching profiles found on the search relays.')}</FeedEmpty>;
+}
+
+/** Posts with these words from all of Nostr, not only the reader's network. */
+function SearchPosts({ query }: { query: string }) {
+  const search = usePostSearch(query);
+  return <FeedList events={search.events} loading={search.isLoading} hasMore={!!search.hasNextPage} loadingMore={search.isFetchingNextPage}
+    onMore={() => { if (search.hasNextPage && !search.isFetchingNextPage) void search.fetchNextPage(); }}
+    onRefresh={() => search.refetch()} failed={search.isError}
+    empty={<FeedEmpty>
+      <p>{search.isError ? t('Couldn’t reach the search relays.') : t('No matching posts found.')}</p>
+      {search.isError && <RetryButton onRetry={() => search.refetch()} />}
+    </FeedEmpty>} />;
 }
 
 function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
@@ -187,6 +200,7 @@ export function ExplorePage() {
       {tag && selected !== 'topics' && <TopicHeader tag={tag} />}
       {selected === 'media' || selected === 'topics' ? <PublicDiscovery selected={selected} tag={tag} needle={needle} />
         : selected === 'people' && query && !tag ? <SearchPeople query={query} />
+        : selected === 'posts' && query && !tag ? <SearchPosts key={query} query={query} />
         : user ? <NetworkDiscovery key={user.pubkey} owner={user.pubkey} people={selected === 'people'} tag={tag} needle={needle} />
         : <FeedEmpty><p className="mb-3">{t('Sign in to discover posts and people from your network.')}</p><LoginArea /></FeedEmpty>}
     </section>
