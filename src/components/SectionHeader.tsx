@@ -7,7 +7,7 @@ import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { Button } from '@/components/ui/button';
 
 import { t } from '@/lib/i18n';
-export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'meeting' }) {
+export function SectionHeader({ section, title }: { section: 'wallet' | 'settings' | 'meeting'; /** A page inside the section names itself. */ title?: string }) {
   const navigate = useNavigate();
   const back = () => {
     if (window.history.state?.idx > 0) navigate(-1);
@@ -20,7 +20,7 @@ export function SectionHeader({ section }: { section: 'wallet' | 'settings' | 'm
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" aria-label={t('Back')} onClick={back}>
           <ArrowLeft className="size-5" />
         </Button>
-        <h1 className="font-display text-xl font-bold">{{ wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
+        <h1 className="min-w-0 truncate font-display text-xl font-bold">{title ?? { wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
         <HeaderSearchButton className="ms-auto" />
         <AppSwitcher current="more" className="hidden md:flex" />
       </div>

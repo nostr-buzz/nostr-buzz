@@ -1,8 +1,10 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
+
+import { canForwardMessage, isSelectable, useMessageSelection } from '@/components/chat/selectionContext';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark } from '@/components/brand/Brand';
@@ -63,7 +65,6 @@ import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, isVideoNote, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
-import { searchableText } from '@/lib/search';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
@@ -207,7 +208,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canPin = canModerate && canUseEnhancedActions && !isLocal && !message.status;
   const canReply = !isLocal && message.status !== 'failed' && !conversation.group?.readOnly;
   // Text and files can be forwarded (not calls, buzzes or group invites).
-  const canForward = !isLocal && !message.status && !invoice && !split && !receipt && (message.kind === DM_KIND.file || searchableText(message) !== undefined);
+  const canForward = canForwardMessage(message, conversation);
+  const selection = useMessageSelection();
   const [forwarding, setForwarding] = useState(false);
   const [reminding, setReminding] = useState(false);
   const reminder = useReminder(props.viewer, message.id);
@@ -355,6 +357,11 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Forward /> {t('Forward')}
           </Item>
         )}
+        {selection && isSelectable(message) && (
+          <Item onSelect={() => selection.toggle([message])}>
+            <CircleCheck /> {t('Select')}
+          </Item>
+        )}
         {!isLocal && !message.status && (
           <Item onSelect={() => toggleStar(message)}>
             {starred ? <StarOff /> : <Star />} {starred ? t('Unstar') : t('Star')}
@@ -435,7 +442,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           <span aria-hidden="true" className={cn('pointer-events-none absolute top-1/2 size-px', mine ? 'end-4' : 'start-4')} />
         </EmojiPicker>
       )}
-      {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
+      {forwarding && <ForwardDialog messages={[message]} onClose={() => setForwarding(false)} />}
       {reminding && (
         <RemindMeDialog owner={props.viewer} target={message.id} url={`${conversationRoute(conversation.id)}?m=${message.id}`}
           body={reminderText(message)} onClose={() => setReminding(false)} />

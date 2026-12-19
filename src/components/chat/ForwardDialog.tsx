@@ -14,18 +14,19 @@ import { displayName } from '@/lib/format';
 import { foldText } from '@/lib/search';
 
 import { t } from '@/lib/i18n';
-/** Pick a chat to forward a message to. */
-export function ForwardDialog({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
+/** Pick a chat to forward one message, or several in their order, to. */
+export function ForwardDialog({ messages, onClose, onForwarded }: { messages: readonly ChatMessage[]; onClose: () => void; onForwarded?: () => void }) {
   const { conversations, forwardMessage, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [query, setQuery] = useState('');
   const title = useRef<HTMLHeadingElement>(null);
+  const hasFile = messages.some(message => message.kind === DM_KIND.file);
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
     const list = conversations.filter((c) => !c.isRequest && !c.group?.readOnly &&
-      (usesBasicSecurity(c.id) ? canSendBasic && message.kind !== DM_KIND.file : canEncrypt));
+      (usesBasicSecurity(c.id) ? canSendBasic && !hasFile : canEncrypt));
     const needle = foldText(query.trim());
     if (!needle) return list;
     const nameOf = (pubkey: string) =>
@@ -36,11 +37,13 @@ export function ForwardDialog({ message, onClose }: { message: ChatMessage; onCl
         (c.subject && foldText(c.subject).includes(needle)) ||
         c.participants.some((pubkey) => nameOf(pubkey).includes(needle)),
     );
-  }, [conversations, query, queryClient, usesBasicSecurity, canSendBasic, canEncrypt, message.kind]);
+  }, [conversations, query, queryClient, usesBasicSecurity, canSendBasic, canEncrypt, hasFile]);
 
   const forward = (conversationId: string) => {
     onClose();
-    forwardMessage(message, conversationId).then(
+    onForwarded?.();
+    // One after another, so they arrive in the order they were written.
+    messages.reduce((sent, message) => sent.then(() => forwardMessage(message, conversationId)), Promise.resolve()).then(
       () => toast({ title: t('Forwarded') }),
       (error: unknown) =>
         toast({ title: t('Could not forward'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),

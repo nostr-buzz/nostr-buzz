@@ -34,6 +34,7 @@ import { SparkConnectionsDialog } from '@/components/wallet/SparkConnectionsDial
 import { CreateSparkDialog, LightningAddressDialog, RecoveryPhraseDialog, RestoreSparkDialog } from '@/components/wallet/SparkDialogs';
 import { ConnectNwcDialog, ReceiveDialog, SendDialog, TransactionDetails } from '@/components/wallet/WalletDialogs';
 import { useBitcoinPrice } from '@/hooks/useBitcoinPrice';
+import { dayKey } from '@/lib/format';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { SUPPORT_ADDRESS, SUPPORT_RECIPIENT } from '@/lib/social/supporters';
@@ -448,9 +449,26 @@ function History({ backend }: { backend: WalletBackend }) {
     );
   }
   if (!txs.data?.length) return <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t('No payments yet.')}</p>;
+  // Payments under the day they happened, newest day first, with what the day came to.
+  const days: { key: number; txs: typeof txs.data }[] = [];
+  for (const tx of [...txs.data].sort((x, y) => y.createdAt - x.createdAt)) {
+    const key = dayKey(tx.createdAt);
+    const day = days.at(-1);
+    if (day?.key === key) day.txs.push(tx);
+    else days.push({ key, txs: [tx] });
+  }
   return (
-    <ul className="divide-y">
-      {txs.data.map((tx) => {
+    <>
+      {days.map(day => {
+        const net = day.txs.reduce((sum, tx) => tx.status !== 'completed' ? sum : sum + (tx.direction === 'incoming' ? tx.amountSats : -tx.amountSats), 0);
+        return (
+          <section key={day.key} className="border-b last:border-b-0">
+            <h3 className="flex items-center justify-between gap-3 bg-muted/50 px-4 py-2 text-xs font-semibold text-muted-foreground">
+              <RelativeTime seconds={day.key / 1000} dateOnly interactive={false} className="[&>time]:inline-block [&>time]:first-letter:uppercase" />
+              {net !== 0 && <span dir="ltr" className="tabular-nums">{net > 0 ? '+' : '−'}{Math.abs(net).toLocaleString()}</span>}
+            </h3>
+            <ul className="divide-y">
+      {day.txs.map((tx) => {
         const incoming = tx.direction === 'incoming';
         const message = outgoingNote(backend, tx) || tx.message || shared.data?.[tx.id] || zaps.data?.[tx.id]?.message;
         const title = tx.description && tx.description !== message ? tx.description : (incoming ? t('Received') : t('Sent'));
@@ -491,9 +509,14 @@ function History({ backend }: { backend: WalletBackend }) {
           </li>
         );
       })}
-    </ul>
+            </ul>
+          </section>
+        );
+      })}
+    </>
   );
 }
+
 
 function DisconnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { disconnect, configured } = useWallet();

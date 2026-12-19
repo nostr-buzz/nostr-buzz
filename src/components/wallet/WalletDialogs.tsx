@@ -261,13 +261,17 @@ function ScanPaymentButton({ onResult }: { onResult: (value: string) => void }) 
 }
 
 /** Pay a Lightning invoice, a Lightning address or an LNURL. */
-type SendDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend; scanned?: PaymentRequest };
+type SendDialogProps = {
+  open: boolean; onOpenChange: (open: boolean) => void; backend: WalletBackend; scanned?: PaymentRequest;
+  /** Called once the payment is confirmed (not while it may still be on its way). */
+  onPaid?: (sats: number) => void;
+};
 
 export function SendDialog(props: SendDialogProps) {
   return props.open ? <OpenSendDialog {...props} /> : null;
 }
 
-function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProps) {
+function OpenSendDialog({ open, onOpenChange, backend, scanned, onPaid }: SendDialogProps) {
   const queryClient = useQueryClient();
   const [input, setInput] = useState(scanned?.value ?? '');
   const [amount, setAmount] = useState('');
@@ -347,6 +351,7 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
       if (controller.signal.aborted) return;
       setStep({ name: 'done', sats, feeSats: result.feeSats, pending: result.pending, invoice, feedback: noteFeedback(result.noteStatus), sharingFeedback: result.sharingFeedback });
+      if (!result.pending) onPaid?.(sats);
     } catch (reason) {
       if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason.message : t('The payment failed.'));
@@ -380,7 +385,10 @@ function OpenSendDialog({ open, onOpenChange, backend, scanned }: SendDialogProp
   const typedSats = wholeSats(amount);
   useWalletInvoiceStatus(backend, step.name === 'done' && step.pending ? step.invoice : undefined, 'outgoing', status => {
     if (step.name !== 'done' || !step.pending || backend !== openingWallet) return;
-    if (status === 'completed') setStep({ ...step, pending: false });
+    if (status === 'completed') {
+      setStep({ ...step, pending: false });
+      onPaid?.(step.sats);
+    }
     else {
       setStep({ name: 'input' });
       setError(t('The payment failed.'));

@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, ChartBar, Check, Hexagon, CircleDollarSign, FileIcon, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -14,6 +14,8 @@ import { GifPicker } from '@/components/chat/GifPicker';
 import { VideoNoteRecorder } from '@/components/chat/VideoNoteRecorder';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { SendSatsDialog } from '@/components/chat/SendSatsDialog';
 import { SplitBillDialog } from '@/components/chat/SplitBillDialog';
 import { ChatPollDialog } from '@/components/chat/ChatPollDialog';
 import { NewGameDialog } from '@/components/chat/NewGameDialog';
@@ -154,6 +156,10 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (!editing && pickedEmoji.length) saveDraftEmoji(draftId, text, pickedEmoji);
   }, [draftId, editing, pickedEmoji, text]);
   const [requestingPayment, setRequestingPayment] = useState(false);
+  const [sendingSats, setSendingSats] = useState(false);
+  const me = useCurrentUser().user?.pubkey;
+  // Sats go to one person: the other side of a private chat.
+  const payee = !conversation.isGroup && !conversation.isSelf ? conversation.participants.find(pubkey => pubkey !== me) : undefined;
   const [splittingBill, setSplittingBill] = useState(false);
   const [makingPoll, setMakingPoll] = useState(false);
   const [startingGame, setStartingGame] = useState(false);
@@ -507,6 +513,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
+        {sendingSats && payee && <SendSatsDialog conversationId={conversation.id} pubkey={payee} onClose={() => setSendingSats(false)} />}
         {splittingBill && <SplitBillDialog conversation={conversation} onClose={() => setSplittingBill(false)} />}
         {makingPoll && <ChatPollDialog conversationId={conversation.id} onClose={() => setMakingPoll(false)} />}
         {startingGame && <NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} />}
@@ -612,6 +619,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {!basic && canRecordVideo && <DropdownMenuItem onSelect={() => setRecordingVideo(true)}><Video />{t('Video message')}</DropdownMenuItem>}
                 {gifSearchAvailable && <DropdownMenuItem onSelect={() => setChoosingGif(true)}><ImagePlay />{t('GIF')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
+                {payee && <DropdownMenuItem onSelect={() => setSendingSats(true)}><Zap />{t('Send sats')}</DropdownMenuItem>}
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
                 {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
                 {!basic && !conversation.isSelf && <DropdownMenuItem onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}

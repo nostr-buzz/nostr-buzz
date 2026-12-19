@@ -1,8 +1,8 @@
-import { Copy, Download, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Phone, Plus, Sun, Trash2, X } from 'lucide-react';
+import { Bell, ChevronRight, Copy, Download, Globe, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, Vibrate, X, Zap } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useEffect, useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
@@ -48,6 +48,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useLoginActions } from '@/hooks/useLoginActions';
@@ -81,13 +82,61 @@ import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '
  * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
  * no social navigation. Settings are grouped by what they affect.
  */
+type GroupId = 'General' | 'Messenger' | 'Network' | 'Account';
+
+const GROUPS: { id: GroupId; description?: string }[] = [
+  { id: 'General', description: 'For Messenger and Hive' },
+  { id: 'Messenger', description: 'Private chats' },
+  { id: 'Network', description: 'Where your profile and posts are published' },
+  { id: 'Account' },
+];
+
+interface SettingsSection {
+  id: string;
+  group: GroupId;
+  title: string;
+  icon: LucideIcon;
+  /** Names of settings inside, so the search on phones finds the section that holds them. */
+  words: readonly string[];
+  render: (pubkey: string) => ReactNode;
+}
+
+/** Every section once: the long page on wide screens, and one page each on phones. */
+const SECTIONS: SettingsSection[] = [
+  { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
+  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words'], render: () => <SafetySection /> },
+  { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount'], render: () => <ZapsSection /> },
+  { id: 'buzz', group: 'Messenger', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
+  { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
+  { id: 'chats', group: 'Messenger', title: 'Chats', icon: MessageCircle, words: ['Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
+  { id: 'inbox', group: 'Messenger', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
+  { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay'], render: () => <NetworkRelaysSection /> },
+  {
+    id: 'connected-apps', group: 'Account', title: 'Connected apps', icon: Link2, words: [],
+    render: () => (
+      <Section id="connected-apps" title={t('Connected apps')} description={t('Use this account in other Nostr apps')}>
+        <ConnectedApps />
+      </Section>
+    ),
+  },
+  { id: 'storage', group: 'Account', title: 'Account & storage', icon: KeyRound, words: ['Sync settings', 'Secret key', 'Export all chats', 'Reload messages from relays'], render: () => <StorageSection /> },
+  { id: 'about', group: 'Account', title: 'About', icon: Info, words: ['Version'], render: () => <AboutSection /> },
+  { id: 'apps', group: 'Account', title: 'Apps', icon: Smartphone, words: [], render: () => <AppsSection /> },
+];
+
 export default function SettingsPage() {
   const { user } = useCurrentUser();
   useSeoMeta({ title: t('Settings · nostr.buzz') });
+  const mobile = useIsMobile();
+  const [params] = useSearchParams();
+  // On phones each section is a page of its own (`?s=`). A scanned app link opens Connected apps.
+  const opened = mobile && user
+    ? SECTIONS.find(section => section.id === (params.get('s') ?? (params.has('connect') ? 'connected-apps' : '')))
+    : undefined;
 
   return (
     <div className="min-h-dvh bg-muted/30">
-      <SectionHeader section="settings" />
+      <SectionHeader section="settings" title={opened && t(opened.title)} />
 
       {!user ? (
         <main className="mx-auto max-w-2xl px-4 py-10">
@@ -96,45 +145,83 @@ export default function SettingsPage() {
             <LoginArea className="mt-4 max-w-40" />
           </div>
         </main>
+      ) : opened ? (
+        <main className="mx-auto w-full min-w-0 max-w-2xl px-4 pt-6 pb-8">{opened.render(user.pubkey)}</main>
+      ) : mobile ? (
+        <SettingsIndex />
       ) : (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,42rem)_minmax(0,1fr)]">
           <nav aria-label={t('Settings')} className="sticky top-20 hidden w-full max-w-48 justify-self-end self-start px-3 lg:grid">
-            {(['General', 'Messenger', 'Network', 'Account'] as const).map(group => (
-              <a key={group} href={`#settings-${group.toLowerCase()}`}
+            {GROUPS.map(group => (
+              <a key={group.id} href={`#settings-${group.id.toLowerCase()}`}
                 className="flex min-h-11 items-center rounded-xl px-3 font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                {t(group)}
+                {t(group.id)}
               </a>
             ))}
           </nav>
           <main className="mx-auto w-full min-w-0 max-w-2xl space-y-10 px-4 pt-6 pb-8 md:pb-[calc(env(safe-area-inset-bottom)+4rem)]">
-            <Group id="settings-general" title={t('General')} description={t('For Messenger and Hive')}>
-              <ProfileCard />
-              <SetupCard />
-              <AppearanceSection />
-              <SafetySection />
-              <ZapsSection />
-            </Group>
-            <Group id="settings-messenger" title={t('Messenger')} description={t('Private chats')}>
-              <BuzzSection />
-              <NotificationsSection key={user.pubkey} />
-              <ChatsSection />
-              <InboxRelaysSection />
-            </Group>
-            <Group id="settings-network" title={t('Network')} description={t('Where your profile and posts are published')}>
-              <NetworkRelaysSection />
-            </Group>
-            <Group id="settings-account" title={t('Account')}>
-              <Section id="connected-apps" title={t('Connected apps')} description={t('Use this account in other Nostr apps')}>
-                <ConnectedApps />
-              </Section>
-              <StorageSection />
-              <AboutSection />
-              <AppsSection />
-            </Group>
+            {GROUPS.map(group => (
+              <Group key={group.id} id={`settings-${group.id.toLowerCase()}`} title={t(group.id)} description={group.description && t(group.description)}>
+                {group.id === 'General' && <><ProfileCard /><SetupCard /></>}
+                {SECTIONS.filter(section => section.group === group.id).map(section => <Fragment key={section.id}>{section.render(user.pubkey)}</Fragment>)}
+              </Group>
+            ))}
           </main>
         </div>
       )}
     </div>
+  );
+}
+
+/** Settings on a phone: the profile, a search, and the sections as a short list to open. */
+function SettingsIndex() {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLocaleLowerCase();
+  const found = SECTIONS.flatMap((section): { section: SettingsSection; hit?: string }[] => {
+    if (!term || t(section.title).toLocaleLowerCase().includes(term)) return [{ section }];
+    const hit = section.words.map(word => t(word)).find(word => word.toLocaleLowerCase().includes(term));
+    return hit ? [{ section, hit }] : [];
+  });
+  const rows = (list: typeof found) => (
+    <ul className="divide-y overflow-hidden rounded-2xl border bg-card shadow-sm">
+      {list.map(({ section, hit }) => (
+        <li key={section.id}>
+          <Link to={`?s=${section.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-amber-700 dark:text-amber-300">
+              <section.icon className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t(section.title)}</span>
+              {hit && <span className="block truncate text-sm text-muted-foreground">{hit}</span>}
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <main className="mx-auto w-full min-w-0 max-w-2xl space-y-5 px-4 pt-4 pb-8">
+      <ProfileCard />
+      <SetupCard />
+      <div className="relative">
+        <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+        <Input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('Search settings')} placeholder={t('Search settings')}
+          className="h-12 rounded-full bg-card ps-11" />
+      </div>
+      {term ? (
+        found.length ? rows(found) : (
+          <div className="rounded-2xl border border-dashed bg-card px-6 py-10 text-center">
+            <p className="text-muted-foreground">{t('No results')}</p>
+          </div>
+        )
+      ) : GROUPS.map(group => (
+        <section key={group.id} aria-labelledby={`settings-list-${group.id}`} className="space-y-2">
+          <h2 id={`settings-list-${group.id}`} className="px-1 font-display text-sm font-bold tracking-wide text-muted-foreground uppercase">{t(group.id)}</h2>
+          {rows(found.filter(({ section }) => section.group === group.id))}
+        </section>
+      ))}
+    </main>
   );
 }
 

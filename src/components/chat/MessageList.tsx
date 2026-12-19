@@ -13,6 +13,7 @@ import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { MessageThread, ReplyCount } from '@/components/chat/MessageThread';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
+import { SelectableRow } from '@/components/chat/MessageSelection';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { ALBUM_MAX, albumOf } from '@/lib/dm/album';
 import { AlbumContext } from '@/lib/dm/albumContext';
@@ -417,6 +418,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
                             <span aria-hidden="true" className="h-px flex-1 bg-amber-600/30 dark:bg-amber-400/30" />
                           </p>
                         )}
+                        <SelectableRow messages={row.messages} mine={message.pubkey === me}>
                         {row.messages.length > 1 ? (
                           <AlbumGroup
                             messages={row.messages}
@@ -445,6 +447,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
                             onJump={jumpTo}
                           />
                         )}
+                        </SelectableRow>
                         {threadMessage && (
                           <div className={cn('flex px-2 md:px-4', message.pubkey === me ? 'justify-end' : conversation.isGroup && 'ps-12 md:ps-14')}>
                             <button

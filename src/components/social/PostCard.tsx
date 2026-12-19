@@ -18,7 +18,7 @@ import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
-import { BookmarkMenuItem } from '@/components/social/Lists';
+import { BookmarkMenuItem, PinMenuItem } from '@/components/social/Lists';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapButton } from '@/components/social/ZapButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -426,6 +426,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
             <Link2 /> {t('Copy link')}
           </DropdownMenuItem>
           {user && (event.kind === NOTE || event.kind === POLL) && <BookmarkMenuItem event={event} />}
+          {mine && event.kind === NOTE && <PinMenuItem event={event} />}
           {user && (
             <DropdownMenuItem onSelect={() => setReminding(true)}>
               {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}

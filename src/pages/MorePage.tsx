@@ -1,5 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight, Settings, Network, Trophy } from 'lucide-react';
+import { ChevronRight, type LucideIcon, Settings, Network, Trophy } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -76,7 +77,21 @@ const CATALOG: Record<string, Entry> = {
   '/wallet': { group: 'apps', tone: TONE.orange },
 };
 
-const card = 'rounded-2xl border bg-background/60 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
+/** One look for every tile, in the theme's own colours. */
+const tile = 'relative flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border bg-card p-4 text-start shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
+
+/** What a tile shows: its name above its icon. */
+function TileFace({ label, icon: Icon, tone, children }: { label: string; icon: LucideIcon; tone: string; children?: ReactNode }) {
+  return (
+    <>
+      <span className="break-words text-lg font-semibold leading-tight">{label}</span>
+      <span aria-hidden="true" className={cn('grid size-9 place-items-center rounded-xl', tone)}>
+        <Icon className="size-6 stroke-[2.4]" />
+      </span>
+      {children}
+    </>
+  );
+}
 
 function Count({ item }: { item: SocialNavItem }) {
   if (!item.badge) return null;
@@ -90,12 +105,10 @@ function Count({ item }: { item: SocialNavItem }) {
 function Tile({ item, entry }: { item: SocialNavItem; entry: Entry }) {
   return (
     <li className="min-w-0">
-      <Link to={item.href ?? item.to} className={cn(card, 'relative flex h-full min-h-28 flex-col justify-between gap-4 rounded-3xl border-black/[.07] bg-white p-4 shadow-xs dark:border-white/[.055] dark:bg-[#222] dark:hover:bg-neutral-800')}>
-        <span className="break-words text-lg font-semibold leading-tight">{item.label}</span>
-        <span aria-hidden="true" className={cn('grid size-9 place-items-center rounded-xl', entry.tone)}>
-          <item.icon className="size-6 stroke-[2.4]" />
-        </span>
-        {!!item.badge && <span className="absolute end-4 bottom-4"><Count item={item} /></span>}
+      <Link to={item.href ?? item.to} className={tile}>
+        <TileFace label={item.label} icon={item.icon} tone={entry.tone}>
+          {!!item.badge && <span className="absolute end-4 bottom-4"><Count item={item} /></span>}
+        </TileFace>
       </Link>
     </li>
   );
@@ -134,14 +147,13 @@ export function MorePage() {
       </PageHeader>
       <main className="mx-auto max-w-5xl px-4 py-4 md:px-8 md:py-6">
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-          <li className="min-w-0"><Link to="/buzz-connect" className={cn(card, 'flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl bg-card p-4 text-start')}><span className="text-lg font-semibold">{t('Buzz Connect')}</span><span className={cn('grid size-9 place-items-center rounded-xl', TONE.amber)}><Network aria-hidden="true" className="size-6" /></span></Link></li>
+          <li className="min-w-0">
+            <Link to="/buzz-connect" className={tile}><TileFace label={t('Buzz Connect')} icon={Network} tone={TONE.amber} /></Link>
+          </li>
           {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
           <li className="min-w-0">
             <MobileSupporters>
-              <button type="button" className={cn(card, 'flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border-black/[.07] bg-white p-4 text-start shadow-xs dark:border-white/[.055] dark:bg-[#222] dark:hover:bg-neutral-800')}>
-                <span className="break-words text-lg font-semibold leading-tight">{t('Supporters')}</span>
-                <span aria-hidden="true" className={cn('grid size-9 place-items-center rounded-xl', TONE.amber)}><Trophy className="size-6 stroke-[2.4]" /></span>
-              </button>
+              <button type="button" className={tile}><TileFace label={t('Supporters')} icon={Trophy} tone={TONE.amber} /></button>
             </MobileSupporters>
           </li>
         </ul>
@@ -152,7 +164,7 @@ export function MorePage() {
             return (
               <section key={group} aria-labelledby={`more-${group}`}>
                 <h2 id={`more-${group}`} className="mb-2 px-1 text-lg font-semibold">{groupTitle(group)}</h2>
-                <ul className="divide-y overflow-hidden rounded-3xl border bg-card dark:divide-white/[.07] dark:border-white/[.055] dark:bg-[#222]">
+                <ul className="divide-y overflow-hidden rounded-3xl border bg-card">
                   {rows.map(({ item, entry }) => (
                     <li key={item.to}>
                       <Link to={item.href ?? item.to} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
@@ -161,7 +173,7 @@ export function MorePage() {
                         </span>
                         <span className="flex-1 font-medium">{item.label}</span>
                         <Count item={item} />
-                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground rtl:rotate-180" />
                       </Link>
                     </li>
                   ))}
