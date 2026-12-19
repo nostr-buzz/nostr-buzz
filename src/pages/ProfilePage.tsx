@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
-import { FeedEmpty, FeedList } from '@/components/social/FeedList';
+import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
 import { SubscriberPosts } from '@/components/social/Subscriptions';
@@ -112,7 +112,12 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
             onMore={() => {
               if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
             }}
-            empty={<FeedEmpty>{blocked ? t('You blocked this person.') : tab === 'replies' ? t('No replies yet.') : tab === 'reposts' ? t('No reposts yet.') : t('No posts yet.')}</FeedEmpty>}
+            onRefresh={blocked ? undefined : () => feed.refetch()}
+            failed={feed.isError}
+            empty={<FeedEmpty>
+              <p>{blocked ? t('You blocked this person.') : tab === 'replies' ? t('No replies yet.') : tab === 'reposts' ? t('No reposts yet.') : t('No posts yet.')}</p>
+              {!blocked && <RetryButton onRetry={() => feed.refetch()} />}
+            </FeedEmpty>}
           />}
         </Tabs.Content>
       </Tabs.Root>

@@ -216,6 +216,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               mediaSizes={media.sizes}
               mediaAlts={media.alts}
               hashtags
+              clamp={!focus}
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
             />
