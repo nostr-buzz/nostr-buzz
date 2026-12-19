@@ -26,6 +26,8 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { compactCount } from '@/lib/social/notes';
+import { useFollowerCount } from '@/hooks/useFollowerCount';
 import { useFollows } from '@/hooks/useFollows';
 import { useOpenGoal } from '@/hooks/useGoals';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
@@ -69,6 +71,7 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
   const { user } = useCurrentUser();
   const author = useAuthor(pubkey);
   const theirFollows = useFollows(pubkey);
+  const followerCount = useFollowerCount(pubkey);
   const navigate = useNavigate();
   const { toast } = useToast();
   const isMe = user?.pubkey === pubkey;
@@ -201,7 +204,9 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
           <Link to={`/${npub}?list=following`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
             {theirFollows.data && <strong>{theirFollows.data.length.toLocaleString()} </strong>}{t('Following')}
           </Link>
-          <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('Followers')}</Link>
+          <Link to={`/${npub}?list=followers`} className="rounded py-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            {!!followerCount && <strong>{compactCount(followerCount)} </strong>}{t('Followers')}
+          </Link>
         </nav>
 
         {/* Someone else's page has six or seven actions: two even rows on a phone, one row from sm up. */}
