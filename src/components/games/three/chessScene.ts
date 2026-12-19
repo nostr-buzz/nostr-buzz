@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { BoardStage, glow, label, slab, wood } from './stage';
+import { BoardStage, glow, label, slab, wood, compact } from './stage';
 
 const FILES = 'abcdefgh';
 /** Pieces are a little smaller than their own drawing, so tall ones don't hide the row behind. */
@@ -136,7 +136,7 @@ export class ChessScene {
   private seated?: boolean;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.stage = new BoardStage(canvas, { fov: 34, position: [0, 13.9, 9.6], target: [0, 0, 0.5], aspect: 1.1, reach: 7, fit: [9.3, 9.3, 1.5] });
+    this.stage = new BoardStage(canvas, { fov: 34, position: compact() ? [0, 14, 6.6] : [0, 13.9, 9.6], target: [0, 0, 0.5], aspect: compact() ? 1.12 : 1.2, reach: 7, fit: [9.3, 9.3, 1.2] });
     const { root } = this.stage;
 
     const frame = slab(9.3, 9.3, 0.5, 0.35, wood('#5b3520', '#1c0d06', 3, { roughness: 0.45 }));

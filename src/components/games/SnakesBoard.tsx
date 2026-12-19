@@ -66,7 +66,7 @@ export function SnakesBoard({ state, className }: { state: DiceState<Board>; cla
   }, [scene, board.pos, roll, last.id]);
 
   return (
-    <BoardFrame aspect={1.25} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
+    <BoardFrame aspect={1.25} compactAspect={1.04} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
     <div className={cn('w-full select-none')} dir="ltr">
       <svg viewBox="0 0 100 100" className="w-full overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10" role="img" aria-label={t('Snakes and Ladders board')}>
         {Array.from({ length: SNAKES_END }, (_, index) => {

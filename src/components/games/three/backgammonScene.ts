@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { BoardStage, Dice, glow, label, slab, wood } from './stage';
+import { BoardStage, Dice, glow, label, slab, wood, compact } from './stage';
 
 const WIDTH = 15;
 const DEPTH = 12;
@@ -61,8 +61,13 @@ export class BackgammonScene {
   private stopPulse?: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.stage = new BoardStage(canvas, { fov: 34, position: [0, 21.2, 11.6], target: [0, 0, 0.35], aspect: 1.6, reach: 10, fit: [WIDTH + 0.5, DEPTH + 0.5, 0.6] });
+    // On a phone the board stands on its short side, so it fills the tall screen.
+    const upright = compact();
+    this.stage = new BoardStage(canvas, upright
+      ? { fov: 34, position: [0, 22, 4.6], target: [0, 0, 0.2], aspect: 0.84, reach: 10, fit: [DEPTH + 0.5, WIDTH + 0.5, 0.6] }
+      : { fov: 34, position: [0, 21.2, 11.6], target: [0, 0, 0.35], aspect: 1.6, reach: 10, fit: [WIDTH + 0.5, DEPTH + 0.5, 0.6] });
     const { root } = this.stage;
+    if (upright) root.rotation.y = -Math.PI / 2;
     const walnut = wood('#5a3420', '#1d0e07', 21);
     root.add(slab(WIDTH + 0.5, DEPTH + 0.5, 0.5, 0.35, walnut));
 
@@ -110,6 +115,7 @@ export class BackgammonScene {
       this.marks.set(number, mark);
       const text = label(String(number), 0.5, 'rgba(255, 244, 214, 0.6)', 600);
       text.position.set(x, FLOOR, far ? -0.33 : 0.33);
+      if (upright) text.rotation.z = Math.PI / 2;
       const reach = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.5, DEPTH / 2 - 0.9), unseen());
       reach.position.set(x, 0.25, far ? -DEPTH / 4 - 0.3 : DEPTH / 4 + 0.3);
       this.stage.pickable(reach, String(number));

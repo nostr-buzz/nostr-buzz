@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { BoardStage, Dice, glow, label, pawn, slab, wood } from './stage';
+import { BoardStage, Dice, glow, label, pawn, slab, wood, compact } from './stage';
 
 export interface LudoPiece {
   player: number;
@@ -48,7 +48,7 @@ export class LudoScene {
   private stopPulse?: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.stage = new BoardStage(canvas, { fov: 34, position: [0, 27.6, 16.9], target: [0, 0, 0.5], aspect: 1.25, reach: 11, fit: [16.4, 16.4, 1] });
+    this.stage = new BoardStage(canvas, { fov: 34, position: compact() ? [0, 27.6, 7] : [0, 27.6, 16.9], target: [0, 0, 0.5], aspect: compact() ? 1.04 : 1.25, reach: 11, fit: [16.4, 16.4, 1] });
     const frame = slab(16.4, 16.4, 0.6, 0.5, wood('#5d3a22', '#1f0f07', 13));
     frame.position.y = -0.02;
     const felt = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.MeshStandardMaterial({ color: '#f5efe2', roughness: 0.9 }));

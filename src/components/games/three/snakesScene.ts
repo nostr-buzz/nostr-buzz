@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { BoardStage, Dice, pawn, slab, wood } from './stage';
+import { BoardStage, Dice, pawn, slab, wood, compact } from './stage';
 
 export interface SnakesView {
   /** Each player's square (0: not on the board yet). */
@@ -83,7 +83,7 @@ export class SnakesScene {
   private built = false;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.stage = new BoardStage(canvas, { fov: 34, position: [0, 19.6, 12.1], target: [0, 0, 0.45], aspect: 1.25, reach: 8, fit: [11.7, 11.7, 0.9] });
+    this.stage = new BoardStage(canvas, { fov: 34, position: compact() ? [0, 19.6, 5] : [0, 19.6, 12.1], target: [0, 0, 0.45], aspect: compact() ? 1.04 : 1.25, reach: 8, fit: [11.7, 11.7, 0.9] });
     const { root } = this.stage;
     const frame = slab(11.7, 11.7, 0.5, 0.4, wood('#6b3f1f', '#24120a', 5));
     frame.position.y = -0.02;
