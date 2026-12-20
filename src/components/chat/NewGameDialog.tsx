@@ -16,15 +16,14 @@ import type { Conversation } from '@/lib/dm/types';
 import { GameIcon } from '@/components/games/GameIcon';
 import { gameHint, gameName } from '@/lib/games/names';
 import { chessStartTemplate } from '@/lib/games/chess';
-import { BACKGAMMON, LUDO, newDiceGame, SNAKES } from '@/lib/games/dice';
+import { BACKGAMMON, newDiceGame } from '@/lib/games/dice';
 import { hokmStartTemplate } from '@/lib/games/hokm';
 import { gameInviteText, MAX_PLAYERS, startTemplate } from '@/lib/games/combs';
 import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 
-type Choice = 'combs' | 'chess' | 'backgammon' | 'ludo' | 'snakes' | 'hokm';
-const CHOICES: Choice[] = ['combs', 'chess', 'backgammon', 'ludo', 'snakes', 'hokm'];
-const DICE_TAGS = { backgammon: BACKGAMMON, ludo: LUDO, snakes: SNAKES } as const;
+type Choice = 'combs' | 'chess' | 'backgammon' | 'hokm';
+const CHOICES: Choice[] = ['combs', 'chess', 'backgammon', 'hokm'];
 
 /** Start a game with people from this chat. The game goes to the chat as a card. */
 export function NewGameDialog({ conversation, onClose }: { conversation: Conversation; onClose(): void }) {
@@ -62,7 +61,7 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
       const template = game === 'chess' ? chessStartTemplate(me, picked[0])
         : game === 'combs' ? startTemplate(me, picked)
         : game === 'hokm' ? hokmStartTemplate(me, picked)
-        : await newDiceGame(DICE_TAGS[game], user, picked);
+        : await newDiceGame(BACKGAMMON, user, picked);
       const event: NostrEvent = await user.signer.signEvent(template);
       await publishGame(nostr, queryClient, event.id, event);
       await sendText(conversation.id, gameInviteText(event.id, game));

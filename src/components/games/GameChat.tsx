@@ -1,8 +1,10 @@
-import { Phone, SendHorizontal, Video } from 'lucide-react';
+import { Loader2, Phone, SendHorizontal, Video } from 'lucide-react';
 import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName } from '@/components/chat/UserAvatar';
+import { GameCallPanel } from '@/components/games/GameCall';
+import type { GameCallMedia, GameCallState } from '@/hooks/useGameCall';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -15,8 +17,9 @@ import { cn } from '@/lib/utils';
 /**
  * The game's own chat, beside the board: it lasts as long as the game. With one opponent it
  * also starts a voice or video call, which stays in a small window so the board is still seen.
+ * With more players the call is the table's own, shown at the top of the chat.
  */
-export function GameChat({ messages, me, others, canSend, onSend, active, className }: {
+export function GameChat({ messages, me, others, canSend, onSend, active, call, media, players, className }: {
   messages: readonly GameChatMessage[];
   me: string;
   /** The other players. */
@@ -25,6 +28,11 @@ export function GameChat({ messages, me, others, canSend, onSend, active, classN
   onSend: (text: string) => Promise<void>;
   /** The chat was opened over the board (small windows): its box takes the keyboard. */
   active: boolean;
+  /** The table's call, in a game of more than two. */
+  call?: GameCallState;
+  media?: GameCallMedia;
+  /** Everyone at the table, in the order of their seats. */
+  players?: readonly string[];
   className?: string;
 }) {
   const calls = useCalls();
@@ -67,7 +75,20 @@ export function GameChat({ messages, me, others, canSend, onSend, active, classN
             </Button>
           </>
         )}
+        {call && !call.invite && !call.room && calls.supported && (
+          <>
+            <Button variant="ghost" size="icon" className="size-9 rounded-full" disabled={!call.able || call.busy} aria-label={t('Voice call')} title={t('Voice call')}
+              onClick={() => void call.start(false)}>
+              {call.busy ? <Loader2 className="animate-spin" /> : <Phone />}
+            </Button>
+            <Button variant="ghost" size="icon" className="size-9 rounded-full" disabled={!call.able || call.busy} aria-label={t('Video call')} title={t('Video call')}
+              onClick={() => void call.start(true)}>
+              <Video />
+            </Button>
+          </>
+        )}
       </header>
+      {call && players && <GameCallPanel call={call} media={media} players={players} me={me} />}
       <ScrollArea className="min-h-0 flex-1" viewportClassName="flex flex-col">
         {messages.length === 0 ? (
           <p className="m-auto max-w-56 px-4 py-8 text-center text-sm text-muted-foreground">{t('Only for this game. Gone when it ends.')}</p>

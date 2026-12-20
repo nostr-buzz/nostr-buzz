@@ -39,8 +39,6 @@ const WORDS: Record<string, [fa: string, ar: string]> = {
   '🐝 Invited you to play Combs': ['🐝 شما را به بازی Combs دعوت کرد', '🐝 دعاك للعب Combs'],
   '♟️ Invited you to play chess': ['♟️ شما را به شطرنج دعوت کرد', '♟️ دعاك للعب الشطرنج'],
   '🎲 Invited you to play backgammon': ['🎲 شما را به تخته‌نرد دعوت کرد', '🎲 دعاك للعب الطاولة'],
-  '🎲 Invited you to play Ludo': ['🎲 شما را به منچ دعوت کرد', '🎲 دعاك للعب اللودو'],
-  '🐍 Invited you to play Snakes and Ladders': ['🐍 شما را به مار و پله دعوت کرد', '🐍 دعاك للعب السلم والثعبان'],
   '🃏 Invited you to play Hokm': ['🃏 شما را به حکم دعوت کرد', '🃏 دعاك للعب الحُكم'],
   '{count} new messages': ['{count} پیام تازه', 'رسائل جديدة: {count}'],
   'New reaction': ['واکنش تازه', 'تفاعل جديد'],

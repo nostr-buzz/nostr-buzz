@@ -1,12 +1,13 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useQuery } from '@tanstack/react-query';
-import { Handshake, Loader2, LogOut, MessageCircle, SkipForward, Trophy, Zap } from 'lucide-react';
+import { Handshake, Loader2, LogOut, MessageCircle, Mic, MicOff, Phone, PhoneOff, SkipForward, Trophy, Zap } from 'lucide-react';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ChessBoard } from '@/components/games/ChessBoard';
 import { CombsBoard } from '@/components/games/CombsBoard';
 import { DicePanel } from '@/components/games/DicePanel';
+import { GameCallSound } from '@/components/games/GameCall';
 import { GameChat } from '@/components/games/GameChat';
 import { HokmPanel } from '@/components/games/HokmPanel';
 import { GameIcon } from '@/components/games/GameIcon';
@@ -29,10 +30,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useGame } from '@/hooks/useGame';
+import { callPeople, switchDevice, useGameCall } from '@/hooks/useGameCall';
 import { useGameChat } from '@/hooks/useGameChat';
+import { type MeetingParticipant, useRoomMedia } from '@/components/meeting/useMeetingMedia';
 import { useToast } from '@/hooks/useToast';
 import type { AnyAction, Game } from '@/lib/games';
-import { LUDO_DONE } from '@/lib/games/dice';
 import type { ChessEnd } from '@/lib/games/chess';
 import { PLAYER_COLORS, TIMEOUT_SECONDS } from '@/lib/games/combs';
 import { fetchGameAwards } from '@/lib/games/points';
@@ -63,8 +65,6 @@ function endReason(end: ChessEnd | undefined): string | undefined {
 const BOARD_SHAPES: Record<Game['type'], [aspect: number, chrome: number]> = {
   chess: [1.2, 11],
   combs: [1.26, 11.5],
-  snakes: [1.25, 14.75],
-  ludo: [1.25, 14.75],
   backgammon: [1.6, 14.75],
   hokm: [1.42, 13.5],
 };
@@ -102,6 +102,11 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   const chatting = !!state && myIndex !== -1 && !state.finished && seats.length > 1;
   const chat = useGameChat(gameId, seats, { open: chatting, over: !!state?.finished });
   const others = useMemo(() => seats.filter((pubkey) => pubkey !== me), [seats, me]);
+  // With more than one other player the call is the table's own: anyone starts it, the rest join.
+  const table = chatting && others.length > 1;
+  const call = useGameCall(gameId, seats, { open: table, over: !!state?.finished });
+  const media = useRoomMedia(call.room);
+  const voices = useMemo(() => new Map(callPeople(media, seats, me).map(({ pubkey, person }) => [pubkey, person])), [media, seats, me]);
   const newest = chat.messages.at(-1);
   // On a small window the chat opens over the board; `seen` is the newest message read there.
   const [talking, setTalking] = useState(false);
@@ -143,7 +148,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
       <DialogContent data-game-window="" className="max-sm:[&_[data-slot=dialog-body]]:-mx-6 max-sm:[&_[data-slot=dialog-body]]:px-6 sm:w-(--game-width) sm:max-w-[calc(100%-2rem)] lg:w-(--game-wide)"
         style={{ '--board-extra': `${extra}rem`, '--game-width': width, '--game-wide': chatting ? `calc(${width} + ${CHAT_WIDTH + CHAT_GAP}rem)` : width } as CSSProperties}>
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-10 text-start">
-          <DialogTitle className="flex items-center gap-2 font-display text-xl max-sm:flex-1">
+          <DialogTitle className="flex items-center gap-2 font-display text-xl whitespace-nowrap max-sm:flex-1">
             <GameIcon type={game?.type} className="size-5 text-amber-500" />
             {gameName(game?.type)}
           </DialogTitle>
@@ -187,6 +192,23 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
               {unread && <span className="absolute end-0.5 top-0.5 size-2.5 rounded-full bg-amber-500 ring-2 ring-background motion-safe:animate-pulse" aria-hidden="true" />}
             </Button>
           )}
+          {table && call.room && media ? (
+            // On a small window the call's switches stay in reach while the chat is closed.
+            <>
+              <Button variant={media.local.micEnabled ? 'secondary' : 'outline'} size="icon" className="size-8 rounded-full lg:hidden" aria-pressed={!media.local.micEnabled}
+                aria-label={media.local.micEnabled ? t('Mute microphone') : t('Unmute microphone')} title={media.local.micEnabled ? t('Mute microphone') : t('Unmute microphone')}
+                onClick={() => call.room && void switchDevice(call.room, 'microphone', !media.local.micEnabled)}>
+                {media.local.micEnabled ? <Mic /> : <MicOff />}
+              </Button>
+              <Button variant="destructive" size="icon" className="size-8 rounded-full lg:hidden" aria-label={t('Hang up')} title={t('Hang up')} onClick={call.leave}>
+                <PhoneOff />
+              </Button>
+            </>
+          ) : table && call.invite ? (
+            <Button size="sm" className="rounded-full bg-emerald-600 text-white hover:bg-emerald-700 lg:hidden" disabled={!call.able || call.busy} onClick={() => void call.join()}>
+              {call.busy ? <Loader2 className="animate-spin" /> : <Phone />} {t('Join')}
+            </Button>
+          ) : null}
           {inPlay && playing && (
             <Button variant="ghost" size="icon" className="size-8 rounded-full text-destructive hover:text-destructive" aria-label={t('Leave game')} title={t('Leave game')} onClick={() => setLeaving(true)}>
               <LogOut />
@@ -204,7 +226,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
             <p className="py-10 text-center text-sm text-muted-foreground">{t('Game not found')}</p>
           ) : (
             <>
-              <Players game={game} me={me} />
+              <Players game={game} me={me} voices={voices} />
               {game.type === 'chess' ? (
                 <ChessBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending}
                   onMove={(move) => run({ type: 'move', move })} />
@@ -231,10 +253,12 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
         {chatting && (
           // Beside the board on a wide window. On a small one it covers the board while open.
           <aside className={cn('lg:relative lg:block lg:w-(--chat-width) lg:shrink-0', talking ? 'absolute inset-0 z-10 bg-background max-sm:-inset-x-6 max-sm:px-6 max-lg:motion-safe:animate-in max-lg:motion-safe:fade-in max-lg:motion-safe:slide-in-from-bottom-2 max-lg:motion-safe:duration-200' : 'max-lg:hidden')}>
-            <GameChat messages={chat.messages} me={me} others={others} canSend={chat.canSend} onSend={chat.send} active={talking} className="h-full lg:absolute lg:inset-0 lg:h-auto" />
+            <GameChat messages={chat.messages} me={me} others={others} canSend={chat.canSend} onSend={chat.send} active={talking}
+              call={table ? call : undefined} media={media} players={seats} className="h-full lg:absolute lg:inset-0 lg:h-auto" />
           </aside>
         )}
         </div>
+        <GameCallSound media={media} />
         {(needsJoin || stalled) && (
           <DialogFooter className="gap-2">
             {needsJoin && (
@@ -272,7 +296,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   );
 }
 
-function Players({ game, me }: { game: Game; me: string }) {
+function Players({ game, me, voices }: { game: Game; me: string; voices: ReadonlyMap<string, MeetingParticipant> }) {
   const { state } = game;
   const inPlay = state.started && !state.finished;
   return (
@@ -283,7 +307,7 @@ function Players({ game, me }: { game: Game; me: string }) {
             inPlay && state.turn === index && 'border-amber-500 bg-amber-50 dark:bg-amber-400/10',
             !state.active[index] && 'opacity-50')}
           aria-current={inPlay && state.turn === index ? 'step' : undefined}>
-          <span className="relative shrink-0">
+          <span className={cn('relative shrink-0 rounded-full ring-2 ring-transparent transition-shadow motion-reduce:transition-none', voices.get(pubkey)?.speaking && voices.get(pubkey)?.micEnabled && 'ring-emerald-500')}>
             <UserAvatar pubkey={pubkey} className="size-8" />
             <span className="absolute -end-1 -bottom-1 flex size-4 items-center justify-center rounded-full text-[0.625rem] font-bold text-stone-900 ring-2 ring-background"
               style={{ background: PLAYER_COLORS[index] }} aria-hidden="true">
@@ -298,12 +322,15 @@ function Players({ game, me }: { game: Game; me: string }) {
               {!state.joined.includes(pubkey) ? t('Invited') : !state.active[index] ? t('Left')
                 : game.type === 'chess' ? (index === game.state.setup.white ? t('White') : t('Black'))
                 : game.type === 'combs' ? tf('{n} cells', { n: game.state.scores[index] })
-                : game.type === 'snakes' ? tf('Square {n}', { n: game.state.board.pos[index] })
                 : game.type === 'hokm' ? tf('{n} tricks', { n: game.state.tricks[index % 2] })
-                : game.type === 'ludo' ? tf('{n} home', { n: game.state.board.tokens[index].filter((pos) => pos === LUDO_DONE).length })
                 : tf('{n} off', { n: game.state.board.off[index] })}
             </span>
           </span>
+          {voices.has(pubkey) && (
+            <span className="shrink-0 text-muted-foreground" role="img" aria-label={voices.get(pubkey)?.micEnabled ? t('Microphone on') : t('Microphone off')}>
+              {voices.get(pubkey)?.micEnabled ? <Mic className="size-3.5" /> : <MicOff className="size-3.5" />}
+            </span>
+          )}
         </li>
       ))}
     </ul>

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { BoardStage, glow, label, slab, wood, compact } from './stage';
 
 const FILES = 'abcdefgh';
-/** Pieces are a little smaller than their own drawing, so tall ones don't hide the row behind. */
-const SCALE = 0.74;
+/** Pieces are a little smaller than their own drawing, so tall ones don't hide the row behind. On a phone the board is seen from higher up, which leaves room for bigger ones. */
+const SCALE = compact() ? 0.86 : 0.74;
 const TOP = 0.001;
 
 export interface ChessView {
@@ -136,7 +136,7 @@ export class ChessScene {
   private seated?: boolean;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.stage = new BoardStage(canvas, { fov: 34, position: compact() ? [0, 14, 6.6] : [0, 13.9, 9.6], target: [0, 0, 0.5], aspect: compact() ? 1.12 : 1.2, reach: 7, fit: [9.3, 9.3, 1.2] });
+    this.stage = new BoardStage(canvas, { fov: 34, position: compact() ? [0, 14, 5.2] : [0, 13.9, 9.6], target: [0, 0, compact() ? 0.15 : 0.5], aspect: compact() ? 1 : 1.2, reach: 7, fit: [9.3, 9.3, compact() ? 0.6 : 1.2] });
     const { root } = this.stage;
 
     const frame = slab(9.3, 9.3, 0.5, 0.35, wood('#5b3520', '#1c0d06', 3, { roughness: 0.45 }));

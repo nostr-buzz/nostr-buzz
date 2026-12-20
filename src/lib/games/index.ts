@@ -3,8 +3,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { type ChessAction, chessActionTemplate, type ChessState, replayChess } from '@/lib/games/chess';
 import { actionTemplate, type GameAction, type GameState, parseStart, replayGame } from '@/lib/games/combs';
 import {
-  type BackgammonBoard, type DiceContext, type DicePlay, type DiceState, diceTemplate, type LudoBoard, parseDiceStart, replayDice,
-  sha256Hex, type SnakesBoard,
+  type BackgammonBoard, type DiceContext, type DicePlay, type DiceState, diceTemplate, parseDiceStart, replayDice, sha256Hex,
 } from '@/lib/games/dice';
 import { type HokmState, hokmStepTemplate, parseHokmStart, replayHokm } from '@/lib/games/hokm';
 import { parseChessStart } from '@/lib/games/starts';
@@ -13,16 +12,14 @@ import { parseChessStart } from '@/lib/games/starts';
 export type Game =
   | { type: 'combs'; state: GameState }
   | { type: 'chess'; state: ChessState }
-  | { type: 'snakes'; state: DiceState<SnakesBoard> }
-  | { type: 'ludo'; state: DiceState<LudoBoard> }
   | { type: 'backgammon'; state: DiceState<BackgammonBoard> }
   | { type: 'hokm'; state: HokmState };
-export type DiceGameOf = Extract<Game, { type: 'snakes' | 'ludo' | 'backgammon' }>;
+export type DiceGameOf = Extract<Game, { type: 'backgammon' }>;
 /** In Hokm: naming the trump suit, or playing a card. */
 export type HokmPlay = { type: 'trump'; suit: string } | { type: 'card'; card: string };
 export type AnyAction = GameAction | ChessAction | DicePlay | HokmPlay;
 
-export const isDice = (game: Game): game is DiceGameOf => game.type === 'snakes' || game.type === 'ludo' || game.type === 'backgammon';
+export const isDice = (game: Game): game is DiceGameOf => game.type === 'backgammon';
 
 /** `dealer`: the server key that deals Hokm; without it a game of Hokm shows as not dealt yet. */
 export function replayAny(start: NostrEvent, events: readonly NostrEvent[], verify: (event: NostrEvent) => boolean, dealer = ''): Game | undefined {
@@ -31,7 +28,8 @@ export function replayAny(start: NostrEvent, events: readonly NostrEvent[], veri
   const chess = parseChessStart(start);
   if (chess) return { type: 'chess', state: replayChess(chess, events, verify) };
   const dice = parseDiceStart(start);
-  if (dice) return { type: dice.game, state: replayDice(dice, events, { verify, sha256: sha256Hex }) } as DiceGameOf;
+  // Of the dice games only backgammon is played here: a game of another kind is not shown.
+  if (dice) return dice.game === 'backgammon' ? { type: 'backgammon', state: replayDice(dice, events, { verify, sha256: sha256Hex }) as DiceState<BackgammonBoard> } : undefined;
   const hokm = parseHokmStart(start);
   if (hokm) return { type: 'hokm', state: replayHokm(hokm, events, { verify, sha256: sha256Hex, dealer }) };
   return undefined;

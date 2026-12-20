@@ -6,8 +6,6 @@ export type GameType = Game['type'] | 'hokm';
 export function gameName(type: GameType | undefined): string {
   switch (type) {
     case 'chess': return t('Chess');
-    case 'snakes': return t('Snakes and Ladders');
-    case 'ludo': return t('Ludo');
     case 'backgammon': return t('Backgammon');
     case 'hokm': return t('Hokm');
     case 'combs': return t('Combs');
@@ -18,8 +16,6 @@ export function gameName(type: GameType | undefined): string {
 export function gameHint(type: GameType | undefined): string {
   switch (type) {
     case 'chess': return t('Checkmate wins. Sides are random.');
-    case 'snakes': return t('Roll and climb. First to 100 wins.');
-    case 'ludo': return t('Roll a 6 to start. Bring both pieces home.');
     case 'backgammon': return t('Bring your checkers home and take them off.');
     case 'hokm': return t('Two teams. Seven tricks win.');
     case 'combs': return t('Close a cell to fill it and go again.');

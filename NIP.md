@@ -597,6 +597,9 @@ The chat message is the same, with `♟️ Let's play chess on nostr.buzz` as it
 
 ### Dice games: Snakes and Ladders, Ludo, backgammon
 
+This app now offers only backgammon of these three: it neither starts nor shows games of Snakes and
+Ladders or Ludo. Their rules stay below for the points server and for other clients.
+
 These use the same kind `8193`, relays, chain of steps, leave and skip events. The dice need no
 referee. Before the game every player picks a random 64-hex seed and hashes it (SHA-256 of the hex
 text) 400 times. The last value is the player's `commit`; each move then shows the value one hash
@@ -690,8 +693,35 @@ player. For a game of more than two there is one event for each other player, sh
   NIP-09 kind `5` event (`e` tags, `["k","8194"]`). The `expiration` tag removes whatever is left.
 - These messages never appear in the ordinary chat. Who wrote to whom and when is public, as the
   game's moves already are; the text is not.
-- A call started from the game chat is an ordinary call. While a game window is open, the other
-  players may ring even if they are not followed and have no accepted chat.
+- In a game of two, a call started from the game chat is an ordinary call. While a game window is
+  open, the other players may ring even if they are not followed and have no accepted chat.
+
+A game of more than two has a call for the whole table. A player opens a room on the meeting
+service (`game-<24 hex>`, closed with a random key) and invites every other player with an event
+of the same kind that has a `call` tag and no `m`:
+
+```json
+{
+  "kind": 8194,
+  "content": "<the room's key, 32 hex characters, NIP-44 encrypted to the player>",
+  "tags": [
+    ["e", "<start id>"],
+    ["p", "<the player it is for>"],
+    ["call", "game-<24 hex>"],
+    ["call-type", "video"],
+    ["expiration", "<6 hours from now>"],
+    ["alt", "A call in a game on nostr.buzz"]
+  ]
+}
+```
+
+- `call-type` is left out of a voice call. Nothing rings: the other players see the call in the
+  game window and join it there, each under their own public key as their name in the room.
+- With several open rooms the earliest (`created_at`, then the room's name) is the game's call.
+- Whoever opened the room closes it, when they leave it empty or when the game ends, and says so
+  in one event with empty content and `["e",<start id>]`, `["call",<room>,"ended"]`. It counts
+  only from the author of the invitation. A room the service no longer knows is closed too.
+- Sound and pictures go through the meeting service (LiveKit), not through relays.
 
 ## Mini apps
 

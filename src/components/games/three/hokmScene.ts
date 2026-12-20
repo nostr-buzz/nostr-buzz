@@ -38,7 +38,7 @@ const red = (suit: string) => suit === 'H' || suit === 'D';
 /** Width and height of a card. */
 const CARD: [number, number] = [1, 1.45];
 /** How much larger a card on the table is. */
-const PLAYED = 1.3;
+const PLAYED = compact() ? 1.5 : 1.3;
 /** How round a card's corners are, in the dots of its picture. */
 const CORNER = 24;
 /** The middle of the table, from front to back. */
@@ -159,6 +159,7 @@ export class HokmScene {
   private readonly focusMark: THREE.Mesh;
   private readonly plaque: THREE.Mesh;
   private readonly lean: number;
+  private readonly small: boolean;
   private readonly size: number;
   /** Where the lower edge of the viewer's hand is. */
   private readonly near: number;
@@ -172,13 +173,15 @@ export class HokmScene {
   constructor(canvas: HTMLCanvasElement) {
     const small = compact();
     const position: [number, number, number] = small ? [0, 16, 4.6] : [0, 15, 9];
-    this.stage = new BoardStage(canvas, { fov: 34, position, target: [0, 0, 0], aspect: small ? 0.98 : 1.42, reach: 9, fit: [12.3, small ? 12.8 : 11.6, 0.5] });
+    this.stage = new BoardStage(canvas, { fov: 34, position, target: [0, 0, 0], aspect: small ? 0.83 : 1.42, reach: 9, fit: [12.3, small ? 14.8 : 11.6, 0.5] });
+    this.small = small;
     // The hand leans back until it faces the camera.
     this.lean = Math.atan2(position[2], position[1]) + 0.06;
-    this.size = small ? 1.9 : 1.22;
-    this.near = small ? 6.1 : 5.3;
+    // On a phone the hand is two rows of big cards under the table.
+    this.size = small ? 2.25 : 1.22;
+    this.near = small ? 8.3 : 5.3;
     const { root } = this.stage;
-    root.position.z = small ? -0.1 : 0.3;
+    root.position.z = small ? -1.05 : 0.3;
 
     const rim = slab(12.8, 9.6, 0.6, 1.5, wood('#5b351d', '#1c0e06', 17, { roughness: 0.42 }));
     rim.position.set(0, -0.02, MIDDLE);
@@ -309,14 +312,19 @@ export class HokmScene {
       root.remove(mesh);
     }
     const height = CARD[1] * this.size;
-    const span = Math.min(10.6, (view.hand.length - 1) * CARD[0] * this.size * 0.74);
+    // On a phone a full hand takes two rows: the first half behind, the rest in front of it.
+    const behind = this.small && view.hand.length > 7 ? Math.ceil(view.hand.length / 2) : 0;
     const up = new THREE.Vector3(0, Math.sin(this.lean), -Math.cos(this.lean));
     const out = new THREE.Vector3(0, Math.cos(this.lean), Math.sin(this.lean));
     this.focusMark.visible = false;
     view.hand.forEach((card, index) => {
       const can = view.playable.includes(card);
-      const x = view.hand.length > 1 ? -span / 2 + (span * index) / (view.hand.length - 1) : 0;
-      const rise = height / 2 + (can ? 0.3 : 0) + (view.focus === card ? 0.25 : 0);
+      const back = index < behind;
+      const row = back ? behind : view.hand.length - behind;
+      const place = back ? index : index - behind;
+      const span = Math.min(10.6, (row - 1) * CARD[0] * this.size * 0.74);
+      const x = row > 1 ? -span / 2 + (span * place) / (row - 1) : 0;
+      const rise = height / 2 + (back ? height * 0.56 : 0) + (can ? 0.3 : 0) + (view.focus === card ? 0.25 : 0);
       const to = new THREE.Vector3(x, 0.12, this.near).addScaledVector(up, rise).addScaledVector(out, index * 0.014);
       let mesh = this.hand.get(card);
       if (!mesh) {

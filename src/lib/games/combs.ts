@@ -285,8 +285,6 @@ const INVITE_NAMES = {
   combs: "🐝 Let's play Combs",
   chess: "♟️ Let's play chess",
   backgammon: "🎲 Let's play backgammon",
-  ludo: "🎲 Let's play Ludo",
-  snakes: "🐍 Let's play Snakes and Ladders",
   hokm: "🃏 Let's play Hokm",
 };
 

@@ -92,7 +92,7 @@ export function ChessBoard({ state, myIndex, canPlay, onMove, className }: {
 
   return (
     // Files always run from a to h, also in right-to-left languages.
-    <BoardFrame aspect={1.2} compactAspect={1.12} chrome={11} flat={flat} canvasRef={canvasRef} className={className}
+    <BoardFrame aspect={1.2} compactAspect={1} chrome={11} flat={flat} canvasRef={canvasRef} className={className}
       overlay={promotion && (
         <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/40" role="dialog" aria-label={t('Promote to')}>
           <div className="flex gap-2 rounded-2xl bg-background p-2 shadow-lg">

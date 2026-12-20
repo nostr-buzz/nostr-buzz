@@ -202,7 +202,7 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
   return (
     <div className="space-y-3">
       {info}
-      <BoardFrame aspect={1.42} compactAspect={0.98} chrome={13.5} flat={false} canvasRef={canvasRef}
+      <BoardFrame aspect={1.42} compactAspect={0.83} chrome={13.5} flat={false} canvasRef={canvasRef}
         overlay={(
           <>
             {choosing && <div className="absolute inset-x-0 top-[34%] mx-auto w-fit -translate-y-1/2 rounded-2xl bg-black/60 px-4 py-3 text-white shadow-lg backdrop-blur-sm">{chooser}</div>}

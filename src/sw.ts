@@ -45,8 +45,6 @@ const GAME_INVITES: Record<ReturnType<typeof invitedGame>, string> = {
   combs: '🐝 Invited you to play Combs',
   chess: '♟️ Invited you to play chess',
   backgammon: '🎲 Invited you to play backgammon',
-  ludo: '🎲 Invited you to play Ludo',
-  snakes: '🐍 Invited you to play Snakes and Ladders',
   hokm: '🃏 Invited you to play Hokm',
 };
 
