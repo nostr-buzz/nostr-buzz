@@ -7,6 +7,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import {
   clearGameChat, draftGameChat, GAME_CHAT_KIND, gameChatHeader, gameChatMessages, hasGameChat, openGameChat, putGameChat, signGameChat, subscribeGameChat,
 } from '@/lib/games/chat';
+import { endGameCall, gameCallHeader, hasGameCall, openGameCall, putGameCall } from '@/lib/games/call';
 import { GAME_RELAYS } from '@/lib/games/combs';
 import { sitWith } from '@/lib/games/table';
 import { queryRelays } from '@/lib/social/queryRelays';
@@ -49,6 +50,14 @@ export function useGameChat(gameId: string, players: readonly string[], { open, 
     const { signal } = controller;
     const filter = { kinds: [GAME_CHAT_KIND], '#e': [gameId] };
     const take = (event: NostrEvent) => {
+      // A call for the table travels the same way as its messages.
+      const call = gameCallHeader(event, gameId, everyone, me);
+      if (call) {
+        if (!verifyEvent(event)) return;
+        if (call.ended) endGameCall(gameId, call.room, call.by);
+        else if (!hasGameCall(gameId, call.room)) void openGameCall(signer, event, call).then((found) => found && !signal.aborted && putGameCall(gameId, found), () => undefined);
+        return;
+      }
       const header = gameChatHeader(event, gameId, everyone, me);
       if (!header || hasGameChat(gameId, header.id) || !verifyEvent(event)) return;
       // Not readable: nothing to show.

@@ -5,15 +5,13 @@ import { useMemo, useState } from 'react';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { BackgammonBoard } from '@/components/games/BackgammonBoard';
 import { Die } from '@/components/games/Die';
-import { LudoBoard } from '@/components/games/LudoBoard';
-import { SnakesBoard } from '@/components/games/SnakesBoard';
 import { Button } from '@/components/ui/button';
 import type { DiceGameOf } from '@/lib/games';
-import { type BackgammonStep, bgPreview, bgSequences, type DiceContext, diceFrom, ludoMovable, nextRoll } from '@/lib/games/dice';
+import { type BackgammonStep, bgPreview, bgSequences, type DiceContext, diceFrom, nextRoll } from '@/lib/games/dice';
 import { t } from '@/lib/i18n';
 
 /**
- * The board of a dice game and the player's turn: roll, then (where there is a choice) move.
+ * The backgammon board and the player's turn: roll, then move.
  * The roll is worked out on this device from the player's secret seed; nothing is sent until
  * the move is, so closing the window and coming back shows the same dice.
  */
@@ -40,20 +38,20 @@ export function DicePanel({ game, myIndex, canPlay, busy, context, onPlay }: {
       if (!context) throw new Error(t('The game is still loading.'));
       return nextRoll(state, context);
     },
-    enabled: rolled && game.type !== 'snakes' && !!context,
+    enabled: rolled && !!context,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
   });
   const dice = useMemo(
-    () => (rolled && roll.data ? diceFrom(roll.data.rand, game.type === 'backgammon' ? 2 : 1) : undefined),
-    [rolled, roll.data, game.type],
+    () => (rolled && roll.data ? diceFrom(roll.data.rand, 2) : undefined),
+    [rolled, roll.data],
   );
 
   const steps = useMemo(() => (picked?.at === at ? picked.steps : []), [picked, at]);
   const from = picked?.at === at ? picked.from : undefined;
   const options = useMemo(
-    () => (game.type === 'backgammon' && dice ? bgSequences(game.state.board, myIndex, dice) : []),
+    () => (dice ? bgSequences(game.state.board, myIndex, dice) : []),
     [game, dice, myIndex],
   );
   // What may come next, given the checkers already moved this turn.
@@ -78,35 +76,24 @@ export function DicePanel({ game, myIndex, canPlay, busy, context, onPlay }: {
 
   const lastRoll = state.roll;
   const rollButton = (
-    <Button className="rounded-full" disabled={busy || roll.isFetching} onClick={() => (game.type === 'snakes' ? onPlay('') : setRolledAt(at))}>
+    <Button className="rounded-full" disabled={busy || roll.isFetching} onClick={() => setRolledAt(at)}>
       {busy || roll.isFetching ? <Loader2 className="animate-spin" /> : <Dices />} {t('Roll')}
     </Button>
   );
 
   return (
     <div className="space-y-3">
-      {game.type === 'snakes' ? (
-        <SnakesBoard state={game.state} />
-      ) : game.type === 'ludo' ? (
-        <LudoBoard state={game.state} myIndex={myIndex} dice={dice ?? lastRoll?.dice} step={rolled ? `${at}:rolled` : at}
-          movable={dice && !busy ? ludoMovable(game.state.board, myIndex, dice[0]) : []} onPick={(token) => onPlay(String(token))} />
-      ) : (
-        <BackgammonBoard viewer={Math.max(0, myIndex)} dice={dice ?? lastRoll?.dice} step={rolled ? `${at}:rolled` : at}
+      <BackgammonBoard viewer={Math.max(0, myIndex)} dice={dice ?? lastRoll?.dice} step={rolled ? `${at}:rolled` : at}
           board={dice ? bgPreview(game.state.board, myIndex, steps, dice) : game.state.board}
           sources={dice && !busy ? [...new Set(next.map((step) => step.from))] : []}
           targets={from === undefined ? [] : next.filter((step) => step.from === from).map((step) => step.to)}
           selected={from} onPoint={onPoint} />
-      )}
 
       <div className="flex min-h-11 flex-wrap items-center justify-center gap-3" aria-live="polite">
         {dice ? (
           <>
             {dice.map((value, index) => <Die key={index} value={value} />)}
-            {game.type === 'ludo' && ludoMovable(game.state.board, myIndex, dice[0]).length === 0 && (
-              <Button variant="outline" className="rounded-full" disabled={busy} onClick={() => onPlay('pass')}>{t('No move. Pass')}</Button>
-            )}
-            {game.type === 'ludo' && ludoMovable(game.state.board, myIndex, dice[0]).length > 0 && <span className="text-sm text-muted-foreground">{t('Tap a piece')}</span>}
-            {game.type === 'backgammon' && (options.length === 0 ? (
+            {options.length === 0 ? (
               <Button variant="outline" className="rounded-full" disabled={busy} onClick={() => onPlay('')}>{t('No move. Pass')}</Button>
             ) : (
               <>
@@ -119,7 +106,7 @@ export function DicePanel({ game, myIndex, canPlay, busy, context, onPlay }: {
                   {busy && <Loader2 className="animate-spin" />} {t('Send move')}
                 </Button>
               </>
-            ))}
+            )}
           </>
         ) : canPlay ? rollButton : lastRoll ? (
           <>

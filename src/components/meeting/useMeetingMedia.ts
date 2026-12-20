@@ -104,3 +104,11 @@ export function useMeetingMedia(room: Room) {
   const store = useMemo(() => createMediaStore(room), [room]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
+
+const NO_ROOM = { subscribe: () => () => undefined, getSnapshot: () => undefined };
+
+/** The same, for a place that is not always in a room. */
+export function useRoomMedia(room: Room | null) {
+  const store = useMemo(() => (room ? createMediaStore(room) : NO_ROOM), [room]);
+  return useSyncExternalStore<ReturnType<typeof readRoom> | undefined>(store.subscribe, store.getSnapshot, store.getSnapshot);
+}
