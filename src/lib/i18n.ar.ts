@@ -3794,6 +3794,11 @@ export const ar: Record<string, string> = {
   "Your teammate is the second player you pick.": "زميلك هو ثاني لاعب تختاره.",
   "Game chat": "دردشة اللعبة",
   "Only for this game. Gone when it ends.": "لهذه اللعبة فقط. تُحذف عند انتهائها.",
+  "Prize": "الجائزة",
+  "The losing side zaps it to the winner. Just for fun.": "الخاسرون يرسلونها للفائز. للمتعة فقط.",
+  "Prize: {n} sats": "الجائزة: {n} ساتس",
+  "Your share: {n} sats. Paying is up to you.": "حصتك: {n} ساتس. الدفع اختياري.",
+  "Zap {n}": "زاب {n}",
   "Call in progress": "مكالمة جارية",
   "Could not join the call": "تعذر الانضمام إلى المكالمة",
 };

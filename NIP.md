@@ -665,6 +665,14 @@ answer `dealt`: the events, also published to the game relays) and read its key 
 
 Points for all of these follow the Combs rules; a game that ended by leaving or skipping counts after 8 steps.
 
+### Prize
+
+The start event of any game may carry `["prize","<sats>"]` (a whole number from 1 to 1000000): what
+its maker asks the losing side to zap the winners when the game ends. It is a promise among
+friends, not a rule: nothing is held or checked, and a game is complete whether or not it is paid.
+Clients show the amount, and at the end offer each loser a zap of their part (the prize split
+among the losers, each part split among the winners).
+
 ### Game chat
 
 While a game lasts, its players can talk in a chat that belongs to that game alone. A message is

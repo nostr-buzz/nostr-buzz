@@ -38,6 +38,7 @@ import type { AnyAction, Game } from '@/lib/games';
 import type { ChessEnd } from '@/lib/games/chess';
 import { PLAYER_COLORS, TIMEOUT_SECONDS } from '@/lib/games/combs';
 import { fetchGameAwards } from '@/lib/games/points';
+import { prizeOf, prizeShare } from '@/lib/games/prize';
 import { t, tf } from '@/lib/i18n';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { cn } from '@/lib/utils';
@@ -227,6 +228,12 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
           ) : (
             <>
               <Players game={game} me={me} voices={voices} />
+              {prizeOf(start) > 0 && !state.finished && (
+                <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+                  <Trophy className="size-4 text-amber-500" aria-hidden="true" />
+                  {tf('Prize: {n} sats', { n: prizeOf(start).toLocaleString() })}
+                </p>
+              )}
               {game.type === 'chess' ? (
                 <ChessBoard state={game.state} myIndex={myIndex} canPlay={myTurn && !act.isPending}
                   onMove={(move) => run({ type: 'move', move })} />
@@ -357,6 +364,9 @@ function GameEnd({ state, me, start }: { state: Game['state']; me: string; start
   const mine = awards.data?.awards.filter((award) => award.pubkey === me) ?? [];
   const total = awards.data?.totals[me];
   const lost = state.setup.players.includes(me) && !state.winners.includes(me);
+  // The prize the game was made with: the losing side pays it together, if it likes.
+  const prize = prizeOf(start);
+  const share = prizeShare(prize, state.setup.players.length - state.winners.length, state.winners.length);
 
   return (
     <section className="space-y-3 rounded-2xl bg-amber-50 p-4 dark:bg-amber-400/10" aria-label={t('Points')}>
@@ -372,12 +382,24 @@ function GameEnd({ state, me, start }: { state: Game['state']; me: string; start
           </span>
         )}
       </div>
-      {lost && state.winners.map((winner) => <ZapWinner key={winner} winner={winner} start={start} onPaid={recheck} />)}
+      {share > 0 && (
+        <p className="text-sm">
+          {tf('Prize: {n} sats', { n: prize.toLocaleString() })}
+          {lost && <> · {tf('Your share: {n} sats. Paying is up to you.', { n: (share * state.winners.length).toLocaleString() })}</>}
+        </p>
+      )}
+      {lost && state.winners.map((winner) => <ZapWinner key={winner} winner={winner} start={start} sats={share} onPaid={recheck} />)}
     </section>
   );
 }
 
-function ZapWinner({ winner, start, onPaid }: { winner: string; start: NostrEvent; onPaid: () => void }) {
+function ZapWinner({ winner, start, sats, onPaid }: {
+  winner: string;
+  start: NostrEvent;
+  /** This loser's part of the prize for this winner; 0 without a prize. */
+  sats: number;
+  onPaid: () => void;
+}) {
   const author = useAuthor(winner);
   const [zapping, setZapping] = useState(false);
   const wallet = author.data?.metadata?.lud16 || author.data?.metadata?.lud06;
@@ -390,10 +412,10 @@ function ZapWinner({ winner, start, onPaid }: { winner: string; start: NostrEven
       </div>
       {wallet && (
         <Button size="sm" className="shrink-0 rounded-full" onClick={() => setZapping(true)}>
-          <Zap /> {t('Zap')}
+          <Zap /> {sats ? tf('Zap {n}', { n: sats.toLocaleString() }) : t('Zap')}
         </Button>
       )}
-      <ZapDialog open={zapping} onOpenChange={setZapping} pubkey={winner} event={start} initialSats={21} onPaid={onPaid} />
+      <ZapDialog open={zapping} onOpenChange={setZapping} pubkey={winner} event={start} initialSats={sats || 21} onPaid={onPaid} />
     </div>
   );
 }

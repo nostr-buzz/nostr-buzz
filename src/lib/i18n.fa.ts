@@ -3794,6 +3794,11 @@ export const fa: Record<string, string> = {
   "Your teammate is the second player you pick.": "هم‌تیمی شما دومین بازیکنی است که انتخاب می‌کنید.",
   "Game chat": "چت بازی",
   "Only for this game. Gone when it ends.": "فقط برای همین بازی. با پایان بازی پاک می‌شود.",
+  "Prize": "جایزه",
+  "The losing side zaps it to the winner. Just for fun.": "بازنده‌ها آن را برای برنده زپ می‌کنند. فقط برای سرگرمی.",
+  "Prize: {n} sats": "جایزه: {n} ساتس",
+  "Your share: {n} sats. Paying is up to you.": "سهم شما: {n} ساتس. پرداخت اختیاری است.",
+  "Zap {n}": "زپ {n}",
   "Call in progress": "تماس در جریان است",
   "Could not join the call": "پیوستن به تماس ممکن نشد",
 };
