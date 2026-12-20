@@ -124,9 +124,11 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
 
   // Height (rem) the lines under the board take, so the board gives way and nothing needs scrolling.
   const needsJoin = !!state && !state.started && myIndex !== -1 && !state.joined.includes(me);
-  const extra = state?.finished && myIndex !== -1 ? (state.winners.includes(me) ? 4 : 9)
+  // A game with a prize has one more line: over the board while it lasts, with the points after.
+  const prizeLine = state && prizeOf(start) > 0 ? 2 : 0;
+  const extra = prizeLine + (state?.finished && myIndex !== -1 ? (state.winners.includes(me) ? 4 : 9)
     : needsJoin || stalled ? 3.5
-    : inPlay && game?.type === 'chess' && game.state.drawOffer !== -1 ? 2.5 : 0;
+    : inPlay && game?.type === 'chess' && game.state.drawOffer !== -1 ? 2.5 : 0);
 
   // The window is as wide as its board (plus its own padding), never wider.
   const [aspect, chrome] = BOARD_SHAPES[game?.type ?? 'combs'];
