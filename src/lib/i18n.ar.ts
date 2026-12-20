@@ -3799,6 +3799,10 @@ export const ar: Record<string, string> = {
   "Prize: {n} sats": "الجائزة: {n} ساتس",
   "Your share: {n} sats. Paying is up to you.": "حصتك: {n} ساتس. الدفع اختياري.",
   "Zap {n}": "زاب {n}",
+  "2 players": "لاعبان",
+  "2 to {n} players": "من ٢ إلى {n} لاعبين",
+  "4 players, 2 teams": "٤ لاعبين، فريقان",
+  "vs": "ضد",
   "Call in progress": "مكالمة جارية",
   "Could not join the call": "تعذر الانضمام إلى المكالمة",
 };

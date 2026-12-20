@@ -3799,6 +3799,10 @@ export const fa: Record<string, string> = {
   "Prize: {n} sats": "جایزه: {n} ساتس",
   "Your share: {n} sats. Paying is up to you.": "سهم شما: {n} ساتس. پرداخت اختیاری است.",
   "Zap {n}": "زپ {n}",
+  "2 players": "۲ نفره",
+  "2 to {n} players": "۲ تا {n} نفره",
+  "4 players, 2 teams": "۴ نفره، ۲ تیم",
+  "vs": "در برابر",
   "Call in progress": "تماس در جریان است",
   "Could not join the call": "پیوستن به تماس ممکن نشد",
 };
