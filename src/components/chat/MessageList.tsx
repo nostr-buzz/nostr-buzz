@@ -358,7 +358,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
   }, [jumpToId, byId]);
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1" data-keyboard-lift-next="">
       <ScrollArea asChild className="overlay-rail h-full">
         <div
           ref={scrollRef}
@@ -370,7 +370,8 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
           aria-live="off"
           aria-label={t('Messages')}
         >
-          <div ref={contentRef} className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
+          {/* At the newest message the list rides up with the iOS keyboard, like the composer. */}
+          <div ref={contentRef} data-keyboard-lift={atBottom ? '' : undefined} className="mx-auto flex min-h-full max-w-4xl flex-col justify-end">
             {hasMore && (
               <div className="flex justify-center py-3">
                 <button
@@ -498,6 +499,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
         <button
           type="button"
           onClick={scrollToBottom}
+          data-keyboard-lift=""
           aria-label={newCount > 0 ? tf('{n} new messages, scroll to bottom', { n: newCount }) : t('Scroll to bottom')}
           className="absolute end-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >

@@ -11,7 +11,9 @@
  * - sets `data-keyboard` on <html> while the keyboard is open (drops the bottom safe-area padding);
  * - locks the page itself: inside the shell only real scroll areas (message list, chat list...)
  *   move with the finger, including while the keyboard opens;
- * - focuses the composer (`data-keyboard-anchor`) without letting iOS scroll the page.
+ * - focuses the composer (`data-keyboard-anchor`) without letting iOS scroll the page;
+ * - on iPhone and iPad, lifts the composer and the newest messages together with the keyboard
+ *   (`data-keyboard-glide`), because iOS reports the new visible area only once the keyboard is up.
  *
  * Dialogs and sheets live outside the shell, so iOS keeps revealing their fields as usual.
  */
@@ -46,6 +48,79 @@ export function isAppleTouchDevice(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
+/** How long the chat takes to ride up or down with the iOS keyboard (ms). Matches index.css. */
+const GLIDE_MS = 300;
+let glideStart = 0;
+let glideTimer = 0;
+
+const heightKey = () => `keyboard-height:${Math.round(window.visualViewport?.width ?? window.innerWidth)}`;
+
+/** The keyboard height last seen at this screen width, 0 when none was seen yet. */
+function recallKeyboard(): number {
+  try {
+    return Number(localStorage.getItem(heightKey())) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function rememberKeyboard(height: number) {
+  try {
+    localStorage.setItem(heightKey(), String(Math.round(height)));
+  } catch {
+    // Private mode: the first opening of each visit just is not animated.
+  }
+}
+
+/** Lower the lifted chat back, then forget the glide. */
+function lowerGlide() {
+  const root = document.documentElement;
+  window.clearTimeout(glideTimer);
+  if (!root.hasAttribute('data-keyboard-glide')) return;
+  root.setAttribute('data-keyboard-glide', 'down');
+  glideTimer = window.setTimeout(() => root.removeAttribute('data-keyboard-glide'), GLIDE_MS + 50);
+}
+
+/**
+ * iOS tells the page about its keyboard only after the keyboard finished sliding in, so the
+ * composer stayed hidden behind it and then jumped. Start lifting it at the tap instead, by
+ * the height the keyboard had last time; the real layout takes over when iOS reports it.
+ */
+function riseWithKeyboard() {
+  const root = document.documentElement;
+  if (!isAppleTouchDevice() || root.hasAttribute('data-keyboard') || !navigator.userActivation?.isActive) return;
+  const height = recallKeyboard();
+  if (!height) return;
+  root.style.setProperty('--keyboard-height', `${height}px`);
+  root.setAttribute('data-keyboard-glide', 'up');
+  glideStart = performance.now();
+  window.clearTimeout(glideTimer);
+  // No keyboard came (a hardware keyboard is attached): put the chat back.
+  glideTimer = window.setTimeout(lowerGlide, 1200);
+}
+
+/** iOS pans the page to reveal a focused field. Focus it while it is moved far above the screen,
+ *  so iOS sees nothing to reveal and the layout stays put. */
+function focusAbove(field: HTMLElement, focus: () => void) {
+  field.style.transform = 'translateY(-99999px)';
+  focus();
+  if (document.activeElement === field) riseWithKeyboard();
+  requestAnimationFrame(() => requestAnimationFrame(() => field.style.removeProperty('transform')));
+}
+
+/** Focus the chat's message field from code (a reply, an edit) without the page jumping on iOS. */
+export function focusKeyboardAnchor(field: HTMLElement, focus: () => void) {
+  if (field === document.activeElement || !isAppleTouchDevice()) focus();
+  else focusAbove(field, focus);
+}
+
+/** Where a tap at this point puts the caret inside a rich editor. */
+function caretAt(field: HTMLElement, x: number, y: number): Range | null {
+  const doc: { caretRangeFromPoint?: (x: number, y: number) => Range | null } = document;
+  const range = doc.caretRangeFromPoint?.(x, y) ?? null;
+  return range && field.contains(range.startContainer) ? range : null;
+}
+
 /** Keep the native viewport stable. The page frame owns the optional bottom inset. */
 export function setInstalledViewportFit(fill: boolean) {
   document.documentElement.toggleAttribute('data-inset-app-bottom', !fill);
@@ -66,16 +141,50 @@ export function trackDialogViewport(): () => void {
   let frame = 0;
   let lastHeight = 0;
   let revealOnFocus = false;
+  const apple = isAppleTouchDevice();
+  /** Bottom edge of the messenger while the keyboard is closed. */
+  let rest = 0;
+  /** The open keyboard belongs to a field of the messenger, and its height is known. */
+  let lifted = false;
   const update = () => {
     frame = 0;
     // During pinch zoom the browser owns magnification and panning.
     if (viewport.scale > 1.01) return;
     const height = viewport.height;
+    const wasKeyboard = root.hasAttribute('data-keyboard');
+    const glide = root.getAttribute('data-keyboard-glide');
+    const shell = apple ? document.querySelector('.app-viewport') : null;
+    if (shell && !wasKeyboard) rest = shell.getBoundingClientRect().bottom;
     const width = Math.round(viewport.width);
     const max = Math.max(tallest.get(width) ?? 0, height);
     tallest.set(width, max);
     const editing = isTextField(document.activeElement);
     const keyboard = editing && (Math.max(max, root.clientHeight) - height >= 100);
+    if (glide === 'up') {
+      // Let the lift finish before the real layout replaces it, or it would cut to its end.
+      const left = glideStart + GLIDE_MS - performance.now();
+      if (keyboard && left > 0) {
+        window.setTimeout(schedule, left);
+        return;
+      }
+      if (keyboard) {
+        window.clearTimeout(glideTimer);
+        root.removeAttribute('data-keyboard-glide');
+      } else if (!editing) lowerGlide();
+    }
+    const lift = keyboard && shell?.contains(document.activeElement) ? rest - viewport.offsetTop - height : 0;
+    if (keyboard) lifted = lift >= 100;
+    if (lift >= 100) {
+      root.style.setProperty('--keyboard-height', `${lift}px`);
+      rememberKeyboard(lift);
+    }
+    // The keyboard goes away: the layout grows back at once behind it, so hold the composer
+    // where it was and let it ride down with the keyboard.
+    if (shell && wasKeyboard && !keyboard && lifted) {
+      window.clearTimeout(glideTimer);
+      root.setAttribute('data-keyboard-glide', 'held');
+      requestAnimationFrame(() => requestAnimationFrame(lowerGlide));
+    }
     root.toggleAttribute('data-keyboard', keyboard);
     // In the installed app, with the keyboard closed, the shell fills the full screen (100dvh).
     // iOS reports a shorter visual viewport there, which left an empty band under the composer.
@@ -106,9 +215,9 @@ export function trackDialogViewport(): () => void {
     if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 8;
     else if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 8;
   };
-  const schedule = () => {
+  function schedule() {
     if (!frame) frame = requestAnimationFrame(update);
-  };
+  }
   const onFocus = () => {
     revealOnFocus = true;
     schedule();
@@ -117,7 +226,6 @@ export function trackDialogViewport(): () => void {
   // iPhone: with the keyboard up, a drag in a sheet panned the whole page instead of scrolling the
   // sheet, and the sheet (which follows the visible area) jumped after it. Like native forms, a
   // vertical drag in a sheet puts the keyboard away instead; the sheet then scrolls normally.
-  const apple = isAppleTouchDevice();
   let touchStart: { x: number; y: number } | null = null;
   const onTouchStart = (event: TouchEvent) => {
     const touch = event.touches[0];
@@ -157,7 +265,10 @@ export function trackDialogViewport(): () => void {
     viewport.removeEventListener('scroll', schedule);
     document.removeEventListener('focusin', onFocus);
     document.removeEventListener('focusout', schedule);
+    window.clearTimeout(glideTimer);
     root.removeAttribute('data-keyboard');
+    root.removeAttribute('data-keyboard-glide');
+    root.style.removeProperty('--keyboard-height');
     root.style.removeProperty('--vv-height');
     root.style.removeProperty('--vv-top');
     root.style.removeProperty('--visible-top');
@@ -209,18 +320,28 @@ export function trackVisualViewport(): () => void {
     }
   };
 
-  // iOS scrolls the page to reveal a field as the keyboard opens. Focus it while it is
-  // moved far above the screen, so iOS sees nothing to reveal and the layout stays put.
+  // A tap on the message field: focus it without letting iOS pan the page (see focusAbove).
+  const apple = isAppleTouchDevice();
   const onTouchEnd = (event: TouchEvent) => {
-    const field = event.target;
-    if (moved || !event.cancelable || !isTextField(field) || !field.hasAttribute('data-keyboard-anchor')) return;
-    // A rich editor handles the tap itself so its caret lands on the touched side of an emoji.
-    if (field.isContentEditable || field === document.activeElement || field.matches(':disabled, [readonly]')) return;
+    const target = event.target;
+    const field = target instanceof Element ? target.closest<HTMLElement>('[data-keyboard-anchor]') : null;
+    if (moved || !event.cancelable || !field || !isTextField(field)) return;
+    if (field === document.activeElement || field.matches(':disabled, [readonly]')) return;
+    // Android resizes the page for its keyboard, so its rich editor keeps the native tap.
+    const rich = field.isContentEditable;
+    if (rich && !apple) return;
+    // Read where the tap lands before the field moves away: the caret goes there, on the
+    // touched side of an emoji too.
+    const touch = event.changedTouches[0];
+    const caret = rich && touch ? caretAt(field, touch.clientX, touch.clientY) : null;
     event.preventDefault();
-    field.style.transform = 'translateY(-99999px)';
-    field.focus({ preventScroll: true });
+    focusAbove(field, () => field.focus({ preventScroll: true }));
     if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length);
-    requestAnimationFrame(() => requestAnimationFrame(() => field.style.removeProperty('transform')));
+    if (caret) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(caret);
+    }
   };
 
   document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
