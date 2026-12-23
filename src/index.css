@@ -729,6 +729,30 @@ body[data-scroll-locked] > .os-scrollbar,
     padding-inline: 0;
   }
 
+  /* Hive hides its top bar while reading down. The strip under the status bar stays, empty. */
+  .mobile-header-slot {
+    transition: margin-top 0.22s ease;
+  }
+
+  .mobile-header-slot > * {
+    transition: opacity 0.18s ease;
+  }
+
+  .mobile-header-slot[data-hidden] {
+    margin-top: calc(env(safe-area-inset-top, 0px) - var(--header-height, 0px));
+  }
+
+  .mobile-header-slot[data-hidden] > * {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-header-slot, .mobile-header-slot > * {
+      transition: none;
+    }
+  }
+
   .page-scroll-frame {
     position: relative;
     display: flex;

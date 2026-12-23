@@ -25,7 +25,8 @@ import { genericRepost, contentWarning, feedPack, GENERIC_REPOST, isReply, NOTE,
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { t, tf } from '@/lib/i18n';
-const views = { posts: t('Posts'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
+// Posts are listed newest first, so the tab is named as on X. Its address stays `posts`.
+const views = { posts: t('Latest'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
 
 function PeopleResults({ people }: { people: ContactProfile[] }) {
   return <ul className="divide-y">{people.map(person =>

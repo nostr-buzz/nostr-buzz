@@ -12,7 +12,6 @@ import { MessageText } from '@/components/chat/MessageText';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { LikeButton } from '@/components/social/LikeButton';
-import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { PostShareSheet } from '@/components/social/ShareSheet';
@@ -26,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAddressableInteractions } from '@/hooks/useArticleInteractions';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import type { EmojiPack } from '@/lib/emojiPacks';
@@ -149,7 +149,7 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
   const [quoting, setQuoting] = useState(false);
   const [quote, setQuote] = useState('');
   const [zapEvent, setZapEvent] = useState<NostrEvent>();
-  const [removing, setRemoving] = useState<NostrEvent[]>();
+  const social = useSocialActions();
   const [sharing, setSharing] = useState(false);
   const [pending, setPending] = useState('');
   const active = reader || near || quoting || !!zapEvent || !!pending;
@@ -171,7 +171,7 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
     return !!user;
   };
   const failed = {
-    repost: t('Could not repost'), like: t('Could not like'), unlike: t('Could not unlike'),
+    repost: t('Could not repost'), 'undo repost': t('Could not undo repost'), like: t('Could not like'), unlike: t('Could not unlike'),
     comment: t('Could not comment'), 'post quote': t('Could not post quote'),
   };
   async function run(name: keyof typeof failed, task: () => Promise<unknown>) {
@@ -197,11 +197,10 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem disabled={!!pending || !loaded} onSelect={() => stats.reposted ? setRemoving(stats.myReposts) : void run('repost', actions.repost)}><Repeat2 /> {stats.reposted ? t('Undo repost') : labels.repost}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!!pending || !loaded} onSelect={() => void (stats.reposted ? run('undo repost', () => social.remove(stats.myReposts)) : run('repost', actions.repost))}><Repeat2 /> {stats.reposted ? t('Undo repost') : labels.repost}</DropdownMenuItem>
             <DropdownMenuItem disabled={!!pending || !actions.url} onSelect={() => signIn() && setQuoting(true)}><Quote />{' '}{t('Quote in a post')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
         <LikeButton ref={likeRef} signedIn={!!user} liked={liked} className={cn(control, liked && 'text-pink-700 dark:text-pink-400')} disabled={!!pending || !loaded}
           aria-label={liked ? labels.unlike(stats.likes) : labels.like(stats.likes)}
           onClick={() => void run(stats.myLikes.length ? 'unlike' : 'like', actions.toggleLike)}>

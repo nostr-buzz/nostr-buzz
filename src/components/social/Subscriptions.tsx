@@ -239,7 +239,7 @@ export function SubscriberPostCard({ rumor }: { rumor: Rumor }) {
           <Lock aria-hidden="true" className="size-3" /> {t('Subscribers only')}
         </p>
         <MessageText content={rumor.content} emojiTags={rumor.tags} imageUrls={media.images} videoUrls={media.videos}
-          posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags
+          posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} mediaLayout="grid" hashtags
           renderQuote={quote => <QuoteCard quote={quote} />} className="mt-1 text-[15px] leading-normal" />
       </div>
     </article>

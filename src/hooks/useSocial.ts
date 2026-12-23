@@ -652,7 +652,7 @@ export function useSocialActions() {
   const refreshFeed = () => void queryClient.invalidateQueries({ queryKey: ['social', 'feed'] });
 
   async function react(target: NostrEvent, content: string, tags: string[][]) {
-    await publish({ kind: REACTION, content, tags: [['e', target.id], ['p', target.pubkey], ['k', String(target.kind)], ...tags] });
+    return publish({ kind: REACTION, content, tags: [['e', target.id], ['p', target.pubkey], ['k', String(target.kind)], ...tags] });
   }
 
   async function removeReactions(events: NostrEvent[]) {

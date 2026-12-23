@@ -18,6 +18,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useLikedPosts } from '@/hooks/useLikedPosts';
 import { useNote, useProfileFeed } from '@/hooks/useSocial';
 import { usePinnedId } from '@/hooks/useLists';
 import { useTiers } from '@/hooks/useSubscriptions';
@@ -28,8 +29,8 @@ import { contentWarning, isReply, NOTE, postRoute } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-type Tab = 'posts' | 'replies' | 'reposts' | 'media' | 'exclusive';
-const isTab = (value: string | null): value is Tab => value === 'posts' || value === 'replies' || value === 'reposts' || value === 'media' || value === 'exclusive';
+type Tab = 'posts' | 'replies' | 'reposts' | 'media' | 'likes' | 'exclusive';
+const isTab = (value: string | null): value is Tab => value === 'posts' || value === 'replies' || value === 'reposts' || value === 'media' || value === 'likes' || value === 'exclusive';
 
 interface MediaTile { event: NostrEvent; url: string; video: boolean; poster?: string }
 
@@ -81,7 +82,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   const tab: Tab = isTab(chosen) ? chosen : 'posts';
   // Posts for subscribers have their own tab on the page of a creator who offers a subscription.
   const { tiers } = useTiers(blocked ? undefined : pubkey);
-  const tabs: Tab[] = ['posts', 'replies', 'reposts', 'media', ...(tiers.length || tab === 'exclusive' ? ['exclusive' as const] : [])];
+  const tabs: Tab[] = ['posts', 'replies', 'reposts', 'media', 'likes', ...(tiers.length || tab === 'exclusive' ? ['exclusive' as const] : [])];
   const setTab = (next: Tab) => setParams((current) => {
     const value = new URLSearchParams(current);
     if (next === 'posts') value.delete('tab');
@@ -89,6 +90,8 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
     return value;
   }, { replace: true, preventScrollReset: true });
   const feed = useProfileFeed(pubkey, tab === 'reposts');
+  // The posts they liked, newest like first; asked for only once the tab is open.
+  const likes = useLikedPosts(pubkey, tab === 'likes' && !blocked);
   const metadata = author.data?.metadata;
   const name = displayName(pubkey, metadata);
 
@@ -110,7 +113,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   const pages = feed.data?.pages.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isLoading, fetchNextPage } = feed;
   useEffect(() => {
-    if (found < (tab === 'media' ? 12 : 5) && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
+    if (tab !== 'likes' && found < (tab === 'media' ? 12 : 5) && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
   }, [found, tab, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
   // The media grid asks for older posts as its end nears.
   const gridEnd = useRef<HTMLDivElement>(null);
@@ -158,7 +161,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
         <Tabs.List aria-label={t('Profile')} className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
           {tabs.map((key) => (
             <Tabs.Trigger key={key} value={key}>
-              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : key === 'media' ? t('Media') : t('Exclusive')}
+              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : key === 'media' ? t('Media') : key === 'likes' ? t('Likes') : t('Exclusive')}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
@@ -170,7 +173,22 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
               <PostCard event={pinned} />
             </section>
           )}
-          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} /> : tab === 'media' ? (
+          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} /> : tab === 'likes' ? <FeedList
+            key="likes"
+            events={likes.events}
+            loading={likes.isLoading}
+            hasMore={!!likes.hasNextPage}
+            loadingMore={likes.isFetchingNextPage}
+            onMore={() => {
+              if (likes.hasNextPage && !likes.isFetchingNextPage) void likes.fetchNextPage();
+            }}
+            onRefresh={blocked ? undefined : () => likes.refetch()}
+            failed={likes.isError}
+            empty={<FeedEmpty>
+              <p>{blocked ? t('You blocked this person.') : t('No likes yet.')}</p>
+              {!blocked && <RetryButton onRetry={() => likes.refetch()} />}
+            </FeedEmpty>}
+          /> : tab === 'media' ? (
             blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
               : tiles.length ? <><MediaGrid tiles={tiles} /><div ref={gridEnd} className="h-px" /></>
               : feed.isLoading || feed.isFetchingNextPage ? (
