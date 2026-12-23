@@ -34,6 +34,8 @@ export interface PushState {
   buzzFromStrangers: boolean;
   /** Muted conversation ids. */
   muted: string[];
+  /** Conversation id -> unix seconds when its timed mute ends. A muted chat without one stays muted. */
+  mutedUntil?: Record<string, number>;
   /** Conversation id -> unix seconds up to which this device has read it. Newer messages still alert. */
   read?: Record<string, number>;
   readIds?: Record<string, string[]>;
@@ -193,12 +195,24 @@ export async function pushGet<K extends keyof Schema>(key: K, owner?: K extends 
   return new Promise((resolve) => {
     try {
       const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(owner ? [key, owner] : key);
-      request.onsuccess = () => resolve(request.result as Schema[K] | undefined);
+      request.onsuccess = () => resolve(key === 'state' ? withoutEndedMutes(request.result as Schema[K] | undefined) : request.result as Schema[K] | undefined);
       request.onerror = () => resolve(undefined);
     } catch {
       resolve(undefined);
     }
   });
+}
+
+/**
+ * A timed mute can run out while the app is closed. The worker reads the state through here,
+ * so such a chat alerts again without waiting for the app to open and rewrite the list.
+ */
+function withoutEndedMutes<T>(value: T): T {
+  const state = value as Partial<PushState> | undefined;
+  if (!state?.mutedUntil || !Array.isArray(state.muted)) return value;
+  const now = Math.floor(Date.now() / 1000);
+  const until = state.mutedUntil;
+  return { ...state, muted: state.muted.filter(id => until[id] === undefined || until[id] > now) } as T;
 }
 
 export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] | undefined, owner?: K extends 'dmReadSession' ? string : never): Promise<void> {

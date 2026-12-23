@@ -29,6 +29,7 @@ import { BlockDialog } from '@/components/chat/BlockControls';
 import { ChatEndActions, ChatTools, ROW } from '@/components/chat/ChatActions';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
+import { MuteDialog } from '@/components/chat/MuteDialog';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { ProfileEmojiText, AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -126,13 +127,15 @@ export function ProfileSheet({ conversation, open, onOpenChange }: ProfileSheetP
 
 function ChatToggles({ conversation }: { conversation: Conversation }) {
   const { isMuted, toggleMute, isPinned, togglePin } = useDM();
+  const [muteOpen, setMuteOpen] = useState(false);
   return (
     <div className="divide-y overflow-hidden rounded-xl border bg-card">
       {!conversation.isSelf && (
         <label className={cn(ROW, 'cursor-pointer')}>
           <Bell className="size-5 text-muted-foreground" />
           <span className="flex-1">{t('Notifications')}</span>
-          <Switch checked={!isMuted(conversation.id)} onCheckedChange={() => toggleMute(conversation.id)} />
+          {/* Turning them off asks for how long; back on is one tap. */}
+          <Switch checked={!isMuted(conversation.id)} onCheckedChange={(on) => (on ? toggleMute(conversation.id) : setMuteOpen(true))} />
         </label>
       )}
       <label className={cn(ROW, 'cursor-pointer')}>
@@ -140,6 +143,7 @@ function ChatToggles({ conversation }: { conversation: Conversation }) {
         <span className="flex-1">{t('Pin chat to top')}</span>
         <Switch checked={isPinned(conversation.id)} onCheckedChange={() => togglePin(conversation.id)} />
       </label>
+      <MuteDialog conversationId={conversation.id} open={muteOpen} onOpenChange={setMuteOpen} />
     </div>
   );
 }
@@ -161,7 +165,8 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
         <SheetDescription className="sr-only">{t('Profile and chat settings')}</SheetDescription>
       </SheetHeader>
 
-      <SheetBody>
+      {/* No room around the body and no rail beside it: the banner runs edge to edge, and the scrollbar floats over the padded rows below. */}
+      <SheetBody className="overlay-rail p-0">
         <ProfileHeader pubkey={pubkey} variant="sheet" />
 
         <div className="space-y-3 px-4 pt-6 pb-10 sm:px-5">

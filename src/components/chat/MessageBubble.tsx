@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, CircleCheck, Clock, Copy, EyeOff, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -14,6 +14,7 @@ import { EmojiReactionButton } from '@/components/EmojiReactionButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { DeliveryIcon } from '@/components/chat/ChatListItem';
 import { EncryptedFile } from '@/components/chat/EncryptedFile';
+import { DeleteMessagesDialog } from '@/components/chat/DeleteMessagesDialog';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
@@ -33,21 +34,13 @@ import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogBody,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import {
@@ -55,6 +48,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCalls } from '@/hooks/useCalls';
@@ -134,10 +130,17 @@ interface MenuKit {
     children?: ReactNode;
   }>;
   Separator: ComponentType<{ className?: string }>;
+  Sub: ComponentType<{ children?: ReactNode }>;
+  SubTrigger: ComponentType<{ className?: string; children?: ReactNode }>;
+  SubContent: ComponentType<{ className?: string; collisionPadding?: number; children?: ReactNode }>;
 }
 
-const CONTEXT_KIT: MenuKit = { Item: ContextMenuItem, Separator: ContextMenuSeparator };
-const DROPDOWN_KIT: MenuKit = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator };
+const CONTEXT_KIT: MenuKit = {
+  Item: ContextMenuItem, Separator: ContextMenuSeparator, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent,
+};
+const DROPDOWN_KIT: MenuKit = {
+  Item: DropdownMenuItem, Separator: DropdownMenuSeparator, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent,
+};
 
 /** Each effect's chat line colors. */
 const EFFECT_LOOK: Record<EffectName, string> = {
@@ -171,7 +174,7 @@ function reminderText(message: ChatMessage): string {
 
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions: allReactions, edited, onReply, onEdit, onJump, tile = false } = props;
-  const { toggleReaction, deleteMessage, hideMessages, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
+  const { toggleReaction, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
   const { settings } = useChatSettings();
   const starred = isStarred(message.id);
   const online = useOnline();
@@ -317,80 +320,25 @@ export function MessageBubble(props: MessageBubbleProps) {
     }
   };
 
-  const remove = () => {
-    deleteMessage(message).catch((error: unknown) =>
-      toast({ title: t('Delete failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
-    );
-  };
-
   const menu = (kit: MenuKit) => {
-    const { Item, Separator } = kit;
-    return (
+    const { Item, Separator, Sub, SubTrigger, SubContent } = kit;
+    const settled = !isLocal && !message.status;
+    // The rows people rarely need: one tap further, so the menu stays short.
+    const more = (
       <>
-        {canReact && (
-          <>
-            <div className="flex gap-0.5 p-1" role="group" aria-label={t('Quick reactions')}>
-              {QUICK_REACTIONS.map((emoji) => (
-                <Item
-                  key={emoji}
-                  onSelect={() => react(emoji)}
-                  aria-label={tf('React with {emoji}', { emoji })}
-                  className="size-9 justify-center rounded-full p-0 text-2xl leading-none"
-                >
-                  {emoji}
-                </Item>
-              ))}
-            </div>
-            <Item onSelect={() => { openPickerAfterMenu.current = true; }}>
-              <SmilePlus /> {t('More reactions')}
-            </Item>
-            <Separator />
-          </>
-        )}
         {!!reactions?.length && (
           <Item onSelect={() => setReactionsOpen(true)}>
             <Users /> {t('Reactions')}
           </Item>
         )}
-        {canReply && (
-          <Item onSelect={() => onReply(message)}>
-            <Reply /> {t('Reply')}
-          </Item>
-        )}
-        {canForward && (
-          <Item onSelect={() => setForwarding(true)}>
-            <Forward /> {t('Forward')}
-          </Item>
-        )}
-        {selection && isSelectable(message) && (
-          <Item onSelect={() => selection.toggle([message])}>
-            <CircleCheck /> {t('Select')}
-          </Item>
-        )}
-        {!isLocal && !message.status && (
+        {settled && (
           <Item onSelect={() => toggleStar(message)}>
             {starred ? <StarOff /> : <Star />} {starred ? t('Unstar') : t('Star')}
           </Item>
         )}
-        {!isLocal && !message.status && (
+        {settled && (
           <Item onSelect={() => setReminding(true)}>
             {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
-          </Item>
-        )}
-        {canPin && groupId && (
-          <Item
-            onSelect={() =>
-              setGroupPinned(groupId, message.id, !isPinned).catch((error: unknown) =>
-                toast({ title: t('Could not update pin'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
-              )
-            }
-          >
-            {isPinned ? <PinOff /> : <Pin />} {isPinned ? t('Unpin') : t('Pin')}
-          </Item>
-        )}
-        {message.kind !== DM_KIND.file && message.content && (
-          <Item onSelect={() => void copy(message.content)}>
-            <Copy /> {t('Copy text')}
           </Item>
         )}
         {translator.offered && (translator.onDevice ? (
@@ -408,9 +356,69 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Link2 /> {t('Copy link')}
           </Item>
         )}
+      </>
+    );
+    const hasMore = !!reactions?.length || settled || translator.offered || !!link;
+    return (
+      <>
+        {canReact && (
+          <>
+            <div className="flex gap-0.5 p-1" role="group" aria-label={t('Quick reactions')}>
+              {QUICK_REACTIONS.map((emoji) => (
+                <Item
+                  key={emoji}
+                  onSelect={() => react(emoji)}
+                  aria-label={tf('React with {emoji}', { emoji })}
+                  className="size-9 justify-center rounded-full p-0 text-2xl leading-none"
+                >
+                  {emoji}
+                </Item>
+              ))}
+              <Item
+                onSelect={() => { openPickerAfterMenu.current = true; }}
+                aria-label={t('More reactions')}
+                className="size-9 justify-center rounded-full bg-muted p-0"
+              >
+                <SmilePlus className="size-5" />
+              </Item>
+            </div>
+            <Separator />
+          </>
+        )}
+        {canReply && (
+          <Item onSelect={() => onReply(message)}>
+            <Reply /> {t('Reply')}
+          </Item>
+        )}
+        {message.kind !== DM_KIND.file && message.content && (
+          <Item onSelect={() => void copy(message.content)}>
+            <Copy /> {t('Copy')}
+          </Item>
+        )}
+        {canForward && (
+          <Item onSelect={() => setForwarding(true)}>
+            <Forward /> {t('Forward')}
+          </Item>
+        )}
+        {canPin && groupId && (
+          <Item
+            onSelect={() =>
+              setGroupPinned(groupId, message.id, !isPinned).catch((error: unknown) =>
+                toast({ title: t('Could not update pin'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
+              )
+            }
+          >
+            {isPinned ? <PinOff /> : <Pin />} {isPinned ? t('Unpin') : t('Pin')}
+          </Item>
+        )}
         {canEdit && (
           <Item onSelect={() => onEdit(message)}>
             <Pencil /> {t('Edit')}
+          </Item>
+        )}
+        {selection && isSelectable(message) && (
+          <Item onSelect={() => selection.toggle([message])}>
+            <CircleCheck /> {t('Select')}
           </Item>
         )}
         {message.status === 'failed' && canRetry && (
@@ -424,14 +432,16 @@ export function MessageBubble(props: MessageBubbleProps) {
           </Item>
         )}
         {message.status !== 'failed' && message.status !== 'sending' && (
-          <Item variant="destructive" onSelect={() => { hideMessages([message]); toast({ title: t('Deleted for you') }); }}>
-            <EyeOff /> {t('Delete for me')}
+          <Item variant="destructive" onSelect={() => setConfirmDelete(true)}>
+            <Trash2 /> {t('Delete')}
           </Item>
         )}
-        {canDelete && message.status !== 'failed' && (
-          <Item variant="destructive" onSelect={() => setConfirmDelete(true)}>
-            <Trash2 /> {t('Delete for everyone')}
-          </Item>
+        {hasMore && (
+          <Sub>
+            {/* A tap opens it too: a phone has no hover. */}
+            <SubTrigger className="gap-2"><MoreHorizontal /> {t('More')}</SubTrigger>
+            <SubContent className="min-w-44" collisionPadding={8}>{more}</SubContent>
+          </Sub>
         )}
       </>
     );
@@ -483,22 +493,10 @@ export function MessageBubble(props: MessageBubbleProps) {
           </DialogContent>
         </Dialog>
       )}
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('Delete for everyone?')}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogBody>
-            <AlertDialogDescription>{t('Some apps may still show it.')}</AlertDialogDescription>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={remove}>
-              {t('Delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDelete && (
+        <DeleteMessagesDialog messages={[message]} conversation={conversation} forEveryone={canDelete}
+          onClose={() => setConfirmDelete(false)} />
+      )}
     </>
   );
 
@@ -856,7 +854,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                     <CustomEmojiText text={message.content} tags={emojiTags} />
                   </p>
                 ) : (
-                  <MessageText content={message.content} emojiTags={emojiTags} previews={!conversation.isRequest} compact={mediaLayout.hasMedia} fullMedia={false} className="text-base leading-snug"
+                  <MessageText content={message.content} emojiTags={emojiTags} previews={!conversation.isRequest} compact={mediaLayout.hasMedia} fullMedia={false} formatting className="text-base leading-snug"
                     renderShared={reference => <SharedPostCard reference={reference} preview={settings.linkPreviews && !conversation.isRequest} />} />
                 )}
                 {translation?.status === 'busy' && (

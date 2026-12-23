@@ -1,4 +1,4 @@
-import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, Pin, PinOff } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -50,6 +50,9 @@ const EFFECT_TEXT: Record<EffectName, string> = {
 const FULL_SWIPE = 0.6;
 const EASING = '320ms cubic-bezier(0.2, 0.8, 0.2, 1)';
 
+/** Seconds from now to that unix time. */
+const secondsUntil = (time: number) => time - Date.now() / 1000;
+
 interface SwipeAction {
   label: string;
   icon: LucideIcon;
@@ -57,11 +60,20 @@ interface SwipeAction {
   run: () => void;
   /** Said after a full swipe runs it, with Undo: a long swipe is easy to make by mistake. */
   done?: string;
+  /** What Undo does, when running the action again would not put things back. */
+  undo?: () => void;
 }
 
-export function ChatListItem({ conversation, active }: { conversation: Conversation; active: boolean }) {
+export function ChatListItem({ conversation, active, onMute, onDelete }: {
+  conversation: Conversation;
+  active: boolean;
+  /** Ask for how long to mute this chat. */
+  onMute: (conversation: Conversation) => void;
+  /** Ask before deleting this chat. */
+  onDelete: (conversation: Conversation) => void;
+}) {
   const { user } = useCurrentUser();
-  const { isMuted, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive, typingIn } = useDM();
+  const { isMuted, mutedUntil, muteChat, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive, typingIn } = useDM();
   const typist = conversation.isRequest ? undefined : typingIn[conversation.id];
   const { toast } = useToast();
   const archived = isArchived(conversation.id);
@@ -88,6 +100,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
   const gesture = useRef({ offset: 0, base: 0, armed: false, dir: 1 });
 
   // Swipe from the start side: pin. From the end side: read, archive and mute (the outer one runs on a full swipe).
+  // Delete is in the long-press menu only: a fourth button would leave no row to see on a small phone.
   const leading: SwipeAction[] = [
     {
       label: pinned ? t('Unpin') : t('Pin'),
@@ -109,12 +122,20 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
     done: archived ? t('Unarchived') : t('Archived'),
   });
   if (!conversation.isSelf) {
-    trailing.push({
-      label: muted ? t('Unmute') : t('Mute'),
-      icon: muted ? Bell : BellOff,
+    // Muting asks for how long; unmuting is one tap, and Undo gives a timed mute its time back.
+    const until = mutedUntil(conversation.id);
+    trailing.push(muted ? {
+      label: t('Unmute'),
+      icon: Bell,
       className: 'bg-stone-600 text-white',
       run: () => toggleMute(conversation.id),
-      done: muted ? t('Unmuted') : t('Muted'),
+      done: t('Unmuted'),
+      undo: () => muteChat(conversation.id, until === undefined ? undefined : secondsUntil(until)),
+    } : {
+      label: t('Mute'),
+      icon: BellOff,
+      className: 'bg-stone-600 text-white',
+      run: () => onMute(conversation),
     });
   }
   const leadingWidth = leading.length * ACTION_WIDTH;
@@ -188,7 +209,7 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
           runAction(action);
           if (action.done) toast({
             title: action.done,
-            action: <ToastAction altText={t('Undo')} onClick={action.run}>{t('Undo')}</ToastAction>,
+            action: <ToastAction altText={t('Undo')} onClick={action.undo ?? action.run}>{t('Undo')}</ToastAction>,
           });
         }
         return;
@@ -323,10 +344,12 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
               {pinned ? <PinOff /> : <Pin />}
               {pinned ? t('Unpin') : t('Pin to top')}
             </ContextMenuItem>
-            <ContextMenuItem onSelect={() => toggleMute(conversation.id)}>
-              {muted ? <Bell /> : <BellOff />}
-              {muted ? t('Unmute') : t('Mute')}
-            </ContextMenuItem>
+            {!conversation.isSelf && (
+              <ContextMenuItem onSelect={() => (muted ? toggleMute(conversation.id) : onMute(conversation))}>
+                {muted ? <Bell /> : <BellOff />}
+                {muted ? t('Unmute') : t('Mute')}
+              </ContextMenuItem>
+            )}
             {unread > 0 && (
               <ContextMenuItem onSelect={() => markRead(conversation.id)}>
                 <CheckCheck />
@@ -337,6 +360,13 @@ export function ChatListItem({ conversation, active }: { conversation: Conversat
               {archived ? <ArchiveRestore /> : <Archive />}
               {archived ? t('Unarchive') : t('Archive')}
             </ContextMenuItem>
+            {/* As in the info sheet: nostr.buzz groups are left instead. */}
+            {!conversation.group && conversation.messages.length > 0 && (
+              <ContextMenuItem variant="destructive" onSelect={() => onDelete(conversation)}>
+                <Trash2 />
+                {t('Delete chat')}
+              </ContextMenuItem>
+            )}
           </ContextMenuContent>
         </ContextMenu>
       </div>

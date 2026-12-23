@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { useEffect, useState } from 'react';
+import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 
 import { ChatSidebar } from '@/components/chat/ChatSidebar';
@@ -12,6 +12,20 @@ import { cn } from '@/lib/utils';
 import { trackVisualViewport } from '@/lib/visualViewport';
 
 import { t } from '@/lib/i18n';
+
+const LIST_WIDTH_KEY = 'nostr-buzz:chat-list-width';
+const LIST_MIN = 280;
+const LIST_MAX = 520;
+
+function storedListWidth(): number | undefined {
+  try {
+    const width = Number(localStorage.getItem(LIST_WIDTH_KEY));
+    return width >= LIST_MIN && width <= LIST_MAX ? width : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Two-pane messenger layout. On phones only one pane shows at a time:
  * the chat list on "/", the open chat / settings everywhere else.
@@ -31,6 +45,40 @@ export function AppShell() {
   // Keep the composer right on top of the mobile keyboard.
   useEffect(() => (user ? trackVisualViewport() : undefined), [user]);
 
+  // The first chat opens with its message box ready: fetch that code while the list is being read.
+  useEffect(() => {
+    if (!user) return;
+    const timer = window.setTimeout(() => void import('@/components/chat/Composer').catch(() => undefined), 1500);
+    return () => window.clearTimeout(timer);
+  }, [user]);
+
+  // On wide screens the edge of the chat list drags, as in Telegram, and stays where it was left.
+  const [listWidth, setListWidth] = useState(storedListWidth);
+  const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+  const list = useRef<HTMLElement>(null);
+  const onDragStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !list.current) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { startX: event.clientX, startWidth: list.current.offsetWidth };
+  };
+  const onDragMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    const delta = (event.clientX - drag.current.startX) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+    setListWidth(Math.round(Math.min(LIST_MAX, Math.max(LIST_MIN, drag.current.startWidth + delta))));
+  };
+  const onDragEnd = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    try {
+      if (listWidth) localStorage.setItem(LIST_WIDTH_KEY, String(listWidth));
+    } catch { /* Private mode: the width lasts for this visit. */ }
+  };
+  const resetWidth = () => {
+    setListWidth(undefined);
+    try { localStorage.removeItem(LIST_WIDTH_KEY); } catch { /* Nothing was stored. */ }
+  };
+
   // Slide panes only for taps inside the app: the system back gesture animates on its own.
   const [slide, setSlide] = useState({ key: location.key, animate: navigationType === 'PUSH' });
   if (slide.key !== location.key) setSlide({ key: location.key, animate: navigationType === 'PUSH' || wasInAppBack() });
@@ -43,14 +91,20 @@ export function AppShell() {
   return (
     <div className="app-viewport flex w-full overflow-hidden bg-background">
       <aside
+        ref={list}
         aria-label={t('Chats')}
+        style={listWidth ? { '--chat-list-width': `${listWidth}px` } as CSSProperties : undefined}
         className={cn(
-          'h-full w-full min-w-0 flex-col bg-background md:flex md:w-[clamp(19rem,32vw,25rem)] md:shrink-0 md:border-e md:bg-sidebar',
+          'relative h-full w-full min-w-0 flex-col bg-background md:flex md:w-[min(var(--chat-list-width,clamp(19rem,32vw,25rem)),60vw)] md:shrink-0 md:border-e md:bg-sidebar',
           isHome ? 'flex' : 'hidden',
           animate && 'pane-pop',
         )}
       >
         <ChatSidebar key={user.pubkey} owner={user.pubkey} visible={isHome || !isMobile} />
+        {/* A thin grip on the list's edge. Double click puts the width back. */}
+        <div role="separator" aria-orientation="vertical" aria-label={t('Resize chat list')} title={t('Resize chat list')}
+          onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onDoubleClick={resetWidth}
+          className="absolute inset-y-0 -end-1 z-20 hidden w-2 cursor-col-resize touch-none transition-colors hover:bg-primary/30 active:bg-primary/40 md:block" />
       </aside>
       <main className={cn('h-full min-w-0 flex-1 flex-col', isHome ? 'hidden md:flex' : 'flex', animate && 'pane-push')}>
         {/* Phones never show the welcome pane beside the list: skip it and its 3D bee. */}

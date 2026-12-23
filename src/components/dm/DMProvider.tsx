@@ -144,6 +144,7 @@ const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
   'ox',
   'size',
   'dim',
+  'filename',
   'blurhash',
   'thumb',
   'alt',
@@ -262,7 +263,10 @@ class MessageStore {
 /* -------------------------------------------------------------------------- */
 
 interface DMPrefs extends ReadCursors {
+  /** Every muted chat. One without an entry in `mutedUntil` is muted for good (the form from before timed mutes). */
   muted: string[];
+  /** Muted chat id -> unix seconds the mute ends by itself. */
+  mutedUntil?: Record<string, number>;
   pinned: string[];
   /** When this account was first opened on this device; older messages count as read. */
   firstSeen: number;
@@ -285,6 +289,7 @@ const prefsSchema = z.object({
   localRead: z.record(z.string(), z.number()).optional(),
   readIds: z.record(z.string(), z.array(z.string())).optional(),
   muted: z.array(z.string()),
+  mutedUntil: z.record(z.string(), z.number()).optional(),
   pinned: z.array(z.string()),
   firstSeen: z.number(),
   receipts: z.record(z.string(), z.number()).optional(),
@@ -306,6 +311,23 @@ function loadPrefs(pubkey: string | undefined): DMPrefs {
     // Corrupt or unavailable storage: start fresh.
   }
   return fallback;
+}
+
+/** Muted at `now`: on the list, and its timed mute (if it has one) has not run out. */
+function isMutedAt(prefs: DMPrefs, id: string, now: number): boolean {
+  if (!prefs.muted.includes(id)) return false;
+  const until = prefs.mutedUntil?.[id];
+  return until === undefined || until > now;
+}
+
+/** Without the timed mutes that ran out, and without times left behind by chats no longer muted. */
+function endTimedMutes(prefs: DMPrefs, now: number): DMPrefs {
+  const untils = prefs.mutedUntil;
+  if (!untils) return prefs;
+  const ended = new Set(Object.keys(untils).filter((id) => untils[id] <= now));
+  const kept = Object.entries(untils).filter(([id]) => !ended.has(id) && prefs.muted.includes(id));
+  if (kept.length === Object.keys(untils).length) return prefs;
+  return { ...prefs, muted: prefs.muted.filter((id) => !ended.has(id)), mutedUntil: Object.fromEntries(kept) };
 }
 
 function savePrefs(pubkey: string, prefs: DMPrefs) {
@@ -893,7 +915,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const isFresh = message.created_at >= startedAt.current - 45 && message.created_at >= now - 120;
     // A muted chat stays quiet, except for messages that @mention the user.
     const mentioned = mentionsPubkey(message.content, me);
-    if (!isFresh || (prefs.muted.includes(message.conversationId) && !mentioned)) return;
+    if (!isFresh || (isMutedAt(prefs, message.conversationId, now) && !mentioned)) return;
 
     const conversation = conversationMap.get(message.conversationId);
     const mutedAt = conversation?.group?.muted[message.pubkey];
@@ -951,7 +973,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>) => {
     const peer = event.offer.from;
-    if (!me || peer === me || blocked.has(peer) || prefs.muted.includes(peer) || !freshRoomCall(rumor, nowSeconds())) return;
+    if (!me || peer === me || blocked.has(peer) || isMutedAt(prefs, peer, nowSeconds()) || !freshRoomCall(rumor, nowSeconds())) return;
     const conversation = conversationMap.get(peer);
     const following = queryClient.getQueryData<string[]>(['nostr', 'follows', me]);
     // Known people ring, and so does someone the user is playing a game with right now.
@@ -1760,6 +1782,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           ['size', String(encrypted.size)],
         ];
         if (encrypted.dim) tags.push(['dim', encrypted.dim]);
+        // A document keeps its name, like other messengers; photos, videos and sound need none.
+        if (!/^(image|video|audio)\//.test(encrypted.mimeType) && file.name) tags.push(['filename', file.name.slice(0, 200)]);
         tags.push(...fileTags(opts));
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
         if (opts?.subject) tags.push(['subject', opts.subject]);
@@ -2414,14 +2438,40 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     });
   }, []);
 
-  const toggleMute = useCallback((conversationId: string) => {
-    setPrefs((current) => ({
-      ...current,
-      muted: current.muted.includes(conversationId)
-        ? current.muted.filter((id) => id !== conversationId)
-        : [...current.muted, conversationId],
-    }));
+  /** Mute for `seconds`; without a time, for good. */
+  const muteChat = useCallback((conversationId: string, seconds?: number) => {
+    setPrefs((current) => {
+      const { [conversationId]: _old, ...mutedUntil } = current.mutedUntil ?? {};
+      if (seconds !== undefined) mutedUntil[conversationId] = nowSeconds() + Math.max(1, Math.round(seconds));
+      return { ...current, muted: [...current.muted.filter((id) => id !== conversationId), conversationId], mutedUntil };
+    });
   }, []);
+
+  const toggleMute = useCallback((conversationId: string) => {
+    setPrefs((current) => {
+      const { [conversationId]: _old, ...mutedUntil } = current.mutedUntil ?? {};
+      const muted = current.muted.filter((id) => id !== conversationId);
+      return { ...current, muted: isMutedAt(current, conversationId, nowSeconds()) ? muted : [...muted, conversationId], mutedUntil };
+    });
+  }, []);
+
+  // A timed mute ends by itself: when the nearest one runs out, it leaves the list (here, and
+  // through settings sync on the other devices) and everything showing it draws again.
+  const nextMuteEnd = useMemo(() => {
+    const times = Object.values(prefs.mutedUntil ?? {});
+    return times.length ? Math.min(...times) : undefined;
+  }, [prefs.mutedUntil]);
+  const [muteCheck, setMuteCheck] = useState(0);
+  useEffect(() => {
+    if (nextMuteEnd === undefined) return;
+    // setTimeout holds no more than about 24 days: a later end is looked at again then.
+    const wait = Math.min(Math.max(0, nextMuteEnd * 1000 - Date.now()) + 250, 2_000_000_000);
+    const timer = setTimeout(() => {
+      setPrefs((current) => endTimedMutes(current, nowSeconds()));
+      setMuteCheck((count) => count + 1);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [nextMuteEnd, muteCheck]);
 
   const togglePin = useCallback((conversationId: string) => {
     setPrefs((current) => ({
@@ -2434,10 +2484,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const syncedPrefs = useMemo<SyncedChatPrefs>(() => ({
     muted: prefs.muted,
+    mutedUntil: prefs.mutedUntil ?? {},
     pinned: prefs.pinned,
     archived: prefs.archived ?? [],
     starred: prefs.starred ?? {},
-  }), [prefs.muted, prefs.pinned, prefs.archived, prefs.starred]);
+  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred]);
 
   const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
     setPrefs((current) => ({ ...current, ...next }));
@@ -2488,6 +2539,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     conversations,
     follows: followSet,
     muted: prefs.muted,
+    mutedUntil: prefs.mutedUntil,
     groups: groupContexts,
     relays: pushRelays,
     read: prefs.read,
@@ -2540,7 +2592,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       markRead,
       deleteChat,
       setDisappearing,
-      isMuted: (id) => prefs.muted.includes(id),
+      isMuted: (id) => isMutedAt(prefs, id, nowSeconds()),
+      mutedUntil: (id) => (isMutedAt(prefs, id, nowSeconds()) ? prefs.mutedUntil?.[id] : undefined),
+      muteChat,
       toggleMute,
       isPinned: (id) => prefs.pinned.includes(id),
       togglePin,
@@ -2597,6 +2651,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     markRead,
     deleteChat,
     setDisappearing,
+    muteChat,
     toggleMute,
     togglePin,
     toggleArchive,

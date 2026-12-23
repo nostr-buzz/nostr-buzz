@@ -13,9 +13,10 @@ import {
   Timer,
   Video,
 } from 'lucide-react';
-import { type ReactNode, useMemo, useSyncExternalStore } from 'react';
+import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { MuteDialog } from '@/components/chat/MuteDialog';
 import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
 import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
 import { Button } from '@/components/ui/button';
@@ -69,6 +70,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const blocked = useIsBlocked(other);
   const canCall = !!other && !blocked && canEncrypt && calls.supported && calls.phase === 'idle';
   const muted = isMuted(conversation.id);
+  const [muteOpen, setMuteOpen] = useState(false);
 
   const noInbox = !!other && relayInfo.isSuccess && relayInfo.data.inbox.length === 0 && !basic;
 
@@ -180,13 +182,14 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               </DropdownMenuItem>
             )}
             {!conversation.isSelf && (
-              <DropdownMenuItem onSelect={() => toggleMute(conversation.id)}>
+              <DropdownMenuItem onSelect={() => (muted ? toggleMute(conversation.id) : setMuteOpen(true))}>
                 {muted ? <Bell /> : <BellOff />} {muted ? t('Unmute') : t('Mute notifications')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      <MuteDialog conversationId={conversation.id} open={muteOpen} onOpenChange={setMuteOpen} />
 
       {noInbox && other && (
         <div

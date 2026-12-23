@@ -26,7 +26,10 @@ type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number
 
 /** Muted, pinned, archived and starred chats. */
 export interface SyncedChatPrefs {
+  /** Every muted chat. One without an entry in `mutedUntil` is muted for good. */
   muted: string[];
+  /** Muted chat id -> unix seconds the mute ends by itself. Apps from before timed mutes ignore it. */
+  mutedUntil: Record<string, number>;
   pinned: string[];
   archived: string[];
   starred: Record<string, number>;
@@ -36,7 +39,7 @@ export interface SyncValues extends SyncedChatPrefs {
   settings: SyncedSettings;
 }
 
-export const SYNC_FIELDS = ['settings', 'muted', 'pinned', 'archived', 'starred'] as const;
+export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred'] as const;
 export type SyncField = (typeof SYNC_FIELDS)[number];
 
 export type SyncBlob = {
@@ -100,6 +103,15 @@ function stars(value: unknown): Record<string, number> | undefined {
   return clean;
 }
 
+function untils(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 5000) return undefined;
+  const clean: Record<string, number> = {};
+  for (const [id, until] of entries) if (CHAT_ID.test(id) && typeof until === 'number' && Number.isFinite(until) && until > 0) clean[id] = until;
+  return clean;
+}
+
 /** The decrypted event content, checked part by part. */
 export function parseBlob(text: string): SyncBlob | undefined {
   let raw: unknown;
@@ -117,6 +129,7 @@ export function parseBlob(text: string): SyncBlob | undefined {
   };
   take('settings', cleanSettings(source.settings?.value));
   take('muted', ids(source.muted?.value));
+  take('mutedUntil', untils(source.mutedUntil?.value));
   take('pinned', ids(source.pinned?.value));
   take('archived', ids(source.archived?.value));
   take('starred', stars(source.starred?.value));

@@ -51,6 +51,8 @@ interface PushSyncInput {
   follows: ReadonlySet<string>;
   /** Muted conversation ids. */
   muted: string[];
+  /** When each timed mute ends (unix seconds). */
+  mutedUntil?: Record<string, number>;
   /** Groups the user is in. */
   groups: ReadonlyMap<string, { keys: GroupKeys; view: GroupView }>;
   /** Relays the app reads DMs from. */
@@ -83,7 +85,7 @@ function useLocalSecret(me: string | undefined): string | undefined {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, groups, relays, read, readIds, blocked, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, mutedUntil, groups, relays, read, readIds, blocked, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const { config } = useAppContext();
   const { data: issuers } = useZapIssuers();
@@ -164,6 +166,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
         buzzFromStrangers: settings.buzzFromStrangers,
         ...(settings.mentionsFromFollowsOnly && { mentionFollows: [...follows].filter((pubkey) => !blocked.includes(pubkey)) }),
         muted,
+        ...(mutedUntil && Object.keys(mutedUntil).length > 0 && { mutedUntil }),
         read, readIds,
         blocked,
         ...(issuerKey && { zapIssuers: issuerKey.split(',') }),
@@ -183,7 +186,7 @@ export function usePushSync({ me, conversations, follows, muted, groups, relays,
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, queryClient, issuerKey, policy, socialRelays]);
+  }, [me, secret, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, queryClient, issuerKey, policy, socialRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

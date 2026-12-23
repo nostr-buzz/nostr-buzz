@@ -1,5 +1,6 @@
 import { getTagValue } from '@/lib/dm/conversation';
 import { decryptFile } from '@/lib/dm/fileCrypto';
+import { setFileProgress } from '@/lib/dm/fileProgress';
 import type { ChatMessage } from '@/lib/dm/types';
 import { type MediaKind, readBoundedBlob, safeMediaType, toDisplayImage } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -32,8 +33,14 @@ export function decryptedFileQuery(message: ChatMessage, maxBytes?: number) {
       if (!remoteUrl || !supported || !key || !nonce) throw new Error('Missing file details');
       const response = await fetch(remoteUrl, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
       if (!response.ok) throw new Error(`Download failed (${response.status})`);
-      const cipher = maxBytes === undefined ? await response.arrayBuffer()
-        : await (await readBoundedBlob(response, maxBytes, 'application/octet-stream')).arrayBuffer();
+      // Read in pieces, so the bubble can show how far it is when the server tells the size.
+      let cipher: ArrayBuffer;
+      try {
+        cipher = await (await readBoundedBlob(response, maxBytes ?? Infinity, 'application/octet-stream',
+          (loaded, total) => { if (total) setFileProgress(message.id, loaded / total); })).arrayBuffer();
+      } finally {
+        setFileProgress(message.id, undefined);
+      }
       const plain = await decryptFile(cipher, key, nonce);
       const blob = kind === 'image' ? await toDisplayImage(new Blob([plain]), mimeType)
         : new Blob([plain], { type: safeMediaType(mimeType, kind) });

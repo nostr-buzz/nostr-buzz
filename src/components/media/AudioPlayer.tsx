@@ -16,6 +16,20 @@ const RATE_KEY = 'nostr-buzz:audio-rate';
  * time. Video messages playing with sound announce too.
  */
 export const PLAY_EVENT = 'nostr-buzz:audio-play';
+/**
+ * A voice message that played to its end hands over to the next one below it in the same chat:
+ * sent to that player's root, with the speed to go on at.
+ */
+const CONTINUE_EVENT = 'nostr-buzz:voice-continue';
+/** How long the next voice message gets to download and start before the chain gives up. */
+const CONTINUE_WAIT_MS = 6000;
+
+/** The voice message after `from` in its message list, in the order shown. */
+function nextVoicePlayer(from: HTMLElement): Element | undefined {
+  const players = [...(from.closest('[role="log"]')?.querySelectorAll('[data-voice-player]') ?? [])];
+  const at = players.indexOf(from);
+  return at >= 0 ? players[at + 1] : undefined;
+}
 
 function savedRate(): number {
   try {
@@ -51,6 +65,8 @@ interface AudioPlayerProps {
   seed?: string;
   /** The shape and length the message carries: drawn at once, and the file isn't decoded for it. */
   waveform?: Waveform;
+  /** A voice message: when it plays to its end, the next voice message below it starts by itself. */
+  chain?: boolean;
   className?: string;
 }
 
@@ -58,7 +74,8 @@ interface AudioPlayerProps {
  * A voice-message style player: play and pause, a waveform you tap or drag to seek, time,
  * playback speed, volume and save. Works from memory (blob:) only.
  */
-export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress, error, name, seed, waveform, className }: AudioPlayerProps) {
+export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress, error, name, seed, waveform, chain = false, className }: AudioPlayerProps) {
+  const root = useRef<HTMLDivElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -105,16 +122,55 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
     return () => cancelAnimationFrame(frame);
   }, [playing]);
 
-  // Another player started: pause this one.
+  // Another player started: pause this one, and it no longer waits to start by itself.
   useEffect(() => {
     const onOther = (event: Event) => {
-      if ((event as CustomEvent<HTMLAudioElement>).detail !== audio.current) audio.current?.pause();
+      if ((event as CustomEvent<HTMLAudioElement>).detail === audio.current) return;
+      audio.current?.pause();
+      setWantsPlay(false);
     };
     window.addEventListener(PLAY_EVENT, onOther);
     return () => window.removeEventListener(PLAY_EVENT, onOther);
   }, []);
 
+  // The voice message above ended: go on with this one, at the speed it played at.
+  const handedOver = useRef(false);
+  const requestLoad = useRef(onRequestLoad);
+  useEffect(() => {
+    requestLoad.current = onRequestLoad;
+  });
+  useEffect(() => {
+    const element = root.current;
+    if (!chain || !element) return;
+    const onContinue = (event: Event) => {
+      const speed = (event as CustomEvent<number>).detail;
+      if (RATES.includes(speed)) setRate(speed);
+      const player = audio.current;
+      if (player) {
+        if (RATES.includes(speed)) player.playbackRate = speed;
+        player.currentTime = 0;
+        void player.play().catch(() => undefined);
+        return;
+      }
+      // Not downloaded yet: it starts as soon as it can play (see the wait below).
+      handedOver.current = true;
+      setWantsPlay(true);
+      requestLoad.current?.();
+    };
+    element.addEventListener(CONTINUE_EVENT, onContinue);
+    return () => element.removeEventListener(CONTINUE_EVENT, onContinue);
+  }, [chain]);
+
+  // Handed over, but the file doesn't arrive in time: it no longer starts by itself later.
+  // (After a tap on play it waits as long as the download takes.)
+  useEffect(() => {
+    if (!wantsPlay || !handedOver.current) return;
+    const timer = window.setTimeout(() => setWantsPlay(false), CONTINUE_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [wantsPlay]);
+
   const toggle = () => {
+    handedOver.current = false;
     if (error && onRequestLoad) {
       setWantsPlay(true);
       onRequestLoad();
@@ -221,7 +277,7 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
     'flex size-8 shrink-0 items-center justify-center rounded-full opacity-75 transition hover:bg-current/10 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&_svg]:size-4';
 
   return (
-    <div className={cn('flex w-72 max-w-full flex-col gap-1', className)}>
+    <div ref={root} data-voice-player={chain ? '' : undefined} className={cn('flex w-72 max-w-full flex-col gap-1', className)}>
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -350,6 +406,9 @@ export function AudioPlayer({ src, onRequestLoad, loading = false, loadProgress,
             setPlaying(false);
             event.currentTarget.currentTime = 0;
             setTime(0);
+            // Only an ending starts the next one: a pause is the listener's own choice.
+            const next = chain && root.current ? nextVoicePlayer(root.current) : undefined;
+            next?.dispatchEvent(new CustomEvent(CONTINUE_EVENT, { detail: rate }));
           }}
           onTimeUpdate={(event) => {
             if (!playing) setTime(event.currentTarget.currentTime);
