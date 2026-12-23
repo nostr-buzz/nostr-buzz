@@ -134,6 +134,8 @@ const MAX_HIDDEN = 5000;
 const BUZZ_COOLDOWN_MS = 8000;
 /** Receipts are only sent for messages this recent, so an old inbox doesn't send a flood. */
 const RECEIPT_WINDOW = 3 * 24 * 60 * 60;
+/** Marks a message as passed on from another chat. */
+const FORWARDED_TAG = ['forwarded', '1'];
 /** File tags a forwarded file keeps (not reply, subject or room tags). */
 const FORWARDED_FILE_TAGS: ReadonlySet<string> = new Set([
   'file-type',
@@ -1937,13 +1939,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.kind === DM_KIND.file) {
         // Same encrypted upload, same key: only a new message pointing at it is sent.
         const tags = message.tags.filter(([name]) => FORWARDED_FILE_TAGS.has(name));
-        await sendRumor(conversationId, DM_KIND.file, message.content, tags);
+        await sendRumor(conversationId, DM_KIND.file, message.content, [...tags, FORWARDED_TAG]);
         return;
       }
       if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error(t("This message can't be forwarded."));
-      await sendChatText(conversationId, message.content, messageEmojiTags(message.content, readCustomEmoji(message.tags)));
+      const emoji = messageEmojiTags(message.content, readCustomEmoji(message.tags));
+      // The mark says only that the message was passed on, never from whom. An older-format chat
+      // (NIP-04) shows its tags to relays, so it gets none.
+      await sendChatText(conversationId, message.content, usesBasicSecurity(conversationId) ? emoji : [...emoji, FORWARDED_TAG]);
     },
-    [sendRumor, sendChatText],
+    [sendRumor, sendChatText, usesBasicSecurity],
   );
 
   const retryMessage = useCallback(
