@@ -1,8 +1,7 @@
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Link2, Mail, MessageCircle, Reply, Search, Send, Share } from 'lucide-react';
+import { Bookmark, Check, Link2, Mail, MessageCircle, Search, Send, Share } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -13,14 +12,15 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFollows } from '@/hooks/useFollows';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { useBookmarkIds, useSetBookmark } from '@/hooks/useLists';
 import { useSocialChatReference } from '@/hooks/useSocialChatReference';
 import { useToast } from '@/hooks/useToast';
-import { conversationRoute } from '@/lib/dm/conversation';
 import type { Conversation } from '@/lib/dm/types';
-import { setSocialReplyDraft } from '@/lib/drafts';
 import { displayName, prettyNip05, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { foldText } from '@/lib/search';
+import { NOTE } from '@/lib/social/notes';
+import { POLL } from '@/lib/social/polls';
 import { cn } from '@/lib/utils';
 
 interface ShareSheetProps {
@@ -29,8 +29,8 @@ interface ShareSheetProps {
   title?: string;
   /** What a chat receives instead of the link: a `nostr:` reference shown as a card. */
   reference?: string;
-  /** Opens the author's chat with this post ready to answer. */
-  onReplyPrivately?: () => void;
+  /** Keeps the post in the user's bookmarks, or takes it out. */
+  bookmark?: { saved: boolean; toggle: () => void };
   onClose: () => void;
 }
 
@@ -40,7 +40,7 @@ interface Target { id: string; conversation?: Conversation }
 const MAX_ROWS = 60;
 
 /** Share a post like the big social apps do: send it to people here, or hand the link to another app. */
-export function ShareSheet({ url, title, reference, onReplyPrivately, onClose }: ShareSheetProps) {
+export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSheetProps) {
   const { user } = useCurrentUser();
   const { conversations, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
   const follows = useFollows(user?.pubkey).data;
@@ -125,17 +125,19 @@ export function ShareSheet({ url, title, reference, onReplyPrivately, onClose }:
         <DialogDescription className="sr-only">{t('Send this to people here or to another app.')}</DialogDescription>
 
         {user && <>
-          <div className="relative shrink-0 border-b px-4 pt-7 pb-3 sm:pt-3">
-            <Search className="pointer-events-none absolute start-7 bottom-6 size-4 text-muted-foreground" />
+          {/* Like X: a bare field with "Search" in the middle, which steps aside once typing starts. */}
+          <div className="relative shrink-0 border-b px-4 pt-6 pb-2 sm:pt-2">
             <input
               value={query}
               onChange={event => setQuery(event.target.value)}
-              placeholder={t('Search')}
               aria-label={t('Search people')}
               dir="auto"
               enterKeyHint="search"
-              className="h-10 w-full rounded-full bg-muted ps-10 pe-4 text-base outline-none placeholder:text-muted-foreground focus-visible:bg-accent"
+              className="peer h-11 w-full bg-transparent px-2 text-base outline-none"
             />
+            {!query && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-2 flex h-11 items-center justify-center gap-2 font-semibold text-muted-foreground transition-opacity peer-focus:opacity-60 motion-reduce:transition-none">
+              <Search className="size-4" strokeWidth={2.5} />{t('Search')}
+            </span>}
           </div>
           <ScrollArea asChild className="h-[min(22rem,46dvh)] min-h-20 shrink">
             <ul aria-label={t('Send to')} className="overscroll-contain p-2">
@@ -160,9 +162,10 @@ export function ShareSheet({ url, title, reference, onReplyPrivately, onClose }:
                           : <AuthorName pubkey={target.id} className="truncate font-semibold" />}
                         <Subline target={target} />
                       </span>
+                      {/* Nothing to see until a row is picked: the list stays as calm as a contact list. */}
                       <span aria-hidden="true" className={cn(
-                        'flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all motion-reduce:transition-none',
-                        on ? 'scale-100 border-primary bg-primary text-primary-foreground' : 'scale-90 border-muted-foreground/40 text-transparent',
+                        'flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all motion-reduce:transition-none',
+                        on ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
                       )}>
                         <Check className="size-3.5" strokeWidth={3} />
                       </span>
@@ -198,7 +201,9 @@ export function ShareSheet({ url, title, reference, onReplyPrivately, onClose }:
           <div className={cn('flex shrink-0 justify-center px-2 pb-4', user ? 'border-t pt-4' : 'pt-8 sm:pt-4')}>
               <Action label={t('Copy link')} onClick={() => void copy()}><Link2 className="size-5" /></Action>
               {typeof navigator.share === 'function' && <Action label={t('Share via…')} onClick={() => void shareVia()}><Share className="size-5" /></Action>}
-              {onReplyPrivately && <Action label={t('Reply privately')} onClick={() => { onClose(); onReplyPrivately(); }}><Reply className="size-5" /></Action>}
+              {bookmark && <Action label={bookmark.saved ? t('Remove bookmark') : t('Bookmark')} onClick={() => { onClose(); bookmark.toggle(); }}>
+                <Bookmark className={cn('size-5', bookmark.saved && 'fill-current')} />
+              </Action>}
               {touch && <Action label={t('Messages')} href={`sms:?&body=${link}`} tone="bg-[#34c759] text-white" onClick={onClose}>
                 <MessageCircle className="size-[22px] fill-current" />
               </Action>}
@@ -224,13 +229,21 @@ export function PostShareSheet({ event, path, url, title, onClose }: {
   event: NostrEvent; path: string | undefined; url: string; title?: string; onClose: () => void;
 }) {
   const { user } = useCurrentUser();
-  const navigate = useNavigate();
+  const { toast } = useToast();
   const reference = useSocialChatReference(event, path);
-  const reply = user && reference && user.pubkey !== event.pubkey ? () => {
-    setSocialReplyDraft(user.pubkey, event.pubkey, reference);
-    navigate(conversationRoute(event.pubkey));
+  const saved = useBookmarkIds().has(event.id);
+  const save = useSetBookmark();
+  // Said at once, like the tap itself; only a failure speaks up later.
+  const bookmark = user && (event.kind === NOTE || event.kind === POLL) ? {
+    saved,
+    toggle: () => {
+      toast({ title: saved ? t('Bookmark removed') : t('Bookmarked') });
+      save.mutate({ id: event.id, save: !saved }, {
+        onError: () => toast({ title: saved ? t('Could not remove the bookmark') : t('Could not bookmark'), variant: 'destructive' }),
+      });
+    },
   } : undefined;
-  return <ShareSheet url={url} title={title} reference={reference} onReplyPrivately={reply} onClose={onClose} />;
+  return <ShareSheet url={url} title={title} reference={reference} bookmark={bookmark} onClose={onClose} />;
 }
 
 /** The quiet second line of a row: who this is, in the shortest form that tells them apart. */

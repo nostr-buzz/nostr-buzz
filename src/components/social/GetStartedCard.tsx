@@ -14,6 +14,7 @@ import { useInboxSetup, usePushSetup } from '@/hooks/useSetupStatus';
 import { useSocialRelays } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
+import { NEW_POST_EVENT } from '@/lib/shortcuts';
 import { focusHomeComposer } from '@/lib/social/homeComposer';
 import { NOTE } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
@@ -110,7 +111,7 @@ export function GetStartedCard({ pubkey }: { pubkey: string }) {
       label: t('Write your first post'),
       hint: t('Say hello to Nostr.'),
       done: posted.data === true,
-      action: (next) => <StepButton next={next} onClick={() => void focusHomeComposer()}>{t('Write')}</StepButton>,
+      action: (next) => <StepButton next={next} onClick={() => { if (!focusHomeComposer()) window.dispatchEvent(new Event(NEW_POST_EVENT, { cancelable: true })); }}>{t('Write')}</StepButton>,
     },
     {
       key: 'inbox',

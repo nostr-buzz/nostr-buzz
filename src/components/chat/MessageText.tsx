@@ -9,6 +9,7 @@ import { LocationCard } from '@/components/chat/LocationCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { BlobAudio, BlobImage, BlobVideo, FramedImage, RemoteFileCard } from '@/components/media/BlobMedia';
 import { AltBadge, type CarouselSlide, MediaCarousel } from '@/components/media/MediaCarousel';
+import { MediaGrid } from '@/components/media/MediaGrid';
 import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
@@ -53,7 +54,16 @@ interface MessageTextProps {
   fullMedia?: boolean;
   /** In a feed: long text stops after twelve lines, with Show more to read the rest in place. */
   clamp?: boolean;
+  /**
+   * How several photos and videos of one post are laid out: one at a time (`carousel`), or all
+   * in one block like X (`grid`), where a lone video also plays by itself while on screen.
+   * Only posts in Hive ask for the grid; chat messages are untouched by it.
+   */
+  mediaLayout?: 'carousel' | 'grid';
 }
+
+/** Photos and videos a post in a grid hands to the viewer; four show, the rest are behind "+N". */
+const GRID_MEDIA_LIMIT = 20;
 
 /** Shorter text than this never needs measuring: it cannot fill twelve lines. */
 const CLAMP_MIN_CHARS = 280;
@@ -63,7 +73,7 @@ const CLAMP_MIN_BREAKS = 8;
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false, mediaLayout = 'carousel' }: MessageTextProps) {
   const paragraph = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [cut, setCut] = useState(false);
@@ -93,15 +103,18 @@ export function MessageText({ content, emojiTags, className, previews = true, im
 
   const withMedia = (kind: MediaKind, limit: number) =>
     previews ? parts.filter((part): part is UrlPart & { safe: string } => part.type === 'url' && part.media === kind && !!part.safe && !shared.has(part)).slice(0, limit) : [];
-  const images = withMedia('image', 4);
-  const videos = withMedia('video', fullMedia ? 4 : 2);
+  const grid = fullMedia && mediaLayout === 'grid';
+  const images = withMedia('image', grid ? GRID_MEDIA_LIMIT : 4);
+  const videos = withMedia('video', grid ? GRID_MEDIA_LIMIT : fullMedia ? 4 : 2);
   const audios = withMedia('audio', 2);
   const files = withMedia('file', 3);
   const shown = new Set<(typeof parts)[number]>([...images, ...videos, ...audios, ...files]);
 
   const sizeOf = (part: UrlPart & { safe: string }) => mediaSizes?.get(part.value) ?? mediaSizes?.get(part.safe);
   const altOf = (part: UrlPart & { safe: string }) => mediaAlts?.get(part.value) ?? mediaAlts?.get(part.safe);
-  // A post with several photos or videos shows them one at a time, in the order they were written.
+  // Several photos or videos of a post go together, in the order they were written: in Hive's
+  // posts as one grid (two side by side, three as one tall and two stacked, four as a square,
+  // more behind "+N"), elsewhere one at a time in a carousel.
   const visual = new Set<(typeof parts)[number]>([...images, ...videos]);
   const slides: CarouselSlide[] | undefined = fullMedia && visual.size > 1
     ? parts.filter((part): part is UrlPart & { safe: string } => visual.has(part)).map((part) => ({
@@ -220,7 +233,8 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           {expanded ? t('Show less') : t('Show more')}
         </button>
       )}
-      {slides && <MediaCarousel slides={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
+      {slides && grid && <MediaGrid items={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
+      {slides && !grid && <MediaCarousel slides={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
       {!slides && images.length > 0 && (
         <div className={cn(fullMedia ? 'media-gallery' : 'grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', !fullMedia && images.length > 1 && 'grid-cols-2', compact && 'w-72 max-w-full')}>
           {images.map((image, index) => (
@@ -244,6 +258,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           poster={posters?.get(video.safe)}
           size={sizeOf(video)}
           fullMedia={fullMedia}
+          autoplay={grid}
           onExpand={() => openAt(video.safe)}
           className={cn(!onlyMedia && 'mt-1.5', compact && 'w-72 max-w-full')}
         />

@@ -21,8 +21,8 @@ import { canZap } from '@/lib/zap';
 
 import { t } from '@/lib/i18n';
 /**
- * Follow / Following. With a mouse, hovering "Following" offers to unfollow (like X). On a
- * touch screen there is no hover, so a tap asks first instead of unfollowing at once.
+ * Follow / Following. With a mouse, hovering "Following" offers to unfollow (like X).
+ * Unfollowing always asks first, so a stray click or tap never drops someone.
  */
 export function FollowButton({ pubkey, className, icon = true }: { pubkey: string; className?: string; icon?: boolean }) {
   const { user } = useCurrentUser();
@@ -37,10 +37,7 @@ export function FollowButton({ pubkey, className, icon = true }: { pubkey: strin
       <Button
         variant="outline"
         className={cn('group rounded-full pointer-coarse:h-11 hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive', className)}
-        onClick={() => {
-          if (window.matchMedia?.('(hover: none)').matches) setConfirm(true);
-          else unfollow(pubkey);
-        }}
+        onClick={() => setConfirm(true)}
         disabled={pending}
         aria-label={t('Following. Tap to unfollow')}
       >

@@ -8,7 +8,6 @@ import { Link, useLocation } from 'react-router-dom';
 import { pageViewport } from '@/lib/keptPages';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
-import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
 import { FeedSkeleton } from '@/components/loading/ContentSkeletons';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
@@ -19,7 +18,8 @@ import { useVisibleArticles } from '@/hooks/useArticles';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { acceptSocialEvent, useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
-import { usePostStats, useSocialRelays, useVisible } from '@/hooks/useSocial';
+import { usePostStats, useSocialActions, useSocialRelays, useVisible } from '@/hooks/useSocial';
+import { useToast } from '@/hooks/useToast';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints, parseArticle } from '@/lib/social/articles';
 import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, NOTE, REPOST, repostedEvent, repostedId, resolveGenericReposts } from '@/lib/social/notes';
@@ -61,7 +61,17 @@ function useRepostedNotes(events: NostrEvent[], near: boolean) {
 
 function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAuthor?: string }) {
   const { user } = useCurrentUser();
+  const actions = useSocialActions();
+  const { toast } = useToast();
   const [removing, setRemoving] = useState(false);
+  // At once, like X: a repost is one tap to make and one tap to take back.
+  const undo = () => {
+    setRemoving(true);
+    actions.remove([event]).then(
+      () => toast({ title: t('Repost removed') }),
+      () => { setRemoving(false); toast({ title: t('Could not undo repost'), variant: 'destructive' }); },
+    );
+  };
   const [before, after = ''] = t('{name} reposted').split('{name}');
   return <div className="mx-4 flex min-h-8 items-center gap-2 pt-2 ps-7">
     <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2.5 rounded-sm text-[13px] font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
@@ -69,9 +79,8 @@ function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAu
       <span className="min-w-0 truncate">{before}<AuthorName pubkey={event.pubkey} />{after}</span>
     </Link>
     {user?.pubkey === event.pubkey
-      ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label={t('Remove your repost')} title={t('Remove your repost')} onClick={() => setRemoving(true)}><Undo2 /></Button>
+      ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label={t('Remove your repost')} title={t('Remove your repost')} disabled={removing} onClick={undo}><Undo2 /></Button>
       : event.pubkey !== originalAuthor && <SocialBlockMenu pubkey={event.pubkey} />}
-    {removing && <DeletePostDialog targets={[event]} onClose={() => setRemoving(false)} />}
   </div>;
 }
 

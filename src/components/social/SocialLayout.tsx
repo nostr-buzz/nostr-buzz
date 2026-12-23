@@ -214,6 +214,15 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
           <MobileComposeContext value={showRail ? null : composeAction(true)}>
             {children ?? <KeptOutlet keep={keepSocialPage} />}
           </MobileComposeContext>
+          {/* On a phone the home feed keeps a post button under the thumb, however far it has scrolled. */}
+          {!showRail && canPost && here === '/social' && (
+            <div className="pointer-events-none sticky bottom-4 z-20 flex h-0 justify-end pe-4">
+              <Button type="button" aria-label={t('New post')} title={t('New post')} onClick={() => setComposeOpen(true)}
+                className="pointer-events-auto size-14 -translate-y-full rounded-full p-0 shadow-lg shadow-black/20 has-[>svg]:px-0 active:scale-95 motion-safe:transition-transform">
+                <Feather aria-hidden="true" className="size-6" />
+              </Button>
+            </div>
+          )}
         </main>
         {wide && <SocialSidebar />}
       </div>

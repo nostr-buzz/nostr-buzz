@@ -178,7 +178,7 @@ export default function SocialHome() {
 
   return (
     <>
-      {/* The composer sits right under the bar, so the bar needs no post button. */}
+      {/* Home has its own ways to post (the box under the tabs, the floating button on phones), so the bar needs no post button. */}
       <SocialHeader ownAction>
         <div className="flex h-14 items-center gap-2 ps-4 md:px-6">
           <h1 className="me-auto flex min-w-0 items-center gap-2 font-display text-xl font-bold">
@@ -190,26 +190,6 @@ export default function SocialHome() {
           {user && <div className="shrink-0 md:hidden"><AccountMenu /></div>}
         </div>
       </SocialHeader>
-
-      <section
-        id={HOME_COMPOSER_ID}
-        aria-label={t('New post')}
-        tabIndex={-1}
-        className="md:scroll-mt-[calc(3.5rem+env(safe-area-inset-top))] border-b focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-      >
-        <PostComposer
-          className={cn(
-            'border-0 px-4 py-4 sm:px-6',
-            user && '[&>[data-composer-tools]]:ms-0 sm:[&>[data-composer-tools]]:ms-[3.25rem] [&[data-open=true]_textarea]:min-h-16 [&_textarea]:text-xl',
-          )}
-        />
-      </section>
-
-      {user && <div className="border-b pt-3 empty:hidden"><KeyBackupBanner /></div>}
-      {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
-      {/* Wider screens show it in the side column. */}
-      {user && <WhoToFollow key={`suggest-${user.pubkey}`} inline className="lg:hidden" />}
-      {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {
         if (value === 'following' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value)) {
@@ -228,7 +208,9 @@ export default function SocialHome() {
               )}
             >
               {tabs.map((tab) => (
-                <Tabs.Trigger key={tab.key} value={tab.key}>
+                <Tabs.Trigger key={tab.key} value={tab.key}
+                  // Tapping the tab one is already on goes back to the top, as on X.
+                  onClick={() => tab.key === mode && pageScrollSurface().scrollTo({ top: 0, behavior: 'smooth' })}>
                   <span className={cn(feeds.length > 0 && 'max-w-40 truncate')} dir="auto">{tab.label}</span>
                 </Tabs.Trigger>
               ))}
@@ -248,6 +230,27 @@ export default function SocialHome() {
             </Button>
           </div>
         </div>
+
+        {/* As on X: the tabs come first. Phones write from the floating button instead of a box up here. */}
+        <section
+          id={HOME_COMPOSER_ID}
+          aria-label={t('New post')}
+          tabIndex={-1}
+          className="border-b max-md:hidden md:scroll-mt-[calc(7rem+env(safe-area-inset-top))] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <PostComposer
+            className={cn(
+              'border-0 px-4 py-4 sm:px-6',
+              user && '[&>[data-composer-tools]]:ms-0 sm:[&>[data-composer-tools]]:ms-[3.25rem] [&[data-open=true]_textarea]:min-h-16 [&_textarea]:text-xl',
+            )}
+          />
+        </section>
+
+        {user && <div className="border-b pt-3 empty:hidden"><KeyBackupBanner /></div>}
+        {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
+        {/* Wider screens show it in the side column. */}
+        {user && <WhoToFollow key={`suggest-${user.pubkey}`} inline className="lg:hidden" />}
+        {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
         <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           {current

@@ -2,13 +2,16 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { GifPicker } from '@/components/chat/GifPicker';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { ToastAction } from '@/components/ui/toast';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,11 +27,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useComposerEmoji } from '@/hooks/useComposerEmoji';
+import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { decodePostMentions, encodePostMentions, mentionLabel, useMentionSuggestions } from '@/hooks/useMentionSuggestions';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useDeliverSubscriberPost, useSubscribers, useTiers } from '@/hooks/useSubscriptions';
-import { contentTags } from '@/lib/social/notes';
+import { contentTags, NOTE, postRoute } from '@/lib/social/notes';
 import { isActive, OWN_TIER_D } from '@/lib/social/subscriptions';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { useToast } from '@/hooks/useToast';
@@ -36,6 +41,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
+import { MentionList } from '@/components/social/MentionList';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { DraftsDialog, ScheduleChip } from '@/components/social/PostDrafts';
 import { GoalEditor } from '@/components/social/Goal';
@@ -64,12 +70,52 @@ import { altTextOf, withAltText } from '@/lib/media/altText';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
+import { displayName } from '@/lib/format';
+import { activeMentionQuery, type Mention } from '@/lib/mentions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
 import { type Gif, gifSearchAvailable } from '@/lib/gifs';
 import { locale, t, tf } from '@/lib/i18n';
 const MAX_ATTACHMENTS = 4;
+/**
+ * Where the counter ring is full, as on X. Nostr has no limit of its own, so this is only a
+ * nudge towards short posts: a longer one still goes out.
+ */
+const SOFT_CHARACTER_LIMIT = 280;
+/** The ring warns, and counts down, for this many last characters. */
+const CHARACTER_WARNING = 20;
+const RING_RADIUS = 8;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/** X's counter: a ring that fills towards the soft limit, amber near it and red past it. */
+function CharacterRing({ count }: { count: number }) {
+  const left = SOFT_CHARACTER_LIMIT - count;
+  const over = left < 0;
+  const near = left <= CHARACTER_WARNING;
+  const number = new Intl.NumberFormat(locale()).format(left);
+  return (
+    <span
+      role="progressbar"
+      aria-label={t('Character count')}
+      aria-valuemin={0}
+      aria-valuemax={SOFT_CHARACTER_LIMIT}
+      aria-valuenow={Math.min(count, SOFT_CHARACTER_LIMIT)}
+      aria-valuetext={over ? tf('{n} over', { n: new Intl.NumberFormat(locale()).format(-left) }) : near ? tf('{n} left', { n: number }) : `${count} / ${SOFT_CHARACTER_LIMIT}`}
+      title={t('Character count')}
+      className={cn('flex items-center gap-1.5 text-xs font-medium tabular-nums',
+        over ? 'text-red-600 dark:text-red-400' : near ? 'text-amber-700 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400')}
+    >
+      {near && <span aria-hidden="true" dir="ltr">{number}</span>}
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 -rotate-90">
+        <circle cx="10" cy="10" r={RING_RADIUS} fill="none" strokeWidth="2" className="stroke-muted-foreground/25" />
+        <circle cx="10" cy="10" r={RING_RADIUS} fill="none" strokeWidth="2" strokeLinecap="round" stroke="currentColor"
+          strokeDasharray={RING_LENGTH} strokeDashoffset={RING_LENGTH * (1 - Math.min(1, count / SOFT_CHARACTER_LIMIT))}
+          className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-150" />
+      </svg>
+    </span>
+  );
+}
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const toolClass = 'size-10 rounded-full text-amber-700 hover:bg-amber-500/10 dark:text-amber-400';
 
@@ -142,10 +188,21 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   /** Set once the reply is sent, so leaving does not save it again. */
   const replySent = useRef(false);
   const actions = useSocialActions();
+  const navigate = useNavigate();
   const emoji = useComposerEmoji(restored ? readCustomEmoji(restored.emojis) : undefined);
   const upload = useUploadFile();
   const { toast } = useToast();
-  const [text, setText] = useState(restored?.text ?? initialText);
+  const queryClient = useQueryClient();
+  // People are shown as "@Name" while writing; the `nostr:npub…` reference goes in when it is sent or saved.
+  const [initial] = useState(() => decodePostMentions(restored?.text ?? initialText, queryClient));
+  const [text, setText] = useState(initial.text);
+  const [mentions, setMentions] = useState<Mention[]>(initial.mentions);
+  /** The `@query` being typed before the caret; unset while no one is being looked for. */
+  const [mentionAt, setMentionAt] = useState<{ start: number; query: string }>();
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionListId = useId();
+  const suggestions = useMentionSuggestions(mentionAt?.query || undefined);
+  const activeSuggestion = Math.min(mentionIndex, Math.max(0, suggestions.length - 1));
   const characterCount = useMemo(() => {
     if (!graphemes) return Array.from(text).length;
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
@@ -207,14 +264,14 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     };
   }, [inDialog]);
 
-  const dirty = (text.trim().length > 0 && text !== initialText) || attachments.length > 0 || poll !== null || goal !== null;
+  const dirty = (text.trim().length > 0 && text !== (restored ? initialText : initial.text)) || attachments.length > 0 || poll !== null || goal !== null;
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
 
   const snapshot = (): PostDraft => ({
     id: draftId ?? crypto.randomUUID(),
-    text,
+    text: encodePostMentions(text, mentions),
     media: attachments.flatMap(item => item.uploaded ? [{ url: item.uploaded.url, tags: item.uploaded.tags, name: item.name, type: item.type }] : []),
     emojis: emoji.tags(text),
     savedAt: Date.now(),
@@ -230,7 +287,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     if (!autosaveOwner) return;
     const timer = setTimeout(() => saveAutosave(autosaveOwner, latest.current()), 400);
     return () => clearTimeout(timer);
-  }, [autosaveOwner, text, attachments, draftId]);
+  }, [autosaveOwner, text, mentions, attachments, draftId]);
   useEffect(() => () => {
     if (autosaveOwner) saveAutosave(autosaveOwner, latest.current());
   }, [autosaveOwner]);
@@ -243,7 +300,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     }
     const timer = setTimeout(() => saveReplyAutosave(owner, replySlot, latest.current()), 400);
     return () => clearTimeout(timer);
-  }, [owner, replySlot, text, attachments]);
+  }, [owner, replySlot, text, mentions, attachments]);
   useEffect(() => () => {
     if (owner && replySlot && !replySent.current) saveReplyAutosave(owner, replySlot, latest.current());
   }, [owner, replySlot]);
@@ -364,13 +421,38 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     });
   };
 
+  const trackMention = (value: string, caret: number | null) => {
+    const next = caret === null ? undefined : activeMentionQuery(value, caret);
+    if (next?.query !== mentionAt?.query) setMentionIndex(0);
+    if (next?.start !== mentionAt?.start || next?.query !== mentionAt?.query) setMentionAt(next);
+  };
+
+  const pickMention = (person: ContactProfile) => {
+    const element = textareaRef.current;
+    if (!mentionAt || !element || busy) return;
+    const label = mentionLabel(person.pubkey, displayName(person.pubkey, person.metadata), mentions);
+    const caret = Math.max(element.selectionStart, mentionAt.start + 1);
+    const end = mentionAt.start + label.length + 1;
+    setText(text.slice(0, mentionAt.start) + label + ' ' + text.slice(caret));
+    setMentions(current => [...current.filter(mention => mention.label !== label), { label, pubkey: person.pubkey }]);
+    setMentionAt(undefined);
+    requestAnimationFrame(() => {
+      element.focus();
+      element.setSelectionRange(end, end);
+    });
+  };
+
+  /** What is written, with each "@Name" as the `nostr:npub…` reference that tags and notifies them. */
+  const written = encodePostMentions(text.trim(), mentions);
+
   const submit = async () => {
     if (!canPost || uploadLock.current) return;
     setBusy(true);
-    const content = [text.trim(), ...uploads.map(item => item.url)].filter(Boolean).join('\n');
+    const content = [written, ...uploads.map(item => item.url)].filter(Boolean).join('\n');
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
     const split = splits && allowDrafts ? zapSplitTags(splits, splitRelay) : [];
     const tags = [...imeta, ...emoji.tags(text), ...split];
+    let sent: NostrEvent | undefined;
     try {
       if (exclusive && allowDrafts) {
         const now = nowSeconds();
@@ -382,12 +464,12 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         toast(sent < total ? { title: t('Sent to subscribers'), description: tf('{n} copies did not go out.', { n: total - sent }) } : { title: t('Sent to subscribers') });
       } else if (poll && allowDrafts) {
         const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
-        await actions.poll(text, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
+        await actions.poll(written, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
       } else if (goal && allowDrafts) {
         const closedAt = goal.days ? Math.floor(Date.now() / 1000) + goal.days * 86_400 : undefined;
         // The first photo is the goal's picture; anything else stays in the text.
         const cover = uploads.find(item => item.tags.some(([name, value]) => name === 'm' && value?.startsWith('image/')));
-        const description = [text.trim(), ...uploads.filter(item => item !== cover).map(item => item.url)].filter(Boolean).join('\n');
+        const description = [written, ...uploads.filter(item => item !== cover).map(item => item.url)].filter(Boolean).join('\n');
         await actions.goal(description, { title: text, sats: goal.sats, closedAt, image: cover?.url }, tags);
       } else if (scheduleAt !== undefined && allowDrafts) {
         if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
@@ -396,10 +478,17 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         putScheduled(user.pubkey, { id: draft.id, event, draft });
         toast({ title: t('Scheduled'), description: formatPostTime(scheduleAt) });
       } else if (community) await actions.communityPost(community, content, tags);
-      else if (quote) await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
-      else if (replyTo) await actions.reply(replyTo, content, tags);
-      else await actions.post(content, tags);
-      if (scheduleAt === undefined && !exclusive) toast({ title: replyTo ? t('Replied') : t('Posted') });
+      else if (quote) sent = await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
+      else if (replyTo) sent = await actions.reply(replyTo, content, tags);
+      else sent = await actions.post(content, tags);
+      if (scheduleAt === undefined && !exclusive) {
+        // A way straight to what was just sent, as on X.
+        const path = sent?.kind === NOTE ? postRoute(sent) : undefined;
+        toast({
+          title: replyTo ? t('Replied') : t('Posted'),
+          action: path ? <ToastAction altText={t('View post')} onClick={() => navigate(path)}>{t('View post')}</ToastAction> : undefined,
+        });
+      }
       if (draftId) removeDraft(user.pubkey, draftId);
       if (replySlot) {
         replySent.current = true;
@@ -407,6 +496,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       }
       setPreview(false);
       setText('');
+      setMentions([]);
+      setMentionAt(undefined);
       emoji.clear();
       setAttachments([]);
       setDraftId(undefined);
@@ -426,7 +517,10 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   /** Put a saved draft in the composer. What was being written is kept as a draft of its own. */
   const openDraft = (draft: PostDraft, at?: number) => {
     if (dirty) putDraft(user.pubkey, snapshot());
-    setText(draft.text);
+    const opened = decodePostMentions(draft.text, queryClient);
+    setText(opened.text);
+    setMentions(opened.mentions);
+    setMentionAt(undefined);
     setAttachments(fromDraft(draft.media));
     emoji.replace(readCustomEmoji(draft.emojis));
     setDraftId(draft.id);
@@ -436,7 +530,29 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    const chord = event.metaKey || event.ctrlKey || event.altKey;
+    if (suggestions.length > 0 && !chord) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setMentionIndex((activeSuggestion + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Tab' && !event.shiftKey)) {
+        event.preventDefault();
+        pickMention(suggestions[activeSuggestion]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        // Only the list closes: the dialog around it stays (see ComposeDialog).
+        event.preventDefault();
+        event.stopPropagation();
+        setMentionAt(undefined);
+        return;
+      }
+    }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       void submit();
     }
@@ -486,6 +602,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             <div className="min-w-0">
               <AuthorName pubkey={replyTo.pubkey} className="font-bold" />
               <MessageText content={replyTo.content} emojiTags={replyTo.tags} previews={false} className="line-clamp-4 text-[15px] text-muted-foreground" />
+              <p className="mt-2 text-sm text-muted-foreground">{t('Replying to')}{' '}<AuthorName pubkey={replyTo.pubkey} className="font-medium text-primary" /></p>
             </div>
           </div>
         )}
@@ -494,7 +611,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
           <div className="min-w-0 flex-1">
             {preview && text.trim() && (
               <section aria-label={t('Post preview')} className="min-h-16 py-2 text-lg leading-7">
-                <MessageText content={text.trim()} emojiTags={emoji.tags(text)} hashtags />
+                <MessageText content={written} emojiTags={emoji.tags(text)} hashtags />
               </section>
             )}
             <ScrollArea asChild className="w-full" hidden={preview}>
@@ -505,8 +622,17 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 // The composer opens because the user chose to write.
                 autoFocus={autoFocus}
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  trackMention(event.target.value, event.target.selectionStart);
+                }}
+                onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+                onBlur={() => setMentionAt(undefined)}
                 onKeyDown={onKeyDown}
+                aria-autocomplete="list"
+                data-mention-open={suggestions.length > 0 || undefined}
+                aria-controls={suggestions.length > 0 ? mentionListId : undefined}
+                aria-activedescendant={suggestions.length > 0 ? `${mentionListId}-${activeSuggestion}` : undefined}
                 onPaste={(event) => {
                   const files = [...event.clipboardData.files];
                   if (files.length > 0) {
@@ -521,6 +647,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </ScrollArea>
+            {!preview && <MentionList id={mentionListId} people={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />}
 
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">
@@ -718,11 +845,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
           </Button>
         )}
         <div className="ms-auto flex items-center gap-2">
-          {text && (
-            <span className="text-xs tabular-nums text-muted-foreground" title={t('Character count')}>
-              {characterCount}<span className="sr-only">{t(' characters')}</span>
-            </span>
-          )}
+          {text && <CharacterRing count={characterCount} />}
           <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
             {busy && <Loader2 className="animate-spin" />}
             {scheduleAt !== undefined ? t('Schedule') : replyTo ? t('Reply') : t('Post')}
@@ -781,7 +904,11 @@ export function ComposeDialog({
         if (!next && dirty.current) setAsking(true);
         else onOpenChange(next);
       }}>
-        <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}>
+        <DialogContent flush className="max-h-[90dvh] gap-0 sm:max-w-xl" onClick={(event) => event.stopPropagation()}
+          onEscapeKeyDown={(event) => {
+            // Escape with the mention list open closes the list, not the window.
+            if (event.target instanceof HTMLElement && event.target.dataset.mentionOpen) event.preventDefault();
+          }}>
           <DialogHeader className="px-4 pt-4">
             <DialogTitle>{replyTo ? t('Reply') : quote ? t('Quote') : t('New post')}</DialogTitle>
             <DialogDescription className="sr-only">{t('Write and publish to Nostr.')}</DialogDescription>

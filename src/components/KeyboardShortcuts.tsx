@@ -83,7 +83,17 @@ export function KeyboardShortcuts() {
       else if (key === 'g') chordAt = Date.now();
       else if (key === 'j') movePost(1);
       else if (key === 'k') movePost(-1);
-      else if (key === 'n') {
+      else if (key === 'l' || key === 'r' || key === 't') {
+        // On the marked post, as if its own button were pressed.
+        const button = visiblePosts().find(item => item.hasAttribute(CURRENT))
+          ?.querySelector<HTMLButtonElement>(`[data-post-action="${key === 'l' ? 'like' : key === 'r' ? 'reply' : 'repost'}"]`);
+        if (!button) return;
+        if (key === 't') {
+          // The repost menu opens from the keyboard, with Repost and Quote ready under the arrows.
+          button.focus();
+          button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        } else button.click();
+      } else if (key === 'n') {
         // The Hive layout takes it when it is on screen; from elsewhere, go there first.
         if (window.dispatchEvent(new Event(NEW_POST_EVENT, { cancelable: true }))) navigate('/social');
       } else if (key === 'Enter') {

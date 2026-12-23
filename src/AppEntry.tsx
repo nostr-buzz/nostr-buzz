@@ -72,6 +72,33 @@ function AppScreens() {
       pane.style.removeProperty('--page-height');
     };
   }, [mobile]);
+  // Hive on a phone: the top bar steps aside while reading down and comes back on the way up, as on X.
+  const hive = pathname === '/social' || pathname.startsWith('/social/');
+  useEffect(() => {
+    const pane = viewport.current;
+    if (!mobile || !hive || !pane || !headerSlot) return;
+    let last = pane.scrollTop;
+    let hidden = false;
+    const set = (hide: boolean) => {
+      if (hide === hidden) return;
+      hidden = hide;
+      if (hide) headerSlot.style.setProperty('--header-height', headerSlot.offsetHeight + 'px');
+      headerSlot.toggleAttribute('data-hidden', hide);
+    };
+    const onScroll = () => {
+      const top = pane.scrollTop;
+      // Small moves (a resting thumb, the bounce at an edge) change nothing.
+      if (Math.abs(top - last) < 12) return;
+      set(top > last && top > 160);
+      last = top;
+    };
+    pane.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      pane.removeEventListener('scroll', onScroll);
+      set(false);
+    };
+    // A new page starts with its bar in view.
+  }, [mobile, hive, headerSlot, pathname]);
   if (!full && (user || pathname !== '/')) setFull(true);
 
   return (
