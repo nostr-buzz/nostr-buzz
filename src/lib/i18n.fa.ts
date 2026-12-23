@@ -3817,4 +3817,5 @@ export const fa: Record<string, string> = {
   "{n} left": "{n} مانده",
   "{n} over": "{n} بیشتر",
   "Post from a blocked account": "پست از حساب مسدودشده",
+  "This post is unavailable": "این پست در دسترس نیست",
 };
