@@ -210,7 +210,10 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
     if (isVideoNote(message)) return '📹 Video message';
     if (type.startsWith('video/')) return '🎬 Video';
     if (type.startsWith('audio/')) return '🎵 Audio';
-    return '📎 File';
+    // A document goes by its name, like other messengers.
+    // eslint-disable-next-line no-control-regex
+    const name = (getTagValue(message, 'filename') ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 80);
+    return name ? `📎 ${name}` : '📎 File';
   }
   const text = message.content.replace(/\s+/g, ' ').trim();
   // GIFs from the picker live on KLIPY's hosts (src/lib/gifs.ts).

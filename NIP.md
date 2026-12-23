@@ -18,6 +18,9 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | Photo albums | Photos sent together are separate kind `15` rumors that share an `album` tag (`["album", "<8 to 32 hex chars>"]`, up to 10 photos each). nostr.buzz draws photos of one album that follow each other as one grid; each keeps its own reactions, replies and deletion. Other clients ignore the tag and show the photos one by one. |
 | Voice messages | Kind `15` rumors with an audio `file-type`, plus `duration` (seconds) and `waveform` (space-separated whole numbers from 0 to 100, about 100 of them), the field names of NIP-A0. Players draw the shape before the file is downloaded. |
 | Video messages | Kind `15` rumors with a video `file-type`, plus `["video-note", "1"]` and `duration` (seconds). nostr.buzz records them square (about 480 px, up to a minute) and draws them as a circle that plays muted in a loop while on screen; a tap plays one from the start with sound. Other clients show an ordinary video. |
+| File names | A kind `15` rumor for a document (not a photo, video or sound) carries `["filename", "<name>"]`, up to 200 characters. Readers strip control characters and fall back to the file type. |
+| Forwarded | A forwarded kind `14` or `15` rumor carries `["forwarded", "1"]`. It says only that the message was passed on, never from whom. Not added in NIP-04 chats, whose tags are public. |
+| Text formatting | In kind `14` text nostr.buzz reads `**bold**`, `__italic__`, `~~strike~~`, `||hidden||`, `` `code` `` and fenced code. The text itself is unchanged, so other clients show the marks as written. |
 | Reactions | NIP-25 kind `7` rumors inside the same gift wraps, `e` = target, `p` tags = the room's members. |
 | Delete for everyone | Kind `5` rumors inside gift wraps (`e` = target, `k` = target kind). Only deletions by the original author are honored. |
 | Edits | Delete + republish with the same `created_at` (as suggested by NIP-17). |

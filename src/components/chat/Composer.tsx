@@ -35,6 +35,7 @@ import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNot
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
+import { MuteDialog } from '@/components/chat/MuteDialog';
 import { isEditable } from '@/lib/dm/editable';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import { putScheduledMessage } from '@/lib/dm/scheduledMessages';
@@ -735,16 +736,18 @@ function focusField(view: EditorView | null | undefined) {
 /** In a channel only admins post; everyone else gets a mute switch where the message box would be. */
 function ChannelFooter({ conversationId }: { conversationId: string }) {
   const { isMuted, toggleMute } = useDM();
+  const [muteOpen, setMuteOpen] = useState(false);
   const muted = isMuted(conversationId);
   return (
     <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-1">
         <Button variant="ghost" className="h-11 w-full max-w-sm rounded-full font-semibold text-amber-700 dark:text-amber-400"
-          onClick={() => toggleMute(conversationId)}>
+          onClick={() => (muted ? toggleMute(conversationId) : setMuteOpen(true))}>
           {muted ? <Bell /> : <BellOff />} {muted ? t('Unmute') : t('Mute')}
         </Button>
         <p className="text-xs text-muted-foreground">{t('Only admins post')}</p>
       </div>
+      <MuteDialog conversationId={conversationId} open={muteOpen} onOpenChange={setMuteOpen} />
     </div>
   );
 }

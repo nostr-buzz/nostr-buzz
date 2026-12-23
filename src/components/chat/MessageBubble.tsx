@@ -61,7 +61,7 @@ import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
-import { type ChatEffect, chatEffect, conversationRoute, type EffectName, isBuzz, isVideoNote, messagePreview } from '@/lib/dm/conversation';
+import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getTagValue, isBuzz, isVideoNote, messagePreview } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
@@ -785,8 +785,15 @@ export function MessageBubble(props: MessageBubbleProps) {
               tabIndex={-1}
               onPointerDown={(event) => { pointerType.current = event.pointerType; }}
               // Two quick taps leave a heart, like other messengers. Links, buttons and media keep their own taps.
+              // With a mouse, two clicks beside the text reply, like Telegram; on the text they pick a word.
               onDoubleClick={(event) => {
-                if (!canReact || pointerType.current === 'mouse' || (event.target instanceof Element && event.target.closest('a, button, video, audio, input'))) return;
+                const inside = (selector: string) => event.target instanceof Element && !!event.target.closest(selector);
+                if (inside('a, button, video, audio, input')) return;
+                if (pointerType.current === 'mouse') {
+                  if (canReply && !inside('[data-message-text]')) onReply(message);
+                  return;
+                }
+                if (!canReact) return;
                 hapticTick();
                 if (!reactions?.some(group => group.emoji === '❤️' && group.mine)) react('❤️');
               }}
@@ -813,6 +820,12 @@ export function MessageBubble(props: MessageBubbleProps) {
                   pubkey={message.pubkey}
                   className={cn('block truncate text-sm font-semibold text-amber-700 dark:text-amber-400', message.kind === DM_KIND.file && 'px-1.5 pt-0.5')}
                 />
+              )}
+
+              {getTagValue(message, 'forwarded') === '1' && (
+                <span className={cn('flex items-center gap-1 text-xs font-medium opacity-70', message.kind === DM_KIND.file && 'px-1.5 pt-0.5')}>
+                  <Forward aria-hidden="true" className="size-3.5 shrink-0 rtl:-scale-x-100" />{t('Forwarded')}
+                </span>
               )}
 
               {replyTarget && (
