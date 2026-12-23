@@ -9,12 +9,11 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { JoinToastAction } from '@/components/auth/SignInHost';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
-import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { LikeButton } from '@/components/social/LikeButton';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
-import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
+import { PostShareSheet } from '@/components/social/ShareSheet';
 import { EngagementSummary } from '@/components/social/EngagementSummary';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
@@ -255,7 +254,7 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
   const [dialog, setDialog] = useState<'reply' | 'quote' | 'zap' | null>(null);
   /** The amount the zap window opens with (a held zap button without a wallet). */
   const [zapSats, setZapSats] = useState<number>();
-  const [forward, setForward] = useState<{ reference: string; viewer: string }>();
+  const [sharing, setSharing] = useState(false);
 
   const isLiked = liked ?? !!stats.myLike;
   const likes = stats.likes + (liked === true && !stats.myLike ? 1 : 0) - (liked === false && stats.myLike ? 1 : 0);
@@ -289,20 +288,6 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
     if (needLogin() || isReposted) return;
     setReposted(true);
     void actions.repost(event, stats.lastRepostAt).catch(fail(t('Could not repost'))).finally(() => setReposted(false));
-  };
-
-  const share = async (native: boolean) => {
-    const url = shareUrl(event);
-    try {
-      if (native) await navigator.share({ url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast({ title: t('Link copied') });
-      }
-    } catch (error) {
-      if (native && error instanceof Error && error.name === 'AbortError') return;
-      fail(native ? t('Could not share') : t('Could not copy the link'))(error);
-    }
   };
 
   // On phones each action owns one full grid cell, including its touch target.
@@ -357,24 +342,11 @@ function PostActions({ event, path, stats, canZapAuthor }: { event: NostrEvent; 
         }}
       />
 
-      {event.kind === NOTE || event.kind === POLL || event.kind === ZAP_GOAL ? <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}>
-            <Share className="size-[18px]" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(true)}><Share />{t('Share')}</DropdownMenuItem>}
-          <DropdownMenuItem onSelect={() => void share(false)}><Copy />{t('Copy link')}</DropdownMenuItem>
-          {user && <SocialChatMenuItems event={event} path={path} viewer={user.pubkey}
-            onSend={reference => setForward({ reference, viewer: user.pubkey })} />}
-        </DropdownMenuContent>
-      </DropdownMenu> : <button type="button" aria-label={t('Share')} className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')}
-        onClick={() => void share(typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches)}>
+      <button type="button" aria-label={t('Share')} aria-haspopup="dialog" className={cn(button, 'hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400')} onClick={() => setSharing(true)}>
         <Share className="size-[18px]" />
-      </button>}
+      </button>
     </div>
-      {forward && forward.viewer === user?.pubkey && <SendToChatDialog text={forward.reference} onClose={() => setForward(undefined)} />}
+      {sharing && <PostShareSheet event={event} path={path} url={shareUrl(event)} onClose={() => setSharing(false)} />}
 
       {removing && <DeletePostDialog targets={removing} onClose={() => setRemoving(undefined)} />}
       {(dialog === 'reply' || dialog === 'quote') && (

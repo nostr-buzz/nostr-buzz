@@ -3805,4 +3805,9 @@ export const fa: Record<string, string> = {
   "vs": "در برابر",
   "Call in progress": "تماس در جریان است",
   "Could not join the call": "پیوستن به تماس ممکن نشد",
+  "Share via…": "هم‌رسانی با…",
+  "Reply privately": "پاسخ خصوصی",
+  "Email": "ایمیل",
+  "Send to {n}": "ارسال به {n} نفر",
+  "Send this to people here or to another app.": "برای افراد اینجا یا برنامهٔ دیگری بفرستید.",
 };

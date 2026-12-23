@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { Copy, MessageCircle, Quote, Repeat2, Share, Smile, Zap } from 'lucide-react';
+import { MessageCircle, Quote, Repeat2, Share, Smile, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,14 +9,13 @@ import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { JoinToastAction } from '@/components/auth/SignInHost';
 import { MessageText } from '@/components/chat/MessageText';
-import { SendToChatDialog } from '@/components/chat/SendToChatDialog';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { LikeButton } from '@/components/social/LikeButton';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
-import { SocialChatMenuItems } from '@/components/social/SocialChatMenuItems';
+import { PostShareSheet } from '@/components/social/ShareSheet';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
@@ -49,9 +48,6 @@ const articleLabels = {
   zap: t('Zap article'),
   verifiedZaps: (n: number) => tf('Zap article ({n} verified zaps)', { n }),
   share: t('Share article'),
-  copy: t('Copy article link'),
-  copied: t('Article link copied'),
-  shareFailed: t('Could not share the article'),
   signIn: t('Sign in to interact with this article'),
 };
 
@@ -64,9 +60,6 @@ const packLabels = {
   zap: t('Zap emoji pack'),
   verifiedZaps: (n: number) => tf('Zap emoji pack ({n} verified zaps)', { n }),
   share: t('Share emoji pack'),
-  copy: t('Copy emoji pack link'),
-  copied: t('Emoji pack link copied'),
-  shareFailed: t('Could not share the emoji pack'),
   signIn: t('Sign in to interact with this emoji pack'),
 };
 
@@ -157,7 +150,7 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
   const [quote, setQuote] = useState('');
   const [zapEvent, setZapEvent] = useState<NostrEvent>();
   const [removing, setRemoving] = useState<NostrEvent[]>();
-  const [forward, setForward] = useState<string>();
+  const [sharing, setSharing] = useState(false);
   const [pending, setPending] = useState('');
   const active = reader || near || quoting || !!zapEvent || !!pending;
   const actions = useAddressableInteractions(target, hints, active);
@@ -190,17 +183,6 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
     finally { lock.current = false; setPending(''); }
   }
   const link = () => new URL(actions.url, window.location.origin).href;
-  async function share(copy: boolean) {
-    try {
-      if (copy) {
-        await navigator.clipboard.writeText(link());
-        toast({ title: labels.copied });
-      } else await navigator.share({ title: target.title, url: link() });
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) toast({ title: copy ? t('Could not copy the link') : labels.shareFailed, variant: 'destructive' });
-    }
-  }
-
   return (
     <div ref={row} className="relative z-10 mt-3 min-w-0">
       <div role="group" aria-label={labels.actions} className="flex flex-wrap items-center justify-between gap-1 border-t pt-1">
@@ -237,18 +219,10 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
           }}>
           <Zap className={cn('size-[18px]', stats.zapped && 'fill-current')} />{count(stats.zaps.length)}
         </button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className={control} disabled={!actions.url} title={!actions.url ? t('This emoji pack identifier cannot be encoded as a link.') : undefined} aria-label={labels.share}><Share className="size-[18px]" /></button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {typeof navigator.share === 'function' && <DropdownMenuItem onSelect={() => void share(false)}><Share />{' '}{labels.share}</DropdownMenuItem>}
-            <DropdownMenuItem onSelect={() => void share(true)}><Copy />{' '}{labels.copy}</DropdownMenuItem>
-            {user && articlePath && <SocialChatMenuItems event={target.event} path={articlePath} viewer={user.pubkey} onSend={setForward} />}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <button type="button" className={control} disabled={!actions.url} title={!actions.url ? t('This emoji pack identifier cannot be encoded as a link.') : undefined}
+          aria-label={labels.share} aria-haspopup="dialog" onClick={() => setSharing(true)}><Share className="size-[18px]" /></button>
       </div>
-      {user && forward && <SendToChatDialog text={forward} onClose={() => setForward(undefined)} />}
+      {sharing && <PostShareSheet event={target.event} path={articlePath} url={link()} title={target.title} onClose={() => setSharing(false)} />}
       <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={target.event.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
       {stats.zaps.length > 0 && <ZapActivity zaps={stats.zaps} focus={reader} />}
       {showComments && (

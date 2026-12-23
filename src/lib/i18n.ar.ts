@@ -3805,4 +3805,9 @@ export const ar: Record<string, string> = {
   "vs": "ضد",
   "Call in progress": "مكالمة جارية",
   "Could not join the call": "تعذر الانضمام إلى المكالمة",
+  "Share via…": "مشاركة عبر…",
+  "Reply privately": "رد خاص",
+  "Email": "البريد",
+  "Send to {n}": "إرسال إلى {n}",
+  "Send this to people here or to another app.": "أرسله إلى أشخاص هنا أو إلى تطبيق آخر.",
 };
