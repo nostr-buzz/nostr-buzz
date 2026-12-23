@@ -3817,4 +3817,5 @@ export const ar: Record<string, string> = {
   "{n} left": "{n} متبقية",
   "{n} over": "{n} زائدة",
   "Post from a blocked account": "منشور من حساب محظور",
+  "This post is unavailable": "هذا المنشور غير متاح",
 };

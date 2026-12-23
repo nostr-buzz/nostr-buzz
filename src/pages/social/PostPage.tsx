@@ -199,6 +199,10 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
               )}
             </div>
           ))}
+          {/* The post this one answers is gone (deleted, or on no relay we read): say so, as X does. */}
+          {parentId && !lookingUp && chain.at(-1)?.id !== parentId && (
+            <p className="mx-4 my-2 rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('This post is unavailable')}</p>
+          )}
           <div ref={focus} className="md:scroll-mt-[calc(3.5rem+env(safe-area-inset-top))]">
             <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
           </div>

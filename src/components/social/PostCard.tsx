@@ -323,7 +323,7 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
 
   // On phones each action owns one full grid cell, including its touch target.
   const button = 'relative flex h-9 items-center gap-1 justify-self-start rounded-full px-2 text-sm text-muted-foreground tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none max-sm:h-11 max-sm:w-full max-sm:min-w-0 max-sm:justify-center max-sm:gap-0.5 max-sm:px-0 sm:pointer-coarse:h-11';
-  const count = (n: number) => <span className="text-start empty:max-sm:hidden sm:min-w-[2ch]">{n > 0 ? compactCount(n) : ''}</span>;
+  const count = (n: number) => <RollingCount value={n} />;
 
   return (
     <>
@@ -485,6 +485,23 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
       {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
       {user && !mine && reporting && <ReportDialog pubkey={event.pubkey} eventId={event.id} onClose={() => setReporting(false)} />}
     </>
+  );
+}
+
+/** A count under a post. A change rolls in from the side it came from; the first paint stays still. */
+function RollingCount({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const [rolled, setRolled] = useState<'up' | 'down'>();
+  if (value !== shown) {
+    setRolled(value > shown ? 'up' : 'down');
+    setShown(value);
+  }
+  return (
+    <span key={rolled ? value : 'first'} className={cn('text-start empty:max-sm:hidden sm:min-w-[2ch]',
+      rolled && 'motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200',
+      rolled === 'up' && 'motion-safe:slide-in-from-bottom-2', rolled === 'down' && 'motion-safe:slide-in-from-top-2')}>
+      {value > 0 ? compactCount(value) : ''}
+    </span>
   );
 }
 
