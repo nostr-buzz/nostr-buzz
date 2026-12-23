@@ -644,6 +644,29 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 }
 
+/* iPhone and iPad report the keyboard only once it is fully up. Until then the composer and
+   the newest messages ride up with it (and back down when it leaves) instead of jumping.
+   The composer gives up its home-indicator padding above the keyboard, hence the 0.5rem. */
+:root[data-keyboard-glide] :is([data-keyboard-lift], [data-keyboard-lift-next] ~ *) {
+  transform: translateY(calc(max(0px, var(--safe-bottom) - 0.5rem) - var(--keyboard-height, 0px)));
+  transition: none;
+}
+
+:root[data-keyboard-glide="up"] :is([data-keyboard-lift], [data-keyboard-lift-next] ~ *),
+:root[data-keyboard-glide="down"] :is([data-keyboard-lift], [data-keyboard-lift-next] ~ *) {
+  transition: transform 300ms cubic-bezier(0.38, 0.7, 0.125, 1);
+}
+
+:root[data-keyboard-glide="down"] :is([data-keyboard-lift], [data-keyboard-lift-next] ~ *) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-keyboard-glide] :is([data-keyboard-lift], [data-keyboard-lift-next] ~ *) {
+    transition: none;
+  }
+}
+
 /* While the messenger is open the page itself never scrolls; only its panes do. */
 :root[data-app-shell],
 :root[data-app-shell] body {

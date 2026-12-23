@@ -48,6 +48,7 @@ import { foldText } from '@/lib/search';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { formatPostTime } from '@/lib/social/postQueue';
 import { cn } from '@/lib/utils';
+import { focusKeyboardAnchor } from '@/lib/visualViewport';
 
 import { type Gif, gifSearchAvailable } from '@/lib/gifs';
 import { rememberMediaSize } from '@/lib/media/dimensions';
@@ -206,7 +207,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     view.dispatch({ changes: { from: mentionAt.start, to: caret, insert: label + ' ' }, selection: { anchor: mentionAt.start + label.length + 1 } });
     setMentions((current) => [...current.filter((mention) => mention.label !== label), { label, pubkey }]);
     setMentionAt(undefined);
-    view.focus();
+    focusField(view);
   };
 
   useEffect(() => {
@@ -214,7 +215,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     if (!view || !(replyTo || editing || socialReply || justSent === 'private')) return;
     // An edit opens with the caret after its text, as in Telegram and WhatsApp.
     if (editing) view.dispatch({ selection: { anchor: view.state.doc.length } });
-    view.focus();
+    focusField(view);
   }, [replyTo, editing, socialReply, justSent]);
 
   const nextTypingAt = useRef(0);
@@ -303,7 +304,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
         restore();
       });
     } else sendCaption();
-    field.current?.focus();
+    focusField(field.current);
   };
 
   /** The files that can go out here; says why about the others. */
@@ -330,9 +331,9 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     // Send later carries text only: files go now.
     setSendAt(undefined);
     setOffered((current) => [...(current ?? []), ...ready]);
-    if (!window.matchMedia?.('(pointer: coarse)').matches) field.current?.focus();
+    if (!window.matchMedia?.('(pointer: coarse)').matches) focusField(field.current);
   };
-  useImperativeHandle(ref, () => ({ focus: () => field.current?.focus(), offerFiles }));
+  useImperativeHandle(ref, () => ({ focus: () => focusField(field.current), offerFiles }));
 
   // Voice messages: tap the mic, then send, listen first, or cancel. Sent like any other encrypted
   // file, with its shape and length so players draw it before downloading.
@@ -468,7 +469,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       changes: { from, to, insert: emoji }, selection: { anchor: from + emoji.length },
       annotations: isolateHistory.of('full'), userEvent: 'input.emoji', scrollIntoView: view.hasFocus,
     });
-    if (!window.matchMedia('(pointer: coarse)').matches) view.focus();
+    if (!window.matchMedia('(pointer: coarse)').matches) focusField(view);
   };
 
   const context = editing ?? replyTo;
@@ -536,7 +537,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
           value={sendAt} onOpenChange={setScheduling} onChange={(at) => {
             if (at === undefined || !hasText) {
               setSendAt(at);
-              if (at !== undefined) field.current?.focus();
+              if (at !== undefined) focusField(field.current);
             } else schedule(at);
           }} />}
         {owner && !editing && <ScheduledMessagesButton owner={owner} conversationId={conversation.id} />}
@@ -723,6 +724,11 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
       </div>
     </div>
   );
+}
+
+/** Focus the message field; on iPhone without the page jumping as the keyboard opens. */
+function focusField(view: EditorView | null | undefined) {
+  if (view) focusKeyboardAnchor(view.contentDOM, () => view.focus());
 }
 
 /** Photos sent together go out as albums of up to ten; a lone photo and other files stay single. */
