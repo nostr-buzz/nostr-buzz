@@ -4,6 +4,7 @@ import { GROUP_JOIN_CONTENT, isGroupInvite, isGroupJoin } from '@/lib/groups/gro
 
 import { isVideoCall } from '@/lib/calls/protocol';
 import { isLocationMessage } from '@/lib/location';
+import { stripFormatting } from '@/lib/messageParts';
 import { hasSupporterProof, PROOF_TAG } from '@/lib/supporterBadge';
 
 import { gameInvitePreview } from '@/lib/games/combs';
@@ -216,5 +217,6 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (/^https:\/\/(?:static\d?\.klipy\.com\/\S+|\S+\.gif(?:\?\S*)?)$/i.test(text)) return '🎞️ GIF';
   if (/^https:\/\/\S+\.(?:png|jpe?g|webp|avif)(?:\?\S*)?$/i.test(text)) return '📷 Photo';
   if (isLocationMessage(text)) return '📍 Location';
-  return text;
+  // The one-line preview shows the words, not the marks around bold or hidden text.
+  return stripFormatting(text);
 }

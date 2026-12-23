@@ -22,6 +22,15 @@ export const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: s
     ],
   },
   {
+    title: 'Messenger',
+    items: [
+      { keys: ['Esc'], label: 'Close chat' },
+      { keys: ['Alt', '↓'], label: 'Next chat' },
+      { keys: ['Alt', '↑'], label: 'Previous chat' },
+      { keys: ['Ctrl', 'F'], label: 'Search in chat' },
+    ],
+  },
+  {
     title: 'Go to',
     items: [
       { keys: ['G', 'H'], label: 'Hive' },

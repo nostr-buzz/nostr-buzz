@@ -25,8 +25,13 @@ import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 const PAGE_SIZE = 120;
 const GROUP_WINDOW = 5 * 60;
-/** With more unread than this, the chat opens at the first unread message, not the newest. */
-const UNREAD_JUMP = 3;
+/** With more unread than this, the chat opens at the first unread message, not the newest. Any unread counts, as in Telegram. */
+const UNREAD_JUMP = 0;
+/**
+ * Where the reader left each chat, for this visit to the app: how far above the newest message,
+ * and how many messages were loaded. Coming back shows the same spot instead of the bottom.
+ */
+const leftAt = new Map<string, { fromBottom: number; limit: number }>();
 /** Room kept above the unread divider for the sticky day label (px). */
 const DAY_LABEL_ROOM = 48;
 /** In a one to one chat a reply this close below already shows its quote on screen. */
@@ -171,8 +176,19 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
   const pendingJumpRef = useRef<{ id: string; focus: boolean } | null>(null);
 
   const messages = conversation.messages;
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(() => leftAt.get(conversation.id)?.limit ?? PAGE_SIZE);
   const [atBottom, setAtBottom] = useState(true);
+  // Remember the spot on the way out. At the bottom there is nothing to remember.
+  const chatId = conversation.id;
+  const limitRef = useRef(limit);
+  useEffect(() => { limitRef.current = limit; }, [limit]);
+  useEffect(() => {
+    const element = scrollRef.current;
+    return () => {
+      if (!element || isNearBottom(element)) leftAt.delete(chatId);
+      else leftAt.set(chatId, { fromBottom: element.scrollHeight - element.scrollTop, limit: limitRef.current });
+    };
+  }, [chatId]);
   const [seenCount, setSeenCount] = useState(messages.length);
   const [thread, setThread] = useState<{ id: string; opener: HTMLButtonElement } | null>(null);
 
@@ -257,7 +273,9 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
     if (lastIdRef.current === undefined) {
       // Many unread: open at the first of them, just under the day label. Otherwise at the newest.
       const divider = unreadFrom && unreadFrom.count > UNREAD_JUMP ? element.querySelector<HTMLElement>('[data-unread-divider]') : null;
+      const left = leftAt.get(chatId);
       if (divider) element.scrollTop += divider.getBoundingClientRect().top - element.getBoundingClientRect().top - DAY_LABEL_ROOM;
+      else if (left) element.scrollTop = element.scrollHeight - left.fromBottom;
       else element.scrollTop = element.scrollHeight;
       if (lastId !== undefined) {
         const bottom = isNearBottom(element);
@@ -279,7 +297,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
       pendingJumpRef.current = null;
       highlight(jump.id, jump.focus);
     }
-  }, [lastMessage, me, limit, unreadFrom, messages.length]);
+  }, [lastMessage, me, limit, unreadFrom, messages.length, chatId]);
 
   // Stay on the newest message when the room for it changes: the chat area shrinks (keyboard
   // opens, composer grows) or the messages themselves grow after they appeared (a picture

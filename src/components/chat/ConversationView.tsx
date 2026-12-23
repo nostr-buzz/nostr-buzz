@@ -1,6 +1,6 @@
 import { ImageUp, Pin, X } from 'lucide-react';
 import { type DragEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
 import { ComposerSkeleton } from '@/components/loading/ContentSkeletons';
@@ -19,7 +19,7 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { useConversation, useDM } from '@/hooks/useDM';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useToast } from '@/hooks/useToast';
-import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
+import { conversationRoute, JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { cn } from '@/lib/utils';
 
@@ -29,7 +29,8 @@ const Composer = lazy(() => import('@/components/chat/Composer').then(module => 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const conversation = useConversation(conversationId);
   const wallpaper = useChatSettings().settings.chatWallpaper;
-  const { setActiveConversationId, markRead, status, synced, canEncrypt, usesBasicSecurity } = useDM();
+  const { setActiveConversationId, markRead, status, synced, canEncrypt, usesBasicSecurity, conversations, isArchived } = useDM();
+  const navigate = useNavigate();
   // Opened from a notification before the relays answered: the chat is not empty, only not
   // loaded yet. Show the loading rows for a few seconds instead of "Say hi".
   const [patient, setPatient] = useState(true);
@@ -82,6 +83,39 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const [picked, setPicked] = useState<{ chat: string; ids: ReadonlySet<string> }>({ chat: '', ids: new Set() });
   const pickedIds = picked.chat === conversationId ? picked.ids : undefined;
   const clearPicked = useCallback(() => setPicked({ chat: '', ids: new Set() }), []);
+  // Telegram's keys: Escape leaves the chat, Ctrl/Cmd+F searches it, Alt+Up/Down steps through the list.
+  const busy = !!replyTo || !!editing || searching || infoOpen || !!pickedIds?.size;
+  useEffect(() => {
+    // What Escape belongs to is read before anything handles the key: by the time it bubbles
+    // here the composer has already dropped its reply or edit.
+    let wasBusy = false;
+    const before = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') wasBusy = busy || !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (event.key === 'Escape' && !mod && !event.altKey) {
+        if (!wasBusy) navigate('/');
+      } else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setSearching(true);
+      } else if (event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        const list = conversations.filter(chat => !chat.isRequest && !isArchived(chat.id));
+        const next = list[list.findIndex(chat => chat.id === conversationId) + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (!next) return;
+        event.preventDefault();
+        navigate(conversationRoute(next.id));
+      }
+    };
+    window.addEventListener('keydown', before, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', before, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [busy, conversations, isArchived, conversationId, navigate]);
+
   const selection = useMemo((): MessageSelection => ({
     active: !!pickedIds?.size,
     has: id => !!pickedIds?.has(id),

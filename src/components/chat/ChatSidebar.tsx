@@ -13,9 +13,11 @@ import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { CallsList } from '@/components/chat/CallsList';
+import { DeleteChatDialog } from '@/components/chat/ChatActions';
 import { ChatListItem } from '@/components/chat/ChatListItem';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
+import { MuteDialog } from '@/components/chat/MuteDialog';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { NotificationsBanner } from '@/components/chat/NotificationsBanner';
 import { QrScannerDialog } from '@/components/chat/QrScannerDialog';
@@ -32,9 +34,34 @@ import { countWaiting } from '@/lib/dm/outbox';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
+import { cn } from '@/lib/utils';
 
 import { direction, t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
+
+/** Quick filters of the Chats tab. */
+type ChatFilter = 'all' | 'unread' | 'groups';
+const FILTERS: readonly { value: ChatFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'unread', label: 'Unread' },
+  { value: 'groups', label: 'Groups' },
+];
+/** With fewer chats than this there is nothing worth filtering. */
+const FILTERS_FROM = 8;
+/** The chosen filter lasts as long as the tab does. */
+const FILTER_KEY = 'nostr-buzz:chat-filter';
+
+function loadFilter(): ChatFilter {
+  try {
+    const saved = sessionStorage.getItem(FILTER_KEY);
+    return saved === 'unread' || saved === 'groups' ? saved : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+/** Rows drawn at first, and added each time the end of the list comes near. */
+const PAGE = 60;
 
 /** Offline: says how many of one's messages will go out once the network returns. */
 function OfflineNotice({ conversations, owner }: { conversations: Conversation[]; owner: string }) {
@@ -93,6 +120,26 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
     const rank = (c: Conversation) => Math.max(-1, ...c.participants.map((p) => requesterScores.get(p)?.rank ?? -1));
     return [...list].sort((a, b) => rank(b) - rank(a));
   }, [conversations, activeTab, isArchived, showStrangers, fromStranger, requesterScores]);
+  // Quick filters, for the Chats tab once it holds enough chats to need them.
+  const [chosenFilter, setChosenFilter] = useState(loadFilter);
+  const chatCount = useMemo(() => conversations.filter((c) => !c.isRequest && !isArchived(c.id)).length, [conversations, isArchived]);
+  const canFilter = activeTab === 'chats' && chatCount >= FILTERS_FROM;
+  const filter: ChatFilter = canFilter ? chosenFilter : 'all';
+  const chooseFilter = (next: ChatFilter) => {
+    setChosenFilter(next);
+    try {
+      sessionStorage.setItem(FILTER_KEY, next);
+    } catch {
+      // Not remembered: the filter still works.
+    }
+  };
+  const listed = useMemo(() => {
+    if (filter === 'all') return tabList;
+    if (filter === 'groups') return tabList.filter((c) => c.isGroup);
+    // The open chat stays, so it does not slip away the moment it is read.
+    return tabList.filter((c) => c.unreadCount > 0 || c.unreadMentions > 0 || c.id === activeConversationId);
+  }, [tabList, filter, activeConversationId]);
+
   const strangerCount = useMemo(
     () => activeTab === 'requests' ? conversations.filter(c => !isArchived(c.id) && fromStranger(c)).length : 0,
     [conversations, activeTab, isArchived, fromStranger],
@@ -102,7 +149,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   const deferredQuery = useDeferredValue(query.trim());
   const visible = useMemo(() => {
     const needle = foldText(deferredQuery);
-    if (!needle) return tabList;
+    if (!needle) return listed;
     const nameOf = (pubkey: string) => {
       const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
       return foldText([metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
@@ -112,7 +159,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       if (c.subject && foldText(c.subject).includes(needle)) return true;
       return c.participants.some((p) => nameOf(p).includes(needle));
     });
-  }, [tabList, conversations, deferredQuery, queryClient]);
+  }, [listed, conversations, deferredQuery, queryClient]);
   const messageHits = useMemo(
     () => (deferredQuery ? findMessageHits(conversations, deferredQuery) : []),
     [conversations, deferredQuery],
@@ -127,6 +174,33 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   useLayoutEffect(() => {
     if (sidebarVisible && listRef.current) listRef.current.scrollTop = listTop.current;
   }, [sidebarVisible]);
+
+  // A long list is drawn a part at a time: more rows come in as the end nears.
+  const windowKey = `${activeTab}|${filter}|${deferredQuery}`;
+  const [drawn, setDrawn] = useState({ key: windowKey, count: PAGE });
+  const drawnCount = typeof IntersectionObserver === 'undefined' ? Infinity : drawn.key === windowKey ? drawn.count : PAGE;
+  const hasMore = visible.length > drawnCount;
+  const rows = hasMore ? visible.slice(0, drawnCount) : visible;
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sentinel = moreRef.current;
+    if (!hasMore || !sentinel) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setDrawn({ key: windowKey, count: drawnCount + PAGE });
+    }, { root: listRef.current, rootMargin: '0px 0px 800px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, windowKey, drawnCount]);
+
+  // One mute dialog and one delete dialog for the whole list.
+  const [asked, setAsked] = useState<{ kind: 'mute' | 'delete'; id: string }>();
+  const [askOpen, setAskOpen] = useState(false);
+  const ask = (kind: 'mute' | 'delete') => (conversation: Conversation) => {
+    setAsked({ kind, id: conversation.id });
+    setAskOpen(true);
+  };
+  const askMute = ask('mute');
+  const askDelete = ask('delete');
 
   return (
     <Tabs.Root value={activeTab} dir={direction()} onValueChange={value => {
@@ -194,6 +268,25 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         </Tabs.List>
       )}
 
+      {canFilter && !deferredQuery && (
+        <div role="group" aria-label={t('Filter chats')} className="flex gap-2 px-3 pb-2">
+          {FILTERS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => chooseFilter(value)}
+              className={cn(
+                'h-8 rounded-full px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
+                filter === value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+              )}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+      )}
+
       {!online && (
         <p role="status" className="mx-3 mb-2 flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
           <WifiOff className="size-4 shrink-0" /> <OfflineNotice conversations={conversations} owner={owner} />
@@ -239,19 +332,22 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
                         {t('People you don\'t follow. Reply to accept.')}
                       </li>
                     )}
-                    {visible.map((conversation) => (
+                    {rows.map((conversation) => (
                       <li key={conversation.id} className="group/conversation">
-                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} />
+                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} onMute={askMute} onDelete={askDelete} />
                       </li>
                     ))}
                   </ul>
                 )}
+                {hasMore && <div ref={moreRef} aria-hidden="true" className="h-px" />}
                 <MessageSearchResults hits={messageHits} query={deferredQuery} />
               </>
             ) : deferredQuery ? (
               <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No results.')}</p>
             ) : activeTab === 'requests' ? (
               !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
+            ) : filter !== 'all' ? (
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">{filter === 'unread' ? t('No unread chats.') : t('No groups.')}</p>
             ) : (
               <EmptyChats onNewChat={() => setNewChatOpen(true)} />
             )}
@@ -272,6 +368,16 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         <MessageSquarePlus className="size-6" />
       </button>
 
+      {asked && (
+        <>
+          <MuteDialog conversationId={asked.id} open={askOpen && asked.kind === 'mute'} onOpenChange={setAskOpen} />
+          <DeleteChatDialog conversationId={asked.id} open={askOpen && asked.kind === 'delete'} onOpenChange={setAskOpen}
+            onDeleted={() => {
+              // Replace, so Back cannot return to the chat that was just deleted.
+              if (asked.id === activeConversationId) navigate('/', { replace: true });
+            }} />
+        </>
+      )}
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />
     </Tabs.Root>

@@ -76,7 +76,13 @@ export interface DMContextValue {
   deleteChat(conversationId: string): void;
   /** Set the chat's disappearing messages timer in seconds (0 = off). Everyone in the chat sees it. */
   setDisappearing(conversationId: string, seconds: number): Promise<void>;
+  /** Muted right now: a timed mute that has run out no longer counts. */
   isMuted(conversationId: string): boolean;
+  /** Unix seconds a timed mute ends by itself; `undefined` when not muted, or muted for good. */
+  mutedUntil(conversationId: string): number | undefined;
+  /** Mute for that many seconds; without a time, for good. */
+  muteChat(conversationId: string, seconds?: number): void;
+  /** Unmute a muted chat; mute any other for good. */
   toggleMute(conversationId: string): void;
   isPinned(conversationId: string): boolean;
   togglePin(conversationId: string): void;

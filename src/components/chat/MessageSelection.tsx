@@ -1,12 +1,9 @@
 import { Check, Copy, Forward, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
+import { DeleteMessagesDialog } from '@/components/chat/DeleteMessagesDialog';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { canForwardMessage, isSelectable, useMessageSelection } from '@/components/chat/selectionContext';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
@@ -40,7 +37,7 @@ export function SelectableRow({ messages, mine, children }: { messages: readonly
 
 /** Takes the composer's place while messages are picked: how many, and what to do with them. */
 export function SelectionBar({ conversation, messages, onClear }: { conversation: Conversation; messages: readonly ChatMessage[]; onClear(): void }) {
-  const { deleteMessage, hideMessages, usesBasicSecurity } = useDM();
+  const { usesBasicSecurity } = useDM();
   const { toast } = useToast();
   const [forwarding, setForwarding] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -66,11 +63,6 @@ export function SelectionBar({ conversation, messages, onClear }: { conversation
       () => toast({ title: t('Could not copy'), variant: 'destructive' }),
     );
   };
-  const remove = async () => {
-    const results = await Promise.allSettled(messages.map(message => deleteMessage(message)));
-    if (results.some(result => result.status === 'rejected')) toast({ title: t('Delete failed'), variant: 'destructive' });
-    onClear();
-  };
 
   const action = 'rounded-full pointer-coarse:size-11';
   return (
@@ -86,23 +78,10 @@ export function SelectionBar({ conversation, messages, onClear }: { conversation
           onClick={() => setConfirmDelete(true)}><Trash2 /></Button>
       </div>
       {forwarding && <ForwardDialog messages={messages} onClose={() => setForwarding(false)} onForwarded={onClear} />}
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{count === 1 ? t('Delete message?') : tf('Delete {n} messages?', { n: count.toLocaleString(locale()) })}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogBody>
-            <AlertDialogDescription>
-              {canDelete ? t('For me: only on this device. For everyone: some apps may still show it.') : t('Only on this device. Others still see it.')}
-            </AlertDialogDescription>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant={canDelete ? 'outline' : 'destructive'} onClick={() => { hideMessages(messages); onClear(); }}>{t('Delete for me')}</AlertDialogAction>
-            {canDelete && <AlertDialogAction variant="destructive" onClick={() => void remove()}>{t('Delete for everyone')}</AlertDialogAction>}
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDelete && (
+        <DeleteMessagesDialog messages={messages} conversation={conversation} forEveryone={canDelete}
+          onClose={() => setConfirmDelete(false)} onDeleted={onClear} />
+      )}
     </div>
   );
 }

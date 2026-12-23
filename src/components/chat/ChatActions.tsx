@@ -143,7 +143,7 @@ export function ChatEndActions({ conversation, onClose, children }: {
   children?: ReactNode;
 }) {
   const navigate = useNavigate();
-  const { isArchived, toggleArchive, deleteChat } = useDM();
+  const { isArchived, toggleArchive } = useDM();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const archived = isArchived(conversation.id);
   const canArchive = conversation.messages.length > 0 || !!conversation.group;
@@ -169,30 +169,46 @@ export function ChatEndActions({ conversation, onClose, children }: {
         {children}
       </div>
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('Delete this chat?')}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogBody>
-            <AlertDialogDescription>{t('Removed from this device only. New messages will show up again.')}</AlertDialogDescription>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={() => {
-                deleteChat(conversation.id);
-                onClose();
-                // Replace, so Back cannot return to the chat that was just deleted.
-                navigate('/', { replace: true });
-              }}
-            >
-              {t('Delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteChatDialog conversationId={conversation.id} open={confirmDelete} onOpenChange={setConfirmDelete}
+        onDeleted={() => {
+          onClose();
+          // Replace, so Back cannot return to the chat that was just deleted.
+          navigate('/', { replace: true });
+        }} />
     </>
+  );
+}
+
+/** Asks before a chat is deleted from this device. The info sheet and the chat list both use it. */
+export function DeleteChatDialog({ conversationId, open, onOpenChange, onDeleted }: {
+  conversationId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
+}) {
+  const { deleteChat } = useDM();
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('Delete this chat?')}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogBody>
+          <AlertDialogDescription>{t('Removed from this device only. New messages will show up again.')}</AlertDialogDescription>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-white hover:bg-destructive/90"
+            onClick={() => {
+              deleteChat(conversationId);
+              onDeleted();
+            }}
+          >
+            {t('Delete')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

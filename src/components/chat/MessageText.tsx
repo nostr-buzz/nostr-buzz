@@ -16,7 +16,8 @@ import type { MediaKind } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
 import { mapLinkPlace } from '@/lib/location';
 import { frameRatio, type MediaSize, naturalBoxWidth } from '@/lib/media/dimensions';
-import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, type UrlPart } from '@/lib/messageParts';
+import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, tokenizeFormatted, type UrlPart } from '@/lib/messageParts';
+import { Marked } from '@/components/chat/MessageMarks';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { cn } from '@/lib/utils';
 
@@ -60,6 +61,8 @@ interface MessageTextProps {
    * Only posts in Hive ask for the grid; chat messages are untouched by it.
    */
   mediaLayout?: 'carousel' | 'grid';
+  /** Chat messages: bold, italic, strike, hidden text and code are read from the text. */
+  formatting?: boolean;
 }
 
 /** Photos and videos a post in a grid hands to the viewer; four show, the rest are behind "+N". */
@@ -73,7 +76,7 @@ const CLAMP_MIN_BREAKS = 8;
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false, mediaLayout = 'carousel' }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false, mediaLayout = 'carousel', formatting = false }: MessageTextProps) {
   const paragraph = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [cut, setCut] = useState(false);
@@ -87,7 +90,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   const viewer = useMediaViewer();
   const tagged = !!emojiTags?.some(([tag]) => tag === 'emoji');
   const keepCode = tagged || !!renderShared;
-  const parts = useMemo(() => (keepCode ? tokenizeEmojiMessage : tokenize)(content, imageUrls, videoUrls), [content, imageUrls, videoUrls, keepCode]);
+  const parts = useMemo(() => (formatting ? tokenizeFormatted : keepCode ? tokenizeEmojiMessage : tokenize)(content, imageUrls, videoUrls), [content, imageUrls, videoUrls, keepCode, formatting]);
   const inChat = !!renderShared;
   const shared = useMemo(() => {
     const refs = new Map<Part, ChatReference>();
@@ -220,7 +223,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
     <div className={cn('min-w-0', className)}>
       {!onlyMedia && (
         <p ref={paragraph} dir="auto" data-message-text="" className={cn('whitespace-pre-wrap break-words [overflow-wrap:anywhere]', clamped && 'line-clamp-[12]')}>
-          {nodes}
+          {formatting ? nodes.map((node, index) => (node == null ? node : <Marked key={index} part={parts[index]}>{node}</Marked>)) : nodes}
         </p>
       )}
       {!onlyMedia && mayBeLong && (cut || expanded) && (
