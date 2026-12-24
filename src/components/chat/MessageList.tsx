@@ -41,7 +41,7 @@ const NEAR_REPLY = 6;
 interface MessageListProps {
   conversation: Conversation;
   loading: boolean;
-  onReply: (message: ChatMessage) => void;
+  onReply: (message: ChatMessage, quote?: string) => void;
   onEdit: (message: ChatMessage) => void;
   /** Open scrolled to this message (from a search result), once it is loaded. */
   jumpToId?: string;
@@ -78,7 +78,7 @@ function AlbumGroup({ messages, viewer, conversation, first, last, byId, onReply
   first: boolean;
   last: boolean;
   byId: ReadonlyMap<string, ChatMessage>;
-  onReply: (message: ChatMessage) => void;
+  onReply: (message: ChatMessage, quote?: string) => void;
   onEdit: (message: ChatMessage) => void;
   onJump: (id: string) => void;
 }) {

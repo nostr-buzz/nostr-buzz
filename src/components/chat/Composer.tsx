@@ -85,6 +85,8 @@ interface ComposerProps {
   ref?: Ref<ComposerHandle>;
   conversation: Conversation;
   replyTo: ChatMessage | null;
+  /** The part of the replied message to quote. */
+  replyQuote?: string;
   editing: ChatMessage | null;
   /** Text for the edited message, when an edit failed to send and comes back. */
   editText?: string;
@@ -131,7 +133,7 @@ export function Composer(props: ComposerProps) {
     justSent={justSent} onSendStart={onSendStart} />;
 }
 
-function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelReply, onCancelEdit, onEditFailed, onEdit, subject, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
+function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editText, onCancelReply, onCancelEdit, onEditFailed, onEdit, subject, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
   owner: string;
   draftId: string;
   socialReply?: ChatReference;
@@ -288,7 +290,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
     };
     const sendCaption = () => {
       if (!content) return;
-      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, subject, emojis }).catch((error: unknown) => {
+      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, quote: replyQuote, subject, emojis }).catch((error: unknown) => {
         fail(t('Message failed'))(error);
         restore();
       });
@@ -557,7 +559,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
                 {editing ? t('Edit message') : <>{t('Reply to')} <AuthorName pubkey={context.pubkey} /></>}
               </p>
               <p className="truncate text-sm text-muted-foreground" dir="auto">
-                <PreviewText text={messagePreview(context)} tags={context.tags} />
+                {!editing && replyQuote ? <>“{replyQuote}”</> : <PreviewText text={messagePreview(context)} tags={context.tags} />}
               </p>
             </div>
             <Button

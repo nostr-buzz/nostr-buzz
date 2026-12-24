@@ -175,6 +175,23 @@ export function getReplyTarget(message: Pick<Rumor, 'tags'>): string | undefined
   return tag?.[1];
 }
 
+/** The longest part of a message a reply may quote. */
+export const MAX_QUOTE = 500;
+
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** The picked text as a quote of this message, when the message really says it. */
+export function quoteOf(target: Pick<Rumor, 'content'>, picked: string | undefined): string | undefined {
+  const quote = picked?.trim();
+  if (!quote || quote.length > MAX_QUOTE) return undefined;
+  return flat(stripFormatting(target.content)).includes(flat(quote)) ? quote : undefined;
+}
+
+/** The part of the replied message a reply quotes (`quote` tag). A quote the message does not hold is dropped. */
+export function getReplyQuote(message: Pick<Rumor, 'tags'>, target: Pick<Rumor, 'content'>): string | undefined {
+  return quoteOf(target, message.tags.find(([name]) => name === 'quote')?.[1]);
+}
+
 export function getSubject(message: Pick<Rumor, 'tags'>): string | undefined {
   const subject = message.tags.find(([name]) => name === 'subject')?.[1]?.trim();
   return subject || undefined;

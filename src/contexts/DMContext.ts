@@ -12,6 +12,8 @@ export type DMStatus = 'idle' | 'loading' | 'ready';
 
 export interface SendOptions {
   replyTo?: ChatMessage;
+  /** The part of the replied message this reply quotes (`quote` tag). Left out in NIP-04 chats, whose tags are public. */
+  quote?: string;
   emojis?: readonly CustomEmoji[];
   /** NIP-17 `subject` (group name) to attach to this message. */
   subject?: string;
