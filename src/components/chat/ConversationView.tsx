@@ -236,17 +236,20 @@ export function ConversationView({ conversationId }: { conversationId: string })
   );
 }
 
-/** Telegram-style bar with the group's pinned messages. Tap to jump; it cycles through pins. */
+/** Telegram-style bar with the chat's pinned messages. Tap to jump; it cycles through pins. */
 function PinnedBar({ conversation }: { conversation: Conversation }) {
-  const { setGroupPinned } = useDM();
+  const { setGroupPinned, pinnedMessageAt, toggleMessagePin } = useDM();
   const { toast } = useToast();
   const [index, setIndex] = useState(0);
   const group = conversation.group;
-  if (!group || group.pinned.length === 0) return null;
-
-  const pinned = group.pinned
-    .map((id) => conversation.messages.find((message) => message.id === id))
-    .filter((message): message is ChatMessage => message !== undefined);
+  // A group's pins come from the group, newest first; a direct chat's are one's own.
+  const pinned = group
+    ? group.pinned
+      .map((id) => conversation.messages.find((message) => message.id === id))
+      .filter((message): message is ChatMessage => message !== undefined)
+    : conversation.isGroup ? [] : conversation.messages
+      .filter((message) => pinnedMessageAt(message.id) !== undefined)
+      .sort((a, b) => (pinnedMessageAt(b.id) ?? 0) - (pinnedMessageAt(a.id) ?? 0));
   if (pinned.length === 0) return null;
 
   const current = index % pinned.length;
@@ -258,6 +261,10 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
   };
 
   const unpin = () => {
+    if (!group) {
+      toggleMessagePin(message);
+      return;
+    }
     setGroupPinned(group.id, message.id, false).catch((error: unknown) =>
       toast({ title: t('Could not unpin'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }),
     );
@@ -280,7 +287,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
           </span>
         </span>
       </button>
-      {group.isAdmin ? (
+      {!group || group.isAdmin ? (
         <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-muted-foreground pointer-coarse:size-11" aria-label={t('Unpin')} onClick={unpin}>
           <X />
         </Button>

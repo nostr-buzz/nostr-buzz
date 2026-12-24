@@ -33,13 +33,15 @@ export interface SyncedChatPrefs {
   pinned: string[];
   archived: string[];
   starred: Record<string, number>;
+  /** Messages pinned in a direct chat (message id -> when). Only this person's devices see them. */
+  pinnedMessages: Record<string, number>;
 }
 
 export interface SyncValues extends SyncedChatPrefs {
   settings: SyncedSettings;
 }
 
-export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred'] as const;
+export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages'] as const;
 export type SyncField = (typeof SYNC_FIELDS)[number];
 
 export type SyncBlob = {
@@ -133,6 +135,7 @@ export function parseBlob(text: string): SyncBlob | undefined {
   take('pinned', ids(source.pinned?.value));
   take('archived', ids(source.archived?.value));
   take('starred', stars(source.starred?.value));
+  take('pinnedMessages', stars(source.pinnedMessages?.value));
   return blob;
 }
 
