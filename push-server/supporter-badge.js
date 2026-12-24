@@ -22,9 +22,27 @@ export function openSupporterBadges(db, zapKey) {
   const stored = db.prepare('SELECT award FROM supporter_badges WHERE pubkey=?');
   const keep = db.prepare('INSERT OR IGNORE INTO supporter_badges(pubkey,award) VALUES(?,?)');
 
+  const owed = db.prepare(`SELECT b.pubkey FROM supporter_balances b
+    WHERE b.recipient=? AND b.sats>=? AND b.pubkey NOT GLOB 'anon:*'
+      AND NOT EXISTS (SELECT 1 FROM supporter_badges s WHERE s.pubkey=b.pubkey) LIMIT 200`);
+  const every = db.prepare('SELECT award FROM supporter_badges');
+
   return {
     issuer,
     coordinate,
+    /**
+     * Signs the award of everyone whose support has reached BADGE_SATS and who has none yet, and
+     * returns the new ones for publishing. A supporter gets the badge when the payment settles,
+     * not only once their own app asks for it.
+     */
+    due() {
+      return owed.all(SUPPORTER_OWNER, BADGE_SATS).flatMap(({ pubkey }) => {
+        const { award, fresh } = this.lookup(pubkey);
+        return fresh ? [award] : [];
+      });
+    },
+    /** Every award made so far. Publishing one again sends the same event. */
+    awards: () => every.all().map(row => JSON.parse(row.award)),
     /** A name and picture for the issuer, so apps show the badge (and zap receipts) as from nostr.buzz. */
     profile() {
       return finalizeEvent({

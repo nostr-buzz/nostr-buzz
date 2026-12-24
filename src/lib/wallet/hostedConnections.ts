@@ -193,7 +193,9 @@ export async function enableHostedReceiving(session: HostedSession, consent: boo
 }
 
 export async function disableHostedReceiving(session: HostedSession): Promise<HostedReceivingStatus> {
-  return receivingStatus.parse(await hostRequest(session, '/receiving/disable', { wallet: session.wallet }));
+  // The host accepts each signed change once. Two changes in the same second would otherwise be
+  // signed identically, and the second refused as a replay: `once` keeps them apart.
+  return receivingStatus.parse(await hostRequest(session, '/receiving/disable', { wallet: session.wallet, once: crypto.randomUUID() }));
 }
 
 export async function createHostedConnection(

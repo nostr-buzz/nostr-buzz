@@ -1,3 +1,4 @@
+import { isSupporterAward, SUPPORTER_BADGE } from '@/lib/supporterBadge';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -169,10 +170,16 @@ export function usePersonBadges(pubkey: string | undefined) {
       const item = byCoordinate.get(coordinate);
       return item && item.award.event.id === awardId ? [{ ...item, shown: true }] : [];
     });
+    // The app's own supporter badge is shown as soon as it is awarded: its owner earned it by
+    // supporting nostr.buzz, and nobody else can give it. Every other badge waits to be accepted.
+    const supporter = byCoordinate.get(SUPPORTER_BADGE);
+    if (pubkey && supporter && !shown.some(item => item.coordinate === SUPPORTER_BADGE) && isSupporterAward(supporter.award.event, pubkey)) {
+      shown.push({ ...supporter, shown: true });
+    }
     const shownSet = new Set(shown.map(item => item.coordinate));
     const pending: ReceivedBadge[] = visible.filter(item => !shownSet.has(item.coordinate)).map(item => ({ ...item, shown: false }));
     return { shown, pending, list: data?.list, legacy: data?.legacy, isLoading: query.isLoading, isError: query.isError };
-  }, [query.data, query.isLoading, query.isError, blocked]);
+  }, [query.data, query.isLoading, query.isError, blocked, pubkey]);
 }
 
 export interface BadgeDraft {
