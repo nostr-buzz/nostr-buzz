@@ -21,6 +21,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | File names | A kind `15` rumor for a document (not a photo, video or sound) carries `["filename", "<name>"]`, up to 200 characters. Readers strip control characters and fall back to the file type. |
 | Forwarded | A forwarded kind `14` or `15` rumor carries `["forwarded", "1"]`. It says only that the message was passed on, never from whom. Not added in NIP-04 chats, whose tags are public. |
 | Text formatting | In kind `14` text nostr.buzz reads `**bold**`, `__italic__`, `~~strike~~`, `||hidden||`, `` `code` `` and fenced code. The text itself is unchanged, so other clients show the marks as written. |
+| Client | Kind `14` and `15` rumors carry the NIP-89 `["client", "nostr.buzz"]` tag inside the encryption, so only the chat sees it. nostr.buzz shows a small mark on the profile of someone whose latest message has it, and on a profile or post whose public event has it. Anyone can write the tag: it is for display, never for trust. |
 | Reactions | NIP-25 kind `7` rumors inside the same gift wraps, `e` = target, `p` tags = the room's members. |
 | Delete for everyone | Kind `5` rumors inside gift wraps (`e` = target, `k` = target kind). Only deletions by the original author are honored. |
 | Edits | Delete + republish with the same `created_at` (as suggested by NIP-17). |

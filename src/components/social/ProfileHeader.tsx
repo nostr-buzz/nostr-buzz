@@ -43,7 +43,9 @@ import { REASON_LABEL } from '@/lib/social/reports';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/zap';
 
+import { madeWithOurClient } from '@/lib/clientTag';
 import { t, tf } from '@/lib/i18n';
+import { BeeMark } from '@/components/brand/Brand';
 function Tile({
   icon: Icon,
   label,
@@ -104,7 +106,12 @@ function ReportedChip({ pubkey }: { pubkey: string }) {
  * Banner, avatar, name with the Follow button opposite it, bio, links, and quick actions.
  * Used on the full profile page and in the profile panel of a chat.
  */
-export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'page' | 'sheet' }) {
+export function ProfileHeader({ pubkey, variant, usesClient = false }: {
+  pubkey: string;
+  variant: 'page' | 'sheet';
+  /** Known from elsewhere (a chat message) that this person uses nostr.buzz. */
+  usesClient?: boolean;
+}) {
   const { user } = useCurrentUser();
   const author = useAuthor(pubkey);
   const theirFollows = useFollows(pubkey);
@@ -204,6 +211,11 @@ export function ProfileHeader({ pubkey, variant }: { pubkey: string; variant: 'p
                 <Copy className="size-3.5 shrink-0 opacity-60" />
               </button>
               {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{t('Follows you')}</span>}
+              {(usesClient || madeWithOurClient(author.data?.event?.tags)) && (
+                <span title={t('Uses nostr.buzz')} className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-foreground/80">
+                  <BeeMark className="size-3.5" /><span className="sr-only">{t('Uses nostr.buzz')}</span><span aria-hidden="true">nostr.buzz</span>
+                </span>
+              )}
               {!blocked && <TrustBadge pubkey={pubkey} />}
               {!isMe && <ReportedChip pubkey={pubkey} />}
             </div>

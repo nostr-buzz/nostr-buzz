@@ -1,3 +1,4 @@
+import { withClientTag } from '@/lib/clientTag';
 import { type NostrEvent, type NostrFilter, type NostrMetadata, type NostrSigner, NSecSigner } from '@nostrify/nostrify';
 import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 import { useNostr } from '@nostrify/react';
@@ -1464,7 +1465,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       assertProtocol(conversationId, 'nip17', kind);
       const groupKeys = keyring[conversationId];
       /** Shows the rumor at once, then seals and sends it. */
-      const post = (rumorKind: number, text: string, tags: string[][], at: number, local?: Partial<ChatMessage>) => {
+      const post = (rumorKind: number, text: string, tagsOf: string[][], at: number, local?: Partial<ChatMessage>) => {
+        // Messages and files say which client wrote them. It travels inside the encryption: only the chat sees it.
+        const tags = rumorKind === DM_KIND.chat || rumorKind === DM_KIND.file ? withClientTag(tagsOf) : tagsOf;
         if (isActiveGroup(groupKeys)) {
           const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [['p', conversationId], ...tags], created_at: at });
           store.upsert([{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...local }], true);

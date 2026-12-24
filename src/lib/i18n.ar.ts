@@ -3834,4 +3834,6 @@ export const ar: Record<string, string> = {
   "Presentation": "عرض تقديمي",
   "Compressed file": "ملف مضغوط",
   "Show hidden text": "إظهار النص المخفي",
+  "Uses nostr.buzz": "يستخدم nostr.buzz",
+  "via {client}": "عبر {client}",
 };
