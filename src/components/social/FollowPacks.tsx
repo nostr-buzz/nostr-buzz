@@ -42,7 +42,7 @@ function FaceStack({ members, profiles, className }: { members: string[]; profil
 
 /** The pack's cover picture, or a soft brand wash when it has none or it can't load. */
 function PackCover({ pack, className }: { pack: PeopleList; className?: string }) {
-  const wash = <span className="block size-full bg-gradient-to-br from-amber-200/80 via-amber-100/70 to-orange-200/80 dark:from-amber-500/25 dark:via-amber-400/10 dark:to-orange-500/25" />;
+  const wash = <span className="block size-full bg-amber-200/80 dark:bg-amber-500/20" />;
   return (
     <span aria-hidden="true" className={cn('block overflow-hidden bg-muted', className)}>
       {pack.image ? <BlobImage src={pack.image} className="size-full motion-reduce:[&_*]:animate-none" fallback={wash} /> : wash}

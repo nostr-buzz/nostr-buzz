@@ -125,9 +125,9 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
   );
   // A wooden table with green felt. It is no taller than the window leaves room for.
   const table = (
-    <div className="mx-auto w-full rounded-[2rem] bg-[linear-gradient(145deg,#8a5632,#3a2012)] p-2 shadow-lg ring-1 ring-black/40"
+    <div className="mx-auto w-full rounded-[2rem] bg-[#5a341d] p-2 shadow-lg ring-1 ring-black/40"
       style={{ maxWidth: 'min(40rem, max(15rem, calc((100dvh - 22.5rem - var(--board-extra, 0rem)) * 4 / 3)))' }}>
-      <div className="relative aspect-[4/3] w-full rounded-3xl bg-[radial-gradient(ellipse_at_50%_38%,#23915f,#0c5236_65%,#06301f)] shadow-[inset_0_2px_14px_rgba(0,0,0,0.6)] ring-1 ring-amber-200/30" role="group" aria-label={t('Table')}>
+      <div className="relative aspect-[4/3] w-full rounded-3xl bg-[#12704a] shadow-[inset_0_2px_14px_rgba(0,0,0,0.6)] ring-1 ring-amber-200/30" role="group" aria-label={t('Table')}>
         {state.setup.players.map((pubkey, index) => {
           const played = shown.find((item) => item.by === index);
           const turn = state.started && !state.finished && state.turn === index;

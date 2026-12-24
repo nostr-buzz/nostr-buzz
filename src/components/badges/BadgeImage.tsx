@@ -18,7 +18,7 @@ export function BadgeImage({ badge, large = false, className }: { badge: Pick<Ba
     <span
       className={cn(
         'relative grid aspect-square size-14 shrink-0 place-items-center',
-        !pictured && 'overflow-hidden rounded-2xl bg-gradient-to-br from-amber-100 to-amber-300 text-amber-900 ring-1 ring-black/5 dark:from-amber-900/50 dark:to-amber-700/40 dark:text-amber-200 dark:ring-white/10',
+        !pictured && 'overflow-hidden rounded-2xl bg-amber-200 text-amber-900 ring-1 ring-black/5 dark:bg-amber-900/50 dark:text-amber-200 dark:ring-white/10',
         className,
         pictured && 'bg-none shadow-none ring-0',
       )}

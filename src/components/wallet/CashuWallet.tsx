@@ -69,7 +69,7 @@ export function CashuSection() {
         </div>
       ) : (
         <>
-          <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
+          <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 shadow-sm dark:bg-stone-900 dark:text-white">
             <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
               <Nut className="size-4" />
               <span className="flex-1">{t('Ecash balance')}</span>

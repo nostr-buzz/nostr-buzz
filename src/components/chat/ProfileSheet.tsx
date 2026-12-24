@@ -537,7 +537,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
             {preview ? (
               <BlobImage src={preview} variant="avatar" lazy={false} className="size-20 rounded-full" imgClassName="size-full rounded-full object-cover" />
             ) : (
-              <div className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900">
+              <div className="flex size-20 items-center justify-center rounded-full bg-amber-300 text-stone-900">
                 <Users className="size-9" />
               </div>
             )}

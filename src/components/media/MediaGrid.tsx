@@ -42,7 +42,7 @@ export function MediaGrid({ items, onOpen, className }: {
               aria-label={item.alt ? `${open}: ${item.alt}` : open}
               className={cn(
                 'group absolute inset-0 block size-full overflow-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
-                video && !picture && 'bg-gradient-to-br from-stone-800 to-stone-950',
+                video && !picture && 'bg-stone-900',
               )}
             >
               {picture && (
@@ -51,7 +51,7 @@ export function MediaGrid({ items, onOpen, className }: {
                   alt={item.alt}
                   className="size-full"
                   imgClassName="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                  fallback={video ? <span className="block size-full bg-gradient-to-br from-stone-800 to-stone-950" /> : undefined}
+                  fallback={video ? <span className="block size-full bg-stone-900" /> : undefined}
                 />
               )}
               {video && !last && (

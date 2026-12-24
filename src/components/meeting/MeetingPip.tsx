@@ -69,8 +69,8 @@ export function MeetingPipView({ room, media, speaker, status, leave, onExpand }
           className={cn('absolute inset-0 size-full', presenter ? 'bg-black object-contain' : 'object-cover',
             !presenter && person.isLocal && mirrorSelfView(video.mediaStreamTrack) && '-scale-x-100')} />
       ) : (
-        <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-br from-stone-800 via-stone-900 to-amber-950 pb-16 sm:pb-10">
-          <span className={cn('grid size-14 place-items-center rounded-full border border-amber-300/25 bg-gradient-to-br from-stone-700 to-amber-950 font-display text-xl font-semibold text-amber-100 sm:size-12 sm:text-lg',
+        <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-stone-900 pb-16 sm:pb-10">
+          <span className={cn('grid size-14 place-items-center rounded-full border border-amber-300/25 bg-stone-800 font-display text-xl font-semibold text-amber-100 sm:size-12 sm:text-lg',
             person.speaking && 'ring-2 ring-honey')}>
             {initials || <Users className="size-1/2" />}
           </span>

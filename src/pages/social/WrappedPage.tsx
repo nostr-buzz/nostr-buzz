@@ -35,12 +35,12 @@ const SECONDS: Record<SlideKey, number> = { intro: 4.5, posts: 6, zaps: 7, frien
 
 /** Each part's colours: honey first, warm to cool, back to honey for the picture. */
 const BACKGROUND: Record<SlideKey, string> = {
-  intro: 'bg-[radial-gradient(120%_80%_at_80%_0%,#fbbf24_0%,#d97706_35%,#451a03_100%)]',
-  posts: 'bg-[radial-gradient(110%_80%_at_0%_100%,#fb923c_0%,#c2410c_40%,#2a0f02_100%)]',
-  zaps: 'bg-[radial-gradient(110%_70%_at_50%_0%,#facc15_0%,#a16207_38%,#1c1203_100%)]',
-  friends: 'bg-[radial-gradient(120%_80%_at_100%_100%,#f472b6_0%,#9d174d_40%,#22040f_100%)]',
-  emoji: 'bg-[radial-gradient(120%_80%_at_0%_0%,#a78bfa_0%,#6d28d9_40%,#14062b_100%)]',
-  share: 'bg-[radial-gradient(120%_70%_at_50%_0%,#78350f_0%,#1d1308_60%,#0c0803_100%)]',
+  intro: 'bg-amber-700',
+  posts: 'bg-orange-800',
+  zaps: 'bg-yellow-800',
+  friends: 'bg-pink-800',
+  emoji: 'bg-violet-800',
+  share: 'bg-[#1d1308]',
 };
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

@@ -1210,7 +1210,7 @@ function CallScreen(props: CallScreenProps) {
             <video ref={attachPipVideo} autoPlay playsInline muted aria-label={screenVideo ? tf("{name}'s shared screen", { name }) : tf("{name}'s video", { name })}
               className={cn('absolute inset-0 size-full', screenVideo ? 'object-contain' : 'object-cover')} />
           ) : (
-            <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-b from-amber-500/30 via-stone-900 to-stone-950 pb-16">
+            <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-stone-950 pb-16">
               <UserAvatar pubkey={session.peer} className="size-20 ring-2 ring-white/15" />
             </div>
           )}
@@ -1231,7 +1231,7 @@ function CallScreen(props: CallScreenProps) {
         </SystemPip>
       )}
       {collapsed && !showRemoteVideo && (
-        <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-b from-amber-500/30 via-stone-900 to-stone-950 pb-16 sm:pb-10">
+        <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-stone-950 pb-16 sm:pb-10">
           <UserAvatar pubkey={session.peer} className="size-14 ring-2 ring-white/15 sm:size-12" />
         </div>
       )}
@@ -1281,7 +1281,7 @@ function CallScreen(props: CallScreenProps) {
           : screenVideo ? 'order-1 min-h-0 w-full flex-1 object-contain' : cn('absolute inset-0 size-full', fillVideo ? 'object-cover' : 'object-contain'),
           !showRemoteVideo && 'hidden')}
       />
-      {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-amber-500/25 via-stone-950 to-stone-950" />}
+      {!showRemoteVideo && !collapsed && <div aria-hidden="true" className="absolute inset-0 bg-stone-950" />}
       {/* The last frame would sit frozen: say why the picture stopped, and that the sound goes on. */}
       {peerVideoPaused && (
         <div className="absolute inset-0 grid place-items-center bg-stone-950/75 backdrop-blur-md">
@@ -1369,7 +1369,7 @@ function CallScreen(props: CallScreenProps) {
 
       <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
         phase === 'incoming' ? 'justify-around' : 'justify-center',
-        showRemoteVideo && 'max-w-none bg-gradient-to-t from-black/80 via-black/40 to-transparent', collapsed && 'hidden', fade)}>
+        showRemoteVideo && 'max-w-none bg-black/55', collapsed && 'hidden', fade)}>
         {phase === 'incoming' ? (
           <>
             <RoundButton label={t('Decline')} caption={t('Decline')} tone="danger" large onClick={props.onDecline}>

@@ -62,7 +62,7 @@ function BadgeShowcase({ pubkey, badges, mine, onOpenChange }: { pubkey: string;
               <li key={coordinate} className="motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:fill-mode-both"
                 style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}>
                 <Link to={badgeRoute(badge)} onClick={() => onOpenChange(false)}
-                  className="group flex h-full flex-col items-center gap-2 rounded-2xl border bg-gradient-to-b from-amber-500/10 to-transparent p-3 text-center hover:border-amber-500/40 hover:bg-amber-500/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors">
+                  className="group flex h-full flex-col items-center gap-2 rounded-2xl border bg-amber-500/5 p-3 text-center hover:border-amber-500/40 hover:bg-amber-500/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors">
                   <BadgeImage badge={badge} className="size-20 rounded-2xl motion-safe:transition-transform motion-safe:group-hover:scale-105" />
                   <span dir="auto" className="line-clamp-2 text-sm leading-snug font-semibold">{badge.name}</span>
                   <span className="mt-auto max-w-full truncate text-xs text-muted-foreground">

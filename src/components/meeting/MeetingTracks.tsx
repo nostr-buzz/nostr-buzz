@@ -74,13 +74,13 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
   const micLabel = person.micEnabled ? (person.speaking ? t('Speaking') : t('Microphone on')) : t('Microphone off');
   const MicIcon = person.micEnabled ? (person.speaking ? AudioLines : Mic) : MicOff;
   return (
-    <figure className="relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip bg-linear-to-br from-stone-800 via-stone-900 to-stone-950 text-stone-50">
+    <figure className="relative isolate flex min-h-0 min-w-0 items-center justify-center overflow-clip bg-stone-900 text-stone-50">
       {person.camera ? (
         <MeetingVideo track={person.camera} label={tf('{name} camera', { name: label })}
           className={cn('absolute inset-0 size-full object-cover', person.isLocal && mirrorSelfView(person.camera.mediaStreamTrack) && '-scale-x-100')} />
       ) : (
         <div aria-hidden="true" className={cn(
-          'mb-4 grid size-14 place-items-center rounded-full border border-amber-300/25 bg-linear-to-br from-stone-700 to-amber-950 font-display text-xl font-semibold text-amber-100 ring-8 ring-white/3 sm:size-20 sm:text-3xl',
+          'mb-4 grid size-14 place-items-center rounded-full border border-amber-300/25 bg-stone-800 font-display text-xl font-semibold text-amber-100 ring-8 ring-white/3 sm:size-20 sm:text-3xl',
           solo && 'size-20 text-3xl sm:size-28 sm:text-4xl',
           compact && 'mb-3 size-7 text-xs ring-0 sm:size-10 sm:text-sm',
         )}>
@@ -89,7 +89,7 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
       )}
       {ownCamera && canFlip && <TileFlip track={ownCamera} onTurned={turned} />}
       <TileReactions identity={person.identity} compact={compact} />
-      <figcaption className={cn('absolute inset-x-0 bottom-0 flex min-w-0 items-end justify-between gap-2 bg-linear-to-t from-black/85 to-transparent px-3 pt-6 pb-2 sm:px-4 sm:pb-3',
+      <figcaption className={cn('absolute inset-x-0 bottom-0 flex min-w-0 items-end justify-between gap-2 bg-black/55 px-3 pt-2 pb-2 sm:px-4 sm:pb-3',
         compact && 'items-center px-2 pt-1 pb-1 sm:px-2 sm:pb-1')}>
         <span className="min-w-0 flex-1">
           <bdi className={cn('block truncate text-sm font-semibold sm:text-base', compact && 'text-xs sm:text-sm')}>{label}</bdi>

@@ -20,7 +20,7 @@
   overscroll-behavior: contain;
   color: white;
   color-scheme: dark;
-  background: radial-gradient(ellipse at 50% 45%, #322921, #100f12 74%);
+  background: #17141a;
   outline: none;
 }
 
@@ -31,10 +31,7 @@
   min-height: 0;
   isolation: isolate;
   overflow: hidden;
-  background-color: #51415c;
-  background-image:
-    linear-gradient(155deg, rgb(0 0 0 / 52%), rgb(0 0 0 / 60%)),
-    radial-gradient(ellipse at 5% 100%, rgb(227 162 91 / 48%), transparent 65%);
+  background-color: #2a2230;
 }
 
 .story-frame[data-media="true"] {
@@ -47,7 +44,7 @@
 }
 
 .story-header {
-  background: linear-gradient(to bottom, rgb(0 0 0 / 55%), transparent);
+  background: rgb(0 0 0 / 40%);
 }
 
 .story-segments,
@@ -86,7 +83,7 @@
 .story-toolbar { gap: 0.5rem; }
 
 .story-footer {
-  background: linear-gradient(to top, rgb(0 0 0 / 50%), transparent);
+  background: rgb(0 0 0 / 40%);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }

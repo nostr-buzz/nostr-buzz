@@ -15,7 +15,7 @@ export function WrappedCard({ pubkey }: { pubkey: string }) {
 
   return (
     <div className="border-b px-4 py-3 sm:px-6">
-      <div className="relative isolate flex items-center gap-3 overflow-hidden rounded-2xl bg-[radial-gradient(120%_120%_at_100%_0%,#fbbf24_0%,#d97706_40%,#451a03_100%)] p-3 pe-12 text-white shadow-sm">
+      <div className="relative isolate flex items-center gap-3 overflow-hidden rounded-2xl bg-amber-700 p-3 pe-12 text-white shadow-sm">
         <BeeMark className="size-12 shrink-0 drop-shadow-md" />
         <Link to="/social/wrapped" className="min-w-0 flex-1 rounded-lg outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-white focus-visible:after:ring-inset">
           <p className="font-display text-lg leading-tight font-bold">{tf('Your {year} Wrapped', { year: label })}</p>

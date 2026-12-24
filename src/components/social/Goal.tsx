@@ -103,7 +103,7 @@ export function GoalView({ event, live = false, variant = 'post' }: {
 
         <div role="progressbar" aria-label={t('Raised')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(ratio * 100))}
           aria-valuetext={raised} className="h-2.5 overflow-hidden rounded-full bg-amber-500/15">
-          <div className={cn('goal-bar relative h-full overflow-hidden rounded-full bg-linear-to-r from-amber-400 to-orange-500 rtl:bg-linear-to-l', reached && 'goal-bar-full')}
+          <div className={cn('goal-bar relative h-full overflow-hidden rounded-full bg-amber-500', reached && 'goal-bar-full')}
             style={{ width: `${progress.loading ? 0 : Math.min(1, ratio) * 100}%` }}>
             <span aria-hidden="true" className="goal-bar-shine absolute inset-0" />
           </div>

@@ -22,7 +22,7 @@ export function PlayingCard({ card, className }: { card: string; className?: str
   return (
     <span dir="ltr" className={cn(
       'relative flex h-16 w-11 shrink-0 select-none items-center justify-center rounded-lg border border-stone-300 font-bold leading-none',
-      'bg-[linear-gradient(160deg,#ffffff,#f1ece1)] shadow-[0_1px_2px_rgba(0,0,0,0.3),0_6px_12px_-6px_rgba(0,0,0,0.45)]', className)}>
+      'bg-[#faf7f0] shadow-[0_1px_2px_rgba(0,0,0,0.3),0_6px_12px_-6px_rgba(0,0,0,0.45)]', className)}>
       <span className="absolute left-1 top-1">{corner}</span>
       <SuitMark suit={suit} className={rank === 'A' ? 'text-3xl' : 'text-2xl'} />
       <span className="absolute bottom-1 right-1 rotate-180">{corner}</span>

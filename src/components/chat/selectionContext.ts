@@ -24,15 +24,20 @@ export function useMessageSelection(): MessageSelection | undefined {
   return useContext(MessageSelectionContext);
 }
 
+/** Still on its way out, or it never left. A message that was sent is as good as any other. */
+export function unsent(message: Pick<ChatMessage, 'status'>): boolean {
+  return message.status === 'sending' || message.status === 'failed';
+}
+
 /** A sent, ordinary message: not a call, a buzz, a notice, or one still on its way. */
 export function isSelectable(message: ChatMessage): boolean {
-  return !message.id.startsWith('local-') && !message.status
+  return !message.id.startsWith('local-') && !unsent(message)
     && !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message) && !isGroupInvite(message) && !isBuzz(message);
 }
 
 /** Text and files can be forwarded (not calls, buzzes, group invites, invoices or receipts). */
 export function canForwardMessage(message: ChatMessage, conversation: Conversation): boolean {
-  if (message.id.startsWith('local-') || message.status) return false;
+  if (message.id.startsWith('local-') || unsent(message)) return false;
   const privateText = !conversation.isGroup && !conversation.isSelf && (message.kind === DM_KIND.chat || message.kind === DM_KIND.legacy);
   const groupText = conversation.isGroup && message.kind === DM_KIND.chat;
   if (privateText && (chatInvoice(message.content) || chatReceipt(message.content))) return false;

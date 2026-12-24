@@ -194,7 +194,7 @@ export function ProfileSubscription({ pubkey, mine }: { pubkey: string; mine: bo
   const active = !!member && isActive(member, nowSeconds());
   const cheapest = tiers[0].sats.toLocaleString(locale());
   return (
-    <div className="mt-4 flex items-center gap-3 rounded-2xl border bg-gradient-to-br from-amber-400/10 to-transparent p-3">
+    <div className="mt-4 flex items-center gap-3 rounded-2xl border bg-amber-400/5 p-3">
       <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-400/20 text-amber-700 dark:text-amber-300">
         <HeartHandshake className="size-5" />
       </span>

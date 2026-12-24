@@ -3839,4 +3839,5 @@ export const fa: Record<string, string> = {
   "Hidden text": "متن پنهان",
   "Code": "کد",
   "Text formatting": "قالب‌بندی متن",
+  "Shared listing": "آگهی اشتراک‌گذاری‌شده",
 };

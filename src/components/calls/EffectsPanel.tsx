@@ -27,7 +27,7 @@ const LOOK_FILTERS: Record<LookName, string> = {
   retro: 'sepia(0.6) contrast(0.92) brightness(1.03)',
   mono: 'grayscale(1) contrast(1.15)',
 };
-const SCENE = 'linear-gradient(160deg, #7dd3fc 0%, #fcd34d 55%, #f97316 100%)';
+const SCENE = '#fbbf24';
 
 const FACE_LABELS: Record<FaceFilter, () => string> = {
   none: () => t('None'), shades: () => t('Shades'), crown: () => t('Crown'), flowers: () => t('Flowers'),

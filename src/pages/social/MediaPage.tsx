@@ -87,7 +87,7 @@ function PhotoGlyph() {
 
 function VideoGlyph() {
   return (
-    <span aria-hidden="true" className="grid size-full place-items-center bg-linear-to-br from-stone-800 to-stone-950 text-white/40">
+    <span aria-hidden="true" className="grid size-full place-items-center bg-stone-900 text-white/40">
       <Clapperboard className="size-10" />
     </span>
   );
@@ -461,7 +461,7 @@ function VideoSlide({ post, index, active, near, muted, relays, onLeave }: {
         </div>
       )}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 via-black/40 to-transparent px-4 pt-20 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/55 px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
         <div className="mx-auto flex max-w-2xl flex-col items-start">
           <Link to={profilePath(post.event.pubkey)} tabIndex={focusable} onClick={onLeave}
             className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">

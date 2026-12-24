@@ -4,7 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
-import { canForwardMessage, isSelectable, useMessageSelection } from '@/components/chat/selectionContext';
+import { canForwardMessage, isSelectable, unsent, useMessageSelection } from '@/components/chat/selectionContext';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark } from '@/components/brand/Brand';
@@ -213,7 +213,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
   const isPinned = !!conversation.group?.pinned.includes(message.id);
   const groupId = conversation.group?.id;
-  const canPin = canModerate && canUseEnhancedActions && !isLocal && !message.status;
+  const canPin = canModerate && canUseEnhancedActions && !isLocal && !unsent(message);
   const canReply = !isLocal && message.status !== 'failed' && !conversation.group?.readOnly;
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = canForwardMessage(message, conversation);
@@ -322,7 +322,7 @@ export function MessageBubble(props: MessageBubbleProps) {
 
   const menu = (kit: MenuKit) => {
     const { Item, Separator, Sub, SubTrigger, SubContent } = kit;
-    const settled = !isLocal && !message.status;
+    const settled = !isLocal && !unsent(message);
     // The rows people rarely need: one tap further, so the menu stays short.
     const more = (
       <>
@@ -855,7 +855,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 ) : miniApp ? (
                   <MiniAppCard app={miniApp} />
                 ) : poll ? (
-                  <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !message.status} />
+                  <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !unsent(message)} />
                 ) : splitUpdate ? (
                   <span className="py-1 text-sm">{splitUpdate.type === 'paid' ? t('Paid their share') : t('Marked a share paid')}</span>
                 ) : receipt ? (

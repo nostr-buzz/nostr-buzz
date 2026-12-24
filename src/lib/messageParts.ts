@@ -254,7 +254,13 @@ export function tokenizeFormatted(content: string, imageUrls?: ReadonlySet<strin
   });
 }
 
-/** A formatted message as plain words, for one-line previews: the markers and backticks are gone. */
+/**
+ * A formatted message as plain words, for one-line previews and notifications: the markers and
+ * backticks are gone, and hidden text stays hidden behind dots.
+ */
 export function stripFormatting(content: string): string {
-  return ANY_MARKER.test(content) ? tokenizeFormatted(content).map((part) => part.value).join('') : content;
+  if (!ANY_MARKER.test(content)) return content;
+  return tokenizeFormatted(content)
+    .map((part) => (part.type !== 'code' && part.marks?.includes('spoiler') ? '•'.repeat(Math.min(Math.max(part.value.length, 3), 12)) : part.value))
+    .join('');
 }
