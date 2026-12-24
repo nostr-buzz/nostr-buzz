@@ -593,10 +593,13 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
         )}
 
         {picked && canEncrypt && (
-          <div role="toolbar" aria-label={t('Text formatting')} className="mb-2 flex items-center justify-center gap-1">
+          // It floats over the chat and takes no room: the field must not move under the finger,
+          // or the phone's own selection handles are left behind and the text has to be picked again.
+          <div role="toolbar" aria-label={t('Text formatting')}
+            className="absolute bottom-full left-1/2 z-10 mb-4 flex -translate-x-1/2 items-center gap-1 rounded-full border bg-background p-1 shadow-md">
             {FORMAT_BUTTONS.map(({ format, label, Icon }) => (
               <Button key={format} type="button" variant="ghost" size="icon" aria-label={t(label)} title={t(label)}
-                className="size-9 rounded-full bg-muted/70 text-foreground pointer-coarse:size-11"
+                className="size-9 rounded-full text-foreground pointer-coarse:size-11"
                 // The field keeps its focus and its picked text.
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => { if (field.current) formatPicked(field.current, format); }}>
