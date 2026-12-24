@@ -18,15 +18,15 @@ interface Look {
 
 /** Each tier's symbol, colours and motion. */
 const LOOK: Record<ZapTierId, Look> = {
-  thanks: { icon: HandHeart, tile: 'from-pink-400 to-rose-600 shadow-rose-500/40', chosen: 'bg-rose-500/10 ring-rose-500/50', motion: 'zap-icon-beat' },
-  coffee: { icon: Coffee, tile: 'from-amber-500 to-orange-800 shadow-orange-700/40', chosen: 'bg-orange-500/10 ring-orange-500/50', motion: 'zap-icon-tilt' },
-  fire: { icon: Flame, tile: 'from-amber-400 via-orange-500 to-red-600 shadow-red-500/40', chosen: 'bg-red-500/10 ring-red-500/50', motion: 'zap-icon-flicker' },
-  rocket: { icon: Rocket, tile: 'from-sky-400 to-indigo-600 shadow-indigo-500/40', chosen: 'bg-indigo-500/10 ring-indigo-500/50', motion: 'zap-icon-lift' },
-  gem: { icon: Gem, tile: 'from-fuchsia-400 to-violet-700 shadow-violet-500/40', chosen: 'bg-violet-500/10 ring-violet-500/50', motion: 'zap-icon-turn' },
-  legend: { icon: Crown, tile: 'from-yellow-300 via-amber-400 to-amber-600 shadow-amber-500/50', chosen: 'bg-amber-500/10 ring-amber-500/55', motion: 'zap-icon-crown' },
+  thanks: { icon: HandHeart, tile: 'bg-rose-500 shadow-rose-500/40', chosen: 'bg-rose-500/10 ring-rose-500/50', motion: 'zap-icon-beat' },
+  coffee: { icon: Coffee, tile: 'bg-orange-700 shadow-orange-700/40', chosen: 'bg-orange-500/10 ring-orange-500/50', motion: 'zap-icon-tilt' },
+  fire: { icon: Flame, tile: 'bg-red-500 shadow-red-500/40', chosen: 'bg-red-500/10 ring-red-500/50', motion: 'zap-icon-flicker' },
+  rocket: { icon: Rocket, tile: 'bg-indigo-500 shadow-indigo-500/40', chosen: 'bg-indigo-500/10 ring-indigo-500/50', motion: 'zap-icon-lift' },
+  gem: { icon: Gem, tile: 'bg-violet-600 shadow-violet-500/40', chosen: 'bg-violet-500/10 ring-violet-500/50', motion: 'zap-icon-turn' },
+  legend: { icon: Crown, tile: 'bg-amber-500 shadow-amber-500/50', chosen: 'bg-amber-500/10 ring-amber-500/55', motion: 'zap-icon-crown' },
 };
 /** Any other amount. */
-const PLAIN: Look = { icon: Zap, tile: 'from-amber-300 to-amber-500 shadow-amber-500/40', chosen: 'bg-amber-500/10 ring-amber-500/55', motion: 'zap-icon-beat' };
+const PLAIN: Look = { icon: Zap, tile: 'bg-amber-500 shadow-amber-500/40', chosen: 'bg-amber-500/10 ring-amber-500/55', motion: 'zap-icon-beat' };
 
 const format = (sats: number) => sats.toLocaleString(locale());
 
@@ -49,13 +49,13 @@ export function ZapTierMark({ sats, live, className, iconClassName, ref }: {
       ref={ref}
       aria-hidden="true"
       className={cn(
-        'relative inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br text-white shadow-lg ring-1 ring-white/25 ring-inset',
+        'relative inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-white shadow-lg ring-1 ring-white/25 ring-inset',
         look.tile,
         live && 'zap-tier-live',
         className,
       )}
     >
-      <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent" />
+      <span className="absolute inset-x-0 top-0 h-1/2 hidden" />
       <span className="zap-tier-shine absolute inset-0" />
       <Icon
         strokeWidth={2.25}

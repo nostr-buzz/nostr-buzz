@@ -145,7 +145,7 @@ function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: nu
           </div>
 
           <div
-            className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-8 transition-opacity sm:px-5"
+            className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 bg-black/50 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 transition-opacity sm:px-5"
             style={{ opacity: 1 - fade }}
           >
             <span className="px-1 text-sm font-semibold text-white/85 tabular-nums">{count > 1 ? `${index + 1} / ${count}` : ''}</span>

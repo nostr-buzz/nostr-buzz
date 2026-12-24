@@ -35,7 +35,7 @@ export function BoardFrame({ aspect, compactAspect = aspect, flatAspect = 1, chr
         } as CSSProperties}>
         {flat ? children : (
           <>
-            <div className="aspect-(--board-aspect) overflow-hidden bg-[radial-gradient(ellipse_at_50%_30%,#4a423b,#191614_75%)] shadow-lg ring-1 ring-black/30 sm:rounded-2xl">
+            <div className="aspect-(--board-aspect) overflow-hidden bg-[#2a2521] shadow-lg ring-1 ring-black/30 sm:rounded-2xl">
               <canvas ref={canvasRef} className="block size-full touch-manipulation" aria-hidden="true" />
             </div>
             <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-0">{children}</div>

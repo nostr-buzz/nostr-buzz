@@ -216,7 +216,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
 
       <ScrollArea className="flex-1">
         {/* Banner: the whole area is the button. */}
-        <div className="relative aspect-[3/1] bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600">
+        <div className="relative aspect-[3/1] bg-amber-400">
           {banner && <BlobImage key={banner} src={banner} lazy={false} className="size-full" fallback={<span />} />}
           <div className="absolute inset-0 flex items-center justify-center gap-3 bg-black/30">
             <OverlayButton label={t('Change banner')} onClick={() => bannerInput.current?.click()} busy={uploading.banner}>

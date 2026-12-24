@@ -302,7 +302,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, aut
       aria-label={media.error ? t('Video did not load. Try again') : t('Play video')}
       style={style}
       className={cn(
-        'relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-stone-800 to-stone-950 text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        'relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-stone-900 text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         fill && 'focus-visible:ring-inset',
         filled,
         className,

@@ -18,11 +18,11 @@ export function PipOverlay({ status, name, expandLabel, onExpand, children }: {
     <>
       <button type="button" aria-label={expandLabel} title={expandLabel} onClick={onExpand}
         className="absolute inset-0 z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none focus-visible:ring-inset" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/60 to-transparent p-2 pb-5">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-black/50 p-2">
         {status ? <span className="min-w-0 truncate rounded-full bg-black/45 px-2 py-0.5 text-xs font-medium tabular-nums backdrop-blur-sm">{status}</span> : <span />}
         <Maximize2 aria-hidden="true" className="size-4 shrink-0 opacity-85 drop-shadow" />
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-1.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pt-8 pb-2 sm:flex-row sm:justify-between sm:gap-2 sm:pt-6">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-1.5 bg-black/60 px-2 pt-2 pb-2 sm:flex-row sm:justify-between sm:gap-2 sm:pt-6">
         <bdi className="max-w-full min-w-0 truncate text-xs font-semibold drop-shadow sm:text-sm">{name}</bdi>
         <div className="pointer-events-auto flex shrink-0 gap-2">{children}</div>
       </div>

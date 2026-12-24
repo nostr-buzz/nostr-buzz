@@ -3839,4 +3839,5 @@ export const ar: Record<string, string> = {
   "Hidden text": "نص مخفي",
   "Code": "رمز برمجي",
   "Text formatting": "تنسيق النص",
+  "Shared listing": "إعلان مُشارَك",
 };

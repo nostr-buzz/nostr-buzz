@@ -24,7 +24,7 @@
 }
 
 .social-story-ring[data-story-state='unseen']::before {
-  background: conic-gradient(from 30deg, #a55b08, #fbbf24 24%, #ffe57d 44%, #e39809 62%, #ffc928 81%, #a55b08);
+  background: #f59e0b;
 }
 
 .social-story-ring > [data-slot='avatar'] { box-shadow: 0 0 0 1.5px var(--card); }

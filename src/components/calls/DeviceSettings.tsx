@@ -92,7 +92,7 @@ function MicLevel({ track }: { track: MediaStreamTrack }) {
   if (!running) return null;
   return (
     <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
-      <div ref={bar} className="h-full origin-left scale-x-0 rounded-full bg-linear-to-r from-emerald-500 to-emerald-400 rtl:origin-right" />
+      <div ref={bar} className="h-full origin-left scale-x-0 rounded-full bg-emerald-500 rtl:origin-right" />
     </div>
   );
 }

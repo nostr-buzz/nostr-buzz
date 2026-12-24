@@ -168,7 +168,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
     <div>
       <div
         className={cn(
-          'w-full overflow-hidden bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600',
+          'w-full overflow-hidden bg-amber-400',
           page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]',
         )}
       >

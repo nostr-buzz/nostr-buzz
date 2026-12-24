@@ -2,7 +2,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Bell, BellOff, BellRing, Copy, Flag, ListPlus, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type MouseEvent, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -256,6 +256,9 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   );
 }
 
+/** How long a like or repost stays as tapped while the relays' counts catch up. */
+const SETTLE_MS = 12_000;
+
 function PostActions({ event, path, focus, stats, canZapAuthor }: { event: NostrEvent; path: string; focus: boolean; stats: PostStats; canZapAuthor: boolean | undefined }) {
   const { user } = useCurrentUser();
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(user?.pubkey === event.pubkey ? event.pubkey : undefined, stats.incomingLikeIds);
@@ -288,6 +291,10 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
   // Taps never wait for the relay: the heart follows the finger and the last tap wins.
   const likeWanted = useRef<boolean>(undefined);
   const likeBusy = useRef(false);
+  const likeSent = useRef<{ event: NostrEvent | undefined }>(undefined);
+  const likeRelease = useRef<number>(undefined);
+  const repostRelease = useRef<number>(undefined);
+  useEffect(() => () => { window.clearTimeout(likeRelease.current); window.clearTimeout(repostRelease.current); }, []);
   const toggleLike = async () => {
     if (needLogin()) return;
     const next = !isLiked;
@@ -295,32 +302,53 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
     setLiked(next);
     if (likeBusy.current) return;
     likeBusy.current = true;
-    let mine: NostrEvent | undefined = stats.myLike;
+    window.clearTimeout(likeRelease.current);
+    // What was just published counts before the relays echo it back.
+    let mine: NostrEvent | undefined = likeSent.current ? likeSent.current.event : stats.myLike;
     try {
       while (likeWanted.current !== !!mine) {
         if (mine) {
           await actions.unlike(mine);
           mine = undefined;
         } else mine = await actions.like(event);
+        likeSent.current = { event: mine };
       }
+      // The heart stays as tapped until the counts have had time to catch up: letting go at
+      // once showed the old state for a moment, and a tap in that moment liked twice.
+      likeRelease.current = window.setTimeout(() => {
+        if (likeBusy.current) return;
+        likeSent.current = undefined;
+        setLiked(undefined);
+      }, SETTLE_MS);
     } catch (error) {
       fail(likeWanted.current ? t('Could not like') : t('Could not unlike'))(error);
+      likeSent.current = undefined;
+      setLiked(undefined);
     } finally {
       likeBusy.current = false;
-      setLiked(undefined);
     }
   };
 
   const repost = () => {
     if (needLogin() || isReposted) return;
+    window.clearTimeout(repostRelease.current);
+    setUnreposted(false);
     setReposted(true);
-    void actions.repost(event, stats.lastRepostAt).catch(fail(t('Could not repost'))).finally(() => setReposted(false));
+    void actions.repost(event, stats.lastRepostAt).then(
+      () => { repostRelease.current = window.setTimeout(() => setReposted(false), SETTLE_MS); },
+      (error: unknown) => { fail(t('Could not repost'))(error); setReposted(false); },
+    );
   };
 
   const undoRepost = () => {
     if (unreposted) return;
+    window.clearTimeout(repostRelease.current);
+    setReposted(false);
     setUnreposted(true);
-    void actions.remove(stats.myReposts).catch(fail(t('Could not undo repost'))).finally(() => setUnreposted(false));
+    void actions.remove(stats.myReposts).then(
+      () => { repostRelease.current = window.setTimeout(() => setUnreposted(false), SETTLE_MS); },
+      (error: unknown) => { fail(t('Could not undo repost'))(error); setUnreposted(false); },
+    );
   };
 
   // On phones each action owns one full grid cell, including its touch target.
@@ -350,7 +378,7 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => stats.myReposts.length ? undoRepost() : repost()} disabled={reposted || unreposted}>
+          <DropdownMenuItem onSelect={() => stats.myReposts.length ? undoRepost() : repost()} disabled={(reposted && !stats.myReposts.length) || (unreposted && stats.myReposts.length > 0)}>
             <Repeat2 /> {stats.myReposts.length ? t('Undo repost') : t('Repost')}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => !needLogin() && setDialog('quote')}>

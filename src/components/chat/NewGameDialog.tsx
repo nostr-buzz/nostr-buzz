@@ -29,7 +29,7 @@ const CHOICES: Choice[] = ['combs', 'chess', 'backgammon', 'hokm'];
 /** A small picture of each game's board, and the colours of its tile. */
 const LOOKS: Record<Choice, { tile: string; art: ReactNode }> = {
   combs: {
-    tile: 'from-amber-400/30 via-amber-500/10 to-amber-950/20',
+    tile: 'bg-amber-500/15',
     art: (
       <>
         {[[37.6, 20], [58.4, 20], [27.2, 38], [48, 38], [68.8, 38]].map(([x, y], index) => (
@@ -40,7 +40,7 @@ const LOOKS: Record<Choice, { tile: string; art: ReactNode }> = {
     ),
   },
   chess: {
-    tile: 'from-stone-300/30 via-orange-900/15 to-stone-950/30',
+    tile: 'bg-stone-500/15',
     art: (
       <>
         <rect x="23" y="3" width="50" height="50" rx="4" fill="#5b3520" />
@@ -53,7 +53,7 @@ const LOOKS: Record<Choice, { tile: string; art: ReactNode }> = {
     ),
   },
   backgammon: {
-    tile: 'from-emerald-500/25 via-emerald-800/15 to-stone-950/30',
+    tile: 'bg-emerald-600/15',
     art: (
       <>
         <rect x="14" y="5" width="68" height="46" rx="4" fill="#5b3520" />
@@ -73,7 +73,7 @@ const LOOKS: Record<Choice, { tile: string; art: ReactNode }> = {
     ),
   },
   hokm: {
-    tile: 'from-green-500/25 via-green-800/15 to-stone-950/30',
+    tile: 'bg-green-600/15',
     art: (
       <>
         {[['-16', '♠', '#1c1917'], ['0', '♥', '#dc2626'], ['16', '♣', '#1c1917']].map(([turn, suit, colour]) => (
@@ -143,7 +143,7 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader className="flex-row items-center gap-3 pe-10 text-start">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-amber-400 to-amber-600 text-stone-950 shadow-sm" aria-hidden="true">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-500 text-stone-950 shadow-sm" aria-hidden="true">
             <Gamepad2 className="size-6" />
           </span>
           <div className="min-w-0">
@@ -157,7 +157,7 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
               <button key={id} type="button" role="radio" aria-checked={game === id} onClick={() => choose(id)}
                 className={cn('group relative overflow-hidden rounded-2xl border bg-card text-start shadow-xs outline-none transition-[border-color,box-shadow,translate] duration-200 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring',
                   game === id ? 'border-amber-500 shadow-md ring-2 ring-amber-500/25' : 'hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md motion-reduce:hover:translate-y-0')}>
-                <span className={cn('block bg-linear-to-br transition-opacity', LOOKS[id].tile, game !== id && 'opacity-70 group-hover:opacity-100')}>
+                <span className={cn('block transition-opacity', LOOKS[id].tile, game !== id && 'opacity-70 group-hover:opacity-100')}>
                   <svg viewBox="0 0 96 56" className="mx-auto h-16 w-full" aria-hidden="true">{LOOKS[id].art}</svg>
                 </span>
                 <span className="block truncate px-1 py-2 text-center text-sm font-semibold">{gameName(id)}</span>
@@ -207,7 +207,7 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
           )}
           {game === 'hokm' && <p className="text-sm text-muted-foreground">{oneToOne ? t('Hokm needs a group of four.') : t('Your teammate is the second player you pick.')}</p>}
 
-          <fieldset className="space-y-3 rounded-2xl border border-amber-500/30 bg-linear-to-br from-amber-500/10 via-transparent to-transparent p-3">
+          <fieldset className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3">
             <legend className="sr-only">{t('Prize')}</legend>
             <div className="flex items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400" aria-hidden="true"><Trophy className="size-5" /></span>
@@ -238,7 +238,7 @@ export function NewGameDialog({ conversation, onClose }: { conversation: Convers
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </DialogBody>
         <DialogFooter>
-          <Button className="h-12 w-full rounded-full bg-linear-to-r from-amber-400 to-amber-500 text-base font-semibold text-stone-950 shadow-md hover:from-amber-300 hover:to-amber-500" disabled={busy || !ready} onClick={() => void start()}>
+          <Button className="h-12 w-full rounded-full bg-amber-400 text-base font-semibold text-stone-950 shadow-md hover:bg-amber-300" disabled={busy || !ready} onClick={() => void start()}>
             {busy ? <Loader2 className="animate-spin" /> : <Play className="fill-current" />} {t('Start game')}
           </Button>
         </DialogFooter>

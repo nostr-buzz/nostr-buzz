@@ -189,6 +189,22 @@ export function isVideoNote(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
   return message.kind === DM_KIND.file && getTagValue(message, 'video-note') === '1' && (getTagValue(message, 'file-type') ?? '').startsWith('video/');
 }
 
+/**
+ * The one-line name of a post, article or listing passed on by itself. Kept free of the app's
+ * other modules: the service worker shows the same line in a notification.
+ */
+function sharedPreview(text: string): string | undefined {
+  const match = /^nostr:((?:note|nevent|naddr)1[0-9a-z]+)$/.exec(text);
+  if (!match || text.length > 5000) return undefined;
+  try {
+    const decoded = nip19.decode(match[1]);
+    if (decoded.type === 'note') return 'Shared post';
+    if (decoded.type === 'nevent') return decoded.data.kind === undefined || decoded.data.kind === 1 ? 'Shared post' : undefined;
+    if (decoded.type === 'naddr') return decoded.data.kind === 30023 ? 'Shared article' : decoded.data.kind === 30402 ? 'Shared listing' : undefined;
+  } catch { /* Not a reference after all: it stays as written. */ }
+  return undefined;
+}
+
 /** A short, human preview of a message for chat lists and notifications. */
 export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'> & Partial<Pick<Rumor, 'pubkey'>>): string {
   if (message.kind === DM_KIND.call) return isVideoCall(message) ? '📹 Video call' : '📞 Voice call';
@@ -220,6 +236,9 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (/^https:\/\/(?:static\d?\.klipy\.com\/\S+|\S+\.gif(?:\?\S*)?)$/i.test(text)) return '🎞️ GIF';
   if (/^https:\/\/\S+\.(?:png|jpe?g|webp|avif)(?:\?\S*)?$/i.test(text)) return '📷 Photo';
   if (isLocationMessage(text)) return '📍 Location';
+  // A post or article passed on by itself: its long reference says nothing in one line.
+  const shared = sharedPreview(text);
+  if (shared) return shared;
   // The one-line preview shows the words, not the marks around bold or hidden text.
   return stripFormatting(text);
 }

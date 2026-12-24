@@ -377,7 +377,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
   });
   const dollars = hidden ? undefined : satsToFiat(balance.data, price.data);
   return (
-    <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-linear-to-br dark:from-stone-800 dark:to-stone-900 dark:text-white">
+    <div className="relative isolate overflow-hidden rounded-3xl border bg-card p-6 text-card-foreground shadow-sm dark:bg-stone-900 dark:text-white">
       <div className="flex items-center gap-2 text-sm text-muted-foreground dark:text-white/70">
         <Wallet className="size-4" />
         <span className="min-w-0 flex-1 truncate">{backend?.label ?? t('Wallet balance')}</span>

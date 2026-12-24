@@ -52,7 +52,7 @@ function LiveBadge({ className }: { className?: string }) {
 
 function Cover({ stream, className }: { stream: LiveStream; className?: string }) {
   const glyph = (
-    <span aria-hidden="true" className="grid size-full place-items-center bg-linear-to-br from-amber-300 to-amber-500 text-stone-900">
+    <span aria-hidden="true" className="grid size-full place-items-center bg-amber-400 text-stone-900">
       <Radio className="size-10" />
     </span>
   );

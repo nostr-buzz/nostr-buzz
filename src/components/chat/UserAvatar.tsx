@@ -69,7 +69,7 @@ function GroupAvatar({ picture, channel, className }: { picture?: string; channe
     <div
       aria-hidden="true"
       className={cn(
-        'flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 to-amber-400 text-stone-900',
+        'flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-300 text-stone-900',
         className,
       )}
     >
