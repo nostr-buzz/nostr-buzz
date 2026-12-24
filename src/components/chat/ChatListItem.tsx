@@ -1,4 +1,4 @@
-import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, Pin, PinOff, Trash2 } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, MessageCircleDashed, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -73,7 +73,7 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
   onDelete: (conversation: Conversation) => void;
 }) {
   const { user } = useCurrentUser();
-  const { isMuted, mutedUntil, muteChat, isPinned, toggleMute, togglePin, markRead, isArchived, toggleArchive, typingIn } = useDM();
+  const { isMuted, mutedUntil, muteChat, isPinned, toggleMute, togglePin, markRead, markUnread, isMarkedUnread, isArchived, toggleArchive, typingIn } = useDM();
   const typist = conversation.isRequest ? undefined : typingIn[conversation.id];
   const { toast } = useToast();
   const archived = isArchived(conversation.id);
@@ -82,6 +82,8 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
   const muted = isMuted(conversation.id);
   const pinned = isPinned(conversation.id);
   const unread = conversation.unreadCount;
+  // Marked as unread by hand: a dot without a number, like Telegram.
+  const marked = unread === 0 && isMarkedUnread(conversation.id);
   const buzz = last ? isBuzz(last) : false;
   const effect = last ? chatEffect(last) : undefined;
   const draft = useDraft(conversation.id, user?.pubkey);
@@ -111,8 +113,10 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
     },
   ];
   const trailing: SwipeAction[] = [];
-  if (unread > 0) {
+  if (unread > 0 || marked) {
     trailing.push({ label: t('Read'), icon: CheckCheck, className: 'bg-sky-700 text-white', run: () => markRead(conversation.id) });
+  } else if (!conversation.isSelf) {
+    trailing.push({ label: t('Unread'), icon: MessageCircleDashed, className: 'bg-sky-700 text-white', run: () => markUnread(conversation.id) });
   }
   trailing.push({
     label: archived ? t('Unarchive') : t('Archive'),
@@ -243,7 +247,7 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
       <div ref={leadingRef} aria-hidden="true" className="invisible absolute inset-y-0 start-0 flex w-0 overflow-hidden bg-amber-500 pe-4">
         {actionButtons(leading)}
       </div>
-      <div ref={trailingRef} aria-hidden="true" className={cn('invisible absolute inset-y-0 end-0 flex w-0 overflow-hidden ps-4', unread > 0 ? 'bg-sky-700' : 'bg-stone-600')}>
+      <div ref={trailingRef} aria-hidden="true" className={cn('invisible absolute inset-y-0 end-0 flex w-0 overflow-hidden ps-4', unread > 0 || marked ? 'bg-sky-700' : 'bg-stone-600')}>
         {actionButtons(trailing)}
       </div>
 
@@ -270,7 +274,7 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
               )}>
                 <div className="flex items-center gap-1.5">
                   <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
-                    aria-describedby={unread > 0 ? `${previewId} ${unreadId}` : previewId}
+                    aria-describedby={unread > 0 || marked ? `${previewId} ${unreadId}` : previewId}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}
                     <ConversationTitle conversation={conversation} className="block truncate text-start font-semibold" />
@@ -332,6 +336,10 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                       <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
                       <span id={unreadId} className="sr-only">{tf('{n} unread', { n: unread })}</span>
                     </span>
+                  ) : marked ? (
+                    <span className={cn('size-3 shrink-0 rounded-full', muted ? 'bg-muted-foreground/50' : 'bg-primary')}>
+                      <span id={unreadId} className="sr-only">{t('Unread')}</span>
+                    </span>
                   ) : (
                     pinned && <Pin className="size-3.5 shrink-0 rotate-45 opacity-60" aria-label={t('Pinned')} />
                   )}
@@ -350,10 +358,15 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                 {muted ? t('Unmute') : t('Mute')}
               </ContextMenuItem>
             )}
-            {unread > 0 && (
+            {unread > 0 || marked ? (
               <ContextMenuItem onSelect={() => markRead(conversation.id)}>
                 <CheckCheck />
                 {t('Mark as read')}
+              </ContextMenuItem>
+            ) : !conversation.isSelf && (
+              <ContextMenuItem onSelect={() => markUnread(conversation.id)}>
+                <MessageCircleDashed />
+                {t('Mark as unread')}
               </ContextMenuItem>
             )}
             <ContextMenuItem onSelect={() => toggleArchive(conversation.id)}>

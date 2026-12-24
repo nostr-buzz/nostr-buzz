@@ -611,7 +611,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 className="size-9 rounded-full text-foreground pointer-coarse:size-11"
                 // The field keeps its focus and its picked text.
                 onPointerDown={(event) => event.preventDefault()}
-                onClick={() => { if (field.current) formatPicked(field.current, format); }}>
+                // One choice and the buttons go, like Telegram. They come back when the picked text changes.
+                onClick={() => { if (field.current) formatPicked(field.current, format); setPicked(false); }}>
                 <Icon className="size-4.5" />
               </Button>
             ))}

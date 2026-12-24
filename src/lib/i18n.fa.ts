@@ -3844,4 +3844,5 @@ export const fa: Record<string, string> = {
   "Jump to mention": "رفتن به اشاره",
   "Select text": "انتخاب متن",
   "Pick a part to copy or quote.": "بخشی را برای کپی یا نقل انتخاب کنید.",
+  "Mark as unread": "خوانده‌نشده",
 };
