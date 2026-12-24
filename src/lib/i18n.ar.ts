@@ -3841,4 +3841,5 @@ export const ar: Record<string, string> = {
   "Text formatting": "تنسيق النص",
   "Shared listing": "إعلان مُشارَك",
   "Copy selected text": "نسخ النص المحدد",
+  "Jump to mention": "الانتقال إلى الإشارة",
 };
