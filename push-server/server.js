@@ -1415,15 +1415,31 @@ setTimeout(importSupporters, 1000).unref();
 setInterval(importSupporters, 24 * 60 * 60_000).unref();
 
 /** Badges go to the same relays as zap receipts, so apps and profiles can find them. */
+const BADGE_RELAYS = [...new Set([...ZAP_RELAYS, 'wss://relay.nostr.buzz/'])];
 function publishBadgeEvent(event) {
-  publishZap(event, ZAP_RELAYS, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a supporter badge event.'));
+  return publishZap(event, BADGE_RELAYS, Date.now() + 20_000, () => {})?.catch(() => log('Could not publish a supporter badge event.'));
 }
+/** Gives the badge the moment support reaches it: before, it was only signed when the supporter's own app asked. */
+function awardSupporters() {
+  if (!supporterWalletActive()) return;
+  try { for (const award of received.badges.due()) publishBadgeEvent(award); }
+  catch { log('Could not award supporter badges.'); }
+}
+received.supporters.subscribe(awardSupporters);
 // The issuer's profile and the definition are fixed events: sending them on every start costs relays nothing.
 setTimeout(() => {
   if (!supporterWalletActive()) return;
   publishBadgeEvent(received.badges.profile());
   publishBadgeEvent(received.badges.definition());
 }, 3000).unref();
+// An award was sent to relays once, and a relay that was down then never got it. Each start sends
+// them all again, one at a time (the same events, so relays that have them keep one copy), then
+// awards anyone the history import found.
+setTimeout(async () => {
+  if (!supporterWalletActive()) return;
+  for (const award of received.badges.awards()) await publishBadgeEvent(award);
+  awardSupporters();
+}, 60_000).unref();
 
 const dmReads = openDmReads(path.join(DATA_DIR, 'received.sqlite'), vapid.privateKey);
 const socialPush = openSocialPush(path.join(DATA_DIR, 'received.sqlite'), subs, deliver, log, dmReads.hasRead);

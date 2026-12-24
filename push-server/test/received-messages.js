@@ -107,6 +107,13 @@ test('closed-wallet settlement updates public supporter totals once and reorders
     // Anonymous zaps prove nothing about who sent them.
     assert.equal(store.badges.lookup(getPublicKey(bob)).sats, 210);
     assert.deepEqual(store.badges.lookup('not a key'), { sats: 0 });
+    // Everyone who reached 200 sats is awarded without asking: once each, and kept.
+    const due = store.badges.due();
+    // Bob's was made by the lookup above, so only Alice is still owed one.
+    assert.deepEqual(due.map(award => award.tags[1][1]), [getPublicKey(alice)]);
+    assert.ok(due.every(award => award.kind === 8 && verifyEvent(award)));
+    assert.deepEqual(store.badges.due(), []);
+    assert.deepEqual(store.badges.awards().map(award => award.id).sort(), [first.award.id, store.badges.lookup(getPublicKey(bob)).award.id, ...due.map(award => award.id)].sort());
     const definition = store.badges.definition();
     assert.ok(verifyEvent(definition));
     assert.equal(definition.id, store.badges.definition().id);
