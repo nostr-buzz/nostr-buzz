@@ -3871,4 +3871,6 @@ export const fa: Record<string, string> = {
   "Some files were skipped: pictures and GIFs up to 8 MB.": "بعضی فایل‌ها رد شدند: عکس و گیف تا ۸ مگابایت.",
   "Emoji": "ایموجی",
   "Saved stickers": "استیکرهای ذخیره‌شده",
+  "Offline receiving was not changed.": "دریافت آفلاین تغییر نکرد.",
+  "Could not reach the wallet host. Check your connection.": "اتصال به سرور کیف پول برقرار نشد. اتصال خود را بررسی کنید.",
 };

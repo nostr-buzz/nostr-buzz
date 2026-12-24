@@ -209,7 +209,9 @@ function useWalletAddress(backend: WalletBackend | null) {
     queryKey: ['wallet', 'address', user?.pubkey, backend?.kind ?? 'opening'],
     queryFn: backend ? async () => (backend.addresses ? ((await backend.addresses.get()) ?? null) : (backend.lightningAddress ?? null)) : skipToken,
     staleTime: 60_000,
-    retry: false,
+    // One slow answer must not leave the row on "Could not load" until the page is reloaded.
+    retry: 3,
+    retryDelay: attempt => 1000 * 2 ** attempt,
   });
 }
 
