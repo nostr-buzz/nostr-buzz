@@ -61,7 +61,7 @@ import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
-import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getTagValue, isBuzz, isVideoNote, messagePreview } from '@/lib/dm/conversation';
+import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getReplyQuote, getTagValue, isBuzz, isVideoNote, messagePreview, quoteOf } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
@@ -114,7 +114,7 @@ interface MessageBubbleProps {
   replyTarget?: ChatMessage;
   reactions?: ReactionGroup[];
   edited: boolean;
-  onReply: (message: ChatMessage) => void;
+  onReply: (message: ChatMessage, quote?: string) => void;
   onEdit: (message: ChatMessage) => void;
   onJump: (id: string) => void;
   /** A photo drawn as one cell of its album's grid: the photo, its own menu and its state. */
@@ -196,6 +196,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   const contextTrigger = useRef<HTMLDivElement>(null);
   // Part of the text picked with the mouse: Copy takes that part, like Telegram.
   const [pickedText, setPickedText] = useState('');
+  const quote = message.kind === DM_KIND.chat && message.protocol !== 'nip04' ? quoteOf(message, pickedText) : undefined;
+  const replyQuote = replyTarget && getReplyQuote(message, replyTarget);
   const pickedBefore = useRef('');
   const notePicked = (open: boolean) => {
     if (open) setPickedText(pickedBefore.current);
@@ -411,8 +413,9 @@ export function MessageBubble(props: MessageBubbleProps) {
           </>
         )}
         {canReply && (
-          <Item onSelect={() => onReply(message)}>
-            <Reply /> {t('Reply')}
+          // With part of the text picked, the reply quotes that part, like Telegram.
+          <Item onSelect={() => onReply(message, quote)}>
+            <Reply /> {quote ? t('Quote') : t('Reply')}
           </Item>
         )}
         {message.kind !== DM_KIND.file && message.content && (
@@ -870,7 +873,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                     <AuthorName pubkey={replyTarget.pubkey} className="min-w-0 truncate" />
                   </span>
                   <span className="line-clamp-2 min-w-0 text-start text-sm leading-6 wrap-anywhere [--custom-emoji-size:1.4rem] [--native-emoji-size:1.3rem]" dir="auto">
-                    <PreviewText text={messagePreview(replyTarget)} tags={conversation.isRequest ? undefined : replyTarget.tags} />
+                    {replyQuote ? <>“{replyQuote}”</> : <PreviewText text={messagePreview(replyTarget)} tags={conversation.isRequest ? undefined : replyTarget.tags} />}
                   </span>
                 </button>
               )}

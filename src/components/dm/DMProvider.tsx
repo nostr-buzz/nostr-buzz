@@ -1677,6 +1677,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         return;
       }
       const tags: string[][] = replyTag ? [replyTag] : [];
+      if (replyTag && opts?.quote) tags.push(['quote', opts.quote]);
       if (opts?.subject) tags.push(['subject', opts.subject]);
       await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
     },

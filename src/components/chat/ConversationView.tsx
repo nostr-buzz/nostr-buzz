@@ -41,6 +41,8 @@ export function ConversationView({ conversationId }: { conversationId: string })
   }, [synced]);
   const [searchParams] = useSearchParams();
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  /** The part of that message the reply quotes, picked with the mouse. */
+  const [replyQuote, setReplyQuote] = useState<string>();
   const composer = useRef<ComposerHandle>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   /** Text of an edit that failed to send, put back in the editor. */
@@ -180,10 +182,11 @@ export function ConversationView({ conversationId }: { conversationId: string })
         loading={status === 'loading' || (!synced && patient)}
         jumpToId={searchParams.get('m') ?? undefined}
         onAtBottomChange={setReading}
-        onReply={(message) => {
+        onReply={(message, quote) => {
           setEditing(null);
           setEditText(undefined);
           setReplyTo(message);
+          setReplyQuote(quote);
           // Focus during the release itself, including another swipe on the same reply.
           composer.current?.focus();
         }}
@@ -204,6 +207,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
               key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
               conversation={displayed}
               replyTo={replyTo}
+              replyQuote={basic ? undefined : replyQuote}
               editing={editing}
               editText={editText}
               onCancelReply={() => setReplyTo(null)}
