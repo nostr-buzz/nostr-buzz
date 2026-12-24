@@ -172,6 +172,14 @@ function reminderText(message: ChatMessage): string {
   return preview === message.content.replace(/\s+/g, ' ').trim() ? preview : t(preview);
 }
 
+/** The text picked inside one bubble, when the whole selection sits in it. */
+function pickedIn(bubble: HTMLElement | null): string {
+  const selection = window.getSelection();
+  if (!bubble || !selection || selection.isCollapsed) return '';
+  if (!bubble.contains(selection.anchorNode) || !bubble.contains(selection.focusNode)) return '';
+  return selection.toString().trim();
+}
+
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions: allReactions, edited, onReply, onEdit, onJump, tile = false } = props;
   const { toggleReaction, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, pinnedMessageAt, toggleMessagePin, usesBasicSecurity } = useDM();
@@ -186,6 +194,16 @@ export function MessageBubble(props: MessageBubbleProps) {
   const openPickerAfterMenu = useRef(false);
   const actionsButton = useRef<HTMLButtonElement>(null);
   const contextTrigger = useRef<HTMLDivElement>(null);
+  // Part of the text picked with the mouse: Copy takes that part, like Telegram.
+  const [pickedText, setPickedText] = useState('');
+  const pickedBefore = useRef('');
+  const notePicked = (open: boolean) => {
+    if (open) setPickedText(pickedBefore.current);
+  };
+  // The button beside the bubble leaves the pick as it is, so it is read as the menu opens.
+  const notePickedNow = (open: boolean) => {
+    if (open) setPickedText(pickedIn(contextTrigger.current));
+  };
   const pickerReturnFocus = useRef<HTMLElement | null>(null);
 
   const basic = usesBasicSecurity(conversation.id);
@@ -234,6 +252,11 @@ export function MessageBubble(props: MessageBubbleProps) {
   );
   /** Double tap leaves a heart on touch screens; a mouse double click selects a word instead. */
   const pointerType = useRef('');
+  // Read before the press changes it: a right click on a Mac picks the word under it.
+  const notePointer = (event: React.PointerEvent) => {
+    pointerType.current = event.pointerType;
+    pickedBefore.current = pickedIn(contextTrigger.current);
+  };
 
   const replyHintRef = useRef<HTMLSpanElement>(null);
   const swipeArmed = useRef(false);
@@ -393,8 +416,8 @@ export function MessageBubble(props: MessageBubbleProps) {
           </Item>
         )}
         {message.kind !== DM_KIND.file && message.content && (
-          <Item onSelect={() => void copy(message.content)}>
-            <Copy /> {t('Copy')}
+          <Item onSelect={() => void copy(pickedText || message.content)}>
+            <Copy /> {pickedText ? t('Copy selected text') : t('Copy')}
           </Item>
         )}
         {canForward && (
@@ -650,14 +673,14 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (tile) {
     return (
       <div id={`msg-${message.id}`} className="group relative size-full">
-        <ContextMenu>
+        <ContextMenu onOpenChange={notePicked}>
           <ContextMenuTrigger asChild>
             <div
               ref={contextTrigger}
               data-bubble=""
               tabIndex={-1}
               className="message-in size-full select-none"
-              onPointerDown={(event) => { pointerType.current = event.pointerType; }}
+              onPointerDown={notePointer}
               onDoubleClick={() => {
                 if (!canReact || pointerType.current === 'mouse') return;
                 hapticTick();
@@ -673,7 +696,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         </ContextMenu>
 
         <span className="absolute end-1 top-1">
-          <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}
+          <ActionsButton ref={actionsButton} onOpenChange={notePickedNow} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}
             className="mb-0 bg-black/45 text-white backdrop-blur-sm hover:bg-black/60">
             {menu(DROPDOWN_KIT)}
           </ActionsButton>
@@ -781,16 +804,16 @@ export function MessageBubble(props: MessageBubbleProps) {
           <span className="w-8 shrink-0" aria-hidden="true" />
         ))}
 
-      {mine && <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
+      {mine && <ActionsButton ref={actionsButton} onOpenChange={notePickedNow} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
 
       <div className={cn('flex max-w-[min(85%,36rem)] min-w-0 flex-col', mine ? 'items-end' : 'items-start')}>
-        <ContextMenu>
+        <ContextMenu onOpenChange={notePicked}>
           <ContextMenuTrigger asChild>
             <div
               ref={contextTrigger}
               data-bubble=""
               tabIndex={-1}
-              onPointerDown={(event) => { pointerType.current = event.pointerType; }}
+              onPointerDown={notePointer}
               // Two quick taps leave a heart, like other messengers. Links, buttons and media keep their own taps.
               // With a mouse, two clicks beside the text reply, like Telegram; on the text they pick a word.
               onDoubleClick={(event) => {
@@ -943,7 +966,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         )}
       </div>
 
-      {!mine && <ActionsButton ref={actionsButton} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
+      {!mine && <ActionsButton ref={actionsButton} onOpenChange={notePickedNow} onCloseAutoFocus={e => onMenuCloseAutoFocus(e, actionsButton.current)}>{menu(DROPDOWN_KIT)}</ActionsButton>}
       {overlays}
     </div>
   );
@@ -962,14 +985,15 @@ function TimeLeft({ expiresAt }: { expiresAt: number }) {
   );
 }
 
-function ActionsButton({ children, ref, onCloseAutoFocus, className }: {
+function ActionsButton({ children, ref, onCloseAutoFocus, onOpenChange, className }: {
   children: ReactNode;
   ref: Ref<HTMLButtonElement>;
   onCloseAutoFocus(event: Event): void;
+  onOpenChange?(open: boolean): void;
   className?: string;
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           ref={ref}
