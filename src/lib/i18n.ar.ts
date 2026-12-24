@@ -3840,4 +3840,5 @@ export const ar: Record<string, string> = {
   "Code": "رمز برمجي",
   "Text formatting": "تنسيق النص",
   "Shared listing": "إعلان مُشارَك",
+  "Copy selected text": "نسخ النص المحدد",
 };
