@@ -496,7 +496,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     const value = encodeMentions((field.current?.state.doc.toString() ?? text).trim(), mentions);
     if (!value || !owner) return;
     putScheduledMessage(owner, {
-      id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, subject, at,
+      id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, quote: replyTo ? replyQuote : undefined, subject, at,
     });
     setSendAt(undefined);
     setText('');

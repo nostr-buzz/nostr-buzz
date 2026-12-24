@@ -3842,4 +3842,6 @@ export const fa: Record<string, string> = {
   "Shared listing": "آگهی اشتراک‌گذاری‌شده",
   "Copy selected text": "کپی متن انتخاب‌شده",
   "Jump to mention": "رفتن به اشاره",
+  "Select text": "انتخاب متن",
+  "Pick a part to copy or quote.": "بخشی را برای کپی یا نقل انتخاب کنید.",
 };

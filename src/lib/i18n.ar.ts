@@ -3842,4 +3842,6 @@ export const ar: Record<string, string> = {
   "Shared listing": "إعلان مُشارَك",
   "Copy selected text": "نسخ النص المحدد",
   "Jump to mention": "الانتقال إلى الإشارة",
+  "Select text": "تحديد النص",
+  "Pick a part to copy or quote.": "اختر جزءًا للنسخ أو الاقتباس.",
 };

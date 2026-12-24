@@ -13,6 +13,8 @@ export interface ScheduledMessage {
   content: string;
   emojis: CustomEmoji[];
   replyId?: string;
+  /** The part of the replied message it quotes. */
+  quote?: string;
   subject?: string;
   /** When to send, in milliseconds. */
   at: number;
