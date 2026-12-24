@@ -1,11 +1,10 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Eye, UserRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 
 import { AuthorName } from '@/components/chat/UserAvatar';
-import { StoryComposer } from '@/components/social/StoryComposer';
 import { HighlightToggle } from '@/components/social/StoryHighlights';
 import { StoryViewer } from '@/components/social/StoryViewer';
 import { StoriesContext } from '@/contexts/StoriesContext';
@@ -15,6 +14,9 @@ import { useFollows } from '@/hooks/useFollows';
 import { useStoryFeed, useStoryHighlights } from '@/hooks/useStories';
 import { t, tf } from '@/lib/i18n';
 import type { StorySlide } from '@/lib/social/stories';
+
+// Loads when a story is being made: the app starts without it.
+const StoryComposer = lazy(() => import('@/components/social/StoryComposer').then(module => ({ default: module.StoryComposer })));
 
 function sameKeys(a: string[], b: string[]) {
   return a.length === b.length && a.every((key, index) => key === b[index]);
@@ -145,7 +147,7 @@ function AccountStories({ account, messenger, identifier, children }: {
   return <StoriesContext.Provider value={value}>
     {children}
     {panel?.type === 'compose' && panel.route === route && account &&
-      <StoryComposer onPublished={slide => { if (slide.pubkey === account) retry(); }} onClose={close} />}
+      <Suspense fallback={null}><StoryComposer onPublished={slide => { if (slide.pubkey === account) retry(); }} onClose={close} /></Suspense>}
     {viewing && <LiveStoryDialog account={account} initialId={viewing.initialId}
       stories={playing} markSeen={markSeen} viewers={viewers} blocked={blocked} onClose={close} />}
   </StoriesContext.Provider>;

@@ -1,6 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight, type LucideIcon, Settings, Network, Trophy } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronRight, type LucideIcon, ScanLine, Settings, Network, Trophy } from 'lucide-react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -12,6 +12,9 @@ import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { t } from '@/lib/i18n';
 import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
+
+// The scanner brings the camera code with it: loaded when it is first opened.
+const QrScannerDialog = lazy(() => import('@/components/chat/QrScannerDialog').then((module) => ({ default: module.QrScannerDialog })));
 
 type Group = 'discover' | 'people' | 'personal' | 'apps';
 
@@ -123,6 +126,7 @@ const SHORTCUTS = [
 export function MorePage() {
   useSeoMeta({ title: t('More · nostr.buzz') });
   const nav = useSocialNav();
+  const [scanning, setScanning] = useState(false);
   const apps = sectionDestinations.flatMap(({ to, label, icon }) => {
     const item = nav.find(link => link.to === to);
     return item ? [{ ...item, label: t(label), icon }] : [];
@@ -130,7 +134,7 @@ export function MorePage() {
   const pages = nav.filter(item => item.to !== '/settings' && !apps.some(app => app.to === item.to));
   const placed = [...apps, ...pages]
     .map(item => ({ item, entry: CATALOG[item.to] ?? { group: 'personal', tone: TONE.slate } }));
-  const tiles = SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 8);
+  const tiles = SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 7);
   const rest = placed.filter(link => !tiles.includes(link));
   return (
     <div className="min-h-full bg-background text-foreground">
@@ -149,6 +153,9 @@ export function MorePage() {
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
           <li className="min-w-0">
             <Link to="/buzz-connect" className={tile}><TileFace label={t('Buzz Connect')} icon={Network} tone={TONE.amber} /></Link>
+          </li>
+          <li className="min-w-0">
+            <button type="button" className={tile} onClick={() => setScanning(true)}><TileFace label={t('Scan QR code')} icon={ScanLine} tone={TONE.emerald} /></button>
           </li>
           {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
           <li className="min-w-0">
@@ -183,6 +190,7 @@ export function MorePage() {
           })}
         </div>
       </main>
+      {scanning && <Suspense fallback={null}><QrScannerDialog open onOpenChange={setScanning} /></Suspense>}
     </div>
   );
 }

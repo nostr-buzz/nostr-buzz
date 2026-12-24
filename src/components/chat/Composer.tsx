@@ -4,14 +4,13 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
-import { GifPicker } from '@/components/chat/GifPicker';
 import { VideoNoteRecorder } from '@/components/chat/VideoNoteRecorder';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
 import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
@@ -53,7 +52,7 @@ import { formatPostTime } from '@/lib/social/postQueue';
 import { cn } from '@/lib/utils';
 import { focusKeyboardAnchor } from '@/lib/visualViewport';
 
-import { type Gif, gifSearchAvailable } from '@/lib/gifs';
+import type { Gif } from '@/lib/gifs';
 import { rememberMediaSize } from '@/lib/media/dimensions';
 import { t, tf } from '@/lib/i18n';
 
@@ -183,7 +182,6 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [startingGame, setStartingGame] = useState(false);
   const [pickingApp, setPickingApp] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
-  const [choosingGif, setChoosingGif] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   /** Send later picked before typing: the next message waits for this time. */
   const [sendAt, setSendAt] = useState<number>();
@@ -464,13 +462,21 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     offerFiles(files);
   };
 
-  // A GIF goes out at once, as a message of its own: KLIPY's link, which Nostr apps show as a picture.
+  // A GIF goes out at once, as a message of its own: its link, which Nostr apps show as a picture.
   const sendGif = (gif: Gif) => {
     if (!canEncrypt) return;
     rememberMediaSize(gif.full.url, { width: gif.full.width, height: gif.full.height });
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
     sendText(conversation.id, gif.full.url, { replyTo: reply, quote: replyQuote, subject }).catch(fail(t('Message failed')));
+  };
+
+  // A sticker is a custom emoji sent alone (NIP-30), which chats draw large.
+  const sendSticker = (emoji: CustomEmoji) => {
+    if (!canEncrypt) return;
+    const reply = replyTo ?? undefined;
+    if (replyTo) onCancelReply();
+    sendText(conversation.id, `:${emoji.shortcode}:`, { replyTo: reply, quote: replyQuote, emojis: [emoji], subject }).catch(fail(t('Message failed')));
   };
 
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
@@ -544,7 +550,6 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
         )}
         {startingGame && <Suspense fallback={null}><NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} /></Suspense>}
         {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
-        {choosingGif && <GifPicker onPick={sendGif} onClose={() => setChoosingGif(false)} />}
         {recordingVideo && <VideoNoteRecorder onSend={sendVideoNote} onClose={() => setRecordingVideo(false)} />}
         {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
           value={sendAt} onOpenChange={setScheduling} onChange={(at) => {
@@ -642,8 +647,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
         <div className="flex items-end gap-1.5 md:gap-2">
           {/* One field, like a messenger: emoji on the left, attach and voice on the right, text between. */}
           <div className="flex min-w-0 flex-1 items-end rounded-3xl border bg-card shadow-sm transition-colors focus-within:border-foreground/25">
-            <EmojiPicker onSelect={insertEmoji}>
-              <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label={t('Insert emoji')} disabled={!canEncrypt}>
+            <EmojiPicker onSelect={insertEmoji} onGif={sendGif} onSticker={editing ? undefined : sendSticker}>
+              <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label={t('Emoji, GIFs and stickers')} disabled={!canEncrypt}>
                 <Smile className="size-6" />
               </Button>
             </EmojiPicker>
@@ -664,7 +669,6 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
               <DropdownMenuContent align="end" side="top">
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
                 {!basic && canRecordVideo && <DropdownMenuItem onSelect={() => setRecordingVideo(true)}><Video />{t('Video message')}</DropdownMenuItem>}
-                {gifSearchAvailable && <DropdownMenuItem onSelect={() => setChoosingGif(true)}><ImagePlay />{t('GIF')}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {payee && <DropdownMenuItem onSelect={() => setSendingSats(true)}><Zap />{t('Send sats')}</DropdownMenuItem>}
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
@@ -698,7 +702,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
+                    className="pop-in size-11 shrink-0 rounded-full text-muted-foreground transition-transform hover:bg-transparent hover:text-foreground active:scale-90"
                     aria-label={t('Record voice message')}
                     disabled={!canEncrypt}
                     onClick={() => voice.start().catch(fail(t('Could not record')))}
@@ -714,7 +718,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
             <Button
               type="button"
               size="icon"
-              className={cn('size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-95', !hasText && !offered && 'opacity-60')}
+              className={cn('pop-in size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-90', !hasText && !offered && 'opacity-60')}
               aria-label={editing ? t('Save changes') : sendAt !== undefined ? t('Send later') : t('Send message')}
               disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
               // Keep the keyboard and selection through the tap. Click handles activation,

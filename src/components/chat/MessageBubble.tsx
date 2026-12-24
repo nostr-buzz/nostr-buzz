@@ -70,7 +70,7 @@ import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
-import { isEmojiOnly } from '@/lib/emojiLayout';
+import { isEmojiOnly, isSticker } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf, stripFormatting, tokenize, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
@@ -913,7 +913,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 ) : message.kind === DM_KIND.file ? (
                   <EncryptedFile message={message} />
                 ) : emojiOnly ? (
-                  <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
+                  <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', isSticker(message.content, emojiTags ?? []) && 'sticker-message', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
                     <CustomEmojiText text={message.content} tags={emojiTags} />
                   </p>
                 ) : (

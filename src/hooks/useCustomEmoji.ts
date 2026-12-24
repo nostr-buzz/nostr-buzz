@@ -96,3 +96,36 @@ export function useCustomEmoji(): readonly CustomEmoji[] {
     return buildCustomEmojiPalette([{ tags: list?.tags ?? [] }, ...groups]);
   }, [addresses, list, packs]);
 }
+
+export interface StickerPack {
+  /** The pack's address, or '' for emoji saved one by one. */
+  key: string;
+  title: string;
+  /** Who published the pack. */
+  owner?: string;
+  emojis: CustomEmoji[];
+}
+
+/** The picker's custom emoji, pack by pack: the sticker shelf. */
+export function useStickerPacks(): StickerPack[] {
+  const emojis = useCustomEmoji();
+  const { packs } = useEmojiLibrary();
+  return useMemo(() => {
+    const titles = new Map(packs.map(event => [
+      `30030:${event.pubkey}:${event.tags.find(([tag]) => tag === 'd')?.[1]}`,
+      event.tags.find(([tag]) => tag === 'title')?.[1]?.trim() || event.tags.find(([tag]) => tag === 'name')?.[1]?.trim(),
+    ]));
+    const groups = new Map<string, StickerPack>();
+    for (const emoji of emojis) {
+      const key = emoji.address ?? '';
+      let group = groups.get(key);
+      if (!group) {
+        const parsed = parseEmojiPackAddress(key);
+        group = { key, title: titles.get(key) || parsed?.identifier || '', owner: parsed?.pubkey, emojis: [] };
+        groups.set(key, group);
+      }
+      group.emojis.push(emoji);
+    }
+    return [...groups.values()];
+  }, [emojis, packs]);
+}

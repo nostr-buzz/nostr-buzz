@@ -28,7 +28,7 @@ export function EmojiReactionButton({ emoji, tags, count, selected, context = 'c
             ? 'border-primary/50 bg-primary/10 text-amber-700 enabled:hover:bg-primary/15 dark:text-amber-300'
             : 'border-border bg-muted/40 text-muted-foreground enabled:hover:border-foreground/20 enabled:hover:bg-muted',
         )}>
-        <span aria-hidden="true" className="block max-w-6 truncate leading-none [--custom-emoji-size:1.125rem] [--native-emoji-size:1.125rem] [&_.custom-emoji-image]:block [&_.native-emoji]:block [&>span]:block">
+        <span aria-hidden="true" key={selected ? 'mine' : 'theirs'} className="pop-in block max-w-6 truncate leading-none [--custom-emoji-size:1.125rem] [--native-emoji-size:1.125rem] [&_.custom-emoji-image]:block [&_.native-emoji]:block [&>span]:block">
           <CustomEmojiText text={emoji} tags={tags} />
         </span>
         <span aria-hidden="true">{count}</span>
@@ -38,8 +38,9 @@ export function EmojiReactionButton({ emoji, tags, count, selected, context = 'c
   return (
     <button ref={readRef} type="button" aria-label={label} title={label} aria-pressed={selected} disabled={disabled} onClick={onClick}
       className="group inline-flex items-center gap-1 border-0 bg-transparent p-0 focus-visible:outline-none">
-      <span aria-hidden="true" className={cn(
-        'grid size-9 shrink-0 place-items-center rounded-full group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring motion-safe:transition-colors',
+      {/* Pops when it arrives, and again when the viewer adds or takes back their own. */}
+      <span aria-hidden="true" key={selected ? 'mine' : 'theirs'} className={cn(
+        'pop-in grid size-9 shrink-0 place-items-center rounded-full group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring motion-safe:transition-colors',
         selected ? 'bg-primary/20 group-enabled:group-hover:bg-primary/30' : 'bg-secondary/80 group-enabled:group-hover:bg-secondary',
       )}>
         <span className="block max-w-7 truncate text-center text-xs leading-none [--custom-emoji-size:1.375rem] [--native-emoji-size:1.375rem] [&_.custom-emoji-image]:block [&_.native-emoji]:block [&>span]:block">

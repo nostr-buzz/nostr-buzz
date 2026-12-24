@@ -7,6 +7,12 @@ export function unicodeEmojiMatches(text: string) {
   return text.matchAll(unicodeEmoji);
 }
 
+/** One custom emoji and nothing else: a sticker, drawn larger than a standalone emoji. */
+export function isSticker(text: string, tags: string[][]): boolean {
+  const parts = customEmojiTextParts(text, tags);
+  return parts.filter(part => typeof part !== 'string').length === 1 && parts.every(part => typeof part !== 'string' || !part.trim());
+}
+
 /** One to three emoji get the standalone chat treatment, including signed custom emoji. */
 export function isEmojiOnly(text: string, tags: string[][]): boolean {
   let count = 0;
