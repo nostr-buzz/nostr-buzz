@@ -135,6 +135,8 @@ const MAX_HIDDEN = 5000;
 const BUZZ_COOLDOWN_MS = 8000;
 /** Receipts are only sent for messages this recent, so an old inbox doesn't send a flood. */
 const RECEIPT_WINDOW = 3 * 24 * 60 * 60;
+/** How many of one's own pins are kept, across all direct chats. */
+const MAX_PINNED_MESSAGES = 500;
 /** Marks a message as passed on from another chat. */
 const FORWARDED_TAG = ['forwarded', '1'];
 /** File tags a forwarded file keeps (not reply, subject or room tags). */
@@ -283,6 +285,8 @@ interface DMPrefs extends ReadCursors {
   archived?: string[];
   /** Starred message id -> unix seconds it was starred. */
   starred?: Record<string, number>;
+  /** Message pinned in a direct chat -> unix seconds it was pinned. */
+  pinnedMessages?: Record<string, number>;
   /** Message id -> unix seconds it was deleted on this device only ("Delete for me"). */
   hidden?: Record<string, number>;
 }
@@ -299,6 +303,7 @@ const prefsSchema = z.object({
   cleared: z.record(z.string(), z.number()).optional(),
   archived: z.array(z.string()).optional(),
   starred: z.record(z.string(), z.number()).optional(),
+  pinnedMessages: z.record(z.string(), z.number()).optional(),
   hidden: z.record(z.string(), z.number()).optional(),
 });
 
@@ -2430,6 +2435,18 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     });
   }, []);
 
+  /** Pins in a direct chat are the person's own: nothing is sent to the other side. */
+  const toggleMessagePin = useCallback((message: ChatMessage) => {
+    setPrefs((current) => {
+      const pinnedMessages = { ...current.pinnedMessages };
+      if (pinnedMessages[message.id]) delete pinnedMessages[message.id];
+      else pinnedMessages[message.id] = nowSeconds();
+      // The list stays small: the oldest pins go first.
+      const kept = Object.entries(pinnedMessages).sort((a, b) => b[1] - a[1]).slice(0, MAX_PINNED_MESSAGES);
+      return { ...current, pinnedMessages: Object.fromEntries(kept) };
+    });
+  }, []);
+
   const hideMessages = useCallback((messages: readonly ChatMessage[]) => {
     if (!messages.length) return;
     setPrefs((current) => {
@@ -2496,7 +2513,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     pinned: prefs.pinned,
     archived: prefs.archived ?? [],
     starred: prefs.starred ?? {},
-  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred]);
+    pinnedMessages: prefs.pinnedMessages ?? {},
+  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages]);
 
   const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
     setPrefs((current) => ({ ...current, ...next }));
@@ -2610,6 +2628,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleArchive,
       isStarred: (id) => !!prefs.starred?.[id],
       toggleStar,
+      pinnedMessageAt: (id) => prefs.pinnedMessages?.[id],
+      toggleMessagePin,
       hideMessages,
       syncedPrefs,
       applySyncedPrefs,
@@ -2664,6 +2684,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     togglePin,
     toggleArchive,
     toggleStar,
+    toggleMessagePin,
     hideMessages,
     syncedPrefs,
     applySyncedPrefs,

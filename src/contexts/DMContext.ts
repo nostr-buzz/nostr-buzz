@@ -90,6 +90,9 @@ export interface DMContextValue {
   toggleArchive(conversationId: string): void;
   isStarred(messageId: string): boolean;
   toggleStar(message: ChatMessage): void;
+  /** When a message was pinned in a direct chat (unix seconds), if it is. Group pins live in the group. */
+  pinnedMessageAt(messageId: string): number | undefined;
+  toggleMessagePin(message: ChatMessage): void;
   /** "Delete for me": hides the messages on this device only. Nobody else is told. */
   hideMessages(messages: readonly ChatMessage[]): void;
   /** Muted, pinned, archived and starred chats: the part kept in step across devices. */

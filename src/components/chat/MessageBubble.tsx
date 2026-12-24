@@ -174,7 +174,7 @@ function reminderText(message: ChatMessage): string {
 
 export function MessageBubble(props: MessageBubbleProps) {
   const { message, mine, conversation, first, last, replyTarget, reactions: allReactions, edited, onReply, onEdit, onJump, tile = false } = props;
-  const { toggleReaction, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, usesBasicSecurity } = useDM();
+  const { toggleReaction, retryMessage, discardMessage, setGroupPinned, isStarred, toggleStar, pinnedMessageAt, toggleMessagePin, usesBasicSecurity } = useDM();
   const { settings } = useChatSettings();
   const starred = isStarred(message.id);
   const online = useOnline();
@@ -211,7 +211,9 @@ export function MessageBubble(props: MessageBubbleProps) {
   // Group admins can delete anyone's message.
   const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
-  const isPinned = !!conversation.group?.pinned.includes(message.id);
+  // A group's pins belong to the group; in a direct chat they are one's own.
+  const ownPin = !conversation.isGroup && !isLocal && !unsent(message) && isSelectable(message);
+  const isPinned = conversation.isGroup ? !!conversation.group?.pinned.includes(message.id) : pinnedMessageAt(message.id) !== undefined;
   const groupId = conversation.group?.id;
   const canPin = canModerate && canUseEnhancedActions && !isLocal && !unsent(message);
   const canReply = !isLocal && message.status !== 'failed' && !conversation.group?.readOnly;
@@ -408,6 +410,11 @@ export function MessageBubble(props: MessageBubbleProps) {
               )
             }
           >
+            {isPinned ? <PinOff /> : <Pin />} {isPinned ? t('Unpin') : t('Pin')}
+          </Item>
+        )}
+        {ownPin && (
+          <Item onSelect={() => toggleMessagePin(message)}>
             {isPinned ? <PinOff /> : <Pin />} {isPinned ? t('Unpin') : t('Pin')}
           </Item>
         )}

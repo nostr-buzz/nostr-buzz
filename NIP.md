@@ -539,7 +539,8 @@ muted, pinned, archived and starred chats in one [NIP-78](https://github.com/nos
 `30078`, `d` = `nostr.buzz/settings`, an `alt` tag, and `content` encrypted with
 [NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) to the author's own key. The
 decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the parts `settings`,
-`muted`, `pinned`, `archived` (chat ids) and `starred` (message id to unix seconds). Each device
+`muted`, `pinned`, `archived` (chat ids), `mutedUntil` (chat id to the unix second a timed mute ends), `starred` and
+`pinnedMessages` (message id to unix seconds; the pins of direct chats, which only their owner sees). Each device
 takes a part when its `at` is newer than its own, so changes to different parts on different
 devices all survive. Only the author's own event is read (`authors` = the user).
 
