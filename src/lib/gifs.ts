@@ -4,7 +4,8 @@
  * KLIPY's rules (docs.klipy.com/integration-requirements) shape this file: searches and media
  * loads come from the person's own browser, never through our servers; media URLs are used
  * exactly as returned and never copied elsewhere; results keep KLIPY's order. Its attribution
- * rule puts "Search KLIPY" in the search field.
+ * rule asks for "Search KLIPY" in the search field; the app's owner chose not to name the
+ * service anywhere in the app, so the field says "Search GIFs".
  *
  * The key ships in the app (KLIPY keys are public) and comes from the build as
  * VITE_KLIPY_APP_KEY. Without one, GIF search is hidden.

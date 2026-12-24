@@ -5,6 +5,7 @@ import { verifyEvent } from 'nostr-tools';
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { toast } from '@/hooks/useToast';
 import { t } from '@/lib/i18n';
 import { type AnyAction, replayAny, stepTemplate } from '@/lib/games';
 import { GAME_KIND, GAME_RELAYS, MAX_GAME_EVENTS } from '@/lib/games/combs';
@@ -38,6 +39,40 @@ function remember(queryClient: QueryClient, gameId: string, events: readonly Nos
 export async function publishGame(nostr: Pool, queryClient: QueryClient, gameId: string, event: NostrEvent) {
   remember(queryClient, gameId, [event]);
   await nostr.event(event, { relays: GAME_RELAYS, signal: AbortSignal.timeout(10_000) });
+}
+
+function forget(queryClient: QueryClient, gameId: string, eventId: string) {
+  queryClient.setQueryData<NostrEvent[]>(gameKey(gameId), (list) => list?.filter((event) => event.id !== eventId));
+}
+
+/** Moves on their way to the relays, per game: they go out one after another, in the order they were made. */
+const sending = new Map<string, Promise<void>>();
+const SEND_TRIES = 3;
+
+/**
+ * Shows a move on the board at once and sends it behind the scenes, so play never waits for the
+ * network. A move that cannot be sent (after a few tries) is taken back, with any made after it.
+ */
+function sendMove(nostr: Pool, queryClient: QueryClient, gameId: string, event: NostrEvent) {
+  remember(queryClient, gameId, [event]);
+  const sent = (sending.get(gameId) ?? Promise.resolve()).then(async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await nostr.event(event, { relays: GAME_RELAYS, signal: AbortSignal.timeout(10_000) });
+      } catch (error) {
+        if (attempt >= SEND_TRIES) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+      }
+    }
+  });
+  sending.set(gameId, sent);
+  sent.catch((error: unknown) => {
+    // Later moves were built on this one: the queue stays broken until they have all been taken back.
+    if (sending.get(gameId) === sent) sending.delete(gameId);
+    forget(queryClient, gameId, event.id);
+    void queryClient.invalidateQueries({ queryKey: gameKey(gameId) });
+    toast({ title: t('Could not send the move'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+  });
 }
 
 /**
@@ -97,7 +132,7 @@ export function useGame(gameId: string, { live = false }: { live?: boolean } = {
       if (!game) throw new Error(t('The game is still loading.'));
       if (!start || !events) throw new Error(t('The game is still loading.'));
       const event = await user.signer.signEvent(await stepTemplate(game, action, { start, events, player: user }));
-      await publishGame(nostr, queryClient, gameId, event);
+      sendMove(nostr, queryClient, gameId, event);
     },
   });
 

@@ -7,7 +7,7 @@ import { Landing } from '@/components/landing/Landing';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import { wasInAppBack } from '@/lib/backNavigation';
+import { noteChatList, wasInAppBack } from '@/lib/backNavigation';
 import { cn } from '@/lib/utils';
 import { trackVisualViewport } from '@/lib/visualViewport';
 
@@ -44,6 +44,9 @@ export function AppShell() {
 
   // Keep the composer right on top of the mobile keyboard.
   useEffect(() => (user ? trackVisualViewport() : undefined), [user]);
+
+  // A chat's "All chats" button steps straight back to the list, however many chats were opened since.
+  useEffect(() => noteChatList(location.pathname === '/'), [location.key, location.pathname]);
 
   // The first chat opens with its message box ready: fetch that code while the list is being read.
   useEffect(() => {

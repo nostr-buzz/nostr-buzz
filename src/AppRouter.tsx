@@ -22,7 +22,7 @@ import { WalletProvider } from "./components/wallet/WalletProvider";
 import { NutzapReceiver } from "./components/wallet/NutzapReceiver";
 import { SubscriptionsRunner } from "./components/social/SubscriptionsRunner";
 import { TempBlocksRunner } from "./components/TempBlocksRunner";
-import { MediaViewerProvider } from "./components/media/MediaViewer";
+import { MediaViewerProvider } from "./components/media/MediaViewerProvider";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { KeyboardShortcuts } from "./components/KeyboardShortcuts";

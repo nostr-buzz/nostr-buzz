@@ -6,7 +6,6 @@ import { useBoard3D } from '@/components/games/three/useBoard3D';
 
 import { type GameState, makeBoard, PLAYER_COLORS } from '@/lib/games/combs';
 import { tf } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 const SIZE = 10;
 const SQRT3 = Math.sqrt(3);
@@ -87,19 +86,20 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
 
   return (
     <BoardFrame aspect={(wide / high) * 1.2} compactAspect={(wide / high) * 1.04} flatAspect={wide / high} chrome={11.5} flat={flat} canvasRef={canvasRef} className={className}>
-    <svg viewBox={shape.viewBox} className="w-full touch-manipulation select-none"
+    <svg viewBox={shape.viewBox} className="w-full touch-manipulation select-none bg-[#1b1509] shadow-md ring-1 ring-black/40 sm:rounded-2xl"
       onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.wall))} onBlur={() => setFocus(undefined)} role="group" aria-label={tf('{n} walls left', { n: state.drawnBy.filter((by) => by === -1).length })}>
       {shape.centers.map((center, cell) => {
         const owner = state.owner[cell];
         return (
           <g key={cell}>
-            <polygon
-              points={hexPoints(center)}
-              className={cn(owner === -1 && 'fill-amber-100/70 dark:fill-amber-400/10', 'motion-safe:transition-[fill] motion-safe:duration-500')}
-              style={owner === -1 ? undefined : { fill: PLAYER_COLORS[owner], fillOpacity: 0.85 }}
-            />
+            <polygon points={hexPoints(center)} className="fill-[#3b2f12] stroke-[#5d4a1a]" strokeWidth={SIZE * 0.04} />
             {owner !== -1 && (
-              <text x={center[0]} y={center[1]} textAnchor="middle" dominantBaseline="central" fontSize={SIZE * 0.7} fontWeight={700} className="fill-stone-900" aria-hidden="true">
+              // A cell that was just closed pops in, in its owner's colour.
+              <polygon points={hexPoints(center)} fill={PLAYER_COLORS[owner]}
+                className="[transform-box:fill-box] origin-center motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:fade-in motion-safe:duration-300" />
+            )}
+            {owner !== -1 && (
+              <text x={center[0]} y={center[1]} textAnchor="middle" dominantBaseline="central" fontSize={SIZE * 0.75} fontWeight={800} className="fill-stone-950" aria-hidden="true">
                 {owner + 1}
               </text>
             )}
@@ -109,7 +109,7 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
 
       {state.drawnBy.map((by, wall) =>
         by === -1 ? (
-          <line key={wall} {...line(wall)} strokeWidth={SIZE * 0.06} strokeDasharray={`${SIZE * 0.18} ${SIZE * 0.18}`} strokeLinecap="round" className="stroke-stone-400 dark:stroke-stone-500" />
+          <line key={wall} {...line(wall)} strokeWidth={SIZE * 0.06} strokeDasharray={`${SIZE * 0.18} ${SIZE * 0.18}`} strokeLinecap="round" className="stroke-amber-100/45" />
         ) : null,
       )}
       {state.last.edge !== undefined && (
@@ -117,13 +117,18 @@ export function CombsBoard({ state, myIndex, canPlay, selected, onPick, classNam
           stroke={PLAYER_COLORS[state.drawnBy[state.last.edge]]} className="motion-safe:animate-pulse" />
       )}
       {state.drawnBy.map((by, wall) =>
-        by === -1 ? null : <line key={wall} {...line(wall)} strokeWidth={SIZE * 0.17} strokeLinecap="round" stroke={PLAYER_COLORS[by]} />,
+        by === -1 ? null : (
+          <g key={wall}>
+            <line {...line(wall)} strokeWidth={SIZE * 0.3} strokeLinecap="round" className="stroke-black/70" />
+            <line {...line(wall)} strokeWidth={SIZE * 0.2} strokeLinecap="round" stroke={PLAYER_COLORS[by]} />
+          </g>
+        ),
       )}
       {selected !== undefined && state.drawnBy[selected] === -1 && (
-        <line {...line(selected)} strokeWidth={SIZE * 0.17} strokeLinecap="round" stroke={mine} strokeDasharray={`${SIZE * 0.3} ${SIZE * 0.15}`} />
+        <line {...line(selected)} strokeWidth={SIZE * 0.22} strokeLinecap="round" stroke={mine} strokeDasharray={`${SIZE * 0.3} ${SIZE * 0.18}`} className="motion-safe:animate-pulse" />
       )}
       {shape.corners.map(([x, y], index) => (
-        <circle key={index} cx={x} cy={y} r={SIZE * 0.08} className="fill-stone-600 dark:fill-stone-300" />
+        <circle key={index} cx={x} cy={y} r={SIZE * 0.085} className="fill-amber-100 stroke-black/60" strokeWidth={SIZE * 0.03} />
       ))}
 
       {canPlay && state.drawnBy.map((by, wall) =>

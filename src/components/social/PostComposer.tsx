@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, ImagePlay, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Pencil, Smile, Split, Target, X } from 'lucide-react';
+import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +8,6 @@ import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
-import { GifPicker } from '@/components/chat/GifPicker';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ToastAction } from '@/components/ui/toast';
@@ -75,7 +74,7 @@ import { activeMentionQuery, type Mention } from '@/lib/mentions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
-import { type Gif, gifSearchAvailable } from '@/lib/gifs';
+import type { Gif } from '@/lib/gifs';
 import { locale, t, tf } from '@/lib/i18n';
 const MAX_ATTACHMENTS = 4;
 /**
@@ -210,7 +209,6 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const [attachments, setAttachments] = useState<Attachment[]>(() => restored ? fromDraft(restored.media) : []);
   /** The photo being described. */
   const [describing, setDescribing] = useState<string>();
-  const [choosingGif, setChoosingGif] = useState(false);
   /** The draft being finished, so saving it again replaces it. */
   const [draftId, setDraftId] = useState(restored?.id);
   /** When to post, in milliseconds; unset posts now. */
@@ -371,7 +369,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     }
   };
 
-  // A GIF is KLIPY's own link, ready at once: nothing to upload. Its title is its description.
+  // A GIF is a link, ready at once: nothing to upload. Its title is its description.
   const addGif = (gif: Gif) => {
     const { url, width, height } = gif.full;
     rememberMediaSize(url, { width, height });
@@ -702,7 +700,6 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
               );
             })()}
 
-            {choosingGif && <GifPicker onPick={addGif} onClose={() => setChoosingGif(false)} />}
 
             {poll && <PollEditor value={poll} onChange={setPoll} onRemove={() => setPoll(null)} disabled={busy} />}
             {goal && <GoalEditor value={goal} onChange={setGoal} onRemove={() => setGoal(null)} disabled={busy} />}
@@ -762,21 +759,9 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
         </Button>
-        {gifSearchAvailable && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={toolClass}
-            title={t('Add a GIF')}
-            aria-label={t('Add a GIF')}
-            disabled={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || busy || poll !== null}
-            onClick={() => setChoosingGif(true)}
-          >
-            <ImagePlay className="size-5" />
-          </Button>
-        )}
-        <EmojiPicker onSelect={(token, definition) => { emoji.remember(definition); insertText(token); }}>
-          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label={t('Insert emoji')} title={t('Insert emoji')} disabled={busy || preview}>
+        <EmojiPicker onSelect={(token, definition) => { emoji.remember(definition); insertText(token); }}
+          onGif={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || poll !== null ? undefined : addGif}>
+          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label={t('Emoji, GIFs and stickers')} title={t('Emoji, GIFs and stickers')} disabled={busy || preview}>
             <Smile />
           </Button>
         </EmojiPicker>

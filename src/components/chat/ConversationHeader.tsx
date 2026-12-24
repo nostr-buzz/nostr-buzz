@@ -1,4 +1,4 @@
-import { markInAppBack } from '@/lib/backNavigation';
+import { markInAppBack, stepsBackToChatList } from '@/lib/backNavigation';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,7 +6,7 @@ import {
   BellOff,
   Info,
   Lock,
-  Ellipsis,
+  MessagesSquare,
   MoreVertical,
   Phone,
   Search,
@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { TypingDots } from '@/components/chat/ChatListItem';
 import { MuteDialog } from '@/components/chat/MuteDialog';
 import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
 import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
@@ -99,6 +100,9 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         ? t('Enhanced security off')
         : author.data?.metadata?.nip05 || t('End-to-end encrypted');
 
+  // Shown only when Back would not already land on the list.
+  const [farFromList] = useState(() => window.history.state?.idx > 0 && stepsBackToChatList() !== -1);
+
   return (
     <>
       <header className="app-bar z-10 gap-1.5 border-b bg-background/85 px-2 backdrop-blur-md md:gap-2 md:px-4">
@@ -116,6 +120,18 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         >
           <ArrowLeft className="size-5" />
         </Button>
+        {/* After going from chat to chat, Back walks through each of them: this goes to the list in one tap. */}
+        {farFromList && (
+          <Button variant="ghost" size="icon" className="-ms-1.5 shrink-0 rounded-full md:hidden" aria-label={t('All chats')} title={t('All chats')}
+            onClick={() => {
+              const steps = stepsBackToChatList();
+              markInAppBack();
+              if (steps) navigate(steps);
+              else navigate('/', { replace: true });
+            }}>
+            <MessagesSquare className="size-5" />
+          </Button>
+        )}
 
         <div className="relative flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 transition-colors hover:bg-accent/60">
           <ConversationStoryAvatar conversation={conversation} className="size-10" />
@@ -123,7 +139,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             className="min-w-0 flex-1 text-start after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
             <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-              {isTyping ? <Ellipsis className="size-4 shrink-0 text-amber-600 motion-safe:animate-pulse" /> : <Lock className="size-3 shrink-0" />}
+              {isTyping ? <TypingDots className="text-amber-600 dark:text-amber-400" /> : <Lock className="size-3 shrink-0" />}
               {/* Only "Typing…" is announced: the "Active N minutes ago" label changes every minute. */}
               <span aria-live="polite" className="sr-only">{isTyping ? t('Typing…') : ''}</span>
               <span className="truncate">{isTyping ? typingLabel : online && lastWrote !== undefined && !basic ? <ActiveLabel seconds={lastWrote} fallback={subtitle} /> : subtitle}</span>

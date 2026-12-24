@@ -532,7 +532,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
           }}
           data-keyboard-lift=""
           aria-label={t('Jump to mention')}
-          className="absolute end-4 bottom-17 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="pop-in absolute end-4 bottom-17 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 active:scale-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <AtSign className="size-5" />
           <span className="absolute -top-2 left-1/2 min-w-5 -translate-x-1/2 rounded-full bg-primary px-1.5 text-center text-xs leading-5 font-bold text-primary-foreground">
@@ -547,11 +547,11 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
           onClick={scrollToBottom}
           data-keyboard-lift=""
           aria-label={newCount > 0 ? tf('{n} new messages, scroll to bottom', { n: newCount }) : t('Scroll to bottom')}
-          className="absolute end-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="pop-in absolute end-4 bottom-4 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 active:scale-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ArrowDown className="size-5" />
           {newCount > 0 && (
-            <span className="absolute -top-2 left-1/2 min-w-5 -translate-x-1/2 rounded-full bg-primary px-1.5 text-center text-xs leading-5 font-bold text-primary-foreground">
+            <span key={newCount} className="pop-in absolute -top-2 left-1/2 min-w-5 -translate-x-1/2 rounded-full bg-primary px-1.5 text-center text-xs leading-5 font-bold text-primary-foreground">
               {newCount}
             </span>
           )}

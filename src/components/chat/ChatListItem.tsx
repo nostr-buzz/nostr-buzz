@@ -20,11 +20,17 @@ import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/
 import { chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
 import { useDraft } from '@/lib/drafts';
+import { stripFormatting } from '@/lib/messageParts';
 import { RelativeTime } from '@/components/RelativeTime';
 import { hapticTick } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+/** Three dots that take turns hopping, while someone is typing. */
+export function TypingDots({ className }: { className?: string }) {
+  return <span className={cn('typing-dots shrink-0', className)} aria-hidden="true"><span /><span /><span /></span>;
+}
+
 /** A clock: on its way (or waiting for the network). One tick: sent. Two blue ticks: read. */
 export function DeliveryIcon({ status, read, waiting, className }: { status?: DeliveryStatus; read?: boolean; waiting?: boolean; className?: string }) {
   if (status === 'sending') return <Clock className={cn('size-3.5', className)} aria-label={t('Sending')} />;
@@ -263,8 +269,9 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                 }
               }}
               className={cn(
-                'group relative flex min-h-18 items-center gap-3 rounded-xl px-3 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-                active ? 'bg-amber-100/70 dark:bg-amber-300/10' : 'hover:bg-accent/70 active:bg-accent',
+                'group relative flex min-h-19 items-center gap-3 rounded-xl px-3 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:min-h-18',
+                // The open chat has a soft tint of the accent colour: a full fill was too loud.
+                active ? 'bg-primary/15' : 'hover:bg-accent/70 active:bg-accent',
               )}
             >
               <ConversationStoryAvatar conversation={conversation} className="size-13" />
@@ -277,7 +284,7 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                     aria-describedby={unread > 0 || marked ? `${previewId} ${unreadId}` : previewId}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}
-                    <ConversationTitle conversation={conversation} className="block truncate text-start font-semibold" />
+                    <ConversationTitle conversation={conversation} className="block truncate text-start text-[1.0625rem] leading-6 font-semibold" />
                   </Link>
                   {conversation.isRequest && !conversation.isGroup && <TrustBadge pubkey={conversation.participants[0]} className="relative z-10" />}
                   {muted && <BellOff className="size-3.5 shrink-0 opacity-60" aria-label={t('Muted')} />}
@@ -285,33 +292,35 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                     <DeliveryIcon status={last.status} read={last.created_at <= conversation.peerReadUntil} className="text-amber-600 dark:text-amber-400" />
                   )}
                   {last && (
-                    <RelativeTime seconds={last.created_at} compact interactive={false} className={cn('shrink-0 text-xs', unread > 0 && !muted ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} />
+                    <RelativeTime seconds={last.created_at} compact interactive={false} className={cn('shrink-0 text-[0.8125rem]', unread > 0 && !muted ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} />
                   )}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2">
+                <div className="flex items-start gap-2">
+                  {/* Two lines of the message on a phone, one beside a chat on a wide screen, like Telegram. */}
                   <p
                     id={previewId}
                     dir="auto"
                     className={cn(
-                      'min-w-0 flex-1 truncate text-start text-sm text-muted-foreground',
+                      'min-w-0 flex-1 text-start text-[0.9375rem] leading-5 break-words text-muted-foreground max-md:line-clamp-2 md:truncate',
                       buzz && !(draft && !active) && cn('font-semibold', effect ? EFFECT_TEXT[effect.name] : 'text-amber-700 dark:text-amber-400'),
                     )}
                   >
                     {typist ? (
-                      <span className="font-medium text-amber-700 dark:text-amber-400">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
+                        <TypingDots />
                         {conversation.isGroup ? <><AuthorName pubkey={typist} /> {t('is typing…')}</> : t('Typing…')}
                       </span>
                     ) : draft && !active ? (
                       <>
                         <span className="font-medium text-red-600 dark:text-red-400">{t('Draft:')}{' '}</span>
-                        {draft.replace(/\s+/g, ' ').trim()}
+                        {stripFormatting(draft).replace(/\s+/g, ' ').trim()}
                       </>
                     ) : (
                       <>
-                        {last && mine && <span className="text-foreground/80">{t('You:')}{' '}</span>}
-                        {last && !mine && conversation.isGroup && conversation.group?.channel === undefined && (
-                          <span className="text-foreground/80">
-                            <AuthorName pubkey={last.pubkey} />:{' '}
+                        {/* Who wrote it matters in a group only: in a direct chat the ticks already say it was you. On a phone the name has the first line to itself. */}
+                        {last && conversation.isGroup && conversation.group?.channel === undefined && (
+                          <span className="text-foreground max-md:block max-md:truncate">
+                            {mine ? t('You') : <AuthorName pubkey={last.pubkey} />}<span className="max-md:hidden">:{' '}</span>
                           </span>
                         )}
                         {last ? <PreviewText text={messagePreview(last)} tags={conversation.isRequest ? undefined : last.tags} /> : t('No messages yet')}
@@ -320,7 +329,7 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                   </p>
                   {conversation.unreadMentions > 0 && (
                     <span
-                      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                      className="mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
                       aria-label={t('You were mentioned')}
                     >
                       @
@@ -328,8 +337,10 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                   )}
                   {unread > 0 ? (
                     <span
+                      // A new count pops, so a fresh message catches the eye.
+                      key={unread}
                       className={cn(
-                        'min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 font-bold',
+                        'pop-in mt-0.5 min-w-5.5 shrink-0 rounded-full px-1.5 text-center text-[0.8125rem] leading-5.5 font-bold',
                         muted ? 'bg-muted-foreground/30 text-foreground' : 'bg-primary text-primary-foreground',
                       )}
                     >
@@ -337,11 +348,11 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                       <span id={unreadId} className="sr-only">{tf('{n} unread', { n: unread })}</span>
                     </span>
                   ) : marked ? (
-                    <span className={cn('size-3 shrink-0 rounded-full', muted ? 'bg-muted-foreground/50' : 'bg-primary')}>
+                    <span className={cn('mt-1.5 size-3 shrink-0 rounded-full', muted ? 'bg-muted-foreground/50' : 'bg-primary')}>
                       <span id={unreadId} className="sr-only">{t('Unread')}</span>
                     </span>
                   ) : (
-                    pinned && <Pin className="size-3.5 shrink-0 rotate-45 opacity-60" aria-label={t('Pinned')} />
+                    pinned && <Pin className="mt-1 size-3.5 shrink-0 rotate-45 opacity-60" aria-label={t('Pinned')} />
                   )}
                 </div>
               </div>
