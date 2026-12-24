@@ -1,5 +1,6 @@
 import { NSecSigner } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Camera, Check, Copy, Download, Eye, EyeOff, Globe, KeyRound, Loader2, ShieldAlert, X } from 'lucide-react';
 import { getPublicKey, nip19 } from 'nostr-tools';
 import { type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +16,7 @@ import { useLoginActions } from '@/hooks/useLoginActions';
 import { toast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { withClientTag } from '@/lib/clientTag';
+import { DEFAULT_INBOX_RELAYS, DISCOVERY_RELAYS } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
 import { downloadKeyFile, markKeySaved } from '@/lib/keyBackup';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -194,6 +196,7 @@ export function KeyStep({ secret, profile, onDone }: {
   onDone(): void;
 }) {
   const { nostr } = useNostr();
+  const queryClient = useQueryClient();
   const login = useLoginActions();
   const nsec = useMemo(() => nip19.nsecEncode(secret), [secret]);
   const pubkey = useMemo(() => getPublicKey(secret), [secret]);
@@ -265,6 +268,22 @@ export function KeyStep({ secret, profile, onDone }: {
         });
       }
     }
+
+    // A new account can be messaged from its first minute: its inbox list goes out with it.
+    // The key is brand new, so there is no list of the person's own to overwrite. If this
+    // fails, the "Turn on your inbox" prompt in the chat list still offers it.
+    void (async () => {
+      try {
+        const inbox = await new NSecSigner(secret).signEvent({
+          kind: 10050,
+          content: '',
+          tags: DEFAULT_INBOX_RELAYS.map((url) => ['relay', url]),
+          created_at: Math.floor(Date.now() / 1000),
+        });
+        await nostr.event(inbox, { relays: [...new Set([...DEFAULT_INBOX_RELAYS, ...DISCOVERY_RELAYS])], signal: AbortSignal.timeout(10_000) });
+        void queryClient.invalidateQueries({ queryKey: ['nostr', 'dm-relays', pubkey] });
+      } catch { /* The prompt in the chat list covers it. */ }
+    })();
 
     login.nsec(nsec);
     markKeySaved(pubkey);
