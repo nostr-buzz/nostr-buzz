@@ -482,6 +482,19 @@ article[data-kbd-current] {
   initial-value: 0px;
 }
 
+/* Flat game boards: a moved piece slides in from where it was, a rolled die tumbles, the player to move glows. */
+@keyframes piece-slide {
+  from { transform: translate(var(--slide-x, 0), var(--slide-y, 0)); }
+}
+@keyframes die-roll {
+  0% { transform: rotate(-200deg) scale(0.4); opacity: 0; }
+  70% { transform: rotate(12deg) scale(1.12); opacity: 1; }
+  100% { transform: none; }
+}
+@keyframes turn-glow {
+  50% { box-shadow: 0 0 0 4px hsl(38 92% 50% / 0.28); }
+}
+
 /* The line under the side column's switch: it fills while one part has its turn. */
 @keyframes board-turn {
   from { transform: scaleX(0); }

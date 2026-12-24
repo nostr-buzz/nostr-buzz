@@ -154,7 +154,7 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
       <p className="text-sm font-medium">{t('Pick the trump suit')}</p>
       <div className="flex justify-center gap-2">
         {[...SUITS].map((suit) => (
-          <Button key={suit} variant="outline" className="h-12 min-w-14 rounded-xl bg-white text-2xl hover:bg-amber-50" disabled={busy} aria-label={suitName(suit)}
+          <Button key={suit} variant="outline" className="h-14 min-w-16 rounded-xl bg-white text-3xl shadow-sm motion-safe:transition-transform hover:bg-amber-50 motion-safe:hover:scale-105 motion-safe:active:scale-95" disabled={busy} aria-label={suitName(suit)}
             onClick={() => onAct({ type: 'trump', suit })}>
             <SuitMark suit={suit} />
           </Button>
@@ -172,7 +172,7 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
   ) : null;
   // The hand is one fanned row: each card shows a strip, the last one whole.
   const cards = (
-    <ul dir="ltr" className="mx-auto flex max-w-md justify-center pt-2" aria-label={t('Your cards')}>
+    <ul dir="ltr" className="mx-auto flex max-w-md justify-center pt-4 max-sm:[zoom:1.3]" aria-label={t('Your cards')}>
       {held.map((card, index) => {
         const can = allowed.includes(card) && !busy;
         return (
@@ -180,7 +180,7 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
             <button type="button" disabled={!can} aria-label={cardName(card)} onClick={() => onAct({ type: 'card', card })}
               onFocus={(event) => event.currentTarget.matches(':focus-visible') && setFocus(card)} onBlur={() => setFocus(undefined)}
               className={cn('block w-11 rounded-lg outline-none motion-safe:transition-transform motion-safe:duration-150 focus-visible:ring-4 focus-visible:ring-sky-500',
-                can ? 'cursor-pointer -translate-y-2 hover:-translate-y-3.5' : canPlay && state.trump ? 'brightness-[0.6]' : '')}>
+                can ? 'cursor-pointer -translate-y-2 hover:-translate-y-3.5 active:-translate-y-4' : canPlay && state.trump ? 'brightness-[0.55]' : '')}>
               <PlayingCard card={card} />
             </button>
           </li>
@@ -195,7 +195,7 @@ export function HokmPanel({ state, myIndex, canPlay, busy, events, dealer, playe
         {info}
         {table}
         {choosing && chooser}
-        {mine && <div className="min-h-18" aria-live="polite">{note ?? (state.started && cards)}</div>}
+        {mine && <div className="min-h-24 sm:min-h-20" aria-live="polite">{note ?? (state.started && cards)}</div>}
       </div>
     );
   }

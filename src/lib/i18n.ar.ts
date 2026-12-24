@@ -3845,4 +3845,7 @@ export const ar: Record<string, string> = {
   "Select text": "تحديد النص",
   "Pick a part to copy or quote.": "اختر جزءًا للنسخ أو الاقتباس.",
   "Mark as unread": "تحديد كغير مقروء",
+  "Show 3D board": "عرض ثلاثي الأبعاد",
+  "Show flat board": "عرض ثنائي الأبعاد",
+  "Taken pieces": "القطع المأخوذة",
 };
