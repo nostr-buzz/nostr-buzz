@@ -13,12 +13,14 @@ import { useToast } from '@/hooks/useToast';
 import { DM_KIND, type ChatMessage, type Conversation } from '@/lib/dm/types';
 import { displayName, prettyNip05, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
 /** Pick the chats to forward one message, or several in their order, to. */
 export function ForwardDialog({ messages, onClose, onForwarded }: { messages: readonly ChatMessage[]; onClose: () => void; onForwarded?: () => void }) {
-  const { conversations, forwardMessage, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
+  const { conversations, getConversation, forwardMessage, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
+  const me = useCurrentUser().user?.pubkey;
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [query, setQuery] = useState('');
@@ -29,8 +31,10 @@ export function ForwardDialog({ messages, onClose, onForwarded }: { messages: re
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
-    const list = conversations.filter((c) => !c.isRequest && !c.group?.readOnly &&
+    const chats = conversations.filter((c) => !c.isSelf && !c.isRequest && !c.group?.readOnly &&
       (usesBasicSecurity(c.id) ? canSendBasic && !hasFile : canEncrypt));
+    // Saved messages comes first and is always there, like Telegram, even before its first note.
+    const list = me && canEncrypt ? [getConversation(me), ...chats] : chats;
     const needle = foldText(query.trim());
     if (!needle) return list;
     const nameOf = (pubkey: string) =>
@@ -41,7 +45,7 @@ export function ForwardDialog({ messages, onClose, onForwarded }: { messages: re
         (c.subject && foldText(c.subject).includes(needle)) ||
         c.participants.some((pubkey) => nameOf(pubkey).includes(needle)),
     );
-  }, [conversations, query, queryClient, usesBasicSecurity, canSendBasic, canEncrypt, hasFile]);
+  }, [conversations, getConversation, me, query, queryClient, usesBasicSecurity, canSendBasic, canEncrypt, hasFile]);
 
   const toggle = (id: string) => setPicked(list => list.includes(id) ? list.filter(other => other !== id) : [...list, id]);
 

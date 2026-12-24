@@ -42,7 +42,7 @@ const MAX_ROWS = 60;
 /** Share a post like the big social apps do: send it to people here, or hand the link to another app. */
 export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSheetProps) {
   const { user } = useCurrentUser();
-  const { conversations, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
+  const { conversations, getConversation, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
   const follows = useFollows(user?.pubkey).data;
   const blocked = useBlockedSet();
   const queryClient = useQueryClient();
@@ -54,8 +54,10 @@ export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSh
 
   const targets = useMemo<Target[]>(() => {
     if (!user) return [];
-    const chats = conversations.filter(c => !c.isRequest && !c.group?.readOnly &&
+    const others = conversations.filter(c => !c.isSelf && !c.isRequest && !c.group?.readOnly &&
       (usesBasicSecurity(c.id) ? canSendBasic : canEncrypt));
+    // Saved messages comes first and is always there, even before its first note.
+    const chats = canEncrypt ? [getConversation(user.pubkey), ...others] : others;
     const needle = foldText(query.trim());
     if (!needle) return chats.slice(0, MAX_ROWS).map(conversation => ({ id: conversation.id, conversation }));
 
@@ -77,7 +79,7 @@ export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSh
       }
     }
     return found.slice(0, MAX_ROWS);
-  }, [user, conversations, query, queryClient, follows, blocked, usesBasicSecurity, canSendBasic, canEncrypt]);
+  }, [user, conversations, getConversation, query, queryClient, follows, blocked, usesBasicSecurity, canSendBasic, canEncrypt]);
 
   const toggle = (id: string) => setPicked(list => list.includes(id) ? list.filter(other => other !== id) : [...list, id]);
 
