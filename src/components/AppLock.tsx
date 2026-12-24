@@ -267,7 +267,7 @@ function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: b
     <ScrollArea asChild className="overlay-rail pointer-events-auto fixed inset-0 z-[1000]">
       <div ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         className="flex flex-col items-center overscroll-contain bg-background px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] outline-none">
-        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-80 hidden" />
+        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-200/50 to-transparent dark:from-amber-500/10" />
         <div className="relative my-auto flex w-full flex-col items-center py-4">
           <BeeMark className="mb-5 size-16" />
           {forgot ? (sealed ? <ForgotSealedPin titleId={titleId} onBack={() => setForgot(false)} /> : <ForgotPin titleId={titleId} onBack={() => setForgot(false)} />) : (

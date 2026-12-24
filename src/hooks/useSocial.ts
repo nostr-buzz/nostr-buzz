@@ -332,14 +332,19 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
       const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], incomingLikeIds: [], myReposts: [], likers: [], reposters: [] };
       if (event.kind === NOTE) entry.replies++;
       if (event.kind === REPOST) {
-        entry.reposts++;
-        if (!entry.reposters.includes(event.pubkey)) entry.reposters.push(event.pubkey);
+        // One person counts once, however many times their app sent it.
+        if (!entry.reposters.includes(event.pubkey)) {
+          entry.reposters.push(event.pubkey);
+          entry.reposts++;
+        }
         if (event.pubkey === user?.pubkey) entry.myReposts.push(event);
       }
       if (event.kind === REACTION) {
         if (['', '+'].includes(event.content.trim())) {
-          entry.likes++;
-          if (!entry.likers.includes(event.pubkey)) entry.likers.push(event.pubkey);
+          if (!entry.likers.includes(event.pubkey)) {
+            entry.likers.push(event.pubkey);
+            entry.likes++;
+          }
           if (event.pubkey === user?.pubkey) entry.myLike ??= event;
           else if (user) entry.incomingLikeIds.push(event.id);
         } else entry.reactions.push(event);
