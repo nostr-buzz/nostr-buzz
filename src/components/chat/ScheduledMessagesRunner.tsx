@@ -32,7 +32,7 @@ export function ScheduledMessagesRunner() {
 
   const deliver = useEffectEvent((item: ScheduledMessage) => {
     const replyTo = item.replyId ? getConversation(item.conversationId).messages.find((message) => message.id === item.replyId) : undefined;
-    return sendText(item.conversationId, item.content, { replyTo, subject: item.subject, emojis: item.emojis });
+    return sendText(item.conversationId, item.content, { replyTo, quote: typeof item.quote === 'string' ? item.quote : undefined, subject: item.subject, emojis: item.emojis });
   });
   const announce = useEffectEvent(() => toast({ title: t('Scheduled message sent') }));
 

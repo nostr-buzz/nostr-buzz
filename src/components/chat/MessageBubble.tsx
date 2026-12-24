@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, Timer, Trash2, Users, Video, X } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -16,6 +16,7 @@ import { DeliveryIcon } from '@/components/chat/ChatListItem';
 import { EncryptedFile } from '@/components/chat/EncryptedFile';
 import { DeleteMessagesDialog } from '@/components/chat/DeleteMessagesDialog';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
+import { SelectTextDialog } from '@/components/chat/SelectTextDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
@@ -71,7 +72,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { isEmojiOnly } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
-import { mediaLayoutOf, tokenize, type UrlPart } from '@/lib/messageParts';
+import { mediaLayoutOf, stripFormatting, tokenize, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
 
 import { watchTimeLeft } from '@/lib/relativeTime';
@@ -242,6 +243,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canForward = canForwardMessage(message, conversation);
   const selection = useMessageSelection();
   const [forwarding, setForwarding] = useState(false);
+  const [selectingText, setSelectingText] = useState(false);
   const [reminding, setReminding] = useState(false);
   const reminder = useReminder(props.viewer, message.id);
   const [reactionsOpen, setReactionsOpen] = useState(false);
@@ -424,6 +426,12 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Copy /> {pickedText ? t('Copy selected text') : t('Copy')}
           </Item>
         )}
+        {/* A phone cannot pick text in a bubble (a long press opens this menu), so it gets a window for it. */}
+        {message.kind !== DM_KIND.file && message.content && !pickedText && window.matchMedia('(pointer: coarse), (max-width: 767px)').matches && (
+          <Item onSelect={() => setSelectingText(true)}>
+            <TextSelect /> {t('Select text')}
+          </Item>
+        )}
         {canForward && (
           <Item onSelect={() => setForwarding(true)}>
             <Forward /> {t('Forward')}
@@ -497,6 +505,11 @@ export function MessageBubble(props: MessageBubbleProps) {
         </EmojiPicker>
       )}
       {forwarding && <ForwardDialog messages={[message]} onClose={() => setForwarding(false)} />}
+      {selectingText && (
+        <SelectTextDialog text={stripFormatting(message.content)} onCopy={(text) => void copy(text)} onClose={() => setSelectingText(false)}
+          quoteOf={(picked) => quoteOf(message, picked)}
+          onQuote={canReply && message.kind === DM_KIND.chat && message.protocol !== 'nip04' ? (picked) => onReply(message, picked) : undefined} />
+      )}
       {reminding && (
         <RemindMeDialog owner={props.viewer} target={message.id} url={`${conversationRoute(conversation.id)}?m=${message.id}`}
           body={reminderText(message)} onClose={() => setReminding(false)} />

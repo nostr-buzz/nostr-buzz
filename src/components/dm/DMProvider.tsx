@@ -1822,7 +1822,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const previewUrl = URL.createObjectURL(file);
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
       void keepPendingUpload({
-        id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id, album: opts?.album,
+        id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id, quote: opts?.replyTo ? opts.quote : undefined, album: opts?.album,
         videoNote: opts?.videoNote?.duration,
       });
       store.upsert(
@@ -1860,11 +1860,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void loadPendingUploads(me).then((pending) => {
       if (cancelled) return;
       const restored: ChatMessage[] = [];
-      for (const { id, file, conversationId, created, subject, replyId, album, videoNote } of pending) {
+      for (const { id, file, conversationId, created, subject, replyId, quote, album, videoNote } of pending) {
         if (uploads.current.has(id)) continue;
         const previewUrl = URL.createObjectURL(file);
         const note = videoNote ? { duration: videoNote } : undefined;
-        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined, album, videoNote: note } });
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note } });
         restored.push({
           id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
           tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note })],

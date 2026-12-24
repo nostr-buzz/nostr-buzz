@@ -48,6 +48,9 @@ function ScheduledMessagesDialog({ owner, items, onOpenChange }: {
           <ul className="space-y-2">
             {items.map((item) => (
               <li key={item.id} className="rounded-xl border bg-card p-3">
+                {item.replyId && typeof item.quote === 'string' && (
+                  <p className="mb-1 line-clamp-2 border-s-2 border-primary ps-2 text-sm break-words text-muted-foreground" dir="auto">“{item.quote}”</p>
+                )}
                 <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap" dir="auto">
                   <PreviewText text={item.content} tags={emojiTagsForText(item.content, item.emojis)} />
                 </p>
