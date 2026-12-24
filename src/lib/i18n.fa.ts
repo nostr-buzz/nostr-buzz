@@ -3836,4 +3836,7 @@ export const fa: Record<string, string> = {
   "Show hidden text": "نمایش متن پنهان",
   "Uses nostr.buzz": "از nostr.buzz استفاده می‌کند",
   "via {client}": "با {client}",
+  "Hidden text": "متن پنهان",
+  "Code": "کد",
+  "Text formatting": "قالب‌بندی متن",
 };

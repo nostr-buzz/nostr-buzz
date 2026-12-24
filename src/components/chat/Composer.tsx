@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CalendarClock, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -23,6 +23,7 @@ import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MessageEditor } from '@/components/chat/MessageEditor';
+import { formatPicked, type TextFormat } from '@/components/chat/messageFormat';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
@@ -144,6 +145,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
   const removed = !!conversation.group?.removed;
   const mutedHere = !!conversation.group?.isMuted;
   const basic = usesBasicSecurity(conversation.id);
+  const [picked, setPicked] = useState(false);
   const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !conversation.group?.readOnly;
   const { settings } = useChatSettings();
   const { toast } = useToast();
@@ -588,6 +590,20 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
           </div>
         )}
 
+        {picked && canEncrypt && (
+          <div role="toolbar" aria-label={t('Text formatting')} className="mb-2 flex items-center justify-center gap-1">
+            {FORMAT_BUTTONS.map(({ format, label, Icon }) => (
+              <Button key={format} type="button" variant="ghost" size="icon" aria-label={t(label)} title={t(label)}
+                className="size-9 rounded-full bg-muted/70 text-foreground pointer-coarse:size-11"
+                // The field keeps its focus and its picked text.
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => { if (field.current) formatPicked(field.current, format); }}>
+                <Icon className="size-4.5" />
+              </Button>
+            ))}
+          </div>
+        )}
+
         {offered && (
           <PendingFiles files={offered} onRemove={(index) => setOffered((current) => {
             const rest = current?.filter((_, position) => position !== index);
@@ -621,6 +637,7 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
               <MessageEditor ref={field} value={text} definitions={definitions} disabled={!canEncrypt}
                 group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
                 activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
+                onPicked={setPicked}
                 onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
                 hint={canEncrypt ? (offered ? t('Add a caption') : t('Message')) : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
@@ -728,6 +745,14 @@ function ChatComposer({ ref, conversation, replyTo, editing, editText, onCancelR
 }
 
 /** Focus the message field; on iPhone without the page jumping as the keyboard opens. */
+const FORMAT_BUTTONS: readonly { format: TextFormat; label: string; Icon: LucideIcon }[] = [
+  { format: 'bold', label: 'Bold', Icon: Bold },
+  { format: 'italic', label: 'Italic', Icon: Italic },
+  { format: 'strike', label: 'Strikethrough', Icon: Strikethrough },
+  { format: 'spoiler', label: 'Hidden text', Icon: EyeOff },
+  { format: 'code', label: 'Code', Icon: Code },
+];
+
 function focusField(view: EditorView | null | undefined) {
   if (view) focusKeyboardAnchor(view.contentDOM, () => view.focus());
 }
