@@ -3841,4 +3841,5 @@ export const fa: Record<string, string> = {
   "Text formatting": "قالب‌بندی متن",
   "Shared listing": "آگهی اشتراک‌گذاری‌شده",
   "Copy selected text": "کپی متن انتخاب‌شده",
+  "Jump to mention": "رفتن به اشاره",
 };

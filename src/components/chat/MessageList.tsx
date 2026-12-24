@@ -1,5 +1,6 @@
 import { MessagesSkeleton } from '@/components/loading/ContentSkeletons';
-import { ArrowDown, Lock, MessagesSquare } from 'lucide-react';
+import { mentionsPubkey } from '@/lib/mentions';
+import { ArrowDown, AtSign, Lock, MessagesSquare } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -227,6 +228,14 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
   const hasMore = messages.length > visible.length;
   const lastMessage = messages.at(-1);
   const newCount = atBottom ? 0 : Math.max(0, messages.length - seenCount);
+  // Unseen messages that name the reader, oldest first: the @ button walks through them, like Telegram.
+  const [visitedMentions, setVisitedMentions] = useState<ReadonlySet<string>>(() => new Set());
+  const mentions = useMemo(() => {
+    if (atBottom || !me) return [];
+    return messages
+      .slice(Math.max(0, seenCount))
+      .filter((message) => message.pubkey !== me && !visitedMentions.has(message.id) && mentionsPubkey(message.content, me));
+  }, [atBottom, me, messages, seenCount, visitedMentions]);
   const announce = lastMessage && quietId !== undefined && lastMessage.id !== quietId && lastMessage.pubkey !== me ? lastMessage : undefined;
 
   /** Tell the chat whether the newest message is in view (it marks messages read then). */
@@ -511,6 +520,25 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
             (thread.opener.isConnected ? thread.opener : scrollRef.current).focus({ preventScroll: true });
           }}
         />
+      )}
+
+      {mentions.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            const next = mentions[0];
+            setVisitedMentions((visited) => new Set(visited).add(next.id));
+            jumpTo(next.id);
+          }}
+          data-keyboard-lift=""
+          aria-label={t('Jump to mention')}
+          className="absolute end-4 bottom-17 flex size-11 items-center justify-center rounded-full border bg-background text-foreground transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <AtSign className="size-5" />
+          <span className="absolute -top-2 left-1/2 min-w-5 -translate-x-1/2 rounded-full bg-primary px-1.5 text-center text-xs leading-5 font-bold text-primary-foreground">
+            {mentions.length}
+          </span>
+        </button>
       )}
 
       {!atBottom && messages.length > 0 && (
