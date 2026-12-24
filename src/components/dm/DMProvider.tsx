@@ -289,6 +289,8 @@ interface DMPrefs extends ReadCursors {
   pinnedMessages?: Record<string, number>;
   /** Message id -> unix seconds it was deleted on this device only ("Delete for me"). */
   hidden?: Record<string, number>;
+  /** Chats marked as unread by hand on this device, until they are next opened. */
+  markedUnread?: string[];
 }
 
 const prefsSchema = z.object({
@@ -305,6 +307,7 @@ const prefsSchema = z.object({
   starred: z.record(z.string(), z.number()).optional(),
   pinnedMessages: z.record(z.string(), z.number()).optional(),
   hidden: z.record(z.string(), z.number()).optional(),
+  markedUnread: z.array(z.string()).optional(),
 });
 
 const prefsKey = (pubkey: string) => `nostr-buzz:dm-prefs:${pubkey}`;
@@ -2375,7 +2378,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     ));
   });
 
+  const markUnread = useCallback((conversationId: string) => {
+    setPrefs((current) => (current.markedUnread?.includes(conversationId) ? current : { ...current, markedUnread: [...(current.markedUnread ?? []), conversationId] }));
+  }, []);
+
   const markRead = useCallback((conversationId: string) => {
+    // Reading a chat also takes off its "unread" mark.
+    setPrefs((current) => (current.markedUnread?.includes(conversationId) ? { ...current, markedUnread: current.markedUnread.filter((id) => id !== conversationId) } : current));
     const messages = conversationMap.get(conversationId)?.messages;
     if (!messages || !me) return;
     const last = messages.findLast(message => message.pubkey !== me);
@@ -2544,10 +2553,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // Archived chats are out of sight: they don't add to the badge.
       if (archived.has(conversation.id)) archivedCount++;
       else if (conversation.isRequest) requestCount++;
-      else if (!prefs.muted.includes(conversation.id)) totalUnread += conversation.unreadCount;
+      else if (!prefs.muted.includes(conversation.id)) totalUnread += conversation.unreadCount || (prefs.markedUnread?.includes(conversation.id) ? 1 : 0);
     }
     return { totalUnread, requestCount, archivedCount };
-  }, [conversations, prefs.muted, prefs.archived]);
+  }, [conversations, prefs.muted, prefs.archived, prefs.markedUnread]);
 
   /** Starred messages that still exist (not deleted, blocked or cleared), most recently starred first. */
   const starred = useMemo(() => {
@@ -2618,6 +2627,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       retryMessage,
       discardMessage,
       markRead,
+      markUnread,
+      isMarkedUnread: (id) => !!prefs.markedUnread?.includes(id),
       deleteChat,
       setDisappearing,
       isMuted: (id) => isMutedAt(prefs, id, nowSeconds()),
@@ -2679,6 +2690,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     retryMessage,
     discardMessage,
     markRead,
+    markUnread,
     deleteChat,
     setDisappearing,
     muteChat,

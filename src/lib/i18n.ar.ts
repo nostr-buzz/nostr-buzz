@@ -3844,4 +3844,5 @@ export const ar: Record<string, string> = {
   "Jump to mention": "الانتقال إلى الإشارة",
   "Select text": "تحديد النص",
   "Pick a part to copy or quote.": "اختر جزءًا للنسخ أو الاقتباس.",
+  "Mark as unread": "تحديد كغير مقروء",
 };

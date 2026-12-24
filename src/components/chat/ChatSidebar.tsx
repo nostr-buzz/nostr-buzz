@@ -71,7 +71,7 @@ function OfflineNotice({ conversations, owner }: { conversations: Conversation[]
 }
 
 export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
-  const { conversations, status, archivedCount, isArchived, activeConversationId } = useDM();
+  const { conversations, status, archivedCount, isArchived, isMarkedUnread, activeConversationId } = useDM();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const searchField = useRef<HTMLInputElement>(null);
@@ -137,8 +137,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
     if (filter === 'all') return tabList;
     if (filter === 'groups') return tabList.filter((c) => c.isGroup);
     // The open chat stays, so it does not slip away the moment it is read.
-    return tabList.filter((c) => c.unreadCount > 0 || c.unreadMentions > 0 || c.id === activeConversationId);
-  }, [tabList, filter, activeConversationId]);
+    return tabList.filter((c) => c.unreadCount > 0 || c.unreadMentions > 0 || isMarkedUnread(c.id) || c.id === activeConversationId);
+  }, [tabList, filter, activeConversationId, isMarkedUnread]);
 
   const strangerCount = useMemo(
     () => activeTab === 'requests' ? conversations.filter(c => !isArchived(c.id) && fromStranger(c)).length : 0,
