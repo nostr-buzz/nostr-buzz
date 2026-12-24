@@ -139,6 +139,12 @@ export function startHost(env) {
       if (!res.writableEnded) res.end(JSON.stringify(result));
     } catch (err) {
       const safe = err instanceof HttpError ? err : new HttpError(503, 'The wallet host could not finish this request. Retry shortly.');
+      // A refused change left no trace before, so a user's "it does not work" could not be traced.
+      // Only the path, the status and the host's own text are logged: never the request or the error's text.
+      if (paths.has(req.url) && req.method === 'POST') {
+        console.log(new Date().toISOString(), `request ${req.url.slice(base.length)} refused ${safe.status}: ` +
+          (err instanceof HttpError ? safe.message : 'unexpected ' + (err?.name ?? 'error')));
+      }
       if (!res.headersSent) res.writeHead(safe.status);
       res.end(JSON.stringify({ error: safe.message }));
     }
