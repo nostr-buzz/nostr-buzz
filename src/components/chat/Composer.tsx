@@ -6,6 +6,7 @@ import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, ImagePlay, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
@@ -148,6 +149,13 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const mutedHere = !!conversation.group?.isMuted;
   const basic = usesBasicSecurity(conversation.id);
   const [picked, setPicked] = useState(false);
+  /** The message list's box, where the formatting buttons are drawn. */
+  const [chatPane, setChatPane] = useState<Element | null>(null);
+  const findChatPane = useCallback((box: HTMLElement | null) => {
+    let pane: Element | null = null;
+    for (let parent = box?.parentElement; parent && !pane; parent = parent.parentElement) pane = parent.querySelector('[data-keyboard-lift-next]');
+    setChatPane(pane);
+  }, []);
   const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !conversation.group?.readOnly;
   const { settings } = useChatSettings();
   const { toast } = useToast();
@@ -521,7 +529,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   };
 
   return (
-    <div className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
+    <div ref={findChatPane} className="relative z-20 border-t bg-background/90 px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] backdrop-blur-md md:px-4">
       <div className="relative mx-auto max-w-4xl">
         {requestingPayment && <RequestPaymentDialog conversationId={conversation.id} onClose={() => setRequestingPayment(false)} />}
         {sendingSats && payee && <SendSatsDialog conversationId={conversation.id} pubkey={payee} onClose={() => setSendingSats(false)} />}
@@ -592,11 +600,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
           </div>
         )}
 
-        {picked && canEncrypt && (
-          // It floats over the chat and takes no room: the field must not move under the finger,
-          // or the phone's own selection handles are left behind and the text has to be picked again.
+        {picked && canEncrypt && chatPane && createPortal(
+          // It is drawn in the chat above, not in this box. iOS hangs its selection handles on the
+          // box that holds the field: anything that makes that box taller, even a floating child,
+          // leaves the handles behind, off the text, and the text has to be picked again.
           <div role="toolbar" aria-label={t('Text formatting')}
-            className="absolute bottom-full left-1/2 z-10 mb-4 flex -translate-x-1/2 items-center gap-1 rounded-full border bg-background p-1 shadow-md">
+            className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border bg-background p-1 shadow-md">
             {FORMAT_BUTTONS.map(({ format, label, Icon }) => (
               <Button key={format} type="button" variant="ghost" size="icon" aria-label={t(label)} title={t(label)}
                 className="size-9 rounded-full text-foreground pointer-coarse:size-11"
@@ -606,7 +615,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 <Icon className="size-4.5" />
               </Button>
             ))}
-          </div>
+          </div>,
+          chatPane,
         )}
 
         {offered && (

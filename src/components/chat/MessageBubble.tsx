@@ -61,6 +61,7 @@ import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
+import { flashQuote } from '@/components/chat/quoteFlash';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getReplyQuote, getTagValue, isBuzz, isVideoNote, messagePreview, quoteOf } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
@@ -864,7 +865,10 @@ export function MessageBubble(props: MessageBubbleProps) {
               {replyTarget && (
                 <button
                   type="button"
-                  onClick={() => onJump(replyTarget.id)}
+                  onClick={() => {
+                    onJump(replyTarget.id);
+                    if (replyQuote) flashQuote(replyTarget.id, replyQuote);
+                  }}
                   className="relative mb-2 grid w-full min-w-0 gap-0.5 rounded-lg bg-black/5 py-2 pe-3 ps-3 text-start hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-amber-600 dark:bg-white/7 dark:before:bg-amber-400 dark:hover:bg-white/12"
                 >
                   <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 font-semibold text-amber-900 dark:text-amber-200">
