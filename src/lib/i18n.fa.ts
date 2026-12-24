@@ -3873,4 +3873,5 @@ export const fa: Record<string, string> = {
   "Saved stickers": "استیکرهای ذخیره‌شده",
   "Offline receiving was not changed.": "دریافت آفلاین تغییر نکرد.",
   "Could not reach the wallet host. Check your connection.": "اتصال به سرور کیف پول برقرار نشد. اتصال خود را بررسی کنید.",
+  "pays this wallet. It belongs to another account: log in with that account to change it.": "به این کیف پول پرداخت می‌کند. این نشانی مال حساب دیگری است: برای تغییرش با همان حساب وارد شوید.",
 };

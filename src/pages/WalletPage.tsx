@@ -215,6 +215,19 @@ function useWalletAddress(backend: WalletBackend | null) {
   });
 }
 
+/** An address of another account that still pays this wallet: asked only when this account has none. */
+function useLinkedElsewhere(backend: WalletBackend | null, enabled: boolean) {
+  const { user } = useCurrentUser();
+  const read = backend?.addresses?.linkedElsewhere;
+  return useQuery({
+    queryKey: ['wallet', 'address-elsewhere', user?.pubkey, backend?.kind ?? 'opening'],
+    queryFn: read ? async () => (await read())[0] ?? null : skipToken,
+    enabled: enabled && !!read,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+}
+
 function Row({
   icon: Icon,
   title,
@@ -348,6 +361,7 @@ function WalletHome({ scanned, supportZap, clearScan, reviewWallet, finishReview
 /** Settings for the built-in wallet. */
 function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen: (dialog: 'address' | 'phrase' | 'offline') => void }) {
   const address = useWalletAddress(backend);
+  const elsewhere = useLinkedElsewhere(backend, address.data === null);
   const connections = <Row disabled={!backend} icon={Link2} title={t('Connected apps')} value={t('Manage app access')} />;
   return (
     <div className="divide-y overflow-hidden rounded-2xl border bg-card">
@@ -356,7 +370,7 @@ function SparkRows({ backend, onOpen }: { backend: WalletBackend | null; onOpen:
           icon={Zap}
           title={t('Lightning address')}
           disabled={!backend}
-          value={address.isPending ? '…' : (address.data ?? (address.isError ? t('Could not load') : t('Get one for zaps')))}
+          value={address.isPending ? '…' : (address.data ?? elsewhere.data ?? (address.isError ? t('Could not load') : t('Get one for zaps')))}
           onClick={() => onOpen('address')}
         />
       )}
@@ -371,6 +385,8 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
   const [hidden, setHidden] = useLocalStorage('nostr-buzz:wallet-hidden', false);
   const price = useBitcoinPrice();
   const address = useWalletAddress(backend);
+  const elsewhere = useLinkedElsewhere(backend, address.data === null);
+  const shownAddress = address.data ?? elsewhere.data;
   const balance = useQuery({
     queryKey: ['wallet', 'balance', backend?.kind],
     queryFn: backend ? () => backend.getBalance() : skipToken,
@@ -412,7 +428,7 @@ function BalanceCard({ backend }: { backend: WalletBackend | null }) {
             <button type="button" disabled={balance.isFetching} onClick={() => void balance.refetch()} className="rounded font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">{t('Retry')}</button>
           </div>
         ) : !backend ? t('Opening wallet…') : balance.isPending ? t('Loading balance…')
-          : address.data ? <p dir="ltr" className="truncate">⚡ {address.data}</p> : null}
+          : shownAddress ? <p dir="ltr" className="overflow-hidden text-ellipsis whitespace-nowrap">⚡ {shownAddress}</p> : null}
       </div>
       <BitcoinRate price={price} />
       <Zap className="pointer-events-none absolute -end-6 -bottom-8 -z-10 size-40 rotate-12 fill-amber-400/10 text-transparent" aria-hidden="true" />

@@ -3873,4 +3873,5 @@ export const ar: Record<string, string> = {
   "Saved stickers": "الملصقات المحفوظة",
   "Offline receiving was not changed.": "لم يتغيّر الاستلام دون اتصال.",
   "Could not reach the wallet host. Check your connection.": "تعذّر الوصول إلى خادم المحفظة. تحقّق من اتصالك.",
+  "pays this wallet. It belongs to another account: log in with that account to change it.": "يدفع إلى هذه المحفظة. هذا العنوان يخصّ حسابًا آخر: سجّل الدخول بذلك الحساب لتغييره.",
 };

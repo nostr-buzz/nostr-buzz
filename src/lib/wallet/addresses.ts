@@ -6,6 +6,7 @@ import {
   lightningLinkText,
   linkLightningAddress,
   lookupLightningAddress,
+  lookupWalletAddresses,
   lookupNip05Name,
   NIP05_DOMAIN,
   renameLightningAddress,
@@ -28,6 +29,14 @@ export function nostrBuzzAddresses(
     domain: NIP05_DOMAIN,
     ownedName: async () => (await lookupNip05Name(pubkey)) ?? undefined,
     get: async () => (await lookupLightningAddress(pubkey)).address ?? undefined,
+    linkedElsewhere: async () => {
+      const spark = (await sparkIdentity()).toLowerCase();
+      const [mine, all] = await Promise.all([
+        lookupLightningAddress(pubkey),
+        lookupWalletAddresses(pubkey, spark, await sparkSign(lightningLinkText(pubkey, spark))),
+      ]);
+      return all.filter(address => address !== mine.address);
+    },
     available: async (username) => {
       if ((await lookupNip05Name(pubkey)) === username) return true;
       return (await checkNip05Name(username)).available;

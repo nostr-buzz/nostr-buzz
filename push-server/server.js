@@ -1761,6 +1761,21 @@ async function handleLightning(request, response, pathname, searchParams, header
     send(200, { domain: NIP05_DOMAIN, name: walletName ?? null, address: entry?.spark ? `${walletName}@${NIP05_DOMAIN}` : null });
     return true;
   }
+  // A wallet restored under another Nostr account keeps being paid by the address its first
+  // account linked. Only the wallet's holder may ask which addresses those are: the request
+  // carries the wallet's own signature, the same proof that links an address.
+  if (request.method === 'POST' && pathname === '/lnaddr/wallet') {
+    let body;
+    try { body = JSON.parse((await readRaw(request)).toString('utf8')); } catch { throw new HttpError(400, 'Invalid JSON'); }
+    const pubkey = String(body?.pubkey ?? '');
+    const spark = String(body?.spark ?? '').toLowerCase();
+    if (!HEX64.test(pubkey) || !SPARK_ID.test(spark)) throw new HttpError(400, 'This is not a Spark wallet key.');
+    if (!provesSparkKey(NIP05_DOMAIN, pubkey, spark, body.proof)) throw new HttpError(403, 'This wallet did not sign the request.');
+    const addresses = [...nip05Names].filter(([, entry]) => entry.spark === spark)
+      .map(([name, entry]) => `${entry.lightningName ?? name}@${NIP05_DOMAIN}`).sort();
+    send(200, { addresses });
+    return true;
+  }
   if (request.method === 'POST' && ['/lnaddr/register', '/lnaddr/remove', '/lnaddr/rename'].includes(pathname)) {
     const raw = await readRaw(request);
     const pubkey = verifyHttpAuth(request, pathname, 'POST', raw);

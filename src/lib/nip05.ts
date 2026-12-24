@@ -78,6 +78,16 @@ export async function lookupLightningAddress(pubkey: string, signal?: AbortSigna
   return { name: body.name, address: body.address };
 }
 
+/** Every address that pays this Spark wallet, whichever account linked it. `proof` is the wallet's signature of lightningLinkText. */
+export async function lookupWalletAddresses(pubkey: string, spark: string, proof: string, signal?: AbortSignal): Promise<string[]> {
+  const response = await fetch(`${PUSH_SERVER}/lnaddr/wallet`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pubkey, spark, proof }), signal: deadline(signal),
+  });
+  if (!response.ok) throw new Error(t('Could not check your Lightning address.'));
+  const body = (await response.json()) as { addresses?: unknown };
+  return Array.isArray(body.addresses) ? body.addresses.filter((value): value is string => typeof value === 'string') : [];
+}
+
 /** The text a Spark wallet signs to show it agrees to be paid for this key's address. The server builds the same one. */
 export function lightningLinkText(pubkey: string, spark: string): string {
   return `${NIP05_DOMAIN} Lightning address\nnostr:${pubkey}\nspark:${spark}`;
