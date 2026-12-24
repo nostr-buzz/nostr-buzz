@@ -1797,6 +1797,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (!/^(image|video|audio)\//.test(encrypted.mimeType) && file.name) tags.push(['filename', file.name.slice(0, 200)]);
         tags.push(...fileTags(opts));
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
+        if (opts?.replyTo && opts.quote) tags.push(['quote', opts.quote]);
         if (opts?.subject) tags.push(['subject', opts.subject]);
         assertProtocol(conversationId, 'nip17');
         uploads.current.delete(tempId);

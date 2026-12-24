@@ -299,7 +299,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       // Each file is a message of its own. A file is dated when its upload ends, so the caption
       // waits for them and shows under the pictures.
       const albums = albumsFor(files);
-      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, subject, album: albums.get(file) }))).then((results) => {
+      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, album: albums.get(file) }))).then((results) => {
         const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
         if (!failed) {
           sendCaption();
@@ -345,7 +345,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [canRecord] = useState(voiceRecordingSupported);
   const voice = useVoiceRecorder((file, info) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject, voice: info }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, voice: info }).catch(fail(t('Upload failed')));
     if (replyTo) onCancelReply();
   });
 
@@ -354,7 +354,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [recordingVideo, setRecordingVideo] = useState(false);
   const sendVideoNote = ({ file, duration }: VideoNoteRecording) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, subject, videoNote: { duration } }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, videoNote: { duration } }).catch(fail(t('Upload failed')));
     if (replyTo) onCancelReply();
   };
 
@@ -462,7 +462,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     rememberMediaSize(gif.full.url, { width: gif.full.width, height: gif.full.height });
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
-    sendText(conversation.id, gif.full.url, { replyTo: reply, subject }).catch(fail(t('Message failed')));
+    sendText(conversation.id, gif.full.url, { replyTo: reply, quote: replyQuote, subject }).catch(fail(t('Message failed')));
   };
 
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
