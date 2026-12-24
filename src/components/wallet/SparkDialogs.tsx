@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AtSign, Check, Copy, Eye, Loader2, Pencil, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from 'react';
 
@@ -345,6 +345,12 @@ export function LightningAddressDialog({
   const [editError, setEditError] = useState('');
   const [busy, setBusy] = useState<'register' | 'rename' | 'profile' | 'remove' | null>(null);
   const current = address.data ?? undefined;
+  const readElsewhere = addresses.linkedElsewhere;
+  const elsewhere = useQuery({
+    queryKey: ['wallet', 'address-elsewhere', user?.pubkey, 'spark'],
+    queryFn: readElsewhere ? async () => (await readElsewhere())[0] ?? null : skipToken,
+    enabled: open && address.data === null && !!readElsewhere, staleTime: 5 * 60_000, retry: 1,
+  });
   // A failed lookup is not "no address": offering the claim form then would be wrong.
   const lookupFailed = address.isError || (owned.isError && !ownedName);
   const onProfile = !!current && metadata?.lud16?.toLowerCase() === current.toLowerCase();
@@ -457,6 +463,12 @@ export function LightningAddressDialog({
           <DialogDescription>{editing ? t('Share the new address for future payments. Your previous address will stop receiving payments.') : t('Your name for receiving sats and zaps.')}</DialogDescription>
         </DialogHeader>
 
+        {!current && elsewhere.data && (
+          <p role="status" className="rounded-xl border bg-muted/40 px-3 py-2 text-sm">
+            <span dir="ltr" className="font-semibold">{elsewhere.data}</span>{' '}
+            {t('pays this wallet. It belongs to another account: log in with that account to change it.')}
+          </p>
+        )}
         {address.isLoading || owned.isLoading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />

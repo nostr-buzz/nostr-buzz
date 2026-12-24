@@ -26,6 +26,8 @@ export interface LightningAddressService {
   /** The name the user already holds on this domain, if any. */
   ownedName(): Promise<string | undefined>;
   get(): Promise<string | undefined>;
+  /** Addresses that pay this wallet but belong to another account, e.g. after restoring it there. */
+  linkedElsewhere?(): Promise<string[]>;
   available(username: string): Promise<boolean>;
   register(username: string): Promise<string>;
   rename(previous: string, username: string): Promise<string>;
