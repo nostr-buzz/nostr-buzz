@@ -3871,4 +3871,6 @@ export const ar: Record<string, string> = {
   "Some files were skipped: pictures and GIFs up to 8 MB.": "تم تخطي بعض الملفات: صور و GIF حتى 8 ميغابايت.",
   "Emoji": "إيموجي",
   "Saved stickers": "الملصقات المحفوظة",
+  "Offline receiving was not changed.": "لم يتغيّر الاستلام دون اتصال.",
+  "Could not reach the wallet host. Check your connection.": "تعذّر الوصول إلى خادم المحفظة. تحقّق من اتصالك.",
 };

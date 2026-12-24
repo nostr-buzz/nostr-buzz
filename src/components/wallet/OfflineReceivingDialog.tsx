@@ -11,7 +11,7 @@ import { useWallet } from '@/hooks/useWallet';
 import { t } from '@/lib/i18n';
 import {
   createReceivingSession, disableHostedReceiving, enableHostedReceiving, getHostedReceiving,
-  type HostedReceivingStatus, type HostedSession,
+  HostRequestError, type HostedReceivingStatus, type HostedSession,
 } from '@/lib/wallet/hostedConnections';
 import { readStoredWallet } from '@/lib/wallet/storage';
 import type { WalletBackend } from '@/lib/wallet/types';
@@ -95,8 +95,19 @@ function ReceivingSettings({ user, backend, instance, onRefresh, onClose }: {
         : await enableHostedReceiving(session, consent, recoveryPhrase);
       session.checkCurrent();
       setView({ phase: 'ready', session, status: updated });
-    } catch {
-      if (!session.signal.aborted) setView({ phase: 'error', message: t('The host did not confirm the change. Check the current status before trying again.') });
+    } catch (error) {
+      if (session.signal.aborted) return;
+      // A lost answer does not say whether the change was made: ask the host before reporting.
+      const now = await getHostedReceiving(session).catch(() => undefined);
+      if (session.signal.aborted) return;
+      if (now && now.enabled !== status.enabled) {
+        setView({ phase: 'ready', session, status: now });
+        return;
+      }
+      const reason = error instanceof HostRequestError ? error.message
+        : error instanceof TypeError ? t('Could not reach the wallet host. Check your connection.')
+        : error instanceof Error && error.message ? error.message : '';
+      setView({ phase: 'error', message: [t('Offline receiving was not changed.'), reason].filter(Boolean).join(' ') });
     }
   }
 
