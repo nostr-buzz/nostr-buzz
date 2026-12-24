@@ -61,6 +61,7 @@ import { hasZapSplits } from '@/lib/social/zapSplits';
 import { canZap, fetchLnurlPay } from '@/lib/zap';
 import { zapTier } from '@/lib/zapTiers';
 
+import { madeWithOurClient } from '@/lib/clientTag';
 import { t, tf } from '@/lib/i18n';
 import { useReminder } from '@/lib/reminders';
 import { formatPostTime } from '@/lib/social/postQueue';
@@ -241,6 +242,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
               <RelativeTime seconds={event.created_at} />
+              {madeWithOurClient(event.tags) && <> · {tf('via {client}', { client: 'nostr.buzz' })}</>}
             </p>
           )}
           {focus && <EngagementSummary stats={postStats} />}

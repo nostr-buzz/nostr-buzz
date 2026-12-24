@@ -1,9 +1,32 @@
-/** Adds the NIP-89 `client` tag on the real site (not on localhost or a bare IP). */
-export function withClientTag(tags: string[][]): string[][] {
-  if (typeof location === 'undefined' || tags.some(([name]) => name === 'client')) return tags;
+import { isDesktopApp } from '@/lib/desktop';
+
+/** What this client calls itself in the NIP-89 `client` tag. */
+export const CLIENT_NAME = 'nostr.buzz';
+
+/** The name to sign events with: the site's host, or ours in the desktop app. None on localhost or a bare IP. */
+function clientName(): string | undefined {
+  if (typeof location === 'undefined') return undefined;
+  // The desktop app serves its pages from localhost, yet it is this client all the same.
+  if (isDesktopApp()) return CLIENT_NAME;
   const { hostname } = location;
   const isLocalhost = hostname === 'localhost' || hostname.endsWith('.localhost');
   const isIpAddress = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.startsWith('[');
-  if (location.protocol !== 'https:' || isLocalhost || isIpAddress) return tags;
-  return [...tags, ['client', hostname]];
+  if (location.protocol !== 'https:' || isLocalhost || isIpAddress) return undefined;
+  return hostname;
+}
+
+/** Adds the NIP-89 `client` tag on the real site and in the desktop app (not on localhost or a bare IP). */
+export function withClientTag(tags: string[][]): string[][] {
+  if (tags.some(([name]) => name === 'client')) return tags;
+  const name = clientName();
+  return name ? [...tags, ['client', name]] : tags;
+}
+
+/**
+ * True when an event says it was made with nostr.buzz. Anyone can write this tag, so it is
+ * for display only, never a reason to trust the event.
+ */
+export function madeWithOurClient(tags: readonly string[][] | undefined): boolean {
+  const value = tags?.find(([name]) => name === 'client')?.[1]?.toLowerCase();
+  return value === CLIENT_NAME || !!value?.endsWith(`.${CLIENT_NAME}`);
 }

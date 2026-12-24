@@ -3834,4 +3834,6 @@ export const fa: Record<string, string> = {
   "Presentation": "ارائه",
   "Compressed file": "فایل فشرده",
   "Show hidden text": "نمایش متن پنهان",
+  "Uses nostr.buzz": "از nostr.buzz استفاده می‌کند",
+  "via {client}": "با {client}",
 };

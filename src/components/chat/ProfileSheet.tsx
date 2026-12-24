@@ -22,7 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ChangeEvent, useRef, useState } from 'react';
+import { type ChangeEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
@@ -65,7 +65,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { conversationIdFromParticipants, conversationRoute, jumpToMessage } from '@/lib/dm/conversation';
-import type { Conversation } from '@/lib/dm/types';
+import { type Conversation, DM_KIND } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
 import { usePageShown } from '@/lib/pageShown';
@@ -73,6 +73,7 @@ import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { BlobImage } from '@/components/media/BlobMedia';
 
+import { madeWithOurClient } from '@/lib/clientTag';
 import { t, tf } from '@/lib/i18n';
 interface ProfileSheetProps {
   conversation: Conversation;
@@ -157,6 +158,11 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
   const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
   const { unblock } = useBlockActions();
   const [confirmBlock, setConfirmBlock] = useState(false);
+  // Their messages say which client wrote them; the newest ones decide.
+  const usesClient = useMemo(() => {
+    const theirs = conversation.messages.findLast((message) => message.pubkey === pubkey && (message.kind === DM_KIND.chat || message.kind === DM_KIND.file));
+    return madeWithOurClient(theirs?.tags);
+  }, [conversation.messages, pubkey]);
 
   return (
     <>
@@ -167,7 +173,7 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
 
       {/* No room around the body and no rail beside it: the banner runs edge to edge, and the scrollbar floats over the padded rows below. */}
       <SheetBody className="overlay-rail p-0">
-        <ProfileHeader pubkey={pubkey} variant="sheet" />
+        <ProfileHeader pubkey={pubkey} variant="sheet" usesClient={usesClient} />
 
         <div className="space-y-3 px-4 pt-6 pb-10 sm:px-5">
           <ChatToggles conversation={conversation} />
