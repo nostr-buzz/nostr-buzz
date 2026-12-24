@@ -158,5 +158,7 @@ function Subline({ conversation }: { conversation: Conversation }) {
 
 function Handle({ pubkey, className }: { pubkey: string; className?: string }) {
   const metadata = useAuthor(pubkey).data?.metadata;
+  // Without a name the first line is the short npub already: saying it twice helps nobody.
+  if (!metadata?.nip05 && !metadata?.name && !metadata?.display_name) return null;
   return <span className={className} dir="ltr">{metadata?.nip05 ? prettyNip05(metadata.nip05) : shortNpub(pubkey)}</span>;
 }

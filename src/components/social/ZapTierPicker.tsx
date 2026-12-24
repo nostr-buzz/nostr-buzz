@@ -55,7 +55,7 @@ export function ZapTierMark({ sats, live, className, iconClassName, ref }: {
         className,
       )}
     >
-      <span className="absolute inset-x-0 top-0 h-1/2 hidden" />
+      <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent" />
       <span className="zap-tier-shine absolute inset-0" />
       <Icon
         strokeWidth={2.25}
