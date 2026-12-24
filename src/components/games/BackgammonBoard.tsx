@@ -31,10 +31,16 @@ function Checkers({ x, count, owner, top, from }: { x: number; count: number; ow
     <>
       {Array.from({ length: shown }, (_, index) => {
         const y = top ? from + RADIUS + index * 0.92 : from - RADIUS - index * 0.92;
-        return <circle key={index} cx={x} cy={y} r={RADIUS} fill={PLAYER_COLORS[owner]} className="stroke-stone-900" strokeWidth="0.06" />;
+        return (
+          <g key={index}>
+            <circle cx={x} cy={y + 0.05} r={RADIUS} className="fill-black/40" />
+            <circle cx={x} cy={y} r={RADIUS} fill={PLAYER_COLORS[owner]} className="stroke-stone-950" strokeWidth="0.06" />
+            <circle cx={x} cy={y} r={RADIUS * 0.62} className="fill-none stroke-black/25" strokeWidth="0.07" />
+          </g>
+        );
       })}
       {count > 5 && (
-        <text x={x} y={top ? from + RADIUS + 4 * 0.92 : from - RADIUS - 4 * 0.92} textAnchor="middle" dominantBaseline="central" fontSize="0.55" fontWeight="700" className="pointer-events-none fill-stone-900">{count}</text>
+        <text x={x} y={top ? from + RADIUS + 4 * 0.92 : from - RADIUS - 4 * 0.92} textAnchor="middle" dominantBaseline="central" fontSize="0.6" fontWeight="800" className="pointer-events-none fill-stone-950">{count}</text>
       )}
     </>
   );
@@ -59,8 +65,8 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, dic
   const active = (point: number) => targets.includes(point) || sources.includes(point);
   const hit = (point: number, label: string, x: number, y: number, width: number, height: number) => active(point) && (
     <rect key={`hit-${point}`} x={x} y={y} width={width} height={height} rx="0.2" role="button" tabIndex={0} data-point={point} aria-label={label} aria-pressed={selected === point}
-      className={cn('cursor-pointer outline-none focus-visible:stroke-sky-500', targets.includes(point) ? 'fill-sky-500/25 stroke-sky-500' : 'fill-transparent stroke-transparent hover:fill-sky-500/10')}
-      strokeWidth="0.06"
+      className={cn('cursor-pointer outline-none focus-visible:stroke-sky-500', targets.includes(point) ? 'fill-emerald-400/30 stroke-emerald-300 motion-safe:animate-pulse' : 'fill-white/8 stroke-white/35 hover:fill-white/15')}
+      strokeWidth="0.07"
       onClick={() => onPoint(point)}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -96,12 +102,12 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, dic
   return (
     <BoardFrame aspect={1.6} compactAspect={0.84} flatAspect={WIDTH / HEIGHT} chrome={14.75} flat={flat} canvasRef={canvasRef} className={className}>
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={t('Backgammon board')}
-      className="w-full select-none overflow-hidden rounded-xl shadow-sm ring-1 ring-stone-900/10 dark:ring-white/10"
+      className="w-full touch-manipulation select-none overflow-hidden shadow-md ring-1 ring-black/30 sm:rounded-xl"
       onFocus={(event) => setFocus(Number((event.target as SVGElement).dataset.point))} onBlur={() => setFocus(undefined)}>
-      <rect width={WIDTH} height={HEIGHT} className="fill-amber-900" />
-      <rect x="0.3" y="0.3" width="12.9" height={HEIGHT - 0.6} rx="0.2" className="fill-amber-100" />
-      <rect x="6.15" y="0.3" width="1" height={HEIGHT - 0.6} className="fill-amber-900" />
-      <rect x="13.5" y="0.3" width="1.2" height={HEIGHT - 0.6} rx="0.2" className="fill-amber-950/60" />
+      <rect width={WIDTH} height={HEIGHT} className="fill-[#4a2c17]" />
+      <rect x="0.3" y="0.3" width="12.9" height={HEIGHT - 0.6} rx="0.2" className="fill-[#1d3a31]" />
+      <rect x="6.15" y="0.3" width="1" height={HEIGHT - 0.6} className="fill-[#4a2c17]" />
+      <rect x="13.5" y="0.3" width="1.2" height={HEIGHT - 0.6} rx="0.2" className="fill-black/45" />
 
       {Array.from({ length: 24 }, (_, index) => {
         const point = index + 1;
@@ -112,10 +118,10 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, dic
         const base = top ? 0.3 : HEIGHT - 0.3;
         return (
           <g key={point}>
-            <polygon points={`${x - 0.46},${base} ${x + 0.46},${base} ${x},${tip}`} className={point % 2 === 0 ? 'fill-amber-700' : 'fill-stone-500'} />
+            <polygon points={`${x - 0.46},${base} ${x + 0.46},${base} ${x},${tip}`} className={point % 2 === 0 ? 'fill-[#b9925a]' : 'fill-[#7c2f24]'} />
             {selected === point && <polygon points={`${x - 0.46},${base} ${x + 0.46},${base} ${x},${tip}`} className="fill-sky-400/60" />}
             <Checkers x={x} count={count} owner={owner} top={top} from={base} />
-            <text x={x} y={top ? 5.75 : HEIGHT - 5.75} textAnchor="middle" dominantBaseline="central" fontSize="0.38" className="fill-amber-900/60">{point}</text>
+            <text x={x} y={top ? 5.75 : HEIGHT - 5.75} textAnchor="middle" dominantBaseline="central" fontSize="0.4" fontWeight="600" className="fill-white/55">{point}</text>
             {hit(point, tf('Point {n}', { n: point }), x - 0.49, top ? 0.3 : HEIGHT - 5.6, 0.98, 5.3)}
           </g>
         );
@@ -131,7 +137,7 @@ export function BackgammonBoard({ board, viewer, sources, targets, selected, dic
       {[viewer, other].map((player, index) => (
         <g key={player}>
           {Array.from({ length: board.off[player] }, (_, n) => (
-            <rect key={n} x="13.65" y={index === 0 ? HEIGHT - 0.75 - n * 0.33 : 0.45 + n * 0.33} width="0.9" height="0.26" rx="0.08" fill={PLAYER_COLORS[player]} className="stroke-stone-900" strokeWidth="0.04" />
+            <rect key={n} x="13.65" y={index === 0 ? HEIGHT - 0.75 - n * 0.33 : 0.45 + n * 0.33} width="0.9" height="0.26" rx="0.08" fill={PLAYER_COLORS[player]} className="stroke-stone-950" strokeWidth="0.04" />
           ))}
         </g>
       ))}

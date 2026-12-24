@@ -11,6 +11,7 @@ import { GameCallSound } from '@/components/games/GameCall';
 import { GameChat } from '@/components/games/GameChat';
 import { HokmPanel } from '@/components/games/HokmPanel';
 import { GameIcon } from '@/components/games/GameIcon';
+import { setFlatBoards, useFlatBoards } from '@/components/games/three/useBoard3D';
 import { gameHint, gameName } from '@/lib/games/names';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import {
@@ -89,6 +90,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
   const { toast } = useToast();
   const [pick, setPick] = useState<{ wall: number; after: string }>();
   const [leaving, setLeaving] = useState(false);
+  const flatBoards = useFlatBoards();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -152,7 +154,7 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
         style={{ '--board-extra': `${extra}rem`, '--game-width': width, '--game-wide': chatting ? `calc(${width} + ${CHAT_WIDTH + CHAT_GAP}rem)` : width } as CSSProperties}>
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-10 text-start">
           <DialogTitle className="flex items-center gap-2 font-display text-xl whitespace-nowrap max-sm:flex-1">
-            <GameIcon type={game?.type} className="size-5 text-amber-500" />
+            <GameIcon type={game?.type} className="size-5 shrink-0 text-amber-500" />
             {gameName(game?.type)}
           </DialogTitle>
           <DialogDescription className="sr-only">{gameHint(game?.type)}</DialogDescription>
@@ -184,8 +186,18 @@ export default function GameDialog({ gameId, onClose }: { gameId: string; onClos
               </p>
           )}
           {chess && inPlay && playing && chess.drawOffer !== myIndex && (
-            <Button variant="outline" size="sm" className="rounded-full" disabled={act.isPending} onClick={() => run({ type: 'draw' })}>
-              <Handshake /> {chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')}
+            // On a phone the handshake alone, unless there is an offer to answer: the row has no room for more.
+            <Button variant={chess.drawOffer === -1 ? 'outline' : 'default'} size="sm" className="h-8 rounded-full max-sm:px-2.5" disabled={act.isPending}
+              aria-label={chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')} title={chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')} onClick={() => run({ type: 'draw' })}>
+              <Handshake /> <span className={cn(chess.drawOffer === -1 && 'max-sm:hidden')}>{chess.drawOffer === -1 ? t('Offer draw') : t('Accept draw')}</span>
+            </Button>
+          )}
+          {game && (
+            // Flat boards read best on a phone, 3D ones on a big screen: either can be had on both.
+            <Button variant="outline" size="sm" className="h-8 min-w-11 rounded-full px-2.5 font-bold tabular-nums" aria-pressed={!flatBoards}
+              aria-label={flatBoards ? t('Show 3D board') : t('Show flat board')} title={flatBoards ? t('Show 3D board') : t('Show flat board')}
+              onClick={() => setFlatBoards(!flatBoards)}>
+              {flatBoards ? '3D' : '2D'}
             </Button>
           )}
           {chatting && (
@@ -313,7 +325,7 @@ function Players({ game, me, voices }: { game: Game; me: string; voices: Readonl
       {state.setup.players.map((pubkey, index) => (
         <li key={pubkey}
           className={cn('flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-colors',
-            inPlay && state.turn === index && 'border-amber-500 bg-amber-50 dark:bg-amber-400/10',
+            inPlay && state.turn === index && 'border-amber-500 bg-amber-50 motion-safe:animate-[turn-glow_1.8s_ease-in-out_infinite] dark:bg-amber-400/10',
             !state.active[index] && 'opacity-50')}
           aria-current={inPlay && state.turn === index ? 'step' : undefined}>
           <span className={cn('relative shrink-0 rounded-full ring-2 ring-transparent transition-shadow motion-reduce:transition-none', voices.get(pubkey)?.speaking && voices.get(pubkey)?.micEnabled && 'ring-emerald-500')}>

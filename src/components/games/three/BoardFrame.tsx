@@ -26,7 +26,7 @@ export function BoardFrame({ aspect, compactAspect = aspect, flatAspect = 1, chr
 }) {
   return (
     // On a phone the board runs from edge to edge of the window.
-    <div className={cn('flex justify-center', !flat && 'max-sm:mx-[calc(var(--modal-inset,1.5rem)*-1)]')}>
+    <div className="flex justify-center max-sm:mx-[calc(var(--modal-inset,1.5rem)*-1)]">
       <div dir="ltr" className={cn('relative select-none [--board-aspect:var(--board-compact)] sm:[--board-aspect:var(--board-wide)]', className)}
         style={{
           '--board-wide': flat ? flatAspect : aspect,

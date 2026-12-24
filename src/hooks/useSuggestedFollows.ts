@@ -75,8 +75,12 @@ export function useSuggestedFollows() {
         .map(([pubkey, friends]) => ({ pubkey, via: friends }));
     },
   });
-  const mine = useMemo(() => new Set(follows ?? []), [follows]);
-  // Someone followed or blocked since the list was made drops out at once.
+  // The follows as they were when the list was first shown. Someone followed from the list stays
+  // in it, with the button turned to "Following": a row that jumps away looks like a mistake.
+  const [before, setBefore] = useState<{ me?: string; follows: readonly string[] }>();
+  if (follows && before?.me !== me) setBefore({ me, follows });
+  const mine = useMemo(() => new Set(before?.follows ?? []), [before]);
+  // Someone blocked since the list was made drops out at once.
   const people = useMemo(
     () => (query.data ?? []).filter(person => !mine.has(person.pubkey) && !blocked.has(person.pubkey)),
     [query.data, mine, blocked],

@@ -3845,4 +3845,7 @@ export const fa: Record<string, string> = {
   "Select text": "انتخاب متن",
   "Pick a part to copy or quote.": "بخشی را برای کپی یا نقل انتخاب کنید.",
   "Mark as unread": "خوانده‌نشده",
+  "Show 3D board": "نمای سه‌بعدی",
+  "Show flat board": "نمای دوبعدی",
+  "Taken pieces": "مهره‌های گرفته‌شده",
 };

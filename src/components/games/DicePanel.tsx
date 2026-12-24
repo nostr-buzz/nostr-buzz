@@ -76,7 +76,7 @@ export function DicePanel({ game, myIndex, canPlay, busy, context, onPlay }: {
 
   const lastRoll = state.roll;
   const rollButton = (
-    <Button className="rounded-full" disabled={busy || roll.isFetching} onClick={() => setRolledAt(at)}>
+    <Button size="lg" className="min-w-36 rounded-full text-base shadow-md motion-safe:transition-transform motion-safe:hover:scale-105 motion-safe:active:scale-95" disabled={busy || roll.isFetching} onClick={() => setRolledAt(at)}>
       {busy || roll.isFetching ? <Loader2 className="animate-spin" /> : <Dices />} {t('Roll')}
     </Button>
   );
@@ -89,19 +89,19 @@ export function DicePanel({ game, myIndex, canPlay, busy, context, onPlay }: {
           targets={from === undefined ? [] : next.filter((step) => step.from === from).map((step) => step.to)}
           selected={from} onPoint={onPoint} />
 
-      <div className="flex min-h-11 flex-wrap items-center justify-center gap-3" aria-live="polite">
+      <div className="flex min-h-12 flex-wrap items-center justify-center gap-3" aria-live="polite">
         {dice ? (
           <>
             {dice.map((value, index) => <Die key={index} value={value} />)}
             {options.length === 0 ? (
-              <Button variant="outline" className="rounded-full" disabled={busy} onClick={() => onPlay('')}>{t('No move. Pass')}</Button>
+              <Button variant="outline" size="lg" className="rounded-full text-base" disabled={busy} onClick={() => onPlay('')}>{t('No move. Pass')}</Button>
             ) : (
               <>
-                <Button variant="ghost" size="icon" className="rounded-full" disabled={busy || steps.length === 0} aria-label={t('Undo')}
+                <Button variant="outline" size="icon" className="size-11 rounded-full" disabled={busy || steps.length === 0} aria-label={t('Undo')} title={t('Undo')}
                   onClick={() => setPicked({ steps: steps.slice(0, -1), at })}>
                   <Undo2 />
                 </Button>
-                <Button className="rounded-full" disabled={busy || next.length > 0}
+                <Button size="lg" className="rounded-full text-base shadow-md motion-safe:transition-transform motion-safe:hover:scale-105 motion-safe:active:scale-95" disabled={busy || next.length > 0}
                   onClick={() => onPlay(steps.map((step) => `${step.from}/${step.to}`).join(','))}>
                   {busy && <Loader2 className="animate-spin" />} {t('Send move')}
                 </Button>
