@@ -1,9 +1,8 @@
-import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw, VolumeX } from 'lucide-react';
+import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AvatarImage } from '@/components/ui/avatar';
-import { autoplayAllowed, claimAutoplay, useAutoplayInView } from '@/hooks/useAutoplayInView';
 import { useBlobUrl, useNearViewport, usePictureKind } from '@/hooks/useBlobUrl';
 import { type BlobKind, fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
@@ -185,14 +184,12 @@ export function BlobAvatarImage({ src, alt = '', className }: { src?: string; al
 }
 
 /**
- * A video in a post or message: a cover with a play button; tapping downloads it into memory
- * (with progress) and plays it with sound and controls. With `autoplay` (feeds) it also plays by
- * itself, muted and once, while it is the most visible video on screen, and pauses when scrolled
- * away; a tap then turns the sound and the controls on. The box keeps the video's shape (its
- * `dim`, else the cover's, else 16:9) from the first frame, so starting playback doesn't move
- * the page.
+ * A video in a post or message: its cover with a play button. Nothing of the video is downloaded
+ * until it is tapped; then it comes into memory (with progress) and plays with sound and
+ * controls. The box keeps the video's shape (its `dim`, else the cover's, else 16:9), so
+ * starting playback doesn't move the page.
  */
-export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, autoplay = false, onExpand, className }: {
+export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, onExpand, className }: {
   src: string;
   poster?: string;
   /** Load the cover only when near the screen (default), or at once. */
@@ -201,87 +198,36 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, aut
   fullMedia?: boolean;
   /** Fill the parent (a slide) instead of taking the video's own shape; the video covers it. */
   fill?: boolean;
-  /** Play muted while on screen, unless the user asked for less motion or less data. */
-  autoplay?: boolean;
   onExpand?: () => void;
   className?: string;
 }) {
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  const player = useRef<HTMLVideoElement>(null);
-  const [allowed] = useState(autoplayAllowed);
-  const auto = autoplay && allowed;
-  const inView = useAutoplayInView(node, auto);
-  /** The user tapped it: sound and controls. */
+  /** The user tapped it: download and play. */
   const [started, setStarted] = useState(false);
-  /** It began by itself, muted, because it is on screen. */
-  const [autoStarted, setAutoStarted] = useState(false);
-  const wanted = started || autoStarted;
-  const media = useBlobUrl(src, 'video', wanted);
-  if (inView && !autoStarted) setAutoStarted(true);
-  // Scrolled past before it arrived: the download stops.
-  else if (!inView && autoStarted && !started && !media.src && !media.error) setAutoStarted(false);
-
-  useEffect(() => {
-    const video = player.current;
-    if (!auto || !video) return;
-    if (inView) video.play().catch(() => undefined);
-    else video.pause();
-  }, [auto, inView, media.src]);
-
-  // A video the user started keeps its turn while it stays on screen.
-  useEffect(() => {
-    if (auto && started && node) claimAutoplay(node);
-  }, [auto, started, node]);
-
-  const unmute = () => {
-    setStarted(true);
-    const video = player.current;
-    if (!video) return;
-    video.muted = false;
-    video.play().catch(() => undefined);
-  };
-  const { size, learn } = useMediaSize(src, given, !fill);
+  const media = useBlobUrl(src, 'video', started);
+  const { size, learn, box } = useMediaSize(src, given, !fill);
   const ratio = frameRatio(size, 16 / 9, fullMedia || fill ? 0.5 : 0.75, fullMedia || fill ? 2.4 : 1.9);
   const style = fill ? undefined : fullMedia ? fittedMediaStyle(ratio) : { aspectRatio: ratio };
   const filled = fill && 'absolute inset-0 size-full rounded-none';
 
   if (media.src) {
     return (
-      <div ref={auto ? setNode : undefined} className={cn('group relative overflow-hidden rounded-xl bg-black', filled, className)} style={style}>
+      <div ref={box} className={cn('group relative overflow-hidden rounded-xl bg-black', filled, className)} style={style}>
         <video
-          ref={player}
           src={media.src}
-          controls={started}
-          autoPlay={started}
-          muted={!started}
+          controls
+          autoPlay
           playsInline
           onLoadedMetadata={(event) => {
             const video = event.currentTarget;
             if (video.videoWidth > 0 && video.videoHeight > 0) learn({ width: video.videoWidth, height: video.videoHeight });
           }}
-          className={cn('absolute inset-0 size-full animate-in fade-in-0 motion-reduce:animate-none', 'object-contain')}
+          className="absolute inset-0 size-full animate-in object-contain fade-in-0 motion-reduce:animate-none"
         />
-        {!started && (
-          <button
-            type="button"
-            aria-label={t('Unmute')}
-            onClick={unmute}
-            className="absolute inset-0 size-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none focus-visible:ring-inset"
-          >
-            <span aria-hidden="true" className="absolute end-2 bottom-2 flex size-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
-              <VolumeX className="size-4" />
-            </span>
-          </button>
-        )}
         {onExpand && (
           <button
             type="button"
             aria-label={t('Full screen')}
-            onClick={() => {
-              // In a feed the viewer takes over: two copies never play at once.
-              if (auto) player.current?.pause();
-              onExpand();
-            }}
+            onClick={onExpand}
             className="absolute top-2 end-2 flex size-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none pointer-coarse:size-11 pointer-coarse:opacity-100"
           >
             <Maximize2 className="size-4" />
@@ -293,7 +239,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, aut
 
   return (
     <button
-      ref={auto ? setNode : undefined}
+      ref={box}
       type="button"
       onClick={() => {
         if (started || media.error) media.retry();
@@ -320,7 +266,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, aut
         />
       )}
       <span className="absolute inset-0 grid place-items-center">
-        {wanted && !media.error ? (
+        {started && !media.error ? (
           <ProgressRing progress={media.progress} />
         ) : (
           <span className="flex size-14 items-center justify-center rounded-full bg-black/55 shadow-lg backdrop-blur-sm transition-transform hover:scale-105 motion-reduce:transition-none">

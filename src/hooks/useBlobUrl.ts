@@ -70,7 +70,7 @@ export function useBlobUrl(url: string | undefined, wanted: BlobKind, enabled = 
 }
 
 /** True once the element comes near the screen (and stays true), so feeds load media lazily. */
-export function useNearViewport(ref: RefObject<Element | null>, rootMargin = '800px'): boolean {
+export function useNearViewport(ref: RefObject<Element | null>, rootMargin = '1200px'): boolean {
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     const element = ref.current;
