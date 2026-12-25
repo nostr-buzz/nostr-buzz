@@ -7,6 +7,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useNearViewport } from '@/hooks/useBlobUrl';
+import { whenCalm } from '@/lib/media/calm';
 import { frameRatio, knownMediaSize, type MediaSize, rememberMediaSize } from '@/lib/media/dimensions';
 import { cn } from '@/lib/utils';
 
@@ -89,8 +90,12 @@ export function MediaCarousel({ slides, onOpen, className }: {
     const size = { width: image.naturalWidth, height: image.naturalHeight };
     if (!size.width || !size.height) return;
     rememberMediaSize(slide.src, size);
-    if (!slide.size) setLearned(current => current[slide.src] ? current : { ...current, [slide.src]: size });
+    if (slide.size) return;
+    // The frame takes the new height only when that can't move the page under the reader.
+    waiting.current.push(whenCalm(root.current, () => setLearned(current => current[slide.src] ? current : { ...current, [slide.src]: size })));
   };
+  const waiting = useRef<(() => void)[]>([]);
+  useEffect(() => () => waiting.current.forEach((stop) => stop()), []);
   // The frame's height follows the item shown, from the post's width.
   const [width, setWidth] = useState(0);
   useEffect(() => {

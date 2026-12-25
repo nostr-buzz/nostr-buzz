@@ -261,7 +261,6 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           poster={posters?.get(video.safe)}
           size={sizeOf(video)}
           fullMedia={fullMedia}
-          autoplay={grid}
           onExpand={() => openAt(video.safe)}
           className={cn(!onlyMedia && 'mt-1.5', compact && 'w-72 max-w-full')}
         />
@@ -347,7 +346,7 @@ function ImageTile({ src, size: given, alt, count, index, fullMedia, onOpen }: {
   fullMedia: boolean;
   onOpen: () => void;
 }) {
-  const { size, learn } = useMediaSize(src, given);
+  const { size, learn, box } = useMediaSize(src, given);
   const single = count === 1;
   const open = single ? t('Open photo') : tf('Open photo {n} of {total}', { n: index + 1, total: count });
   const label = alt ? `${open}: ${alt}` : open;
@@ -360,6 +359,7 @@ function ImageTile({ src, size: given, alt, count, index, fullMedia, onOpen }: {
     const natural = single ? naturalBoxWidth(size, ratio) : undefined;
     const photo = (
       <button
+        ref={box}
         type="button"
         onClick={onOpen}
         aria-label={label}
@@ -392,7 +392,7 @@ function ImageTile({ src, size: given, alt, count, index, fullMedia, onOpen }: {
   }
 
   return (
-    <button type="button" onClick={onOpen} aria-label={label} className={tile}>
+    <button ref={box} type="button" onClick={onOpen} aria-label={label} className={tile}>
       <FramedImage
         src={src}
         alt={alt}
