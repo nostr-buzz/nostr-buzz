@@ -351,6 +351,9 @@ export function LightningAddressDialog({
     queryFn: readElsewhere ? async () => (await readElsewhere())[0] ?? null : skipToken,
     enabled: open && address.data === null && !!readElsewhere, staleTime: 5 * 60_000, retry: 1,
   });
+  const linked = !current && elsewhere.data ? elsewhere.data : undefined;
+  /** Chosen to claim a second address for this account, next to the one another account linked. */
+  const [ownAddress, setOwnAddress] = useState(false);
   // A failed lookup is not "no address": offering the claim form then would be wrong.
   const lookupFailed = address.isError || (owned.isError && !ownedName);
   const onProfile = !!current && metadata?.lud16?.toLowerCase() === current.toLowerCase();
@@ -463,13 +466,7 @@ export function LightningAddressDialog({
           <DialogDescription>{editing ? t('Share the new address for future payments. Your previous address will stop receiving payments.') : t('Your name for receiving sats and zaps.')}</DialogDescription>
         </DialogHeader>
 
-        {!current && elsewhere.data && (
-          <p role="status" className="rounded-xl border bg-muted/40 px-3 py-2 text-sm">
-            <span dir="ltr" className="font-semibold">{elsewhere.data}</span>{' '}
-            {t('pays this wallet. It belongs to another account: log in with that account to change it.')}
-          </p>
-        )}
-        {address.isLoading || owned.isLoading ? (
+        {address.isLoading || owned.isLoading || elsewhere.isLoading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
@@ -509,6 +506,28 @@ export function LightningAddressDialog({
               )}
               <Button variant="ghost" className="w-full rounded-full text-destructive hover:text-destructive" disabled={!!busy} onClick={() => void remove()}>
                 {busy === 'remove' ? <Loader2 className="motion-safe:animate-spin" /> : <Trash2 />} {t('Turn off')}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : linked && !ownAddress && !editing ? (
+          <>
+            <DialogBody className="space-y-3">
+              <button
+                type="button"
+                onClick={() => void copyText(linked, toast, t('Address copied'))}
+                className="flex w-full items-center gap-3 rounded-xl border bg-muted/40 px-3 py-3 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Zap className="size-5 shrink-0 fill-amber-400 text-amber-500" />
+                <span className="min-w-0 flex-1 overflow-hidden font-semibold text-ellipsis whitespace-nowrap" dir="ltr">{linked}</span>
+                <Copy className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+              <p role="status" className="text-sm text-muted-foreground">
+                {t('This address pays this wallet. It belongs to another account: log in with that account to change it.')}
+              </p>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="outline" className="h-11 w-full rounded-full" onClick={() => setOwnAddress(true)}>
+                {t('Get another address')}
               </Button>
             </DialogFooter>
           </>

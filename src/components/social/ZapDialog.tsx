@@ -1,3 +1,5 @@
+import { collectSupporterBadge } from '@/hooks/useBomb';
+import { SUPPORT_RECIPIENT } from '@/lib/social/supporters';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
@@ -282,6 +284,13 @@ function OpenZapDialog({ pubkey, publicLightningAddress, initialSats, initialMes
   const paidSats = step.name === 'done' && !step.pending && !step.alreadyPaid ? step.sats : 0;
   const reportPaid = useEffectEvent((sats: number) => {
     if (event?.kind === ZAP_GOAL) refreshGoal(queryClient, event.id);
+    // Support for nostr.buzz earns a badge: fetch it once the server has signed it.
+    if (pubkey === SUPPORT_RECIPIENT && user) {
+      collectSupporterBadge(user.pubkey, () => {
+        void queryClient.invalidateQueries({ queryKey: ['supporter-badge', user.pubkey] });
+        void queryClient.invalidateQueries({ queryKey: ['social', 'badges'] });
+      });
+    }
     onPaid?.(sats);
   });
   useEffect(() => {
