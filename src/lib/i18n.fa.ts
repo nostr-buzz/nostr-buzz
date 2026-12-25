@@ -3888,4 +3888,6 @@ export const fa: Record<string, string> = {
   "The wallet host is restarting. Retry shortly.": "سرور کیف پول در حال راه‌اندازی است. کمی بعد دوباره تلاش کنید.",
   "Your connection is saved. Retry to finish connecting to Spark and the wallet relay.": "اتصال شما ذخیره شد. برای کامل شدن اتصال به Spark و رلهٔ کیف پول دوباره تلاش کنید.",
   "This wallet already has 16 hosted connections.": "این کیف پول ۱۶ اتصال میزبانی‌شده دارد.",
+  "You are using": "شما با این حساب وارد هستید:",
+  "Switch to this account": "رفتن به این حساب",
 };
