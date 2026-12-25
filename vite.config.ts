@@ -142,6 +142,13 @@ export default defineConfig(() => ({
     tailwindcss(),
     serviceWorker(),
     versionFile(),
+    {
+      // Vite's dev client pings the server from a blob worker. The shipped policy has no need
+      // for one, so it is allowed on the dev server only: the built page is left as it is.
+      name: 'dev-worker-policy',
+      apply: 'serve',
+      transformIndexHtml: (html: string) => html.replace("script-src 'self' 'wasm-unsafe-eval';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:;"),
+    },
   ],
   test: {
     globals: true,

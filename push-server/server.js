@@ -1206,6 +1206,37 @@ async function linkPreview(value) {
   return preview;
 }
 
+/**
+ * NIP-05 checks for the app. Many sites serve nostr.json without letting a web page read it, so
+ * the browser logged an error for each such name and could not verify it. The server asks
+ * instead: the page sees one answer, and those sites never see the reader's address.
+ */
+const NIP05_CHECKS_MAX = 5000;
+const nip05Checks = new Map();
+async function resolveNip05(identifier) {
+  const match = typeof identifier === 'string' ? /^([a-z0-9._-]{1,64})@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/.exec(identifier) : null;
+  if (!match || /^[\d.]+$/.test(match[2]) || match[2].endsWith('.local')) return null;
+  const [, name, domain] = match;
+  if (domain === NIP05_DOMAIN) return nip05Names.get(name)?.pubkey ?? null;
+  const cached = nip05Checks.get(identifier);
+  if (cached && cached.until > Date.now()) return cached.pubkey;
+  let pubkey = null;
+  let answered = false;
+  try {
+    const result = await withPreviewSlot(() => fetchPublic(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`,
+      { maxBytes: 1024 * 1024, truncate: false, accept: 'application/json' }));
+    answered = true;
+    if (result.status >= 200 && result.status < 300) {
+      const value = JSON.parse(result.body.toString('utf8'))?.names?.[name];
+      if (typeof value === 'string' && HEX64.test(value)) pubkey = value;
+    }
+  } catch { /* Unreachable, busy, too large or not JSON: not verified for now. */ }
+  // A verified name is kept an hour, a site's "no" ten minutes, a failure two.
+  nip05Checks.set(identifier, { pubkey, until: Date.now() + (pubkey ? 60 : answered ? 10 : 2) * 60_000 });
+  if (nip05Checks.size > NIP05_CHECKS_MAX) nip05Checks.delete(nip05Checks.keys().next().value);
+  return pubkey;
+}
+
 async function sendPreviewImage(value, response, baseHeaders) {
   const url = cleanPreviewUrl(value);
   if (!url) throw new HttpError(400, 'Bad link');
@@ -2154,6 +2185,16 @@ const server = http.createServer(async (request, response) => {
     if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
     if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
     if (await handleGames(request, pathname, searchParams, headers, send)) return;
+    if (request.method === 'POST' && pathname === '/nip05/verify') {
+      const body = await readBody(request);
+      const names = Array.isArray(body?.names) ? [...new Set(body.names)].slice(0, 50) : [];
+      const pubkeys = {};
+      // Slow sites must not hold the whole answer back: what is not known in time is left out.
+      const slow = new Promise(resolve => setTimeout(resolve, 5000).unref());
+      await Promise.race([slow, Promise.all(names.map(async (name) => { pubkeys[String(name)] = await resolveNip05(name); }))]);
+      send(200, { pubkeys: { ...pubkeys } });
+      return;
+    }
     if (request.method === 'GET' && pathname === '/preview') {
       const preview = await linkPreview(searchParams.get('url'));
       headers['Cache-Control'] = 'public, max-age=3600';
