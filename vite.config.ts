@@ -143,6 +143,20 @@ export default defineConfig(() => ({
     serviceWorker(),
     versionFile(),
     {
+      // zod decides whether to compile its object checks when each schema is made, by trying
+      // `new Function`. The page policy forbids that, and the browser reports every attempt.
+      // The setting in src/lib/polyfills.ts comes too late for schemas made while their own
+      // chunk loads, so the built copy of zod starts out with compiling switched off.
+      name: 'zod-no-eval',
+      apply: 'build',
+      transform(code: string, id: string) {
+        if (!id.replace(/\\/g, '/').endsWith('/zod/v4/core/core.js')) return null;
+        const from = 'export const globalConfig = {};';
+        if (!code.includes(from)) this.error('zod changed: update the zod-no-eval plugin in vite.config.ts');
+        return { code: code.replace(from, 'export const globalConfig = { jitless: true };'), map: null };
+      },
+    },
+    {
       // Vite's dev client pings the server from a blob worker. The shipped policy has no need
       // for one, so it is allowed on the dev server only: the built page is left as it is.
       name: 'dev-worker-policy',
