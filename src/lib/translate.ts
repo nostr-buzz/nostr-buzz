@@ -72,6 +72,12 @@ export function needsTranslation(text: string, target: Language): boolean {
  * Whether this browser can translate into `target` on the device: it can tell languages apart
  * and has (or can download) a model into `target`, checked from English.
  */
+/**
+ * Whether the browser has the translation APIs at all. Asking it whether a model is ready makes
+ * Chrome print a warning when it is not, so that question waits for the person's tap.
+ */
+export const hasTranslationApi = (): boolean => !!api.Translator && !!api.LanguageDetector;
+
 export async function canTranslateOnDevice(target: Language): Promise<boolean> {
   const { Translator, LanguageDetector } = api;
   if (!Translator || !LanguageDetector) return false;
