@@ -1,3 +1,4 @@
+import { nip19 } from 'nostr-tools';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AtSign, Check, Copy, Eye, Loader2, Pencil, ShieldAlert, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from 'react';
@@ -8,7 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
+import { nip05Owner } from '@/lib/nip05';
 import { useToast } from '@/hooks/useToast';
 import { useUpdateProfile } from '@/hooks/useUpdateProfile';
 import { useWallet } from '@/hooks/useWallet';
@@ -320,6 +324,12 @@ function suggestUsername(name: unknown): string {
 }
 
 /** The wallet's Lightning address: get one, put it on the profile, or remove it. */
+/** The start and end of a key's npub: enough to compare two accounts by eye. */
+function shortNpub(pubkey: string): string {
+  const npub = nip19.npubEncode(pubkey);
+  return `${npub.slice(0, 12)}…${npub.slice(-6)}`;
+}
+
 export function LightningAddressDialog({
   open,
   onOpenChange,
@@ -352,6 +362,12 @@ export function LightningAddressDialog({
     enabled: open && address.data === null && !!readElsewhere, staleTime: 5 * 60_000, retry: 1,
   });
   const linked = !current && elsewhere.data ? elsewhere.data : undefined;
+  // Whose address it is, so two accounts with the same name and picture can be told apart.
+  const owner = useQuery({
+    queryKey: ['nip05-owner', linked ?? ''], queryFn: linked ? () => nip05Owner(linked) : skipToken, staleTime: 5 * 60_000, retry: 1,
+  });
+  const accounts = useLoggedInAccounts();
+  const ownerLogin = accounts.authors.find(account => account.pubkey === owner.data);
   /** Chosen to claim a second address for this account, next to the one another account linked. */
   const [ownAddress, setOwnAddress] = useState(false);
   // A failed lookup is not "no address": offering the claim form then would be wrong.
@@ -524,8 +540,23 @@ export function LightningAddressDialog({
               <p role="status" className="text-sm text-muted-foreground">
                 {t('This address pays this wallet. It belongs to another account: log in with that account to change it.')}
               </p>
+              {owner.data && (
+                <div className="flex items-center gap-3 rounded-xl border px-3 py-2">
+                  <UserAvatar pubkey={owner.data} className="size-9 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap"><AuthorName pubkey={owner.data} /></p>
+                    <p dir="ltr" className="overflow-hidden font-mono text-xs text-muted-foreground text-ellipsis whitespace-nowrap">{shortNpub(owner.data)}</p>
+                  </div>
+                </div>
+              )}
+              {user && <p dir="ltr" className="text-xs text-muted-foreground">{t('You are using')} <span className="font-mono">{shortNpub(user.pubkey)}</span></p>}
             </DialogBody>
-            <DialogFooter>
+            <DialogFooter className="flex-col sm:flex-col">
+              {ownerLogin && (
+                <Button className="h-11 w-full rounded-full font-bold" onClick={() => { accounts.setLogin(ownerLogin.id); onOpenChange(false); }}>
+                  <UserRound /> {t('Switch to this account')}
+                </Button>
+              )}
               <Button variant="outline" className="h-11 w-full rounded-full" onClick={() => setOwnAddress(true)}>
                 {t('Get another address')}
               </Button>

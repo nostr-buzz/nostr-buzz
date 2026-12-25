@@ -3888,4 +3888,6 @@ export const ar: Record<string, string> = {
   "The wallet host is restarting. Retry shortly.": "خادم المحفظة يعيد التشغيل. حاول بعد قليل.",
   "Your connection is saved. Retry to finish connecting to Spark and the wallet relay.": "حُفظ اتصالك. حاول مجددًا لإكمال الاتصال بـ Spark ومرحّل المحفظة.",
   "This wallet already has 16 hosted connections.": "لهذه المحفظة 16 اتصالًا مستضافًا.",
+  "You are using": "أنت تستخدم:",
+  "Switch to this account": "التبديل إلى هذا الحساب",
 };

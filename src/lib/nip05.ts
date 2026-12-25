@@ -142,6 +142,12 @@ export async function verifyNip05(nip05: string, pubkey: string, signal?: AbortS
  * page read their nostr.json: asked directly, each such name failed and left an error in the
  * console. Asking the server also keeps the reader's address from every site whose name is shown.
  */
+/** The key a name@domain belongs to, as its site says. Null when unknown or when there is no server to ask. */
+export function nip05Owner(address: string): Promise<string | null> {
+  const identifier = address.trim().toLowerCase();
+  return PUSH_SERVER && /^[a-z0-9._-]+@[a-z0-9.-]+$/.test(identifier) ? askServer(identifier) : Promise.resolve(null);
+}
+
 const waiting = new Map<string, ((pubkey: string | null) => void)[]>();
 let flushing: ReturnType<typeof setTimeout> | undefined;
 
