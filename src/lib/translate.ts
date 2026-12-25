@@ -94,16 +94,23 @@ const translators = new Map<string, Promise<Translator>>();
 export async function translateOnDevice(text: string, target: Language): Promise<{ text: string; from: string } | null> {
   const { Translator, LanguageDetector } = api;
   if (!Translator || !LanguageDetector) return null;
-  if (await LanguageDetector.availability() === 'unavailable') return null;
+  const detecting = await LanguageDetector.availability();
+  if (detecting === 'unavailable') return null;
+  // A model that still has to download needs a tap or key first: asked for without one, the
+  // browser refuses and logs an error. Wait for the next request made by hand.
+  if (detecting !== 'available' && !detector && !navigator.userActivation?.isActive) return null;
   detector ??= LanguageDetector.create();
+  detector.catch(() => { detector = undefined; });
   const [best] = await (await detector).detect(text);
   const from = best?.detectedLanguage?.split('-')[0];
   if (!from || from === 'und' || best.confidence < 0.4) return null;
   if (from === target) return { text, from };
   const pair = { sourceLanguage: from, targetLanguage: target };
-  if (await Translator.availability(pair) === 'unavailable') return null;
+  const translating = await Translator.availability(pair);
+  if (translating === 'unavailable') return null;
   const key = `${from}>${target}`;
   let translator = translators.get(key);
+  if (!translator && translating !== 'available' && !navigator.userActivation?.isActive) return null;
   if (!translator) {
     translator = Translator.create(pair);
     translators.set(key, translator);

@@ -130,8 +130,50 @@ export async function verifyNip05(nip05: string, pubkey: string, signal?: AbortS
   const name = rawName || '_';
   // Only public domains: a profile must not make the app call into the reader's own network.
   if (!domain || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || /^[\d.]+$/.test(domain) || domain.endsWith('.local')) return false;
+  if (PUSH_SERVER) return (await askServer(`${name}@${domain}`)) === pubkey;
   const response = await fetch(`https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`, { signal });
   if (!response.ok) return false;
   const body = (await response.json()) as { names?: Record<string, unknown> };
   return body.names?.[name] === pubkey;
+}
+
+/**
+ * Names are checked by the nostr.buzz server, many in one request. Most sites do not let a web
+ * page read their nostr.json: asked directly, each such name failed and left an error in the
+ * console. Asking the server also keeps the reader's address from every site whose name is shown.
+ */
+const waiting = new Map<string, ((pubkey: string | null) => void)[]>();
+let flushing: ReturnType<typeof setTimeout> | undefined;
+
+function askServer(identifier: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const callbacks = waiting.get(identifier) ?? [];
+    callbacks.push(resolve);
+    waiting.set(identifier, callbacks);
+    flushing ??= setTimeout(flushNames, 40);
+  });
+}
+
+function flushNames() {
+  flushing = undefined;
+  const batch = [...waiting].slice(0, 50);
+  for (const [identifier] of batch) waiting.delete(identifier);
+  if (waiting.size) flushing = setTimeout(flushNames, 40);
+  void (async () => {
+    let pubkeys: Record<string, unknown> = {};
+    try {
+      const response = await fetch(`${PUSH_SERVER}/nip05/verify`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit',
+        body: JSON.stringify({ names: batch.map(([identifier]) => identifier) }), signal: AbortSignal.timeout(8000),
+      });
+      const body = response.ok ? ((await response.json()) as { pubkeys?: unknown }) : undefined;
+      if (body?.pubkeys && typeof body.pubkeys === 'object') pubkeys = body.pubkeys as Record<string, unknown>;
+    } catch {
+      // Not verified for now: the hook asks again later.
+    }
+    for (const [identifier, callbacks] of batch) {
+      const value = pubkeys[identifier];
+      for (const callback of callbacks) callback(typeof value === 'string' ? value : null);
+    }
+  })();
 }
