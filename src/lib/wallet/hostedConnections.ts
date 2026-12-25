@@ -90,7 +90,8 @@ function endpoint(path: string) {
 }
 
 export class HostRequestError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  /** `text` is the host's own wording, for telling its answers apart; `message` is what the user reads. */
+  constructor(readonly status: number, message: string, readonly text = message) { super(message); }
 }
 
 async function hostRequest(session: HostedSession, path: string, payload?: Record<string, unknown>): Promise<unknown> {
@@ -115,7 +116,8 @@ async function hostRequest(session: HostedSession, path: string, payload?: Recor
   });
   if (!response.ok) {
     const detail = z.object({ error: z.string().min(1) }).safeParse(await response.json().catch(() => null));
-    throw new HostRequestError(response.status, detail.success ? detail.data.error : tf('The wallet host returned HTTP {status}. Try again.', { status: response.status }));
+    throw new HostRequestError(response.status, detail.success ? t(detail.data.error) : tf('The wallet host returned HTTP {status}. Try again.', { status: response.status }),
+      detail.success ? detail.data.error : undefined);
   }
   if (path === '/create' && response.status !== 200) throw new Error(t('The host has not confirmed readiness. Retry this pairing.'));
   const result: unknown = await response.json();
@@ -258,7 +260,7 @@ export async function createHostedConnection(
     } catch (error) {
       // The host permanently fences revoked clients. Other conflicts and all transport failures remain retryable.
       if (error instanceof HostRequestError && error.status === 409 &&
-        ['This connection was revoked. Create a new app key.', 'The connection was revoked.'].includes(error.message) &&
+        ['This connection was revoked. Create a new app key.', 'The connection was revoked.'].includes(error.text) &&
         localStorage.getItem(slot) === stored) localStorage.removeItem(slot);
       throw error;
     }

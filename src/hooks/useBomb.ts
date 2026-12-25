@@ -65,6 +65,25 @@ export function useSupporterBadge({ enabled, poll = false }: { enabled: boolean;
 }
 
 /**
+ * After a paid zap to nostr.buzz: the server signs the award when the payment settles, a few
+ * seconds later. Ask for it then, so effects unlock and the profile shows the badge at once.
+ */
+export function collectSupporterBadge(pubkey: string, refresh: () => void): () => void {
+  const timers = [4000, 15_000, 45_000].map(delay => setTimeout(() => {
+    void fetch(`${PUSH_SERVER || 'https://push.nostr.buzz'}/social/supporters/badge?pubkey=${pubkey}`, {
+      signal: AbortSignal.timeout(10_000), credentials: 'omit', cache: 'no-store',
+    }).then(response => response.ok ? response.json() : undefined).then((reply: unknown) => {
+      const parsed = badgeReply.safeParse(reply);
+      if (!parsed.success || parsed.data.award === undefined) return;
+      saveBadge(pubkey, parsed.data.award);
+      refresh();
+      timers.forEach(clearTimeout);
+    }).catch(() => undefined);
+  }, delay));
+  return () => timers.forEach(clearTimeout);
+}
+
+/**
  * Sends an effect (a bomb, fireworks, hearts or rain) in a chat, minding the per-chat cooldown;
  * with `replyTo`, on that message. The unlock is checked by the caller. False while cooling down.
  */
