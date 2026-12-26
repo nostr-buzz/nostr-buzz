@@ -61,6 +61,7 @@ import {
   conversationRoute,
   effectContent,
   effectMark,
+  effectPicture,
   effectShout,
   effectTags,
   getParticipants,
@@ -963,8 +964,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (effect) triggerEffect(effect, { ...from, messageId: getReplyTarget(message) });
       else triggerBuzz(from);
       if (!attending && settings.notifications) {
-        const title = `${effect ? effectMark(effect) : '🐝'} ${name}`;
-        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef);
+        // The bomb and the fireworks show their drawn picture as the icon, not an emoji in the title.
+        const drawn = effect && effectPicture(effect);
+        const title = drawn ? name : `${effect ? effectMark(effect) : '🐝'} ${name}`;
+        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef, drawn);
       }
       return;
     }

@@ -2,6 +2,7 @@
  * Page-side notification plumbing: the service worker, the Web Push subscription,
  * the push server registration, local notifications and the app icon badge.
  */
+import { EFFECT_PICTURES } from '../dm/conversation';
 import { covers } from '../dm/readCursor';
 import { language } from '../i18n';
 import { sanitizeUrl } from '../sanitize';
@@ -485,6 +486,9 @@ export function writePushState(state: PushState | undefined): Promise<void> {
   return pushSet('state', state);
 }
 
+/** The app's own pictures, which need no https check. */
+const LOCAL_PICTURES = new Set<string>(Object.values(EFFECT_PICTURES));
+
 /**
  * Show a notification from the page. Skipped when the push server delivers them,
  * so the same message never alerts twice.
@@ -494,7 +498,7 @@ export async function showLocalNotification(title: string, body: string, tag: st
   const path = safeNotificationPath(url) ?? '/';
   const receiptIds = ref?.receiptIds && exactIds(ref);
   const options = { body, tag: receiptIds ? `reaction:${ref!.owner}:${ref!.envelope}` : tag,
-    icon: sanitizeUrl(picture) ?? ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope, receiptIds } };
+    icon: (picture && LOCAL_PICTURES.has(picture) ? picture : sanitizeUrl(picture)) ?? ICON, badge: BADGE, silent, data: { url: path, lines: [body], owner: ref?.owner, at: ref?.at, envelope: ref?.envelope, receiptIds } };
   try {
     // Mobile browsers only allow notifications from a service worker.
     const registration = await getRegistration();

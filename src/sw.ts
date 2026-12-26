@@ -14,6 +14,8 @@ import {
   conversationIdFromParticipants,
   conversationRoute,
   effectMark,
+  effectPicture,
+  EFFECT_PICTURES,
   effectShout,
   getParticipants,
   isBuzz,
@@ -201,6 +203,7 @@ self.addEventListener('activate', (event) => {
     self.clients.claim(),
     // Keep the app's own icons on the device so a notification needs no network for them.
     pictures(undefined, 0, 5000),
+    ...Object.values(EFFECT_PICTURES).map(picture => notificationIcon(picture, 5000, true)),
     // Earlier versions could leave a status banner in Notification Center.
     self.registration.getNotifications({ tag: 'nostr-buzz-quiet' })
       .then(items => items.filter(item => item.tag === 'nostr-buzz-quiet').forEach(item => item.close())).catch(() => undefined),
@@ -892,14 +895,16 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     // A supporter's effect (bomb, fireworks, hearts, rain) shows its own mark and shout.
     const effect = chatEffect(rumor);
     const bomb = effect?.name === 'bomb';
-    const mark = effect ? effectMark(effect) : '🐝';
+    // The bomb and the fireworks are drawn pictures in the app: the notification shows the same one, not an emoji.
+    const drawn = effect && effectPicture(effect);
+    const mark = drawn ? '' : `${effect ? effectMark(effect) : '🐝'} `;
     const shout = effect ? effectShout(effect) : 'BUZZ!!!';
     return {
       tag: conversationId,
-      title: isRoom ? `${mark} ${roomName}` : `${mark} ${sender}`,
+      title: `${mark}${isRoom ? roomName : sender}`,
       line: isRoom ? `${sender}: ${shout}` : shout,
       url,
-      icon,
+      icon: drawn ?? icon,
       buzz: true,
       bomb,
       at: rumor.created_at,
