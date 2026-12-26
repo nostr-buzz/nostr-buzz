@@ -1,0 +1,1 @@
+import{t as e}from"./PeoplePage-CryEG4uL.js";export{e as default};

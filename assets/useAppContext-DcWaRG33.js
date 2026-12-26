@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-B0Z9INg1.js";import{t}from"./react-Bb87lxh8.js";var n=e(t(),1),r=(0,n.createContext)(void 0);function i(){let e=(0,n.useContext)(r);if(e===void 0)throw Error(`useAppContext must be used within an AppProvider`);return e}export{r as n,i as t};

@@ -1,0 +1,1 @@
+var e={excellent:`excellent`,good:`good`,poor:`poor`,lost:`lost`,unknown:void 0},t=t=>e[`${t}`],n=e=>e===`poor`||e===`lost`,r={lost:0,poor:1,good:2,excellent:3};export{r as n,n as r,t};
