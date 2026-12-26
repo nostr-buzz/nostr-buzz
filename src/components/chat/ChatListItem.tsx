@@ -2,6 +2,7 @@ import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck,
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
+import { EffectMark } from '@/components/buzz/EffectMark';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
 import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
@@ -17,7 +18,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { ToastAction } from '@/components/ui/toast';
 import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/useSwipe';
-import { chatEffect, conversationRoute, type EffectName, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { chatEffect, conversationRoute, type EffectName, effectMark, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
 import { useDraft } from '@/lib/drafts';
 import { stripFormatting } from '@/lib/messageParts';
@@ -93,6 +94,10 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
   const buzz = last ? isBuzz(last) : false;
   const effect = last ? chatEffect(last) : undefined;
   const draft = useDraft(conversation.id, user?.pubkey);
+  let preview = last ? messagePreview(last) : '';
+  // The bomb and the fireworks have a drawn picture in the chat: show the same one here, not the emoji.
+  const drawn = effect && (effect.name === 'bomb' || effect.name === 'fireworks') && preview.startsWith(`${effectMark(effect)} `) ? effect : undefined;
+  if (drawn) preview = preview.slice(effectMark(drawn).length + 1);
   const previewId = useId();
   const unreadId = useId();
 
@@ -323,7 +328,9 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
                             {mine ? t('You') : <AuthorName pubkey={last.pubkey} />}<span className="max-md:hidden">:{' '}</span>
                           </span>
                         )}
-                        {last ? <PreviewText text={messagePreview(last)} tags={conversation.isRequest ? undefined : last.tags} /> : t('No messages yet')}
+                        {/* Sized on the element itself: a picture without a size grows to fill the row. */}
+                        {drawn && <><span className="inline-block align-middle" style={{ width: '0.9em', height: '0.9em' }}><EffectMark effect={drawn} className="block size-full" /></span>{' '}</>}
+                        {last ? <PreviewText text={preview} tags={conversation.isRequest ? undefined : last.tags} /> : t('No messages yet')}
                       </>
                     )}
                   </p>
