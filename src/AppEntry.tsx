@@ -42,20 +42,17 @@ function LightLanding() {
   return <Landing />;
 }
 
-/**
- * Picks what to start with. A visitor at the home address gets the landing on its own: a first
- * download without chats, calls, the wallet or stories, which nobody logged out can use. Everyone
- * else, and the visitor once they join or follow a link, gets the whole app.
- */
-
-/** A little longer than the top bar's slide in index.css (.mobile-header-slot). */
-const HEADER_SLIDE_MS = 300;
 /** Reading down this far hides Hive's top bar; coming back up this far shows it. */
 const HEADER_HIDE_PX = 12;
 const HEADER_SHOW_PX = 32;
 /** This near the top of the page the bar is always there. */
 const HEADER_ALWAYS_PX = 160;
 
+/**
+ * Picks what to start with. A visitor at the home address gets the landing on its own: a first
+ * download without chats, calls, the wallet or stories, which nobody logged out can use. Everyone
+ * else, and the visitor once they join or follow a link, gets the whole app.
+ */
 function AppScreens() {
   const { user } = useCurrentUser();
   const { pathname } = useLocation();
@@ -68,44 +65,45 @@ function AppScreens() {
   const [full, setFull] = useState(() => !!user || pathname !== '/');
   const [counts, setCounts] = useState({ messenger: 0, social: 0 });
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  /** Until when (performance.now) Hive's top bar is sliding in or out. */
-  const headerMoving = useRef(0);
+  // Hive on a phone: the top bar lies over the page and slides away while reading down, as on X.
+  // Because it is over the page, not above it, the posts stay exactly where they are when it goes.
+  const hive = pathname === '/social' || pathname.startsWith('/social/');
+  const overlay = mobile && hive;
   useLayoutEffect(() => {
     const pane = viewport.current;
-    if (!mobile || !pane) return;
-    const measure = () => pane.style.setProperty('--page-height', pane.clientHeight + 'px');
+    const shell = frame.current;
+    if (!mobile || !pane || !shell) return;
+    // The room the bar takes at the top of the page, and the height left for the page under it.
+    const measure = () => {
+      const bar = overlay && headerSlot ? headerSlot.offsetHeight : 0;
+      shell.style.setProperty('--top-bar', bar + 'px');
+      pane.style.setProperty('--page-height', pane.clientHeight - bar + 'px');
+    };
     measure();
-    // While Hive's top bar slides, the page's height changes every frame. Writing it each time
-    // restyles the whole feed mid-scroll, so it is written once, when the bar has come to rest.
-    let settle = 0;
-    const observer = new ResizeObserver(() => {
-      clearTimeout(settle);
-      if (performance.now() < headerMoving.current) settle = window.setTimeout(measure, HEADER_SLIDE_MS);
-      else measure();
-    });
+    const observer = new ResizeObserver(measure);
     observer.observe(pane);
+    if (headerSlot) observer.observe(headerSlot);
     return () => {
-      clearTimeout(settle);
       observer.disconnect();
+      shell.style.removeProperty('--top-bar');
       pane.style.removeProperty('--page-height');
     };
-  }, [mobile]);
-  // Hive on a phone: the top bar steps aside while reading down and comes back on the way up, as on X.
-  const hive = pathname === '/social' || pathname.startsWith('/social/');
+  }, [mobile, overlay, headerSlot]);
+  // While writing an article the bar holds the formatting buttons: it stays.
+  const hides = overlay && !pathname.startsWith('/social/reads/write');
   useEffect(() => {
     const pane = viewport.current;
-    if (!mobile || !hive || !pane || !headerSlot) return;
+    const shell = frame.current;
+    if (!hides || !pane || !shell) return;
     let last = pane.scrollTop;
     let height = pane.scrollHeight;
-    let view = pane.clientHeight;
     let hidden = false;
     const set = (hide: boolean) => {
       if (hide === hidden) return;
       hidden = hide;
-      headerMoving.current = performance.now() + HEADER_SLIDE_MS;
-      if (hide) headerSlot.style.setProperty('--header-height', headerSlot.offsetHeight + 'px');
-      headerSlot.toggleAttribute('data-hidden', hide);
+      shell.toggleAttribute('data-header-hidden', hide);
     };
     const onScroll = () => {
       const top = pane.scrollTop;
@@ -113,15 +111,13 @@ function AppScreens() {
       if (top <= HEADER_ALWAYS_PX) {
         set(false);
         height = pane.scrollHeight;
-        view = pane.clientHeight;
         last = top;
         return;
       }
-      // The page moved by itself (a picture took its shape, more posts arrived, the bar is sliding):
-      // that is not the reader's thumb, and must not flip the bar back and forth.
-      if (pane.scrollHeight !== height || pane.clientHeight !== view || performance.now() < headerMoving.current) {
+      // The page moved by itself (a picture took its shape, more posts arrived): that is not
+      // the reader's thumb, and must not flip the bar back and forth.
+      if (pane.scrollHeight !== height) {
         height = pane.scrollHeight;
-        view = pane.clientHeight;
         last = top;
         return;
       }
@@ -142,11 +138,11 @@ function AppScreens() {
       set(false);
     };
     // A new page starts with its bar in view.
-  }, [mobile, hive, headerSlot, pathname]);
+  }, [hides, pathname]);
   if (!full && (user || pathname !== '/')) setFull(true);
 
   return (
-    <div className="page-frame">
+    <div ref={frame} className="page-frame" data-header-overlay={overlay ? '' : undefined}>
       {mobile && <div ref={setHeaderSlot} className="mobile-header-slot" />}
       <ScrollArea asChild axis="both" className="overlay-rail page-scroll-frame" media="(width < 48rem)">
         <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>

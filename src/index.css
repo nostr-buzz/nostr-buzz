@@ -247,21 +247,6 @@
   --chat-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100' fill='none' stroke='%23fbbf24' stroke-opacity='0.06' stroke-width='1.4'/%3E%3Cpath d='M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34' fill='none' stroke='%23fbbf24' stroke-opacity='0.06' stroke-width='1.4'/%3E%3C/svg%3E");
 }
 
-/* On phones, dark panels and incoming messages stand apart from the black canvas. */
-@media (width < 48rem) {
-  :root.dark {
-    --background: #000;
-    --card: #212121;
-    --popover: #212121;
-    --border: #363636;
-    --input: #404040;
-    --sidebar: #090909;
-    --sidebar-border: #363636;
-    --chat: #080808;
-    --bubble-in: #242424;
-  }
-}
-
 @layer base {
   @media (pointer: coarse) {
     /* At least 16px (see the coarse-pointer rule further down); larger inherited text stays. */
@@ -868,26 +853,60 @@ body[data-scroll-locked] > .os-scrollbar,
     padding-inline: 0;
   }
 
-  /* Hive hides its top bar while reading down. The strip under the status bar stays, empty. */
-  .mobile-header-slot {
-    transition: margin-top 0.22s ease;
+  /* Hive's top bar lies over the page, a little see-through, and slides away while reading down.
+     Only the bar moves (a transform): the page under it keeps its size, so no post jumps. */
+  .page-frame[data-header-overlay] > .mobile-header-slot {
+    position: absolute;
+    inset: 0 0 auto;
+    background: transparent;
+    transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
   }
 
-  .mobile-header-slot > * {
-    transition: opacity 0.18s ease;
+  .page-frame[data-header-overlay] > .mobile-header-slot > * {
+    transition: opacity 0.2s ease;
   }
 
-  .mobile-header-slot[data-hidden] {
-    margin-top: calc(env(safe-area-inset-top, 0px) - var(--header-height, 0px));
+  .page-frame[data-header-overlay][data-header-hidden] > .mobile-header-slot {
+    transform: translateY(-100%);
   }
 
-  .mobile-header-slot[data-hidden] > * {
+  .page-frame[data-header-overlay][data-header-hidden] > .mobile-header-slot > * {
     opacity: 0;
     pointer-events: none;
   }
 
+  /* The page starts under the bar, and scrolling to a place stops under it too. */
+  .page-frame[data-header-overlay] .page-viewport {
+    padding-top: var(--top-bar, 0px);
+    scroll-padding-top: var(--top-bar, 0px);
+  }
+
+  /* The strip under the status bar stays covered when the bar is away. */
+  .page-frame[data-header-overlay]::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 9;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--card);
+  }
+
+  /* A page's own sticky bars sit under the top bar, and move up into its place when it goes.
+     A sticky bar is measured from under the page's padding, which is the top bar's room. */
+  .page-frame[data-header-overlay] .under-top-bar {
+    top: var(--under, 0px);
+    transition: top 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .page-frame[data-header-overlay][data-header-hidden] .under-top-bar {
+    top: calc(env(safe-area-inset-top, 0px) - var(--top-bar, 0px) + var(--under, 0px));
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .mobile-header-slot, .mobile-header-slot > * {
+    .page-frame[data-header-overlay] > .mobile-header-slot,
+    .page-frame[data-header-overlay] > .mobile-header-slot > *,
+    .page-frame[data-header-overlay] .under-top-bar {
       transition: none;
     }
   }
