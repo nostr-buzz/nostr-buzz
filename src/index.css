@@ -326,6 +326,109 @@
   .page-tabs > :is([aria-current="page"], [aria-selected="true"], [aria-checked="true"])::after {
     @apply opacity-100;
   }
+
+  /* The article being written looks like the article being read (ArticleMarkdown). */
+  .article-editor {
+    @apply min-h-[50dvh] text-lg leading-[1.75] text-foreground outline-none;
+    overflow-wrap: anywhere;
+  }
+
+  .article-editor > * + * {
+    @apply mt-5;
+  }
+
+  .article-editor :is(h1, h2, h3) {
+    @apply mt-8 font-display leading-tight font-bold tracking-tight;
+  }
+
+  .article-editor h1 {
+    @apply text-3xl;
+  }
+
+  .article-editor h2 {
+    @apply text-2xl;
+  }
+
+  .article-editor h3 {
+    @apply text-xl;
+  }
+
+  .article-editor > :first-child {
+    @apply mt-0;
+  }
+
+  .article-editor blockquote {
+    @apply space-y-3 border-s-4 border-primary ps-4 italic;
+  }
+
+  .article-editor ul {
+    @apply list-disc space-y-2 ps-7;
+  }
+
+  .article-editor ol {
+    @apply list-decimal space-y-2 ps-7;
+  }
+
+  .article-editor li > :is(ul, ol) {
+    @apply mt-2;
+  }
+
+  .article-editor a {
+    @apply cursor-text font-semibold text-amber-800 dark:text-amber-300;
+  }
+
+  .article-editor :not(pre) > code {
+    @apply rounded bg-muted px-1 font-mono text-[0.88em];
+  }
+
+  .article-editor pre {
+    @apply max-w-full overflow-x-auto rounded-xl border bg-muted p-4 font-mono text-sm leading-relaxed;
+    direction: ltr;
+    overflow-wrap: normal;
+  }
+
+  .article-editor hr {
+    @apply my-8 border-border;
+  }
+
+  .article-editor img {
+    @apply mx-auto my-4 block max-h-[80dvh] max-w-full rounded-lg object-contain;
+  }
+
+  .article-editor :is(img, hr).ProseMirror-selectednode {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  .article-editor .tableWrapper {
+    @apply overflow-x-auto rounded-lg border;
+  }
+
+  .article-editor table {
+    @apply w-full border-collapse text-start text-base;
+    overflow-wrap: normal;
+  }
+
+  .article-editor :is(th, td) {
+    @apply relative p-3 text-start align-top;
+  }
+
+  .article-editor th {
+    @apply bg-muted font-semibold;
+  }
+
+  .article-editor td {
+    @apply border-t;
+  }
+
+  .article-editor .selectedCell {
+    @apply bg-accent/60;
+  }
+
+  /* The hint in an empty article, where the first words will go. */
+  .article-editor p.is-editor-empty:first-child::before {
+    @apply pointer-events-none float-start h-0 text-muted-foreground;
+    content: attr(data-placeholder);
+  }
 }
 
 /* Radix focuses a tab from code when it is pressed, which browsers ring like keyboard focus. A tab

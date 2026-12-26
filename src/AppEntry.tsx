@@ -47,6 +47,15 @@ function LightLanding() {
  * download without chats, calls, the wallet or stories, which nobody logged out can use. Everyone
  * else, and the visitor once they join or follow a link, gets the whole app.
  */
+
+/** A little longer than the top bar's slide in index.css (.mobile-header-slot). */
+const HEADER_SLIDE_MS = 300;
+/** Reading down this far hides Hive's top bar; coming back up this far shows it. */
+const HEADER_HIDE_PX = 12;
+const HEADER_SHOW_PX = 32;
+/** This near the top of the page the bar is always there. */
+const HEADER_ALWAYS_PX = 160;
+
 function AppScreens() {
   const { user } = useCurrentUser();
   const { pathname } = useLocation();
@@ -60,14 +69,24 @@ function AppScreens() {
   const [counts, setCounts] = useState({ messenger: 0, social: 0 });
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  /** Until when (performance.now) Hive's top bar is sliding in or out. */
+  const headerMoving = useRef(0);
   useLayoutEffect(() => {
     const pane = viewport.current;
     if (!mobile || !pane) return;
     const measure = () => pane.style.setProperty('--page-height', pane.clientHeight + 'px');
     measure();
-    const observer = new ResizeObserver(measure);
+    // While Hive's top bar slides, the page's height changes every frame. Writing it each time
+    // restyles the whole feed mid-scroll, so it is written once, when the bar has come to rest.
+    let settle = 0;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(settle);
+      if (performance.now() < headerMoving.current) settle = window.setTimeout(measure, HEADER_SLIDE_MS);
+      else measure();
+    });
     observer.observe(pane);
     return () => {
+      clearTimeout(settle);
       observer.disconnect();
       pane.style.removeProperty('--page-height');
     };
@@ -78,18 +97,43 @@ function AppScreens() {
     const pane = viewport.current;
     if (!mobile || !hive || !pane || !headerSlot) return;
     let last = pane.scrollTop;
+    let height = pane.scrollHeight;
+    let view = pane.clientHeight;
     let hidden = false;
     const set = (hide: boolean) => {
       if (hide === hidden) return;
       hidden = hide;
+      headerMoving.current = performance.now() + HEADER_SLIDE_MS;
       if (hide) headerSlot.style.setProperty('--header-height', headerSlot.offsetHeight + 'px');
       headerSlot.toggleAttribute('data-hidden', hide);
     };
     const onScroll = () => {
       const top = pane.scrollTop;
-      // Small moves (a resting thumb, the bounce at an edge) change nothing.
-      if (Math.abs(top - last) < 12) return;
-      set(top > last && top > 160);
+      // Near the top the bar is always there, however the page got here (a tap on a tab jumps up).
+      if (top <= HEADER_ALWAYS_PX) {
+        set(false);
+        height = pane.scrollHeight;
+        view = pane.clientHeight;
+        last = top;
+        return;
+      }
+      // The page moved by itself (a picture took its shape, more posts arrived, the bar is sliding):
+      // that is not the reader's thumb, and must not flip the bar back and forth.
+      if (pane.scrollHeight !== height || pane.clientHeight !== view || performance.now() < headerMoving.current) {
+        height = pane.scrollHeight;
+        view = pane.clientHeight;
+        last = top;
+        return;
+      }
+      const moved = top - last;
+      // Carrying on the way the bar already agrees with: measure a turn from here.
+      if (hidden ? moved >= 0 : moved <= 0) {
+        last = top;
+        return;
+      }
+      // Down a little hides it; coming back takes a clear move up, not a wobbling thumb.
+      if (hidden ? moved > -HEADER_SHOW_PX : moved < HEADER_HIDE_PX) return;
+      set(!hidden);
       last = top;
     };
     pane.addEventListener('scroll', onScroll, { passive: true });

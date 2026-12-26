@@ -148,6 +148,13 @@ export function effectMark(effect: ChatEffect): string {
   return effect.name === 'bomb' ? '💣' : effect.name === 'fireworks' ? '🎆' : effect.name === 'hearts' ? '💖' : effect.emoji ?? '🎉';
 }
 
+/** The app's own drawn picture of an effect, for a notification's icon: its title is text and cannot hold one. */
+export const EFFECT_PICTURES = { bomb: '/icons/effect-bomb.png', fireworks: '/icons/effect-fireworks.png' } as const;
+
+export function effectPicture(effect: ChatEffect): string | undefined {
+  return effect.name === 'bomb' || effect.name === 'fireworks' ? EFFECT_PICTURES[effect.name] : undefined;
+}
+
 /** What the effect shouts, in English like BUZZ!!! (translated where it is shown in the app). */
 export function effectShout(effect: ChatEffect): string {
   if (effect.name === 'rain') return effectMark(effect).repeat(3);

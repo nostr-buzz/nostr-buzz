@@ -419,7 +419,7 @@ function LiveChat({ stream, items, loading }: { stream: LiveStream; items: ChatI
           )}
         </div>
       </ScrollArea>
-      <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
+      <div className="sticky bottom-0 z-10 border-t bg-card px-3 py-2 sm:px-4">
         {user ? <ChatComposer stream={stream} /> : <div className="flex justify-center py-1"><LoginArea /></div>}
       </div>
     </section>

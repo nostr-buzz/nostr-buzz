@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { sanitizeUrl } from '@/lib/sanitize';
-import { resourceMarkdown } from './articleEditorFormatting';
 
 import { t } from '@/lib/i18n';
 export interface InsertTarget {
@@ -21,7 +20,8 @@ interface Props {
   initialLabel: string;
   disabled: boolean;
   capture: () => InsertTarget | undefined;
-  onInsert: (target: InsertTarget, markdown: string) => boolean;
+  /** Put the link or picture at that place. False when the text changed meanwhile. */
+  onInsert: (target: InsertTarget, label: string, url: string) => boolean;
   onCancel: () => void;
   onUploadPendingChange?: (pending: boolean) => void;
 }
@@ -62,7 +62,7 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
     const target = pending.current;
     if (!target || (!upload.isSuccess && !upload.isError)) return;
     pending.current = null;
-    if (uploaded) latest.current.onInsert(target, resourceMarkdown(kind, label, uploaded));
+    if (uploaded) latest.current.onInsert(target, label, uploaded);
     latest.current.onUploadPendingChange?.(false);
   }, [upload.isSuccess, upload.isError, uploaded, kind, label]);
 
@@ -70,7 +70,7 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
     const target = capture();
     if (!target || disabled || pending.current) return;
     if (!file || uploaded) {
-      if (safeUrl) onInsert(target, resourceMarkdown(kind, label, safeUrl));
+      if (safeUrl) onInsert(target, label, safeUrl);
       return;
     }
     pending.current = target;

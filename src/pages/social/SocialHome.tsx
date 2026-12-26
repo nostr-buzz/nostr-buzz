@@ -197,7 +197,7 @@ export default function SocialHome() {
           pageScrollSurface().scrollTo({ top: 0 });
         }
       }}>
-        <div className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
+        <div className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card ps-4 pe-2 sm:ps-6">
           <ScrollArea asChild axis="x" className="flex-1">
             <Tabs.List
               ref={tabList}
