@@ -247,7 +247,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
 
   return (
     <main className="safe-sides flex min-h-dvh flex-col bg-muted/30 text-foreground">
-      <PageHeader className="sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md">
+      <PageHeader className="sticky top-0 z-10 border-b bg-card pt-[env(safe-area-inset-top)] text-card-foreground">
         <div className="mx-auto flex h-16 max-w-3xl items-center gap-2 px-2 sm:px-4">
           {/* Back to where the person was: the room plays on in a small player. */}
           <Button variant="ghost" size="icon" className="size-11 rounded-full" aria-label={t('Minimize')} onClick={() => void navigate(-1)}>
@@ -289,7 +289,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
         )}
       </div>
 
-      <footer className="sticky bottom-0 border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
+      <footer className="sticky bottom-0 border-t bg-card py-3 text-card-foreground md:pb-[max(0.75rem,var(--safe-bottom))]">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4">
           <Button variant="outline" className="h-11 rounded-full" onClick={leave}><LogOut />{t('Leave')}</Button>
           {canEnd && (

@@ -158,7 +158,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
       <Tabs.Root value={tab} onValueChange={(value) => {
         if (isTab(value)) setTab(value);
       }}>
-        <Tabs.List aria-label={t('Profile')} className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
+        <Tabs.List aria-label={t('Profile')} className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card px-4 pb-2 sm:px-6">
           {tabs.map((key) => (
             <Tabs.Trigger key={key} value={key}>
               {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : key === 'media' ? t('Media') : key === 'likes' ? t('Likes') : t('Exclusive')}
