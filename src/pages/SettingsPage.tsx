@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Copy, Download, Globe, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, Vibrate, X, Zap } from 'lucide-react';
+import { Check, Bell, ChevronRight, Copy, Download, Globe, HardDrive, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, Vibrate, X, Zap } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
@@ -18,6 +18,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { SetupCard } from '@/components/settings/SetupCard';
+import { StorageDialog } from '@/components/settings/StorageDialog';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import { ZapTierPicker } from '@/components/social/ZapTierPicker';
 import {
@@ -75,6 +76,9 @@ import { formatDistanceToNow } from 'date-fns';
 import { pushGet } from '@/lib/push/store';
 import { supportsLiveCaptions, supportsNoiseFilter } from '@/lib/calls/support';
 import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
+import { APP_ICON_LABEL, APP_ICONS, appIconUrl } from '@/lib/appIcon';
+import { ACCENT_LOOK, ACCENTS, LOOK_PRESETS, TEXT_SIZES, type TextSize } from '@/lib/appearance';
+import { fromClock, toClock } from '@/lib/quietHours';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES, type FiatCurrency, WALLPAPER_LABEL } from '@/lib/chatWallpaper';
 import { cn } from '@/lib/utils';
 
@@ -104,11 +108,11 @@ interface SettingsSection {
 
 /** Every section once: the long page on wide screens, and one page each on phones. */
 const SECTIONS: SettingsSection[] = [
-  { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
-  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes'], render: () => <SafetySection /> },
+  { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Color', 'Pure black', 'App icon', 'Text size', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
+  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },
   { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount', 'Currency'], render: () => <ZapsSection /> },
   { id: 'buzz', group: 'Messenger', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
-  { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
+  { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Quiet hours', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
   { id: 'chats', group: 'Messenger', title: 'Chats', icon: MessageCircle, words: ['Chat background', 'Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
   { id: 'inbox', group: 'Messenger', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
   { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay'], render: () => <NetworkRelaysSection /> },
@@ -120,7 +124,7 @@ const SECTIONS: SettingsSection[] = [
       </Section>
     ),
   },
-  { id: 'storage', group: 'Account', title: 'Account & storage', icon: KeyRound, words: ['Sync settings', 'Secret key', 'Export all chats', 'Reload messages from relays'], render: () => <StorageSection /> },
+  { id: 'storage', group: 'Account', title: 'Account & storage', icon: KeyRound, words: ['Sync settings', 'Secret key', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
   { id: 'about', group: 'Account', title: 'About', icon: Info, words: ['Version'], render: () => <AboutSection /> },
   { id: 'apps', group: 'Account', title: 'Apps', icon: Smartphone, words: [], render: () => <AppsSection /> },
 ];
@@ -334,9 +338,14 @@ function screenInfo(): string {
   return `Screen ${window.screen.width}×${window.screen.height} · app area ${window.innerWidth}×${window.innerHeight} · insets ${insets}`;
 }
 
+const TEXT_SIZE_LABEL: Record<TextSize, string> = { small: 'Small', normal: 'Normal', large: 'Large', largest: 'Largest' };
+
 function AppearanceSection() {
   const { theme, setTheme } = useTheme();
   const [fullScreen, setFullScreen] = useSetting('edgeToEdge');
+  const { settings, updateSettings } = useChatSettings();
+  const [trueBlack, setTrueBlack] = useSetting('trueBlack');
+  const [textSize, setTextSize] = useSetting('textSize');
   return (
     <Section title={t('Appearance')}>
       <div className="flex flex-col gap-3 px-4 py-4">
@@ -361,17 +370,68 @@ function AppearanceSection() {
         </ToggleGroup>
       </div>
       <div className="flex flex-col gap-3 border-t px-4 py-4">
+        <span className="font-medium">{t('Ready looks')}</span>
+        <div className="flex flex-wrap gap-2">
+          {LOOK_PRESETS.map(({ label, accent, wallpaper }) => (
+            <Button key={label} type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11"
+              aria-pressed={settings.accent === accent && settings.chatWallpaper === wallpaper}
+              onClick={() => updateSettings({ accent, chatWallpaper: wallpaper })}>
+              <span aria-hidden="true" className="size-3.5 rounded-full" style={{ backgroundColor: ACCENT_LOOK[accent].swatch }} />
+              {t(label)}
+              {settings.accent === accent && settings.chatWallpaper === wallpaper && <Check />}
+            </Button>
+          ))}
+        </div>
+        <span className="mt-1 font-medium">{t('Color')}</span>
+        <div role="radiogroup" aria-label={t('Color')} className="flex flex-wrap gap-2">
+          {ACCENTS.map((accent) => (
+            <button key={accent} type="button" role="radio" aria-checked={settings.accent === accent} aria-label={t(ACCENT_LOOK[accent].label)} title={t(ACCENT_LOOK[accent].label)}
+              onClick={() => updateSettings({ accent })}
+              className="grid size-11 place-items-center rounded-full text-stone-950 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              <span className="grid size-8 place-items-center rounded-full" style={{ backgroundColor: ACCENT_LOOK[accent].swatch }}>
+                {settings.accent === accent && <Check aria-hidden="true" className="size-4" />}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="border-t">
+        <SettingSwitch label={t('Pure black')} description={t('In the dark theme. Saves battery on OLED screens.')} checked={trueBlack} onCheckedChange={setTrueBlack} />
+      </div>
+      <div className="flex flex-col gap-3 border-t px-4 py-4">
+        <span className="font-medium">{t('App icon')}</span>
+        <div role="radiogroup" aria-label={t('App icon')} className="flex flex-wrap gap-3">
+          {APP_ICONS.map((icon) => (
+            <button key={icon} type="button" role="radio" aria-checked={settings.appIcon === icon} aria-label={t(APP_ICON_LABEL[icon])} title={t(APP_ICON_LABEL[icon])}
+              onClick={() => updateSettings({ appIcon: icon })}
+              className={cn('rounded-2xl border-2 p-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', settings.appIcon === icon ? 'border-primary' : 'border-transparent')}>
+              <img src={appIconUrl(icon)} alt="" width={56} height={56} loading="lazy" className="size-14 rounded-xl border" />
+            </button>
+          ))}
+        </div>
+        <p className="text-sm text-muted-foreground">{t('Install the app again to change it on the home screen.')}</p>
+      </div>
+      <div className="flex flex-col gap-3 border-t px-4 py-4">
+        <span className="font-medium">{t('Text size')}</span>
+        <ToggleGroup type="single" value={textSize} onValueChange={(value) => value && setTextSize(value as TextSize)} variant="outline" aria-label={t('Text size')} className="w-full">
+          {TEXT_SIZES.map((size) => (
+            <ToggleGroupItem key={size} value={size} className="min-w-0 flex-1 px-1.5">{t(TEXT_SIZE_LABEL[size])}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <div className="flex flex-col gap-3 border-t px-4 py-4">
         <span className="font-medium">{t('Language')}</span>
         <ToggleGroup
           type="single"
           value={language()}
           onValueChange={(value) => value && setLanguage(value as Language)}
           variant="outline"
+          spacing={2}
           aria-label={t('Language')}
-          className="w-full"
+          className="grid w-full grid-cols-3 gap-2"
         >
           {LANGUAGES.map(({ id, name }) => (
-            <ToggleGroupItem key={id} value={id} lang={id} className="flex-1 px-3">{name}</ToggleGroupItem>
+            <ToggleGroupItem key={id} value={id} lang={id} className="px-3">{name}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         <p className="text-sm text-muted-foreground">{t('Changing it restarts the app.')}</p>
@@ -499,6 +559,7 @@ function SettingInline({ label, description }: { label: string; description: Rea
 
 function NotificationsSection() {
   const { toast } = useToast();
+  const { settings, updateSettings } = useChatSettings();
   const [notifications, setNotifications] = useSetting('notifications');
   const [previews, setPreviews] = useSetting('notificationPreviews');
   const [pushEnabled, setPushEnabled] = useSetting('pushNotifications');
@@ -685,6 +746,21 @@ function NotificationsSection() {
           ))}
         </ToggleGroup>
       </div>
+      <SettingSwitch label={t('Quiet hours')} description={t('Alerts arrive without sound')} checked={settings.quietHours} onCheckedChange={(quietHours) => updateSettings({ quietHours })} />
+      {settings.quietHours && (
+        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3.5">
+          {([['quietFrom', t('From')], ['quietTo', t('Until')]] as const).map(([key, label]) => (
+            <label key={key} className="flex flex-1 items-center gap-2 text-sm font-medium">
+              {label}
+              <Input type="time" dir="ltr" value={toClock(settings[key])} className="min-w-28"
+                onChange={(event) => {
+                  const minutes = fromClock(event.target.value);
+                  if (minutes !== undefined) updateSettings({ [key]: minutes });
+                }} />
+            </label>
+          ))}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-4 px-4 py-3.5">
         <SettingInline label={t('Test')} description={t('Send yourself a notification')} />
         <Button variant="outline" size="sm" className="rounded-full" onClick={() => void test()} disabled={!on || testing}>
@@ -744,6 +820,7 @@ function SafetySection() {
   const [blockedOpen, setBlockedOpen] = useState(false);
   const { words, hashtags } = useMutedTerms();
   const mutedCount = words.length + hashtags.length;
+  const [shareMetrics, setShareMetrics] = useSetting('shareMetrics');
   const [mutedOpen, setMutedOpen] = useState(false);
 
   return (
@@ -768,6 +845,12 @@ function SafetySection() {
         description={t('Resized by the nostr.buzz server, so they load faster')}
         checked={smallPictures}
         onCheckedChange={setSmallPictures}
+      />
+      <SettingSwitch
+        label={t('Share app speed')}
+        description={t('Helps make it faster. No account, no content.')}
+        checked={shareMetrics}
+        onCheckedChange={setShareMetrics}
       />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Disappearing messages')} description={t('For new chats you start')} />
@@ -1120,6 +1203,8 @@ function NetworkRelaysSection() {
 function StorageSection() {
   const { clearLocalCache } = useDM();
   const { exportAll, chatCount } = useChatExport();
+  const { user } = useCurrentUser();
+  const [managing, setManaging] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { logout } = useLoginActions();
   const navigate = useNavigate();
@@ -1150,6 +1235,12 @@ function StorageSection() {
         <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
           <Download /> {t('Export')}
+        </Button>
+      </div>
+      <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+        <SettingInline label={t('Storage')} description={t('See what takes space')} />
+        <Button variant="outline" className="shrink-0" onClick={() => setManaging(true)}>
+          <HardDrive /> {t('Manage')}
         </Button>
       </div>
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
@@ -1211,6 +1302,7 @@ function StorageSection() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {managing && user && <StorageDialog owner={user.pubkey} onClose={() => setManaging(false)} />}
       <KeyBackupDialog open={backingUp} onOpenChange={setBackingUp} />
     </Section>
   );

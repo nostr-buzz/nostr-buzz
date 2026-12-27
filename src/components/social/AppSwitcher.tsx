@@ -24,7 +24,7 @@ export function AppSwitcher({ current, className, compactBelow }: { current?: Ap
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={t('Switch section')}
+          aria-label={`nostr.buzz, ${t('Switch section')}`}
           title={t('Switch section')}
           className={cn(
             'group flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-accent motion-safe:transition-colors',

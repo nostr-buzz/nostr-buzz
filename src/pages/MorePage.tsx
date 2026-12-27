@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight, type LucideIcon, ScanLine, Settings, Network, Trophy } from 'lucide-react';
+import { ChevronRight, type LucideIcon, ScanLine, Settings, Network, Trophy, UserPlus } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -8,6 +8,7 @@ import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AppSwitcher } from '@/components/social/AppSwitcher';
 import { MobileSupporters } from '@/components/social/SocialSidebar';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { t } from '@/lib/i18n';
 import { sectionDestinations } from '@/lib/sectionNavigation';
@@ -15,6 +16,8 @@ import { cn } from '@/lib/utils';
 
 // The scanner brings the camera code with it: loaded when it is first opened.
 const QrScannerDialog = lazy(() => import('@/components/chat/QrScannerDialog').then((module) => ({ default: module.QrScannerDialog })));
+
+const InviteDialog = lazy(() => import('@/components/social/InviteDialog'));
 
 type Group = 'discover' | 'people' | 'personal' | 'apps';
 
@@ -58,6 +61,7 @@ interface Entry {
 /** Where each page sits on this page, by its path. */
 const CATALOG: Record<string, Entry> = {
   '/social': { group: 'apps', tone: TONE.sky },
+  '/social/today': { group: 'discover', tone: TONE.yellow },
   '/social/reads': { group: 'discover', tone: TONE.amber },
   '/social/explore': { group: 'discover', tone: TONE.sky },
   '/social/media': { group: 'discover', tone: TONE.pink },
@@ -127,6 +131,8 @@ export function MorePage() {
   useSeoMeta({ title: t('More · nostr.buzz') });
   const nav = useSocialNav();
   const [scanning, setScanning] = useState(false);
+  const { user } = useCurrentUser();
+  const [inviting, setInviting] = useState(false);
   const apps = sectionDestinations.flatMap(({ to, label, icon }) => {
     const item = nav.find(link => link.to === to);
     return item ? [{ ...item, label: t(label), icon }] : [];
@@ -134,7 +140,7 @@ export function MorePage() {
   const pages = nav.filter(item => item.to !== '/settings' && !apps.some(app => app.to === item.to));
   const placed = [...apps, ...pages]
     .map(item => ({ item, entry: CATALOG[item.to] ?? { group: 'personal', tone: TONE.slate } }));
-  const tiles = SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, 7);
+  const tiles = SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, user ? 6 : 7);
   const rest = placed.filter(link => !tiles.includes(link));
   return (
     <div className="min-h-full bg-background text-foreground">
@@ -157,6 +163,11 @@ export function MorePage() {
           <li className="min-w-0">
             <button type="button" className={tile} onClick={() => setScanning(true)}><TileFace label={t('Scan QR code')} icon={ScanLine} tone={TONE.emerald} /></button>
           </li>
+          {user && (
+            <li className="min-w-0">
+              <button type="button" className={tile} onClick={() => setInviting(true)}><TileFace label={t('Invite friends')} icon={UserPlus} tone={TONE.sky} /></button>
+            </li>
+          )}
           {tiles.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
           <li className="min-w-0">
             <MobileSupporters>
@@ -190,6 +201,7 @@ export function MorePage() {
           })}
         </div>
       </main>
+      {inviting && user && <Suspense fallback={null}><InviteDialog pubkey={user.pubkey} onOpenChange={setInviting} /></Suspense>}
       {scanning && <Suspense fallback={null}><QrScannerDialog open onOpenChange={setScanning} /></Suspense>}
     </div>
   );

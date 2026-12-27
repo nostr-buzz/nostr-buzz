@@ -247,6 +247,63 @@
   --chat-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100' fill='none' stroke='%23fbbf24' stroke-opacity='0.06' stroke-width='1.4'/%3E%3Cpath d='M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34' fill='none' stroke='%23fbbf24' stroke-opacity='0.06' stroke-width='1.4'/%3E%3C/svg%3E");
 }
 
+/* The other main colours (Settings, Appearance). Each is a hue and a strength; the lightness of every
+   step is the honey scale's own, so text keeps the contrast it has in honey. The amber classes used
+   for brand details follow, so nothing yellow is left behind. */
+:root[data-accent="orange"] { --hue: 58; --strength: 0.16; }
+:root[data-accent="rose"] { --hue: 10; --strength: 0.13; }
+:root[data-accent="purple"] { --hue: 300; --strength: 0.13; }
+:root[data-accent="blue"] { --hue: 245; --strength: 0.12; }
+:root[data-accent="teal"] { --hue: 195; --strength: 0.11; }
+:root[data-accent="green"] { --hue: 150; --strength: 0.15; }
+:root[data-accent] {
+  --color-amber-50: oklch(0.987 calc(var(--strength) * 0.14) var(--hue));
+  --color-amber-100: oklch(0.962 calc(var(--strength) * 0.35) var(--hue));
+  --color-amber-200: oklch(0.924 calc(var(--strength) * 0.75) var(--hue));
+  --color-amber-300: oklch(0.879 calc(var(--strength) * 0.95) var(--hue));
+  --color-amber-400: oklch(0.82 calc(var(--strength) * 1.05) var(--hue));
+  --color-amber-500: oklch(0.75 calc(var(--strength) * 1.1) var(--hue));
+  --color-amber-600: oklch(0.646 calc(var(--strength) * 1.1) var(--hue));
+  --color-amber-700: oklch(0.535 calc(var(--strength) * 1) var(--hue));
+  --color-amber-800: oklch(0.46 calc(var(--strength) * 0.85) var(--hue));
+  --color-amber-900: oklch(0.4 calc(var(--strength) * 0.7) var(--hue));
+  --color-amber-950: oklch(0.27 calc(var(--strength) * 0.5) var(--hue));
+
+  --primary: oklch(0.77 var(--strength) var(--hue));
+  --honey: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --ring: oklch(0.62 var(--strength) var(--hue));
+  --sidebar-ring: var(--ring);
+  --accent: oklch(0.94 calc(var(--strength) * 0.3) var(--hue));
+  --sidebar-accent: var(--accent);
+  --chat: oklch(0.94 calc(var(--strength) * 0.12) var(--hue));
+  --bubble-out: oklch(0.91 calc(var(--strength) * 0.5) var(--hue));
+  --bubble-meta: oklch(0.45 0.02 var(--hue));
+}
+:root[data-accent].dark {
+  --ring: var(--primary);
+  --accent: oklch(0.28 calc(var(--strength) * 0.22) var(--hue));
+  --accent-foreground: oklch(0.92 calc(var(--strength) * 0.3) var(--hue));
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --chat: oklch(0.18 calc(var(--strength) * 0.05) var(--hue));
+  --bubble-out: oklch(0.36 calc(var(--strength) * 0.55) var(--hue));
+  --bubble-out-foreground: oklch(0.97 0.01 var(--hue));
+  --bubble-meta: oklch(0.8 0.03 var(--hue));
+}
+
+/* Pure black in the dark theme: an OLED screen switches those pixels off. */
+:root[data-true-black].dark {
+  --background: hsl(0 0% 0%);
+  --sidebar: hsl(0 0% 0%);
+  --chat: hsl(0 0% 0%);
+  --card: hsl(0 0% 5%);
+  --popover: hsl(0 0% 8%);
+  --secondary: hsl(0 0% 11%);
+  --muted: hsl(0 0% 11%);
+  --bubble-in: hsl(0 0% 11%);
+}
+
 @layer base {
   @media (pointer: coarse) {
     /* At least 16px (see the coarse-pointer rule further down); larger inherited text stays. */
@@ -279,7 +336,7 @@
   }
 
   ::selection {
-    background: hsl(43 96% 56% / 0.35);
+    background: color-mix(in oklab, var(--primary) 35%, transparent);
   }
 }
 

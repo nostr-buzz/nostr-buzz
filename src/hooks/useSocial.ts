@@ -601,7 +601,16 @@ export function useSocialNotifications() {
     { kinds: [COMMENT], '#p': [owner], limit: 150 },
     { kinds: [COMMENT], '#P': [owner], '#K': SOCIAL_REPOST_KINDS, limit: 150 },
   ] : [], 500);
-  const activity = useUndeleted(live.events, relays);
+  // What was here last time opens the page at once; the relays' answer joins it.
+  const storeName = `notifications:${owner ?? ''}`;
+  const stored = useMemo(() => owner ? loadStoredFeed(storeName) : [], [owner, storeName]);
+  const received = useMemo(() => stored.length ? newestFirst([...live.events, ...stored]) : live.events, [live.events, stored]);
+  useEffect(() => {
+    if (!owner || live.isLoading || !live.events.length) return;
+    const timer = setTimeout(() => saveStoredFeed(storeName, newestFirst([...live.events])), 1000);
+    return () => clearTimeout(timer);
+  }, [owner, live.isLoading, live.events, storeName]);
+  const activity = useUndeleted(received, relays);
   const revisions = useNotificationRevisions(activity, owner, relays, blocked);
   const followers = useNewFollowers(owner, relays);
   const { settings } = useChatSettings();
@@ -648,7 +657,7 @@ export function useSocialNotifications() {
     return [kept, folded];
   }, [items, outside]);
   const loadingZaps = !!user && zaps.isPending;
-  return { items: shown, filtered, checking, isLoading: live.isLoading || loadingZaps };
+  return { items: shown, filtered, checking, isLoading: !stored.length && (live.isLoading || loadingZaps) };
 }
 
 /** Notifications the spam filter looks at: words a stranger sent you. */

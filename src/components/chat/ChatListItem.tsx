@@ -1,4 +1,4 @@
-import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, type LucideIcon, MessageCircleDashed, Pin, PinOff, Trash2 } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, Folder, type LucideIcon, MessageCircleDashed, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -71,11 +71,13 @@ interface SwipeAction {
   undo?: () => void;
 }
 
-export function ChatListItem({ conversation, active, onMute, onDelete }: {
+export function ChatListItem({ conversation, active, onMute, onFolders, onDelete }: {
   conversation: Conversation;
   active: boolean;
   /** Ask for how long to mute this chat. */
   onMute: (conversation: Conversation) => void;
+  /** Choose the folders this chat is in. */
+  onFolders: (conversation: Conversation) => void;
   /** Ask before deleting this chat. */
   onDelete: (conversation: Conversation) => void;
 }) {
@@ -385,6 +387,12 @@ export function ChatListItem({ conversation, active, onMute, onDelete }: {
               <ContextMenuItem onSelect={() => markUnread(conversation.id)}>
                 <MessageCircleDashed />
                 {t('Mark as unread')}
+              </ContextMenuItem>
+            )}
+            {!conversation.isRequest && (
+              <ContextMenuItem onSelect={() => onFolders(conversation)}>
+                <Folder />
+                {t('Folders')}
               </ContextMenuItem>
             )}
             <ContextMenuItem onSelect={() => toggleArchive(conversation.id)}>

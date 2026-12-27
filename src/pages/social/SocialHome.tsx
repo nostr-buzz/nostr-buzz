@@ -14,6 +14,7 @@ import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { FeedsDialog } from '@/components/social/FeedsDialog';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
 import { PostComposer } from '@/components/social/PostComposer';
+import { TodayCard } from '@/components/social/TodayCard';
 import { WhoToFollow } from '@/components/social/WhoToFollow';
 import { WrappedCard } from '@/components/social/WrappedCard';
 import { SocialHeader } from '@/components/social/SocialLayout';
@@ -250,6 +251,7 @@ export default function SocialHome() {
         {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
         {/* Wider screens show it in the side column. */}
         {user && <WhoToFollow key={`suggest-${user.pubkey}`} inline className="lg:hidden" />}
+        {user && mode === 'following' && <TodayCard key={`today-${user.pubkey}`} pubkey={user.pubkey} />}
         {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
         <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">

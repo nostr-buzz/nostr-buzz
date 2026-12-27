@@ -2,6 +2,8 @@ import { createContext } from "react";
 
 import type { VideoEffects } from "@/lib/calls/videoEffects";
 import type { CaptionLanguage } from "@/lib/captions/languages";
+import type { AppIcon } from '@/lib/appIcon';
+import type { Accent, TextSize } from "@/lib/appearance";
 import type { ChatWallpaper, FiatCurrency } from "@/lib/chatWallpaper";
 import type { SavedFeed } from "@/lib/social/dvmFeeds";
 
@@ -52,6 +54,20 @@ export interface ChatSettings {
   /** Let people see when their messages were read (two ticks). */
   readReceipts: boolean;
   shareTyping: boolean;
+  /** The app's main colour. */
+  accent: Accent;
+  /** Pure black surfaces in the dark theme, for OLED screens (this device only). */
+  trueBlack: boolean;
+  /** The app's icon (this device only). */
+  appIcon: AppIcon;
+  /** Send how fast the app is here, without an account (this device only, off unless asked for). */
+  shareMetrics: boolean;
+  /** How large text is drawn (this device only). */
+  textSize: TextSize;
+  /** Alerts arrive without sound between `quietFrom` and `quietTo` (minutes after midnight). */
+  quietHours: boolean;
+  quietFrom: number;
+  quietTo: number;
   /** The background behind chats. */
   chatWallpaper: ChatWallpaper;
   /** The currency wallet amounts are also shown in. */

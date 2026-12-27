@@ -26,7 +26,7 @@ const count = (value: number) => new Intl.NumberFormat(locale()).format(value);
 type Profiles = ReadonlyMap<string, ContactProfile>;
 
 /** A pack's first faces, overlapping. */
-function FaceStack({ members, profiles, className }: { members: string[]; profiles: Profiles; className?: string }) {
+export function FaceStack({ members, profiles, className }: { members: string[]; profiles: Profiles; className?: string }) {
   return (
     <span aria-hidden="true" className={cn('flex shrink-0', className)}>
       {members.slice(0, FACES).map((pubkey, index) => {

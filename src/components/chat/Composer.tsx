@@ -43,7 +43,7 @@ import { putScheduledMessage } from '@/lib/dm/scheduledMessages';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, formatBytes, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
-import { videoCompressionSupported } from '@/lib/media/compress';
+import { editableMedia, videoCompressionSupported } from '@/lib/media/compress';
 import { decodeWaveform } from '@/lib/media/waveform';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
@@ -58,6 +58,7 @@ import { t, tf } from '@/lib/i18n';
 
 import { miniAppInviteText } from '@/lib/miniapps';
 
+const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MiniAppsDialog = lazy(() => import('@/components/miniapps/MiniAppsDialog'));
 const NewGameDialog = lazy(() => import('@/components/chat/NewGameDialog').then((module) => ({ default: module.NewGameDialog })));
 const MAX_SUGGESTIONS = 6;
@@ -629,7 +630,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
           <PendingFiles files={offered} onRemove={(index) => setOffered((current) => {
             const rest = current?.filter((_, position) => position !== index);
             return rest?.length ? rest : undefined;
-          })} />
+          })} onReplace={(before, after) => setOffered((current) => current?.map(file => file === before ? after : file))} />
         )}
 
         {voice.phase === 'review' && voice.review ? (
@@ -835,9 +836,11 @@ function LocalPicture({ file, className }: { file: File; className?: string }) {
 }
 
 /** Pasted, dropped or picked files above the box, each with its own remove button, until Send. */
-function PendingFiles({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
+function PendingFiles({ files, onRemove, onReplace }: { files: File[]; onRemove: (index: number) => void; onReplace: (before: File, after: File) => void }) {
   const single = files.length === 1;
+  const [editing, setEditing] = useState<File>();
   return (
+    <>
     <ScrollArea asChild axis="x">
       <ul aria-label={t('Files to send')} className="mb-1 flex gap-2 px-2 pt-2 pb-1">
         {files.map((file, index) => (
@@ -853,6 +856,12 @@ function PendingFiles({ files, onRemove }: { files: File[]; onRemove: (index: nu
                 </div>
               </div>
             )}
+            {editableMedia(file) && (
+              <button type="button" onClick={() => setEditing(file)} aria-label={tf('Edit {name}', { name: file.name })} title={t('Edit')}
+                className="absolute start-1.5 bottom-1.5 grid size-8 place-items-center rounded-full bg-black/60 text-white before:absolute before:-inset-1.5 before:content-[''] hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+                <Pencil className="size-4" />
+              </button>
+            )}
             <button type="button" onClick={() => onRemove(index)} aria-label={tf('Remove {name}', { name: file.name })}
               className="absolute -end-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background shadow-sm ring-2 ring-background before:absolute before:-inset-2.5 before:content-[''] focus-visible:ring-ring focus-visible:outline-none">
               <X className="size-3.5" />
@@ -861,6 +870,12 @@ function PendingFiles({ files, onRemove }: { files: File[]; onRemove: (index: nu
         ))}
       </ul>
     </ScrollArea>
+    {editing && (
+      <Suspense fallback={null}>
+        <MediaEditor file={editing} onDone={(file) => onReplace(editing, file)} onClose={() => setEditing(undefined)} />
+      </Suspense>
+    )}
+    </>
   );
 }
 

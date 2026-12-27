@@ -9,14 +9,18 @@ export function isHls(url: string): boolean {
 
 type HlsError = { fatal: boolean; type: string };
 
+/** Safari plays HLS itself, and well. Newer Chrome says it can too, but fails on many live streams. */
+const playsHls = (element: HTMLVideoElement) =>
+  'WebKitPlaybackTargetAvailabilityEvent' in window && !!element.canPlayType('application/vnd.apple.mpegurl');
+
 /**
- * Point a video element at a stream or file. HLS plays natively where the browser can (Safari),
- * else through hls.js, loaded only then. Returns a cleanup that stops loading.
+ * Point a video element at a stream or file. HLS plays natively in Safari, else through hls.js,
+ * loaded only then. Returns a cleanup that stops loading.
  */
 export function attachVideoSource(element: HTMLVideoElement, src: string, { live = false, onFatal }: { live?: boolean; onFatal: () => void }): () => void {
   let cancelled = false;
   let destroy: (() => void) | undefined;
-  if (isHls(src) && !element.canPlayType('application/vnd.apple.mpegurl')) {
+  if (isHls(src) && !playsHls(element)) {
     import('hls.js/light').then(({ default: Hls }) => {
       if (cancelled) return;
       if (!Hls.isSupported()) {

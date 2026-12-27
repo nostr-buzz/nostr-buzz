@@ -2,7 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { HeaderBack } from '@/components/HeaderBack';
 import { StreamCardsSkeleton as CardsSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
-import { Eye, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Zap } from 'lucide-react';
+import { Eye, Link2, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Video, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { LoginArea } from '@/components/auth/LoginArea';
 import { MessageText } from '@/components/chat/MessageText';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
+import { BroadcastCamera } from '@/components/social/BroadcastCamera';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -34,6 +35,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
 import { attachVideoSource, isHls } from '@/lib/media/hls';
+import { canBroadcast, openCamera, setBroadcastStream, startBroadcast, stopBroadcast, useBroadcast } from '@/lib/social/broadcast';
 import { type LiveStream, liveRoute } from '@/lib/social/live';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
@@ -164,6 +166,15 @@ export function LivePage() {
 
 function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const goLive = useGoLive();
+  const { user } = useCurrentUser();
+  const broadcast = useBroadcast();
+  // Already live from here: a second stream can only come from another app.
+  const [own] = useState(() => canBroadcast() && broadcast.phase === 'off');
+  const [from, setFrom] = useState<'camera' | 'link'>(own ? 'camera' : 'link');
+  const [cameraError, setCameraError] = useState('');
+  const [starting, setStarting] = useState(false);
+  const camera = from === 'camera';
+  const busy = starting || goLive.isPending;
   const navigate = useNavigate();
   const { toast } = useToast();
   const [title, setTitle] = useState('');
@@ -174,43 +185,86 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
   const ids = { title: useId(), link: useId(), about: useId(), image: useId(), tags: useId() };
   const streaming = sanitizeUrl(link);
   const cover = image.trim() ? sanitizeUrl(image) : undefined;
-  const ready = !!title.trim() && !!streaming && (!image.trim() || !!cover);
-  const discard = useDiscardPrompt([title, link, about, image, tags].some(value => value.trim()), () => onOpenChange(false));
+  const ready = !!title.trim() && (camera ? broadcast.phase === 'preview' : !!streaming) && (!image.trim() || !!cover);
+  const discard = useDiscardPrompt([title, link, about, image, tags].some(value => value.trim()), () => {
+    if (own) stopBroadcast();
+    onOpenChange(false);
+  });
 
-  const submit = (event: FormEvent) => {
+  const turnOn = () => {
+    setCameraError('');
+    openCamera().catch((error: Error) => setCameraError(error.message));
+  };
+  useEffect(() => {
+    if (own) openCamera().catch((error: Error) => setCameraError(error.message));
+  }, [own]);
+
+  const choose = (next: 'camera' | 'link') => {
+    if (next === from) return;
+    setFrom(next);
+    if (next === 'camera') turnOn();
+    else stopBroadcast();
+  };
+
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!ready || !streaming) return;
+    if (!ready || !user || busy) return;
     const hashtags = [...new Set(tags.split(/[\s,#]+/).map((tag) => tag.trim().toLowerCase()).filter((tag) => /^[\p{L}\p{N}_-]{1,40}$/u.test(tag)))].slice(0, 8);
-    goLive.mutate({ title: title.trim(), summary: about.trim(), image: cover, streaming, hashtags }, {
-      onSuccess: (stream) => {
-        onOpenChange(false);
-        navigate(liveRoute(stream));
-      },
-      onError: (error) => toast({ title: t("Couldn't go live"), description: error.message, variant: 'destructive' }),
-    });
+    setStarting(true);
+    try {
+      const address = camera ? await startBroadcast(user.signer) : streaming;
+      if (!address) return;
+      const stream = await goLive.mutateAsync({ title: title.trim(), summary: about.trim(), image: cover, streaming: address, hashtags });
+      if (camera) setBroadcastStream(stream);
+      onOpenChange(false);
+      navigate(liveRoute(stream));
+    } catch (error) {
+      toast({ title: t("Couldn't go live"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+      // Sent, but announced to nobody: off again, with the camera back for another try.
+      if (camera) {
+        stopBroadcast();
+        turnOn();
+      }
+    } finally {
+      setStarting(false);
+    }
   };
 
   return (
     <>
-    <Dialog open onOpenChange={open => { if (!open && !goLive.isPending) discard.close(); }}>
+    <Dialog open onOpenChange={open => { if (!open && !busy) discard.close(); }}>
       <DialogContent>
-        <form onSubmit={submit} className="contents">
+        <form onSubmit={(event) => void submit(event)} className="contents">
           <DialogHeader>
             <DialogTitle>{t('Go live')}</DialogTitle>
-            <DialogDescription>{t('Stream from OBS or any app that gives an HLS link (.m3u8).')}</DialogDescription>
+            <DialogDescription>{camera ? t('Up to 3 hours. Nothing is recorded.') : t('Stream from OBS or any app that gives an HLS link (.m3u8).')}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
+            {own && (
+              <div role="group" aria-label={t('Stream from')} className="grid grid-cols-2 gap-2">
+                <Button type="button" variant={camera ? 'default' : 'outline'} aria-pressed={camera} disabled={busy} onClick={() => choose('camera')}><Video aria-hidden="true" /> {t('This device')}</Button>
+                <Button type="button" variant={camera ? 'outline' : 'default'} aria-pressed={!camera} disabled={busy} onClick={() => choose('link')}><Link2 aria-hidden="true" /> {t('Another app')}</Button>
+              </div>
+            )}
+            {camera && (cameraError ? (
+              <div role="alert" className="grid aspect-video place-items-center rounded-2xl bg-muted p-6 text-center">
+                <div>
+                  <p>{cameraError}</p>
+                  <Button type="button" variant="outline" size="sm" className="mt-3 rounded-full" onClick={turnOn}><RotateCcw aria-hidden="true" /> {t('Try again')}</Button>
+                </div>
+              </div>
+            ) : <BroadcastCamera className="rounded-2xl" />)}
             <div className="space-y-2">
               <Label htmlFor={ids.title}>{t('Title')}</Label>
               <Input id={ids.title} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required dir="auto" />
             </div>
-            <div className="space-y-2">
+            {!camera && <div className="space-y-2">
               <Label htmlFor={ids.link}>{t('Stream link')}</Label>
               <Input id={ids.link} value={link} onChange={(event) => setLink(event.target.value)} inputMode="url" dir="ltr" required
                 placeholder="https://…/live.m3u8" aria-invalid={!!link.trim() && !streaming} />
               {!!link.trim() && !streaming && <p className="text-sm text-destructive">{t('Use an https link.')}</p>}
               {!!streaming && !isHls(streaming) && <p className="text-sm text-muted-foreground">{t('Not an .m3u8 link. It may not play everywhere.')}</p>}
-            </div>
+            </div>}
             <div className="space-y-2">
               <Label htmlFor={ids.about}>{t('About')} <span className="font-normal text-muted-foreground">{t('(optional)')}</span></Label>
               <Textarea id={ids.about} value={about} onChange={(event) => setAbout(event.target.value)} maxLength={1000} rows={2} dir="auto" />
@@ -225,9 +279,9 @@ function GoLiveDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={goLive.isPending} onClick={discard.close}>{t('Cancel')}</Button>
-            <Button type="submit" disabled={!ready || goLive.isPending}>
-              {goLive.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Radio aria-hidden="true" />} {t('Go live')}
+            <Button type="button" variant="outline" disabled={busy} onClick={discard.close}>{t('Cancel')}</Button>
+            <Button type="submit" disabled={!ready || busy}>
+              {busy ? <Loader2 className="motion-safe:animate-spin" /> : <Radio aria-hidden="true" />} {t('Go live')}
             </Button>
           </DialogFooter>
         </form>
@@ -272,6 +326,8 @@ function StreamPlayer({ src, poster, live }: { src: string; poster?: string; liv
 }
 
 function StreamScreen({ stream }: { stream: LiveStream }) {
+  const broadcast = useBroadcast();
+  if (stream.status === 'live' && broadcast.watch && broadcast.watch === stream.streaming) return <BroadcastCamera />;
   const source = stream.status === 'live' ? stream.streaming : stream.status === 'ended' ? stream.recording : undefined;
   if (source) return <StreamPlayer key={source} src={source} poster={stream.image} live={stream.status === 'live'} />;
   return (
@@ -365,6 +421,7 @@ function StreamView({ stream }: { stream: LiveStream }) {
 
 function EndStreamButton({ stream }: { stream: LiveStream }) {
   const end = useEndStream(stream);
+  const broadcast = useBroadcast();
   const { toast } = useToast();
   return (
     <AlertDialog>
@@ -380,9 +437,12 @@ function EndStreamButton({ stream }: { stream: LiveStream }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={() => end.mutate(undefined, {
+          <AlertDialogAction onClick={() => {
+            if (broadcast.watch && broadcast.watch === stream.streaming) stopBroadcast();
+            end.mutate(undefined, {
             onError: (error) => toast({ title: t("Couldn't end it"), description: error.message, variant: 'destructive' }),
-          })}>{t('End stream')}</AlertDialogAction>
+            });
+          }}>{t('End stream')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

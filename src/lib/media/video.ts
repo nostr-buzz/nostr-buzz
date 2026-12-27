@@ -6,7 +6,9 @@
  */
 import { ALL_FORMATS, BlobSource, BufferTarget, canEncodeVideo, Conversion, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
 
+import { t } from '@/lib/i18n';
 import { videoCompressionSupported } from '@/lib/media/compress';
+import { type Edits, marksLayer } from '@/lib/media/edit';
 
 /** Longest side after compression: 720p. */
 const MAX_EDGE = 1280;
@@ -87,6 +89,71 @@ export async function compressVideo(file: File, { signal, onProgress }: Compress
     if (signal?.aborted) throw signal.reason ?? error;
     // A format or codec this browser can't handle: send the original.
     return file;
+  } finally {
+    input.dispose();
+  }
+}
+
+export interface VideoEdit {
+  edits: Edits;
+  /** Seconds. */
+  start: number;
+  end: number;
+  muted: boolean;
+}
+
+/** The video with its edits made: shorter, cropped, silent, with drawing and words on every frame. */
+export async function editVideo(file: File, { edits, start, end, muted }: VideoEdit, { signal, onProgress }: CompressVideoOptions = {}): Promise<File> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    if (!video) throw new Error(t("Couldn't edit this video."));
+    const { crop } = edits;
+    const cropped = { left: Math.round(crop.x * video.displayWidth), top: Math.round(crop.y * video.displayHeight), width: even(crop.width * video.displayWidth), height: even(crop.height * video.displayHeight) };
+    const scale = Math.min(1, MAX_EDGE / Math.max(cropped.width, cropped.height));
+    const width = even(cropped.width * scale);
+    const height = even(cropped.height * scale);
+    const layer = marksLayer(edits, width, height);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    const target = new BufferTarget();
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    const conversion = await Conversion.init({
+      input,
+      output,
+      tracks: 'primary',
+      trim: { start, end },
+      video: {
+        crop: cropped, width, height, fit: 'fill', codec: 'avc', quality: new Quality({ bitrate: TARGET_BITRATE }), forceTranscode: true, allowTransformationMetadata: false,
+        ...(layer && context ? {
+          process: (sample) => {
+            sample.draw(context, 0, 0, width, height);
+            context.drawImage(layer, 0, 0);
+            return canvas;
+          },
+          processedWidth: width,
+          processedHeight: height,
+        } : {}),
+      },
+      audio: muted ? { discard: true } : undefined,
+      tags: { creationTime: new Date() },
+      showWarnings: false,
+    });
+    const lostAudio = !muted && conversion.discardedTracks.some(({ track }) => track.isAudioTrack());
+    if (!conversion.isValid || lostAudio) throw new Error(t("Couldn't edit this video."));
+    const stop = () => void conversion.cancel();
+    signal?.addEventListener('abort', stop, { once: true });
+    if (onProgress) conversion.onProgress = (progress) => onProgress(Math.min(1, Math.max(0, progress)));
+    try {
+      await conversion.execute();
+    } finally {
+      signal?.removeEventListener('abort', stop);
+    }
+    signal?.throwIfAborted();
+    if (!target.buffer) throw new Error(t("Couldn't edit this video."));
+    return new File([target.buffer], `${file.name.replace(/\.[^./\\]+$/, '') || 'video'}.mp4`, { type: 'video/mp4', lastModified: Date.now() });
   } finally {
     input.dispose();
   }

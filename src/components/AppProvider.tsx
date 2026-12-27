@@ -1,10 +1,13 @@
-import { ReactNode, useLayoutEffect, useSyncExternalStore } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 // zod's small build: this loads with the first screen, which should stay light.
 import * as z from 'zod/mini';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
 import { BACKGROUNDS, FACE_FILTERS, LOOKS, NO_VIDEO_EFFECTS } from '@/lib/calls/videoEffects';
 import { CAPTION_LANGUAGE_CODES } from '@/lib/captions/languages';
+import { ACCENTS, TEXT_SCALE, TEXT_SIZES } from '@/lib/appearance';
+import { APP_ICONS, applyAppIcon } from '@/lib/appIcon';
+import { setMetricsSharing } from '@/lib/metrics';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 import { isSavedFeed, MAX_SAVED_FEEDS, type SavedFeed } from '@/lib/social/dvmFeeds';
 
@@ -50,6 +53,14 @@ const ChatSettingsSchema = z.partial(z.object({
   notificationSound: z.boolean(),
   readReceipts: z.boolean(),
   shareTyping: z.boolean(),
+  accent: z.catch(z.enum(ACCENTS), 'honey'),
+  trueBlack: z.boolean(),
+  appIcon: z.catch(z.enum(APP_ICONS), 'classic'),
+  shareMetrics: z.boolean(),
+  textSize: z.catch(z.enum(TEXT_SIZES), 'normal'),
+  quietHours: z.boolean(),
+  quietFrom: z.int().check(z.gte(0), z.lte(1439)),
+  quietTo: z.int().check(z.gte(0), z.lte(1439)),
   chatWallpaper: z.catch(z.enum(CHAT_WALLPAPERS), 'honeycomb'),
   currency: z.catch(z.enum(FIAT_CURRENCIES), 'USD'),
   edgeToEdge: z.boolean(),
@@ -111,6 +122,17 @@ export function AppProvider(props: AppProviderProps) {
   const config = { ...defaultConfig, ...rawConfig };
 
   const resolvedTheme = useApplyTheme(config.theme);
+  const { accent = 'honey', trueBlack = false, textSize = 'normal', appIcon = 'classic', shareMetrics = false } = config.chat ?? {};
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (accent === 'honey') delete root.dataset.accent;
+    else root.dataset.accent = accent;
+    root.toggleAttribute('data-true-black', trueBlack);
+    root.style.fontSize = TEXT_SCALE[textSize];
+    syncThemeColor();
+  }, [accent, trueBlack, textSize]);
+  useLayoutEffect(() => applyAppIcon(appIcon), [appIcon]);
+  useEffect(() => setMetricsSharing(shareMetrics), [shareMetrics]);
   const appContextValue: AppContextType = {
     resolvedTheme,
     config,

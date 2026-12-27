@@ -40,7 +40,7 @@ export async function lookupNip05Name(pubkey: string, signal?: AbortSignal): Pro
   return typeof body.name === 'string' ? body.name : null;
 }
 
-async function signedPost<T>(path: string, payload: Record<string, unknown>, signer: NostrSigner): Promise<T> {
+export async function signedPost<T>(path: string, payload: Record<string, unknown>, signer: NostrSigner): Promise<T> {
   const url = `${PUSH_SERVER}${path}`;
   const authorization = await signedToken(url, 'POST', (template) => signer.signEvent(template), true, payload);
   const response = await fetch(url, {

@@ -7,7 +7,7 @@ import { ToastAction } from '@/components/ui/toast';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useQuickZap } from '@/hooks/useQuickZap';
-import { type MySubscription, rememberPayment, useMySubscriptions } from '@/hooks/useSubscriptions';
+import { lastPaidHere, type MySubscription, rememberPayment, useMySubscriptions } from '@/hooks/useSubscriptions';
 import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -16,13 +16,22 @@ import { readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcPaymentRejectedError } from '@/lib/wallet/nwc';
 import { DailyLimitError } from '@/lib/wallet/paymentActivity';
 import { walletInvoiceState } from '@/lib/wallet/invoiceState';
-import { AUTO_RENEW_LIMIT, isDue } from '@/lib/social/subscriptions';
+import { AUTO_RENEW_LIMIT, isDue, PERIOD, RENEW_AHEAD } from '@/lib/social/subscriptions';
 
 const TRY_PREFIX = 'nostr-buzz:subscription-try:';
 /** A renewal that failed is tried again after this long. */
 const RETRY_AFTER = 12 * 3600;
 /** Look again this often, as paid time runs out without anything new from the relays. */
 const CHECK_MS = 30 * 60_000;
+
+/**
+ * A renewal follows a payment this device made, and never comes sooner than a period after it.
+ * A creator's receipts alone can't start one: their own service signs those.
+ */
+function mayRenew({ subscription }: MySubscription, now: number): boolean {
+  const last = lastPaidHere(subscription.id, subscription.sats);
+  return last !== undefined && now - last >= PERIOD - RENEW_AHEAD;
+}
 
 /** The last renewal tried here: for which paid time, and when. */
 function lastTry(id: string): { until: number; at: number; invoice?: string } | undefined {
@@ -74,7 +83,7 @@ export function SubscriptionsRunner() {
     const now = nowSeconds();
     let paid = false;
     for (const member of list) {
-      if (!member.offered || member.paidUntil <= 0 || !isDue(member, now) || now - member.paidUntil > AUTO_RENEW_LIMIT) continue;
+      if (!member.offered || member.paidUntil <= 0 || !isDue(member, now) || now - member.paidUntil > AUTO_RENEW_LIMIT || !mayRenew(member, now)) continue;
       const { subscription } = member;
       const tried = lastTry(subscription.id);
       if (tried?.until === member.paidUntil) {

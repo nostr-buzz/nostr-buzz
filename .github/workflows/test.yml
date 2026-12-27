@@ -1,0 +1,41 @@
+name: Tests
+
+# Every pull request runs what the release runs (`npm test`), before it can reach main. The parts
+# don't depend on each other, so they run side by side.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Types and lint
+            run: npx tsc --noEmit && npx eslint
+          - name: Unit tests
+            run: npx vitest run --reporter=dot --silent
+          - name: Push server tests
+            run: node --test push-server/test/received-messages.js push-server/test/declarative-push.js push-server/test/network.js push-server/test/spark-proof.js
+          # The app as people get it, in Chrome, on a computer's and a phone's screen (e2e/).
+          - name: Browser tests (computer)
+            run: npx vite build -l error && npx playwright test --project=computer
+          - name: Browser tests (phone)
+            run: npx vite build -l error && npx playwright test --project=phone
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: ${{ matrix.run }}

@@ -154,6 +154,14 @@ endpoints:
       - "[BODY].offline == 0"
     alerts: *alert
 
+  # No stream has this name, so a working server answers 404 (Caddy answers 502 when it is down).
+  - name: Live video
+    group: Calls
+    url: https://push.nostr.buzz/live/hls/up/index.m3u8
+    conditions:
+      - "[STATUS] == 404"
+    alerts: *alert
+
   # The server runs the newest tested commit (server-update.py).
   - name: Updates
     group: Server

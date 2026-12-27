@@ -4,6 +4,7 @@ import type { RoomInvite, RoomPhase } from '@/lib/calls/roomKeys';
 import type { CallSignalType } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import type { ChatEffect } from '@/lib/dm/conversation';
+import type { ChatFolder } from '@/lib/dm/folders';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
 import type { SyncedChatPrefs } from '@/lib/settingsSync';
@@ -91,6 +92,12 @@ export interface DMContextValue {
   toggleMute(conversationId: string): void;
   isPinned(conversationId: string): boolean;
   togglePin(conversationId: string): void;
+  /** The user's own chat folders, in order. */
+  folders: ChatFolder[];
+  /** Add a folder, or change the one with this id. */
+  saveFolder(folder: ChatFolder): void;
+  /** Remove a folder. Its chats stay. */
+  deleteFolder(id: string): void;
   isArchived(conversationId: string): boolean;
   toggleArchive(conversationId: string): void;
   isStarred(messageId: string): boolean;

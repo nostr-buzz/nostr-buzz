@@ -19,3 +19,11 @@ public/.well-known/
 # Generated, pinned Buzz Connect engine
 desktop/.noscat-build/
 desktop/src-tauri/binaries/
+
+# Browser tests
+test-results
+playwright-report
+
+# Xcode's own files
+xcuserdata
+ios/*.xcodeproj/project.xcworkspace

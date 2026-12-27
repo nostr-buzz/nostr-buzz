@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type WheelEvent as ReactWheelEvent,
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -29,6 +30,30 @@ interface View {
   x: number;
   y: number;
 }
+/** Where a picture sat on the page before it opened. */
+export interface PictureOrigin { x: number; y: number; width: number; height: number }
+
+/** Grow the picture from its place on the page to its place in the viewer. */
+function growFrom(image: HTMLImageElement, origin: PictureOrigin): void {
+  if (!image.animate || !image.naturalWidth || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = image.getBoundingClientRect();
+  // `object-contain`: the picture itself can be smaller than its box.
+  const fit = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+  const width = image.naturalWidth * fit;
+  const height = image.naturalHeight * fit;
+  if (!width || !height) return;
+  const scale = Math.max(origin.width / width, origin.height / height);
+  const x = origin.x + origin.width / 2 - (box.x + box.width / 2);
+  const y = origin.y + origin.height / 2 - (box.y + box.height / 2);
+  // The page showed a cropped picture: start with the same crop, and open it up on the way.
+  const cropX = Math.max(0, (box.width - origin.width / scale) / 2);
+  const cropY = Math.max(0, (box.height - origin.height / scale) / 2);
+  image.animate([
+    { transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`, clipPath: `inset(${cropY}px ${cropX}px round ${12 / scale}px)` },
+    { transform: 'none', clipPath: 'inset(0px 0px round 0px)' },
+  ], { duration: 280, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+}
+
 const RESET: View = { scale: 1, x: 0, y: 0 };
 
 function ViewerButton({ label, onClick, disabled, children, className }: { label: string; onClick?: () => void; disabled?: boolean; children: ReactNode; className?: string }) {
@@ -56,9 +81,11 @@ function Preload({ item }: { item: ViewerItem }) {
 }
 
 /** Shows pictures and videos full screen, inside the app. */
-export function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; start: number; onClose: () => void }) {
+export function MediaViewer({ items, start, origin, onClose }: { items: ViewerItem[]; start: number; origin?: PictureOrigin; onClose: () => void }) {
   const [index, setIndex] = useState(start);
   const [fade, setFade] = useState(0);
+  // Only the first picture grows out of the page; the ones swiped to just appear.
+  const [grow, setGrow] = useState(origin);
   const content = useRef<HTMLDivElement>(null);
   const count = items.length;
   const item = items[index];
@@ -107,7 +134,7 @@ export function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; st
             event.preventDefault();
             content.current?.focus();
           }}
-          className="fixed inset-0 z-[60] text-white outline-none duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          className={cn('fixed inset-0 z-[60] text-white outline-none duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0', !origin && 'data-[state=open]:zoom-in-95')}
         >
           <DialogPrimitive.Title className="sr-only">
             {item.kind === 'video'
@@ -118,7 +145,7 @@ export function MediaViewer({ items, start, onClose }: { items: ViewerItem[]; st
 
           <div className="absolute inset-0">
             {item.kind === 'image' ? (
-              <ImageStage key={index} media={media} preview={peekBlobUrl(item.src, smaller)} onSwipe={go} onClose={onClose} onFade={setFade} />
+              <ImageStage key={index} media={media} preview={peekBlobUrl(item.src, smaller)} onSwipe={go} onClose={onClose} onFade={setFade} origin={grow} onGrown={() => setGrow(undefined)} />
             ) : (
               <VideoStage key={index} media={media} />
             )}
@@ -224,6 +251,8 @@ function ImageStage({
   onSwipe,
   onClose,
   onFade,
+  origin,
+  onGrown,
 }: {
   media: BlobMedia;
   /** A smaller copy already in memory, shown until the original arrives. */
@@ -231,7 +260,17 @@ function ImageStage({
   onSwipe: (step: number) => void;
   onClose: () => void;
   onFade: (amount: number) => void;
+  origin?: PictureOrigin;
+  onGrown: () => void;
 }) {
+  const picture = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  // After the loaded picture has its final size, and before it is painted there.
+  useLayoutEffect(() => {
+    if (!loaded || !origin || !picture.current) return;
+    growFrom(picture.current, origin);
+    onGrown();
+  }, [loaded, origin, onGrown]);
   const stage = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture>({ moved: false });
@@ -386,10 +425,12 @@ function ImageStage({
     >
       {shown ? (
         <img
+          ref={picture}
           src={shown}
           alt=""
           draggable={false}
           onLoad={(event) => {
+            setLoaded(true);
             const { naturalWidth, naturalHeight } = event.currentTarget;
             if (!media.src) setPreviewFit(naturalWidth >= 1280 || naturalHeight >= 2560 ? 'stretch' : 'natural');
           }}

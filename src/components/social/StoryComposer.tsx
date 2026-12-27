@@ -1,9 +1,10 @@
 import { Switch } from '@/components/ui/switch';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Camera, Check, Earth, ImagePlus, Loader2, LockKeyhole, Video, X } from 'lucide-react';
+import { Camera, Check, Earth, ImagePlus, Loader2, LockKeyhole, Pencil, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 
+import { editableMedia } from '@/lib/media/compress';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,8 @@ import { displayName, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { STORY_HOURS, STORY_MEDIA_LIMIT, STORY_TEXT_LIMIT, storyFilterStyle, storyMediaType, type StoryFilter, type StorySlide } from '@/lib/social/stories';
 import { cn } from '@/lib/utils';
+
+const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 
 const backgrounds = [
   { color: '#78350f', label: t('Amber') },
@@ -129,6 +132,7 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
   const chooser = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [file, setFile] = useState<File>();
+  const [editing, setEditing] = useState(false);
   const [background, setBackground] = useState(backgrounds[0].color);
   const [filter, setFilter] = useState<StoryFilter>('original');
   const [hours, setHours] = useState(24);
@@ -231,6 +235,12 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
               </div>
               <figcaption className="flex items-center gap-2 ps-3 pe-1 text-sm text-muted-foreground">
                 <span dir="auto" className="min-w-0 flex-1 truncate">{file.name}</span>
+                {editableMedia(file) && (
+                  <Button type="button" variant="ghost" size="icon" className="rounded-full" disabled={busy}
+                    aria-label={tf('Edit {name}', { name: file.name })} title={t('Edit')} onClick={() => setEditing(true)}>
+                    <Pencil aria-hidden="true" />
+                  </Button>
+                )}
                 <Button type="button" variant="ghost" size="icon" className="rounded-full" disabled={busy}
                   aria-label={storyMediaType(file.type) === 'video' ? t('Remove video') : t('Remove photo')}
                   onClick={() => {
@@ -243,6 +253,11 @@ function ComposerForm({ owner, onClose, onPublished }: ComposerProps & { owner?:
                   <X aria-hidden="true" />
                 </Button>
               </figcaption>
+              {editing && (
+                <Suspense fallback={null}>
+                  <MediaEditor file={file} onDone={chooseFile} onClose={() => setEditing(false)} />
+                </Suspense>
+              )}
             </figure>
           )}
           <ScrollArea asChild className="w-full">

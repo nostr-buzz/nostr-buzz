@@ -1,19 +1,19 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
-import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { language } from '@/lib/i18n';
+import { type QuietHours, quietHoursOf } from '@/lib/quietHours';
 import type { PushLanguage } from '@/lib/push/words';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
-import { type GroupKeys, type GroupView, toHex } from '@/lib/groups/groups';
+import { type GroupKeys, type GroupView } from '@/lib/groups/groups';
 import {
   getDelivery,
   isIOS,
@@ -65,21 +65,6 @@ interface PushSyncInput {
   totalUnread: number;
 }
 
-/** The secret key of an nsec login (already stored on this device), as hex. */
-function useLocalSecret(me: string | undefined): string | undefined {
-  const { logins } = useNostrLogin();
-  return useMemo(() => {
-    const login = logins[0];
-    if (!me || !login || login.pubkey !== me || login.type !== 'nsec') return undefined;
-    try {
-      const decoded = nip19.decode(login.data.nsec);
-      return decoded.type === 'nsec' ? toHex(decoded.data) : undefined;
-    } catch {
-      return undefined;
-    }
-  }, [logins, me]);
-}
-
 /**
  * Keeps notifications working for the signed-in account: mirrors what the service worker
  * needs to decrypt and label a push, registers this device with the push server, opens
@@ -100,7 +85,8 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   const navigate = useNavigate();
   const secret = useLocalSecret(me);
   const previousPolicy = useRef('');
-  const policy = JSON.stringify([me, !!secret, settings.notifications, settings.notificationPreviews, settings.notificationSound, issuerKey, socialRelays, blocked]);
+  const quietKey = JSON.stringify(quietHoursOf(settings) ?? null);
+  const policy = JSON.stringify([me, !!secret, settings.notifications, settings.notificationPreviews, settings.notificationSound, quietKey, issuerKey, socialRelays, blocked]);
 
   // A tapped notification asks the already open app to show a chat.
   useEffect(() => {
@@ -163,6 +149,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
         enabled: settings.notifications,
         previews: settings.notificationPreviews,
         sound: settings.notificationSound,
+        ...(quietKey !== 'null' && { quiet: JSON.parse(quietKey) as QuietHours }),
         buzzFromStrangers: settings.buzzFromStrangers,
         ...(settings.mentionsFromFollowsOnly && { mentionFollows: [...follows].filter((pubkey) => !blocked.includes(pubkey)) }),
         muted,
@@ -186,7 +173,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, queryClient, issuerKey, policy, socialRelays]);
+  }, [me, secret, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

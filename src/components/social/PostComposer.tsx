@@ -3,7 +3,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Pencil, Smile, Split, Target, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -67,7 +67,7 @@ import {
 } from '@/lib/social/postQueue';
 import { altTextOf, withAltText } from '@/lib/media/altText';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
-import { prepareUpload } from '@/lib/media/compress';
+import { editableMedia, prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { displayName } from '@/lib/format';
 import { activeMentionQuery, type Mention } from '@/lib/mentions';
@@ -76,6 +76,8 @@ import { cn } from '@/lib/utils';
 
 import type { Gif } from '@/lib/gifs';
 import { locale, t, tf } from '@/lib/i18n';
+
+const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MAX_ATTACHMENTS = 4;
 /**
  * Where the counter ring is full, as on X. Nostr has no limit of its own, so this is only a
@@ -239,6 +241,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const { settings: chatSettings } = useChatSettings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [editingMedia, setEditingMedia] = useState<{ id: string; file: File }>();
   // On a page the composer is one quiet line until it is used: its tools show with focus.
   const [focused, setFocused] = useState(!!autoFocus);
   const pressedInside = useRef(false);
@@ -310,10 +313,11 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     element.style.height = `${Math.min(element.scrollHeight, 320)}px`;
   }, [text, preview, focused]);
 
-  const addFiles = async (files: File[]) => {
+  /** `instead`: the attachment that these files take the place of, after an edit. */
+  const addFiles = async (files: File[], instead?: { id: string }) => {
     if (busy || uploadLock.current || !files.length) return;
     const media = files.filter(file => file.type.startsWith('image/') || safeMediaType(file.type, 'video') !== 'application/octet-stream');
-    const available = MAX_ATTACHMENTS - attachments.length;
+    const available = MAX_ATTACHMENTS - attachments.length + (instead ? 1 : 0);
     if (media.length < files.length) toast({ title: t('Choose a photo or a supported video file') });
     const withinLimit = media.filter(file => file.size <= MAX_MEDIA_BYTES[file.type.startsWith('image/') ? 'image' : 'video']);
     if (withinLimit.length < media.length) {
@@ -324,7 +328,9 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     if (!batch.length) return;
     uploadLock.current = true;
     setUploading(true);
-    setAttachments(current => [...current, ...batch]);
+    setAttachments(current => instead
+      ? current.flatMap(item => item.id === instead.id ? batch : [item])
+      : [...current, ...batch]);
     try {
       for (const { id, file } of batch) {
         const controller = new AbortController();
@@ -647,6 +653,13 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             </ScrollArea>
             {!preview && <MentionList id={mentionListId} people={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />}
 
+            {editingMedia && (
+              <Suspense fallback={null}>
+                <MediaEditor file={editingMedia.file} onClose={() => setEditingMedia(undefined)} onDone={(file) => {
+                  void addFiles([file], { id: editingMedia.id });
+                }} />
+              </Suspense>
+            )}
             {attachments.length > 0 && (
               <div className="media-gallery mt-2">
                 {attachments.map(({ id, file, name, type, uploaded, progress }) => {
@@ -671,6 +684,12 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                             aria-label={alt ? t('Edit photo description') : t('Describe photo')}
                             className="h-8 shrink-0 gap-1 rounded-full px-2.5 text-xs font-bold tracking-wide">
                             {alt && <Check aria-hidden="true" className="size-3.5" />}ALT
+                          </Button>
+                        )}
+                        {file && editableMedia(file) && (
+                          <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={busy || uploading}
+                            aria-label={tf('Edit {name}', { name })} title={t('Edit')} onClick={() => setEditingMedia({ id, file })}>
+                            <Pencil className="size-4" />
                           </Button>
                         )}
                         <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
