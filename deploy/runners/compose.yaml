@@ -12,14 +12,19 @@ x-runner: &runner
   security_opt: ["no-new-privileges:true"]
   networks: [jobs]
   # The site, messages and calls come first: jobs only get what those leave, and if memory runs out
-  # a job is stopped, never a service.
-  cpus: 2.5
+  # a job is stopped, never a service. A job may use 7 of the 8
+  # processors when the other runners are idle; the last one is never used by jobs.
+  cpuset: "0-6"
   cpu_shares: 128
   mem_limit: 6g
   memswap_limit: 6g
   oom_score_adj: 800
   pids_limit: 4096
   shm_size: 1g
+  environment:
+    # Tests count the server's processors, not a runner's share: too many at once time out.
+    VITEST_MAX_WORKERS: 4
+    CARGO_BUILD_JOBS: 6
 
 services:
   runner1:

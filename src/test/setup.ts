@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
 import { vi } from 'vitest';
 import { MotionGlobalConfig } from 'motion/react';
+
+// Our runners (deploy/runners/) are slower than a developer's computer.
+if (process.env.CI) configure({ asyncUtilTimeout: 10_000 });
 
 // A test file that asks for the node environment (a real socket, say) has no page to prepare.
 if (typeof window !== 'undefined') {

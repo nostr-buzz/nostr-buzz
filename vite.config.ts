@@ -197,6 +197,8 @@ export default defineConfig(({ command }) => ({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // Our runners (deploy/runners/) are slower than a developer's computer.
+    testTimeout: process.env.CI ? 30_000 : 5_000,
     exclude: [
       '**/node_modules/**',
       '**/dist/**',

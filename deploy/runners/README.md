@@ -5,7 +5,8 @@ GitHub Actions jobs run on nostr.buzz's own server, on three runners of the `nos
 
 Each runner is a container (`compose.yaml`) with the tools the jobs need (`Dockerfile`): Node, Java, the
 Android SDK, Chrome and what the Linux app is built with. A job can't see the server's files, Docker or
-the ports its services keep to themselves, and gets at most 2.5 processors and 6 GB of memory.
+the ports its services keep to themselves, and gets at most 6 GB of memory and what is free of
+7 of the 8 processors: the services come first, and the last processor is theirs alone.
 
 The repository is public, so a pull request from outside runs only after a member approves it
 (Settings > Actions > General > "Require approval for all external contributors"). Read its changes
