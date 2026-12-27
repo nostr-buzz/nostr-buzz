@@ -1939,6 +1939,7 @@ export const fa: Record<string, string> = {
   "This is your code": "این کد شماست",
   "This key is your only way to access your account. If you lose it, you lose the account.": "این کلید تنها راه دسترسی به حساب شماست. اگر گمش کنید، حساب را از دست می‌دهید.",
   "This link has expired": "این پیوند منقضی شده",
+  "App lock keeps closed-app alerts generic": "با قفل برنامه، اعلان‌های برنامهٔ بسته کلی می‌مانند",
   "This login keeps closed-app alerts generic": "با این ورود، اعلان‌های برنامهٔ بسته کلی می‌مانند",
   "This meeting has ended or the link is incorrect.": "این جلسه تمام شده یا پیوند نادرست است.",
   "This message can't be forwarded.": "این پیام قابل هدایت نیست.",

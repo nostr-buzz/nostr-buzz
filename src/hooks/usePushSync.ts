@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useAppLock } from '@/hooks/useAppLock';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useLocalSecret } from '@/hooks/useLocalSecret';
@@ -83,7 +84,10 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   const socialRelays = settings.notifications && settings.pushNotifications && settings.socialNotifications ? zapRelays : undefined;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const secret = useLocalSecret(me);
+  const localSecret = useLocalSecret(me);
+  const { config: lock } = useAppLock();
+  // The worker's store is not encrypted: with the app lock on, the key stays out of it.
+  const secret = lock ? undefined : localSecret;
   const previousPolicy = useRef('');
   const quietKey = JSON.stringify(quietHoursOf(settings) ?? null);
   const policy = JSON.stringify([me, !!secret, settings.notifications, settings.notificationPreviews, settings.notificationSound, quietKey, issuerKey, socialRelays, blocked]);

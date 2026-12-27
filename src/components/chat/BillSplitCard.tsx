@@ -31,6 +31,7 @@ const FOLDED = 5;
 export function BillSplitCard({ message, split, conversation, viewer }: {
   message: ChatMessage; split: BillSplit; conversation: Conversation; viewer: string;
 }) {
+  'use no memo'; // Reads the saved payment while rendering: memoized, it would keep the first answer.
   const wallet = useWallet();
   const { sendText } = useDM();
   const requester = useAuthor(message.pubkey);

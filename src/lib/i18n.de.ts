@@ -1817,6 +1817,7 @@ export const de: Record<string, string> = {
   "This is a private key. Scan a public profile code instead.": "Das ist ein privater Schlüssel. Scanne stattdessen einen öffentlichen Profilcode.",
   "This is your code": "Das ist dein Code",
   "This link has expired": "Dieser Link ist abgelaufen",
+  "App lock keeps closed-app alerts generic": "Mit App-Sperre bleiben Hinweise bei geschlossener App allgemein",
   "This login keeps closed-app alerts generic": "Bei dieser Anmeldung bleiben Hinweise bei geschlossener App allgemein",
   "This meeting has ended or the link is incorrect.": "Dieses Meeting ist beendet oder der Link ist falsch.",
   "This message can't be forwarded.": "Diese Nachricht kann nicht weitergeleitet werden.",

@@ -201,7 +201,8 @@ function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: b
   const [forgot, setForgot] = useState(false);
   const [message, setMessage] = useState<string>();
   const [wait, setWait] = useState(pinWait);
-  const biometric = !!config.credential && (!sealed || keyVault.hasPasskey());
+  const hasPasskey = useSyncExternalStore(keyVault.subscribe, keyVault.hasPasskey, keyVault.hasPasskey);
+  const biometric = !!config.credential && (!sealed || hasPasskey);
 
   // Everything behind the lock is out of reach: not focusable, not clickable, not read out.
   useEffect(() => {
@@ -317,9 +318,9 @@ export function AppLockScreen() {
  */
 export function KeyVaultLockScreen() {
   const { config } = useAppLock();
-  useSyncExternalStore(keyVault.subscribe, keyVault.version, keyVault.version);
+  const isSealed = useSyncExternalStore(keyVault.subscribe, keyVault.isSealed, keyVault.isSealed);
   const titleId = useId();
-  if (!keyVault.isSealed()) return null;
+  if (!isSealed) return null;
   if (!config) {
     // The lock was removed elsewhere while the keys stayed sealed: logging out is the way on.
     return createPortal(
