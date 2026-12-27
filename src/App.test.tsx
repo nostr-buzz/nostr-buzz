@@ -5,7 +5,7 @@ import { NPool } from '@nostrify/nostrify';
 import { AuthorName } from './components/chat/UserAvatar';
 import { storedAuthor } from './lib/authorCache';
 import QRCode from 'qrcode';
-import { expect, test, vi } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 
 import App from './App';
 import { HostSchedules } from './components/meeting/MeetingSchedule';
@@ -31,6 +31,18 @@ vi.mock('@/lib/relayPool', async (original) => {
     PooledRelay: vi.fn(function () { return new MockRelay(); }),
   };
 });
+
+// The signed-in app and its pages load on demand, and here each file is compiled the first time it
+// is asked for. On a slow machine that took longer than a test may, so it is done before them.
+beforeAll(async () => {
+  await Promise.all([
+    import('./AppRouter'),
+    import('./components/social/SocialLayout'),
+    import('./pages/social/PeoplePage'),
+    import('./pages/WalletPage'),
+    import('./pages/MeetingHub'),
+  ]);
+}, 120_000);
 
 test('App', () => {
   render(<App />);
