@@ -203,6 +203,8 @@ function useHeldFeed(events: NostrEvent[], hold: boolean, viewer: string | undef
   let next = shown;
   if (!hold || !events.length) next = shown;
   else if (!next) next = { ids: new Set(events.map(event => event.id)), oldest: Math.min(...events.map(event => event.created_at)) };
+  // None of the posts being read are left (the feed was replaced): there is nothing to hold on to.
+  else if (!events.some(event => next!.ids.has(event.id))) next = { ids: new Set(events.map(event => event.id)), oldest: Math.min(...events.map(event => event.created_at)) };
   else {
     const accept = events.filter(event => !next!.ids.has(event.id) && (event.created_at <= next!.oldest || event.pubkey === viewer));
     if (accept.length) {

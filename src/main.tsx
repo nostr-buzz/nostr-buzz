@@ -9,15 +9,30 @@ import '@fontsource-variable/vazirmatn';
 import '@fontsource/poppins/600.css';
 import '@fontsource/poppins/700.css';
 import '@fontsource/poppins/800.css';
+import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import vazirmatnArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { recoverFromMissingChunks } from '@/lib/appUpdate';
 import { setupHaptics } from '@/lib/haptics';
 import { watchInputModality } from '@/lib/inputModality';
+import { isRtl } from '@/lib/i18n';
 import { watchInstallPrompt } from '@/lib/install';
 import { isIOS, isStandalone, registerServiceWorker } from '@/lib/push/client';
 import App from './App.tsx';
 import './index.css';
+
+// Ask for the font the first screen is written in now, not once its text has been laid out:
+// the words come up in their own letters instead of changing shape a moment later.
+for (const href of isRtl() ? [vazirmatnArabic, interLatin] : [interLatin]) {
+  const link = document.createElement('link');
+  link.rel = 'preload';
+  link.as = 'font';
+  link.type = 'font/woff2';
+  link.crossOrigin = 'anonymous';
+  link.href = href;
+  document.head.append(link);
+}
 
 // Notifications (and push with the app closed) run through the service worker.
 registerServiceWorker();
@@ -29,6 +44,13 @@ watchInstallPrompt();
 setupHaptics();
 // Focus rings for the keyboard only: a click or a tap leaves none behind (index.css).
 watchInputModality();
+
+// A phone with little memory scrolls in jumps when bars blur what passes under them: index.css
+// leaves the blur out there. Only Chrome on Android tells its memory, so iPhones keep theirs.
+const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+if (memory !== undefined && memory <= 4 && window.matchMedia('(pointer: coarse)').matches) {
+  document.documentElement.dataset.lite = '';
+}
 
 // The page's own scrollbar comes once the page has loaded: the first screen doesn't need it.
 let detachPageScrollbars: (() => void) | undefined;

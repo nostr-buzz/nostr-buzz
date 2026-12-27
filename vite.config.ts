@@ -1,7 +1,8 @@
 import { execSync } from "node:child_process";
 import path from "node:path";
 
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { build, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
@@ -112,7 +113,7 @@ function serviceWorker(): Plugin {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ command }) => ({
   server: {
     host: "::",
     port: 8080,
@@ -139,6 +140,11 @@ export default defineConfig(() => ({
   },
   plugins: [
     react(),
+    // React Compiler: components skip the work whose inputs did not change, so one new message
+    // or reaction no longer redraws every row on the screen. It runs for the built app and the
+    // tests. The dev server leaves it out, because it made every page's first load there take
+    // seconds: `REACT_COMPILER=1 npm run dev` turns it on to look into something it may cause.
+    ...(command === "build" || process.env.VITEST || process.env.REACT_COMPILER ? [babel({ presets: [reactCompilerPreset()] })] : []),
     tailwindcss(),
     serviceWorker(),
     versionFile(),
