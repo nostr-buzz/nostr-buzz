@@ -20,8 +20,8 @@ export interface PushState {
   /** Active account (hex pubkey). */
   me: string;
   /**
-   * Hex secret key, only for nsec logins (the same key already sits in localStorage).
-   * Without it (extension / remote signer) notifications can't show who wrote or what.
+   * Hex secret key, only for nsec logins and never while the app lock is on (it would sit
+   * here unencrypted). Without it, private messages only say "New message".
    */
   secret?: string;
   /** The app's language when it is not English, for the words of a notification. */
@@ -236,6 +236,26 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/** Takes the account's secret key out of the worker's state, keeping the rest. */
+export async function forgetPushSecret(): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const request = store.get('state');
+      request.onsuccess = () => {
+        const state: PushState | undefined = request.result;
+        if (state?.secret) store.put({ ...state, secret: undefined }, 'state');
+      };
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
     } catch {
       resolve();
     }

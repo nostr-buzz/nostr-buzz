@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-import { isLocked, lockConfig, lockVersion, subscribeLock } from '@/lib/appLock';
+import { isLocked, lockConfig, subscribeLock } from '@/lib/appLock';
 
 /** Whether the app is locked now, and the lock's settings (undefined when it is off). */
 export function useAppLock() {
-  useSyncExternalStore(subscribeLock, lockVersion, lockVersion);
-  return { locked: isLocked(), config: lockConfig() };
+  // Read through the store: called on their own, the React Compiler would keep the first answer.
+  const locked = useSyncExternalStore(subscribeLock, isLocked, isLocked);
+  const config = useSyncExternalStore(subscribeLock, lockConfig, lockConfig);
+  return { locked, config };
 }

@@ -40,6 +40,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
+import { useAppLock } from '@/hooks/useAppLock';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useBlockedSet, useMutedTerms } from '@/hooks/useBlockList';
 import { useBuzz } from '@/hooks/useBuzz';
@@ -569,6 +570,7 @@ function NotificationsSection() {
   const [messageSound, setMessageSound] = useSetting('messageSound');
   const [tone, setTone] = useSetting('messageTone');
   const { user } = useCurrentUser();
+  const { config: lock } = useAppLock();
   const push = usePushStatus();
   const [testing, setTesting] = useState(false);
   const on = notifications && push.supported && push.permission === 'granted';
@@ -706,7 +708,8 @@ function NotificationsSection() {
       />
       <SettingSwitch
         label={t('Show message preview')}
-        description={user?.method === 'nsec' ? t('Name and text in the notification') : t('This login keeps closed-app alerts generic')}
+        description={user?.method !== 'nsec' ? t('This login keeps closed-app alerts generic')
+          : lock ? t('App lock keeps closed-app alerts generic') : t('Name and text in the notification')}
         checked={previews}
         onCheckedChange={setPreviews}
         disabled={!on}

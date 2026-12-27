@@ -442,6 +442,7 @@ const HISTORY_MORE = 60;
 const HISTORY_MAX = 510;
 
 function History({ backend }: { backend: WalletBackend }) {
+  'use no memo'; // Reads the saved payment notes while rendering: memoized, it would keep the first answer.
   const { user } = useCurrentUser();
   const scope = [backend.kind, user?.pubkey, user && readStoredWallet(user.pubkey)?.instance];
   // How many payments are asked for: "Show older" raises it.

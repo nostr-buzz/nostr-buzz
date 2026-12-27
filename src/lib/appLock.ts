@@ -4,7 +4,8 @@
  * It keeps out someone holding your unlocked phone. The PIN is never stored, only a salted hash
  * of it (PBKDF2), and the face or fingerprint is checked by the device itself through a passkey
  * made for this (WebAuthn, user verification required). While it is on, the keys saved here are
- * encrypted with the PIN, and with the passkey where it can give a secret (see keyVault.ts).
+ * encrypted with the PIN, and with the passkey where it can give a secret (see keyVault.ts),
+ * and the service worker gets no copy of the account's key.
  *
  * The app locks when it starts, and when it comes back after being away longer than the
  * chosen time. A reload (an update, say) right after use does not lock it again.
@@ -103,13 +104,21 @@ let config = validConfig(read<LockConfig>(local, CONFIG_KEY));
 const seen = read<number>(session, SEEN_KEY);
 let locked = !!config && !(typeof seen === 'number' && Date.now() - seen < Math.max(RELOAD_GRACE, config.after * 1000));
 let hiddenAt: number | undefined;
-let version = 0;
 const listeners = new Set<() => void>();
 
 function changed() {
-  version++;
   for (const listener of listeners) listener();
 }
+
+/**
+ * The worker's copy of the key is not encrypted, so it goes as soon as the lock is on. Also done
+ * at every start: a copy left by an older version must not wait for the PIN.
+ */
+function dropWorkerKey() {
+  if (!config || typeof indexedDB === 'undefined') return;
+  void import('@/lib/push/store').then(({ forgetPushSecret }) => forgetPushSecret()).catch(() => undefined);
+}
+dropWorkerKey();
 
 function markSeen() {
   if (config && !locked) write(session, SEEN_KEY, Date.now());
@@ -119,8 +128,6 @@ export function subscribeLock(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
-/** Changes whenever the lock or its settings do, for `useSyncExternalStore`. */
-export const lockVersion = () => version;
 export const isLocked = () => locked;
 export const lockConfig = () => config;
 
@@ -302,6 +309,7 @@ function save(next: LockConfig | undefined) {
   }
   markSeen();
   changed();
+  dropWorkerKey();
 }
 
 /** Turns the lock on, or changes the PIN. The app stays open. */

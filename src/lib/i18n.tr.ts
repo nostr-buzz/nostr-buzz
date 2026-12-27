@@ -1853,6 +1853,7 @@ export const tr: Record<string, string> = {
   "This is a private key. Scan a public profile code instead.": "Bu bir özel anahtar. Bunun yerine herkese açık profil kodu okutun.",
   "This is your code": "Bu sizin kodunuz",
   "This link has expired": "Bu bağlantının süresi dolmuş",
+  "App lock keeps closed-app alerts generic": "Uygulama kilidi, uygulama kapalıyken gelen uyarıları genel tutar",
   "This login keeps closed-app alerts generic": "Bu giriş, uygulama kapalıyken gelen uyarıları genel tutar",
   "This meeting has ended or the link is incorrect.": "Bu toplantı bitmiş veya bağlantı yanlış.",
   "This message can't be forwarded.": "Bu mesaj iletilemez.",

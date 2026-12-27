@@ -1939,6 +1939,7 @@ export const ar: Record<string, string> = {
   "This is your code": "هذا رمزك",
   "This key is your only way to access your account. If you lose it, you lose the account.": "هذا المفتاح طريقك الوحيد للوصول إلى حسابك. إن فقدته فقدت الحساب.",
   "This link has expired": "انتهت صلاحية هذا الرابط",
+  "App lock keeps closed-app alerts generic": "مع قفل التطبيق تبقى تنبيهات التطبيق المغلق عامة",
   "This login keeps closed-app alerts generic": "مع هذا الدخول تبقى تنبيهات التطبيق المغلق عامة",
   "This meeting has ended or the link is incorrect.": "انتهى هذا الاجتماع أو الرابط غير صحيح.",
   "This message can't be forwarded.": "لا يمكن إعادة توجيه هذه الرسالة.",

@@ -157,8 +157,8 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
  */
 export function AppLockSetting() {
   const { config } = useAppLock();
-  useSyncExternalStore(keyVault.subscribe, keyVault.version, keyVault.version);
-  const encrypted = keyVault.isOn();
+  const encrypted = useSyncExternalStore(keyVault.subscribe, keyVault.isOn, keyVault.isOn);
+  const hasPasskey = useSyncExternalStore(keyVault.subscribe, keyVault.hasPasskey, keyVault.hasPasskey);
   const [mode, setMode] = useState<Mode>();
   const canBiometrics = useBiometricsAvailable();
   const { toast } = useToast();
@@ -209,7 +209,7 @@ export function AppLockSetting() {
               <span className="block font-medium">{t('Encrypted keys')}</span>
               <span className="mt-0.5 block text-sm text-muted-foreground">
                 {!encrypted ? t('Keys here are not encrypted yet')
-                  : keyVault.hasPasskey() ? t('With your PIN or face or fingerprint') : t('With your PIN')}
+                  : hasPasskey ? t('With your PIN or face or fingerprint') : t('With your PIN')}
               </span>
             </span>
             {encrypted

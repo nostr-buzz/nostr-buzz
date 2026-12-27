@@ -26,6 +26,7 @@ function readAttempt(key: string): Attempt | null {
 export function ChatPaymentCard({ message, terms, conversation, viewer }: {
   message: ChatMessage; terms: ChatInvoice; conversation: Conversation; viewer: string;
 }) {
+  'use no memo'; // Reads the saved payment while rendering: memoized, it would keep the first answer.
   const wallet = useWallet();
   const { sendText } = useDM();
   const client = useQueryClient();

@@ -66,6 +66,7 @@ function TileFlip({ track, onTurned }: { track: LocalVideoTrack; onTurned: () =>
 }
 
 export function ParticipantTile({ person, solo, compact, pinned, onPin }: TileProps & { solo: boolean; compact: boolean }) {
+  'use no memo'; // Reads the camera's direction while rendering: memoized, it would keep the first answer.
   const ownCamera = person.isLocal && person.camera instanceof LocalVideoTrack ? person.camera : undefined;
   const canFlip = useCanFlipCamera(!!ownCamera && !person.cameraPaused);
   const [, turned] = useReducer((count: number) => count + 1, 0);
