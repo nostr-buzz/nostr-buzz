@@ -1,7 +1,7 @@
 name: Buzz Connect checks
 on:
   pull_request:
-    # Only the desktop app's own code: a change to the site needs no Mac or Windows build
+    # Only the desktop app's own code: a change to the site needs no build of it
     # (the site's checks are in test.yml).
     paths:
       - 'desktop/**'
@@ -10,24 +10,9 @@ on:
 permissions:
   contents: read
 jobs:
-  site:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
   desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
-    # Apple Silicon runners are sometimes never handed out and the job is cancelled. Like the
-    # release, a rerun goes to an Intel Mac instead: the engine builds for whichever Mac runs it.
-    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-15-intel' || matrix.os }}
+    # The Linux version only: our runners (deploy/runners/) are Linux.
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -42,8 +27,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: node desktop/build-buzz-connect.mjs --test
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked
       - run: node --check desktop/connect-ui/connect.js

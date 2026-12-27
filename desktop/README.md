@@ -26,15 +26,16 @@ Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
 
 ## Release
 
-Push to `main`. Every push puts a new version of the site live, and the apps show it at once. The
-apps themselves are built only when their own code changed since the last release: `desktop/` for
-Mac, Windows and Linux, `android/` for Android. The `Release` workflow
-(`.github/workflows/release.yml`) does it:
+Push to `main`. Every push puts a new version of the site live, and the apps show it at once. Android
+is built when `android/` changed since the last release. The Mac, Windows and Linux apps are built only
+by hand: run the `Release` workflow (`.github/workflows/release.yml`) from the Actions tab with "Build
+the desktop apps". Everything runs on our own runners (`deploy/runners/`), which are Linux, so a Mac
+and a Windows computer have to be added as runners first. The workflow:
 
 1. It picks the version: the one after the latest release, or the one in `tauri.conf.json` when
    that is newer. Set it there to move to 1.1.0 or 2.0.0 (`version.mjs`). The site shows it in
    Settings.
-2. It builds the site and, when `desktop/` changed, the Mac (Apple silicon and Intel), Windows and
+2. It builds the site and, when asked, the Mac (Apple silicon and Intel), Windows and
    Linux versions side by side. On the Mac it signs with the Developer ID and notarizes the app and the disk image. The
    site goes live as soon as its tests pass.
 3. When no app was built, that is all: the last release stays the latest. Otherwise an app that did
@@ -46,11 +47,8 @@ Mac, Windows and Linux, `android/` for Android. The `Release` workflow
    "Later" leaves a small pill to update in one click. (Apps before 1.0.4 update the old way, with
    a Restart dialog.)
 
-To build every app without a change, run the workflow from the Actions tab with "Build all the apps". When a build fails, no release is
-made and nothing reaches the installed apps; "Re-run failed jobs" finishes it. When GitHub
-has no free machine for a job (its Apple silicon Macs are sometimes all busy), `Retry release`
-(`.github/workflows/retry-release.yml`) runs it again by itself, up to twice, and builds the Mac
-version on an Intel Mac then.
+When a build fails, no release is made and nothing reaches the installed apps; "Re-run failed jobs"
+finishes it.
 
 The workflow's secrets:
 

@@ -1,5 +1,8 @@
 name: Push server health
 
+# Runs on nostr.buzz's own server too (deploy/runners/): it reports a service that stopped, but when the
+# whole server is down it cannot run, and nothing is sent.
+
 # Calls and messages reach closed apps only through the push server. If it stops, nothing in
 # the app says so: notifications just never arrive. This check fails when the server does not
 # answer as healthy, or when it crashed since the last check (Docker restarts it within seconds,
@@ -19,7 +22,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 5
     env:
       PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}
@@ -62,7 +65,7 @@ jobs:
 
   # status.nostr.buzz sends the phone alerts for everything else. If it stops, only this email says so.
   status-page:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 5
     steps:
       - name: Ask the status page whether it runs

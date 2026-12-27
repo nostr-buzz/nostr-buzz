@@ -1,0 +1,47 @@
+# GitHub's jobs for nostr-buzz, on nostr.buzz's own server but walled off from its services (README.md).
+name: nostr-runners
+
+x-runner: &runner
+  image: nostr-runner:local
+  build: .
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 1m
+  # No Docker socket, no host folder but the runner's own, no rights to gain.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [jobs]
+  # The site, messages and calls come first: jobs only get what those leave, and if memory runs out
+  # a job is stopped, never a service.
+  cpus: 2.5
+  cpu_shares: 128
+  mem_limit: 6g
+  memswap_limit: 6g
+  oom_score_adj: 800
+  pids_limit: 4096
+  shm_size: 1g
+
+services:
+  runner1:
+    <<: *runner
+    working_dir: /opt/actions-runner/runner1
+    volumes: ["/opt/actions-runner/runner1:/opt/actions-runner/runner1", "home1:/home/runner"]
+  runner2:
+    <<: *runner
+    working_dir: /opt/actions-runner/runner2
+    volumes: ["/opt/actions-runner/runner2:/opt/actions-runner/runner2", "home2:/home/runner"]
+  runner3:
+    <<: *runner
+    working_dir: /opt/actions-runner/runner3
+    volumes: ["/opt/actions-runner/runner3:/opt/actions-runner/runner3", "home3:/home/runner"]
+
+networks:
+  jobs:
+    driver_opts:
+      # One runner's jobs can't reach another's.
+      com.docker.network.bridge.enable_icc: "false"
+
+volumes:
+  home1:
+  home2:
+  home3:

@@ -1,13 +1,15 @@
 name: Release
 
 # Every push to main puts the site live at https://nostr.buzz as soon as it passes its tests. The
-# Mac, Windows, Linux and Android apps show that same site, so they are not built each time: only
-# when their own code (desktop/, android/) changed since the last release, or when this is started by
-# hand with "Build all the apps". Only then is a release made, in one step, public and complete (never
-# a draft): an app that did not change is carried over from the last release as it is, so its
-# installed copies are not asked to update. The apps are signed (and notarized on the Mac). If a job
-# fails, "Re-run failed jobs" finishes the same version. When GitHub finds no machine for a job (its
-# Macs are sometimes all busy), retry-release.yml does that on its own.
+# apps show that same site, so they are not built each time. Android is built when its own code
+# (android/) changed since the last release. The Mac, Windows and Linux apps are built only when this
+# is started by hand with "Build the desktop apps". Only when an app was built is a release made, in
+# one step, public and complete (never a draft): an app that was not built is carried over from the
+# last release as it is, so its installed copies are not asked to update. If a job fails, "Re-run
+# failed jobs" finishes the same version.
+#
+# Everything runs on nostr.buzz's own runners (deploy/runners/), never on GitHub's. Those are Linux:
+# the desktop apps also need a Mac and a Windows computer added as runners.
 #
 # The version is the one after the latest release, or the one in desktop/src-tauri/tauri.conf.json
 # when that is newer: raise it there for a new minor or major version (desktop/version.mjs).
@@ -19,8 +21,8 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      apps:
-        description: Build all the apps
+      desktop:
+        description: Build the desktop apps (needs our own Mac and Windows runners)
         type: boolean
         default: false
 
@@ -35,7 +37,7 @@ concurrency:
 jobs:
   version:
     name: Version
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     permissions:
       contents: write
     outputs:
@@ -62,19 +64,19 @@ jobs:
         id: apps
         env:
           GH_TOKEN: ${{ github.token }}
-          ALL: ${{ inputs.apps }}
+          DESKTOP: ${{ inputs.desktop }}
         run: |
           # Compared with the last release, not the last push: a build that failed is made next time.
           released=$(gh release list --exclude-drafts --exclude-pre-releases --limit 30 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
           [ -z "$released" ] || git fetch -q --depth=1 origin "refs/tags/$released:refs/tags/$released"
-          changed() {
-            if [ "$ALL" = true ] || [ -z "$released" ]; then echo true; return; fi
-            local files
-            files=$(git diff --name-only "$released" HEAD -- "$1" ":(exclude)$1/*.md" ":(exclude)$1/setup-github.sh")
-            [ -n "$files" ] && echo true || echo false
-          }
-          desktop=$(changed desktop)
-          android=$(changed android)
+          changed() { [ -z "$released" ] || [ -n "$(git diff --name-only "$released" HEAD -- "$1" ":(exclude)$1/*.md" ":(exclude)$1/setup-github.sh")" ]; }
+          desktop=false; android=false
+          if changed android; then android=true; fi
+          if [ "$DESKTOP" = true ]; then
+            desktop=true
+          elif changed desktop; then
+            echo "::notice::desktop/ changed since $released. To release it, run this workflow by hand with \"Build the desktop apps\"."
+          fi
           echo "Last release: ${released:-none}. To build: desktop $desktop, Android $android."
           { echo "released=$released"; echo "desktop=$desktop"; echo "android=$android"; } >> "$GITHUB_OUTPUT"
 
@@ -88,7 +90,7 @@ jobs:
   site:
     name: Website
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     permissions:
       contents: write
     env:
@@ -179,7 +181,7 @@ jobs:
   deploy:
     name: Website live
     needs: site
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     permissions:
       pages: write
       id-token: write
@@ -193,7 +195,7 @@ jobs:
   server:
     name: Server live
     needs: site
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 40
     steps:
       # The server installs the services this commit changed, checks they are healthy and
@@ -224,16 +226,14 @@ jobs:
       matrix:
         include:
           - name: Mac
-            os: macos-latest
+            runner: macOS
             target: universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - name: Windows
-            os: windows-latest
+            runner: Windows
           - name: Linux
-            os: ubuntu-22.04
-    # GitHub's Apple silicon Macs are sometimes all busy. Then retry-release.yml runs the job again,
-    # on an Intel Mac: it builds the same app, for both kinds of Mac.
-    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-15-intel' || matrix.os }}
+            runner: Linux
+    runs-on: [self-hosted, "${{ matrix.runner }}"]
     defaults:
       run:
         working-directory: desktop
@@ -263,12 +263,6 @@ jobs:
             desktop/src-tauri -> target
             desktop/.noscat-build/noscat -> target
           key: ${{ hashFiles('desktop/build-buzz-connect.mjs') }}
-
-      - name: Linux libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Mac signing secrets
         if: runner.os == 'macOS'
@@ -366,7 +360,7 @@ jobs:
     name: Android
     needs: version
     if: needs.version.outputs.android == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -421,7 +415,7 @@ jobs:
     needs: [version, site, apps, android]
     # Without this, an app that did not have to be built (skipped) would skip the release too.
     if: ${{ !cancelled() && !failure() && (needs.version.outputs.desktop == 'true' || needs.version.outputs.android == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     permissions:
       contents: write
       actions: read
