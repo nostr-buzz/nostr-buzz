@@ -1,21 +1,24 @@
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
-import { BellRing, Camera, Check, Feather, Inbox, Loader2, UserPlus, X } from 'lucide-react';
+import { BellRing, Camera, Check, Feather, Inbox, Loader2, Sparkles, UserPlus, X } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
+import { WelcomeDialog } from '@/components/social/WelcomeDialog';
 import { Button } from '@/components/ui/button';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useFollows } from '@/hooks/useFollows';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { useFollowedTopics } from '@/hooks/useLists';
 import { useInboxSetup, usePushSetup } from '@/hooks/useSetupStatus';
 import { useSocialRelays } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
 import { NEW_POST_EVENT } from '@/lib/shortcuts';
 import { focusHomeComposer } from '@/lib/social/homeComposer';
+import { welcomeSeen, welcomeWaiting } from '@/lib/social/interests';
 import { NOTE } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { queryRelays } from '@/lib/social/queryRelays';
@@ -70,6 +73,8 @@ export function GetStartedCard({ pubkey }: { pubkey: string }) {
   const [hidden, setHidden] = useLocalStorage(`nostr:get-started-hidden:${pubkey}`, false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [installHelp, setInstallHelp] = useState(false);
+  const [welcome, setWelcome] = useState(() => welcomeWaiting(pubkey));
+  const topics = useFollowedTopics();
   const [shown, setShown] = useState<boolean>();
   const titleId = useId();
 
@@ -94,6 +99,14 @@ export function GetStartedCard({ pubkey }: { pubkey: string }) {
       hint: t('So people know it\'s you.'),
       done: !!(metadata?.name?.trim() || metadata?.display_name?.trim()) && !!metadata?.picture?.trim(),
       action: (next) => <StepButton next={next} onClick={() => setEditingProfile(true)}>{t('Edit')}</StepButton>,
+    },
+    {
+      key: 'interests',
+      icon: <Sparkles className="size-5" />,
+      label: t('Pick what you like'),
+      hint: t('Topics and people for you.'),
+      done: topics.length > 0,
+      action: (next) => <StepButton next={next} onClick={() => setWelcome(true)}>{t('Pick')}</StepButton>,
     },
     {
       key: 'follow',
@@ -158,9 +171,11 @@ export function GetStartedCard({ pubkey }: { pubkey: string }) {
   // Decided once, when every answer is first in: an account that is already set up never sees the
   // card, and a card on screen stays while a check runs again (a refetch must not take it away).
   const settled = !author.isPending && !follows.isPending && !posted.isPending && inbox.state !== 'checking';
-  if (settled && shown === undefined) setShown(!allDone);
+  // Accounts set up before the interests step existed are not asked again for it alone.
+  if (settled && shown === undefined) setShown(steps.some((step) => !step.done && step.key !== 'interests'));
 
-  if (hidden || !shown) return null;
+  const welcomeDialog = welcome && <WelcomeDialog onClose={() => { welcomeSeen(pubkey); setWelcome(false); }} />;
+  if (hidden || !shown) return welcomeDialog || null;
   const nextKey = steps.find((step) => !step.done)?.key;
   const progress = tf('{done} of {total} done', { done: count(done), total: count(total) });
 
@@ -207,6 +222,7 @@ export function GetStartedCard({ pubkey }: { pubkey: string }) {
         </ul>
       </div>
       <EditProfileDialog open={editingProfile} onOpenChange={setEditingProfile} />
+      {welcomeDialog}
       <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
     </section>
   );

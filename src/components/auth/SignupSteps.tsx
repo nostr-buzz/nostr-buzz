@@ -20,6 +20,8 @@ import { DEFAULT_INBOX_RELAYS, DISCOVERY_RELAYS } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
 import { downloadKeyFile, markKeySaved } from '@/lib/keyBackup';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { acceptInvite } from '@/lib/invites';
+import { askForWelcome } from '@/lib/social/interests';
 import { cn } from '@/lib/utils';
 
 export interface NewProfile {
@@ -242,6 +244,7 @@ export function KeyStep({ secret, profile, onDone }: {
     event.preventDefault();
     if (!confirmed || busy) return;
     setBusy(true);
+    askForWelcome(pubkey);
 
     const metadata: Record<string, string> = {};
     const name = profile.name.trim();
@@ -285,6 +288,7 @@ export function KeyStep({ secret, profile, onDone }: {
       } catch { /* The prompt in the chat list covers it. */ }
     })();
 
+    void acceptInvite(new NSecSigner(secret));
     login.nsec(nsec);
     markKeySaved(pubkey);
     toast({ title: name ? t('Welcome, {name}! 🐝').replace('{name}', () => name) : t('Welcome to nostr.buzz! 🐝') });

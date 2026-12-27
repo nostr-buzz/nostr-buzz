@@ -141,6 +141,28 @@ push.nostr.buzz {
 		}
 	}
 
+	# Live video (README.md, "Live video"): watching (HLS) and sending (WHIP).
+	handle_path /live/hls/* {
+		@other not method GET HEAD OPTIONS
+		respond @other 405
+		reverse_proxy 127.0.0.1:8793 {
+			import upstream
+			header_up Authorization "Bearer nostr-buzz-edge"
+		}
+	}
+	handle_path /live/whip/* {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy 127.0.0.1:8794 {
+			import upstream
+		}
+	}
+	# Only MediaMTX asks this, from inside.
+	handle /live/auth {
+		respond 404
+	}
+
 	handle /.well-known/concord/av* {
 		@other not method GET HEAD OPTIONS
 		respond @other 405

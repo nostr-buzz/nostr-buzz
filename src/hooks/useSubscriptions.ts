@@ -58,9 +58,18 @@ export function rememberPayment(subscriptionId: string, sats: number) {
   } catch { /* Without storage, the receipt alone counts. */ }
 }
 
-/** A payment made here stops counting once a receipt within two days of it is in. */
+/**
+ * When this device itself last paid for a subscription, at its price or more. Receipts are signed
+ * by the creator's own zap service, which could invent one, so automatic payments go by this alone.
+ */
+export function lastPaidHere(subscriptionId: string, sats: number): number | undefined {
+  const times = localPayments(subscriptionId).filter(payment => payment.sats >= sats).map(payment => payment.at);
+  return times.length ? Math.max(...times) : undefined;
+}
+
+/** A payment made here stops counting once a receipt for as much, within two days of it, is in. */
 function withLocal(receipts: readonly Payment[], local: readonly Payment[]): Payment[] {
-  return [...receipts, ...local.filter(mine => !receipts.some(receipt => Math.abs(receipt.at - mine.at) < 2 * DAY))];
+  return [...receipts, ...local.filter(mine => !receipts.some(receipt => receipt.sats >= mine.sats && Math.abs(receipt.at - mine.at) < 2 * DAY))];
 }
 
 function useSubscriptionRelays() {

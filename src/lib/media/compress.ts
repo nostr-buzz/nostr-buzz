@@ -110,6 +110,11 @@ export function videoCompressionSupported(): boolean {
   return typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined';
 }
 
+/** A photo or video the editor can open: not an animation, whose movement would be lost. */
+export function editableMedia(file: File): boolean {
+  return /^image\/(?:jpeg|png|webp)$/.test(file.type) || (file.type.startsWith('video/') && videoCompressionSupported());
+}
+
 /** The compressor and its library load only when a video is actually sent. */
 async function prepareVideo(file: File, { videos = true, signal, onProgress }: PrepareOptions): Promise<File> {
   if (!videos || !videoCompressionSupported()) return file;

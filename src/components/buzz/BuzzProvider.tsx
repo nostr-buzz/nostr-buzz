@@ -13,6 +13,8 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { type ChatEffect, conversationRoute, type EffectName, effectShout } from '@/lib/dm/conversation';
 import { displayName } from '@/lib/format';
+import { isQuiet, quietHoursOf } from '@/lib/quietHours';
+import type { ChatSettings } from '@/contexts/AppContext';
 import { hapticBuzz } from '@/lib/haptics';
 import {
   BOMB_FUSE_MS,
@@ -85,6 +87,9 @@ function showLength(effect: ChatEffect, outgoing: boolean): number {
  * emoji rain drawn over the app, each with its own synthesized sound and vibration. All are drawn
  * in 3D once three.js has loaded, with CSS versions until then.
  */
+/** Buzz sounds are on, and this one is the user's own or outside the quiet hours. */
+const audible = (settings: ChatSettings, outgoing = false) => settings.buzzSound && (outgoing || !isQuiet(quietHoursOf(settings)));
+
 export function BuzzProvider({ children }: { children: ReactNode }) {
   const { settings } = useChatSettings();
   const shellRef = useRef<HTMLDivElement>(null);
@@ -152,7 +157,7 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
   const triggerBuzz = useCallback(
     (options: BuzzEffectOptions) => {
       const current = settingsRef.current;
-      if (current.buzzSound) playBuzzSound();
+      if (audible(current, options.outgoing)) playBuzzSound();
       // Let any animated 3D bees on screen join in.
       window.dispatchEvent(new Event(BUZZ_EVENT));
 
@@ -181,7 +186,7 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
     (options: BuzzEffectOptions) => {
       const outgoing = !!options.outgoing;
       const start = performance.now();
-      if (settingsRef.current.buzzSound) playBombSound(outgoing ? 0.55 : 1);
+      if (audible(settingsRef.current, outgoing)) playBombSound(outgoing ? 0.55 : 1);
       window.dispatchEvent(new Event(BUZZ_EVENT));
       const key = Date.now();
       const in3d = playEffect('bomb', { outgoing, start, shake: settingsRef.current.buzzShake });
@@ -202,7 +207,7 @@ export function BuzzProvider({ children }: { children: ReactNode }) {
       const outgoing = !!options.outgoing;
       const start = performance.now();
       const current = settingsRef.current;
-      if (current.buzzSound) {
+      if (audible(current, outgoing)) {
         const volume = outgoing ? 0.55 : 1;
         if (effect.name === 'fireworks') playFireworksSound(volume, outgoing ? FIREWORKS_SENT_BURSTS : undefined);
         else if (effect.name === 'hearts') playHeartsSound(volume, outgoing);

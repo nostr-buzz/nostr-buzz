@@ -58,7 +58,7 @@ function SupportCard({ walletInactive }: { walletInactive: boolean }) {
       </span>
       <div className="min-w-0">
         <h2 className="font-display text-base leading-tight font-bold">{t('Support nostr.buzz')}</h2>
-        <button type="button" onClick={() => void copy()} aria-label={t('Copy address')} title={t('Copy address')}
+        <button type="button" onClick={() => void copy()} aria-label={`${t('Copy address')} ${SUPPORT_ADDRESS}`} title={t('Copy address')}
           className="group -ms-1 mt-0.5 flex max-w-full items-center gap-1 rounded-md px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <bdi dir="ltr" className="truncate">{SUPPORT_ADDRESS}</bdi>
           <Copy aria-hidden="true" className="size-3 shrink-0 opacity-70 group-hover:opacity-100" />

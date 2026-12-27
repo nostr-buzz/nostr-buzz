@@ -30,6 +30,7 @@ import { SignInHost } from "./components/auth/SignInHost";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { MeetingDock } from "./components/meeting/MeetingDock";
 import { AudioRoomDock } from "./components/audio/AudioRoomDock";
+import { BroadcastDock } from "./components/social/BroadcastDock";
 import { PageLoading } from "./components/PageLoading";
 import { Kept, type Place } from "./components/KeepAlive";
 import { useCurrentUser } from "./hooks/useCurrentUser";
@@ -62,6 +63,7 @@ const pages = {
   communities: () => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })),
   groups: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupsPage })),
   group: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupPage })),
+  today: () => import("./pages/social/TodayPage").then(module => ({ default: module.TodayPage })),
   live: () => import("./pages/social/LivePage").then(module => ({ default: module.LivePage })),
   rooms: () => import("./pages/social/AudioRoomsPage").then(module => ({ default: module.AudioRoomsPage })),
   media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
@@ -84,6 +86,7 @@ const WalletPage = lazy(pages.wallet);
 const PaymentLinkPage = lazy(() => import("./pages/PaymentLinkPage"));
 const BuzzConnectPage = lazy(() => import("./pages/BuzzConnectPage"));
 const JoinPage = lazy(pages.join);
+const InvitePage = lazy(() => import("./pages/InvitePage"));
 const PeoplePage = lazy(pages.people);
 const FollowPacksPage = lazy(pages.packs);
 const ExplorePage = lazy(pages.explore);
@@ -96,6 +99,7 @@ const ListsPage = lazy(pages.lists);
 const CommunitiesPage = lazy(pages.communities);
 const GroupsPage = lazy(pages.groups);
 const GroupPage = lazy(pages.group);
+const TodayPage = lazy(pages.today);
 const LivePage = lazy(pages.live);
 const AudioRoomsPage = lazy(pages.rooms);
 const MediaPage = lazy(pages.media);
@@ -161,6 +165,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/communities" element={loading(<CommunitiesPage />)} />
           <Route path="/social/groups" element={loading(<GroupsPage />)} />
           <Route path="/social/groups/:relay/:id" element={loading(<GroupPage />)} />
+          <Route path="/social/today" element={loading(<TodayPage />)} />
           <Route path="/social/live" element={loading(<LivePage />)} />
           <Route path="/social/rooms" element={loading(<AudioRoomsPage />)} />
           <Route path="/social/media" element={loading(<MediaPage />)} />
@@ -198,6 +203,8 @@ const OTHER_PAGES = (
     <Route path="/rooms/:slug" element={null} />
     {/* Group invite links: /join/<group npub>#k=… */}
     <Route path="/join/:npub" element={loading(<JoinPage />)} />
+    {/* A friend's invite: /invite/<npub> */}
+    <Route path="/invite/:npub" element={loading(<InvitePage />)} />
     {/* Nostr links from other apps: clicked (nostr:, web+nostr:) or shared to the installed app. */}
     <Route path="/pay" element={loading(<PaymentLinkPage />)} />
     <Route path="/open" element={<OpenLinkPage />} />
@@ -320,6 +327,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <MeetingDock />
             {/* An audio room this device is in: its page, or a small player over the others. */}
             <AudioRoomDock />
+            {/* Live video sent from this device: a way back to it from other pages. */}
+            <BroadcastDock />
             {/* A PIN (or face or fingerprint) before anything shows, when the app lock is on. */}
             <AppLockScreen />
           </MediaViewerProvider>

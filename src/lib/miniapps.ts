@@ -122,9 +122,10 @@ export const appReply = (kind: 'user-metadata' | 'nostr-event' | 'err-msg' | 'pa
 /**
  * Kinds a mini app may never have signed: the profile, follows, deletions, relay lists, sign-ins
  * to other services, remote signing, private message seals and wraps, and the request to vanish.
+ * Also what decides where money goes: subscriptions, the ecash wallet and its tips, and media servers.
  * One wrong signature there costs the account, and no mini app needs them.
  */
-const NEVER_SIGN = new Set([0, 3, 5, 13, 62, 1059, 10002, 10050, 22242, 24133, 27235]);
+const NEVER_SIGN = new Set([0, 3, 5, 13, 62, 1059, 7001, 7375, 7376, 10002, 10019, 10050, 10063, 17375, 22242, 24133, 27235]);
 export const maySign = (kind: number) => !NEVER_SIGN.has(kind);
 
 /** Whether signing this kind replaces something the user already published. */

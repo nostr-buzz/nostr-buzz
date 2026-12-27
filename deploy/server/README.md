@@ -23,6 +23,7 @@ wallet host, calls, meetings, TURN, our own relay and media server, and a status
 | `media` (nostr-buzz/media, Blossom) | 127.0.0.1:8790 | `https://media.nostr.buzz` |
 | `status` (Gatus) | 127.0.0.1:8791 | `https://status.nostr.buzz` |
 | `imgcache` (nginx) and `imgproxy` | 127.0.0.1:8792 (imgproxy only on the compose network) | `https://push.nostr.buzz/img/` |
+| `live` (MediaMTX) | 127.0.0.1:8793 (HLS) and 8794 (WHIP), media 8189 UDP and TCP | `https://push.nostr.buzz/live/` |
 
 Port 443 is shared: Caddy's layer4 listener sends connections for `turn.nostr.buzz` to coturn
 (TLS ends in Caddy, coturn gets plain TURN over TCP) and everything else to the web server.
@@ -162,6 +163,16 @@ animation together). One address may ask 60 times a second (bursts of 600, since
 share an address). The app never sends KLIPY GIFs here (KLIPY's rules forbid copies), and when a
 picture fails here it loads the original instead. People can turn it off in Settings, "Smaller
 pictures".
+
+## Live video
+
+Live streams sent from the app itself. The push server gives a signed-in person a pass and an address
+(`POST /live/start`, `push-server/live.js`), the browser sends H.264 and Opus over WebRTC to
+`/live/whip/`, and `live` (MediaMTX) serves it as HLS at `/live/hls/` a few seconds later. Nothing is recorded.
+
+- Limits: one stream per person, 6 at once, 3 hours each (`live.js`).
+- Every viewer takes about 2.5 Mbit/s from this server for as long as they watch.
+- Streams running now: `docker compose exec push wget -qO- http://live:9997/v3/paths/list`
 
 ## Speech models
 

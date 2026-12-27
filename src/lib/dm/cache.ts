@@ -185,3 +185,50 @@ export async function clearCachedMessages(owner: string): Promise<void> {
     }
   });
 }
+
+/** Kept only on this device: messages being sent and call history. No relay can give these back. */
+const LOCAL_ONLY = /^(?:outbox|local):/;
+
+export interface ChatUsage {
+  conversationId: string;
+  messages: number;
+  bytes: number;
+}
+
+/** About how much each chat's saved messages take, the biggest first. */
+export async function cachedChatUsage(owner: string): Promise<ChatUsage[]> {
+  const chats = new Map<string, ChatUsage>();
+  const encoder = new TextEncoder();
+  for (const { eventId, message } of await loadCachedMessages(owner)) {
+    if (LOCAL_ONLY.test(eventId)) continue;
+    const chat = chats.get(message.conversationId) ?? { conversationId: message.conversationId, messages: 0, bytes: 0 };
+    chat.messages++;
+    chat.bytes += encoder.encode(JSON.stringify(message)).length;
+    chats.set(message.conversationId, chat);
+  }
+  return [...chats.values()].sort((a, b) => b.bytes - a.bytes);
+}
+
+/** Remove the saved messages of some chats, except what exists only on this device. */
+export async function clearCachedChats(owner: string, conversationIds: ReadonlySet<string>): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const request = tx.objectStore(STORE).index('owner').openCursor(IDBKeyRange.only(owner));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const record = cursor.value as CacheRecord;
+        if (conversationIds.has(record.message.conversationId) && !LOCAL_ONLY.test(record.eventId)) cursor.delete();
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}

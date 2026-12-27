@@ -28,6 +28,8 @@ services:
     build: ./push
     image: nostr-buzz-push:local
     env_file: ./secrets/push.env
+    environment:
+      LIVE_API: http://live:9997
     stop_grace_period: 15s
     ports: ["127.0.0.1:8787:8787"]
     volumes: ["./data/push:/data"]
@@ -231,6 +233,41 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  # Live video sent from the app (README.md, "Live video"): MediaMTX takes a stream over WebRTC
+  # (WHIP) once the push server says its pass is good, and serves it as HLS. Nothing is recorded.
+  live:
+    <<: *hardened
+    image: bluenviron/mediamtx:1.23.0
+    user: "10001:10001"
+    read_only: true
+    environment:
+      MTX_LOGLEVEL: warn
+      MTX_AUTHMETHOD: http
+      MTX_AUTHHTTPADDRESS: http://push:8787/live/auth
+      # Anyone may watch. The API is only reachable on the compose network.
+      MTX_AUTHHTTPEXCLUDE_0_ACTION: read
+      MTX_AUTHHTTPEXCLUDE_1_ACTION: api
+      MTX_API: "yes"
+      MTX_APIADDRESS: ":9997"
+      MTX_RTSP: "no"
+      MTX_RTMP: "no"
+      MTX_SRT: "no"
+      MTX_MOQ: "no"
+      MTX_HLS: "yes"
+      MTX_HLSVARIANT: fmp4
+      # Caddy sends this word, so viewers get no cookies or redirects. Not a secret: anyone may watch.
+      MTX_HLSCDNSECRET: nostr-buzz-edge
+      MTX_HLSALWAYSREMUX: "yes"
+      # At least this long; the browser sends a key frame every 2 seconds, so pieces are 2 seconds.
+      MTX_HLSSEGMENTDURATION: 1s
+      MTX_WEBRTC: "yes"
+      MTX_WEBRTCLOCALUDPADDRESS: ":8189"
+      MTX_WEBRTCLOCALTCPADDRESS: ":8189"
+      MTX_WEBRTCIPSFROMINTERFACES: "no"
+      MTX_WEBRTCADDITIONALHOSTS: "${MEDIA_IP:?Set MEDIA_IP in .env}"
+    mem_limit: 1g
+    ports: ["127.0.0.1:8793:8888", "127.0.0.1:8794:8889", "8189:8189/udp", "8189:8189/tcp"]
 
   # Keeps what imgproxy made on disk (imgcache/nginx.conf), up to 4 GB, so each picture is
   # resized once. Also limits how fast one address may ask.

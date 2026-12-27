@@ -28,6 +28,7 @@ import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { dmRelayInfoQueryOptions, useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useFollows } from '@/hooks/useFollows';
 import { useDmReadSync } from '@/hooks/useDmReadSync';
+import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { atTableWith } from '@/lib/games/table';
@@ -51,6 +52,8 @@ import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
+import { type ChatFolder, withFolder } from '@/lib/dm/folders';
+import { isQuiet, quietHoursOf } from '@/lib/quietHours';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
 import {
   BUZZ_CONTENT,
@@ -89,6 +92,7 @@ import {
   unwrapGiftWrap,
   wrapSeal,
 } from '@/lib/dm/nip17';
+import { createUnwrapper } from '@/lib/dm/unwrapper';
 import { DEFAULT_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/relays';
 import { ChatSecurityPreferences, isDirectPeer, legacyFilters, legacyPeer, outgoingProtocol } from '@/lib/dm/securityMode';
 import { type ChatMessage, type ChatSecurityMode, type Conversation, DM_KIND, type DMProtocol, type ReactionGroup, type Rumor, VISIBLE_KINDS } from '@/lib/dm/types';
@@ -292,6 +296,8 @@ interface DMPrefs extends ReadCursors {
   hidden?: Record<string, number>;
   /** Chats marked as unread by hand on this device, until they are next opened. */
   markedUnread?: string[];
+  /** The user's own chat folders, in order. */
+  folders?: ChatFolder[];
 }
 
 const prefsSchema = z.object({
@@ -309,6 +315,7 @@ const prefsSchema = z.object({
   pinnedMessages: z.record(z.string(), z.number()).optional(),
   hidden: z.record(z.string(), z.number()).optional(),
   markedUnread: z.array(z.string()).optional(),
+  folders: z.array(z.object({ id: z.string(), name: z.string(), chats: z.array(z.string()) })).optional(),
 });
 
 const prefsKey = (pubkey: string) => `nostr-buzz:dm-prefs:${pubkey}`;
@@ -953,6 +960,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       ? current : { ...current, [chat]: { who: peer, at: rumor.created_at, expires } });
   });
 
+  /** Notifications make no sound: switched off, or inside the quiet hours. */
+  const silentAlerts = () => !settings.notificationSound || isQuiet(quietHoursOf(settings));
+
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
     // Reaction delivery alone cannot acknowledge a badge the user has yet to see.
     if (message.kind === DM_KIND.reaction) return;
@@ -988,7 +998,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       emitCallEvent({ kind: 'offer', offer });
       if (!attending && settings.notifications) {
         const label = offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call');
-        void showLocalNotification(name, label, message.conversationId, route, !settings.notificationSound);
+        void showLocalNotification(name, label, message.conversationId, route, silentAlerts());
       }
       return;
     }
@@ -1006,7 +1016,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         // The bomb and the fireworks show their drawn picture as the icon, not an emoji in the title.
         const drawn = effect && effectPicture(effect);
         const title = drawn ? name : `${effect ? effectMark(effect) : '🐝'} ${name}`;
-        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', message.conversationId, route, !settings.notificationSound, alertRef, drawn);
+        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', message.conversationId, route, silentAlerts(), alertRef, drawn);
       }
       return;
     }
@@ -1018,10 +1028,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const nameOf = (pubkey: string) =>
         displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
       const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : t('New message');
-      void showLocalNotification(name, body, message.conversationId, route, !settings.notificationSound, alertRef);
+      void showLocalNotification(name, body, message.conversationId, route, silentAlerts(), alertRef);
       if (getDelivery() !== 'off') return;
     }
-    if (settings.messageSound) playMessageSound(settings.messageTone);
+    if (settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
   });
 
   const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>) => {
@@ -1035,7 +1045,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (settings.notifications && (document.visibilityState !== 'visible' || !document.hasFocus())) {
       const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', peer]);
       void showLocalNotification(displayName(peer, author?.metadata), event.offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call'),
-        peer, conversationRoute(peer), !settings.notificationSound);
+        peer, conversationRoute(peer), silentAlerts());
     }
   });
 
@@ -1101,6 +1111,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     };
   }, [me, cachedRecords, store, rememberInvites]);
 
+  const secret = useLocalSecret(me);
   useEffect(() => {
     if (!user || !me || myRelays.isLoading) return;
 
@@ -1109,6 +1120,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const { signal } = controller;
     const relays = readRelaysKey.split('|').filter(Boolean);
     const limit = createLimiter(user.method === 'nsec' ? 8 : 3);
+    const unwrapper = createUnwrapper(signer, secret);
     const legacy = settings.legacyDMs;
     const peers = legacyPeerKey ? legacyPeerKey.split(',') : [];
     const scopedLegacy = legacyFilters(me, legacy, peers);
@@ -1145,7 +1157,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (live || event.kind === 1059) {
           if (isStoryGiftWrap(event) || isSubscriberPostWrap(event)) return;
           if (!event.tags.some(([name, value]) => name === 'p' && value === me) || isExpired(event, nowSeconds())) return;
-          const rumor = await limit(() => unwrapGiftWrap(signer, event));
+          const rumor = await limit(() => unwrapper.open(event));
           if (signal.aborted) return;
           if (wakeReady && event.id !== wakeId && (
             (rumor.kind === ROOM_CALL_KIND && rumor.content === 'offer') ||
@@ -1271,12 +1283,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
     return () => {
       controller.abort();
+      unwrapper.close();
       navigator.serviceWorker?.removeEventListener('message', onCallWake);
       finishWakeLookup();
       clearInterval(flushTimer);
       flushCache();
     };
-  }, [user, me, myRelays.isLoading, readRelaysKey, settings.legacyDMs, legacyPeerKey, nostr, store, cachedRecords, rememberInvites]);
+  }, [user, me, secret, myRelays.isLoading, readRelaysKey, settings.legacyDMs, legacyPeerKey, nostr, store, cachedRecords, rememberInvites]);
 
   /* ------------------------------ group messages ----------------------------- */
 
@@ -2551,6 +2564,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return () => clearTimeout(timer);
   }, [nextMuteEnd, muteCheck]);
 
+  const saveFolder = useCallback((folder: ChatFolder) => {
+    setPrefs((current) => ({ ...current, folders: withFolder(current.folders ?? [], folder) }));
+  }, []);
+
+  const deleteFolder = useCallback((id: string) => {
+    setPrefs((current) => ({ ...current, folders: (current.folders ?? []).filter((folder) => folder.id !== id) }));
+  }, []);
+
   const togglePin = useCallback((conversationId: string) => {
     setPrefs((current) => ({
       ...current,
@@ -2567,7 +2588,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     archived: prefs.archived ?? [],
     starred: prefs.starred ?? {},
     pinnedMessages: prefs.pinnedMessages ?? {},
-  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages]);
+    folders: prefs.folders ?? [],
+  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages, prefs.folders]);
 
   const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
     setPrefs((current) => ({ ...current, ...next }));
@@ -2679,6 +2701,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       toggleMute,
       isPinned: (id) => prefs.pinned.includes(id),
       togglePin,
+      folders: syncedPrefs.folders,
+      saveFolder,
+      deleteFolder,
       isArchived: (id) => !!prefs.archived?.includes(id),
       toggleArchive,
       isStarred: (id) => !!prefs.starred?.[id],
@@ -2738,6 +2763,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     muteChat,
     toggleMute,
     togglePin,
+    saveFolder,
+    deleteFolder,
     toggleArchive,
     toggleStar,
     toggleMessagePin,

@@ -224,6 +224,9 @@ export interface ConnectLink {
   image?: string;
 }
 
+/** Kinds that decide where money goes (subscriptions, the ecash wallet and its tips): asked about every time. */
+export const ALWAYS_ASK: ReadonlySet<number> = new Set([7001, 7375, 7376, 10019, 17375]);
+
 const PERMISSION = /^(sign_event(:\d{1,5})?|nip04_encrypt|nip04_decrypt|nip44_encrypt|nip44_decrypt)$/;
 
 /** Requested permissions, from `nip44_encrypt,sign_event:1`; anything unknown is left out. */
@@ -536,11 +539,11 @@ export async function serveSigner({ account, user, pool, ask, signal }: ServeOpt
       case 'sign_event': {
         const template = parseTemplate(params[0]);
         if (!template) return reply('', 'Invalid event');
-        const allowed = app.allowed.includes('sign_event') || app.allowed.includes(`sign_event:${template.kind}`);
+        const allowed = !ALWAYS_ASK.has(template.kind) && (app.allowed.includes('sign_event') || app.allowed.includes(`sign_event:${template.kind}`));
         if (!allowed) {
           const answer = await question({ type: 'sign', app, kind: template.kind, content: template.content });
           if (!answer.allow) return reply('', 'Rejected');
-          if (answer.always) allowForApp(account, app.client, `sign_event:${template.kind}`);
+          if (answer.always && !ALWAYS_ASK.has(template.kind)) allowForApp(account, app.client, `sign_event:${template.kind}`);
         }
         try {
           const signed = await signer.signEvent(template);

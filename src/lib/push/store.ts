@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { shortNpub } from '@/lib/format';
 import { readableMentions } from '@/lib/mentions';
 import { advanceRead, covers } from '../dm/readCursor';
+import { isQuiet, type QuietHours } from '@/lib/quietHours';
 import type { ReadSession } from './dmReads';
 import { type PushLanguage, say } from './words';
 import type { ZapNotification } from '@/lib/social/zapNotification';
@@ -31,6 +32,8 @@ export interface PushState {
   previews: boolean;
   /** Notifications may play the system sound. */
   sound: boolean;
+  /** Hours when notifications make no sound, even with `sound` on. Absent when off. */
+  quiet?: QuietHours;
   buzzFromStrangers: boolean;
   /** Muted conversation ids. */
   muted: string[];
@@ -195,7 +198,7 @@ export async function pushGet<K extends keyof Schema>(key: K, owner?: K extends 
   return new Promise((resolve) => {
     try {
       const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(owner ? [key, owner] : key);
-      request.onsuccess = () => resolve(key === 'state' ? withoutEndedMutes(request.result as Schema[K] | undefined) : request.result as Schema[K] | undefined);
+      request.onsuccess = () => resolve(key === 'state' ? asOfNow(request.result as Schema[K] | undefined) : request.result as Schema[K] | undefined);
       request.onerror = () => resolve(undefined);
     } catch {
       resolve(undefined);
@@ -213,6 +216,12 @@ function withoutEndedMutes<T>(value: T): T {
   const now = Math.floor(Date.now() / 1000);
   const until = state.mutedUntil;
   return { ...state, muted: state.muted.filter(id => until[id] === undefined || until[id] > now) } as T;
+}
+
+/** The state as it holds this minute: ended mutes gone, and the sound off during the quiet hours. */
+function asOfNow<T>(value: T): T {
+  const state = withoutEndedMutes(value) as Partial<PushState> | undefined;
+  return (state?.sound && isQuiet(state.quiet) ? { ...state, sound: false } : state) as T;
 }
 
 export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] | undefined, owner?: K extends 'dmReadSession' ? string : never): Promise<void> {

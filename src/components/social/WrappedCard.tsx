@@ -19,7 +19,7 @@ export function WrappedCard({ pubkey }: { pubkey: string }) {
         <BeeMark className="size-12 shrink-0 drop-shadow-md" />
         <Link to="/social/wrapped" className="min-w-0 flex-1 rounded-lg outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-white focus-visible:after:ring-inset">
           <p className="font-display text-lg leading-tight font-bold">{tf('Your {year} Wrapped', { year: label })}</p>
-          <p className="text-sm text-white/85">{t('Your year on Nostr, in a story')}</p>
+          <p className="text-sm">{t('Your year on Nostr, in a story')}</p>
         </Link>
         <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
         <button type="button" onClick={() => setHidden(true)} aria-label={t('Hide')}

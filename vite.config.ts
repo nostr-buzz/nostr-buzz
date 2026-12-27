@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import babel from "@rolldown/plugin-babel";
@@ -50,6 +51,27 @@ function latestRelease(): string {
 }
 
 const info = buildInfo();
+
+/** A copy of the app's manifest for each icon people can pick (src/lib/appIcon.ts): the same app, another picture. */
+function iconManifests(): Plugin {
+  const icons = readdirSync(path.resolve(root, "public/icons"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const manifest = (icon: string) =>
+    readFileSync(path.resolve(root, "public/manifest.webmanifest"), "utf8").replaceAll("/icons/icon-", `/icons/${icon}/icon-`);
+  return {
+    name: "nostr-buzz-icon-manifests",
+    generateBundle() {
+      for (const icon of icons) this.emitFile({ type: "asset", fileName: `icons/${icon}/manifest.webmanifest`, source: manifest(icon) });
+    },
+    configureServer(server) {
+      for (const icon of icons) {
+        server.middlewares.use(`/icons/${icon}/manifest.webmanifest`, (_request, response) => {
+          response.setHeader("Content-Type", "application/manifest+json");
+          response.end(manifest(icon));
+        });
+      }
+    },
+  };
+}
 
 /** Writes /version.json next to the app. */
 function versionFile(): Plugin {
@@ -148,6 +170,7 @@ export default defineConfig(({ command }) => ({
     tailwindcss(),
     serviceWorker(),
     versionFile(),
+    iconManifests(),
     {
       // zod decides whether to compile its object checks when each schema is made, by trying
       // `new Function`. The page policy forbids that, and the browser reports every attempt.
@@ -179,6 +202,7 @@ export default defineConfig(({ command }) => ({
       '**/dist/**',
       '**/{vite,eslint}.config.*',
       '.agents/**',
+      'e2e/**',
     ],
     onConsoleLog(log) {
       return !log.includes("React Router Future Flag Warning");

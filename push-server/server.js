@@ -16,6 +16,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { decode as decodeBolt11 } from 'light-bolt11-decoder';
 import { generateSeedWords } from 'nostr-tools/nip06';
@@ -33,6 +34,9 @@ import { networkOf, openBudget } from './network.js';
 import { provesSparkKey } from './spark-proof.js';
 import { openSocialPush, socialRegistration } from './social-push.js';
 import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminders.js';
+import { openInvites } from './invites.js';
+import { openLive } from './live.js';
+import { openMetrics } from './metrics.js';
 
 /* --------------------------------- settings -------------------------------- */
 
@@ -83,6 +87,9 @@ const STUN_URLS = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:347
  * "Incoming call" even when the app's service worker does not run. See declarative-push.js.
  */
 const DECLARATIVE_PUSH_URL = (process.env.DECLARATIVE_PUSH_URL ?? '').trim();
+
+/** Optional: MediaMTX's API, such as "http://live:9997", for live video sent from the app (live.js). */
+const LIVE_API = (process.env.LIVE_API ?? '').trim().replace(/\/$/, '');
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const historyReaderPubkey = (process.env.WALLET_HOST_HISTORY_PUBKEY ?? '').trim();
@@ -693,9 +700,11 @@ function refresh() {
 const privateRanges = new net.BlockList();
 for (const [address, prefix] of [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-  ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3],
+  ['172.16.0.0', 12], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3],
 ]) privateRanges.addSubnet(address, prefix, 'ipv4');
-for (const [address, prefix] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) {
+for (const [address, prefix] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+  // Addresses that carry an IPv4 one inside.
+  ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['::ffff:0:0:0', 96]]) {
   privateRanges.addSubnet(address, prefix, 'ipv6');
 }
 
@@ -913,11 +922,14 @@ const routes = {
     return { ok: true };
   },
 
-  /** "Never forward these events": housekeeping messages such as read receipts. */
+  /**
+   * "Never forward these events": housekeeping messages such as read receipts. The sender says so
+   * before publishing. An event already seen is out in the open, so anyone could name it: too late.
+   */
   'POST /quiet': (body) => {
     const ids = (Array.isArray(body.ids) ? body.ids : []).filter((id) => HEX64.test(id)).slice(0, 20);
     const at = Date.now();
-    for (const id of ids) ignored.set(id, { owner: EVERYONE, at });
+    for (const id of ids) if (!seen.has(id)) ignored.set(id, { owner: EVERYONE, at });
     return { ok: true };
   },
 
@@ -2154,6 +2166,78 @@ async function handleGames(request, pathname, searchParams, headers, send) {
   return false;
 }
 
+/* ------------------------- invites, live video, speed ------------------------ */
+
+const extrasDb = new DatabaseSync(path.join(DATA_DIR, 'received.sqlite'));
+extrasDb.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2000;');
+const invites = openInvites(extrasDb, zapKey);
+const metrics = openMetrics(extrasDb);
+const live = LIVE_API ? openLive({ secret: zapKey, origin: historyHostBase, api: LIVE_API }) : undefined;
+const extrasBudget = openBudget();
+const DAY_MS = 24 * 60 * 60 * 1000;
+setTimeout(() => { if (supporterWalletActive()) publishBadgeEvent(invites.definition()); }, 5000).unref();
+metrics.clean();
+setInterval(() => { extrasBudget.sweep(); metrics.clean(); }, 60 * 60_000).unref();
+if (live) setInterval(() => live.sweep().catch(() => {}), 60_000).unref();
+
+async function handleExtras(request, pathname, searchParams, headers, send) {
+  const network = networkOf(clientAddress(request));
+  if (request.method === 'GET' && pathname === '/invites') {
+    const pubkey = String(searchParams.get('pubkey') ?? '');
+    if (!HEX64.test(pubkey)) throw new HttpError(400, 'Invalid pubkey.');
+    send(200, invites.lookup(pubkey));
+    return true;
+  }
+  if (request.method === 'POST' && pathname === '/invites/accept') {
+    const raw = await readRaw(request);
+    const invitee = verifyHttpAuth(request, pathname, 'POST', raw);
+    // Accounts cost nothing to make: a household has a few new ones a day, not dozens.
+    if (!extrasBudget.take(`invite:${network}`, 5, DAY_MS)) throw new HttpError(429, 'Too many requests');
+    const { ok, award } = invites.accept(invitee, parseJson(raw)?.inviter);
+    if (award && supporterWalletActive()) publishBadgeEvent(award);
+    send(200, { ok });
+    return true;
+  }
+  if (request.method === 'POST' && pathname === '/live/start') {
+    if (!live) throw new HttpError(503, 'Live video is off.');
+    const raw = await readRaw(request);
+    const pubkey = verifyHttpAuth(request, pathname, 'POST', raw);
+    if (!extrasBudget.take(`live:${network}`, 20, DAY_MS)) throw new HttpError(429, 'Too many requests');
+    let started;
+    try { started = await live.start(pubkey); }
+    catch { throw new HttpError(503, "Live video isn't available right now."); }
+    if (!started) throw new HttpError(503, 'Too many live streams right now. Try again later.');
+    send(200, started);
+    return true;
+  }
+  // MediaMTX asks here before it takes a stream. The answer only says whether a pass is good.
+  if (request.method === 'POST' && pathname === '/live/auth') {
+    send(live?.allows(parseJson(await readRaw(request))) ? 200 : 401, {});
+    return true;
+  }
+  // From people who chose to share how fast the app is for them (metrics.js).
+  if (request.method === 'POST' && pathname === '/metrics') {
+    const raw = await readRaw(request);
+    if (raw.length <= 2048 && extrasBudget.take(`metrics:${network}`, 60, DAY_MS)) metrics.record(parseJson(raw));
+    send(200, {});
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/metrics/summary') {
+    send(200, metrics.summary(Math.min(90, Math.max(1, Math.trunc(Number(searchParams.get('days'))) || 7))));
+    return true;
+  }
+  return false;
+}
+
+function parseJson(raw) {
+  try {
+    const value = JSON.parse(raw.toString('utf8'));
+    return value && typeof value === 'object' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const server = http.createServer(async (request, response) => {
   const headers = { ...corsHeaders(request), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
   const send = (status, value) => {
@@ -2185,6 +2269,7 @@ const server = http.createServer(async (request, response) => {
     if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
     if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
     if (await handleGames(request, pathname, searchParams, headers, send)) return;
+    if (await handleExtras(request, pathname, searchParams, headers, send)) return;
     if (request.method === 'POST' && pathname === '/nip05/verify') {
       const body = await readBody(request);
       const names = Array.isArray(body?.names) ? [...new Set(body.names)].slice(0, 50) : [];

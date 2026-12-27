@@ -28,6 +28,7 @@ import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { POLL } from '@/lib/social/polls';
 import { ZAP_GOAL } from '@/lib/social/goals';
 
+import { markSeen } from '@/lib/social/seen';
 import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 const CHUNK = 40;
@@ -142,6 +143,20 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
     observer.observe(element.current);
     return () => observer.disconnect();
   }, [first]);
+  // Posts that stood on screen, for Today (lib/social/seen.ts): most of a short one, or any middle of a long one.
+  useEffect(() => {
+    if (!visible || !element.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const id = entry.isIntersecting && (entry.target as HTMLElement).dataset.scrollAnchor;
+        if (!id) continue;
+        markSeen(id);
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: '-35% 0px' });
+    for (const post of element.current.querySelectorAll('[data-scroll-anchor]')) observer.observe(post);
+    return () => observer.disconnect();
+  }, [visible, events]);
   const { user } = useCurrentUser();
   const blocked = useBlockedSet();
   const notes = useRepostedNotes(events, visited);

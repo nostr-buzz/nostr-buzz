@@ -1,7 +1,7 @@
 import { ChatListSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { MessageCircle, MessageSquarePlus, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
+import { FolderPlus, MessageCircle, MessageSquarePlus, Pencil, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Tabs } from 'radix-ui';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import { Bee3D } from '@/components/brand/Bee3D';
 import { CallsList } from '@/components/chat/CallsList';
 import { DeleteChatDialog } from '@/components/chat/ChatActions';
 import { ChatListItem } from '@/components/chat/ChatListItem';
+import { ChatFoldersDialog, FolderDialog } from '@/components/chat/FolderDialog';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { MuteDialog } from '@/components/chat/MuteDialog';
@@ -31,6 +32,7 @@ import { useRequestNotifications } from '@/hooks/useRequestNotifications';
 import { useTrustScores } from '@/hooks/useTrustScore';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { countWaiting } from '@/lib/dm/outbox';
+import { MAX_FOLDERS } from '@/lib/dm/folders';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
@@ -39,8 +41,8 @@ import { cn } from '@/lib/utils';
 import { direction, t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
-/** Quick filters of the Chats tab. */
-type ChatFilter = 'all' | 'unread' | 'groups';
+/** Quick filters of the Chats tab: one of these, or the id of a folder the user made. */
+type ChatFilter = string;
 const FILTERS: readonly { value: ChatFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'unread', label: 'Unread' },
@@ -54,7 +56,7 @@ const FILTER_KEY = 'nostr-buzz:chat-filter';
 function loadFilter(): ChatFilter {
   try {
     const saved = sessionStorage.getItem(FILTER_KEY);
-    return saved === 'unread' || saved === 'groups' ? saved : 'all';
+    return saved || 'all';
   } catch {
     return 'all';
   }
@@ -71,7 +73,7 @@ function OfflineNotice({ conversations, owner }: { conversations: Conversation[]
 }
 
 export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
-  const { conversations, status, archivedCount, isArchived, isMarkedUnread, activeConversationId } = useDM();
+  const { conversations, folders, status, archivedCount, isArchived, isMarkedUnread, activeConversationId } = useDM();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const searchField = useRef<HTMLInputElement>(null);
@@ -123,8 +125,9 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   // Quick filters, for the Chats tab once it holds enough chats to need them.
   const [chosenFilter, setChosenFilter] = useState(loadFilter);
   const chatCount = useMemo(() => conversations.filter((c) => !c.isRequest && !isArchived(c.id)).length, [conversations, isArchived]);
-  const canFilter = activeTab === 'chats' && chatCount >= FILTERS_FROM;
-  const filter: ChatFilter = canFilter ? chosenFilter : 'all';
+  const canFilter = activeTab === 'chats' && (folders.length > 0 || chatCount >= FILTERS_FROM);
+  const folder = canFilter ? folders.find((item) => item.id === chosenFilter) : undefined;
+  const filter: ChatFilter = folder || (canFilter && FILTERS.some(({ value }) => value === chosenFilter)) ? chosenFilter : 'all';
   const chooseFilter = (next: ChatFilter) => {
     setChosenFilter(next);
     try {
@@ -135,10 +138,11 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   };
   const listed = useMemo(() => {
     if (filter === 'all') return tabList;
+    if (folder) return tabList.filter((c) => folder.chats.includes(c.id));
     if (filter === 'groups') return tabList.filter((c) => c.isGroup);
     // The open chat stays, so it does not slip away the moment it is read.
     return tabList.filter((c) => c.unreadCount > 0 || c.unreadMentions > 0 || isMarkedUnread(c.id) || c.id === activeConversationId);
-  }, [tabList, filter, activeConversationId, isMarkedUnread]);
+  }, [tabList, filter, folder, activeConversationId, isMarkedUnread]);
 
   const strangerCount = useMemo(
     () => activeTab === 'requests' ? conversations.filter(c => !isArchived(c.id) && fromStranger(c)).length : 0,
@@ -193,6 +197,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   }, [hasMore, windowKey, drawnCount]);
 
   // One mute dialog and one delete dialog for the whole list.
+  const [editing, setEditing] = useState<{ folderId?: string }>();
+  const [placing, setPlacing] = useState<string>();
   const [asked, setAsked] = useState<{ kind: 'mute' | 'delete'; id: string }>();
   const [askOpen, setAskOpen] = useState(false);
   const ask = (kind: 'mute' | 'delete') => (conversation: Conversation) => {
@@ -269,8 +275,9 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       )}
 
       {canFilter && !deferredQuery && (
-        <div role="group" aria-label={t('Filter chats')} className="flex gap-2 px-3 pb-2">
-          {FILTERS.map(({ value, label }) => (
+        <ScrollArea axis="x" className="shrink-0">
+        <div role="group" aria-label={t('Filter chats')} className="flex w-max gap-2 px-3 pt-0.5 pb-2">
+          {[...FILTERS.map(({ value, label }) => ({ value, label: t(label) })), ...folders.map(({ id, name }) => ({ value: id, label: name }))].map(({ value, label }) => (
             <button
               key={value}
               type="button"
@@ -281,10 +288,21 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
                 filter === value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground',
               )}
             >
-              {t(label)}
+              <bdi>{label}</bdi>
             </button>
           ))}
+          {folder && (
+            <Button type="button" variant="ghost" size="icon" className="size-8 rounded-full bg-muted" aria-label={t('Edit folder')} title={t('Edit folder')} onClick={() => setEditing({ folderId: folder.id })}>
+              <Pencil className="size-4" />
+            </Button>
+          )}
+          {folders.length < MAX_FOLDERS && (
+            <Button type="button" variant="ghost" size="icon" className="size-8 rounded-full bg-muted" aria-label={t('New folder')} title={t('New folder')} onClick={() => setEditing({})}>
+              <FolderPlus className="size-4" />
+            </Button>
+          )}
         </div>
+        </ScrollArea>
       )}
 
       {!online && (
@@ -334,7 +352,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
                     )}
                     {rows.map((conversation) => (
                       <li key={conversation.id} className="group/conversation">
-                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} onMute={askMute} onDelete={askDelete} />
+                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} onMute={askMute} onFolders={(c) => setPlacing(c.id)} onDelete={askDelete} />
                       </li>
                     ))}
                   </ul>
@@ -347,7 +365,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
             ) : activeTab === 'requests' ? (
               !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
             ) : filter !== 'all' ? (
-              <p className="px-4 py-10 text-center text-sm text-muted-foreground">{filter === 'unread' ? t('No unread chats.') : t('No groups.')}</p>
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">{folder ? t('This folder is empty.') : filter === 'unread' ? t('No unread chats.') : t('No groups.')}</p>
             ) : (
               <EmptyChats onNewChat={() => setNewChatOpen(true)} />
             )}
@@ -368,6 +386,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         <MessageSquarePlus className="size-6" />
       </button>
 
+      {editing && <FolderDialog folderId={editing.folderId} onClose={() => setEditing(undefined)} />}
+      {placing && <ChatFoldersDialog conversationId={placing} onClose={() => setPlacing(undefined)} />}
       {asked && (
         <>
           <MuteDialog conversationId={asked.id} open={askOpen && asked.kind === 'mute'} onOpenChange={setAskOpen} />

@@ -60,7 +60,7 @@ function letterGroup(text: string): Group | undefined {
   return latin >= other ? 'latin' : 'other';
 }
 
-const GROUP_OF: Record<Language, Group> = { en: 'latin', fa: 'fa', ar: 'ar' };
+const GROUP_OF: Record<Language, Group> = { en: 'latin', de: 'latin', es: 'latin', tr: 'latin', fa: 'fa', ar: 'ar' };
 
 /** Whether to offer a translation into `target`. Posts in another script, or Persian next to Arabic, qualify. */
 export function needsTranslation(text: string, target: Language): boolean {

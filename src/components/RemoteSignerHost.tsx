@@ -19,7 +19,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useRemoteSigner } from '@/hooks/useRemoteSigner';
 import { t, tf } from '@/lib/i18n';
 import {
-  appHost, kindLabel, listenRelays, permissionLabels, serveSigner, signerIsActive,
+  ALWAYS_ASK, appHost, kindLabel, listenRelays, permissionLabels, serveSigner, signerIsActive,
   type SignerAnswer, type SignerQuestion,
 } from '@/lib/remoteSigner';
 
@@ -149,7 +149,7 @@ function SignerPrompt({ question, onAnswer }: { question: SignerQuestion; onAnsw
                 </ul>
               </div>
             )}
-            {question.type !== 'connect' && (
+            {question.type !== 'connect' && !(question.type === 'sign' && ALWAYS_ASK.has(question.kind)) && (
               <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                 <Switch checked={always} onCheckedChange={setAlways} />
                 {question.type === 'sign' ? tf('Always allow: {kind}', { kind: kindLabel(question.kind) }) : t('Always allow')}

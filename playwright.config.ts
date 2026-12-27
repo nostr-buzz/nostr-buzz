@@ -1,0 +1,32 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Browser tests of the main paths, on the built app (`npx vite build` first, then
+ * `npx playwright test`). Relays are played by e2e/relay.ts, so nothing leaves the computer.
+ */
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  workers: 4,
+  timeout: 45_000,
+  expect: { timeout: 15_000 },
+  reporter: process.env.CI ? 'github' : 'line',
+  use: {
+    baseURL: 'http://127.0.0.1:4173',
+    channel: 'chrome',
+    // The service worker would answer for the app: these tests are about the app itself.
+    serviceWorkers: 'block',
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    { name: 'computer', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+    { name: 'phone', use: { ...devices['Pixel 7'], channel: 'chrome' } },
+  ],
+  webServer: {
+    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
+    url: 'http://127.0.0.1:4173',
+    reuseExistingServer: !process.env.CI,
+  },
+});

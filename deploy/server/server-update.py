@@ -42,7 +42,7 @@ RESTARTED = "NOSTR_BUZZ_UPDATER_RESTARTED"  # parts the previous version already
 EXPORT = ["deploy", "push-server", "wallet-host", "scripts/build-spark-host.mjs", "src/lib/wallet",
           "package.json", "package-lock.json"]
 SERVICES = ["edge", "push", "wallet-host", "broker", "sfu", "meeting-sfu", "turn", "relay", "media", "status",
-            "imgproxy", "imgcache"]
+            "imgproxy", "imgcache", "live"]
 
 # Each part: the files it owns (globs under `src` in the repo, `dest` on the server) and how it updates.
 # Order matters: scripts and compose first, Caddy last so new routes find their services running.
@@ -165,6 +165,11 @@ def http_ok(*args):
     return subprocess.run(["curl", "-sf", "-o", "/dev/null", "--max-time", "5", *args]).returncode == 0
 
 
+def http_status(url):
+    return subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5", url],
+                          text=True, stdout=subprocess.PIPE).stdout
+
+
 def stun_ok(port=3478):
     """A STUN binding request to coturn, which answers it without credentials."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -188,6 +193,8 @@ PROBES = {
     "meeting-sfu": lambda: http_ok("http://127.0.0.1:7890/"),
     "turn": stun_ok,
     "status": lambda: http_ok("http://127.0.0.1:8791/health"),
+    # No stream has this name. Any answer to that means it is running.
+    "live": lambda: http_status("http://127.0.0.1:8793/up/index.m3u8") in ("302", "404"),
     # Through the cache to imgproxy, so it checks both.
     "imgcache": lambda: http_ok("http://127.0.0.1:8792/health"),
 }

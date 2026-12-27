@@ -8,12 +8,15 @@
  * The language is read once, when the app starts, and changing it reloads the app. That keeps
  * `t` an ordinary function: it works in constants and outside components, with no hook.
  */
-export type Language = 'en' | 'fa' | 'ar';
+export type Language = 'en' | 'fa' | 'ar' | 'de' | 'es' | 'tr';
 
 export const LANGUAGES: { id: Language; name: string }[] = [
   { id: 'en', name: 'English' },
   { id: 'fa', name: 'فارسی' },
   { id: 'ar', name: 'العربية' },
+  { id: 'de', name: 'Deutsch' },
+  { id: 'es', name: 'Español' },
+  { id: 'tr', name: 'Türkçe' },
 ];
 
 const STORAGE_KEY = 'nostr-buzz:language';
@@ -39,6 +42,9 @@ async function load(): Promise<Record<string, string> | undefined> {
   try {
     if (current === 'fa') return (await import('./i18n.fa')).fa;
     if (current === 'ar') return (await import('./i18n.ar')).ar;
+    if (current === 'de') return (await import('./i18n.de')).de;
+    if (current === 'es') return (await import('./i18n.es')).es;
+    if (current === 'tr') return (await import('./i18n.tr')).tr;
     return undefined;
   } catch {
     return undefined;
@@ -61,7 +67,7 @@ export const direction = (): 'ltr' | 'rtl' => (RTL.has(current) ? 'rtl' : 'ltr')
  * English follows the device, as before. Arabic keeps the digits 0 to 9, like its words here do.
  */
 export const locale = (): string | undefined =>
-  current === 'fa' ? 'fa' : current === 'ar' ? 'ar-u-nu-latn' : undefined;
+  current === 'en' ? undefined : current === 'ar' ? 'ar-u-nu-latn' : current;
 
 /** Normalize the digits written by Persian and Arabic keyboards before parsing a number. */
 export function latinDigits(value: string): string {

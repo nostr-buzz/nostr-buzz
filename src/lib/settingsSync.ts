@@ -9,6 +9,8 @@ import type { ChatSettings } from '@/contexts/AppContext';
 import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
 import { isSavedFeed, MAX_SAVED_FEEDS } from '@/lib/social/dvmFeeds';
 
+import { ACCENTS } from '@/lib/appearance';
+import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 
 export const SYNC_KIND = 30078;
@@ -19,7 +21,7 @@ export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
   'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
   'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds',
-  'autoRenew', 'chatWallpaper', 'currency',
+  'autoRenew', 'chatWallpaper', 'currency', 'accent', 'quietHours', 'quietFrom', 'quietTo',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
@@ -35,13 +37,15 @@ export interface SyncedChatPrefs {
   starred: Record<string, number>;
   /** Messages pinned in a direct chat (message id -> when). Only this person's devices see them. */
   pinnedMessages: Record<string, number>;
+  /** The user's own chat folders, in order. */
+  folders: ChatFolder[];
 }
 
 export interface SyncValues extends SyncedChatPrefs {
   settings: SyncedSettings;
 }
 
-export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages'] as const;
+export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages', 'folders'] as const;
 export type SyncField = (typeof SYNC_FIELDS)[number];
 
 export type SyncBlob = {
@@ -61,6 +65,8 @@ const LIMITS: Partial<Record<keyof ChatSettings, [number, number]>> = {
   defaultTimer: [0, 365 * 24 * 60 * 60],
   quickZapSats: [1, 1_000_000],
   trustThreshold: [0, 100],
+  quietFrom: [0, 1439],
+  quietTo: [0, 1439],
 };
 
 export function pickSettings(settings: ChatSettings): SyncedSettings {
@@ -83,6 +89,7 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
     if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;
     if (key === 'messageTone' && !TONES.includes(item as string)) continue;
     if (key === 'chatWallpaper' && !(CHAT_WALLPAPERS as readonly string[]).includes(item as string)) continue;
+    if (key === 'accent' && !(ACCENTS as readonly string[]).includes(item as string)) continue;
     if (key === 'currency' && !(FIAT_CURRENCIES as readonly string[]).includes(item as string)) continue;
     const range = LIMITS[key];
     if (typeof item === 'number' && (!Number.isInteger(item) || (range && (item < range[0] || item > range[1])))) continue;
@@ -114,6 +121,17 @@ function untils(value: unknown): Record<string, number> | undefined {
   return clean;
 }
 
+function folderList(value: unknown): ChatFolder[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_FOLDERS) return undefined;
+  const clean: ChatFolder[] = [];
+  for (const item of value as Partial<Record<keyof ChatFolder, unknown>>[]) {
+    const chats = ids(item?.chats);
+    if (typeof item?.id !== 'string' || !item.id || item.id.length > 64 || typeof item.name !== 'string' || !item.name || item.name.length > MAX_FOLDER_NAME || !chats) return undefined;
+    clean.push({ id: item.id, name: item.name, chats });
+  }
+  return clean;
+}
+
 /** The decrypted event content, checked part by part. */
 export function parseBlob(text: string): SyncBlob | undefined {
   let raw: unknown;
@@ -136,6 +154,7 @@ export function parseBlob(text: string): SyncBlob | undefined {
   take('archived', ids(source.archived?.value));
   take('starred', stars(source.starred?.value));
   take('pinnedMessages', stars(source.pinnedMessages?.value));
+  take('folders', folderList(source.folders?.value));
   return blob;
 }
 
