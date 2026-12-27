@@ -5,9 +5,10 @@
 import { useSyncExternalStore } from 'react';
 
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import { privateStore } from '@/lib/privateStore';
 
 export const privateReplyDraftId = (owner: string, peer: string) => `private-reply:${owner}:${peer}`;
-const storageForDraft = (id: string) => id.startsWith('private-reply:') ? sessionStorage : localStorage;
+const storageForDraft = (id: string) => id.startsWith('private-reply:') ? sessionStorage : privateStore;
 const draftKey = (id: string) => `nostr-buzz:draft:${id}`;
 
 /** Drafts read so far, so the chat list doesn't hit localStorage on every render. */

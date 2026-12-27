@@ -33,6 +33,8 @@ struct WebApp: UIViewRepresentable {
         // With WKAppBoundDomains in Info.plist: the service worker runs, and only on our site.
         configuration.limitsNavigationsToAppBoundDomains = true
 
+        if let push = Push.shared { configuration.userContentController.addScriptMessageHandler(push, contentWorld: .page, name: Push.name) }
+
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -40,7 +42,8 @@ struct WebApp: UIViewRepresentable {
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.isOpaque = false
         view.backgroundColor = .systemBackground
-        view.load(URLRequest(url: Self.home))
+        Push.shared?.view = view
+        view.load(URLRequest(url: Push.shared?.start ?? Self.home))
         return view
     }
 

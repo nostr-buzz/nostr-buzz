@@ -8,6 +8,7 @@ import { language } from '../i18n';
 import { sanitizeUrl } from '../sanitize';
 import { type PushLanguage, say } from './words';
 import { alreadyRead, exactIds, flushVisibleMessageReads, type MessageAlertRef, queueMessageReads, type ReadSession, roomReference, storedReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
+import { askNativePush, hasNativePush, NATIVE_EVENT, nativePermission, type NativeNews, readNativePush } from './native';
 import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
 import { base64UrlToBytes, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, followNotificationIds, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
 
@@ -64,11 +65,11 @@ export const getDelivery = (): PushDelivery => delivery;
 /* --------------------------------- platform -------------------------------- */
 
 export function notificationsSupported(): boolean {
-  return typeof window !== 'undefined' && 'Notification' in window;
+  return typeof window !== 'undefined' && ('Notification' in window || hasNativePush());
 }
 
 export function pushSupported(): boolean {
-  return notificationsSupported() && 'serviceWorker' in navigator && 'PushManager' in window;
+  return hasNativePush() || notificationsSupported() && 'serviceWorker' in navigator && 'PushManager' in window;
 }
 
 export function isIOS(): boolean {
@@ -88,10 +89,17 @@ export function isStandalone(): boolean {
 }
 
 export function notificationPermission(): NotificationPermission {
+  if (hasNativePush()) return nativePermission();
   return notificationsSupported() ? Notification.permission : 'denied';
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
+  if (hasNativePush()) {
+    const { permission } = await askNativePush();
+    // Nothing else on the page notices that it was just allowed.
+    if (permission === 'granted') void syncPush(latestTarget);
+    return permission;
+  }
   if (!notificationsSupported()) return 'denied';
   if (Notification.permission !== 'default') return Notification.permission;
   try {
@@ -104,6 +112,20 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 /* ------------------------------ service worker ------------------------------ */
 
 let registered = false;
+
+/** What the iPhone app passes on: a tapped notification, or a test that reached the phone. */
+export function listenToNativeApp(): void {
+  if (!hasNativePush()) return;
+  window.addEventListener(NATIVE_EVENT, (event) => {
+    const news = (event as CustomEvent<NativeNews | undefined>).detail;
+    if (news?.type === 'open') {
+      const url = safeNotificationPath(news.path);
+      if (url) window.dispatchEvent(new CustomEvent(PUSH_NAVIGATE_EVENT, { detail: url }));
+    } else if (news?.type === 'test' && news.id) {
+      void pushSet('callTestShown', { id: news.id, at: Date.now() }).then(() => window.dispatchEvent(new CustomEvent(PUSH_TEST_ARRIVED_EVENT)));
+    }
+  });
+}
 
 /** Register the service worker once and listen for "open this chat" requests from it. */
 export function registerServiceWorker(): void {
@@ -223,6 +245,7 @@ export function syncPush(target: PushTarget | undefined): Promise<void> {
 }
 
 async function applyPush(target: PushTarget | undefined): Promise<void> {
+  const native = hasNativePush() ? await readNativePush() : undefined;
   if (!target?.enabled || notificationPermission() !== 'granted') {
     await removePush();
     setDelivery('off');
@@ -235,6 +258,11 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
   }
   if (!PUSH_SERVER || !pushSupported()) {
     setDelivery('local');
+    return;
+  }
+  if (native) {
+    if (!native.endpoint) setDelivery('error');
+    else await register(target, { endpoint: native.endpoint });
     return;
   }
   const registration = await getRegistration();
@@ -254,7 +282,11 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
     subscription = null;
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+  await register(target, subscription.toJSON(), vapidKey);
+}
 
+/** Tell the push server about this device. `vapid` only for Web Push, whose worker can register again by itself. */
+async function register(target: PushTarget, subscription: PushSubscriptionJSON, vapid?: string): Promise<void> {
   const body: PushRegistration['body'] = {
     token: getToken(),
     owner: target.owner,
@@ -269,9 +301,9 @@ async function applyPush(target: PushTarget | undefined): Promise<void> {
   };
   const fingerprint = JSON.stringify([PUSH_SERVER, subscription.endpoint, body]);
   if (verifiedFingerprint !== fingerprint || !recentlySynced(fingerprint)) {
-    await api('/subscribe', { ...body, subscription: subscription.toJSON() });
+    await api('/subscribe', { ...body, subscription });
     rememberSynced(fingerprint);
-    await pushSet('registration', { server: PUSH_SERVER, vapidKey, body });
+    if (vapid) await pushSet('registration', { server: PUSH_SERVER, vapidKey: vapid, body });
     verifiedFingerprint = fingerprint;
   }
   setDelivery('push');
@@ -308,7 +340,7 @@ async function removePush(): Promise<void> {
   if (PUSH_SERVER && wasRegistered) {
     await api('/unsubscribe', { token: getToken() }).catch(() => undefined);
   }
-  if (!pushSupported()) return;
+  if (!pushSupported() || hasNativePush()) return;
   const registration = await navigator.serviceWorker.getRegistration('/').catch(() => undefined);
   const subscription = await registration?.pushManager.getSubscription().catch(() => null);
   await subscription?.unsubscribe().catch(() => false);
@@ -330,7 +362,7 @@ export async function cancelRemoteReminder(id: string): Promise<void> {
 
 /** Show a reminder as a system notification from the page (its time came while the app was open). */
 export async function showReminderNotification(reminder: { id: string; title: string; body: string; url: string }): Promise<boolean> {
-  if (notificationPermission() !== 'granted') return false;
+  if (notificationPermission() !== 'granted' || hasNativePush()) return false;
   const options = { body: reminder.body, tag: `reminder:${reminder.id}`, icon: ICON, badge: BADGE,
     data: { url: safeNotificationPath(reminder.url) ?? '/', lines: [] } };
   try {
@@ -464,7 +496,8 @@ export async function sendTestCall(id: string): Promise<number> {
 }
 
 export async function sendTestPush(background: boolean): Promise<void> {
-  if (background) {
+  // The iPhone app stops the page in the background: there, every notification comes from the server.
+  if (background || hasNativePush()) {
     const target = latestTarget;
     if (!target?.enabled || !target.push) throw new Error('Turn on background notifications for this account first.');
     verifiedFingerprint = undefined;
@@ -496,7 +529,7 @@ const LOCAL_PICTURES = new Set<string>(Object.values(EFFECT_PICTURES));
  * so the same message never alerts twice.
  */
 export async function showLocalNotification(title: string, body: string, tag: string, url: string, silent = false, ref?: MessageAlertRef, picture?: string): Promise<void> {
-  if (delivery === 'push' || notificationPermission() !== 'granted') return;
+  if (delivery === 'push' || notificationPermission() !== 'granted' || hasNativePush()) return;
   const path = safeNotificationPath(url) ?? '/';
   const receiptIds = ref?.receiptIds && exactIds(ref);
   const options = { body, tag: receiptIds ? `reaction:${ref!.owner}:${ref!.envelope}` : tag,

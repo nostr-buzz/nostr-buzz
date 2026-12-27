@@ -7,6 +7,7 @@
  * - Browser tab: the number is drawn onto the tab's icon (favicon).
  * The service worker keeps counting from the stored number while the app is closed.
  */
+import { hasNativePush, setNativeBadge } from '@/lib/push/native';
 import { pushSet } from '@/lib/push/store';
 
 const FAVICON = '/favicon.png';
@@ -22,6 +23,10 @@ type BadgeNavigator = Navigator & {
 };
 
 function applySystemBadge(count: number) {
+  if (hasNativePush()) {
+    setNativeBadge(count);
+    return;
+  }
   try {
     const nav = navigator as BadgeNavigator;
     if (count > 0) void nav.setAppBadge?.(count).catch(() => undefined);

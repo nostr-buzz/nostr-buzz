@@ -218,6 +218,17 @@ describe('chat payment controls', () => {
     vi.restoreAllMocks();
   });
 
+  it('follows a payment that starts or ends elsewhere, also when built with the React Compiler', async () => {
+    showCard(client);
+    expect(screen.getByRole('status')).toHaveTextContent('Awaiting payment');
+    const key = 'nostr-buzz:chat-payment:' + me + ':wallet-1:' + paymentHash;
+    for (const [state, text] of [['pending', 'Payment pending'], ['completed', 'Paid']] as const) {
+      localStorage.setItem(key, state);
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key })); });
+      expect(screen.getByRole('status')).toHaveTextContent(text);
+    }
+  });
+
   it('sends only a signed invoice matching the whole-sat amount and the note', async () => {
     const onClose = vi.fn();
     render(createElement(RequestPaymentDialog, { conversationId: peer, onClose }));

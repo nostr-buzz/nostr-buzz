@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useAppLock } from '@/hooks/useAppLock';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { useCallRingKeys } from '@/hooks/useCallRingKeys';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
@@ -30,6 +31,7 @@ import {
   writePushState,
 } from '@/lib/push/client';
 import { setUnreadBadge } from '@/lib/appBadge';
+import { subscribeNativePermission } from '@/lib/push/native';
 import type { PushState } from '@/lib/push/store';
 
 const MAX_NAMES = 400;
@@ -88,9 +90,21 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   const { config: lock } = useAppLock();
   // The worker's store is not encrypted: with the app lock on, the key stays out of it.
   const secret = lock ? undefined : localSecret;
+  // Who may ring, chats first. Only needed when the worker has no key of its own.
+  const callers = useMemo(() => {
+    const people = new Set<string>();
+    if (!lock) return people;
+    for (const conversation of conversations) if (!conversation.isRequest && !conversation.group) for (const pubkey of conversation.participants) people.add(pubkey);
+    for (const pubkey of follows) people.add(pubkey);
+    for (const pubkey of blocked) people.delete(pubkey);
+    return people;
+  }, [lock, conversations, follows, blocked]);
+  const callersKey = [...callers].join(',');
+  const callerSet = useMemo(() => new Set(callersKey ? callersKey.split(',') : []), [callersKey]);
+  const callKeys = useCallRingKeys(me, lock ? localSecret : undefined, callerSet);
   const previousPolicy = useRef('');
   const quietKey = JSON.stringify(quietHoursOf(settings) ?? null);
-  const policy = JSON.stringify([me, !!secret, settings.notifications, settings.notificationPreviews, settings.notificationSound, quietKey, issuerKey, socialRelays, blocked]);
+  const policy = JSON.stringify([me, !!secret, !!lock, settings.notifications, settings.notificationPreviews, settings.notificationSound, quietKey, issuerKey, socialRelays, blocked]);
 
   // A tapped notification asks the already open app to show a chat.
   useEffect(() => {
@@ -142,13 +156,14 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
         groupMuted[groupId] = view.muted;
         if (view.channel !== undefined) groupChannels[groupId] = { since: view.channel, admins: view.admins };
         for (const [epoch, value] of Object.entries(keys.epochs)) {
-          groupKeys[epoch] = { secret: value.secret, groupId, retiredAt: value.retiredAt };
+          groupKeys[epoch] = { ...(!lock && { secret: value.secret }), groupId, retiredAt: value.retiredAt };
         }
       }
 
       void writePushState({
         me,
         secret,
+        ...(callKeys && { callKeys }),
         ...(language() !== 'en' && { language: language() as PushLanguage }),
         enabled: settings.notifications,
         previews: settings.notificationPreviews,
@@ -177,7 +192,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays]);
+  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {
@@ -238,7 +253,9 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
 function subscribePermission(listener: () => void): () => void {
   document.addEventListener('visibilitychange', listener);
   window.addEventListener('focus', listener);
+  const stopNative = subscribeNativePermission(listener);
   return () => {
+    stopNative();
     document.removeEventListener('visibilitychange', listener);
     window.removeEventListener('focus', listener);
   };

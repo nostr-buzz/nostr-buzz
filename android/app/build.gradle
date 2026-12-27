@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+// The release's version (.github/workflows/release.yml), and the growing number Android compares: 1.2.34 is 1002034.
+def version = System.getenv('VERSION') ?: '1.0.0'
+def (major, minor, patch) = version.tokenize('.')*.toInteger()
+def keystore = System.getenv('ANDROID_KEYSTORE_FILE')
+
+android {
+    namespace = 'buzz.nostr.app'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'buzz.nostr.app'
+        minSdk = 24
+        targetSdk = 36
+        versionCode = major * 1000000 + minor * 1000 + patch
+        versionName = version
+    }
+
+    signingConfigs {
+        if (keystore) {
+            upload {
+                storeFile = file(keystore)
+                storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias = 'upload'
+                keyPassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (keystore) signingConfig = signingConfigs.upload
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

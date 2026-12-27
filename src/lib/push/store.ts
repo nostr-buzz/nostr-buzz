@@ -24,6 +24,11 @@ export interface PushState {
    * here unencrypted). Without it, private messages only say "New message".
    */
   secret?: string;
+  /**
+   * With the app lock on, in place of the secret: keys (hex, by pubkey) that only tell who is
+   * calling. See lib/calls/ringTag.ts.
+   */
+  callKeys?: Record<string, string>;
   /** The app's language when it is not English, for the words of a notification. */
   language?: PushLanguage;
   /** The user's "Notifications" setting. */
@@ -57,8 +62,8 @@ export interface PushState {
   known: string[];
   /** Display info by pubkey or group id. */
   names: Record<string, { name: string; picture?: string }>;
-  /** Group keys by epoch pubkey. */
-  groups: Record<string, { secret: string; groupId: string; retiredAt?: number }>;
+  /** Group keys by epoch pubkey. Without the secret (app lock on), a group only says "New message". */
+  groups: Record<string, { secret?: string; groupId: string; retiredAt?: number }>;
   /** group id -> members that admins muted (pubkey -> unix seconds). */
   groupMuted: Record<string, Record<string, number>>;
   /** group id -> channel start and its admins: after that only admins post. Absent on older devices. */
@@ -242,7 +247,7 @@ export async function pushSet<K extends keyof Schema>(key: K, value: Schema[K] |
   });
 }
 
-/** Takes the account's secret key out of the worker's state, keeping the rest. */
+/** Takes the account's secret key and the group keys out of the worker's state, keeping the rest. */
 export async function forgetPushSecret(): Promise<void> {
   const db = await openDb();
   if (!db) return;
@@ -253,7 +258,9 @@ export async function forgetPushSecret(): Promise<void> {
       const request = store.get('state');
       request.onsuccess = () => {
         const state: PushState | undefined = request.result;
-        if (state?.secret) store.put({ ...state, secret: undefined }, 'state');
+        if (!state?.secret && !Object.values(state?.groups ?? {}).some((group) => group.secret)) return;
+        const groups = Object.fromEntries(Object.entries(state?.groups ?? {}).map(([epoch, group]) => [epoch, { ...group, secret: undefined }]));
+        store.put({ ...state, secret: undefined, groups }, 'state');
       };
       tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
     } catch {

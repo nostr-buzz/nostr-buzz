@@ -1,0 +1,27 @@
+name: Android
+
+# Checks that the Android app (android/) builds, before it can reach main. The signed one people
+# install is built with every release (release.yml).
+on:
+  pull_request:
+    paths: [android/**, .github/workflows/android.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+      - name: Build
+        working-directory: android
+        run: gradle --console=plain lintRelease assembleRelease

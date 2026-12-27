@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { uniqueRelays } from '@/lib/dm/relays';
 import { DM_KIND } from '@/lib/dm/types';
+import { privateStore } from '@/lib/privateStore';
 
 /**
  * nostr.buzz groups with their own npub.
@@ -124,7 +125,7 @@ const keyringKey = (pubkey: string) => `nostr-buzz:groups:${pubkey}`;
 export function loadKeyring(pubkey: string | undefined): GroupKeyring {
   if (!pubkey) return {};
   try {
-    const raw = localStorage.getItem(keyringKey(pubkey));
+    const raw = privateStore.getItem(keyringKey(pubkey));
     if (raw) return keyringSchema.parse(JSON.parse(raw));
   } catch {
     // Corrupt storage: keys come back from the invites in DM history.
@@ -134,7 +135,7 @@ export function loadKeyring(pubkey: string | undefined): GroupKeyring {
 
 export function saveKeyring(pubkey: string, keyring: GroupKeyring) {
   try {
-    localStorage.setItem(keyringKey(pubkey), JSON.stringify(keyring));
+    privateStore.setItem(keyringKey(pubkey), JSON.stringify(keyring));
   } catch {
     // Storage blocked: invites in DM history still restore the keys.
   }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { CustomEmoji } from '@/lib/customEmoji';
+import { privateStore } from '@/lib/privateStore';
 
 /**
  * Chat messages to send later, kept on this device per account like drafts. They are sent by
@@ -41,7 +42,7 @@ export function listScheduledMessages(owner: string): ScheduledMessage[] {
   const key = keyFor(owner);
   let raw: string | null = null;
   try {
-    raw = localStorage.getItem(key);
+    raw = privateStore.getItem(key);
   } catch {
     // Storage blocked: nothing saved.
   }
@@ -63,8 +64,8 @@ export function listScheduledMessages(owner: string): ScheduledMessage[] {
 function save(owner: string, list: ScheduledMessage[]): void {
   const key = keyFor(owner);
   try {
-    if (list.length) localStorage.setItem(key, JSON.stringify(list));
-    else localStorage.removeItem(key);
+    if (list.length) privateStore.setItem(key, JSON.stringify(list));
+    else privateStore.removeItem(key);
   } catch {
     // Full or blocked storage: the change lives until reload.
     snapshots.set(key, { raw: list.length ? JSON.stringify(list) : null, list });

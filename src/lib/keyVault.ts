@@ -6,13 +6,21 @@
  * by one from the face or fingerprint passkey (WebAuthn PRF). Until one of them opens it, the
  * logins can't be read, so the app waits on the lock screen. A short PIN can still be guessed by
  * someone who copies the device's storage; it stops anyone reading the keys straight out of it.
+ *
+ * A second key, derived from the data key, seals the other private things on this device: saved
+ * messages (dm/cache.ts), and group keys, drafts and the like (privateStore.ts).
  */
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import type { NLoginStorage } from '@nostrify/react/login';
 
 export const LOGIN_KEY = 'nostr:login';
 const VAULT_KEY = 'nostr-buzz:key-vault';
 const ITERATIONS = 300_000;
 const PRF_INFO = 'nostr-buzz key vault prf';
+const BOX_INFO = 'nostr-buzz key vault box';
+const NONCE_LENGTH = 24;
 
 interface Sealed {
   iv: string;
@@ -42,6 +50,33 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const bytesToBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const base64ToBytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
+
+/** Seals and opens text at once (no promises), with a key kept only in memory. */
+export interface VaultBox {
+  /** The vault it belongs to. */
+  id: string;
+  /** `name` ties the text to its place: moved elsewhere, it does not open. */
+  seal(name: string, text: string): Uint8Array<ArrayBuffer>;
+  /** Throws when it was sealed by another vault, under another name, or changed. */
+  open(name: string, sealed: Uint8Array): string;
+}
+
+function createBox(id: string, dataKey: Uint8Array): VaultBox {
+  const key = hkdf(sha256, dataKey, undefined, encode(BOX_INFO), 32);
+  const cipher = (nonce: Uint8Array, name: string) => xchacha20poly1305(key, nonce, encode(`${id}:${name}`));
+  return {
+    id,
+    seal(name, text) {
+      const nonce = randomBytes(NONCE_LENGTH);
+      const data = cipher(nonce, name).encrypt(encode(text));
+      const sealed = new Uint8Array(NONCE_LENGTH + data.length);
+      sealed.set(nonce);
+      sealed.set(data, NONCE_LENGTH);
+      return sealed;
+    },
+    open: (name, sealed) => new TextDecoder().decode(cipher(sealed.subarray(0, NONCE_LENGTH), name).decrypt(sealed.subarray(NONCE_LENGTH))),
+  };
+}
 
 export interface VaultBackend {
   getItem(key: string): string | null;
@@ -100,6 +135,7 @@ export function createKeyVault(backend: VaultBackend) {
   let config = validConfig(parse<VaultConfig>(backend.getItem(VAULT_KEY)));
   /** The data key, only in memory and only once opened. */
   let dataKey: Uint8Array<ArrayBuffer> | undefined;
+  let box: VaultBox | undefined;
   /** The logins as last saved by this tab, in the clear (memory only). */
   let lastPlain: string | undefined;
   let writes: Promise<void> = Promise.resolve();
@@ -122,6 +158,7 @@ export function createKeyVault(backend: VaultBackend) {
 
   const setDataKey = (key: Uint8Array<ArrayBuffer> | undefined) => {
     dataKey = key;
+    box = key && config ? createBox(config.id, key) : undefined;
     if (key) opened();
     else whenOpen = new Promise<void>((resolve) => { opened = resolve; });
     changed();
@@ -169,6 +206,16 @@ export function createKeyVault(backend: VaultBackend) {
     /** The face or fingerprint can open it on its own. */
     hasPasskey: () => !!config?.prf,
     prfSalt: () => (config ? base64ToBytes(config.prfSalt) : undefined),
+
+    /** What opens the private things sealed here, once the vault is open. */
+    box: () => box,
+    /** How to write a private thing now: sealed, as it is (no lock), or not at all (locked in this tab). */
+    writer(): VaultBox | 'plain' | 'closed' {
+      // Read again: another tab may have turned the lock on or off a moment ago.
+      const vault = validConfig(parse<VaultConfig>(backend.getItem(VAULT_KEY)));
+      if (!vault) return 'plain';
+      return box?.id === vault.id ? box : 'closed';
+    },
 
     /** Encrypts the logins with a new data key wrapped by the PIN. Does nothing when already on. */
     async turnOn(pin: string): Promise<void> {

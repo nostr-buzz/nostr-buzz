@@ -34,6 +34,7 @@ import { channelHides, fromHex, isGroupJoin } from '@/lib/groups/groups';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
+import { openRing } from '@/lib/calls/ringTag';
 import { exactIds, flushExactReads, queueMessageReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
 import { base64UrlToBytes, claimZapAlert, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, EXACT_READ_TTL, updateCallWake, formatZapAlert, markNotificationRead, mergeSocialGroup, notePreview, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, socialGroupTag, type SocialItem, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
@@ -794,6 +795,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
   const epoch = targets.find((target) => state.groups[target]);
   if (epoch) {
     const group = state.groups[epoch];
+    if (!group.secret) return state.muted.includes(group.groupId) ? undefined : genericAlert(state);
     const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(group.secret)), event);
     if (!rumor.tags.some(([name, value]) => name === 'p' && value === group.groupId)) return undefined;
     if (group.retiredAt !== undefined && rumor.created_at > group.retiredAt + 60) return undefined;
@@ -806,7 +808,13 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
 
   if (!targets.includes(state.me)) return undefined;
   // Extension and remote-signer logins keep the key away from this device's storage.
-  if (!state.secret) return genericAlert(state);
+  if (!state.secret) {
+    const ring = state.callKeys && openRing(event, state.me, state.callKeys);
+    if (!ring) return genericAlert(state);
+    if (nowSeconds() - event.created_at >= ROOM_RING_SECONDS || event.created_at > nowSeconds() + 60) return undefined;
+    const { peer, note } = ring;
+    return callNews(peer, note.callId, note.phase === 'offer' ? { video: note.video } : { ended: note.phase === 'end' && note.from === peer }, event.created_at, state, event);
+  }
 
   const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(state.secret)), event);
   if (rumor.kind === ROOM_CALL_KIND) return roomCallAlert(rumor, state, event);
@@ -822,18 +830,26 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
       state.blocked?.includes(peer) || state.groups[peer]) return;
   const event = parseRoomCall(rumor, state.me);
   if (!event) return;
-  const url = conversationRoute(peer);
   if (event.kind === 'offer') {
-    if (event.offer.from === state.me || !state.known.includes(peer) || state.muted.includes(peer)) return;
+    return event.offer.from === state.me ? undefined : callNews(peer, event.offer.callId, { video: !!event.offer.video }, rumor.created_at, state, envelope);
+  }
+  if (event.signal.type === 'ringing') return;
+  return callNews(peer, event.signal.callId, { ended: event.signal.from !== state.me && event.signal.type === 'hangup' }, rumor.created_at, state, envelope);
+}
+
+/** What a call's news does to its notification: it rings, or its ringing stops (`ended`: the caller gave up). */
+async function callNews(peer: string, callId: string, news: { video: boolean } | { ended: boolean }, at: number, state: PushState, envelope: NostrEvent): Promise<Alert | undefined> {
+  if (state.blocked?.includes(peer)) return;
+  const url = conversationRoute(peer);
+  if ('video' in news) {
+    if (!state.known.includes(peer) || state.muted.includes(peer)) return;
     return {
       tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer),
-      line: say(state.language, event.offer.video ? '📹 Incoming video call' : '📞 Incoming voice call'),
-      url: url + '?callWrap=' + envelope.id, encryptedInvite: envelope, at: rumor.created_at, callId: event.offer.callId,
-      ringUntil: rumor.created_at + ROOM_RING_SECONDS, buzz: true,
+      line: say(state.language, news.video ? '📹 Incoming video call' : '📞 Incoming voice call'),
+      url: url + '?callWrap=' + envelope.id, encryptedInvite: envelope, at, callId,
+      ringUntil: at + ROOM_RING_SECONDS, buzz: true,
     };
   }
-  const { callId, from, type } = event.signal;
-  if (type === 'ringing') return;
   await updateCallWake(state.me, peer, callId, 'close');
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of windows) {
@@ -842,9 +858,9 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
   const ringing = await findRingingNotification(state.me, peer, callId);
   if (!ringing) return;
   ringing.close();
-  if (from === state.me || type !== 'hangup') return;
+  if (!news.ended) return;
   return { tag: peer, title: nameOf(state, peer), line: say(state.language, 'Missed call'), icon: pictureOf(state, peer),
-    url, buzz: true, quietUpdate: true, missedCallId: callId, at: rumor.created_at };
+    url, buzz: true, quietUpdate: true, missedCallId: callId, at };
 }
 
 /** The caller gave up: turn their "incoming call" notification into "missed call". */
@@ -1053,7 +1069,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     previous = previous.filter(m => !covers(until, ids, m.at, m.envelope));
   }
   // The same account can switch to an external signer while a push is being decrypted.
-  if (!latest.secret && (alert.callId || alert.quietUpdate)) {
+  if (!latest.secret && !latest.callKeys && (alert.callId || alert.quietUpdate)) {
     return showAlert({ ...genericAlert(latest), sound: latest.sound }, { owner: ref.owner, envelope: ref.envelope });
   }
   if (alert.ringUntil && alert.callId && (nowSeconds() >= alert.ringUntil || latest.blocked?.includes(alert.tag) ||
@@ -1126,7 +1142,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     const waiting = await ringingNotification();
     if (!waiting) return;
     const state = await pushGet('state');
-    if (!state?.enabled || state.me !== ref.owner || !state.secret || state.muted.includes(alert.tag) || state.blocked?.includes(alert.tag)) {
+    if (!state?.enabled || state.me !== ref.owner || (!state.secret && !state.callKeys) || state.muted.includes(alert.tag) || state.blocked?.includes(alert.tag)) {
       waiting.close();
       return;
     }
@@ -1185,8 +1201,14 @@ async function setBadge(count: number): Promise<void> {
 }
 
 /** Bind the user's button press to precisely the signed room offer on this banner. */
-async function matchesCallOffer(invite: NostrEvent, data: NotificationData, peer: string, owner: string, secret: string): Promise<boolean> {
+async function matchesCallOffer(invite: NostrEvent, data: NotificationData, peer: string, state: PushState): Promise<boolean> {
+  const { me: owner, secret } = state;
   if (invite.kind !== 1059 || !invite.tags.some(([name, value]) => name === 'p' && value === owner)) return false;
+  if (!secret) {
+    const ring = state.callKeys && openRing(invite, owner, state.callKeys);
+    return ring?.peer === peer && ring.note.phase === 'offer' && ring.note.callId === data.callId && invite.created_at === data.at
+      && nowSeconds() - invite.created_at < ROOM_RING_SECONDS;
+  }
   try {
     const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(secret)), invite);
     if (isExpired(rumor, nowSeconds()) || !freshRoomCall(rumor, nowSeconds()) || rumor.created_at !== data.at) return false;
@@ -1224,9 +1246,9 @@ self.addEventListener('notificationclick', (event) => {
       const deadline = ((data?.at ?? 0) + (data?.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
       const state = action ? await pushGet('state') : undefined;
       const peer = notificationPeer(data, event.notification);
-      const decision = action && state?.enabled && state.secret && data?.owner === state.me && data.callId && deadline > Date.now() &&
+      const decision = action && state?.enabled && (state.secret || state.callKeys) && data?.owner === state.me && data.callId && deadline > Date.now() &&
         state.known.includes(peer) && !state.muted.includes(peer) && !state.blocked?.includes(peer) &&
-        (data.roomCall ? fresh && await matchesCallOffer(invite, data, peer, state.me, state.secret) : !decline) &&
+        (data.roomCall ? fresh && await matchesCallOffer(invite, data, peer, state) : !decline) &&
         await updateCallWake(state.me, peer, data.callId, action, deadline);
       if (decline && !decision) return;
       if (fresh) await pushSet('tappedCall', invite);

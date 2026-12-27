@@ -1,3 +1,5 @@
+import { keyVault, type VaultBox } from '@/lib/keyVault';
+
 import { isExpired } from './disappearing';
 import type { ChatMessage } from './types';
 
@@ -7,6 +9,9 @@ import type { ChatMessage } from './types';
  *
  * Records are keyed by `<owner>:<eventId>` where `eventId` is the gift wrap id
  * (NIP-17) or the kind 4 event id (NIP-04).
+ *
+ * While the app lock is on, each message is stored encrypted with the key vault's key; only
+ * its record id, its account and when it was saved stay readable.
  */
 export interface CacheRecord {
   key: string;
@@ -15,6 +20,9 @@ export interface CacheRecord {
   message: ChatMessage;
   at: number;
 }
+
+/** A record as it is on disk: the message as it is, or sealed. */
+type StoredRecord = Omit<CacheRecord, 'message'> & ({ message: ChatMessage; sealed?: undefined } | { sealed: Uint8Array; message?: undefined });
 
 const DB_NAME = 'nostr-buzz';
 const DB_VERSION = 1;
@@ -54,6 +62,60 @@ function persistable(message: ChatMessage): ChatMessage {
   return rest;
 }
 
+/** The record with its message readable, or undefined when it can't be opened here. */
+function opened(record: StoredRecord, box: VaultBox | undefined): CacheRecord | undefined {
+  if (!record.sealed) return record;
+  if (!box) return undefined;
+  try {
+    const { sealed, ...rest } = record;
+    return { ...rest, message: JSON.parse(box.open(record.key, sealed)) as ChatMessage };
+  } catch {
+    return undefined;
+  }
+}
+
+function sealedRecord({ message, ...rest }: CacheRecord, box: VaultBox): StoredRecord {
+  return { ...rest, sealed: box.seal(rest.key, JSON.stringify(message)) };
+}
+
+/** Goes over every saved record, of one account or all, in one transaction. */
+async function eachRecord(owner: string | undefined, visit: (record: StoredRecord, cursor: IDBCursorWithValue) => void): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const request = owner === undefined ? store.openCursor() : store.index('owner').openCursor(IDBKeyRange.only(owner));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        visit(cursor.value as StoredRecord, cursor);
+        cursor.continue();
+      };
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/** Encrypts every message saved before the app lock was on. */
+export const sealMessages = (box: VaultBox) => eachRecord(undefined, (record, cursor) => {
+  if (!record.sealed) cursor.update(sealedRecord(record, box));
+});
+
+/** Makes them readable again, before the lock goes off. */
+export const unsealMessages = (box: VaultBox) => eachRecord(undefined, (record, cursor) => {
+  if (!record.sealed) return;
+  const plain = opened(record, box);
+  if (plain) cursor.update(plain);
+  else cursor.delete();
+});
+
+/** Removes every account's saved messages, for a forgotten PIN. */
+export const forgetMessages = () => eachRecord(undefined, (_record, cursor) => { cursor.delete(); });
+
 export async function loadCachedMessages(owner: string): Promise<CacheRecord[]> {
   const db = await openDb();
   if (!db) return [];
@@ -61,7 +123,10 @@ export async function loadCachedMessages(owner: string): Promise<CacheRecord[]> 
     try {
       const tx = db.transaction(STORE, 'readonly');
       const request = tx.objectStore(STORE).index('owner').getAll(owner);
-      request.onsuccess = () => resolve((request.result as CacheRecord[]) ?? []);
+      request.onsuccess = () => {
+        const box = keyVault.box();
+        resolve((request.result as StoredRecord[]).flatMap((record) => opened(record, box) ?? []));
+      };
       request.onerror = () => resolve([]);
     } catch {
       resolve([]);
@@ -75,7 +140,9 @@ export async function saveCachedMessages(
 ): Promise<void> {
   if (entries.length === 0) return;
   const db = await openDb();
-  if (!db) return;
+  // Locked in this tab: never saved in the clear. The relays still have it.
+  const writer = keyVault.writer();
+  if (!db || writer === 'closed') return;
   await new Promise<void>((resolve) => {
     try {
       const tx = db.transaction(STORE, 'readwrite');
@@ -89,7 +156,7 @@ export async function saveCachedMessages(
           message: persistable(message),
           at,
         };
-        store.put(record);
+        store.put(writer === 'plain' ? record : sealedRecord(record, writer));
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
@@ -142,48 +209,16 @@ export async function deleteCachedMessage(owner: string, eventId: string): Promi
 
 /** Remove cached messages whose NIP-40 expiration has passed (disappearing messages). */
 export async function deleteExpiredMessages(owner: string, now: number): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE, 'readwrite');
-      const request = tx.objectStore(STORE).index('owner').openCursor(IDBKeyRange.only(owner));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        if (isExpired((cursor.value as CacheRecord).message, now)) cursor.delete();
-        cursor.continue();
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
+  const box = keyVault.box();
+  await eachRecord(owner, (record, cursor) => {
+    const message = opened(record, box)?.message;
+    if (message && isExpired(message, now)) cursor.delete();
   });
 }
 
 /** Remove every cached message for a user (used by "Clear local cache"). */
 export async function clearCachedMessages(owner: string): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE, 'readwrite');
-      const index = tx.objectStore(STORE).index('owner');
-      const request = index.openCursor(IDBKeyRange.only(owner));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (cursor) {
-          cursor.delete();
-          cursor.continue();
-        }
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
+  await eachRecord(owner, (_record, cursor) => { cursor.delete(); });
 }
 
 /** Kept only on this device: messages being sent and call history. No relay can give these back. */
@@ -211,24 +246,10 @@ export async function cachedChatUsage(owner: string): Promise<ChatUsage[]> {
 
 /** Remove the saved messages of some chats, except what exists only on this device. */
 export async function clearCachedChats(owner: string, conversationIds: ReadonlySet<string>): Promise<void> {
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE, 'readwrite');
-      const request = tx.objectStore(STORE).index('owner').openCursor(IDBKeyRange.only(owner));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        const record = cursor.value as CacheRecord;
-        if (conversationIds.has(record.message.conversationId) && !LOCAL_ONLY.test(record.eventId)) cursor.delete();
-        cursor.continue();
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    } catch {
-      resolve();
-    }
+  const box = keyVault.box();
+  await eachRecord(owner, (record, cursor) => {
+    if (LOCAL_ONLY.test(record.eventId)) return;
+    const message = opened(record, box)?.message;
+    if (message && conversationIds.has(message.conversationId)) cursor.delete();
   });
 }

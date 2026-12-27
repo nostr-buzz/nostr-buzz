@@ -24,6 +24,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nos
 import webpush from 'web-push';
 import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
+import { isNativeEndpoint, nativeNotice, openApns } from './apns.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
@@ -37,6 +38,7 @@ import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminde
 import { openInvites } from './invites.js';
 import { openLive } from './live.js';
 import { openMetrics } from './metrics.js';
+import { openShareCards } from './share-cards.js';
 
 /* --------------------------------- settings -------------------------------- */
 
@@ -164,6 +166,15 @@ function loadVapid() {
 
 const vapid = loadVapid();
 webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
+/** For the iPhone app. Off without Apple's key (ios/README.md). */
+const sendNative = (() => {
+  try {
+    return openApns({ key: process.env.APNS_KEY, keyId: process.env.APNS_KEY_ID, teamId: process.env.APNS_TEAM_ID });
+  } catch {
+    log("APNS_KEY can't be read: iPhone app notifications are off.");
+    return undefined;
+  }
+})();
 
 /**
  * Device token -> owner, push endpoint and keys, DM watches, optional zap issuers
@@ -590,9 +601,18 @@ async function deliver(sub, payload, ttl = 60, trace) {
   const handedAt = Date.now();
   const urgent = trace?.kind === 'urgent';
   const done = (ok) => { if (trace) recordPush(trace.kind, handedAt - trace.receivedAt, Date.now() - handedAt, ok); };
+  const native = isNativeEndpoint(sub.endpoint);
+  const notice = native ? nativeNotice(payload, trace?.kind) : undefined;
+  if (native && !notice) return true;
   for (let attempt = 0; ; attempt++) {
     try {
       const remaining = ttl - Math.floor((Date.now() - handedAt) / 1000);
+      if (native) {
+        const status = sendNative ? await sendNative(sub.endpoint, notice, Math.max(1, remaining), urgent ? URGENT_ATTEMPT_MS : undefined) : 503;
+        if (status < 200 || status >= 300) throw Object.assign(new Error('Apple did not take it'), { statusCode: status });
+        done(true);
+        return true;
+      }
       const request = webpush.generateRequestDetails({ endpoint: sub.endpoint, keys: sub.keys }, payload, {
         TTL: Math.max(1, remaining),
         urgency: 'high',
@@ -842,7 +862,9 @@ const routes = {
     if (typeof owner !== 'string' || !HEX64.test(owner)) throw new HttpError(400, 'Invalid owner');
     const endpoint = cleanEndpoint(subscription?.endpoint);
     if (!endpoint) throw new HttpError(400, 'Unsupported push endpoint');
-    if (!isKey(subscription?.keys?.p256dh) || !isKey(subscription?.keys?.auth)) throw new HttpError(400, 'Invalid push keys');
+    const native = isNativeEndpoint(endpoint);
+    if (native && !sendNative) throw new HttpError(503, 'iPhone app notifications are off');
+    if (!native && (!isKey(subscription?.keys?.p256dh) || !isKey(subscription?.keys?.auth))) throw new HttpError(400, 'Invalid push keys');
 
     const watch = [...new Set((Array.isArray(body.watch) ? body.watch : []).filter((p) => HEX64.test(p)))].slice(0, MAX_WATCH);
     const relayList = [...new Set((Array.isArray(body.relays) ? body.relays : []).map(cleanRelay).filter(Boolean))].slice(0, MAX_RELAYS);
@@ -877,7 +899,7 @@ const routes = {
       token,
       owner,
       endpoint,
-      keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
+      ...(!native && { keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } }),
       watch,
       relays: relayList,
       legacy: body.legacy === true,
@@ -2180,6 +2202,26 @@ metrics.clean();
 setInterval(() => { extrasBudget.sweep(); metrics.clean(); }, 60 * 60_000).unref();
 if (live) setInterval(() => live.sweep().catch(() => {}), 60_000).unref();
 
+const CARD_RELAYS = [...new Set([...GAME_RELAYS, ...ZAP_RELAYS])];
+/** What the relays have, without waiting for the slow ones: apps give up on a card after a few seconds. */
+const shareCard = openShareCards((filter) => new Promise((resolve) => {
+  const found = [];
+  let settling;
+  let subscription;
+  const finish = () => {
+    clearTimeout(settling);
+    clearTimeout(limit);
+    resolve(found);
+    subscription?.close();
+  };
+  const limit = setTimeout(finish, 2500);
+  subscription = gamePool.subscribeMany(CARD_RELAYS, filter, {
+    // A newer version may come from another relay a moment later.
+    onevent: (event) => { found.push(event); settling ??= setTimeout(finish, filter.ids ? 0 : 400); },
+    oneose: finish,
+  });
+}));
+
 async function handleExtras(request, pathname, searchParams, headers, send) {
   const network = networkOf(clientAddress(request));
   if (request.method === 'GET' && pathname === '/invites') {
@@ -2270,6 +2312,13 @@ const server = http.createServer(async (request, response) => {
     if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
     if (await handleGames(request, pathname, searchParams, headers, send)) return;
     if (await handleExtras(request, pathname, searchParams, headers, send)) return;
+    // What a nostr.buzz link shows in other apps. Caddy sends only their preview fetchers here.
+    if ((request.method === 'GET' || request.method === 'HEAD') && pathname.startsWith('/share-card/')) {
+      const html = await shareCard(pathname.slice('/share-card'.length));
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=600', 'Content-Security-Policy': "default-src 'none'" });
+      response.end(request.method === 'HEAD' ? undefined : html);
+      return;
+    }
     if (request.method === 'POST' && pathname === '/nip05/verify') {
       const body = await readBody(request);
       const names = Array.isArray(body?.names) ? [...new Set(body.names)].slice(0, 50) : [];

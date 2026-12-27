@@ -144,3 +144,23 @@ This rule helps ensure:
 - Better user experience on mobile devices
 - App installation capabilities
 - Consistent branding and metadata across platforms
+
+## no-ignored-store-read
+
+The React Compiler runs in builds and tests, not in the dev server. A component that throws away what
+`useSyncExternalStore` returns, or that redraws with a counter, keeps showing the first value it read.
+
+❌ **Bad**
+```tsx
+useSyncExternalStore(subscribe, version);
+const locked = isLocked();
+
+const [, refresh] = useState(0);
+```
+
+✅ **Good**
+```tsx
+const locked = useSyncExternalStore(subscribe, isLocked);
+```
+
+When a value can't be read that way, start the component with `'use no memo'`.

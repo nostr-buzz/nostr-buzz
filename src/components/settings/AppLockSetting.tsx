@@ -71,12 +71,12 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
       return false;
     }
     if (mode === 'off') {
-      turnOffLock();
+      await turnOffLock();
       finish(t('App lock is off'));
     } else if (mode === 'encrypt') {
       try {
         await keyVault.turnOn(pin);
-        finish(t('Keys encrypted'));
+        finish(t('Encrypted'));
       } catch {
         setMessage(t('Couldn\'t encrypt them'));
       }
@@ -206,10 +206,10 @@ export function AppLockSetting() {
           )}
           <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
             <span className="min-w-0">
-              <span className="block font-medium">{t('Encrypted keys')}</span>
+              <span className="block font-medium">{t('Encrypted on this device')}</span>
               <span className="mt-0.5 block text-sm text-muted-foreground">
-                {!encrypted ? t('Keys here are not encrypted yet')
-                  : hasPasskey ? t('With your PIN or face or fingerprint') : t('With your PIN')}
+                {!encrypted ? t('Keys and messages are not encrypted yet')
+                  : hasPasskey ? t('Keys and messages, with your PIN or face or fingerprint') : t('Keys and messages, with your PIN')}
               </span>
             </span>
             {encrypted

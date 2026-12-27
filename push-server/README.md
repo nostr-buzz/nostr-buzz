@@ -101,6 +101,7 @@ serverless platforms that sleep will miss messages.
 | `ALLOWED_ORIGINS` | `*` | Comma separated origins allowed to call the API, e.g. `https://nostr.buzz` |
 | `VAPID_SUBJECT` | `https://nostr.buzz` | Contact URL or `mailto:` sent to push services |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | generated | Set both to bring your own keys |
+| `APNS_KEY` / `APNS_KEY_ID` / `APNS_TEAM_ID` | off | Notifications for the iPhone app (`ios/README.md`) |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy so rate limits use `X-Forwarded-For` |
 | `NIP05_DOMAIN` | `nostr.buzz` | Domain of the free NIP-05 names (`name@NIP05_DOMAIN`) |
 | `PUBLIC_URL` | `https://` + request host | This server's public address, used in Lightning address callbacks |
