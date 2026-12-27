@@ -1,9 +1,9 @@
 name: Release
 
 # Every push to main releases nostr.buzz everywhere under one version number: the site at
-# https://nostr.buzz, and the Mac, Windows and Linux apps, built side by side. The site goes live
+# https://nostr.buzz, and the Mac, Windows, Linux and Android apps, built side by side. The site goes live
 # as soon as it passes its tests. The apps are signed (and notarized on the Mac) and kept with the
-# run; once all three are built and the site's tests pass, the release is made in one step, public
+# run; once all four are built and the site's tests pass, the release is made in one step, public
 # and complete (never a draft), and installed apps then offer the update. If a job fails, "Re-run
 # failed jobs" finishes the same version. When GitHub finds no machine for a job (its Macs are
 # sometimes all busy), retry-release.yml does that on its own.
@@ -11,7 +11,8 @@ name: Release
 # The version is the one after the latest release, or the one in desktop/src-tauri/tauri.conf.json
 # when that is newer: raise it there for a new minor or major version (desktop/version.mjs).
 # Secrets: TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) sign the app updates; the APPLE_* ones come from
-# desktop/setup-github.sh. Variables: PUSH_SERVER_URL and CALL_BROKER_URL (optional).
+# desktop/setup-github.sh. Variables: PUSH_SERVER_URL and CALL_BROKER_URL (optional),
+# ANDROID_CERT_SHA256 (android/setup-github.sh).
 on:
   push:
     branches: [main]
@@ -97,6 +98,15 @@ jobs:
             echo "::error::Neither directory snapshot was available. Keeping the previous Pages deployment."
             exit 1
           fi
+
+      # Lets the Android app (android/) open the site without an address bar.
+      - name: Android app's fingerprints
+        env:
+          PRINTS: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          [ -n "$PRINTS" ] || exit 0
+          mkdir -p public/.well-known
+          jq -n --arg prints "$PRINTS" '[{relation: ["delegate_permission/common.handle_all_urls"], target: {namespace: "android_app", package_name: "buzz.nostr.app", sha256_cert_fingerprints: ($prints | split(","))}}]' > public/.well-known/assetlinks.json
 
       - name: Test & build
         run: npm test
@@ -321,11 +331,63 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # Signed with the key android/setup-github.sh made. The .aab is for Google Play.
+  android:
+    name: Android
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+
+      - name: Build and sign
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+        run: |
+          [ -n "$ANDROID_KEYSTORE" ] || { echo "::error::The signing key is missing. Run android/setup-github.sh once."; exit 1; }
+          base64 -d <<< "$ANDROID_KEYSTORE" > "$ANDROID_KEYSTORE_FILE"
+          gradle --console=plain lintRelease assembleRelease bundleRelease
+          rm "$ANDROID_KEYSTORE_FILE"
+
+      # The site vouches for this key only (assetlinks.json): with another, the app shows an address bar.
+      - name: Check the signature and collect the files
+        env:
+          PRINTS: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          signer=$("$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$apk" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+).*/\1/p' | head -1)
+          [ -n "$signer" ] && tr -d : <<< "${PRINTS,,}" | grep -q "$signer" || { echo "::error::The app is signed with a key the site doesn't name."; exit 1; }
+          mkdir -p release
+          cp "$apk" release/nostr.buzz-android.apk
+          cp "$apk" "release/nostr.buzz_${VERSION}_android.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "release/nostr.buzz_${VERSION}_android.aab"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-Android
+          path: release
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
   # Only when every app is built and the site passed its tests: makes the release, public at once,
   # with every version and latest.json, which the installed apps read.
   publish:
     name: Publish
-    needs: [version, site, apps]
+    needs: [version, site, apps, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

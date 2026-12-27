@@ -1,0 +1,46 @@
+name: Android
+
+# Builds the Android app (android/) before it can reach main, signed, to try on a phone: the
+# "nostr.buzz-android" file of the run. The one people install comes with every release (release.yml).
+on:
+  pull_request:
+    paths: [android/**, .github/workflows/android.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+      # A fork's pull request gets no key: there this only checks that the app builds.
+      - name: Build
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+            base64 -d <<< "$ANDROID_KEYSTORE" > "$ANDROID_KEYSTORE_FILE"
+          fi
+          gradle --console=plain lintRelease assembleRelease
+          rm -f "$RUNNER_TEMP/upload.jks"
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nostr.buzz-android
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: ignore
+          retention-days: 14

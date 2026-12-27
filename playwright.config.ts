@@ -9,8 +9,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: 4,
-  timeout: 45_000,
+  // GitHub's machines draw the 3D bee without a graphics card: four at once starve each other.
+  workers: process.env.CI ? 2 : 4,
+  timeout: process.env.CI ? 90_000 : 45_000,
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? 'github' : 'line',
   use: {

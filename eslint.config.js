@@ -9,7 +9,7 @@ import htmlEslint from "@html-eslint/eslint-plugin";
 import customRules from "./eslint-rules/index.js";
 
 export default defineConfig(
-  globalIgnores(["dist", ".agents", "desktop/src-tauri/target"]),
+  globalIgnores(["dist", ".agents", "desktop/src-tauri/target", "android/**/build"]),
   {
     name: "app/ts",
     files: ["**/*.{ts,tsx}"],
@@ -39,6 +39,7 @@ export default defineConfig(
         },
       ],
       "custom/no-placeholder-comments": "error",
+      "custom/no-ignored-store-read": "error",
       "no-warning-comments": ["error", { terms: ["fixme"] }],
     },
   },

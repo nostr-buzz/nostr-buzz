@@ -18,7 +18,7 @@ import { setupHaptics } from '@/lib/haptics';
 import { watchInputModality } from '@/lib/inputModality';
 import { isRtl } from '@/lib/i18n';
 import { watchInstallPrompt } from '@/lib/install';
-import { isIOS, isStandalone, registerServiceWorker } from '@/lib/push/client';
+import { isIOS, isStandalone, listenToNativeApp, registerServiceWorker } from '@/lib/push/client';
 import App from './App.tsx';
 import './index.css';
 
@@ -36,6 +36,7 @@ for (const href of isRtl() ? [vazirmatnArabic, interLatin] : [interLatin]) {
 
 // Notifications (and push with the app closed) run through the service worker.
 registerServiceWorker();
+listenToNativeApp();
 // If a deploy removed a file this copy still needs, move to the new version.
 recoverFromMissingChunks();
 // Lets the menu offer "Install app" where the browser supports it.

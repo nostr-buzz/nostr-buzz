@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { BeeMark } from '@/components/brand/Brand';
 import { Button } from '@/components/ui/button';
 import { useAppLock } from '@/hooks/useAppLock';
-import { type LockConfig, type PinLength, pinWait, turnOffLock, unlockWithBiometrics, unlockWithPin } from '@/lib/appLock';
+import { forgetLock, type LockConfig, type PinLength, pinWait, unlockWithBiometrics, unlockWithPin } from '@/lib/appLock';
 import { hapticBuzz } from '@/lib/haptics';
 import { keyVault } from '@/lib/keyVault';
 import { locale, t, tf } from '@/lib/i18n';
@@ -160,8 +160,7 @@ function ForgotPin({ titleId, onBack }: { titleId: string; onBack: () => void })
   // Once the accounts are gone: the lock goes too, and the app starts clean, holding nothing of theirs.
   useEffect(() => {
     if (!leaving || logins.length) return;
-    turnOffLock();
-    window.location.replace('/');
+    void forgetLock().finally(() => window.location.replace('/'));
   }, [leaving, logins.length]);
 
   return <ForgotPinView titleId={titleId} onBack={onBack} leaving={leaving} onLogout={() => { setLeaving(true); clearLogins(); }} />;
@@ -172,9 +171,7 @@ function ForgotSealedPin({ titleId, onBack }: { titleId: string; onBack?: () => 
   const [leaving, setLeaving] = useState(false);
   const logout = () => {
     setLeaving(true);
-    keyVault.forget();
-    turnOffLock();
-    window.location.replace('/');
+    void forgetLock().finally(() => window.location.replace('/'));
   };
   return <ForgotPinView titleId={titleId} onBack={onBack} leaving={leaving} onLogout={logout} />;
 }

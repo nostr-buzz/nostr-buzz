@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct NostrBuzzApp: App {
+    @UIApplicationDelegateAdaptor(Push.self) private var push
     @State private var opened: URL?
 
     var body: some Scene {

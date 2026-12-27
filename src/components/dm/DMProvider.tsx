@@ -45,6 +45,7 @@ import {
   parseCallSignal,
   RING_SECONDS,
 } from '@/lib/calls/protocol';
+import { callRingKey, ringTag } from '@/lib/calls/ringTag';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
@@ -1692,7 +1693,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       assertActiveSigner('nip17');
       if (blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
       const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
-      const stored = wake ? wrapSeal(seal, recipient, 1059, at + ROOM_RING_SECONDS, at) : undefined;
+      const until = at + ROOM_RING_SECONDS;
+      // Lets a locked app say who is calling (see lib/calls/ringTag.ts). Extension and remote signers can't make it.
+      const ring = wake && secret ? [ringTag(callRingKey(secret, to), { phase, callId, video, from: me }, recipient, at, until)] : [];
+      const stored = wake ? wrapSeal(seal, recipient, 1059, until, at, undefined, ring) : undefined;
       const inline = stored && fitsInlinePush(stored);
       const offer = recipient === to && phase === 'offer' ? 'offer' as const : undefined;
       if (stored && inline) notifyPush(stored, [], offer);
@@ -1723,7 +1727,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       void deliver(history, to);
     }
     return sent;
-  }, [me, user, keyring, relaysFor, assertActiveSigner, store, deliver, nostr]);
+  }, [me, user, secret, keyring, relaysFor, assertActiveSigner, store, deliver, nostr]);
 
   const sendChatText = useCallback(
     async (conversationId: string, content: string, emojiTags: string[][], opts?: SendOptions) => {

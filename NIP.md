@@ -137,6 +137,21 @@ Signaling travels in kind `21059` gift wraps. The offer rings for up to 45 secon
 nostr.buzz also supports encrypted wake-up delivery and retains a call record
 without the room secret for its Calls tab.
 
+The wake-up copies (kind `1059`, expiring after 45 seconds) may carry a `ring` tag, so a device
+whose account key is locked away can still show who is calling:
+
+```jsonc
+["ring", "<hex: 24-byte nonce, then ciphertext>"]
+```
+
+- Key: HKDF-SHA256 of the two people's NIP-44 conversation key, no salt, info `nostr-buzz call ring`,
+  32 bytes. It is used for nothing else and opens no message.
+- Cipher: XChaCha20-Poly1305. Associated data: `<recipient>:<created_at>:<expiration>` of the wrap.
+- Plaintext: `["<offer|answer|decline|end>", "<call id>", <1 for video, else 0>, "<pubkey that did it>"]`.
+
+The tag is optional: without it, or when no known key opens it, the device shows a plain message
+alert. The wrap's contents stay the only source for joining the call.
+
 ### Earlier nostr.buzz clients
 
 One-to-one calls are WebRTC connections. Only the setup travels over Nostr, sealed (kind `13`) and

@@ -5,13 +5,16 @@
  * of it (PBKDF2), and the face or fingerprint is checked by the device itself through a passkey
  * made for this (WebAuthn, user verification required). While it is on, the keys saved here are
  * encrypted with the PIN, and with the passkey where it can give a secret (see keyVault.ts),
- * and the service worker gets no copy of the account's key.
+ * and the service worker gets no copy of the account's key. The messages, group keys and drafts
+ * saved here are encrypted too (see dm/cache.ts and privateStore.ts).
  *
  * The app locks when it starts, and when it comes back after being away longer than the
  * chosen time. A reload (an update, say) right after use does not lock it again.
  */
 
+import { forgetMessages, sealMessages, unsealMessages } from '@/lib/dm/cache';
 import { keyVault } from '@/lib/keyVault';
+import { forgetPrivateStore, sealPrivateStore, unsealPrivateStore } from '@/lib/privateStore';
 
 /** Seconds the app may be away before it locks again. */
 export const LOCK_AFTER = [0, 60, 300, 3600] as const;
@@ -111,7 +114,7 @@ function changed() {
 }
 
 /**
- * The worker's copy of the key is not encrypted, so it goes as soon as the lock is on. Also done
+ * The worker's copy of the keys is not encrypted, so it goes as soon as the lock is on. Also done
  * at every start: a copy left by an older version must not wait for the PIN.
  */
 function dropWorkerKey() {
@@ -119,6 +122,20 @@ function dropWorkerKey() {
   void import('@/lib/push/store').then(({ forgetPushSecret }) => forgetPushSecret()).catch(() => undefined);
 }
 dropWorkerKey();
+
+/**
+ * Each time the vault opens (the lock was just turned on, or the PIN was right), encrypts what is
+ * still saved in the clear: from before the lock, or before the app encrypted it.
+ */
+let sealedFor: string | undefined;
+keyVault.subscribe(() => {
+  const box = keyVault.box();
+  if (box?.id === sealedFor) return;
+  sealedFor = box?.id;
+  if (!box) return;
+  sealPrivateStore(box);
+  void sealMessages(box);
+});
 
 function markSeen() {
   if (config && !locked) write(session, SEEN_KEY, Date.now());
@@ -336,8 +353,23 @@ export async function setBiometrics(on: boolean): Promise<void> {
   if (config) save({ ...config, credential: made?.id });
 }
 
-/** Turns the lock off; the keys saved here go back to how they were before it. */
-export function turnOffLock() {
+/** Turns the lock off; everything saved here goes back to how it was before it. */
+export async function turnOffLock(): Promise<void> {
+  const box = keyVault.box();
+  if (box) {
+    await unsealMessages(box);
+    unsealPrivateStore(box);
+  }
   keyVault.turnOff();
+  save(undefined);
+  // A message saved between the two.
+  if (box) void unsealMessages(box);
+}
+
+/** Forgotten PIN, after logging out: what the lock protected is removed, never opened. */
+export async function forgetLock(): Promise<void> {
+  forgetPrivateStore();
+  await forgetMessages();
+  keyVault.forget();
   save(undefined);
 }

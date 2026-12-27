@@ -13,6 +13,7 @@ import { generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools';
 
 import { t, tf } from '@/lib/i18n';
 import { normalizeSecureRelayUrl, sanitizeUrl } from '@/lib/sanitize';
+import { privateStore } from '@/lib/privateStore';
 
 export const SIGNER_KIND = 24133;
 /** Where the code from Settings tells apps to find this signer. */
@@ -112,11 +113,11 @@ export function parseSignerState(raw: string | null | undefined): SignerState | 
 }
 
 export function readSigner(account: string): SignerState | undefined {
-  return parseSignerState(localStorage.getItem(signerStorageKey(account)));
+  return parseSignerState(privateStore.getItem(signerStorageKey(account)));
 }
 
 function writeSigner(account: string, state: SignerState) {
-  localStorage.setItem(signerStorageKey(account), JSON.stringify(state));
+  privateStore.setItem(signerStorageKey(account), JSON.stringify(state));
   window.dispatchEvent(new Event(CHANGED));
 }
 
@@ -130,7 +131,7 @@ function updateSigner(account: string, change: (state: SignerState) => SignerSta
 
 /** The saved state's text, for `useSyncExternalStore`. */
 export function signerSnapshot(account: string | undefined): string | null {
-  return account ? localStorage.getItem(signerStorageKey(account)) : null;
+  return account ? privateStore.getItem(signerStorageKey(account)) : null;
 }
 
 export function subscribeSigner(listener: () => void): () => void {

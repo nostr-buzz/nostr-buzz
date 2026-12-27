@@ -2,6 +2,12 @@ import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 
+import chatDark from '@/assets/landing/chat-dark.webp';
+import chatLight from '@/assets/landing/chat-light.webp';
+import chatsDark from '@/assets/landing/chats-dark.webp';
+import chatsLight from '@/assets/landing/chats-light.webp';
+import hiveDark from '@/assets/landing/hive-dark.webp';
+import hiveLight from '@/assets/landing/hive-light.webp';
 import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
@@ -13,7 +19,14 @@ import { isStandalone } from '@/lib/push/client';
 // Only opened on a tap, so it stays out of the landing page's first download.
 const InstallHelpDialog = lazy(() => import('@/components/InstallHelpDialog').then((module) => ({ default: module.InstallHelpDialog })));
 
-/** The page people see before they join: one message, one button, and where to get the apps. */
+/** The app itself, with made-up people: e2e/landing-pictures.spec.ts takes these. */
+const PICTURES = [
+  { title: 'Chat and call in private', light: chatLight, dark: chatDark },
+  { title: 'Share with everyone', light: hiveLight, dark: hiveDark },
+  { title: 'Everyone in one place', light: chatsLight, dark: chatsDark },
+];
+
+/** The page people see before they join: one message, one button, where to get the apps, and what they look like. */
 export function Landing() {
   const canInstall = useCanInstall();
   const [installed] = useState(() => isStandalone() || isDesktopApp());
@@ -57,6 +70,31 @@ export function Landing() {
             {t('Get nostr.buzz')}
           </h2>
           <AppDownloads className="mt-3" />
+        </section>
+        <section aria-labelledby="landing-pictures" className="mt-16 w-full sm:mt-20 md:w-[min(60rem,calc(100vw-3rem))]">
+          <h2 id="landing-pictures" className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+            {t('Inside nostr.buzz')}
+          </h2>
+          <ul className="mt-8 grid justify-center gap-12 md:grid-cols-3 md:gap-8">
+            {PICTURES.map(({ title, light, dark }) => (
+              <li key={title}>
+                <h3 className="text-lg font-semibold">{t(title)}</h3>
+                {/* Only the one for the theme in use is fetched, and only when it is near. */}
+                {[light, dark].map((picture) => (
+                  <img
+                    key={picture}
+                    src={picture}
+                    alt=""
+                    width={640}
+                    height={1280}
+                    loading="lazy"
+                    decoding="async"
+                    className={`mx-auto mt-4 h-auto w-full max-w-72 rounded-3xl border shadow-lg ${picture === light ? 'dark:hidden' : 'hidden dark:block'}`}
+                  />
+                ))}
+              </li>
+            ))}
+          </ul>
         </section>
       </main>
 
