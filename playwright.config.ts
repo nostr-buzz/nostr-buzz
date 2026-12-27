@@ -9,7 +9,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // GitHub's machines draw the 3D bee without a graphics card: four at once starve each other.
+  // Our runners (deploy/runners/) are slower than a developer's computer.
   workers: process.env.CI ? 2 : 4,
   timeout: process.env.CI ? 90_000 : 45_000,
   expect: { timeout: 15_000 },
@@ -17,6 +17,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     channel: 'chrome',
+    // The runners have no graphics card, and drawing the 3D bee without one starves the page. As on any
+    // device without 3D, the app then shows its still picture.
+    launchOptions: { args: process.env.CI ? ['--disable-3d-apis'] : [] },
     // The service worker would answer for the app: these tests are about the app itself.
     serviceWorkers: 'block',
     trace: 'retain-on-failure',

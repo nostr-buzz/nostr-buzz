@@ -8,6 +8,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
         <!-- Says the app and the site are one. The site says the same in /.well-known/assetlinks.json. -->
@@ -59,6 +60,13 @@
             </intent-filter>
         </service>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
+        <!-- The library switches this one on at every start: without it here the app closes at once.
+             It opens the site's data settings from the phone's own "Manage space". -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://nostr.buzz/" />
+        </activity>
+        <!-- Brings the open app to the front, from a notification for example. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
         <!-- Hands the opening picture to the browser. -->
         <provider
