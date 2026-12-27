@@ -26,16 +26,19 @@ Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
 
 ## Release
 
-Push to `main`. Every push releases a new version of the site and the apps together, under one
-version number, with the `Release` workflow (`.github/workflows/release.yml`):
+Push to `main`. Every push puts a new version of the site live, and the apps show it at once. The
+apps themselves are built only when their own code changed since the last release: `desktop/` for
+Mac, Windows and Linux, `android/` for Android. The `Release` workflow
+(`.github/workflows/release.yml`) does it:
 
 1. It picks the version: the one after the latest release, or the one in `tauri.conf.json` when
    that is newer. Set it there to move to 1.1.0 or 2.0.0 (`version.mjs`). The site shows it in
    Settings.
-2. It builds the site and the Mac (Apple silicon and Intel), Windows and Linux versions side by
-   side. On the Mac it signs with the Developer ID and notarizes the app and the disk image. The
+2. It builds the site and, when `desktop/` changed, the Mac (Apple silicon and Intel), Windows and
+   Linux versions side by side. On the Mac it signs with the Developer ID and notarizes the app and the disk image. The
    site goes live as soon as its tests pass.
-3. Once every version is built and the site's tests pass, it writes `latest.json`
+3. When no app was built, that is all: the last release stays the latest. Otherwise an app that did
+   not change is carried over from it. Once every version is built and the site's tests pass, it writes `latest.json`
    (`release-manifest.sh`) and makes the release in one step, public and complete: there is never
    a draft, and nothing half built is published. Installed apps find it
    within 30 minutes (and at every start): the site shows "New version available" with an Update
@@ -43,7 +46,7 @@ version number, with the `Release` workflow (`.github/workflows/release.yml`):
    "Later" leaves a small pill to update in one click. (Apps before 1.0.4 update the old way, with
    a Restart dialog.)
 
-To release without a push, run the workflow from the Actions tab. When a build fails, no release is
+To build every app without a change, run the workflow from the Actions tab with "Build all the apps". When a build fails, no release is
 made and nothing reaches the installed apps; "Re-run failed jobs" finishes it. When GitHub
 has no free machine for a job (its Apple silicon Macs are sometimes all busy), `Retry release`
 (`.github/workflows/retry-release.yml`) runs it again by itself, up to twice, and builds the Mac

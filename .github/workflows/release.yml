@@ -1,12 +1,13 @@
 name: Release
 
-# Every push to main releases nostr.buzz everywhere under one version number: the site at
-# https://nostr.buzz, and the Mac, Windows, Linux and Android apps, built side by side. The site goes live
-# as soon as it passes its tests. The apps are signed (and notarized on the Mac) and kept with the
-# run; once all four are built and the site's tests pass, the release is made in one step, public
-# and complete (never a draft), and installed apps then offer the update. If a job fails, "Re-run
-# failed jobs" finishes the same version. When GitHub finds no machine for a job (its Macs are
-# sometimes all busy), retry-release.yml does that on its own.
+# Every push to main puts the site live at https://nostr.buzz as soon as it passes its tests. The
+# Mac, Windows, Linux and Android apps show that same site, so they are not built each time: only
+# when their own code (desktop/, android/) changed since the last release, or when this is started by
+# hand with "Build all the apps". Only then is a release made, in one step, public and complete (never
+# a draft): an app that did not change is carried over from the last release as it is, so its
+# installed copies are not asked to update. The apps are signed (and notarized on the Mac). If a job
+# fails, "Re-run failed jobs" finishes the same version. When GitHub finds no machine for a job (its
+# Macs are sometimes all busy), retry-release.yml does that on its own.
 #
 # The version is the one after the latest release, or the one in desktop/src-tauri/tauri.conf.json
 # when that is newer: raise it there for a new minor or major version (desktop/version.mjs).
@@ -17,6 +18,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      apps:
+        description: Build all the apps
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +41,9 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      desktop: ${{ steps.apps.outputs.desktop }}
+      android: ${{ steps.apps.outputs.android }}
+      released: ${{ steps.apps.outputs.released }}
     steps:
       - uses: actions/checkout@v5
 
@@ -49,7 +58,27 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      # The tag holds the number for this push; the release itself comes in Publish.
+      - name: See which apps changed
+        id: apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALL: ${{ inputs.apps }}
+        run: |
+          # Compared with the last release, not the last push: a build that failed is made next time.
+          released=$(gh release list --exclude-drafts --exclude-pre-releases --limit 30 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          [ -z "$released" ] || git fetch -q --depth=1 origin "refs/tags/$released:refs/tags/$released"
+          changed() {
+            if [ "$ALL" = true ] || [ -z "$released" ]; then echo true; return; fi
+            local files
+            files=$(git diff --name-only "$released" HEAD -- "$1" ":(exclude)$1/*.md" ":(exclude)$1/setup-github.sh")
+            [ -n "$files" ] && echo true || echo false
+          }
+          desktop=$(changed desktop)
+          android=$(changed android)
+          echo "Last release: ${released:-none}. To build: desktop $desktop, Android $android."
+          { echo "released=$released"; echo "desktop=$desktop"; echo "android=$android"; } >> "$GITHUB_OUTPUT"
+
+      # The tag holds the number for this push; the release itself, if any, comes in Publish.
       - name: Tag the version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -189,6 +218,7 @@ jobs:
   apps:
     name: ${{ matrix.name }}
     needs: version
+    if: needs.version.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -335,6 +365,7 @@ jobs:
   android:
     name: Android
     needs: version
+    if: needs.version.outputs.android == 'true'
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -383,11 +414,13 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # Only when every app is built and the site passed its tests: makes the release, public at once,
-  # with every version and latest.json, which the installed apps read.
+  # Only when an app was built, every build worked and the site passed its tests: makes the release,
+  # public at once, with every app and latest.json, which the installed apps read.
   publish:
     name: Publish
     needs: [version, site, apps, android]
+    # Without this, an app that did not have to be built (skipped) would skip the release too.
+    if: ${{ !cancelled() && !failure() && (needs.version.outputs.desktop == 'true' || needs.version.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -409,6 +442,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
+          RELEASED: ${{ needs.version.outputs.released }}
+          DESKTOP: ${{ needs.version.outputs.desktop }}
+          ANDROID: ${{ needs.version.outputs.android }}
         run: |
           # GitHub's API sometimes fails for a few minutes (HTTP 500). Each part below can be
           # repeated safely, so it is tried again after a pause instead of failing the release.
@@ -429,7 +465,24 @@ jobs:
                 --notes "$(cat desktop/release-notes.md)" --generate-notes
             fi
           }
-          desktop/release-manifest.sh "$TAG" release
+          # The download links follow the latest release, so it holds every app. One that was not
+          # built comes from the last release. For the desktop apps that includes latest.json, which
+          # still names their own version: installed copies see nothing new.
+          carry() { again gh release download "$RELEASED" --dir "$1" --clobber; }
+          if [ "$DESKTOP" = true ]; then
+            desktop/release-manifest.sh "$TAG" release
+          else
+            carry last
+            rm -f last/*android*
+            mv last/* release/
+          fi
+          if [ "$ANDROID" != true ]; then
+            carry last-android
+            mv last-android/*android* release/
+          fi
+          for file in latest.json nostr.buzz-mac.dmg nostr.buzz-windows-setup.exe nostr.buzz-linux.AppImage nostr.buzz-android.apk; do
+            [ -s "release/$file" ] || { echo "::error::$file is missing."; exit 1; }
+          done
           # A release finished late (by a re-run, say) never takes "latest" from a newer one: the
           # installed apps and the download links follow "latest". No list, no release: guessing
           # could hand "latest" to an older version.
