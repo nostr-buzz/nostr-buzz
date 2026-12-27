@@ -521,6 +521,31 @@ function buildConversation(
   };
 }
 
+/** What one chat was built from. While none of it changes, the chat keeps the object it had. */
+interface BuiltInputs {
+  list: ChatMessage[];
+  me: string;
+  follows: ReadonlySet<string>;
+  group: GroupContext | undefined;
+  cleared: number | undefined;
+  hidden: DMPrefs['hidden'];
+  read: number | undefined;
+  firstSeen: number;
+  readIds: NonNullable<DMPrefs['readIds']>[string] | undefined;
+}
+
+function sameInputs(a: BuiltInputs, b: BuiltInputs): boolean {
+  return a.me === b.me && a.follows === b.follows && a.group === b.group && a.cleared === b.cleared && a.hidden === b.hidden
+    && a.read === b.read && a.firstSeen === b.firstSeen && a.readIds === b.readIds
+    && a.list.length === b.list.length && a.list.every((message, index) => message === b.list[index]);
+}
+
+/**
+ * The chats as last built. A new message changes one chat: the others are handed back as they
+ * were, so their rows and bubbles have nothing to redraw.
+ */
+const built = new Map<string, { inputs: BuiltInputs; conversation: Conversation }>();
+
 function buildConversations(
   all: ChatMessage[],
   me: string,
@@ -562,15 +587,29 @@ function buildConversations(
   }
 
   const conversations: Conversation[] = [];
+  const seen = new Set<string>();
+  const build = (id: string, list: ChatMessage[], group: GroupContext | undefined) => {
+    seen.add(id);
+    const inputs: BuiltInputs = {
+      list: [...list], me, follows, group,
+      cleared: prefs.cleared?.[id], hidden: prefs.hidden, read: prefs.read[id], firstSeen: prefs.firstSeen, readIds: prefs.readIds?.[id],
+    };
+    const before = built.get(id);
+    if (before && sameInputs(before.inputs, inputs)) return before.conversation;
+    const conversation = buildConversation(id, list, me, follows, prefs, group);
+    built.set(id, { inputs, conversation });
+    return conversation;
+  };
   for (const [id, list] of buckets) {
     const group = groupContexts.get(id);
-    const conversation = buildConversation(id, list, me, follows, prefs, group);
+    const conversation = build(id, list, group);
     if (conversation.messages.length > 0 || group) conversations.push(conversation);
   }
   // Groups show up in the list even before the first message.
   for (const [id, group] of groupContexts) {
-    if (!buckets.has(id)) conversations.push(buildConversation(id, [], me, follows, prefs, group));
+    if (!buckets.has(id)) conversations.push(build(id, [], group));
   }
+  for (const id of built.keys()) if (!seen.has(id)) built.delete(id);
 
   const pinned = new Map(prefs.pinned.map((id, index) => [id, index]));
   return conversations.sort((a, b) => {

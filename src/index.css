@@ -2160,3 +2160,18 @@ html[dir="ltr"] [dir="auto"]:is(.truncate, [class*="line-clamp-"]):not(.text-cen
     transition: none !important;
   }
 }
+
+/* Blur behind bars and chips is redrawn on every frame of a scroll, which a phone with little
+   memory cannot keep up with. There (main.tsx marks it) and for people who asked for less
+   transparency, the surfaces keep their colour, already nearly solid, and drop the blur. */
+:root[data-lite] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  * {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

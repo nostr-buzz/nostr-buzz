@@ -25,6 +25,8 @@ import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 const PAGE_SIZE = 120;
+/** A chat opens on this many messages, a screen or two; the rest of the first page joins them right after. */
+const FIRST_SCREEN = 40;
 const GROUP_WINDOW = 5 * 60;
 /** With more unread than this, the chat opens at the first unread message, not the newest. Any unread counts, as in Telegram. */
 const UNREAD_JUMP = 0;
@@ -177,7 +179,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
   const pendingJumpRef = useRef<{ id: string; focus: boolean } | null>(null);
 
   const messages = conversation.messages;
-  const [limit, setLimit] = useState(() => leftAt.get(conversation.id)?.limit ?? PAGE_SIZE);
+  const [limit, setLimit] = useState(() => leftAt.get(conversation.id)?.limit ?? FIRST_SCREEN);
   const [atBottom, setAtBottom] = useState(true);
   // Remember the spot on the way out. At the bottom there is nothing to remember.
   const chatId = conversation.id;
@@ -190,6 +192,17 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
       else leftAt.set(chatId, { fromBottom: element.scrollHeight - element.scrollTop, limit: limitRef.current });
     };
   }, [chatId]);
+  // Drawing a whole page of bubbles made opening a chat wait. The newest ones show first; once
+  // they are on screen the page fills in above them, and the view stays where it is.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const element = scrollRef.current;
+      if (!element || limitRef.current >= PAGE_SIZE) return;
+      heightBeforeLoadRef.current ??= element.scrollHeight;
+      setLimit((current) => Math.max(current, PAGE_SIZE));
+    }, 60);
+    return () => clearTimeout(timer);
+  }, []);
   const [seenCount, setSeenCount] = useState(messages.length);
   const [thread, setThread] = useState<{ id: string; opener: HTMLButtonElement } | null>(null);
 

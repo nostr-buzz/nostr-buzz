@@ -4,7 +4,7 @@ import { useNostr } from '@nostrify/react';
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { matchFilters } from 'nostr-tools/filter';
 import { verifyEvent } from 'nostr-tools/pure';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -18,6 +18,7 @@ import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
 import { type Community, communityPostTags, communityReplyTags, postCommunity } from '@/lib/social/communities';
+import { loadStoredFeed, saveStoredFeed, storedTail } from '@/lib/social/feedStore';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
@@ -167,6 +168,8 @@ export function useFeed(mode: FeedMode) {
   const { user } = useCurrentUser();
   const follows = useFollows(user?.pubkey);
   const relays = useSocialRelays(mode === 'following');
+  // The list kept from the last visit is enough to start on: the relays' own replaces it.
+  const followsKnown = follows.isFetched || follows.data !== undefined;
   const authors = useMemo(
     () => (mode === 'following' ? [...new Set([...(follows.data ?? []), ...(user ? [user.pubkey] : [])])] : undefined),
     [mode, follows.data, user],
@@ -174,7 +177,7 @@ export function useFeed(mode: FeedMode) {
 
   const query = useInfiniteQuery({
     queryKey: ['social', 'feed', mode, user?.pubkey ?? '', authors, mode === 'global' ? GLOBAL_RELAYS : relays],
-    enabled: mode === 'global' || follows.isFetched,
+    enabled: mode === 'global' || followsKnown,
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }): Promise<{ events: NostrEvent[]; next?: number }> => {
       // Global asks for more, since some are filtered out below.
@@ -192,14 +195,24 @@ export function useFeed(mode: FeedMode) {
 
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 60);
   const liveRelays = authors ? relays : GLOBAL_RELAYS;
-  const filters = !authors || follows.isFetched ? feedFilters({ since, limit: PAGE_SIZE }, authors) : [];
+  const filters = !authors || followsKnown ? feedFilters({ since, limit: PAGE_SIZE }, authors) : [];
   const live = useLiveSocialEvents(liveRelays, filters, PAGE_SIZE * 5);
+  // The posts this feed showed last time open it at once; the relays' answer joins them.
+  const storeName = `${mode}:${user?.pubkey ?? ''}`;
+  const stored = useMemo(() => loadStoredFeed(storeName), [storeName]);
   const merged = useMemo(() => {
     const pages = query.data?.pages ?? [];
     const head = newestFirst([...live.events, ...(pages[0]?.events ?? [])]);
-    return mergeFeedPages([head, ...pages.slice(1).map(page => page.events)], mode === 'global');
-  }, [live.events, query.data, mode]);
+    const tail = storedTail(stored, pages.flatMap(page => page.events));
+    return mergeFeedPages([head, ...pages.slice(1).map(page => page.events), tail], mode === 'global');
+  }, [live.events, query.data, mode, stored]);
   const events = useVisible(useUndeleted(merged, liveRelays));
+  const fresh = !!query.data && !query.isPlaceholderData;
+  useEffect(() => {
+    if (!fresh || !merged.length) return;
+    const timer = setTimeout(() => saveStoredFeed(storeName, merged), 1000);
+    return () => clearTimeout(timer);
+  }, [fresh, merged, storeName]);
   return { ...query, events, followsCount: follows.data?.length ?? 0 };
 }
 
