@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_call">تماس صوتی</string>
+    <string name="video_call">تماس تصویری</string>
+    <string name="missed_call">تماس بی‌پاسخ</string>
+    <string name="answer">پاسخ</string>
+    <string name="decline">رد تماس</string>
+    <string name="calls">تماس‌ها</string>
+    <string name="silent_calls">تماس‌های بی‌صدا</string>
+    <string name="missed_calls">تماس‌های بی‌پاسخ</string>
+</resources>

@@ -137,7 +137,7 @@ jobs:
         run: |
           [ -n "$PRINTS" ] || exit 0
           mkdir -p public/.well-known
-          jq -n --arg prints "$PRINTS" '[{relation: ["delegate_permission/common.handle_all_urls"], target: {namespace: "android_app", package_name: "buzz.nostr.app", sha256_cert_fingerprints: ($prints | split(","))}}]' > public/.well-known/assetlinks.json
+          jq -n --arg prints "$PRINTS" '[{relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.use_as_origin"], target: {namespace: "android_app", package_name: "buzz.nostr.app", sha256_cert_fingerprints: ($prints | split(","))}}]' > public/.well-known/assetlinks.json
 
       - name: Test & build
         run: npm test
@@ -381,6 +381,8 @@ jobs:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          # Firebase's google-services.json, for calls (android/README.md).
+          FIREBASE_ANDROID: ${{ vars.FIREBASE_ANDROID }}
         run: |
           [ -n "$ANDROID_KEYSTORE" ] || { echo "::error::The signing key is missing. Run android/setup-github.sh once."; exit 1; }
           base64 -d <<< "$ANDROID_KEYSTORE" > "$ANDROID_KEYSTORE_FILE"

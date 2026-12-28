@@ -150,7 +150,8 @@ whose account key is locked away can still show who is calling:
 - Plaintext: `["<offer|answer|decline|end>", "<call id>", <1 for video, else 0>, "<pubkey that did it>"]`.
 
 The tag is optional: without it, or when no known key opens it, the device shows a plain message
-alert. The wrap's contents stay the only source for joining the call.
+alert. The wrap's contents stay the only source for joining the call. The Android app rings from this tag
+alone: its push carries the wrap's id, times and `ring` tag, not the wrap.
 
 ### Earlier nostr.buzz clients
 

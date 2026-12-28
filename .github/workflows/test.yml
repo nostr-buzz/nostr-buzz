@@ -25,7 +25,7 @@ jobs:
           - name: Unit tests
             run: npx vitest run --reporter=dot --silent
           - name: Push server tests
-            run: node --test push-server/test/received-messages.js push-server/test/declarative-push.js push-server/test/network.js push-server/test/spark-proof.js push-server/test/share-cards.js push-server/test/apns.js
+            run: node --test push-server/test/received-messages.js push-server/test/declarative-push.js push-server/test/network.js push-server/test/spark-proof.js push-server/test/share-cards.js push-server/test/apns.js push-server/test/fcm.js
           # The app as people get it, in Chrome, on a computer's and a phone's screen (e2e/).
           - name: Browser tests (computer)
             run: npx vite build -l error && npx playwright test --project=computer

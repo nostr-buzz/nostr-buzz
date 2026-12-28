@@ -25,6 +25,7 @@ import webpush from 'web-push';
 import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { isNativeEndpoint, nativeNotice, openApns } from './apns.js';
+import { callData, isCallAddress, openFcm } from './fcm.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
@@ -172,6 +173,15 @@ const sendNative = (() => {
     return openApns({ key: process.env.APNS_KEY, keyId: process.env.APNS_KEY_ID, teamId: process.env.APNS_TEAM_ID });
   } catch {
     log("APNS_KEY can't be read: iPhone app notifications are off.");
+    return undefined;
+  }
+})();
+/** Calls for the Android app. Off without Firebase's key (android/README.md). */
+const sendCall = (() => {
+  try {
+    return openFcm(process.env.FCM_KEY);
+  } catch {
+    log("FCM_KEY can't be read: the Android app rings as web push.");
     return undefined;
   }
 })();
@@ -500,7 +510,10 @@ function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
       // travels the same way and must never ring.
       const declarative = DECLARATIVE_PUSH_URL && urgent && hint === 'call-offer' && isApplePush(current.endpoint)
         ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
-      void deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
+      const push = () => deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
+      const call = urgent && sendCall && current.calls ? callData(event) : undefined;
+      if (call) void ringApp(current, call, ttl, receivedAt).then(rang => { if (!rang) void push(); });
+      else void push();
     };
     if (urgent) dispatch();
     else setTimeout(dispatch, 1500).unref(); // An open chat can acknowledge ordinary messages first.
@@ -596,6 +609,22 @@ function pushStats() {
  */
 const URGENT_ATTEMPT_MS = 5000;
 const URGENT_RETRY_AFTER_MS = [300, 1000];
+
+/** Hands a call to the Android app, which rings by itself. False: the browser has to tell the user. */
+async function ringApp(sub, data, ttl, receivedAt) {
+  const handedAt = Date.now();
+  const status = await sendCall(sub.calls, data, ttl);
+  const ok = status >= 200 && status < 300;
+  recordPush('app-call', handedAt - receivedAt, Date.now() - handedAt, ok);
+  if (ok) return true;
+  log('App call failed', status);
+  const current = subs.get(sub.token);
+  if (status === 410 && current?.calls === sub.calls) {
+    delete current.calls;
+    saveSubs();
+  }
+  return false;
+}
 
 async function deliver(sub, payload, ttl = 60, trace) {
   const handedAt = Date.now();
@@ -900,6 +929,7 @@ const routes = {
       owner,
       endpoint,
       ...(!native && { keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } }),
+      ...(!native && sendCall && isCallAddress(body.calls) && { calls: body.calls }),
       watch,
       relays: relayList,
       legacy: body.legacy === true,

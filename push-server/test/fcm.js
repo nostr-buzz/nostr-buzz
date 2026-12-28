@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
+import test from 'node:test';
+
+import { callData, isCallAddress, openFcm } from '../fcm.js';
+
+const token = `abc:${'x'.repeat(140)}`;
+const wrap = { kind: 1059, id: 'a'.repeat(64), pubkey: 'b'.repeat(64), content: 'ciphertext', created_at: 100, tags: [['p', 'c'.repeat(64)], ['expiration', '145'], ['ring', 'ab'.repeat(60)]] };
+
+test('Google gets the sealed note and no account', () => {
+  assert.deepEqual(callData(wrap, 101_000), { id: wrap.id, at: '100', until: '145', ring: 'ab'.repeat(60), now: '101000' });
+  assert.equal(callData({ ...wrap, tags: wrap.tags.slice(0, 2) }), undefined);
+  assert.equal(callData({ ...wrap, tags: [['ring', 'x'.repeat(100)]] }), undefined);
+  assert.ok(isCallAddress(token));
+  assert.ok(!isCallAddress('https://fcm.googleapis.com/x'));
+});
+
+test('signs in once, sends, and reports apps that are gone', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const account = { project_id: 'p', client_email: 'server@p', token_uri: 'https://oauth.test/token', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+  const seen = [];
+  const send = openFcm(Buffer.from(JSON.stringify(account)).toString('base64'), async (url, init) => {
+    seen.push({ url, init });
+    if (url === account.token_uri) return Response.json({ access_token: 'secret', expires_in: 3600 });
+    const { message } = JSON.parse(init.body);
+    if (message.token === 'offline') throw new Error('offline');
+    if (message.token === 'gone') return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 });
+    if (message.token === 'bad') return Response.json({ error: { message: 'The registration token is not a valid FCM registration token' } }, { status: 400 });
+    return Response.json({ name: 'x' });
+  });
+  assert.equal(await send(token, { id: '1' }, 44.7), 200);
+  assert.equal(await send('gone', {}, 10), 410);
+  assert.equal(await send('bad', {}, 10), 410);
+  assert.equal(await send('offline', {}, 10), 0);
+  assert.equal(seen.filter(({ url }) => url === account.token_uri).length, 1);
+  assert.equal(seen[1].url, 'https://fcm.googleapis.com/v1/projects/p/messages:send');
+  assert.equal(seen[1].init.headers.authorization, 'Bearer secret');
+  assert.deepEqual(JSON.parse(seen[1].init.body).message, { token, data: { id: '1' }, android: { priority: 'HIGH', ttl: '44s' } });
+  const [head, claims, signature] = seen[0].init.body.get('assertion').split('.');
+  assert.ok(verify('sha256', Buffer.from(`${head}.${claims}`), createPublicKey(privateKey), Buffer.from(signature, 'base64url')));
+  assert.equal(openFcm(undefined), undefined);
+});

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_call">Incoming voice call</string>
+    <string name="video_call">Incoming video call</string>
+    <string name="missed_call">Missed call</string>
+    <string name="answer">Answer</string>
+    <string name="decline">Decline</string>
+    <string name="calls">Calls</string>
+    <string name="silent_calls">Silent calls</string>
+    <string name="missed_calls">Missed calls</string>
+</resources>
