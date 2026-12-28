@@ -143,14 +143,14 @@ jobs:
             exit 1
           fi
 
-      # Lets the Android app (android/) open the site without an address bar.
+      # Lets the Android app (android/) open the site's links and use its passkeys.
       - name: Android app's fingerprints
         env:
           PRINTS: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           [ -n "$PRINTS" ] || exit 0
           mkdir -p public/.well-known
-          jq -n --arg prints "$PRINTS" '[{relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.use_as_origin"], target: {namespace: "android_app", package_name: "buzz.nostr.app", sha256_cert_fingerprints: ($prints | split(","))}}]' > public/.well-known/assetlinks.json
+          jq -n --arg prints "$PRINTS" '[{relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"], target: {namespace: "android_app", package_name: "buzz.nostr.app", sha256_cert_fingerprints: ($prints | split(","))}}]' > public/.well-known/assetlinks.json
 
       - name: Test & build
         run: npm test
@@ -420,7 +420,7 @@ jobs:
           gradle --console=plain lintRelease assembleRelease bundleRelease
           rm "$ANDROID_KEYSTORE_FILE"
 
-      # The site vouches for this key only (assetlinks.json): with another, the app shows an address bar.
+      # The site vouches for this key only (assetlinks.json): with another, the app gets no links or passkeys.
       - name: Check the signature and collect the files
         env:
           PRINTS: ${{ vars.ANDROID_CERT_SHA256 }}

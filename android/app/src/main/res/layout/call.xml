@@ -35,7 +35,8 @@
         android:textColor="@color/text"
         android:textSize="32sp" />
 
-    <TextView
+    <!-- Counts the time once a call answered over the lock screen is on (MainActivity). -->
+    <Chronometer
         android:id="@+id/kind"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

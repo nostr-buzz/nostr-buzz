@@ -218,7 +218,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     const allowed = Object.entries(callKeys).filter(([pubkey]) => !muted.includes(pubkey) || mutedUntil?.[pubkey]);
     const profile = (pubkey: string) => cachedAuthor(queryClient, pubkey)?.metadata;
     const send = () => tellPhone({
-      do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null,
+      do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null, lock: !!lock,
       people: Object.fromEntries(allowed.map(([pubkey, key]) => [pubkey, {
         key, name: displayName(pubkey, profile(pubkey)),
         ...(muted.includes(pubkey) && { mutedUntil: mutedUntil?.[pubkey] }),
@@ -234,7 +234,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       }).catch(() => undefined);
     }
     return () => { live = false; };
-  }, [me, mayRing, phoneRings, callKeys, keysMade, muted, mutedUntil, quietKey, settings.notificationSound, queryClient, nostr, discoveryRelays]);
+  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, muted, mutedUntil, quietKey, settings.notificationSound, queryClient, nostr, discoveryRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

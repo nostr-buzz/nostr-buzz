@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">nostr.buzz</string>
-    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://nostr.buzz\"}}]</string>
-    <string name="share_target" translatable="false">{\"action\": \"https://nostr.buzz/open\", \"method\": \"GET\", \"params\": {\"title\": \"title\", \"text\": \"text\", \"url\": \"url\"}}</string>
     <color name="background">#131313</color>
     <color name="text">#F5F5F5</color>
     <color name="muted">#B3B3B3</color>
     <color name="surface">#2A2A2A</color>
     <color name="answer">#15803D</color>
     <color name="decline">#DC2626</color>
+    <!-- Day or night follows the phone, which is how the page knows (values-night). -->
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
     <style name="Call" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@color/background</item>

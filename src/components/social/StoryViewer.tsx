@@ -9,6 +9,7 @@ import {
 import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { useStoryMedia } from '@/hooks/useStories';
+import { useBarColor } from '@/lib/barColor';
 import { isRtl, locale, t, tf } from '@/lib/i18n';
 import type { StorySlide } from '@/lib/social/stories';
 import { storyFilterStyle } from '@/lib/social/stories';
@@ -109,6 +110,7 @@ function currentSlide(live: StorySlide[], cursor: { id: string; order: StorySlid
 
 export function StoryViewer({ stories, initialId, onClose, onSeen, renderActions, highlight = false }: StoryViewerProps) {
   const live = useLiveStories(stories, highlight);
+  useBarColor('#100f12');
   const [cursor, setCursor] = useState(() => ({ id: initialId, order: stories }));
   const slide = currentSlide(live, cursor);
   if (slide && (cursor.id !== slide.id || cursor.order !== live)) {

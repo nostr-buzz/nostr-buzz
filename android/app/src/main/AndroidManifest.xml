@@ -2,36 +2,46 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Asked for by the site's own "turn on notifications", through NotificationPermissionRequestActivity. -->
+    <!-- Asked for when the page first needs them: Android asks the user itself. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Calls: ring over the lock screen, and show in the phone's call list. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Lets the page's calls choose between the speaker and headphones. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Calls: ring over the lock screen, show in the phone's call list, and go on behind other apps. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Tablets and laptops without them can have the app too. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_copies"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
-        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+        android:supportsRtl="true"
+        android:theme="@style/App">
 
-        <!-- Says the app and the site are one. The site says the same in /.well-known/assetlinks.json. -->
-        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
-
+        <!-- Keeps its page when the phone turns, folds or goes dark. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
-            <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://nostr.buzz/" />
-            <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/background" />
-            <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/background" />
-            <meta-data android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE" android:resource="@drawable/splash" />
-            <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR" android:resource="@color/background" />
-            <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION" android:value="200" />
-            <meta-data android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY" android:value="buzz.nostr.app.files" />
-            <meta-data android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET" android:resource="@string/share_target" />
-
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|colorMode|touchscreen"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -55,24 +65,11 @@
             </intent-filter>
         </activity>
 
-        <!-- The site's notifications, shown under this app's name and icon. -->
+        <!-- Keeps a call going behind other apps. -->
         <service
-            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
-            android:exported="true">
-            <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/notification" />
-            <intent-filter>
-                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </service>
-        <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
-        <!-- The library switches this one on at every start: without it here the app closes at once.
-             It opens the site's data settings from the phone's own "Manage space". -->
-        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
-            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://nostr.buzz/" />
-        </activity>
-        <!-- Brings the open app to the front, from a notification for example. -->
-        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
+            android:name=".CallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone|camera" />
 
         <!-- Calls (Calls.java). -->
         <service
@@ -101,12 +98,8 @@
         <receiver
             android:name=".DeclineReceiver"
             android:exported="false" />
-        <!-- Lets the browser keep this app running while the page talks with it (Page.java). -->
-        <service
-            android:name="androidx.browser.customtabs.PostMessageService"
-            android:exported="true" />
 
-        <!-- Hands the opening picture to the browser. -->
+        <!-- Hands shared files to other apps, and lets the camera write its picture. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="buzz.nostr.app.files"

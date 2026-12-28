@@ -1,16 +1,25 @@
 import { createPrivateKey, sign } from 'node:crypto';
 
 /**
- * Calls for the Android app (android/), sent through Google's Firebase: only the app itself can
- * ring full screen and add to the phone's call list. Everything else reaches it as web push.
+ * Calls and notifications for the Android app (android/), sent through Google's Firebase: the app's
+ * own window has no Web Push, and only the app itself can ring full screen.
  *
  * Google sees that a call was signalled to this phone. Who calls whom stays sealed in the `ring`
- * tag (NIP.md), which only the app can open.
+ * tag (NIP.md), which only the app can open. Other notifications only say what kind of thing
+ * happened (nativeNotice in apns.js), and the app translates that (Notices.java).
  */
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
 export const isCallAddress = (value) => typeof value === 'string' && /^[A-Za-z0-9_:-]{100,400}$/.test(value);
+
+/** The app's address as a push endpoint: made up by the app, never requested. */
+const APP = 'https://fcm.googleapis.com/app/';
+export const isAppEndpoint = (endpoint) => typeof endpoint === 'string' && endpoint.startsWith(APP) && isCallAddress(endpoint.slice(APP.length));
+export const appAddress = (endpoint) => endpoint.slice(APP.length);
+
+/** Firebase takes only text. */
+export const noticeData = ({ text, path, call, test }) => ({ say: text, path, ...(call && { call: '1' }), ...(test !== undefined && { test }) });
 
 /** What the app needs to ring or stop ringing, or undefined for a wrap it can't read. */
 export function callData(event, now = Date.now()) {

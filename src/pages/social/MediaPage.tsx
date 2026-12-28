@@ -33,6 +33,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type MediaScope, type MediaTab, useAddressableVideo, useMediaFeed, usePostMedia } from '@/hooks/useMediaFeed';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { useBarColor } from '@/lib/barColor';
 import { t, tf } from '@/lib/i18n';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { prepareUpload } from '@/lib/media/compress';
@@ -319,6 +320,7 @@ function VideoViewer({ posts, start, relays, onClose, onMore }: {
 
   // Back (the browser arrow, Android's button) closes the viewer, not the page under it.
   useBackDismiss(true, onClose);
+  useBarColor('#000000');
 
   const go = (step: number) => {
     const root = scroller.current;

@@ -1,8 +1,8 @@
 package buzz.nostr.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -11,6 +11,7 @@ import android.app.Person;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
@@ -40,7 +41,7 @@ import java.util.function.Consumer;
 
 /**
  * Rings for calls and keeps them in the phone's call list. The call itself happens in the page.
- * Used on the main thread only. Needs Android 9: older phones ring through the browser.
+ * Used on the main thread only. Needs Android 9: older phones get a plain notification.
  */
 final class Calls {
     static final class Call {
@@ -53,6 +54,11 @@ final class Calls {
         /** Picked up here, whether or not the page has connected yet. */
         boolean answered;
         boolean active;
+        long activeAt;
+        /** The phone rings for it now, or did. */
+        boolean rung;
+        /** Answered without unlocking the phone. */
+        boolean overLock;
         /** The page has this call too, so it can be told what the user chose. */
         boolean inPage;
         long heardAt;
@@ -60,7 +66,7 @@ final class Calls {
     }
 
     private static final int RINGING = 1;
-    private static final long RING_MS = 45_000;
+    static final long RING_MS = 45_000;
     private static final long SILENT_PAGE_MS = 60_000;
     private static final String LOUD = "calls";
     private static final String QUIET = "calls-silent";
@@ -78,18 +84,22 @@ final class Calls {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final NotificationManager notifications;
     private final People people;
-    final Page page;
+    final Notices notices;
     /** Calls that are over, by id, with whether the user declined them here: news can arrive late or twice. */
     private final Map<String, Boolean> over = new LinkedHashMap<>();
     private Call call;
     private Activity screen;
+    /** Where the page starts for the call that was just answered. */
+    private Uri starting;
 
     private Calls(Context context) {
         this.context = context;
         notifications = context.getSystemService(NotificationManager.class);
         people = new People(context);
-        page = new Page(context, this);
+        notices = new Notices(context, this);
     }
+
+    Call current() { return call; }
 
     void onMain(Consumer<Calls> work) { main.post(() -> work.accept(this)); }
 
@@ -99,14 +109,34 @@ final class Calls {
 
     /* ---------------------------------- the page --------------------------------- */
 
+    boolean send(JSONObject message) {
+        MainActivity open = MainActivity.current();
+        return open != null && open.page.send(message);
+    }
+
+    /** Where the push server reaches this phone for a call. */
     void sendAddress() {
         if (!supported(context)) return;
-        if (!notifications.areNotificationsEnabled()) {
-            page.send(json("type", "address"));
+        if (!notices.allowed()) {
+            send(json("type", "address"));
             return;
         }
-        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(address -> page.send(json("type", "address", "address", address)));
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(address -> send(json("type", "address", "address", address)));
     }
+
+    /** The page closed, and its call with it. */
+    void pageGone() {
+        if (call != null && call.inPage) end(DisconnectCause.OTHER, false);
+    }
+
+    /** Something about the call changed that the window or its cover shows. */
+    private void changed() {
+        MainActivity open = MainActivity.current();
+        if (open != null) open.callChanged();
+    }
+
+    void language(String language) { people.speak(language); }
+    boolean sound() { return people.sound(); }
 
     void fromPage(JSONObject message) {
         switch (message.optString("do")) {
@@ -139,7 +169,7 @@ final class Calls {
             String outcome = message.optString("outcome");
             end(outcome.equals("declined") && !call.out ? DisconnectCause.REJECTED
                 : outcome.equals("missed") && !call.out ? DisconnectCause.MISSED
-                : outcome.equals("elsewhere") ? DisconnectCause.ANSWERED_ELSEWHERE : DisconnectCause.LOCAL, false);
+                : outcome.equals("elsewhere") ? DisconnectCause.ANSWERED_ELSEWHERE : DisconnectCause.LOCAL, outcome.equals("missed") && !call.out && !seen());
             return;
         }
         if (over.containsKey(id)) {
@@ -162,16 +192,24 @@ final class Calls {
         main.postDelayed(listen, SILENT_PAGE_MS);
         if (ringing && !call.out) {
             if (call.answered) choose("answer", id, call.peer);
-            else if (message.optBoolean("visible")) hideRinging();
+            else if (message.optBoolean("visible")) {
+                call.rung = false;
+                hideRinging();
+            } else {
+                // Behind other apps the page may hear of the call before Google does. It leaves the ringing to the phone.
+                ring(call, RING_MS);
+            }
         } else if (state.equals("active") && !call.active) {
             call.answered = call.active = true;
+            call.activeAt = System.currentTimeMillis();
             hideRinging();
+            changed();
             if (call.line != null) call.line.setActive();
         }
     }
 
     private void choose(String action, String id, String peer) {
-        page.send(json("type", action, "me", people.me(), "peer", peer, "id", id));
+        send(json("type", action, "me", people.me(), "peer", peer, "id", id));
     }
 
     /** The page went away in the middle of a call. */
@@ -211,10 +249,22 @@ final class Calls {
         next.wrap = data.get("id");
         next.video = news.video;
         begin(next);
-        showRinging(next, people.sound(), Math.min(left, RING_MS));
+        ring(next, Math.min(left, RING_MS));
+    }
+
+    private void ring(Call next, long forMs) {
+        if (next.rung) return;
+        next.rung = true;
+        showRinging(next, people.sound(), forMs);
         main.postDelayed(() -> {
-            if (call == next && !next.answered) end(DisconnectCause.MISSED, true);
-        }, Math.min(left, RING_MS));
+            if (call == next && next.rung && !next.answered) end(DisconnectCause.MISSED, true);
+        }, forMs);
+    }
+
+    /** The user is looking at the page, which shows everything itself. */
+    private static boolean seen() {
+        MainActivity open = MainActivity.current();
+        return open != null && open.visible();
     }
 
     private static long number(String text) {
@@ -235,28 +285,38 @@ final class Calls {
         context.startActivity(CallActivity.intent(context, answered.id, true));
     }
 
-    void answer(Activity from, Call answered) {
+    /** Whether this call can be taken with the phone locked: nothing to see, and nothing left to ask. */
+    boolean canTalkLocked(Call ringing) {
+        return !ringing.video && !people.locked() && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    boolean starts(Uri link) {
+        boolean now = link.equals(starting);
+        starting = null;
+        return now;
+    }
+
+    void answer(Activity from, Call answered, boolean overLock) {
         if (call != answered || answered.answered) return;
         answered.answered = true;
+        answered.overLock = overLock;
         hideRinging();
         main.postDelayed(() -> {
             if (call == answered && !answered.active) end(DisconnectCause.ERROR, false);
         }, SILENT_PAGE_MS);
+        Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (answered.inPage) {
             // Already ringing in there: loading it again would drop the call.
             choose("answer", answered.id, answered.peer);
-            for (ActivityManager.AppTask task : context.getSystemService(ActivityManager.class).getAppTasks()) {
-                ComponentName base = task.getTaskInfo().baseIntent.getComponent();
-                if (base != null && base.getClassName().equals(MainActivity.class.getName())) {
-                    task.moveToFront();
-                    return;
-                }
-            }
+        } else {
+            // The page tells when it has the call, and is told then that it was answered (pageCall).
+            starting = chat(answered.peer);
+            if (answered.wrap != null) starting = starting.buildUpon().appendQueryParameter("callWrap", answered.wrap).build();
+            open.setAction(Intent.ACTION_VIEW).setData(starting);
         }
-        // The page tells when it has the call, and is told then that it was answered (pageCall).
-        Uri chat = chat(answered.peer);
-        if (answered.wrap != null) chat = chat.buildUpon().appendQueryParameter("callWrap", answered.wrap).build();
-        from.startActivity(new Intent(Intent.ACTION_VIEW, chat, context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        // Before it opens: Android asks then whether it may show over the lock screen.
+        changed();
+        from.startActivity(open);
     }
 
     void decline(String id) {
@@ -273,7 +333,7 @@ final class Calls {
             decline(ended.id);
             return;
         }
-        choose("hangup", ended.id, ended.peer);
+        if (ended.inPage) choose("hangup", ended.id, ended.peer);
         end(DisconnectCause.LOCAL, false);
     }
 
@@ -334,6 +394,7 @@ final class Calls {
         hideRinging();
         if (ended.line != null && Build.VERSION.SDK_INT >= 28) ended.line.end(cause);
         if (tell) missed(ended.peer);
+        changed();
     }
 
     private void forget(String id, boolean declined) {
@@ -408,8 +469,11 @@ final class Calls {
         return PendingIntent.getActivity(context, number, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private void channels() {
-        if (Build.VERSION.SDK_INT < 28) return;
+    /** Where a call without a name rings (Notices). */
+    String channel() { return sound() ? LOUD : QUIET; }
+
+    void channels() {
+        if (Build.VERSION.SDK_INT < 26) return;
         long[] buzz = {0, 1000, 1000};
         NotificationChannel loud = new NotificationChannel(LOUD, words(R.string.calls), NotificationManager.IMPORTANCE_HIGH);
         loud.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), new AudioAttributes.Builder()
@@ -423,7 +487,7 @@ final class Calls {
         notifications.createNotificationChannels(java.util.Arrays.asList(loud, quiet, missed));
     }
 
-    private static JSONObject json(Object... pairs) {
+    static JSONObject json(Object... pairs) {
         JSONObject json = new JSONObject();
         try {
             for (int i = 0; i < pairs.length; i += 2) json.put((String) pairs[i], pairs[i + 1]);
