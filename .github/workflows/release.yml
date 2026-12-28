@@ -46,6 +46,7 @@ jobs:
       desktop: ${{ steps.apps.outputs.desktop }}
       android: ${{ steps.apps.outputs.android }}
       released: ${{ steps.apps.outputs.released }}
+      android_release: ${{ steps.apps.outputs.android_release }}
     steps:
       - uses: actions/checkout@v5
 
@@ -65,6 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DESKTOP: ${{ inputs.desktop }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           # Compared with the last release, not the last push: a build that failed is made next time.
           released=$(gh release list --exclude-drafts --exclude-pre-releases --limit 30 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
@@ -79,6 +81,12 @@ jobs:
           fi
           echo "Last release: ${released:-none}. To build: desktop $desktop, Android $android."
           { echo "released=$released"; echo "desktop=$desktop"; echo "android=$android"; } >> "$GITHUB_OUTPUT"
+          # The newest Android app, which the site tells older ones about (src/lib/androidUpdate.ts).
+          android_release=$VERSION
+          if [ "$android" != true ]; then
+            android_release=$(gh release view "$released" --json assets --jq '.assets[].name' | sed -nE 's/^nostr\.buzz_([0-9.]+)_android\.apk$/\1/p' | sort -V | tail -1)
+          fi
+          echo "android_release=$android_release" >> "$GITHUB_OUTPUT"
           # On the run's page, so a skipped app says why.
           row() {
             if [ "$2" = true ]; then echo "| $1 | Built in this run |"
@@ -157,6 +165,7 @@ jobs:
         env:
           # The version Settings shows.
           APP_RELEASE: ${{ needs.version.outputs.version }}
+          ANDROID_RELEASE: ${{ needs.version.outputs.android_release }}
           # Optional: URL of the push server (push-server/README.md). Without it,
           # notifications only work while the app is open.
           VITE_PUSH_SERVER_URL: ${{ vars.PUSH_SERVER_URL }}

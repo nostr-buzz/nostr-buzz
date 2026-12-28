@@ -44,6 +44,12 @@ To turn them on, once, in the Firebase project `nostr-buzz`:
 
 To build with calls yourself: `FIREBASE_ANDROID="$(cat ~/nostr-buzz-android/google-services.json)" gradle assembleRelease`.
 
+## Updates
+
+Android updates only apps from a store, so the site tells older copies about a new one, with its download
+(`src/lib/androidUpdate.ts`). `/version.json` names the newest app, and the app gives its own version in the
+browser name it sends (`NostrBuzzApp/<version>`).
+
 ## Before Google Play
 
 1. A Google Play developer account, and an app there with the identifier `buzz.nostr.app`.

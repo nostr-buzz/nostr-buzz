@@ -18,6 +18,7 @@ android {
         targetSdk = 36
         versionCode = major * 1000000 + minor * 1000 + patch
         versionName = version
+        resValue 'string', 'version', version
         if (firebase) {
             def client = firebase.client.find { it.client_info.android_client_info.package_name == applicationId }
             resValue 'string', 'project_id', firebase.project_info.project_id

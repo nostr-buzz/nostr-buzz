@@ -18,6 +18,8 @@ export function useKeyBackup() {
   const needed = !!nsec && !savedAt;
   return {
     nsec,
+    /** What holds the key when this app doesn't. */
+    keptBy: login?.type === 'extension' ? 'extension' as const : 'signer' as const,
     savedAt,
     /** The key is only in this app, with no copy anywhere the person said they keep. */
     needed,
