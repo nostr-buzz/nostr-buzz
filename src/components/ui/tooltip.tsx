@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "@animate-ui/react/primitives/radix-ui/tooltip"
 
+import { usePageShown, useOpenWithPage } from "@/lib/pageShown"
 import { cn } from "@/lib/utils"
 
 function TooltipProvider({
@@ -17,9 +18,11 @@ function TooltipProvider({
 }
 
 function Tooltip({
+  defaultOpen,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const state = useOpenWithPage({ ...props, defaultOpen })
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} {...state} />
 }
 
 function TooltipTrigger({
@@ -34,6 +37,8 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+  // With its page put away it goes at once: closing animations never end there.
+  if (!usePageShown()) return null
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content

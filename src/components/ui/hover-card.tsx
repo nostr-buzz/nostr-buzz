@@ -1,12 +1,17 @@
 import * as React from "react"
 import { HoverCard as HoverCardPrimitive } from "radix-ui"
 
+import { usePageShown, useOpenWithPage } from "@/lib/pageShown"
 import { cn } from "@/lib/utils"
 
 function HoverCard({
+  defaultOpen,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
-  return <HoverCardPrimitive.Root data-slot="hover-card" {...props} />
+  const state = useOpenWithPage({ ...props, defaultOpen })
+  return (
+    <HoverCardPrimitive.Root data-slot="hover-card" {...props} {...state} />
+  )
 }
 
 function HoverCardTrigger({
@@ -23,6 +28,8 @@ function HoverCardContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+  // With its page put away it goes at once: closing animations never end there.
+  if (!usePageShown()) return null
   return (
     <HoverCardPrimitive.Portal data-slot="hover-card-portal">
       <HoverCardPrimitive.Content
