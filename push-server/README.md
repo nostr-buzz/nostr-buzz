@@ -245,8 +245,9 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `POST /handled` | `{ token, owner, id }` | Skip an envelope already handled by this foreground device during the delivery delay |
 | `POST /ignore` | `{ token, ids[] }` | Skip these event ids for the owner's devices (own messages) |
 | `POST /call-seen` | `{ address, id, result }` | The Android app got this call and rang, or why it didn't. Without it the call is sent again after 2.5, 6 and 12 seconds. `appCalls` in `/health` counts the results |
+| `POST /call-state` | `{ reply, had }` | The caller waits up to 20 seconds for a state other than `had`: `ringing`, `busy` or `declined`. `reply` is the random hex it sent with `/notify` |
 | `POST /call-address` | `{ from, to }` | The Android app's address at Google changed while its page was closed |
-| `POST /notify` | `{ event, relays[], call? }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read). `call: "offer"` marks a call invitation; with `DECLARATIVE_PUSH_URL` set (the app's address), Safari devices get it as Declarative Web Push with a plain "Incoming call" the system shows if the app's worker does not |
+| `POST /notify` | `{ event, relays[], call?, reply? }` | A gift wrap being sent right now: forward it at once (works for relays the server cannot read). `call: "offer"` marks a call invitation; with `DECLARATIVE_PUSH_URL` set (the app's address), Safari devices get it as Declarative Web Push with a plain "Incoming call" the system shows if the app's worker does not |
 | `POST /quiet` | `{ ids[] }` | Never forward these event ids (read receipts) |
 | `POST /remind` | `{ token, id, at }` or `{ token, id, cancel: true }` | Wake this device at `at` (ms) with `{ t: "m", i: id }`. The id is 32 random hex; the reminder's text stays on the device. Up to 100 per device, up to 400 days ahead |
 | `POST /test` | `{ token, call?, lockScreen?, id? }` | Send a test notification. With `call: true`, `lockScreen: true` and a 32-hex-digit test ID, schedule it in 10 seconds and return `delaySeconds`. |

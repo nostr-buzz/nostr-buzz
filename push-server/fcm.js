@@ -19,7 +19,7 @@ export const isAppEndpoint = (endpoint) => typeof endpoint === 'string' && endpo
 export const appAddress = (endpoint) => endpoint.slice(APP.length);
 
 /** Firebase takes only text. */
-export const noticeData = ({ text, path, call, test }) => ({ say: text, path, ...(call && { call: '1' }), ...(test !== undefined && { test }) });
+export const noticeData = ({ text, path, call, test }, id) => ({ say: text, path, ...(call && id && { id, offer: '1' }), ...(call && { call: '1' }), ...(test !== undefined && { test }) });
 
 /** What the app needs to ring or stop ringing, or undefined for a wrap it can't read. */
 export function callData(event, now = Date.now()) {
@@ -31,48 +31,101 @@ export function callData(event, now = Date.now()) {
 
 /** How long after the first try a phone that stays silent is called again. */
 const AGAIN_AFTER_MS = [2500, 6000, 12_000];
-const RESULTS = ['rang', 'silent', 'busy', 'unknown', 'late', 'blocked'];
+const RESULTS = ['rang', 'quiet', 'silent', 'busy', 'unknown', 'late', 'blocked', 'declined'];
+const REMEMBER_MS = 120_000;
 
 /**
  * Google taking a call is not the phone ringing. The app says when it has a call, and until it does
  * the call is sent again: the app rings once however often it comes.
  */
 export function callReceipts({ again = AGAIN_AFTER_MS, wait = setTimeout, stop = clearTimeout } = {}) {
-  const waiting = new Map();
+  /** Every call that went to a phone, by address and id. `timers` still wait for the phone. */
+  const calls = new Map();
   const counts = {};
   const key = (address, id) => `${address} ${id}`;
   const count = (what) => { counts[what] = (counts[what] ?? 0) + 1; };
-  return {
+  const quiet = (call) => {
+    call.done = true;
+    for (const timer of call.timers.splice(0)) stop(timer);
+  };
+  const receipts = {
+    /** Before it is sent: the phone can be faster than Google's answer. */
+    open(address, id) {
+      const entry = key(address, id);
+      let call = calls.get(entry);
+      if (!call) {
+        calls.set(entry, call = { timers: [], done: false });
+        wait(() => calls.delete(entry), REMEMBER_MS)?.unref?.();
+        count('sent');
+      }
+      return call;
+    },
     /** `send` runs until the app answers or `ttl` seconds are over. */
     expect(address, id, ttl, send) {
-      const entry = key(address, id);
-      if (waiting.has(entry)) return;
-      count('sent');
-      const timers = again.filter((ms) => ms < (ttl - 2) * 1000).map((ms) => wait(() => { count('again'); send(ttl - ms / 1000); }, ms));
-      timers.push(wait(() => { if (waiting.delete(entry)) count('noAnswer'); }, ttl * 1000));
-      for (const timer of timers) timer?.unref?.();
-      waiting.set(entry, timers);
+      const call = receipts.open(address, id);
+      if (call.done || call.timers.length) return;
+      call.timers = again.filter((ms) => ms < (ttl - 2) * 1000).map((ms) => wait(() => { count('again'); send(ttl - ms / 1000); }, ms));
+      call.timers.push(wait(() => { if (!call.done) { call.done = true; count('noAnswer'); } }, ttl * 1000));
+      for (const timer of call.timers) timer?.unref?.();
     },
     /** False when no such call went to this phone. */
     got(address, id, result) {
-      const entry = key(address, id);
-      const timers = waiting.get(entry);
-      if (!timers || !RESULTS.includes(result)) return false;
-      waiting.delete(entry);
-      for (const timer of timers) stop(timer);
-      count(result);
+      const call = calls.get(key(address, id));
+      if (!call || !RESULTS.includes(result)) return false;
+      if (!call.done || result === 'declined') count(result);
+      quiet(call);
       return true;
     },
     /** The call is answered or over: nothing to send again. */
     settle(address) {
-      for (const [entry, timers] of waiting) {
-        if (!entry.startsWith(`${address} `)) continue;
-        waiting.delete(entry);
-        for (const timer of timers) stop(timer);
+      for (const [entry, call] of calls) {
+        if (call.done || !entry.startsWith(`${address} `)) continue;
+        quiet(call);
         count('settled');
       }
     },
     counts: () => ({ ...counts }),
+  };
+  return receipts;
+}
+
+/** What the caller is told of each receipt. Nothing of the rest: someone muted or unknown can't find that out. */
+const TOLD = { rang: 'ringing', quiet: 'ringing', busy: 'busy', declined: 'declined' };
+
+/**
+ * Passes what became of a call back to whoever made it, while the called phone can't do so itself:
+ * the app has no key to sign with. Only the caller knows the random `reply` it is asked for with.
+ */
+export function callReplies({ wait = setTimeout, stop = clearTimeout } = {}) {
+  const byId = new Map();
+  const byReply = new Map();
+  return {
+    open(id, reply) {
+      if (byId.has(id) || byReply.has(reply)) return;
+      const call = { state: '', waiting: new Set() };
+      byId.set(id, call);
+      byReply.set(reply, call);
+      wait(() => { byId.delete(id); byReply.delete(reply); }, REMEMBER_MS)?.unref?.();
+    },
+    tell(id, result) {
+      const call = byId.get(id);
+      const state = TOLD[result];
+      // Another of their phones may be busy or still ringing: a refusal is final.
+      if (!call || !state || call.state === 'declined' || call.state === state || (call.state && state === 'busy')) return;
+      call.state = state;
+      for (const answer of [...call.waiting]) answer();
+    },
+    /** Resolves when the state is another than `had`, or after `ms` with the same. Undefined: no such call. */
+    next(reply, had, ms) {
+      const call = byReply.get(reply);
+      if (!call) return Promise.resolve(undefined);
+      if (call.state !== had || call.waiting.size >= 4) return Promise.resolve(call.state);
+      return new Promise((resolve) => {
+        const answer = () => { stop(timer); call.waiting.delete(answer); resolve(call.state); };
+        const timer = wait(answer, ms);
+        call.waiting.add(answer);
+      });
+    },
   };
 }
 

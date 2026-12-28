@@ -113,7 +113,7 @@ final class Notices {
         // The open app shows its own alerts. Only a test is shown over it.
         if (open != null && open.visible() && test == null) return;
         // Whoever calls isn't known here, but the phone still rings like for any call.
-        if (call && calls.ringNameless(test != null)) {
+        if (call && calls.ringNameless(test != null, data)) {
             if (test != null) shown(test);
             return;
         }
