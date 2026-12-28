@@ -84,8 +84,9 @@ const CATALOG: Record<string, Entry> = {
   '/wallet': { group: 'apps', tone: TONE.orange },
 };
 
-/** One look for every tile, in the theme's own colours. */
-const tile = 'relative flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border bg-card p-4 text-start shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
+/** One look for every tile, link or button, in the theme's own colours. `border!`: links have no border
+ * of their own (index.css), which left only the button tiles outlined. */
+const tile = 'relative flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border! bg-card p-4 text-start shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
 
 /** What a tile shows: its name above its icon. */
 function TileFace({ label, icon: Icon, tone, children }: { label: string; icon: LucideIcon; tone: string; children?: ReactNode }) {

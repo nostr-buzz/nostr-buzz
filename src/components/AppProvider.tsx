@@ -164,17 +164,38 @@ function watchSystemTheme(notify: () => void) {
   return () => media.removeEventListener('change', notify);
 }
 
+/**
+ * Some phone browsers report a light phone and darken light pages themselves. A light canvas that is
+ * not white gives them away, and then the app's own dark theme is the one to show.
+ */
+let darkened: boolean | undefined;
+function browserDarkens(): boolean {
+  if (darkened === undefined) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'display:none;background-color:canvas;color-scheme:light';
+    document.documentElement.append(probe);
+    darkened = getComputedStyle(probe).backgroundColor === 'rgb(18, 18, 18)';
+    probe.remove();
+  }
+  return darkened;
+}
+
+function systemTheme(): 'dark' | 'light' {
+  return window.matchMedia(systemDarkQuery).matches || browserDarkens() ? 'dark' : 'light';
+}
+
 const noSubscription = () => () => {};
 
 function useApplyTheme(theme: Theme) {
   const resolved = useSyncExternalStore(
     theme === 'system' ? watchSystemTheme : noSubscription,
-    () => theme === 'system' ? (window.matchMedia(systemDarkQuery).matches ? 'dark' : 'light') : theme,
+    () => theme === 'system' ? systemTheme() : theme,
   );
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('light', resolved === 'light');
     root.classList.toggle('dark', resolved === 'dark');
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', resolved === 'dark' ? 'dark' : 'only light');
     syncThemeColor();
   }, [resolved]);
   return resolved;
