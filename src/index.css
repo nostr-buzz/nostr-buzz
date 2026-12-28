@@ -133,6 +133,8 @@
 }
 
 :root {
+  /* The app has its own dark theme: `only` keeps phone browsers from darkening the light one. */
+  color-scheme: only light;
   --radius: 0.75rem;
 
   --background: hsl(40 33% 98%);
@@ -192,6 +194,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: hsl(0 0% 7.5%);
   --foreground: hsl(40 20% 95%);
 

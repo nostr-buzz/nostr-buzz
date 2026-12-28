@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ChevronRight, type LucideIcon, ScanLine, Settings, Network, Trophy, UserPlus } from 'lucide-react';
+import { type LucideIcon, ScanLine, Settings, Network, Trophy, UserPlus } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -84,8 +84,11 @@ const CATALOG: Record<string, Entry> = {
   '/wallet': { group: 'apps', tone: TONE.orange },
 };
 
-/** One look for every tile, in the theme's own colours. */
-const tile = 'relative flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border bg-card p-4 text-start shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
+/** One look for every tile, link or button, in the theme's own colours. `border!`: links have no border
+ * of their own (index.css), which left only the button tiles outlined. */
+const tile = 'relative flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-3xl border! bg-card p-4 text-start shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[background-color,scale] motion-safe:active:scale-[0.98]';
+
+const grid = 'grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4';
 
 /** What a tile shows: its name above its icon. */
 function TileFace({ label, icon: Icon, tone, children }: { label: string; icon: LucideIcon; tone: string; children?: ReactNode }) {
@@ -156,7 +159,7 @@ export function MorePage() {
         </div>
       </PageHeader>
       <main className="mx-auto max-w-5xl px-4 py-4 md:px-8 md:py-6">
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        <ul className={grid}>
           <li className="min-w-0">
             <Link to="/buzz-connect" className={tile}><TileFace label={t('Buzz Connect')} icon={Network} tone={TONE.amber} /></Link>
           </li>
@@ -175,26 +178,15 @@ export function MorePage() {
             </MobileSupporters>
           </li>
         </ul>
-        <div className="mt-7 grid items-start gap-7 md:grid-cols-2">
+        <div className="mt-7 space-y-7">
           {GROUPS.map(group => {
             const rows = rest.filter(({ entry }) => entry.group === group);
             if (!rows.length) return null;
             return (
               <section key={group} aria-labelledby={`more-${group}`}>
-                <h2 id={`more-${group}`} className="mb-2 px-1 text-lg font-semibold">{groupTitle(group)}</h2>
-                <ul className="divide-y overflow-hidden rounded-3xl border bg-card">
-                  {rows.map(({ item, entry }) => (
-                    <li key={item.to}>
-                      <Link to={item.href ?? item.to} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                        <span aria-hidden="true" className={cn('grid size-8 shrink-0 place-items-center rounded-lg', entry.tone)}>
-                          <item.icon className="size-5" />
-                        </span>
-                        <span className="flex-1 font-medium">{item.label}</span>
-                        <Count item={item} />
-                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
-                      </Link>
-                    </li>
-                  ))}
+                <h2 id={`more-${group}`} className="mb-3 px-1 text-lg font-semibold">{groupTitle(group)}</h2>
+                <ul className={grid}>
+                  {rows.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
                 </ul>
               </section>
             );

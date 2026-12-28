@@ -2,57 +2,42 @@ import { GroupChatSkeleton as ChatSkeleton } from '@/components/loading/ContentS
 import { HeaderBack } from '@/components/HeaderBack';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
-import { Link2, Loader2, Lock, LogOut, MessagesSquare, MoreHorizontal, Plus, Search, SendHorizontal } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link2, Loader2, Lock, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
+import { type FormEvent, useId, useMemo, useState } from 'react';
+import { nip19 } from 'nostr-tools';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { pageViewport } from '@/lib/keptPages';
-import { RelativeTime } from '@/components/RelativeTime';
 import { LoginArea } from '@/components/auth/LoginArea';
-import { MessageText } from '@/components/chat/MessageText';
+import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
-import { BlobImage } from '@/components/media/BlobMedia';
 import { FeedEmpty } from '@/components/social/FeedList';
+import { RoomComposer, RoomMessages, RoomPicture, RoomRows, RoomTabs, SectionTitle } from '@/components/social/Room';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { HeaderAction } from '@/components/HeaderAction';
+import { AlertDialog, AlertDialogAction, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { useBlockedSet } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useFollowEnd } from '@/hooks/useFollowEnd';
 import {
-  useCreateRelayGroup, useJoinRelayGroup, useMyRelayGroups, useRelayGroup, useRelayGroupChat, useRelayGroupDirectory,
+  type GroupDetails, useCreateRelayGroup, useJoinRelayGroup, useManageRelayGroup, useMyRelayGroups, useRelayGroup, useRelayGroupChat, useRelayGroupDirectory,
   useSendGroupMessage,
 } from '@/hooks/useRelayGroups';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
 import {
-  GROUP_RELAYS, type GroupRef, groupKey, groupRelay, groupRoute, isGroupId, type RelayGroup, relayHost,
+  GROUP_RELAYS, type GroupRef, groupKey, groupRelay, groupRoute, isGroupId, newGroupId, type RelayGroup, relayHost,
 } from '@/lib/social/relayGroups';
-import { cn } from '@/lib/utils';
 
 const number = () => new Intl.NumberFormat(locale());
-
-function GroupGlyph({ className }: { className?: string }) {
-  return (
-    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-2xl bg-primary/15 text-amber-800 dark:text-amber-300', className)}>
-      <MessagesSquare className="size-1/2 max-h-8 max-w-8" />
-    </span>
-  );
-}
-
-function GroupPicture({ group, className }: { group?: Pick<RelayGroup, 'picture'>; className?: string }) {
-  return group?.picture ? (
-    <BlobImage src={group.picture} variant="avatar" className={cn('size-12 shrink-0 rounded-2xl bg-muted', className)} imgClassName="size-full object-cover"
-      fallback={<GroupGlyph className="size-full" />} />
-  ) : <GroupGlyph className={cn('size-12', className)} />;
-}
 
 function GroupLine({ group, known }: { group: GroupRef; known?: RelayGroup }) {
   const details = useRelayGroup(known ? undefined : group);
@@ -61,7 +46,7 @@ function GroupLine({ group, known }: { group: GroupRef; known?: RelayGroup }) {
     <li className="border-b">
       <Link to={groupRoute(group)}
         className="group flex min-w-0 items-center gap-4 px-4 py-3 hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6">
-        <GroupPicture group={shown} />
+        <RoomPicture group={shown} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span dir="auto" className="truncate font-semibold group-hover:underline">{shown?.name ?? group.name ?? group.id}</span>
@@ -74,23 +59,6 @@ function GroupLine({ group, known }: { group: GroupRef; known?: RelayGroup }) {
       </Link>
     </li>
   );
-}
-
-function Rows({ count = 3 }: { count?: number }) {
-  return (
-    <div role="group" aria-busy="true" aria-label={t('Loading groups')} className="motion-reduce:[&_*]:animate-none">
-      {Array.from({ length: count }, (_, index) => (
-        <div key={index} aria-hidden="true" className="flex items-center gap-4 border-b px-4 py-4 sm:px-6">
-          <Skeleton className="size-12 rounded-2xl" />
-          <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-3 w-2/3" /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SectionTitle({ id, children }: { id: string; children: string }) {
-  return <h2 id={id} className="px-4 pt-5 pb-2 text-sm font-semibold text-muted-foreground sm:px-6">{children}</h2>;
 }
 
 /** Group chats hosted on relays (NIP-29): yours, and others to find on a relay. */
@@ -130,7 +98,8 @@ export function GroupsPage() {
           <h1 className="min-w-0 truncate font-display text-xl font-bold">{t('Groups')}</h1>
           {user && <HeaderAction icon={Plus} label={t('New group')} onClick={() => setCreating(true)} />}
         </div>
-        <div className="px-4 pb-3 sm:px-6">
+        <RoomTabs current="/social/groups" />
+        <div className="px-4 py-3 sm:px-6">
           <label htmlFor={searchId} className="sr-only">{t('Search groups')}</label>
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -143,7 +112,7 @@ export function GroupsPage() {
       {user && (mine.isLoading || yours.length > 0) && (
         <section aria-labelledby="groups-yours">
           <SectionTitle id="groups-yours">{t('Yours')}</SectionTitle>
-          {mine.isLoading ? <Rows count={2} /> : <ul>{yours.map((group) => <GroupLine key={groupKey(group)} group={group} />)}</ul>}
+          {mine.isLoading ? <RoomRows count={2} /> : <ul>{yours.map((group) => <GroupLine key={groupKey(group)} group={group} />)}</ul>}
         </section>
       )}
 
@@ -163,7 +132,7 @@ export function GroupsPage() {
             <Button type="submit" size="sm" variant="outline" className="rounded-full" disabled={!groupRelay(other.trim())}>{t('Open')}</Button>
           </form>
         </div>
-        {directory.isLoading ? <Rows /> : directory.isError ? (
+        {directory.isLoading ? <RoomRows /> : directory.isError ? (
           <FeedEmpty>{t("Couldn't reach the relay.")}</FeedEmpty>
         ) : found.length ? (
           <ul>{found.map((group) => <GroupLine key={groupKey(group)} group={group} known={group} />)}</ul>
@@ -173,40 +142,45 @@ export function GroupsPage() {
       </section>
       {!user && <FeedEmpty><p className="mb-4">{t('Join to chat in groups.')}</p><LoginArea /></FeedEmpty>}
 
-      {creating && <NewGroupDialog onClose={() => setCreating(false)} onCreated={(group) => navigate(groupRoute(group))} />}
+      {creating && <GroupDialog onClose={() => setCreating(false)} onSaved={(group) => navigate(groupRoute(group))} />}
     </>
   );
 }
 
-function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (group: GroupRef) => void }) {
+/** Makes a group, or changes one (`group`) for its admins. */
+function GroupDialog({ group, onClose, onSaved }: { group?: RelayGroup; onClose: () => void; onSaved?: (group: GroupRef) => void }) {
   const create = useCreateRelayGroup();
+  const manage = useManageRelayGroup(group);
   const { toast } = useToast();
-  const [name, setName] = useState('');
-  const [about, setAbout] = useState('');
+  const [name, setName] = useState(group?.name ?? '');
+  const [about, setAbout] = useState(group?.about ?? '');
   const [relay, setRelay] = useState(GROUP_RELAYS[0]);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!group?.closed);
   const nameId = useId();
   const aboutId = useId();
   const openId = useId();
+  const pending = create.isPending || manage.isPending;
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || create.isPending) return;
-    create.mutate({ relay, name: name.trim(), about: about.trim(), open }, {
-      onSuccess: (group) => {
-        onClose();
-        onCreated(group);
-      },
-      onError: (error) => toast({ title: t("Couldn't make the group"), description: error.message, variant: 'destructive' }),
-    });
+    if (!name.trim() || pending) return;
+    const details = { name: name.trim(), about: about.trim(), open };
+    try {
+      if (group) await manage.mutateAsync({ type: 'edit', group, ...details });
+      const saved = group ?? await create.mutateAsync({ relay, ...details });
+      onClose();
+      onSaved?.(saved);
+    } catch (error) {
+      toast({ title: group ? t('Could not save') : t("Couldn't make the group"), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    }
   };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && !create.isPending && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && !pending && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <form onSubmit={submit} className="contents">
+        <form onSubmit={(event) => void submit(event)} className="contents">
           <DialogHeader>
-            <DialogTitle>{t('New group')}</DialogTitle>
+            <DialogTitle>{group ? t('Edit group') : t('New group')}</DialogTitle>
             <DialogDescription>{t('A group chat on a relay. Works in other Nostr apps too.')}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
@@ -218,11 +192,13 @@ function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; onCreated
               <Label htmlFor={aboutId}>{t('About')}</Label>
               <Textarea id={aboutId} value={about} onChange={(event) => setAbout(event.target.value)} maxLength={600} rows={3} dir="auto" />
             </div>
-            <div className="space-y-2">
-              <Label>{t('Relay')}</Label>
-              <Combobox size="sm" aria-label={t('Relay')} value={relay}
-                options={GROUP_RELAYS.map((item) => ({ value: item, label: relayHost(item) }))} onValueChange={setRelay} />
-            </div>
+            {!group && (
+              <div className="space-y-2">
+                <Label>{t('Relay')}</Label>
+                <Combobox size="sm" aria-label={t('Relay')} value={relay}
+                  options={GROUP_RELAYS.map((item) => ({ value: item, label: relayHost(item) }))} onValueChange={setRelay} />
+              </div>
+            )}
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor={openId} className="flex-1">
                 <span className="block">{t('Anyone can join')}</span>
@@ -232,10 +208,10 @@ function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; onCreated
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>{t('Cancel')}</Button>
-            <Button type="submit" disabled={!name.trim() || create.isPending}>
-              {create.isPending && <Loader2 className="motion-safe:animate-spin" />}
-              {t('Create')}
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>{t('Cancel')}</Button>
+            <Button type="submit" disabled={!name.trim() || pending}>
+              {pending && <Loader2 className="motion-safe:animate-spin" />}
+              {group ? t('Save') : t('Create')}
             </Button>
           </DialogFooter>
         </form>
@@ -263,19 +239,15 @@ export function GroupPage() {
   const group = details.data?.group;
   const join = useJoinRelayGroup(ref);
   const { toast } = useToast();
-  const blocked = useBlockedSet();
   useSeoMeta({ title: group ? tf('{name} · nostr.buzz', { name: group.name }) : t('Groups · nostr.buzz') });
 
-  const end = useRef<HTMLDivElement>(null);
-  const first = useRef(true);
+  const navigate = useNavigate();
+  const manage = useManageRelayGroup(ref);
+  const send = useSendGroupMessage(ref);
+  const [replyTo, setReplyTo] = useState<NostrEvent>();
+  const [dialog, setDialog] = useState<'edit' | 'members' | 'delete'>();
   const count = chat.messages.length;
-  useEffect(() => {
-    if (!count) return;
-    const pane = pageViewport() ?? document.documentElement;
-    const nearEnd = pane.clientHeight + pane.scrollTop >= pane.scrollHeight - 240;
-    if (first.current || nearEnd) end.current?.scrollIntoView({ block: 'end' });
-    first.current = false;
-  }, [count]);
+  const end = useFollowEnd(count);
 
   if (!ref) return <FeedEmpty>{t('Group not found.')}</FeedEmpty>;
 
@@ -293,6 +265,24 @@ export function GroupPage() {
       toast({ title: t("Couldn't copy"), variant: 'destructive' });
     }
   };
+  const admin = !!user && !!details.data?.admins.includes(user.pubkey);
+  const failed = (title: string) => (error: unknown) =>
+    toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+  const copyInvite = async () => {
+    const code = newGroupId();
+    try {
+      await manage.mutateAsync({ type: 'invite', code });
+    } catch (error) {
+      failed(t('Could not make an invite'))(error);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(new URL(groupRoute(ref, code), 'https://nostr.buzz').href);
+      toast({ title: t('Invite link copied') });
+    } catch {
+      toast({ title: t("Couldn't copy"), variant: 'destructive' });
+    }
+  };
   const canWrite = !!user && (member || (!!group && !group.restricted && !group.closed));
   const canJoin = !!user && !loading && !member;
   const joinContent = <>
@@ -306,7 +296,7 @@ export function GroupPage() {
       <SocialHeader ownAction>
         <div className="flex h-16 items-center gap-2 px-2 sm:gap-3 sm:px-4">
           <HeaderBack to="/social/groups" label={t('Back to groups')} />
-          {loading ? <Skeleton className="size-10 rounded-2xl" /> : <GroupPicture group={group} className="size-10 rounded-xl" />}
+          {loading ? <Skeleton className="size-10 rounded-2xl" /> : <RoomPicture group={group} className="size-10 rounded-xl" />}
           <div className="min-w-0 flex-1">
             {loading ? <Skeleton className="h-5 w-32" /> : (
               <h1 dir="auto" className="truncate font-display text-lg leading-tight font-bold">{name}</h1>
@@ -325,7 +315,12 @@ export function GroupPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => void copyLink()}><Link2 /> {t('Copy link')}</DropdownMenuItem>
-              {user && member && <DropdownMenuItem onSelect={() => toggle(false)} className="text-destructive"><LogOut /> {t('Leave group')}</DropdownMenuItem>}
+              {admin && <DropdownMenuItem onSelect={() => void copyInvite()}><UserPlus /> {t('Copy invite link')}</DropdownMenuItem>}
+              {!!details.data && <DropdownMenuItem onSelect={() => setDialog('members')}><Users /> {t('Members')}</DropdownMenuItem>}
+              {admin && group && <DropdownMenuItem onSelect={() => setDialog('edit')}><Pencil /> {t('Edit group')}</DropdownMenuItem>}
+              {user && (member || admin) && <DropdownMenuSeparator />}
+              {user && member && <DropdownMenuItem variant="destructive" onSelect={() => toggle(false)}><LogOut /> {t('Leave group')}</DropdownMenuItem>}
+              {admin && <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}><Trash2 /> {t('Delete group')}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -349,11 +344,20 @@ export function GroupPage() {
         ) : !count ? (
           <FeedEmpty>{t('No messages yet. Say hi!')}</FeedEmpty>
         ) : (
-          <ol>
-            {chat.messages.map((message, index) => blocked.has(message.pubkey) ? null : (
-              <GroupMessage key={message.id} message={message} grouped={continues(chat.messages[index - 1], message)} />
-            ))}
-          </ol>
+          <RoomMessages messages={chat.messages} onReply={canWrite ? setReplyTo : undefined} actions={(message) => user && (
+            <>
+              {(admin || message.pubkey === user.pubkey) && (
+                <DropdownMenuItem variant="destructive" onSelect={() => manage.mutate({ type: 'message', message }, { onError: failed(t('Could not delete')) })}>
+                  <Trash2 /> {t('Delete')}
+                </DropdownMenuItem>
+              )}
+              {admin && message.pubkey !== user.pubkey && (
+                <DropdownMenuItem variant="destructive" onSelect={() => manage.mutate({ type: 'person', pubkey: message.pubkey, add: false }, { onError: failed(t('Could not remove')) })}>
+                  <UserMinus /> {t('Remove from group')}
+                </DropdownMenuItem>
+              )}
+            </>
+          )} />
         )}
         {/* Room for the sticky composer, so the newest message is not under it. */}
         <div ref={end} className="scroll-mb-20" />
@@ -363,70 +367,82 @@ export function GroupPage() {
         {!user ? (
           <div className="flex justify-center py-1"><LoginArea /></div>
         ) : canWrite ? (
-          <GroupComposer group={ref} messages={chat.messages} />
+          <RoomComposer replyTo={replyTo} onCancelReply={() => setReplyTo(undefined)}
+            onSend={(content) => send.mutateAsync({ content, recent: chat.messages, replyTo })} />
         ) : (
           <p className="py-2 text-center text-sm text-muted-foreground">
             {loading ? t('Loading') : group?.closed && !invite ? t('Only members write here. Ask to join.') : t('Only members write here.')}
           </p>
         )}
       </div>
+
+      {dialog === 'edit' && group && <GroupDialog group={group} onClose={() => setDialog(undefined)} />}
+      {dialog === 'members' && details.data && <MembersDialog group={ref} details={details.data} admin={admin} onClose={() => setDialog(undefined)} />}
+      {dialog === 'delete' && (
+        <AlertDialog open onOpenChange={(next) => !next && !manage.isPending && setDialog(undefined)}>
+          <AlertDialogContent>
+            <AlertDialogHeader><AlertDialogTitle>{t('Delete this group?')}</AlertDialogTitle></AlertDialogHeader>
+            <AlertDialogBody><AlertDialogDescription>{t('It ends for everyone. This can\'t be undone.')}</AlertDialogDescription></AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={manage.isPending}>{t('Cancel')}</AlertDialogCancel>
+              <AlertDialogAction disabled={manage.isPending} className="bg-destructive text-white hover:bg-destructive/90" onClick={(event) => {
+                event.preventDefault();
+                manage.mutate({ type: 'delete' }, { onSuccess: () => navigate('/social/groups', { replace: true }), onError: failed(t('Could not delete')) });
+              }}>
+                {t('Delete group')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }
 
-const continues = (before: NostrEvent | undefined, message: NostrEvent) =>
-  !!before && before.pubkey === message.pubkey && message.created_at - before.created_at < 5 * 60;
-
-function GroupMessage({ message, grouped }: { message: NostrEvent; grouped: boolean }) {
-  return (
-    <li className={cn('flex gap-3 px-4 sm:px-6', grouped ? 'pt-0.5' : 'pt-3')}>
-      {grouped ? <span className="w-9 shrink-0" /> : <UserAvatar pubkey={message.pubkey} className="size-9 shrink-0" />}
-      <div className="min-w-0 flex-1">
-        {!grouped && (
-          <p className="flex items-baseline gap-2 text-sm">
-            <AuthorName pubkey={message.pubkey} className="truncate font-semibold" />
-            <RelativeTime seconds={message.created_at} short className="shrink-0 text-xs text-muted-foreground" />
-          </p>
-        )}
-        <MessageText content={message.content} emojiTags={message.tags} className="text-[0.95rem] wrap-anywhere" />
-      </div>
-    </li>
-  );
-}
-
-function GroupComposer({ group, messages }: { group: GroupRef; messages: NostrEvent[] }) {
-  const send = useSendGroupMessage(group);
+function MembersDialog({ group, details, admin, onClose }: { group: GroupRef; details: GroupDetails; admin: boolean; onClose: () => void }) {
+  const manage = useManageRelayGroup(group);
   const { toast } = useToast();
-  const [text, setText] = useState('');
-  const box = useRef<HTMLTextAreaElement>(null);
-
-  const submit = (event?: FormEvent) => {
-    event?.preventDefault();
-    const content = text.trim();
-    if (!content || send.isPending) return;
-    send.mutate({ content, recent: messages }, {
-      onSuccess: () => {
-        setText('');
-        box.current?.focus();
-      },
-      onError: (error) => toast({ title: t("Couldn't send"), description: error.message, variant: 'destructive' }),
-    });
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
-      event.preventDefault();
-      submit();
-    }
-  };
-
+  const [adding, setAdding] = useState(false);
+  const people = [...new Set([...details.admins, ...details.members])];
+  if (adding) {
+    return (
+      <NewChatDialog open onOpenChange={(open) => !open && setAdding(false)} pick={{
+        title: t('Add people'), confirmLabel: t('Add'), exclude: people,
+        onConfirm: async (pubkeys) => {
+          for (const pubkey of pubkeys) await manage.mutateAsync({ type: 'person', pubkey, add: true });
+        },
+      }} />
+    );
+  }
   return (
-    <form onSubmit={submit} className="flex items-end gap-2">
-      <Textarea ref={box} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} rows={1} dir="auto"
-        placeholder={t('Message')} aria-label={t('Message')} maxLength={8000}
-        className="max-h-40 min-h-11 resize-none rounded-3xl py-2.5 field-sizing-content" />
-      <Button type="submit" size="icon" className="size-11 shrink-0 rounded-full" disabled={!text.trim() || send.isPending} aria-label={t('Send')}>
-        {send.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <SendHorizontal />}
-      </Button>
-    </form>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t('Members')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('Members')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {admin && <Button variant="outline" className="mb-3 w-full rounded-full" onClick={() => setAdding(true)}><UserPlus /> {t('Add people')}</Button>}
+          {people.length ? (
+            <ul>
+              {people.slice(0, 500).map((pubkey) => (
+                <li key={pubkey} className="flex min-h-14 items-center gap-3">
+                  <UserAvatar pubkey={pubkey} className="size-9 shrink-0" />
+                  <Link to={`/${nip19.npubEncode(pubkey)}`} className="min-w-0 flex-1 truncate font-medium hover:underline"><AuthorName pubkey={pubkey} /></Link>
+                  {details.admins.includes(pubkey) ? <span className="shrink-0 text-sm text-muted-foreground">{t('admin')}</span> : admin && (
+                    <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Remove from group')} disabled={manage.isPending}
+                      onClick={() => manage.mutate({ type: 'person', pubkey, add: false }, {
+                        onError: (error) => toast({ title: t('Could not remove'), description: error.message, variant: 'destructive' }),
+                      })}>
+                      <UserMinus />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="py-6 text-center text-sm text-muted-foreground">{t('This relay keeps the members to itself.')}</p>}
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }

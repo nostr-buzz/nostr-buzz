@@ -1,12 +1,15 @@
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@animate-ui/react/primitives/radix-ui/popover"
 
+import { usePageShown, useOpenWithPage } from "@/lib/pageShown"
 import { cn } from "@/lib/utils"
 
 function Popover({
+  defaultOpen,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  const state = useOpenWithPage({ ...props, defaultOpen })
+  return <PopoverPrimitive.Root data-slot="popover" {...props} {...state} />
 }
 
 function PopoverTrigger({
@@ -21,6 +24,8 @@ function PopoverContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  // With its page put away it goes at once: closing animations never end there.
+  if (!usePageShown()) return null
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

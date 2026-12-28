@@ -63,6 +63,8 @@ const pages = {
   communities: () => import("./pages/social/CommunitiesPage").then(module => ({ default: module.CommunitiesPage })),
   groups: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupsPage })),
   group: () => import("./pages/social/GroupsPage").then(module => ({ default: module.GroupPage })),
+  publicChats: () => import("./pages/social/PublicChatsPage").then(module => ({ default: module.PublicChatsPage })),
+  publicChat: () => import("./pages/social/PublicChatsPage").then(module => ({ default: module.PublicChatPage })),
   today: () => import("./pages/social/TodayPage").then(module => ({ default: module.TodayPage })),
   live: () => import("./pages/social/LivePage").then(module => ({ default: module.LivePage })),
   rooms: () => import("./pages/social/AudioRoomsPage").then(module => ({ default: module.AudioRoomsPage })),
@@ -99,6 +101,8 @@ const ListsPage = lazy(pages.lists);
 const CommunitiesPage = lazy(pages.communities);
 const GroupsPage = lazy(pages.groups);
 const GroupPage = lazy(pages.group);
+const PublicChatsPage = lazy(pages.publicChats);
+const PublicChatPage = lazy(pages.publicChat);
 const TodayPage = lazy(pages.today);
 const LivePage = lazy(pages.live);
 const AudioRoomsPage = lazy(pages.rooms);
@@ -112,7 +116,7 @@ const SubscriptionsPage = lazy(pages.subscriptions);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode, shell = false) {
   return <Suspense fallback={<PageLoading shell={shell} />}>{page}</Suspense>;
@@ -165,6 +169,8 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/communities" element={loading(<CommunitiesPage />)} />
           <Route path="/social/groups" element={loading(<GroupsPage />)} />
           <Route path="/social/groups/:relay/:id" element={loading(<GroupPage />)} />
+          <Route path="/social/chats" element={loading(<PublicChatsPage />)} />
+          <Route path="/social/chats/:id" element={loading(<PublicChatPage />)} />
           <Route path="/social/today" element={loading(<TodayPage />)} />
           <Route path="/social/live" element={loading(<LivePage />)} />
           <Route path="/social/rooms" element={loading(<AudioRoomsPage />)} />

@@ -6,12 +6,15 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "@animate-ui/react/primitives/radix-ui/dropdown-menu"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { usePageShown, useOpenWithPage } from "@/lib/pageShown"
 import { cn } from "@/lib/utils"
 
 function DropdownMenu({
+  defaultOpen,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const state = useOpenWithPage({ ...props, defaultOpen })
+  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} {...state} />
 }
 
 function DropdownMenuPortal({
@@ -39,6 +42,8 @@ function DropdownMenuContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  // With its page put away it goes at once: closing animations never end there.
+  if (!usePageShown()) return null
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
