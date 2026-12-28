@@ -226,6 +226,7 @@ export interface PushTarget {
   zapIssuers?: string[];
   zapRelays?: string[];
   socialRelays?: string[];
+  calls?: string;
 }
 
 let queue: Promise<void> = Promise.resolve();
@@ -298,6 +299,7 @@ async function register(target: PushTarget, subscription: PushSubscriptionJSON, 
       zapIssuers: [...new Set(target.zapIssuers)].sort(),
       zapRelays: [...new Set(target.zapRelays)].sort(),
     } : {}),
+    ...(target.calls && { calls: target.calls }),
   };
   const fingerprint = JSON.stringify([PUSH_SERVER, subscription.endpoint, body]);
   if (verifiedFingerprint !== fingerprint || !recentlySynced(fingerprint)) {

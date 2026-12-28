@@ -13,6 +13,7 @@ import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal
 import vazirmatnArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { listenToPhoneApp } from '@/lib/calls/phoneApp';
 import { recoverFromMissingChunks } from '@/lib/appUpdate';
 import { setupHaptics } from '@/lib/haptics';
 import { watchInputModality } from '@/lib/inputModality';
@@ -37,6 +38,7 @@ for (const href of isRtl() ? [vazirmatnArabic, interLatin] : [interLatin]) {
 // Notifications (and push with the app closed) run through the service worker.
 registerServiceWorker();
 listenToNativeApp();
+listenToPhoneApp();
 // If a deploy removed a file this copy still needs, move to the new version.
 recoverFromMissingChunks();
 // Lets the menu offer "Install app" where the browser supports it.

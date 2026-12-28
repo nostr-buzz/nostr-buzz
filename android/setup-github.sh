@@ -29,4 +29,6 @@ read -rp "Its SHA-256 fingerprint (empty if the app isn't there yet): " play
 base64 -i "$KEEP/upload.jks" | gh secret set ANDROID_KEYSTORE --repo "$REPO"
 gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$REPO" < "$KEEP/password"
 gh variable set ANDROID_CERT_SHA256 --repo "$REPO" --body "$print${play:+,$play}"
+# Calls (README.md). What this file holds is public: every copy of the app has it.
+if [ -f "$KEEP/google-services.json" ]; then gh variable set FIREBASE_ANDROID --repo "$REPO" < "$KEEP/google-services.json"; fi
 echo "Done. The next release has the signed Android app."

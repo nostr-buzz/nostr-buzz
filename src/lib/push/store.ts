@@ -84,6 +84,8 @@ export interface PushRegistration {
     /** Public receipt subscriptions only. DM/group keys belong exclusively on relays above. */
     zapRelays?: string[];
     socialRelays?: string[];
+    /** Where the Android app takes calls (lib/calls/phoneApp.ts). */
+    calls?: string;
   };
 }
 

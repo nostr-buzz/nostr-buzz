@@ -3,6 +3,9 @@ plugins { id 'com.android.application' }
 // The release's version (.github/workflows/release.yml), and the growing number Android compares: 1.2.34 is 1002034.
 def version = System.getenv('VERSION') ?: '1.0.0'
 def (major, minor, patch) = version.tokenize('.')*.toInteger()
+// Calls need Firebase (README.md). Without its file the app works, and calls ring through the browser.
+// What it holds is public: every copy of the app has it.
+def firebase = System.getenv('FIREBASE_ANDROID')?.with { it.trim() ? new groovy.json.JsonSlurper().parseText(it) : null }
 def keystore = System.getenv('ANDROID_KEYSTORE_FILE')
 
 android {
@@ -15,6 +18,13 @@ android {
         targetSdk = 36
         versionCode = major * 1000000 + minor * 1000 + patch
         versionName = version
+        if (firebase) {
+            def client = firebase.client.find { it.client_info.android_client_info.package_name == applicationId }
+            resValue 'string', 'project_id', firebase.project_info.project_id
+            resValue 'string', 'gcm_defaultSenderId', firebase.project_info.project_number
+            resValue 'string', 'google_app_id', client.client_info.mobilesdk_app_id
+            resValue 'string', 'google_api_key', client.api_key[0].current_key
+        }
     }
 
     signingConfigs {
@@ -37,6 +47,9 @@ android {
         }
     }
 
+    // The page's language can differ from the phone's, so every phone gets all of them.
+    bundle { language { enableSplit = false } }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -45,4 +58,5 @@ android {
 
 dependencies {
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
 }

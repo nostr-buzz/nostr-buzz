@@ -1,4 +1,5 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
+import { useNostr } from '@nostrify/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,8 +8,11 @@ import { useAppLock } from '@/hooks/useAppLock';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCallRingKeys } from '@/hooks/useCallRingKeys';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
+import { phoneCallAddress, subscribePhoneApp, tellPhone } from '@/lib/calls/phoneApp';
+import { cachedAuthor, rememberAuthor } from '@/lib/authorCache';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { language } from '@/lib/i18n';
 import { type QuietHours, quietHoursOf } from '@/lib/quietHours';
@@ -85,23 +89,28 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   ]).filter(publicPushRelay).slice(0, MAX_PUSH_RELAYS), [config.relayMetadata]);
   const socialRelays = settings.notifications && settings.pushNotifications && settings.socialNotifications ? zapRelays : undefined;
   const queryClient = useQueryClient();
+  const { nostr } = useNostr();
+  const discoveryRelays = useDiscoveryRelays();
   const navigate = useNavigate();
   const localSecret = useLocalSecret(me);
   const { config: lock } = useAppLock();
   // The worker's store is not encrypted: with the app lock on, the key stays out of it.
   const secret = lock ? undefined : localSecret;
-  // Who may ring, chats first. Only needed when the worker has no key of its own.
+  // Inside the Android app, the phone rings by itself (lib/calls/phoneApp.ts).
+  const callAddress = useSyncExternalStore(subscribePhoneApp, phoneCallAddress);
+  const phoneRings = !!callAddress && !!localSecret && settings.notifications && settings.pushNotifications;
+  // Who may ring, chats first. Only needed when the worker has no key of its own, or the phone rings.
   const callers = useMemo(() => {
     const people = new Set<string>();
-    if (!lock) return people;
+    if (!lock && !phoneRings) return people;
     for (const conversation of conversations) if (!conversation.isRequest && !conversation.group) for (const pubkey of conversation.participants) people.add(pubkey);
     for (const pubkey of follows) people.add(pubkey);
     for (const pubkey of blocked) people.delete(pubkey);
     return people;
-  }, [lock, conversations, follows, blocked]);
+  }, [lock, phoneRings, conversations, follows, blocked]);
   const callersKey = [...callers].join(',');
   const callerSet = useMemo(() => new Set(callersKey ? callersKey.split(',') : []), [callersKey]);
-  const callKeys = useCallRingKeys(me, lock ? localSecret : undefined, callerSet);
+  const callKeys = useCallRingKeys(me, lock || phoneRings ? localSecret : undefined, callerSet);
   const previousPolicy = useRef('');
   const quietKey = JSON.stringify(quietHoursOf(settings) ?? null);
   const policy = JSON.stringify([me, !!secret, !!lock, settings.notifications, settings.notificationPreviews, settings.notificationSound, quietKey, issuerKey, socialRelays, blocked]);
@@ -163,7 +172,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       void writePushState({
         me,
         secret,
-        ...(callKeys && { callKeys }),
+        ...(lock && callKeys && { callKeys }),
         ...(language() !== 'en' && { language: language() as PushLanguage }),
         enabled: settings.notifications,
         previews: settings.notificationPreviews,
@@ -194,6 +203,39 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     return () => clearTimeout(timer);
   }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays]);
 
+  // Tell the Android app who may ring, by name. Muted people don't, until their mute ends.
+  const mayRing = !!localSecret && settings.notifications && settings.pushNotifications;
+  const keysMade = !!callKeys && (callerSet.size === 0 || Object.keys(callKeys).length > 0);
+  useEffect(() => {
+    if (!me || !mayRing) {
+      // The account is not known yet while the app starts.
+      const timer = setTimeout(() => tellPhone({ do: 'nobody' }), 3000);
+      return () => clearTimeout(timer);
+    }
+    // Not yet: the app keeps the list it has.
+    if (!phoneRings || !callKeys || !keysMade) return;
+    let live = true;
+    const allowed = Object.entries(callKeys).filter(([pubkey]) => !muted.includes(pubkey) || mutedUntil?.[pubkey]);
+    const profile = (pubkey: string) => cachedAuthor(queryClient, pubkey)?.metadata;
+    const send = () => tellPhone({
+      do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null,
+      people: Object.fromEntries(allowed.map(([pubkey, key]) => [pubkey, {
+        key, name: displayName(pubkey, profile(pubkey)),
+        ...(muted.includes(pubkey) && { mutedUntil: mutedUntil?.[pubkey] }),
+      }])),
+    });
+    send();
+    // The phone shows names of people whose profile was never open here, too.
+    const unknown = allowed.map(([pubkey]) => pubkey).filter((pubkey) => !profile(pubkey));
+    if (unknown.length) {
+      void nostr.query([{ kinds: [0], authors: unknown }], { signal: AbortSignal.timeout(8000), relays: discoveryRelays }).then((events) => {
+        for (const event of events) rememberAuthor(queryClient, event.pubkey, event);
+        if (live && events.length) send();
+      }).catch(() => undefined);
+    }
+    return () => { live = false; };
+  }, [me, mayRing, phoneRings, callKeys, keysMade, muted, mutedUntil, quietKey, settings.notificationSound, queryClient, nostr, discoveryRelays]);
+
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {
     if (!me) return undefined;
@@ -213,8 +255,9 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       legacy: settings.legacyDMs,
       socialRelays,
       ...(issuerKey && { zapIssuers: issuerKey.split(','), zapRelays }),
+      ...(phoneRings && { calls: callAddress }),
     });
-  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays, socialRelays]);
+  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays, socialRelays, phoneRings, callAddress]);
 
   useEffect(() => {
     const device = target ? JSON.parse(target) as PushTarget : undefined;

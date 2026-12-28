@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_call">Gelen sesli arama</string>
+    <string name="video_call">Gelen görüntülü arama</string>
+    <string name="missed_call">Cevapsız arama</string>
+    <string name="answer">Yanıtla</string>
+    <string name="decline">Reddet</string>
+    <string name="calls">Aramalar</string>
+    <string name="silent_calls">Sessiz aramalar</string>
+    <string name="missed_calls">Cevapsız aramalar</string>
+</resources>

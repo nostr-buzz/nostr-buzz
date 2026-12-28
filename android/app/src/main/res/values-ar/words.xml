@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_call">مكالمة صوتية واردة</string>
+    <string name="video_call">مكالمة فيديو واردة</string>
+    <string name="missed_call">مكالمة فائتة</string>
+    <string name="answer">ردّ</string>
+    <string name="decline">رفض المكالمة</string>
+    <string name="calls">المكالمات</string>
+    <string name="silent_calls">مكالمات صامتة</string>
+    <string name="missed_calls">المكالمات الفائتة</string>
+</resources>

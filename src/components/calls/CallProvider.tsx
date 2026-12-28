@@ -24,6 +24,7 @@ import { useFloatingTile } from '@/hooks/useFloatingTile';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
+import { PHONE_CALL_EVENT, phoneCallAddress, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
@@ -472,11 +473,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (event.origin === location.origin && (type === 'call-answer' || type === 'call-decline') &&
           event.data.owner === me && event.data.callId === session.callId) check();
     };
-    check();
+    // Answered or declined on the phone's own call screen.
+    const onPhone = () => {
+      const chosen = takePhoneAction();
+      if (!chosen || chosen.action === 'hangup' || !me || chosen.me !== me || chosen.peer !== session.peer || chosen.id !== session.callId) { check(); return; }
+      void updateCallWake(me, chosen.peer, chosen.id, chosen.action, Date.now() + ROOM_RING_SECONDS * 1000).then(check);
+    };
+    onPhone();
+    window.addEventListener(PHONE_CALL_EVENT, onPhone);
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check);
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => {
+      window.removeEventListener(PHONE_CALL_EVENT, onPhone);
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
       navigator.serviceWorker?.removeEventListener('message', onMessage);
@@ -594,6 +603,41 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Ended from a headset or a car, through the Android app.
+  const onHeadset = useEffectEvent(() => {
+    if (!session || phase === 'incoming') return;
+    const chosen = takePhoneAction();
+    if (chosen?.action === 'hangup' && chosen.id === session.callId) hangUp();
+  });
+  useEffect(() => {
+    window.addEventListener(PHONE_CALL_EVENT, onHeadset);
+    return () => window.removeEventListener(PHONE_CALL_EVENT, onHeadset);
+  }, []);
+
+  // The Android app keeps the phone's call list, and stops ringing when the page takes over.
+  const callId = session?.callId;
+  const outcome = session?.ended === t('Declined') ? 'declined' : session?.ended === t('Missed call') ? 'missed'
+    : session?.ended === t('Answered on another device') ? 'elsewhere' : undefined;
+  useEffect(() => {
+    const call = session;
+    if (!call || !callId || phase === 'idle') return;
+    const tell = () => tellPhone({
+      do: 'call', id: callId, peer: call.peer, out: !call.incoming, video: call.video,
+      state: phase === 'ended' ? 'ended' : phase === 'active' || phase === 'connecting' && call.incoming ? 'active' : 'ringing',
+      visible: document.visibilityState === 'visible', outcome,
+    });
+    tell();
+    if (phase === 'ended') return;
+    document.addEventListener('visibilitychange', tell);
+    // The app ends its side of the call when it stops hearing from the page.
+    const timer = window.setInterval(tell, 20_000);
+    return () => {
+      document.removeEventListener('visibilitychange', tell);
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `session` changes with every small update.
+  }, [phase, callId, outcome]);
+
   // Ring while waiting for someone to pick up.
   useEffect(() => {
     if (phase !== 'incoming' && phase !== 'outgoing') return;
@@ -606,12 +650,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
         finish(t('Missed call'));
       }
     };
-    const stop = startRinging('incoming', deadline);
+    let stop = () => {};
+    let sounding = false;
+    // Behind other apps, the Android app rings instead.
+    const sound = () => {
+      if (sounding || phoneCallAddress() && document.visibilityState !== 'visible') return;
+      sounding = true;
+      stop = startRinging('incoming', deadline);
+    };
+    sound();
     expire();
+    document.addEventListener('visibilitychange', sound);
     document.addEventListener('visibilitychange', expire);
     window.addEventListener('pageshow', expire);
     return () => {
       stop();
+      document.removeEventListener('visibilitychange', sound);
       document.removeEventListener('visibilitychange', expire);
       window.removeEventListener('pageshow', expire);
     };
