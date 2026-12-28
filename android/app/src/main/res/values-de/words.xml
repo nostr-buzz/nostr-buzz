@@ -32,4 +32,6 @@
     <string name="allow_camera">Erlaube die Kamera in den Einstellungen.</string>
     <string name="settings">Einstellungen</string>
     <string name="cancel">Abbrechen</string>
+    <string name="while_using">Wähle „Bei Nutzung der App“. Dann fragt Android nicht noch einmal.</string>
+    <string name="ok">OK</string>
 </resources>

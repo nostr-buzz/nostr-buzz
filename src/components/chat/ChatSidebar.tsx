@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
+import { AndroidUpdateBanner } from '@/components/AndroidUpdate';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
@@ -16,6 +17,7 @@ import { CallsList } from '@/components/chat/CallsList';
 import { DeleteChatDialog } from '@/components/chat/ChatActions';
 import { ChatListItem } from '@/components/chat/ChatListItem';
 import { ChatFoldersDialog, FolderDialog } from '@/components/chat/FolderDialog';
+import { CallsReadyBanner } from '@/components/chat/CallsReadyBanner';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { MuteDialog } from '@/components/chat/MuteDialog';
@@ -314,7 +316,9 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       {/* One prompt at a time: the next shows once the first is handled. */}
       <div className="[&>*:not(:first-child)]:hidden">
         <KeyBackupBanner />
+        <AndroidUpdateBanner />
         <InboxSetupBanner />
+        <CallsReadyBanner />
         <NotificationsBanner />
       </div>
 

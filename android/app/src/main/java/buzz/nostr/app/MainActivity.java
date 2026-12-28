@@ -1,5 +1,4 @@
 package buzz.nostr.app;
-
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -10,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
 
     Calls calls;
     Page page;
+    private static final int VISIT = 77;
     private Files files;
     private FrameLayout root;
     private View opening;
@@ -66,6 +67,10 @@ public class MainActivity extends Activity {
     private boolean visible;
     private boolean microphone;
     private boolean camera;
+    /** What the user has allowed so far (`lost`). */
+    private SharedPreferences allowed;
+    /** Waits for the user to come back from another screen. */
+    private Runnable back;
     private final ArrayDeque<Question> questions = new ArrayDeque<>();
     private final BroadcastReceiver unlocked = new BroadcastReceiver() {
         @Override
@@ -77,6 +82,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         current = this;
         calls = Calls.of(this);
+        allowed = getSharedPreferences("allowed", MODE_PRIVATE);
         files = new Files(this);
         page = new Page(this, files);
         setContentView(R.layout.main);
@@ -88,7 +94,7 @@ public class MainActivity extends Activity {
         lock();
         registerReceiver(unlocked, new IntentFilter(Intent.ACTION_USER_PRESENT));
 
-        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
 
         // The page keeps clear of the phone's bars, the camera's hole and the keyboard.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -170,10 +176,10 @@ public class MainActivity extends Activity {
     @SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     @Override
-    public void onBackPressed() { back(); }
+    public void onBackPressed() { goBack(); }
 
     /** The page has its own history of places. */
-    private void back() {
+    private void goBack() {
         if (!covered() && page.view.canGoBack()) page.view.goBack();
         else moveTaskToBack(true);
     }
@@ -345,6 +351,12 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** Something allowed before that Android has taken back. */
+    private boolean lost(String[] permissions) {
+        for (String permission : permissions) if (!has(permission) && allowed.getBoolean(permission, false)) return true;
+        return false;
+    }
+
     /** Android takes one question at a time. */
     void ask(Consumer<Boolean> asked, String... permissions) {
         Question question = new Question();
@@ -357,7 +369,14 @@ public class MainActivity extends Activity {
     private void next() {
         for (Question question; (question = questions.peek()) != null; ) {
             if (!all(question) && !covered()) {
-                requestPermissions(question.permissions, 1);
+                String[] permissions = question.permissions;
+                if (!lost(permissions)) {
+                    requestPermissions(permissions, 1);
+                    return;
+                }
+                // Allowed "only this time" before, so Android asks again and again.
+                new AlertDialog.Builder(this).setMessage(calls.words(R.string.while_using)).setPositiveButton(calls.words(R.string.ok), null)
+                    .setOnDismissListener(dialog -> requestPermissions(permissions, 1)).show();
                 return;
             }
             question.asked.accept(all(question));
@@ -368,6 +387,9 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int number, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(number, permissions, results);
+        SharedPreferences.Editor now = allowed.edit();
+        for (String permission : permissions) now.putBoolean(permission, has(permission));
+        now.apply();
         Question question = questions.peek();
         if (question == null) return;
         question.asked.accept(all(question));
@@ -390,6 +412,17 @@ public class MainActivity extends Activity {
 
     /* --------------------------------- other apps -------------------------------- */
 
+    /** One of the phone's own screens, and what to do after it. */
+    void visit(Intent intent, Runnable then) {
+        back = then;
+        try {
+            startActivityForResult(intent, VISIT);
+        } catch (ActivityNotFoundException | SecurityException nothing) {
+            back = null;
+            then.run();
+        }
+    }
+
     void outside(Intent intent) {
         try {
             startActivity(intent);
@@ -401,6 +434,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int number, int result, Intent data) {
         super.onActivityResult(number, result, data);
+        if (number == VISIT) {
+            Runnable then = back;
+            back = null;
+            if (then != null) then.run();
+            return;
+        }
         files.result(number, result == RESULT_OK, data);
     }
 }

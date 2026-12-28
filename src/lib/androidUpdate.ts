@@ -1,0 +1,47 @@
+/**
+ * Whether the Android app around the page is older than the newest one. Android updates only what
+ * came from a store, so a copy installed from the website is told here.
+ */
+export interface AndroidApp {
+  /** Undefined for the copies that didn't say it yet: 1.0.139 and before. */
+  version?: string;
+  /** Up to 1.0.138 the app showed the site in Chrome, whose login the new app can't see. */
+  inChrome: boolean;
+}
+
+export function installedAndroidApp(agent = navigator.userAgent, referrer = document.referrer): AndroidApp | undefined {
+  if (!/Android/.test(agent)) return undefined;
+  const own = /NostrBuzzApp\/([\d.]+)/.exec(agent)?.[1];
+  if (own) return { version: /^\d+\.\d+\.\d+$/.test(own) ? own : undefined, inChrome: false };
+  return referrer.startsWith('android-app://buzz.nostr.app') ? { inChrome: true } : undefined;
+}
+
+export function isNewer(version: string, than: string): boolean {
+  const [a, b] = [version, than].map((text) => text.split('.').map(Number));
+  const at = a.findIndex((part, index) => part !== (b[index] ?? 0));
+  return at >= 0 && a[at] > (b[at] ?? 0);
+}
+
+/** The newest app, when the installed one is older. */
+export function newerAndroidApp(app: AndroidApp | undefined, newest: string | undefined): string | undefined {
+  return app && newest && (!app.version || isNewer(newest, app.version)) ? newest : undefined;
+}
+
+const LATER_KEY = 'nostr-buzz:android-later';
+
+/** The version put off with "Later": its reminder stays away, Settings still offers it. */
+export function putOffVersion(): string | null {
+  try {
+    return localStorage.getItem(LATER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function putOff(version: string): void {
+  try {
+    localStorage.setItem(LATER_KEY, version);
+  } catch {
+    // Storage blocked: it is offered again next time.
+  }
+}

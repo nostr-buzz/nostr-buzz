@@ -29,6 +29,53 @@ export function callData(event, now = Date.now()) {
   return { id: event.id, at: String(event.created_at), until: String(tag('expiration')), ring, now: String(now) };
 }
 
+/** How long after the first try a phone that stays silent is called again. */
+const AGAIN_AFTER_MS = [2500, 6000, 12_000];
+const RESULTS = ['rang', 'silent', 'busy', 'unknown', 'late', 'blocked'];
+
+/**
+ * Google taking a call is not the phone ringing. The app says when it has a call, and until it does
+ * the call is sent again: the app rings once however often it comes.
+ */
+export function callReceipts({ again = AGAIN_AFTER_MS, wait = setTimeout, stop = clearTimeout } = {}) {
+  const waiting = new Map();
+  const counts = {};
+  const key = (address, id) => `${address} ${id}`;
+  const count = (what) => { counts[what] = (counts[what] ?? 0) + 1; };
+  return {
+    /** `send` runs until the app answers or `ttl` seconds are over. */
+    expect(address, id, ttl, send) {
+      const entry = key(address, id);
+      if (waiting.has(entry)) return;
+      count('sent');
+      const timers = again.filter((ms) => ms < (ttl - 2) * 1000).map((ms) => wait(() => { count('again'); send(ttl - ms / 1000); }, ms));
+      timers.push(wait(() => { if (waiting.delete(entry)) count('noAnswer'); }, ttl * 1000));
+      for (const timer of timers) timer?.unref?.();
+      waiting.set(entry, timers);
+    },
+    /** False when no such call went to this phone. */
+    got(address, id, result) {
+      const entry = key(address, id);
+      const timers = waiting.get(entry);
+      if (!timers || !RESULTS.includes(result)) return false;
+      waiting.delete(entry);
+      for (const timer of timers) stop(timer);
+      count(result);
+      return true;
+    },
+    /** The call is answered or over: nothing to send again. */
+    settle(address) {
+      for (const [entry, timers] of waiting) {
+        if (!entry.startsWith(`${address} `)) continue;
+        waiting.delete(entry);
+        for (const timer of timers) stop(timer);
+        count('settled');
+      }
+    },
+    counts: () => ({ ...counts }),
+  };
+}
+
 /** `key` is Firebase's service account file in base64. Undefined when the server has none. */
 export function openFcm(key, request = fetch) {
   if (!key) return undefined;
@@ -55,14 +102,17 @@ export function openFcm(key, request = fetch) {
     return value;
   }
 
-  /** Resolves to the HTTP status, 410 for an app that is gone, 0 when Google didn't answer. */
-  return async function send(token, data, ttl, timeoutMs = 5000) {
+  /**
+   * Resolves to the HTTP status, 410 for an app that is gone, 0 when Google didn't answer.
+   * `quiet` is for news the user won't see: Google slows down an app whose urgent messages show nothing.
+   */
+  return async function send(token, data, ttl, timeoutMs = 5000, quiet = false) {
     const signal = AbortSignal.timeout(timeoutMs);
     try {
       const answer = await request(url, {
         method: 'POST', signal,
         headers: { authorization: `Bearer ${await bearer(signal)}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ message: { token, data, android: { priority: 'HIGH', ttl: `${Math.max(1, Math.floor(ttl))}s` } } }),
+        body: JSON.stringify({ message: { token, data, android: { priority: quiet ? 'NORMAL' : 'HIGH', ttl: `${Math.max(1, Math.floor(ttl))}s` } } }),
       });
       if (answer.ok) { await answer.body?.cancel(); return answer.status; }
       if (answer.status === 401) access = undefined;

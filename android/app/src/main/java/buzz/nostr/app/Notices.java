@@ -72,13 +72,15 @@ final class Notices {
 
     boolean allowed() { return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled(); }
 
+    void asked() { store.edit().putBoolean("asked", true).apply(); }
+
     void ask(MainActivity activity, BiConsumer<String, String> answer) {
         if (!permission(activity).equals("default")) {
             state(activity, answer);
             return;
         }
         activity.ask(allowed -> {
-            store.edit().putBoolean("asked", true).apply();
+            asked();
             // Android 14 may keep back ringing over the lock screen: its own page turns it on.
             if (allowed && Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) {
                 activity.outside(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", context.getPackageName(), null)));
@@ -110,6 +112,11 @@ final class Notices {
         MainActivity open = MainActivity.current();
         // The open app shows its own alerts. Only a test is shown over it.
         if (open != null && open.visible() && test == null) return;
+        // Whoever calls isn't known here, but the phone still rings like for any call.
+        if (call && calls.ringNameless(test != null)) {
+            if (test != null) shown(test);
+            return;
+        }
         channels();
         String channel = call ? calls.channel() : calls.sound() ? MESSAGES : QUIET;
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, channel) : older(call);
@@ -125,10 +132,12 @@ final class Notices {
         if (call && test == null) notice.flags |= Notification.FLAG_INSISTENT;
         // One per kind, by where it leads.
         manager.notify(call ? "call" : path, NOTICE, notice);
-        if (test != null) {
-            store.edit().putString("test", test).apply();
-            tellTest();
-        }
+        if (test != null) shown(test);
+    }
+
+    private void shown(String test) {
+        store.edit().putString("test", test).apply();
+        tellTest();
     }
 
     @SuppressWarnings("deprecation") // Android 7 has no channels.

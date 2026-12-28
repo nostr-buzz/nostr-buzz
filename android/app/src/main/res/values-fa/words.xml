@@ -32,4 +32,6 @@
     <string name="allow_camera">اجازهٔ دوربین را در تنظیمات گوشی بدهید.</string>
     <string name="settings">تنظیمات</string>
     <string name="cancel">لغو</string>
+    <string name="while_using">«هنگام استفاده از برنامه» را انتخاب کنید تا اندروید دوباره نپرسد.</string>
+    <string name="ok">باشه</string>
 </resources>

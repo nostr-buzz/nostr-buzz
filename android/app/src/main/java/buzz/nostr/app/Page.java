@@ -73,8 +73,8 @@ final class Page {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        // Tells the site it is already installed (isStandalone in src/lib/push/client.ts).
-        settings.setUserAgentString(settings.getUserAgentString() + " NostrBuzzApp/1");
+        // Tells the site it is already installed (isStandalone in src/lib/push/client.ts), and which version (androidUpdate.ts).
+        settings.setUserAgentString(settings.getUserAgentString() + " NostrBuzzApp/" + activity.getString(R.string.version));
         // The face or fingerprint of the app lock. The site names this app in /.well-known/assetlinks.json.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             WebSettingsCompat.setWebAuthenticationSupport(settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
@@ -149,6 +149,15 @@ final class Page {
                 break;
             case "ask":
                 calls.notices.ask(activity, (permission, endpoint) -> answer(message, Notices.state(permission, endpoint)));
+                break;
+            case "ready":
+                answer(message, new Ready(activity).state());
+                break;
+            case "prepare":
+                new Ready(activity).prepare(state -> answer(message, state));
+                break;
+            case "phone-settings":
+                new Ready(activity).settings(state -> answer(message, state));
                 break;
             case "awake":
                 activity.awake(message.optBoolean("on"));

@@ -124,6 +124,25 @@ async function brokerGrant(broker: string, callId: string, roomKey: Uint8Array, 
   return { url: sfu.href, token: data.token, identity: data.identity };
 }
 
+type Grant = Awaited<ReturnType<typeof brokerGrant>>;
+let early: { callId: string; at: number; grant: Promise<Grant | undefined> } | undefined;
+/** The broker's passes last five minutes. */
+const EARLY_GRANT_MS = 2 * 60_000;
+
+/** Fetches the pass while the phone rings, so answering doesn't wait for it. */
+export function prepareGrant(invite: RoomInvite): void {
+  const { roomKey, mediaKey, callId } = deriveCallKeys(invite.secret);
+  mediaKey.fill(0);
+  const grant = brokerGrant(invite.broker, callId, roomKey, AbortSignal.timeout(8_000)).catch(() => undefined).finally(() => roomKey.fill(0));
+  early = { callId, at: Date.now(), grant };
+}
+
+async function takeGrant(broker: string, callId: string, roomKey: Uint8Array, signal: AbortSignal): Promise<Grant> {
+  const ready = early?.callId === callId && Date.now() - early.at < EARLY_GRANT_MS ? early.grant : undefined;
+  early = undefined;
+  return (ready && await untilAborted(ready, signal)) ?? brokerGrant(broker, callId, roomKey, signal);
+}
+
 // Native permission prompts and LiveKit's connect promise do not accept a caller's AbortSignal.
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -194,9 +213,9 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   capture: Promise<LocalTrack[]>, options: MediaRoomOptions): Promise<MediaRoomHandle> {
   const { roomKey, mediaKey, callId } = deriveCallKeys(invite.secret);
   const keyProvider = new ExternalE2EEKeyProvider({ keySize: 256 });
-  let grant: Awaited<ReturnType<typeof brokerGrant>>;
+  let grant: Grant;
   try {
-    grant = await brokerGrant(invite.broker, callId, roomKey, signal);
+    grant = await takeGrant(invite.broker, callId, roomKey, signal);
     try {
       await untilAborted(keyProvider.setKey(mediaKey.slice().buffer), signal);
     } catch {

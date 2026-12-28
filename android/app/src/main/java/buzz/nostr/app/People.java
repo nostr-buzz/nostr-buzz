@@ -36,6 +36,20 @@ final class People {
 
     void replace(JSONObject next) {
         JSONObject now = next == null ? null : next.optJSONObject("people");
+        // While the page is still loading it knows only some of the people. The others can call already.
+        JSONObject had = list.optJSONObject("people");
+        if (now != null && had != null && !next.optBoolean("whole") && me().equals(next.optString("me"))) {
+            String gone = String.valueOf(next.opt("gone"));
+            for (Iterator<String> pubkeys = had.keys(); pubkeys.hasNext(); ) {
+                String pubkey = pubkeys.next();
+                if (now.has(pubkey) || gone.contains(pubkey)) continue;
+                try {
+                    now.put(pubkey, had.opt(pubkey));
+                } catch (JSONException never) {
+                    throw new IllegalStateException(never);
+                }
+            }
+        }
         if (now != null) {
             // Until a profile has loaded, the page only knows its npub.
             for (Iterator<String> pubkeys = now.keys(); pubkeys.hasNext(); ) {
@@ -58,6 +72,14 @@ final class People {
     String me() { return list.optString("me"); }
     /** The page is locked with a PIN or a fingerprint, so a call has to wait for it. */
     boolean locked() { return list.optBoolean("lock"); }
+    /** The push server the page uses. */
+    String server() { return store.getString("server", "https://push.nostr.buzz"); }
+    void server(String url) {
+        if (url.matches("https://[a-z0-9.:-]+") && !url.equals(server())) store.edit().putString("server", url).apply();
+    }
+    /** This phone's address at Google, as the server last heard it. */
+    String address() { return store.getString("address", ""); }
+    void address(String address) { store.edit().putString("address", address).apply(); }
     String language() { return store.getString("language", "en"); }
     void speak(String language) {
         if (language.matches("[a-z]{2}") && !language.equals(language())) store.edit().putString("language", language).apply();

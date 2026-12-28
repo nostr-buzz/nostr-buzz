@@ -1,4 +1,4 @@
-import { Check, Bell, ChevronRight, Copy, Download, Globe, HardDrive, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, Vibrate, X, Zap } from 'lucide-react';
+import { Check, Bell, ChevronRight, Copy, Download, Globe, HardDrive, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, UserCog, Vibrate, X, Zap } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
@@ -8,6 +8,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
 import { BombMark } from '@/components/buzz/BombMark';
 import { EffectMark } from '@/components/buzz/EffectMark';
+import { AndroidAppRow } from '@/components/AndroidUpdate';
 import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { BlockedPeopleDialog } from '@/components/chat/BlockControls';
@@ -17,6 +18,8 @@ import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
 import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { ConnectedApps } from '@/components/settings/ConnectedApps';
+import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
+import { SettingInline } from '@/components/settings/SettingInline';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StorageDialog } from '@/components/settings/StorageDialog';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
@@ -61,7 +64,8 @@ import { useTheme } from '@/hooks/useTheme';
 import { useTrustProvider } from '@/hooks/useTrustScore';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/hooks/useToast';
-import { APP_BUILT_AT, APP_RELEASE, applyUpdate, checkForUpdate } from '@/lib/appUpdate';
+import { installedAndroidApp, newerAndroidApp } from '@/lib/androidUpdate';
+import { APP_BUILT_AT, APP_RELEASE, applyUpdate, checkForUpdate, getUpdateState } from '@/lib/appUpdate';
 import { checkDesktopUpdate, showDesktopUpdate } from '@/lib/desktopUpdate';
 import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -106,11 +110,17 @@ interface SettingsSection {
   icon: LucideIcon;
   /** Names of settings inside, so the search on phones finds the section that holds them. */
   words: readonly string[];
+  /** Beside the title in the list on phones. */
+  badge?: ReactNode;
   render: (pubkey: string) => ReactNode;
 }
 
 /** Every section once: the long page on wide screens, and one page each on phones. */
 const SECTIONS: SettingsSection[] = [
+  {
+    id: 'key', group: 'General', title: 'Key backup', icon: KeyRound, words: ['Secret key', 'Back up your key'], badge: <KeyBackupDot />,
+    render: () => <Section id="key" title={t('Key backup')}><KeyBackupSetting /></Section>,
+  },
   { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Color', 'Pure black', 'App icon', 'Text size', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
   { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },
   { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount', 'Currency'], render: () => <ZapsSection /> },
@@ -127,7 +137,7 @@ const SECTIONS: SettingsSection[] = [
       </Section>
     ),
   },
-  { id: 'storage', group: 'Account', title: 'Account & storage', icon: KeyRound, words: ['Sync settings', 'Secret key', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
+  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
   { id: 'about', group: 'Account', title: 'About', icon: Info, words: ['Version'], render: () => <AboutSection /> },
   { id: 'apps', group: 'Account', title: 'Apps', icon: Smartphone, words: [], render: () => <AppsSection /> },
 ];
@@ -202,6 +212,7 @@ function SettingsIndex() {
               <span className="block font-medium">{t(section.title)}</span>
               {hit && <span className="block truncate text-sm text-muted-foreground">{hit}</span>}
             </span>
+            {section.badge}
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           </Link>
         </li>
@@ -548,15 +559,6 @@ function ZapsSection() {
         </div>
       )}
     </Section>
-  );
-}
-
-function SettingInline({ label, description }: { label: string; description: ReactNode }) {
-  return (
-    <div className="min-w-0 flex-1">
-      <span className="block font-medium">{label}</span>
-      <span className="mt-0.5 block text-sm text-muted-foreground">{description}</span>
-    </div>
   );
 }
 
@@ -1241,16 +1243,6 @@ function StorageSection() {
         checked={syncSettings}
         onCheckedChange={setSyncSettings}
       />
-      {backup.nsec && (
-        <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-          <SettingInline label={t('Secret key')} description={backup.needed
-            ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-amber-500" />{t('Not backed up yet')}</span>
-            : t('Backed up')} />
-          <Button variant={backup.needed ? 'default' : 'outline'} className="shrink-0" onClick={() => setBackingUp(true)}>
-            <KeyRound /> {t('Back up')}
-          </Button>
-        </div>
-      )}
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
@@ -1341,7 +1333,7 @@ function AboutSection() {
     setChecking(false);
     if (app?.available && app.stage !== 'none') showDesktopUpdate();
     else if (available) applyUpdate();
-    else toast({ title: t("You're up to date") });
+    else if (!newerAndroidApp(installedAndroidApp(), getUpdateState().android)) toast({ title: t("You're up to date") });
   };
 
   return (
@@ -1364,6 +1356,7 @@ function AboutSection() {
           {checking ? <Loader2 className="animate-spin" /> : null} {t('Check now')}
         </Button>
       </div>
+      <AndroidAppRow />
       <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{display}</p>
     </Section>
   );

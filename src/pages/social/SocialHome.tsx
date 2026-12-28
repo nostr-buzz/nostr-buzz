@@ -8,6 +8,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { pageScrollSurface } from '@/lib/keptPages';
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
 import { AccountMenu } from '@/components/auth/AccountMenu';
+import { AndroidUpdateBanner } from '@/components/AndroidUpdate';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { HiveIcon } from '@/components/brand/HiveIcon';
 import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
@@ -263,7 +264,7 @@ export default function SocialHome() {
           />
         </section>
 
-        {user && <div className="border-b pt-3 empty:hidden"><KeyBackupBanner /></div>}
+        {user && <div className="border-b pt-3 empty:hidden [&>*:not(:first-child)]:hidden"><KeyBackupBanner /><AndroidUpdateBanner /></div>}
         {user && <GetStartedCard key={user.pubkey} pubkey={user.pubkey} />}
         {/* Wider screens show it in the side column. */}
         {user && <WhoToFollow key={`suggest-${user.pubkey}`} inline className="lg:hidden" />}

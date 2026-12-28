@@ -32,4 +32,6 @@
     <string name="allow_camera">اسمح بالكاميرا من إعدادات الهاتف.</string>
     <string name="settings">الإعدادات</string>
     <string name="cancel">إلغاء</string>
+    <string name="while_using">اختر «أثناء استخدام التطبيق» كي لا يسألك أندرويد مجددًا.</string>
+    <string name="ok">حسنًا</string>
 </resources>

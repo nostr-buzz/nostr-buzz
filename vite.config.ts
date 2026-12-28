@@ -73,13 +73,15 @@ function iconManifests(): Plugin {
   };
 }
 
-/** Writes /version.json next to the app. */
+/** Writes /version.json next to the app, with the newest Android app (ANDROID_RELEASE), which tells older ones about it. */
 function versionFile(): Plugin {
   return {
     name: "nostr-buzz-version",
     apply: "build",
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify(info) });
+      const android = process.env.ANDROID_RELEASE ?? "";
+      const source = JSON.stringify({ ...info, ...(/^\d+\.\d+\.\d+$/.test(android) && { android }) });
+      this.emitFile({ type: "asset", fileName: "version.json", source });
     },
   };
 }

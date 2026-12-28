@@ -14,6 +14,8 @@ export const APP_RELEASE: string = __APP_RELEASE__ || `dev ${__APP_COMMIT__}`;
 const APPLIED_KEY = 'nostr-buzz:update';
 /** Automatic reloads per new version, in case a stale copy of the app keeps being served. */
 const MAX_AUTO_RELOADS = 2;
+/** The site is live before the Android app of the same release can be downloaded. */
+const ANDROID_READY_MS = 30 * 60 * 1000;
 
 export interface UpdateState {
   /** A newer version than the running one is deployed. */
@@ -21,6 +23,8 @@ export interface UpdateState {
   /** The deployed version, once known. */
   latest?: string;
   checking: boolean;
+  /** The newest Android app, which is older than the site when only the site changed. */
+  android?: string;
 }
 
 let state: UpdateState = { available: false, checking: false };
@@ -51,10 +55,12 @@ export function checkForUpdate(): Promise<boolean> {
       // The query string and `no-store` get past both the browser and the CDN cache.
       const response = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (!response.ok) return state.available;
-      const data = (await response.json()) as { version?: unknown };
+      const data = (await response.json()) as { version?: unknown; android?: unknown; builtAt?: unknown };
       if (typeof data.version !== 'string' || !data.version) return state.available;
       const available = data.version !== APP_VERSION;
       setState({ available, latest: data.version });
+      if (typeof data.android === 'string' && /^\d+\.\d+\.\d+$/.test(data.android)
+        && Date.now() - Date.parse(String(data.builtAt)) > ANDROID_READY_MS) setState({ android: data.android });
       // Let the browser pick up a new service worker right away too.
       if (available && 'serviceWorker' in navigator) {
         void navigator.serviceWorker

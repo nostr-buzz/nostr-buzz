@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { SetupPrompt } from '@/components/chat/SetupPrompt';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { usePhoneReady } from '@/hooks/usePhoneReady';
 import { usePushStatus } from '@/hooks/usePushSync';
 import { useToast } from '@/hooks/useToast';
 import { requestNotificationPermission } from '@/lib/push/client';
@@ -24,9 +25,11 @@ export function NotificationsBanner() {
   const push = usePushStatus();
   const { toast } = useToast();
   const [dismissed, setDismissed] = useState(wasDismissed);
+  const { state: phone } = usePhoneReady();
   const [asking, setAsking] = useState(false);
 
-  if (dismissed) return null;
+  // Its own banner asks for this and the rest together.
+  if (dismissed || phone) return null;
   if (!push.supported && !push.needsInstall) return null;
   if (push.supported && (push.permission === 'denied' || (settings.notifications && push.permission === 'granted'))) return null;
 

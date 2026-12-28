@@ -70,6 +70,8 @@ test('asks for the PIN when the app comes back', async ({ browser, contextOption
 });
 
 test('keeps keys, messages and drafts unreadable on the device while it is on', async ({ browser, contextOptions }) => {
+  // Opens the whole app five times: over a minute on our runners even alone, and longer beside other jobs.
+  test.slow();
   const relay = new Relay();
   const ann = person(relay, 'Ann');
   const bob = person(relay, 'Bob');

@@ -4,6 +4,7 @@
  * (lib/calls/ringTag.ts) per person who may ring, and never the account's key.
  */
 import { type AndroidNews, inAndroidApp, onAndroidNews, tellAndroid } from '@/lib/androidApp';
+import { PUSH_SERVER } from '@/lib/push/client';
 import type { QuietHours } from '@/lib/quietHours';
 
 /** Sent on `window` when the user answered or declined outside the page. */
@@ -15,6 +16,9 @@ type ToPhone =
     do: 'people'; me: string; language: string; sound: boolean; quiet: QuietHours | null;
     /** The app lock is on, so a call can only be taken once the page is open. */
     lock: boolean;
+    /** False while the page is still loading: the app keeps the people it knows, except `gone`. */
+    whole: boolean;
+    gone: string[];
     people: Record<string, { key: string; name: string; mutedUntil?: number }>;
   }
   /** No call may ring: signed out, or notifications are off. */
@@ -25,7 +29,18 @@ type ToPhone =
     /** The page shows the call itself, so the phone needn't. */
     visible: boolean;
     outcome?: 'missed' | 'declined' | 'elsewhere';
-  };
+  }
+  /** Where the call sounds. Empty: only tell where it does now. */
+  | { do: 'route'; to: PhoneRoute | '' };
+
+export type PhoneRoute = 'earpiece' | 'speaker' | 'bluetooth' | 'wired';
+export interface PhoneAudio { route: PhoneRoute; routes: PhoneRoute[] }
+const ROUTES: readonly unknown[] = ['earpiece', 'speaker', 'bluetooth', 'wired'];
+const isRoute = (value: unknown): value is PhoneRoute => ROUTES.includes(value);
+
+let audio: PhoneAudio | undefined;
+/** Where the call sounds and could sound. Undefined outside the app, where the browser decides. */
+export const phoneAudio = (): PhoneAudio | undefined => audio;
 
 let address: string | undefined;
 let waiting: PhoneAction | undefined;
@@ -41,6 +56,11 @@ export function subscribePhoneApp(listener: () => void): () => void {
 }
 
 export function tellPhone(message: ToPhone): void {
+  // The next call starts where the phone puts it.
+  if (message.do === 'call' && message.state === 'ended' && audio) {
+    audio = undefined;
+    for (const listener of listeners) listener();
+  }
   tellAndroid(message);
 }
 
@@ -55,6 +75,10 @@ function receive(news: AndroidNews): void {
   if (news.type === 'address') {
     address = typeof news.address === 'string' && /^[\w:-]{100,400}$/.test(news.address) ? news.address : undefined;
     for (const listener of listeners) listener();
+  } else if (news.type === 'audio') {
+    const routes = String(news.routes).split(',').filter(isRoute);
+    audio = isRoute(news.route) ? { route: news.route, routes } : undefined;
+    for (const listener of listeners) listener();
   } else if (news.type === 'answer' || news.type === 'decline' || news.type === 'hangup') {
     const { me, peer, id } = news;
     if (![me, peer, id].every((value) => typeof value === 'string' && HEX64.test(value))) return;
@@ -66,5 +90,5 @@ function receive(news: AndroidNews): void {
 export function listenToPhoneApp(): void {
   if (!inAndroidApp()) return;
   onAndroidNews(receive);
-  tellAndroid({ do: 'hello' });
+  tellAndroid({ do: 'hello', server: PUSH_SERVER });
 }
