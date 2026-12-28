@@ -33,7 +33,8 @@ unlock first.
 - `Ready.java` asks for everything a call needs in one go: notifications, microphone, camera, full screen, and
   no battery saving. Xiaomi, Oppo, Vivo, Huawei and others also need Autostart, which only the user can turn on.
 - A voice call starts at the ear and a video call out loud (`CallLine.java`). The page's Speaker button changes it.
-- Declining with the page closed silences this phone. The caller hears it ring until it stops by itself.
+- Ringing and declining reach the caller at once, also with the page closed: the app tells the push server, and the
+  caller waits there with a random code only it knows (`src/lib/calls/callReply.ts`). Someone muted or unknown is told nothing.
 - Calling back from the phone's call list doesn't work: Android offers no way for an app like this.
 
 ## Notifications

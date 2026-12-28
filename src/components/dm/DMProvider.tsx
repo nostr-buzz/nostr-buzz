@@ -32,6 +32,7 @@ import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { atTableWith } from '@/lib/games/table';
+import { replyToken } from '@/lib/calls/callReply';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
 import { pushGet, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import {
@@ -1699,7 +1700,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const stored = wake ? wrapSeal(seal, recipient, 1059, until, at, undefined, ring) : undefined;
       const inline = stored && fitsInlinePush(stored);
       const offer = recipient === to && phase === 'offer' ? 'offer' as const : undefined;
-      if (stored && inline) notifyPush(stored, [], offer);
+      const reply = offer && replyToken(callId);
+      if (stored && inline) notifyPush(stored, [], offer, reply);
       const relays = await discovering;
       assertActiveSigner('nip17');
       if (!relays.length || blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
@@ -1711,7 +1713,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!stored) { await live; return true; }
       // Pointer-only pushes need a readable relay copy before the device can fetch them.
       const wakeDelivery = post(stored).then(() => {
-        if (!inline && freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays, offer);
+        if (!inline && freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays, offer, reply);
       });
       await Promise.any([live, wakeDelivery]);
       return true;

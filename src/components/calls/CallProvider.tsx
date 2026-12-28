@@ -26,6 +26,7 @@ import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { useBarColor } from '@/lib/barColor';
 import { inAndroidApp } from '@/lib/androidApp';
+import { type CallReply, watchCallReply } from '@/lib/calls/callReply';
 import { PHONE_CALL_EVENT, phoneAudio, phoneCallAddress, subscribePhoneApp, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
@@ -602,6 +603,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }),
     [],
   );
+
+  // The other phone rang or declined while its app was closed.
+  const onReply = useEffectEvent((reply: CallReply) => {
+    if (!session || phase !== 'outgoing') return;
+    if (reply === 'ringing') { setRinging(true); return; }
+    // Their other devices stop ringing too.
+    void sendRoomSignal(session.peer, session.callId, 'end');
+    finish(reply === 'busy' ? t('Busy') : t('Declined'));
+  });
+  const waitingFor = phase === 'outgoing' && session?.roomCall ? session.callId : undefined;
+  useEffect(() => {
+    if (!waitingFor) return;
+    const controller = new AbortController();
+    void watchCallReply(waitingFor, controller.signal, onReply);
+    return () => controller.abort();
+  }, [waitingFor]);
 
   // Ended from a headset or a car, through the Android app.
   const onHeadset = useEffectEvent(() => {

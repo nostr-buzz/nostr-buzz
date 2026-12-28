@@ -25,7 +25,7 @@ import webpush from 'web-push';
 import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { isNativeEndpoint, nativeNotice, openApns } from './apns.js';
-import { appAddress, callData, callReceipts, isAppEndpoint, isCallAddress, noticeData, openFcm } from './fcm.js';
+import { appAddress, callData, callReceipts, callReplies, isAppEndpoint, isCallAddress, noticeData, openFcm } from './fcm.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
@@ -188,6 +188,8 @@ const sendCall = (() => {
 
 /** Which phones said they got a call (POST /call-seen). */
 const receipts = callReceipts();
+/** What their callers wait to hear (POST /call-state). */
+const replies = callReplies();
 
 /**
  * Device token -> owner, push endpoint and keys, DM watches, optional zap issuers
@@ -513,7 +515,7 @@ function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
       // travels the same way and must never ring.
       const declarative = DECLARATIVE_PUSH_URL && urgent && hint === 'call-offer' && (isApplePush(current.endpoint) || isAppEndpoint(current.endpoint))
         ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
-      const push = () => deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
+      const push = () => deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt, ...(declarative && { call: event.id }) });
       const call = urgent && sendCall && current.calls ? callData(event) : undefined;
       if (call) void ringApp(current, call, ttl, receivedAt, hint === 'call-offer').then(rang => { if (!rang) void push(); });
       else void push();
@@ -627,6 +629,7 @@ async function ringApp(sub, data, ttl, receivedAt, offer) {
   if (offer) offeredAt.set(sub.calls, handedAt);
   else receipts.settle(sub.calls);
   const message = offer ? { ...data, offer: '1' } : data;
+  if (offer) receipts.open(sub.calls, data.id);
   let status;
   for (let attempt = 0; ; attempt++) {
     status = await sendCall(sub.calls, message, ttl, URGENT_ATTEMPT_MS, quiet);
@@ -664,9 +667,16 @@ async function deliver(sub, payload, ttl = 60, trace) {
       const remaining = ttl - Math.floor((Date.now() - handedAt) / 1000);
       if (native) {
         const patience = urgent ? URGENT_ATTEMPT_MS : undefined;
-        const status = app ? await sendCall?.(appAddress(sub.endpoint), noticeData(notice), Math.max(1, remaining), patience) ?? 503
+        const address = app ? appAddress(sub.endpoint) : undefined;
+        if (app && trace?.call) receipts.open(address, trace.call);
+        const status = app ? await sendCall?.(address, noticeData(notice, trace?.call), Math.max(1, remaining), patience) ?? 503
           : await sendNative?.(sub.endpoint, notice, Math.max(1, remaining), patience) ?? 503;
         if (status < 200 || status >= 300) throw Object.assign(new Error(`${app ? 'Google' : 'Apple'} did not take it`), { statusCode: status });
+        if (app && trace?.call) {
+          receipts.expect(address, trace.call, remaining, (left) => {
+            if (subs.get(sub.token)?.endpoint === sub.endpoint) void sendCall(address, noticeData(notice, trace.call), left);
+          });
+        }
         done(true);
         return true;
       }
@@ -892,6 +902,8 @@ function requireSub(body) {
 // One lock-screen test per device. The phone may suspend its page as soon as it locks.
 const delayedCallTests = new Map();
 const CALL_TEST_DELAY_SECONDS = 10;
+/** Shorter than any proxy on the way gives up. */
+const CALL_STATE_WAIT_MS = 20_000;
 
 const routes = {
   'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats(), appCalls: receipts.counts(), started: STARTED_AT, crashes }),
@@ -981,7 +993,17 @@ const routes = {
   /** The Android app has a call, and says what became of it. Only the app knows its own address. */
   'POST /call-seen': (body) => {
     if (!isCallAddress(body.address) || typeof body.id !== 'string' || !HEX64.test(body.id)) throw new HttpError(400, 'Invalid receipt');
-    return { ok: receipts.got(body.address, body.id, body.result) };
+    const ok = receipts.got(body.address, body.id, body.result);
+    if (ok) replies.tell(body.id, body.result);
+    return { ok };
+  },
+
+  /** The caller waits here for the other phone to ring or decline. `had` is what it knows already. */
+  'POST /call-state': async (body) => {
+    if (typeof body.reply !== 'string' || !HEX64.test(body.reply)) throw new HttpError(400, 'Invalid reply');
+    const state = await replies.next(body.reply, typeof body.had === 'string' ? body.had : '', CALL_STATE_WAIT_MS);
+    if (state === undefined) throw new HttpError(404, 'No such call');
+    return { state };
   },
 
   /** Google gave the app a new address while its page was closed. Knowing the old one proves it is the same phone. */
@@ -1044,6 +1066,7 @@ const routes = {
     const event = body.event;
     if (!event || typeof event !== 'object' || event.kind !== 1059) throw new HttpError(400, 'Invalid event');
     if (typeof event.content !== 'string' || event.content.length > 64 * 1024) throw new HttpError(400, 'Invalid event');
+    if (body.call === 'offer' && typeof body.reply === 'string' && HEX64.test(body.reply) && HEX64.test(event.id)) replies.open(event.id, body.reply);
     return { ok: true, forwarded: forwardEvent(event, relayHints, undefined, body.call === 'offer' ? 'call-offer' : undefined) };
   },
 

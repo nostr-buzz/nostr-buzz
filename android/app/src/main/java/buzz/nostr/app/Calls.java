@@ -148,9 +148,13 @@ final class Calls {
 
     /** Until the server hears this, it sends the call again. */
     private void seen(Map<String, String> data, String result) {
-        String id = data.get("id");
-        if (id != null && data.containsKey("offer") && !people.address().isEmpty()) {
-            Net.post(people.server() + "/call-seen", json("address", people.address(), "id", id, "result", result));
+        if (data.containsKey("offer")) report(data.get("id"), result);
+    }
+
+    /** The server passes it on to the caller, who sees the phone ring or that the call was declined. */
+    private void report(String wrap, String result) {
+        if (wrap != null && !people.address().isEmpty()) {
+            Net.post(people.server() + "/call-seen", json("address", people.address(), "id", wrap, "result", result));
         }
     }
 
@@ -246,18 +250,30 @@ final class Calls {
     /* ------------------------------ without a name ------------------------------- */
 
     /** The caller's app can't make a note this phone can read, or this is a test. The page finds out who it is. */
-    boolean ringNameless(boolean test) {
+    boolean ringNameless(boolean test, Map<String, String> data) {
         if (Build.VERSION.SDK_INT < 28) return false;
+        String wrap = data.get("id");
+        if (wrap != null && over.containsKey(wrap)) {
+            seen(data, "silent");
+            return true;
+        }
         if (stuck()) end(DisconnectCause.OTHER, false);
         // The page has it already, or just had it.
-        if (call != null || !test && System.currentTimeMillis() - pageEndedAt < JUST_MS) return true;
+        if (call != null || !test && System.currentTimeMillis() - pageEndedAt < JUST_MS) {
+            seen(data, call == null ? "silent" : call.wrap != null && !call.wrap.equals(wrap) ? "busy" : "rang");
+            return true;
+        }
         Call next = new Call();
         next.id = "nameless-" + System.currentTimeMillis();
         next.test = test;
+        next.wrap = wrap;
         call = next;
         ring(next, test ? RING_MS / 3 : RING_MS);
+        seen(data, rings());
         return true;
     }
+
+    private String rings() { return !notices.allowed() ? "blocked" : people.sound() ? "rang" : "quiet"; }
 
     private boolean nameless() { return call != null && call.peer == null && !call.test; }
 
@@ -317,6 +333,7 @@ final class Calls {
             end(DisconnectCause.OTHER, false);
         }
         if (call != null) {
+            if (call.wrap == null) call.wrap = data.get("id");
             seen(data, "rang");
             return;
         }
@@ -336,7 +353,7 @@ final class Calls {
         next.video = news.video;
         begin(next);
         ring(next, Math.min(left, RING_MS));
-        seen(data, !notices.allowed() ? "blocked" : people.sound() ? "rang" : "silent");
+        seen(data, rings());
     }
 
     private void ring(Call next, long forMs) {
@@ -416,6 +433,7 @@ final class Calls {
     void decline(String id) {
         Call declined = ringing(id);
         if (declined == null) return;
+        report(declined.wrap, "declined");
         if (declined.inPage) choose("decline", declined.id, declined.peer);
         end(DisconnectCause.REJECTED, false);
         forget(declined.id, !declined.inPage);
@@ -428,7 +446,10 @@ final class Calls {
             return;
         }
         if (ended.inPage) choose("hangup", ended.id, ended.peer);
+        // Answered, but given up before the page had it: nobody else tells the caller.
+        else report(ended.wrap, "declined");
         end(DisconnectCause.LOCAL, false);
+        if (!ended.inPage) forget(ended.id, true);
     }
 
     /* ------------------------------------ sound ---------------------------------- */
@@ -510,6 +531,7 @@ final class Calls {
         near(false);
         main.removeCallbacks(listen);
         forget(ended.id, false);
+        if (ended.peer == null && ended.wrap != null) forget(ended.wrap, false);
         hideRinging();
         if (ended.line != null && Build.VERSION.SDK_INT >= 28) ended.line.end(cause);
         if (tell) missed(ended.peer);
@@ -517,7 +539,8 @@ final class Calls {
     }
 
     private void forget(String id, boolean declined) {
-        over.put(id, declined);
+        // Declined stays declined, whatever news follow.
+        over.put(id, declined || Boolean.TRUE.equals(over.get(id)));
         if (over.size() > 100) over.remove(over.keySet().iterator().next());
     }
 

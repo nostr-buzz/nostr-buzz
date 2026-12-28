@@ -23,23 +23,39 @@ public class CallService extends Service {
     private static final String CHANNEL = "ongoing";
     private static final String CAMERA = "camera";
 
+    /** Asked for, but not up yet. Android ends the whole app when such a service is stopped. */
+    private static boolean starting;
+    private static boolean stopOnceUp;
+
     static void start(Context context, boolean camera) {
         Intent intent = new Intent(context, CallService.class).putExtra(CAMERA, camera);
+        stopOnceUp = false;
         try {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent); else context.startService(intent);
+            starting = true;
         } catch (IllegalStateException tooLate) {
             // Already out of sight: Android no longer lets it begin.
         }
     }
 
-    static void stop(Context context) { context.stopService(new Intent(context, CallService.class)); }
+    static void stop(Context context) {
+        if (starting) stopOnceUp = true;
+        else context.stopService(new Intent(context, CallService.class));
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int number) {
+        show(intent);
+        starting = false;
+        if (stopOnceUp) stopSelf();
+        return START_NOT_STICKY;
+    }
+
+    private void show(Intent intent) {
         Notification notification = notification();
         if (Build.VERSION.SDK_INT < 30) {
             startForeground(ONGOING, notification);
-            return START_NOT_STICKY;
+            return;
         }
         int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL;
         int wanted = types;
@@ -50,7 +66,6 @@ public class CallService extends Service {
         } catch (RuntimeException refused) {
             startForeground(ONGOING, notification, types);
         }
-        return START_NOT_STICKY;
     }
 
     private boolean has(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }

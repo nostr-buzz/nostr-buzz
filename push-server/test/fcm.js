@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import test from 'node:test';
 
-import { callData, callReceipts, isCallAddress, openFcm } from '../fcm.js';
+import { callData, callReceipts, callReplies, isCallAddress, openFcm } from '../fcm.js';
 
 const token = `abc:${'x'.repeat(140)}`;
 const wrap = { kind: 1059, id: 'a'.repeat(64), pubkey: 'b'.repeat(64), content: 'ciphertext', created_at: 100, tags: [['p', 'c'.repeat(64)], ['expiration', '145'], ['ring', 'ab'.repeat(60)]] };
@@ -61,4 +61,31 @@ test('sends a call again until the phone says it has it', () => {
   pass(60_000);
   assert.equal(sent.length, 1);
   assert.deepEqual(receipts.counts(), { sent: 3, again: 3, rang: 1, settled: 1, noAnswer: 1 });
+});
+
+test('the caller hears that the phone rings or declined, and nothing else', async () => {
+  const replies = callReplies({ wait: () => ({}), stop: () => {} });
+  assert.equal(await replies.next('secret', '', 1), undefined);
+  replies.open('call', 'secret');
+  replies.open('call', 'another');
+  assert.equal(await replies.next('another', '', 1), undefined);
+  const first = replies.next('secret', '', 1);
+  for (const hidden of ['silent', 'unknown', 'blocked', 'late']) replies.tell('call', hidden);
+  replies.tell('call', 'rang');
+  assert.equal(await first, 'ringing');
+  const second = replies.next('secret', 'ringing', 1);
+  replies.tell('call', 'busy');
+  replies.tell('call', 'declined');
+  assert.equal(await second, 'declined');
+  replies.tell('call', 'rang');
+  assert.equal(await replies.next('secret', 'ringing', 1), 'declined');
+});
+
+test('an answer that is faster than Google stops the resending, and a later refusal still counts', () => {
+  const receipts = callReceipts({ wait: () => ({}), stop: () => {} });
+  receipts.open('phone', 'one');
+  assert.ok(receipts.got('phone', 'one', 'rang'));
+  receipts.expect('phone', 'one', 45, () => assert.fail('sent again'));
+  assert.ok(receipts.got('phone', 'one', 'declined'));
+  assert.deepEqual(receipts.counts(), { sent: 1, rang: 1, declined: 1 });
 });
