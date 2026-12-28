@@ -35,6 +35,10 @@ export interface FeedService {
   picture?: string;
   /** Made for one person: needs their public key. */
   personalized: boolean;
+  /** It asks for sats: only ever paid when the person confirms the invoice. */
+  paid: boolean;
+  /** It reads requests locked to its key. */
+  encrypted: boolean;
   /** Feeds it served lately (how the list is ordered). */
   activity: number;
 }
@@ -45,6 +49,8 @@ export interface SavedFeed {
   name: string;
   /** A personalized feed: requests carry the person's public key. */
   personal?: boolean;
+  /** The service reads locked requests: only it learns who asks. */
+  encrypted?: boolean;
 }
 
 export function parseFeedAddress(address: string): { pubkey: string; identifier: string } | undefined {
@@ -62,12 +68,13 @@ function cleanText(value: unknown, max: number): string {
 
 export function isSavedFeed(value: unknown): value is SavedFeed {
   if (!value || typeof value !== 'object') return false;
-  const { a, name, personal } = value as Record<string, unknown>;
+  const { a, name, personal, encrypted } = value as Record<string, unknown>;
   return typeof a === 'string' && !!parseFeedAddress(a) && typeof name === 'string' && name.length > 0 && name.length <= 80
-    && (personal === undefined || typeof personal === 'boolean');
+    && (personal === undefined || typeof personal === 'boolean')
+    && (encrypted === undefined || typeof encrypted === 'boolean');
 }
 
-/** A free feed service's announcement, or undefined (another kind of service, paid, no name). */
+/** A feed service's announcement, or undefined (another kind of service, no name). */
 export function parseFeedService(event: NostrEvent, activity: number): FeedService | undefined {
   if (event.kind !== HANDLER_INFO || !HEX.test(event.pubkey)) return undefined;
   if (!event.tags.some(([name, value]) => name === 'k' && value === String(FEED_REQUEST))) return undefined;
@@ -82,9 +89,8 @@ export function parseFeedService(event: NostrEvent, activity: number): FeedServi
   } catch {
     return undefined;
   }
-  // Only free feeds: the app never pays a service on its own.
   const amount = info.amount;
-  if (amount !== undefined && amount !== null && amount !== '' && amount !== 'free' && Number(amount) !== 0) return undefined;
+  const paid = amount !== undefined && amount !== null && amount !== '' && amount !== 'free' && Number(amount) !== 0;
   const name = cleanText(info.name, 60);
   if (!name) return undefined;
   return {
@@ -94,25 +100,30 @@ export function parseFeedService(event: NostrEvent, activity: number): FeedServi
     about: cleanText(info.about, 200),
     picture: sanitizeUrl(typeof info.image === 'string' ? info.image : typeof info.picture === 'string' ? info.picture : undefined),
     personalized: info.personalized === true,
+    paid,
+    encrypted: info.encryptionSupported === true,
     activity,
   };
 }
 
-/** The tags of a request for `service`'s feed. */
-export function feedRequestTags(service: string, user?: string): string[][] {
+/** What the service must know to make a personal feed. */
+export const feedParams = (user?: string): string[][] => user ? [['param', 'user', user]] : [];
+
+/** The tags of a request for `service`'s feed. `locked`: its parameters are in the content, encrypted. */
+export function feedRequestTags(service: string, user?: string, locked = false): string[][] {
   return [
     ['p', service],
     ['relays', ...DVM_RELAYS],
-    ...(user ? [['param', 'user', user]] : []),
+    ...(locked ? [['encrypted']] : feedParams(user)),
     ['alt', 'NIP90 Content Discovery Request'],
   ];
 }
 
 /** The posts a feed result lists, in its order: event ids from its `["e", <id>]` entries. */
-export function feedResultIds(event: NostrEvent): string[] {
+export function feedResultIds(content: string): string[] {
   let entries: unknown;
   try {
-    entries = JSON.parse(event.content);
+    entries = JSON.parse(content);
   } catch {
     return [];
   }
@@ -123,6 +134,12 @@ export function feedResultIds(event: NostrEvent): string[] {
     if (ids.size >= MAX_POSTS) break;
   }
   return [...ids];
+}
+
+/** The Lightning invoice a service sent with its feedback. */
+export function feedbackInvoice(event: NostrEvent): string | undefined {
+  const invoice = event.tags.find(([name]) => name === 'amount')?.[2]?.trim().toLowerCase();
+  return invoice && /^lnbc[0-9a-z]{50,4000}$/.test(invoice) ? invoice : undefined;
 }
 
 /** Why a service stopped: it wants to be paid, or it failed. */

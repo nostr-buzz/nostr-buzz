@@ -27,6 +27,7 @@ import { signInteraction } from '@/lib/social/signInteraction';
 import { withClientTag } from '@/lib/clientTag';
 import { POLL } from '@/lib/social/polls';
 import { newGoalTags, ZAP_GOAL } from '@/lib/social/goals';
+import { commentTags, FILE, isProtected, THREAD, VOICE, VOICE_REPLY } from '@/lib/social/postKinds';
 import { parseSocialZapReceipt } from '@/lib/social/zapNotification';
 import {
   engagementTarget,
@@ -35,6 +36,7 @@ import {
   contentTags,
   contentWarning,
   GENERIC_REPOST,
+  GENERIC_REPOST_KINDS,
   isProbablySpam,
   isReply,
   latestFeedPacks,
@@ -157,8 +159,9 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, REPOST, EMOJI_PACK_KIND] },
-    { ...scope, kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS },
+    // Files come from people one chose or looks at: from everyone they are mostly machine output.
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE] : []), REPOST, EMOJI_PACK_KIND] },
+    { ...scope, kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS },
   ]);
 }
 
@@ -287,7 +290,7 @@ export function useTopicsFeed(tags: string[]) {
     enabled: key.length > 0,
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
-      const filters: NostrFilter[] = [{ kinds: [NOTE, POLL, ZAP_GOAL], '#t': key.split(','), limit: PAGE_SIZE * 2, ...(until ? { until } : {}) }];
+      const filters: NostrFilter[] = [{ kinds: [NOTE, POLL, ZAP_GOAL, THREAD, VOICE], '#t': key.split(','), limit: PAGE_SIZE * 2, ...(until ? { until } : {}) }];
       const events = await queryRelays(nostr, sources, filters, signal);
       return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), PAGE_SIZE * 2);
     },
@@ -334,17 +337,19 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
   const key = [...new Set(ids)].sort();
   const active = visible && key.length > 0;
   const limit = Math.min(2000, Math.max(300, key.length * 40));
-  const activity = useSteadySnapshot(useLiveSocialEvents(relays, active ? [{ kinds: [NOTE, REPOST, REACTION], '#e': key, limit }] : [], limit * relays.length), active);
+  const activity = useSteadySnapshot(useLiveSocialEvents(relays, active ? [{ kinds: [NOTE, COMMENT, VOICE_REPLY, REPOST, GENERIC_REPOST, REACTION], '#e': key, limit }] : [], limit * relays.length), active);
   const events = useUndeleted(activity.events, relays, active);
   const counts = useMemo(() => {
     const stats = new Map<string, PostInteractions>();
     for (const event of events) {
       if (blocked.has(event.pubkey)) continue;
-      const id = event.kind === NOTE ? replyInfo(event).parentId : event.kind === REPOST ? repostedId(event) : targetId(event);
-      if (!id || (event.kind === NOTE && isProbablySpam(event, trusted)) || (event.kind === REACTION && event.content.trim() === '-')) continue;
+      const reply = event.kind === NOTE || event.kind === COMMENT || event.kind === VOICE_REPLY;
+      const repost = event.kind === REPOST || event.kind === GENERIC_REPOST;
+      const id = reply ? replyInfo(event).parentId : repost ? repostedId(event) : targetId(event);
+      if (!id || (reply && isProbablySpam(event, trusted)) || (event.kind === REACTION && event.content.trim() === '-')) continue;
       const entry = stats.get(id) ?? { ...EMPTY_INTERACTIONS, reactions: [], incomingLikeIds: [], myReposts: [], likers: [], reposters: [] };
-      if (event.kind === NOTE) entry.replies++;
-      if (event.kind === REPOST) {
+      if (reply) entry.replies++;
+      if (repost) {
         // One person counts once, however many times their app sent it.
         if (!entry.reposters.includes(event.pubkey)) {
           entry.reposters.push(event.pubkey);
@@ -369,7 +374,7 @@ export function usePostStats(ids: string[], visible = true, hints: string[] = []
   const lastRepost = useMemo(() => {
     const latest = new Map<string, number>();
     for (const event of activity.events) {
-      if (event.kind !== REPOST || event.pubkey !== user?.pubkey) continue;
+      if ((event.kind !== REPOST && event.kind !== GENERIC_REPOST) || event.pubkey !== user?.pubkey) continue;
       const id = repostedId(event);
       if (id && !latest.has(id)) latest.set(id, event.created_at);
     }
@@ -462,8 +467,12 @@ export function useNote(id: string | undefined, hints: string[] = []) {
 export function useThread(id: string | undefined, rootId: string | undefined, hints: string[] = []) {
   const relays = uniqueRelays([...hints, ...useSocialRelays()]);
   const ids = id ? [...new Set([id, ...(rootId ? [rootId] : [])])] : [];
-  // Replies inside a community are NIP-22 comments.
-  const live = useLiveSocialEvents(relays, ids.length ? [{ kinds: [NOTE, COMMENT], '#e': ids, limit: 500 }] : [], 2000);
+  // Answers inside a community, and to anything but a plain post, are NIP-22 comments: those name
+  // the first post with `E`.
+  const live = useLiveSocialEvents(relays, ids.length ? [
+    { kinds: [NOTE, COMMENT, VOICE_REPLY], '#e': ids, limit: 500 },
+    { kinds: [COMMENT, VOICE_REPLY], '#E': ids, limit: 500 },
+  ] : [], 2000);
   const oldestFirst = useMemo(() => [...live.events].reverse(), [live.events]);
   const events = useVisible(useUndeleted(oldestFirst, relays));
   return { isLoading: live.isLoading, events };
@@ -596,9 +605,9 @@ export function useSocialNotifications() {
   [zaps.data, blocked, user, issuers]);
   const owner = user?.pubkey;
   const live = useLiveSocialEvents(relays, owner ? [
-    { kinds: [NOTE, REPOST, REACTION], '#p': [owner], limit: 150 },
-    { kinds: [GENERIC_REPOST], '#k': SOCIAL_REPOST_KINDS, '#p': [owner], limit: 150 },
-    { kinds: [COMMENT], '#p': [owner], limit: 150 },
+    { kinds: [NOTE, THREAD, REPOST, REACTION], '#p': [owner], limit: 150 },
+    { kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS, '#p': [owner], limit: 150 },
+    { kinds: [COMMENT, VOICE_REPLY], '#p': [owner], limit: 150 },
     { kinds: [COMMENT], '#P': [owner], '#K': SOCIAL_REPOST_KINDS, limit: 150 },
   ] : [], 500);
   // What was here last time opens the page at once; the relays' answer joins it.
@@ -620,10 +629,19 @@ export function useSocialNotifications() {
     for (const event of activity) {
       if (!owner || event.pubkey === owner) continue;
       const addressTarget = engagementTarget(event, owner) ?? revisions.get(event.id);
-      if (event.kind === COMMENT) {
-        if (addressTarget) items.push({ event, type: 'reply', actor: event.pubkey, addressTarget, comment: contentWarning(event) ? undefined : event.content });
+      if (event.kind === COMMENT || event.kind === VOICE_REPLY) {
+        const answered = event.tags.find(([name]) => name === 'p')?.[1] === owner;
+        if (!addressTarget) {
+          // Under a thread, voice note, file or community post. Claims about articles and packs
+          // that did not check out stay out.
+          const { parentId } = replyInfo(event);
+          if (parentId && !event.tags.some(([name, value]) => name === 'A' && SOCIAL_REPOST_KINDS.some(kind => value?.startsWith(kind + ':')))) {
+            items.push({ event, type: answered ? 'reply' : 'mention', actor: event.pubkey, targetId: parentId });
+          }
+        } else items.push({ event, type: 'reply', actor: event.pubkey, addressTarget, comment: contentWarning(event) ? undefined : event.content });
       } else if (event.kind === GENERIC_REPOST) {
-        if (addressTarget) items.push({ event, type: 'repost', actor: event.pubkey, addressTarget, targetId: repostedId(event) });
+        const post = genericRepost(event);
+        if (addressTarget || (post && 'post' in post && post.pubkey === owner)) items.push({ event, type: 'repost', actor: event.pubkey, addressTarget, targetId: repostedId(event) });
       } else if (event.kind === REPOST) items.push({ event, type: 'repost', actor: event.pubkey, targetId: repostedId(event) });
       else if (event.kind === REACTION) {
         if (!addressTarget && event.tags.some(([key, value]) =>
@@ -637,7 +655,7 @@ export function useSocialNotifications() {
   const items = useMemo(
     () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
       .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey))
-        && !([NOTE, COMMENT].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
+        && !([NOTE, COMMENT, THREAD].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
       // A muted thread: its replies and mentions stay out (likes and zaps of one's own posts still show).
       .filter((item) => !quiet.size || (item.type !== 'mention' && item.type !== 'reply') || !inThread(item.event, quiet))
       // The same choice as for push alerts: mentions and replies only from people the user follows.
@@ -682,6 +700,16 @@ export function useSocialActions() {
     return publish({ kind: REACTION, content, tags: [['e', target.id], ['p', target.pubkey], ['k', String(target.kind)], ...tags] });
   }
 
+  /** A relay of the author's where others can find what a tag points at. */
+  const writeHint = () => articleRelayHints(config.relayMetadata.relays.filter(r => r.write).map(r => r.url))[0] ?? SOCIAL_RELAYS[0];
+
+  async function publishPost(kind: number, content: string, tags: string[][]) {
+    const event = await publish({ kind, content, tags });
+    refreshFeed();
+    void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
+    return event;
+  }
+
   async function removeReactions(events: NostrEvent[]) {
     const ids = events.filter(event => event.kind === REACTION && event.pubkey === user?.pubkey).map(event => ['e', event.id]);
     if (ids.length) await publish({ kind: 5, content: '', tags: [...ids, ['k', String(REACTION)]] });
@@ -689,10 +717,18 @@ export function useSocialActions() {
 
   return {
     async post(content: string, extraTags: string[][] = []) {
-      const event = await publish({ kind: NOTE, content, tags: [...contentTags(content), ...extraTags] });
-      refreshFeed();
-      void queryClient.invalidateQueries({ queryKey: ['social', 'profile-feed'] });
-      return event;
+      return publishPost(NOTE, content, [...contentTags(content), ...extraTags]);
+    },
+    /** A thread (NIP-7D): a post with a title. */
+    thread: (title: string, content: string, extraTags: string[][] = []) =>
+      publishPost(THREAD, content, [['title', title.trim()], ...contentTags(`${title} ${content}`), ...extraTags]),
+    /** A shared file (NIP-94): the text describes it, `file` holds its tags. */
+    file: (description: string, file: string[][], extraTags: string[][] = []) =>
+      publishPost(FILE, description, [...file, ...contentTags(description), ...extraTags]),
+    /** A voice note (NIP-A0), or an answer to `parent` in voice. */
+    async voice(url: string, imeta: string[], parent?: NostrEvent) {
+      if (!parent) return publishPost(VOICE, url, [imeta, ['alt', 'Voice note']]);
+      return publish({ kind: VOICE_REPLY, content: url, tags: [...commentTags(parent, writeHint()), imeta, ['alt', 'Voice reply']] });
     },
     /** A post signed now to go out later: `at` (unix seconds) is its time. Not published here. */
     async signScheduled(content: string, extraTags: string[][], at: number) {
@@ -730,6 +766,8 @@ export function useSocialActions() {
       // Inside a community a reply stays in it: a NIP-22 comment under the community (NIP-72).
       const community = postCommunity(parent);
       if (community) return publish({ kind: COMMENT, content, tags: [...communityReplyTags(community, parent), ...mentions, ...extraTags] });
+      // Only plain posts take plain replies (NIP-10); everything else takes comments.
+      if (parent.kind !== NOTE) return publish({ kind: COMMENT, content, tags: [...commentTags(parent, writeHint()), ...mentions, ...extraTags] });
       const tags = [...replyTags(parent, user.pubkey), ...mentions, ...extraTags];
       const event = await publish({ kind: NOTE, content, tags });
       return event;
@@ -745,9 +783,7 @@ export function useSocialActions() {
     removeReactions,
     unlike: (reaction: NostrEvent) => removeReactions([reaction]),
     async repost(target: NostrEvent, lastRepostAt = 0) {
-      const hint = articleRelayHints(config.relayMetadata.relays.filter(r => r.write).map(r => r.url))[0] ?? SOCIAL_RELAYS[0];
-      const protectedNote = target.tags.some(([key]) => key === '-');
-      await publish({ kind: REPOST, created_at: Math.max(Math.floor(Date.now() / 1000), lastRepostAt + 1), content: protectedNote ? '' : JSON.stringify(target), tags: [['e', target.id, hint], ['p', target.pubkey], ['k', String(target.kind)]] });
+      await publish({ kind: target.kind === NOTE ? REPOST : GENERIC_REPOST, created_at: Math.max(Math.floor(Date.now() / 1000), lastRepostAt + 1), content: isProtected(target) ? '' : JSON.stringify(target), tags: [['e', target.id, writeHint()], ['p', target.pubkey], ['k', String(target.kind)]] });
       refreshFeed();
     },
     async quote(target: NostrEvent, content: string, reference: string, extraTags: string[][] = []) {
@@ -761,7 +797,7 @@ export function useSocialActions() {
       return event;
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
-      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, ZAP_GOAL, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, ZAP_GOAL, THREAD, VOICE, VOICE_REPLY, FILE, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
         throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);

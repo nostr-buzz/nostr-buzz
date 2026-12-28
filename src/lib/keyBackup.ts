@@ -80,13 +80,16 @@ export function nsecPubkey(nsec: string): string | undefined {
   }
 }
 
-/** Saves the key as a small text file. Returns the account's public key. */
-export function downloadKeyFile(nsec: string): string {
+/**
+ * Saves the key as a small text file: as it is, or `locked` with a password (ncryptsec, NIP-49).
+ * Returns the account's public key.
+ */
+export function downloadKeyFile(nsec: string, locked?: string): string {
   const pubkey = nsecPubkey(nsec);
   if (!pubkey) throw new Error('Invalid nsec key');
   const npub = nip19.npubEncode(pubkey);
-  const filename = `nostr-${location.hostname.replaceAll(/\./g, '-')}-${npub.slice(5, 9)}.nsec.txt`;
-  const url = URL.createObjectURL(new Blob([nsec], { type: 'text/plain; charset=utf-8' }));
+  const filename = `nostr-${location.hostname.replaceAll(/\./g, '-')}-${npub.slice(5, 9)}.${locked ? 'ncryptsec' : 'nsec'}.txt`;
+  const url = URL.createObjectURL(new Blob([locked ?? nsec], { type: 'text/plain; charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;

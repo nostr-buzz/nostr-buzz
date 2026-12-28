@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useChangeOwnList, useOwnList } from '@/hooks/useLists';
 import { t } from '@/lib/i18n';
+import { relayInfoQuery } from '@/lib/relayInfo';
 import {
   GROUP_ADMINS, GROUP_CHAT, GROUP_CREATE, GROUP_DELETE, GROUP_DELETE_EVENT, GROUP_EDIT, GROUP_INVITE, GROUP_JOIN, GROUP_LEAVE, GROUP_LIST, GROUP_MEMBERS, GROUP_META,
   GROUP_PUT_USER, GROUP_REMOVE_USER, groupEditTags, type GroupRef, groupKey, groupPeople, groupRelay, membership, newGroupId,
@@ -18,24 +19,8 @@ const latest = (events: NostrEvent[], kind: number) =>
   events.filter((event) => event.kind === kind).sort((a, b) => b.created_at - a.created_at)[0];
 
 /** The relay's own key (NIP-11 `self`): only it signs its groups' names and member lists. */
-function relaySelf(queryClient: QueryClient, relay: string, signal: AbortSignal): Promise<string | null> {
-  return queryClient.fetchQuery({
-    queryKey: ['relay-groups', 'self', relay],
-    staleTime: 24 * 60 * 60_000,
-    queryFn: async () => {
-      try {
-        const response = await fetch(relay.replace(/^wss:/, 'https:'), {
-          headers: { Accept: 'application/nostr+json' },
-          signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-        });
-        const info: unknown = await response.json();
-        const self = info && typeof info === 'object' ? (info as Record<string, unknown>).self : undefined;
-        return typeof self === 'string' && /^[0-9a-f]{64}$/.test(self) ? self : null;
-      } catch {
-        return null;
-      }
-    },
-  });
+async function relaySelf(queryClient: QueryClient, relay: string): Promise<string | undefined> {
+  return (await queryClient.fetchQuery(relayInfoQuery(relay)).catch(() => undefined))?.self;
 }
 
 /** Groups saved in the account's list (NIP-51, kind 10009). */
@@ -68,7 +53,7 @@ export function useRelayGroupDirectory(relay: string | undefined) {
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => {
       if (!relay) return [];
-      const self = await relaySelf(queryClient, relay, signal);
+      const self = await relaySelf(queryClient, relay);
       const events = await nostr.relay(relay).query(
         [{ kinds: [GROUP_META], ...(self ? { authors: [self] } : {}), limit: 300 }],
         { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) },
@@ -105,7 +90,7 @@ export function useRelayGroup(ref: GroupRef | undefined) {
     staleTime: 60_000,
     queryFn: async ({ signal }): Promise<GroupDetails> => {
       if (!ref) return { admins: [], members: [], member: false };
-      const self = await relaySelf(queryClient, ref.relay, signal);
+      const self = await relaySelf(queryClient, ref.relay);
       const filters: NostrFilter[] = [{ kinds: [GROUP_META, GROUP_ADMINS, GROUP_MEMBERS], '#d': [ref.id], ...(self ? { authors: [self] } : {}), limit: 9 }];
       if (me) filters.push({ kinds: [GROUP_PUT_USER, GROUP_REMOVE_USER], '#h': [ref.id], '#p': [me], limit: 20 });
       const events = await nostr.relay(ref.relay).query(filters, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });

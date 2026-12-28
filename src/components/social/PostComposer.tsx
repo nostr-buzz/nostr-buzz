@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Pencil, Smile, Split, Target, X } from 'lucide-react';
+import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, Heading, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Mic, Paperclip, Pencil, RotateCcw, ShieldCheck, Smile, Split, Target, Trash2, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, type RefObject, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -37,6 +37,9 @@ import { isActive, OWN_TIER_D } from '@/lib/social/subscriptions';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { useVoiceRecorder, type VoiceInfo, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import { VoiceRecordingBar, VoiceReviewBar } from '@/components/media/VoiceBars';
+import { Input } from '@/components/ui/input';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
@@ -49,7 +52,8 @@ import { ZapSplitChip, ZapSplitEditor } from '@/components/social/ZapSplitEditor
 import { type GoalDraft, MAX_NEW_GOAL_SATS, NEW_GOAL } from '@/lib/social/goals';
 import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
 import { type SplitDraft, zapSplitTags } from '@/lib/social/zapSplits';
-import type { Community } from '@/lib/social/communities';
+import { type Community, postCommunity } from '@/lib/social/communities';
+import { MAX_VOICE_NOTE_SECONDS } from '@/lib/social/postKinds';
 import { readCustomEmoji } from '@/lib/customEmoji';
 import {
   type DraftMedia,
@@ -69,7 +73,7 @@ import { altTextOf, withAltText } from '@/lib/media/altText';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { editableMedia, prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
-import { displayName } from '@/lib/format';
+import { displayName, formatBytes } from '@/lib/format';
 import { activeMentionQuery, type Mention } from '@/lib/mentions';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
@@ -225,6 +229,18 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const [splitting, setSplitting] = useState(false);
   // Where the people in a split can be found: a relay that holds profiles.
   const splitRelay = useDiscoveryRelays()[0] ?? '';
+  /** A thread's title (NIP-7D); unset makes a plain post. */
+  const [title, setTitle] = useState<string | null>(restored?.title ?? null);
+  /** A file being shared (NIP-94), with its tags once it is uploaded. */
+  const [shared, setShared] = useState<{ name: string; size: number; tags?: string[][] } | null>(null);
+  /** NIP-70: relays take the post only from its author. */
+  const [guarded, setGuarded] = useState(false);
+  /** A voice note on its way out, kept to try again if it does not get there. */
+  const [voiceNote, setVoiceNote] = useState<{ file: File; info: VoiceInfo }>();
+  const [canRecord] = useState(voiceRecordingSupported);
+  const voice = useVoiceRecorder((file, info) => void sendVoice({ file, info }), MAX_VOICE_NOTE_SECONDS);
+  const speaking = voice.phase !== 'idle' || voiceNote !== undefined;
+  const sharedRef = useRef<HTMLInputElement>(null);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const savedCount = usePostDrafts(allowDrafts ? owner : undefined).length + useScheduledPosts(allowDrafts ? owner : undefined).length;
   const [busy, setBusy] = useState(false);
@@ -265,7 +281,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     };
   }, [inDialog]);
 
-  const dirty = (text.trim().length > 0 && text !== (restored ? initialText : initial.text)) || attachments.length > 0 || poll !== null || goal !== null;
+  const dirty = (text.trim().length > 0 && text !== (restored ? initialText : initial.text)) || attachments.length > 0 || poll !== null || goal !== null
+    || !!title?.trim() || shared !== null || speaking;
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -273,6 +290,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const snapshot = (): PostDraft => ({
     id: draftId ?? crypto.randomUUID(),
     text: encodePostMentions(text, mentions),
+    ...(title?.trim() ? { title } : {}),
     media: attachments.flatMap(item => item.uploaded ? [{ url: item.uploaded.url, tags: item.uploaded.tags, name: item.name, type: item.type }] : []),
     emojis: emoji.tags(text),
     savedAt: Date.now(),
@@ -288,7 +306,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     if (!autosaveOwner) return;
     const timer = setTimeout(() => saveAutosave(autosaveOwner, latest.current()), 400);
     return () => clearTimeout(timer);
-  }, [autosaveOwner, text, mentions, attachments, draftId]);
+  }, [autosaveOwner, text, title, mentions, attachments, draftId]);
   useEffect(() => () => {
     if (autosaveOwner) saveAutosave(autosaveOwner, latest.current());
   }, [autosaveOwner]);
@@ -375,6 +393,37 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     }
   };
 
+  const shareFile = async (file: File) => {
+    if (busy || uploadLock.current) return;
+    if (file.size > MAX_MEDIA_BYTES.file) {
+      toast({ title: t('Attachment too large'), description: t('Choose a file up to 250 MB.') });
+      return;
+    }
+    uploadLock.current = true;
+    setUploading(true);
+    setShared({ name: file.name, size: file.size });
+    try {
+      const ready = await prepareUpload(file, { videos: chatSettings.compressVideos });
+      const [uploaded, size] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready).catch(() => undefined)]);
+      const url = sanitizeUrl(uploaded.find(([name]) => name === 'url')?.[1]);
+      if (!url) throw new Error(t('The upload server returned an invalid media link.'));
+      const tags = [
+        ['url', url], ['m', (ready.type || 'application/octet-stream').split(';')[0].toLowerCase()],
+        ...uploaded.filter(([name, value]) => (name === 'x' || name === 'ox') && value),
+        ['size', String(ready.size)], ...(size ? [['dim', formatDim(size)]] : []),
+        ['name', ready.name.slice(0, 200)], ['alt', ready.name.slice(0, 200)],
+      ];
+      // Taken off while it was uploading: it stays off.
+      setShared(current => current && { ...current, name: ready.name, size: ready.size, tags });
+    } catch (error) {
+      setShared(null);
+      toast({ title: t('Upload failed'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      uploadLock.current = false;
+      setUploading(false);
+    }
+  };
+
   // A GIF is a link, ready at once: nothing to upload. Its title is its description.
   const addGif = (gif: Gif) => {
     const { url, width, height } = gif.full;
@@ -403,13 +452,41 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     );
   }
 
+  async function sendVoice(note: { file: File; info: VoiceInfo }) {
+    if (busy) return;
+    setVoiceNote(note);
+    setBusy(true);
+    try {
+      const uploaded = await upload.mutateAsync(note.file);
+      const url = sanitizeUrl(uploaded.find(([name]) => name === 'url')?.[1]);
+      if (!url) throw new Error(t('The upload server returned an invalid media link.'));
+      const hash = uploaded.find(([name]) => name === 'x')?.[1];
+      const sent = await actions.voice(url, ['imeta', `url ${url}`, `m ${note.file.type}`, ...(hash ? [`x ${hash}`] : []),
+        `waveform ${note.info.waveform}`, `duration ${note.info.duration}`], replyTo);
+      setVoiceNote(undefined);
+      toast({
+        title: replyTo ? t('Replied') : t('Posted'),
+        action: <ToastAction altText={t('View post')} onClick={() => navigate(postRoute(sent))}>{t('View post')}</ToastAction>,
+      });
+      onDone?.();
+    } catch (error) {
+      toast({ title: t('Could not post'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const uploads = attachments.flatMap(item => item.uploaded ? [item.uploaded] : []);
-  const hasContent = text.trim().length > 0 || attachments.length > 0;
+  const hasContent = text.trim().length > 0 || attachments.length > 0 || shared !== null;
+  /** A post is one thing at a time: a poll, a goal, a thread or a file. */
+  const special = poll !== null || goal !== null || title !== null || shared !== null;
+  // Voice answers are comments (NIP-22): a plain post takes only written ones.
+  const canSpeak = canRecord && (allowDrafts || (!!replyTo && replyTo.kind !== NOTE && !postCommunity(replyTo)));
   const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
   const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
-  const canPost = hasContent && pollReady && goalReady && uploads.length === attachments.length && !busy && !uploading && (!exclusive || !!subscribers.data);
+  const canPost = hasContent && !speaking && pollReady && goalReady && (title === null || title.trim().length > 0) && (!shared || !!shared.tags) && uploads.length === attachments.length && !busy && !uploading && (!exclusive || !!subscribers.data);
   const open = inDialog || focused || busy || uploading || preview || text.trim().length > 0 || attachments.length > 0
-    || poll !== null || goal !== null || scheduleAt !== undefined || splits !== null || exclusive;
+    || special || guarded || speaking || scheduleAt !== undefined || splits !== null || exclusive;
   const paying = exclusive ? (subscribers.data ?? []).filter(member => isActive(member, nowSeconds())).length : 0;
 
   const insertText = (value: string, hashtag = false) => {
@@ -455,7 +532,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     const content = [written, ...uploads.map(item => item.url)].filter(Boolean).join('\n');
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
     const split = splits && allowDrafts ? zapSplitTags(splits, splitRelay) : [];
-    const tags = [...imeta, ...emoji.tags(text), ...split];
+    const guard = guarded && allowDrafts ? [['-']] : [];
+    const tags = [...imeta, ...emoji.tags(text), ...split, ...guard];
     let sent: NostrEvent | undefined;
     try {
       if (exclusive && allowDrafts) {
@@ -468,14 +546,16 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         toast(sent < total ? { title: t('Sent to subscribers'), description: tf('{n} copies did not go out.', { n: total - sent }) } : { title: t('Sent to subscribers') });
       } else if (poll && allowDrafts) {
         const endsAt = poll.days ? Math.floor(Date.now() / 1000) + poll.days * 86_400 : undefined;
-        await actions.poll(written, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split]);
+        await actions.poll(written, newPollTags({ options: poll.options, multiple: poll.multiple, endsAt, relays: [] }), [...emoji.tags(text), ...split, ...guard]);
       } else if (goal && allowDrafts) {
         const closedAt = goal.days ? Math.floor(Date.now() / 1000) + goal.days * 86_400 : undefined;
         // The first photo is the goal's picture; anything else stays in the text.
         const cover = uploads.find(item => item.tags.some(([name, value]) => name === 'm' && value?.startsWith('image/')));
         const description = [written, ...uploads.filter(item => item !== cover).map(item => item.url)].filter(Boolean).join('\n');
         await actions.goal(description, { title: text, sats: goal.sats, closedAt, image: cover?.url }, tags);
-      } else if (scheduleAt !== undefined && allowDrafts) {
+      } else if (title !== null && allowDrafts) sent = await actions.thread(title, content, tags);
+      else if (shared?.tags && allowDrafts) sent = await actions.file(written, shared.tags, tags);
+      else if (scheduleAt !== undefined && allowDrafts) {
         if (scheduleAt - Date.now() < 60_000) throw new Error(t('Choose a time in the future.'));
         const draft = snapshot();
         const event = await actions.signScheduled(content, tags, Math.floor(scheduleAt / 1000));
@@ -487,7 +567,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       else sent = await actions.post(content, tags);
       if (scheduleAt === undefined && !exclusive) {
         // A way straight to what was just sent, as on X.
-        const path = sent?.kind === NOTE ? postRoute(sent) : undefined;
+        const path = sent ? postRoute(sent) : undefined;
         toast({
           title: replyTo ? t('Replied') : t('Posted'),
           action: path ? <ToastAction altText={t('View post')} onClick={() => navigate(path)}>{t('View post')}</ToastAction> : undefined,
@@ -508,6 +588,9 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       setScheduleAt(undefined);
       setPoll(null);
       setGoal(null);
+      setTitle(null);
+      setShared(null);
+      setGuarded(false);
       setSplits(null);
       setExclusive(false);
       onDone?.();
@@ -524,6 +607,10 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     const opened = decodePostMentions(draft.text, queryClient);
     setText(opened.text);
     setMentions(opened.mentions);
+    setTitle(draft.title ?? null);
+    setPoll(null);
+    setGoal(null);
+    setShared(null);
     setMentionAt(undefined);
     setAttachments(fromDraft(draft.media));
     emoji.replace(readCustomEmoji(draft.emojis));
@@ -613,14 +700,18 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         <div className={cn('flex gap-3', inDialog && 'px-4 py-3')}>
           <UserAvatar pubkey={user.pubkey} className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
+            {title !== null && allowDrafts && (
+              <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} dir="auto" disabled={busy} autoFocus
+                placeholder={t('Title')} aria-label={t('Title')} className="mb-1 h-11 rounded-xl text-base font-semibold" />
+            )}
             {preview && text.trim() && (
               <section aria-label={t('Post preview')} className="min-h-16 py-2 text-lg leading-7">
                 <MessageText content={written} emojiTags={emoji.tags(text)} hashtags />
               </section>
             )}
-            <ScrollArea asChild className="w-full" hidden={preview}>
+            <ScrollArea asChild className="w-full" hidden={preview || speaking}>
               <textarea
-                hidden={preview}
+                hidden={preview || speaking}
                 disabled={busy}
                 ref={textareaRef}
                 // The composer opens because the user chose to write.
@@ -651,6 +742,23 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </ScrollArea>
+            {voice.phase === 'review' && voice.review ? (
+              <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
+            ) : voice.phase !== 'idle' ? (
+              <VoiceRecordingBar seconds={voice.seconds} live={voice.live} starting={voice.phase === 'starting'} max={MAX_VOICE_NOTE_SECONDS}
+                onCancel={voice.cancel} onStop={voice.stop} onSend={voice.send} />
+            ) : voiceNote && (
+              <div role="status" className="flex min-h-11 items-center gap-2 rounded-xl border ps-3 pe-1 text-sm">
+                {busy ? <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> : <Mic aria-hidden="true" className="size-4 shrink-0" />}
+                <span className="min-w-0 flex-1 truncate">{busy ? t('Uploading') : t('Not sent')}</span>
+                {!busy && (
+                  <>
+                    <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={() => void sendVoice(voiceNote)}><RotateCcw /> {t('Try again')}</Button>
+                    <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label={t('Delete recording')} onClick={() => setVoiceNote(undefined)}><Trash2 /></Button>
+                  </>
+                )}
+              </div>
+            )}
             {!preview && <MentionList id={mentionListId} people={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />}
 
             {editingMedia && (
@@ -723,6 +831,22 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             {poll && <PollEditor value={poll} onChange={setPoll} onRemove={() => setPoll(null)} disabled={busy} />}
             {goal && <GoalEditor value={goal} onChange={setGoal} onRemove={() => setGoal(null)} disabled={busy} />}
 
+            {shared && (
+              <div className="mt-2 flex min-h-12 items-center gap-3 rounded-xl border bg-muted/40 ps-3 pe-1 text-sm">
+                {shared.tags ? <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+                  : <Loader2 role="status" aria-label={t('Uploading')} className="size-4 shrink-0 motion-safe:animate-spin" />}
+                <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{shared.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(shared.size)}</span>
+                <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={busy} aria-label={t('Remove file')} onClick={() => setShared(null)}><X className="size-4" /></Button>
+              </div>
+            )}
+
+            {guarded && allowDrafts && (
+              <p role="status" className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <ShieldCheck aria-hidden="true" className="size-4 shrink-0" /> {t('Relays take it only from you.')}
+              </p>
+            )}
+
             {scheduleAt !== undefined && (
               <div className="mt-2">
                 <ScheduleChip at={scheduleAt} onEdit={() => setScheduling(true)} onClear={() => setScheduleAt(undefined)} />
@@ -766,6 +890,13 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
           event.target.value = '';
         }}
       />
+      <input ref={sharedRef} type="file" className="hidden" tabIndex={-1} aria-label={t('Share file')}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void shareFile(file);
+          event.target.value = '';
+        }}
+      />
       {open && <Footer data-composer-tools="" className={cn('flex flex-row flex-wrap items-center justify-start gap-1 border-t pt-2 sm:justify-start', inDialog ? 'px-4 pb-3' : 'ms-[3.25rem] mt-2 animate-in fade-in-0 slide-in-from-top-1 duration-200')}>
         <Button
           variant="ghost"
@@ -773,14 +904,14 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
           className={toolClass}
           title={t('Add photos or videos')}
           aria-label={t('Add photos or videos')}
-          disabled={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || uploading || busy || poll !== null}
+          disabled={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || uploading || busy || poll !== null || shared !== null || speaking}
           onClick={() => fileRef.current?.click()}
         >
           {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus className="size-5" />}
         </Button>
         <EmojiPicker onSelect={(token, definition) => { emoji.remember(definition); insertText(token); }}
-          onGif={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || poll !== null ? undefined : addGif}>
-          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label={t('Emoji, GIFs and stickers')} title={t('Emoji, GIFs and stickers')} disabled={busy || preview}>
+          onGif={attachments.length >= (goal ? 1 : MAX_ATTACHMENTS) || poll !== null || shared !== null || speaking ? undefined : addGif}>
+          <Button type="button" variant="ghost" size="icon" className={toolClass} aria-label={t('Emoji, GIFs and stickers')} title={t('Emoji, GIFs and stickers')} disabled={busy || preview || speaking}>
             <Smile />
           </Button>
         </EmojiPicker>
@@ -789,7 +920,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="icon" className={cn(toolClass, 'relative data-[state=open]:bg-amber-500/15')}
               aria-label={allowDrafts && savedCount > 0 ? `${t('More')}, ${tf('Drafts ({n})', { n: savedCount })}` : t('More')}
-              title={t('More')} disabled={busy}>
+              title={t('More')} disabled={busy || speaking}>
               <CirclePlus />
               {allowDrafts && savedCount > 0 && (
                 <span aria-hidden="true" className="absolute top-1 end-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4 font-bold text-primary-foreground tabular-nums">
@@ -803,21 +934,36 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
               if (keepFocus.current) event.preventDefault();
               keepFocus.current = false;
             }}>
+            {canSpeak && (
+              <ToolItem icon={Mic} label={t('Record voice')} disabled={hasContent || special || scheduleAt !== undefined || splits !== null || guarded || exclusive}
+                onSelect={() => void voice.start().catch((error: unknown) => toast({ title: t('Could not record'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' }))} />
+            )}
             {allowDrafts && (
               <>
+                <ToolItem icon={Heading} label={title !== null ? t('Remove title') : t('Add title')} on={title !== null}
+                  disabled={scheduleAt !== undefined || exclusive || poll !== null || goal !== null || shared !== null}
+                  onSelect={() => {
+                    keepFocus.current = title === null;
+                    setTitle(title === null ? '' : null);
+                  }} />
+                <ToolItem icon={Paperclip} label={t('Share file')} on={shared !== null}
+                  disabled={scheduleAt !== undefined || exclusive || special || attachments.length > 0 || uploading}
+                  onSelect={() => sharedRef.current?.click()} />
                 <ToolItem icon={ListChecks} label={poll ? t('Remove poll') : t('Add poll')} on={poll !== null}
-                  disabled={attachments.length > 0 || scheduleAt !== undefined || goal !== null || exclusive}
+                  disabled={attachments.length > 0 || scheduleAt !== undefined || goal !== null || title !== null || shared !== null || exclusive}
                   onSelect={() => setPoll(poll ? null : NEW_POLL)} />
                 <ToolItem icon={Target} label={goal ? t('Remove goal') : t('Add zap goal')} on={goal !== null}
-                  disabled={attachments.length > 1 || scheduleAt !== undefined || poll !== null || exclusive}
+                  disabled={attachments.length > 1 || scheduleAt !== undefined || poll !== null || title !== null || shared !== null || exclusive}
                   onSelect={() => setGoal(goal ? null : NEW_GOAL)} />
                 <ToolItem icon={CalendarClock} label={t('Schedule post')} on={scheduleAt !== undefined}
-                  disabled={poll !== null || goal !== null || exclusive}
+                  disabled={special || guarded || exclusive}
                   onSelect={() => setScheduling(true)} />
                 <ToolItem icon={Split} label={t('Split zaps')} on={splits !== null} disabled={exclusive} onSelect={() => setSplitting(true)} />
+                <ToolItem icon={ShieldCheck} label={t('Protected')} on={guarded} disabled={exclusive || scheduleAt !== undefined}
+                  onSelect={() => setGuarded(!guarded)} />
                 {tiers.length > 0 && (
                   <ToolItem icon={Lock} label={t('Subscribers only')} on={exclusive}
-                    disabled={poll !== null || goal !== null || scheduleAt !== undefined || splits !== null}
+                    disabled={special || guarded || scheduleAt !== undefined || splits !== null}
                     onSelect={() => setExclusive(!exclusive)} />
                 )}
                 <DropdownMenuSeparator className="mx-1" />

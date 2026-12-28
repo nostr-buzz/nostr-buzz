@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellOff, BellRing, Copy, Flag, ListPlus, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Tag, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellOff, BellRing, Bot, Copy, Flag, ListPlus, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Tag, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -47,12 +47,15 @@ import { conversationRoute } from '@/lib/dm/conversation';
 import { setSocialReplyDraft } from '@/lib/drafts';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
+import { profileExtras } from '@/lib/profileExtras';
 import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, replyInfo, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { ZAP_GOAL } from '@/lib/social/goals';
 import { isDrawnKind } from '@/lib/social/drawnKinds';
 import { imetaMedia, mediaPostText } from '@/lib/social/media';
+import { isProtected, parseVoiceNote, threadAnswerTo, threadTitle } from '@/lib/social/postKinds';
+import { PostAttachment } from '@/components/social/PostAttachment';
 import { PollView } from '@/components/social/Poll';
 import { GoalView } from '@/components/social/Goal';
 import { PostTranslation } from '@/components/social/PostTranslation';
@@ -68,6 +71,8 @@ import { t, tf } from '@/lib/i18n';
 import { useReminder } from '@/lib/reminders';
 import { formatPostTime } from '@/lib/social/postQueue';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
+const HEX64 = /^[0-9a-f]{64}$/;
+
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
 function isInteractive(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('a, button, video, audio, [role="menuitem"], [role="dialog"], [role="slider"], input, textarea');
@@ -143,7 +148,12 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const mediaPost = useMemo(() => mediaPostText(event), [event]);
   const warning = contentWarning(event);
   const [revealed, setRevealed] = useState(false);
-  const replyTo = isReply(event) ? event.tags.find(([name]) => name === 'p')?.[1] : undefined;
+  // In a thread, the answer someone meant to answer names its author on the `q` tag.
+  const meant = threadAnswerTo(event) ? event.tags.find(([name]) => name === 'q')?.[3] : undefined;
+  const replyTo = meant && HEX64.test(meant) ? meant
+    : isReply(event) || event.tags.some(([name]) => name === 'E') ? event.tags.find(([name, value]) => name === 'p' && HEX64.test(value ?? ''))?.[1] : undefined;
+  const voice = parseVoiceNote(event);
+  const title = mediaPost?.title || threadTitle(event);
   const community = postCommunity(event);
   const focus = variant === 'focus';
 
@@ -190,6 +200,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             {verified && metadata?.nip05 && (
               <span className="min-w-0 shrink-[4] truncate text-muted-foreground" dir="ltr">{prettyNip05(metadata.nip05)}</span>
             )}
+            {profileExtras(author.data?.event).bot && <Bot className="size-4 shrink-0 text-muted-foreground" aria-label={t('Bot')} />}
             {!focus && (
               <>
                 <span className="shrink-0 text-muted-foreground" aria-hidden="true">
@@ -221,8 +232,8 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             </button>
           ) : (
             <>
-            {mediaPost?.title && <p dir="auto" className={cn('mt-0.5 font-semibold break-words', focus ? 'text-xl' : 'text-base')}>{mediaPost.title}</p>}
-            <MessageText
+            {title && <p dir="auto" className={cn('mt-0.5 font-semibold break-words', focus ? 'text-xl' : 'text-base')}>{title}</p>}
+            {!voice && <MessageText
               content={mediaPost?.text ?? event.content} emojiTags={event.tags}
               imageUrls={media.images}
               videoUrls={media.videos}
@@ -234,10 +245,11 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               clamp={!focus}
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
-            />
+            />}
+            <PostAttachment event={event} />
             </>
           )}
-          {(!warning || revealed) && <PostTranslation text={event.content} />}
+          {(!warning || revealed) && !voice && <PostTranslation text={event.content} />}
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
           {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
 
@@ -246,6 +258,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
               <RelativeTime seconds={event.created_at} />
               {madeWithOurClient(event.tags) && <> · {tf('via {client}', { client: 'nostr.buzz' })}</>}
+              {isProtected(event) && <> · {t('Protected')}</>}
             </p>
           )}
           {focus && <EngagementSummary stats={postStats} />}
@@ -590,6 +603,8 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   }
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('Post not found')}</p>;
   const media = imetaMedia(event);
+  const title = threadTitle(event);
+  const voice = parseVoiceNote(event);
   return (
     <div
       onClick={(clickEvent) => {
@@ -611,8 +626,10 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <SocialBlockMenu pubkey={event.pubkey} className="ms-auto -me-1.5 pointer-coarse:-my-2.5" />
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
-      {isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {title && <p dir="auto" className="mt-1 text-sm font-semibold break-words">{title}</p>}
+      {voice ? null : isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
         : <p dir="auto" className="mt-1 line-clamp-3 text-sm text-muted-foreground">{event.tags.find(([name]) => name === 'alt')?.[1] ?? tf('Nostr event, kind {kind}', { kind: event.kind })}</p>}
+      {!contentWarning(event) && <PostAttachment event={event} />}
       {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}
     </div>
   );

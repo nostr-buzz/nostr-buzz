@@ -48,6 +48,22 @@ export async function decryptLoginKey(ncryptsec: string, password: string): Prom
   return nip19.nsecEncode(decrypt(ncryptsec, password));
 }
 
+/**
+ * Locks a key with a password (NIP-49), for a copy to keep. The password is needed to open it
+ * again. Slow on purpose, so guessing passwords is too.
+ */
+export async function encryptLoginKey(nsec: string, password: string): Promise<string> {
+  const decoded = nip19.decode(nsec.trim());
+  if (decoded.type !== 'nsec') throw new Error('Invalid nsec key');
+  const { encrypt } = await import('nostr-tools/nip49');
+  try {
+    // 0x02: this app does not track how the key was handled before.
+    return encrypt(decoded.data, password, 16, 0x02);
+  } finally {
+    decoded.data.fill(0);
+  }
+}
+
 const KEY_IN_TEXT = /\b(?:nsec1[02-9ac-hj-np-z]{58}|ncryptsec1[02-9ac-hj-np-z]{150,})\b|\bbunker:\/\/\S+/i;
 
 /** The first key or bunker link in a key file's text, or undefined. */

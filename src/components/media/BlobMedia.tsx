@@ -7,6 +7,8 @@ import { useBlobUrl, useNearViewport, usePictureKind } from '@/hooks/useBlobUrl'
 import { type BlobKind, fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
 import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
+import { formatBytes } from '@/lib/format';
+import type { Waveform } from '@/lib/media/waveform';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -280,7 +282,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, onE
 }
 
 /** Audio in a post or chat link: the player downloads it into memory on the first play. */
-export function BlobAudio({ src, framed = true }: { src: string; framed?: boolean }) {
+export function BlobAudio({ src, framed = true, waveform }: { src: string; framed?: boolean; waveform?: Waveform }) {
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'audio', started);
   return (
@@ -292,6 +294,7 @@ export function BlobAudio({ src, framed = true }: { src: string; framed?: boolea
       onRequestLoad={() => (started ? media.retry() : setStarted(true))}
       name={fileNameFor(src)}
       seed={src}
+      waveform={waveform}
       className={framed ? 'rounded-2xl border bg-muted/40 p-2.5' : 'py-0.5'}
     />
   );
@@ -299,22 +302,52 @@ export function BlobAudio({ src, framed = true }: { src: string; framed?: boolea
 
 const ARCHIVE = /\.(?:zip|rar|7z|gz|tar)$/i;
 
+/** The downloaded file has the sha256 its post gives. */
+async function matchesHash(blobUrl: string, hash: string): Promise<boolean> {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await (await fetch(blobUrl)).arrayBuffer());
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') === hash;
+  } catch {
+    return false;
+  }
+}
+
 /** A file link in a post: downloads into memory (with progress) and saves under its own name. */
-export function RemoteFileCard({ src, framed = true }: { src: string; framed?: boolean }) {
-  const name = fileNameFor(src);
+export function RemoteFileCard({ src, framed = true, file }: {
+  src: string;
+  framed?: boolean;
+  /** What its post says about it: a name, a size in bytes, and a sha256 the download must match. */
+  file?: { name?: string; size?: number; hash?: string };
+}) {
+  const name = file?.name ?? fileNameFor(src);
+  const hash = file?.hash;
+  const [changed, setChanged] = useState(false);
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'file', started);
   const saved = useRef(false);
 
-  // Save as soon as the download finishes (once).
+  const url = media.src;
+  // Save as soon as the download finishes (once), if it is the file the post names.
   useEffect(() => {
-    if (started && media.src && !saved.current) {
+    if (!started || !url || saved.current) return;
+    if (!hash) {
       saved.current = true;
-      saveBlobUrl(media.src, name);
+      saveBlobUrl(url, name);
+      return;
     }
-  }, [started, media.src, name]);
+    let stopped = false;
+    void matchesHash(url, hash).then(same => {
+      if (stopped || saved.current) return;
+      if (!same) return setChanged(true);
+      saved.current = true;
+      saveBlobUrl(url, name);
+    });
+    return () => { stopped = true; };
+  }, [started, url, name, hash]);
 
-  const status = media.error
+  const status = changed
+    ? t('This file was changed. Not saved.')
+    : media.error
     ? t('Could not download. Tap to retry.')
     : media.src
       ? t('Downloaded. Tap to save again.')
@@ -322,11 +355,12 @@ export function RemoteFileCard({ src, framed = true }: { src: string; framed?: b
         ? media.progress !== undefined
           ? tf('Downloading {percent}%', { percent: Math.round(media.progress * 100) })
           : t('Downloading…')
-        : t('Tap to download');
+        : file?.size ? `${formatBytes(file.size)} · ${t('Tap to download')}` : t('Tap to download');
 
   return (
     <button
       type="button"
+      disabled={changed}
       onClick={() => {
         if (media.src) saveBlobUrl(media.src, name);
         else if (started) media.retry();

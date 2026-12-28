@@ -55,6 +55,9 @@ export const DESKTOP_DOWNLOADS: Record<DesktopPlatform, string> = {
   linux: `${DESKTOP_RELEASES_URL}/download/nostr.buzz-linux.AppImage`,
 };
 
+/** The latest Android app, under a name that stays the same too. */
+export const ANDROID_DOWNLOAD = `${DESKTOP_RELEASES_URL}/download/nostr.buzz-android.apk`;
+
 /** True inside the desktop app. */
 export function isDesktopApp(): boolean {
   return typeof window !== 'undefined' && window.nostrBuzzDesktop !== undefined;

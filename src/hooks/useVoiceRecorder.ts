@@ -77,7 +77,7 @@ function levelMeter(stream: MediaStream): { read: () => number; close: () => voi
  * throw it away. The microphone is released as soon as recording ends, and also if the chat
  * closes mid-recording (nothing is sent then).
  */
-export function useVoiceRecorder(onRecorded: (file: File, voice: VoiceInfo) => void) {
+export function useVoiceRecorder(onRecorded: (file: File, voice: VoiceInfo) => void, maxSeconds = MAX_VOICE_SECONDS) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [seconds, setSeconds] = useState(0);
   /** The latest loudness readings, 0 to 1, oldest first. */
@@ -203,7 +203,7 @@ export function useVoiceRecorder(onRecorded: (file: File, voice: VoiceInfo) => v
     timerRef.current = setInterval(() => {
       const elapsed = Math.floor((Date.now() - startedAtRef.current) / 1000);
       setSeconds(elapsed);
-      if (elapsed >= MAX_VOICE_SECONDS) stop('review');
+      if (elapsed >= maxSeconds) stop('review');
     }, 250);
     meterTimerRef.current = setInterval(() => {
       const level = meterRef.current?.read() ?? 0;

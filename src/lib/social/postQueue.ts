@@ -21,6 +21,8 @@ export interface DraftMedia {
 export interface PostDraft {
   id: string;
   text: string;
+  /** Set when it is a thread (NIP-7D). */
+  title?: string;
   media: DraftMedia[];
   /** NIP-30 emoji tags used in the text. */
   emojis: string[][];
