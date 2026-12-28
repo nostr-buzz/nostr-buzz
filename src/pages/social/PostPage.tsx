@@ -11,6 +11,7 @@ import { FeedChunk, FeedEmpty } from '@/components/social/FeedList';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PostComposer } from '@/components/social/PostComposer';
 import { SocialHeader } from '@/components/social/SocialLayout';
+import { UnknownEvent } from '@/components/social/OpenWith';
 import { SpamFold } from '@/components/social/SpamFold';
 import { ThreadReplies } from '@/components/social/ThreadReplies';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,10 @@ import { useFollows } from '@/hooks/useFollows';
 import { usePostStats, useNote, useThread } from '@/hooks/useSocial';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
-import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
+import { entityOf } from '@/lib/social/appHandlers';
+import { ARTICLE_KIND, articleRelayHints, articleRoute, parseArticle } from '@/lib/social/articles';
+import { isDrawnKind } from '@/lib/social/drawnKinds';
+import { CHAT_CREATE, CHAT_MESSAGE, chatOf, publicChatRoute } from '@/lib/social/publicChats';
 import { EMOJI_PACK_KIND, notificationTarget, revisionAddress } from '@/lib/social/notificationTarget';
 import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes';
 import { ancestorsOf, FIRST_REPLIES, repliesByParent, replyTree, treeEvents } from '@/lib/social/thread';
@@ -75,6 +79,17 @@ export function PostPage({ id, relays = [] }: { id: string; relays?: string[] })
     return address
       ? <Navigate replace to={notificationTarget(address, relays).path} />
       : <PostFrame><FeedEmpty>{t('Original unavailable')}</FeedEmpty></PostFrame>;
+  }
+  const event = note.data;
+  // A public chat, or a message in one, opens in its room.
+  const room = event?.kind === CHAT_CREATE ? event.id : event?.kind === CHAT_MESSAGE ? chatOf(event) : undefined;
+  if (room) return <Navigate replace to={publicChatRoute(room, relays)} />;
+  if (event && !isDrawnKind(event.kind)) {
+    if (blocked.has(event.pubkey)) return <PostFrame><FeedEmpty>{t('You blocked this person.')}</FeedEmpty></PostFrame>;
+    const entity = entityOf(event, articleRelayHints(relays));
+    // Kinds with an address have pages by it, if this app has one for them.
+    return entity.type === 'naddr' ? <Navigate replace to={`/${entity.code}`} />
+      : <PostFrame title={t('Nostr event')}><UnknownEvent event={event} relays={articleRelayHints(relays)} /></PostFrame>;
   }
   return <NoteThread id={id} relays={relays} note={note} />;
 }

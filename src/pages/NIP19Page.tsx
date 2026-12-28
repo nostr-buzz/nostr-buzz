@@ -1,28 +1,33 @@
-import { ExternalLink } from 'lucide-react';
+import { useNostr } from '@nostrify/react';
+import { useQuery } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { lazy, Suspense } from 'react';
 
 import { PageLoading } from '@/components/PageLoading';
-import { BeeMark } from '@/components/brand/Brand';
+import { OpenWith, UnknownEvent } from '@/components/social/OpenWith';
+import { PostSkeleton } from '@/components/social/PostCard';
 import { SocialLayout } from '@/components/social/SocialLayout';
-import { Button } from '@/components/ui/button';
-import { PostPage } from './social/PostPage';
+import { useSocialRelays } from '@/hooks/useSocial';
+import { PostFrame, PostPage } from './social/PostPage';
 import { ArticlePage } from './social/ArticlePage';
 import { BadgePage } from './social/BadgePage';
 import PeoplePage from './social/PeoplePage';
 import NotFound from './NotFound';
 import { ProfilePage } from './ProfilePage';
 
+import { uniqueRelays } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
+import { articleRelayHints } from '@/lib/social/articles';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
 import { LISTING } from '@/lib/social/market';
 import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/relayGroups';
 import { LIVE_EVENT } from '@/lib/social/live';
 import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
-import { isPack, PEOPLE_LIST } from '@/lib/social/lists';
+import { isPack, latestByAddress, PEOPLE_LIST } from '@/lib/social/lists';
+import { queryRelays } from '@/lib/social/queryRelays';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
 const ListPage = lazy(() => import('./social/ListsPage').then(module => ({ default: module.ListPage })));
@@ -105,32 +110,29 @@ export function NIP19Page() {
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }
-      return <ExternalContent identifier={identifier} />;
+      return <ExternalContent {...decoded.data} code={identifier} />;
 
     default:
       return <NotFound />;
   }
 }
 
-/** Other addressable kinds can be opened in a general Nostr viewer. */
-function ExternalContent({ identifier }: { identifier: string }) {
+/** Other addressable kinds: what they say about themselves, and the apps that open them. */
+function ExternalContent({ kind, pubkey, identifier, relays = [], code }: { kind: number; pubkey: string; identifier: string; relays?: string[]; code: string }) {
+  const { nostr } = useNostr();
+  const sources = uniqueRelays([...articleRelayHints(relays), ...useSocialRelays()]);
+  const { data: event, isLoading } = useQuery({
+    queryKey: ['social', 'addressable', kind, pubkey, identifier, sources],
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => latestByAddress(
+      (await queryRelays(nostr, sources, [{ kinds: [kind], authors: [pubkey], '#d': [identifier], limit: 5 }], signal)).filter((item) => item.pubkey === pubkey),
+    )[0] ?? null,
+  });
   return (
-    <div className="chat-wallpaper flex min-h-dvh items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-3xl border bg-background p-8 text-center shadow-lg">
-        <BeeMark className="mx-auto size-16" />
-        <h1 className="mt-4 font-display text-2xl font-bold">{t('Nostr event')}</h1>
-        <p className="mt-2 text-muted-foreground">{t('Open it in a Nostr viewer.')}</p>
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button asChild className="rounded-full">
-            <a href={`https://njump.me/${encodeURIComponent(identifier)}`} target="_blank" rel="noopener noreferrer">
-              <ExternalLink /> {t('Open on njump.me')}
-            </a>
-          </Button>
-          <Button asChild variant="outline" className="rounded-full">
-            <Link to="/">{t('Back to chats')}</Link>
-          </Button>
-        </div>
-      </div>
-    </div>
+    <SocialLayout>
+      <PostFrame title={t('Nostr event')}>
+        {isLoading ? <PostSkeleton /> : event ? <UnknownEvent event={event} relays={articleRelayHints(relays)} /> : <OpenWith kind={kind} entity={{ type: 'naddr', code }} />}
+      </PostFrame>
+    </SocialLayout>
   );
 }

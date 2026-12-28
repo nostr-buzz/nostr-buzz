@@ -11,7 +11,10 @@ export const GROUP_CHAT = 9;
 export const GROUP_PUT_USER = 9000;
 export const GROUP_REMOVE_USER = 9001;
 export const GROUP_EDIT = 9002;
+export const GROUP_DELETE_EVENT = 9005;
 export const GROUP_CREATE = 9007;
+export const GROUP_DELETE = 9008;
+export const GROUP_INVITE = 9009;
 export const GROUP_JOIN = 9021;
 export const GROUP_LEAVE = 9022;
 export const GROUP_META = 39000;
@@ -41,6 +44,8 @@ export interface RelayGroup extends GroupRef {
   /** Join requests are ignored without an invite code. */
   closed: boolean;
   createdAt: number;
+  /** The relay's own tags for it, so an edit keeps what this app doesn't show. */
+  tags: string[][];
 }
 
 const tag = (event: NostrEvent, name: string) => event.tags.find(([key]) => key === name)?.[1];
@@ -70,6 +75,7 @@ export function parseGroup(event: NostrEvent, relay: string): RelayGroup | undef
     restricted: has(event, 'restricted'),
     closed: has(event, 'closed'),
     createdAt: event.created_at,
+    tags: event.tags,
   };
 }
 
@@ -134,4 +140,33 @@ export function membership(events: NostrEvent[], pubkey: string | undefined, adm
 /** A new group's id: short, random, and safe in any address. */
 export function newGroupId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Every detail of an edited group. The relay replaces them all, so pictures, subgroups and
+ * whatever else it had go along. `public` and `open` are what older relays read.
+ */
+export function groupEditTags(group: RelayGroup, { name, about, open }: { name: string; about: string; open: boolean }): string[][] {
+  const replaced = new Set(['d', 'name', 'about', 'closed', 'open', 'public', 'client', 'alt']);
+  return [
+    ['h', group.id],
+    ['name', name],
+    ...(about ? [['about', about]] : []),
+    ...group.tags.filter(([key]) => !replaced.has(key)),
+    ...(group.isPrivate ? [] : [['public']]),
+    [open ? 'open' : 'closed'],
+  ];
+}
+
+/** Messages without the deleted ones: by their author (kind 5), or by an admin (kind 9005, which the relay checks). */
+export function withoutDeleted(events: readonly NostrEvent[]): NostrEvent[] {
+  const byAdmins = new Set<string>();
+  const byAuthors = new Set<string>();
+  for (const event of events) {
+    if (event.kind !== 5 && event.kind !== GROUP_DELETE_EVENT) continue;
+    for (const [key, id] of event.tags) {
+      if (key === 'e') (event.kind === 5 ? byAuthors : byAdmins).add(event.kind === 5 ? `${event.pubkey}:${id}` : id);
+    }
+  }
+  return events.filter((event) => event.kind === GROUP_CHAT && !byAdmins.has(event.id) && !byAuthors.has(`${event.pubkey}:${event.id}`));
 }

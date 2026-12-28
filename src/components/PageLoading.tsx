@@ -144,7 +144,7 @@ const socialContent: Record<string, ReactNode> = {
     <Skeleton className="ms-auto h-9 w-20 rounded-full" /></div><Skeleton className="mx-4 my-3 h-5 w-36" /><FeedSkeleton /></>, '/social/bookmarks': <FeedSkeleton />, '/social/reads': <ArticleListSkeleton />,
   '/social/reads/write': <div className="space-y-6 p-6"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-11 w-full" /><Skeleton className="h-56 w-full" /></div>,
   '/social/people': <Rows round />, '/social/packs': <PackGridSkeleton />, '/social/communities': <Rows />,
-  '/social/groups': <Rows />, '/social/lists': <Rows />, '/social/badges': <Rows />,
+  '/social/groups': <Rows />, '/social/chats': <Rows />, '/social/lists': <Rows />, '/social/badges': <Rows />,
   '/social/rooms': <Rows round />,
   '/social/emojis': <EmojiPackSkeleton />, '/social/live': <StreamCardsSkeleton />,
   '/social/events': <EventsSkeleton />, '/social/market': <MarketSkeleton />, '/social/media': <PhotoSkeleton />,
@@ -153,7 +153,7 @@ const socialContent: Record<string, ReactNode> = {
 
 const tabbedPages = new Set([
   '/social/reads', '/social/explore', '/social/badges', '/social/people',
-  '/social/groups', '/social/lists', '/social/communities', '/social/media',
+  '/social/groups', '/social/chats', '/social/lists', '/social/communities', '/social/media',
   '/social/market', '/social/events', '/social/live', '/social/notifications', '/social/emojis',
 ]);
 
@@ -188,7 +188,7 @@ export function PageLoading({ shell = false }: { shell?: boolean }) {
     content = <CenterCard video={path.startsWith('/meeting/')} />;
   } else {
     const social = path.startsWith('/social');
-    const detail = path.startsWith('/social/groups/');
+    const detail = path.startsWith('/social/groups/') || path.startsWith('/social/chats/');
     let body = socialContent[path];
     if (detail) body = <GroupChatSkeleton />;
     if (path === '/social/notifications') {

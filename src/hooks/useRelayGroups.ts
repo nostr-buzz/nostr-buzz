@@ -1,15 +1,16 @@
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useChangeOwnList, useOwnList } from '@/hooks/useLists';
 import { t } from '@/lib/i18n';
 import {
-  GROUP_ADMINS, GROUP_CHAT, GROUP_CREATE, GROUP_EDIT, GROUP_JOIN, GROUP_LEAVE, GROUP_LIST, GROUP_MEMBERS, GROUP_META,
-  GROUP_PUT_USER, GROUP_REMOVE_USER, type GroupRef, groupKey, groupPeople, groupRelay, membership, newGroupId,
-  parseGroup, parseGroupList, previousTag, type RelayGroup,
+  GROUP_ADMINS, GROUP_CHAT, GROUP_CREATE, GROUP_DELETE, GROUP_DELETE_EVENT, GROUP_EDIT, GROUP_INVITE, GROUP_JOIN, GROUP_LEAVE, GROUP_LIST, GROUP_MEMBERS, GROUP_META,
+  GROUP_PUT_USER, GROUP_REMOVE_USER, groupEditTags, type GroupRef, groupKey, groupPeople, groupRelay, membership, newGroupId,
+  parseGroup, parseGroupList, previousTag, type RelayGroup, withoutDeleted,
 } from '@/lib/social/relayGroups';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -148,7 +149,7 @@ export function useRelayGroupChat(ref: GroupRef | undefined, member = false): Gr
     const show = (closed?: string, unreachable = false) => {
       clearTimeout(timer);
       timer = undefined;
-      setState({ key, messages: [...seen.values()].sort((a, b) => a.created_at - b.created_at), loading: false, closed, unreachable });
+      setState({ key, messages: withoutDeleted([...seen.values()]).sort((a, b) => a.created_at - b.created_at), loading: false, closed, unreachable });
     };
     // A relay that doesn't answer: said so, while it keeps trying in case it comes back.
     const slow = setTimeout(() => {
@@ -157,8 +158,8 @@ export function useRelayGroupChat(ref: GroupRef | undefined, member = false): Gr
     void (async () => {
       while (!signal.aborted) {
         try {
-          const filter = { kinds: [GROUP_CHAT], '#h': [id], limit: 200 };
-          for await (const message of nostr.relay(relay).req([filter], { signal })) {
+          const filters = [{ kinds: [GROUP_CHAT], '#h': [id], limit: 200 }, { kinds: [5, GROUP_DELETE_EVENT], '#h': [id], limit: 200 }];
+          for await (const message of nostr.relay(relay).req(filters, { signal })) {
             if (message[0] === 'EVENT') {
               seen.set(message[2].id, message[2]);
               // Several at once arrive together: shown once they have.
@@ -211,9 +212,15 @@ export function useSendGroupMessage(ref: GroupRef | undefined) {
   const send = useGroupSender();
   const { user } = useCurrentUser();
   return useMutation({
-    mutationFn: ({ content, recent }: { content: string; recent: NostrEvent[] }) => {
+    mutationFn: ({ content, recent, replyTo }: { content: string; recent: NostrEvent[]; replyTo?: NostrEvent }) => {
       if (!ref) throw new Error(t('Group not found.'));
-      return send(ref.relay, GROUP_CHAT, content, [['h', ref.id], ...previousTag(recent, user?.pubkey)]);
+      // An answer quotes the message it is for, as other group apps do (NIP-C7).
+      const quote = replyTo && nip19.neventEncode({ id: replyTo.id, author: replyTo.pubkey, kind: replyTo.kind, relays: [ref.relay] });
+      return send(ref.relay, GROUP_CHAT, quote ? `nostr:${quote}\n${content}` : content, [
+        ['h', ref.id],
+        ...(replyTo ? [['q', replyTo.id, ref.relay, replyTo.pubkey]] : []),
+        ...previousTag(recent, user?.pubkey),
+      ]);
     },
   });
 }
@@ -263,6 +270,51 @@ export function useCreateRelayGroup() {
       ]);
       await keep.mutateAsync({ group: ref, keep: true }).catch(() => undefined);
       return ref;
+    },
+  });
+}
+
+export type GroupChange =
+  | { type: 'message'; message: NostrEvent }
+  | { type: 'person'; pubkey: string; add: boolean }
+  | { type: 'edit'; group: RelayGroup; name: string; about: string; open: boolean }
+  | { type: 'invite'; code: string }
+  | { type: 'delete' };
+
+/** What a group's admins do: the relay checks who asks and refuses anyone else. One's own message needs no admin. */
+export function useManageRelayGroup(ref: GroupRef | undefined) {
+  const send = useGroupSender();
+  const { user } = useCurrentUser();
+  const keep = useKeepRelayGroup();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: GroupChange) => {
+      if (!ref) throw new Error(t('Group not found.'));
+      const h = ['h', ref.id];
+      switch (change.type) {
+        case 'message': {
+          const { id, pubkey, kind } = change.message;
+          await (pubkey === user?.pubkey
+            ? send(ref.relay, 5, '', [h, ['e', id], ['k', String(kind)]])
+            : send(ref.relay, GROUP_DELETE_EVENT, '', [h, ['e', id]]));
+          return;
+        }
+        case 'person':
+          await send(ref.relay, change.add ? GROUP_PUT_USER : GROUP_REMOVE_USER, '', [h, ['p', change.pubkey]]);
+          break;
+        case 'edit':
+          await send(ref.relay, GROUP_EDIT, '', groupEditTags(change.group, change));
+          break;
+        case 'invite':
+          await send(ref.relay, GROUP_INVITE, '', [h, ['code', change.code]]);
+          return;
+        case 'delete':
+          await send(ref.relay, GROUP_DELETE, '', [h]);
+          await keep.mutateAsync({ group: ref, keep: false }).catch(() => undefined);
+          void queryClient.invalidateQueries({ queryKey: ['relay-groups', 'directory', ref.relay] });
+          return;
+      }
+      refresh(queryClient, ref);
     },
   });
 }

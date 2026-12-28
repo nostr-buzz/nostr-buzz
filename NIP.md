@@ -777,3 +777,21 @@ URL, and `buzz-app-v1` (or `buzz-app-v1:<icon url>`).
 ## Buzz Connect browser pairing
 
 The phone/computer mode exchanges short-lived application messages inside existing NIP-17 kind 14 rumors, NIP-59 kind 13 seals and kind 1059 gift wraps (NIP-44). No new event kind is allocated. All keys are disposable session device keys; signed-in Nostr identities and the DM inbox are not used. The encrypted rumor content contains `protocol: buzz-connect-webrtc-v1`, the one-time invitation `secret`, `expires`, and `signal` (`join`, `offer`, `answer`, or `decline`). Offer and answer carry SDP; a receiver verifies the gift wrap, seal signature, rumor hash, sender binding, invitation, recipient and expiry before handling it. Gift wraps carry a NIP-40 expiration tag. The host explicitly compares a pairing code and approves the guest. After connection the signaling subscription is closed. Binary file data is transmitted only over WebRTC, not in Nostr events.
+
+## Public chats, labels and other apps
+
+No new event kinds.
+
+- **Public chats** follow [NIP-28](https://github.com/nostr-protocol/nips/blob/master/28.md): kind `40` makes a room, kind
+  `41` from the same key renames it, kind `42` is a message with marked `e` tags. Kinds `43` and `44` hide a message or a
+  person only for the account that signed them. The rooms a person keeps are in kind `10005` (NIP-51).
+- **Relay groups** follow [NIP-29](https://github.com/nostr-protocol/nips/blob/master/29.md). Admins delete messages
+  (`9005`), add and remove people (`9000`, `9001`), edit (`9002`), invite (`9009`) and delete the group (`9008`). An edit
+  carries every tag of the relay's kind `39000`, so nothing this app doesn't show is lost. A reply is a kind `9` message
+  with a `q` tag that starts with the `nostr:nevent1…` it answers.
+- **Labels** follow [NIP-32](https://github.com/nostr-protocol/nips/blob/master/32.md): kind `1985` in the `ugc`
+  namespace, one label per event. Only labels from the post's author, the account and people it follows are shown. A
+  `content-warning` label on a post itself folds it, like the NIP-36 tag.
+- **Kinds this app doesn't draw** show their `alt` text and the web apps that open them, from kind `31989`
+  recommendations by the account and people it follows, then kind `31990` announcements
+  ([NIP-89](https://github.com/nostr-protocol/nips/blob/master/89.md)). The `client` tag can be turned off in Settings.

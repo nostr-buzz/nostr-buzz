@@ -38,6 +38,7 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { setSharesClientTag, sharesClientTag } from '@/lib/clientTag';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
 import { useAppLock } from '@/hooks/useAppLock';
@@ -825,6 +826,7 @@ function SafetySection() {
   const mutedCount = words.length + hashtags.length;
   const [shareMetrics, setShareMetrics] = useSetting('shareMetrics');
   const [mutedOpen, setMutedOpen] = useState(false);
+  const [clientTag, setClientTag] = useState(sharesClientTag);
 
   return (
     <Section title={t('Privacy & safety')}>
@@ -848,6 +850,15 @@ function SafetySection() {
         description={t('Resized by the nostr.buzz server, so they load faster')}
         checked={smallPictures}
         onCheckedChange={setSmallPictures}
+      />
+      <SettingSwitch
+        label={t('Show app name')}
+        description={t('Your posts and messages say they come from nostr.buzz')}
+        checked={clientTag}
+        onCheckedChange={(share) => {
+          setSharesClientTag(share);
+          setClientTag(share);
+        }}
       />
       <SettingSwitch
         label={t('Share app speed')}

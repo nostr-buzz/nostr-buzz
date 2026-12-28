@@ -15,10 +15,28 @@ function clientName(): string | undefined {
   return hostname;
 }
 
+const HIDDEN = 'nostr-buzz:no-client-tag';
+
+/** Whether posts and messages say which app made them. Kept on this device; on unless turned off. */
+export function sharesClientTag(): boolean {
+  try {
+    return localStorage.getItem(HIDDEN) === null;
+  } catch {
+    return true;
+  }
+}
+
+export function setSharesClientTag(share: boolean): void {
+  try {
+    if (share) localStorage.removeItem(HIDDEN);
+    else localStorage.setItem(HIDDEN, '1');
+  } catch { /* Storage may be disabled: the tag stays on. */ }
+}
+
 /** Adds the NIP-89 `client` tag on the real site and in the desktop app (not on localhost or a bare IP). */
 export function withClientTag(tags: string[][]): string[][] {
   if (tags.some(([name]) => name === 'client')) return tags;
-  const name = clientName();
+  const name = sharesClientTag() ? clientName() : undefined;
   return name ? [...tags, ['client', name]] : tags;
 }
 

@@ -116,7 +116,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   const kind = identifier?.startsWith('naddr1') ? addressKind(identifier) : undefined;
   const readingArticle = kind === 30023;
   const activePath = kind === 30030 ? '/social/emojis' : kind === BADGE_DEFINITION ? '/social/badges' : kind === LIVE_EVENT ? '/social/live' : kind === VIDEO_ADDRESSABLE || kind === SHORT_VIDEO_ADDRESSABLE ? '/social/media' : kind === DATE_EVENT || kind === TIME_EVENT ? '/social/events' : kind === LISTING ? '/social/market' : readsIndex || writing || readingArticle ? '/social/reads'
-    : pathname.startsWith('/social/groups/') ? '/social/groups' : pathname.replace(/\/$/, '') || '/';
+    : /^\/social\/(?:groups\/|chats(?:\/|$))/.test(pathname) ? '/social/groups' : pathname.replace(/\/$/, '') || '/';
 
   useEffect(() => {
     if (writing) document.getElementById('article-title')?.focus({ preventScroll: true });

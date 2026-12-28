@@ -258,7 +258,10 @@ export function contentTags(content: string): string[][] {
 /** NIP-36: posts marked sensitive are folded until the reader opens them. */
 export function contentWarning(event: NostrEvent): string | undefined {
   const tag = event.tags.find(([name]) => name === 'content-warning');
-  return tag ? tag[1] || t('Sensitive content') : undefined;
+  if (tag) return tag[1] || t('Sensitive content');
+  // The same said as a label on the post itself (NIP-32).
+  const label = event.tags.find(([name, , space]) => name === 'l' && space === 'content-warning');
+  return label ? label[1] || t('Sensitive content') : undefined;
 }
 
 const LATIN = /[A-Za-z]/;

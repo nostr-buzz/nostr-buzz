@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellOff, BellRing, Copy, Flag, ListPlus, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellOff, BellRing, Copy, Flag, ListPlus, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Tag, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -20,6 +20,7 @@ import { AddReactionButton, SocialReactions } from '@/components/social/SocialRe
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { AddToListDialog, BookmarkMenuItem, PinMenuItem } from '@/components/social/Lists';
+import { LabelDialog, PostLabels } from '@/components/social/PostLabels';
 import { ReportDialog } from '@/components/social/ReportDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapButton } from '@/components/social/ZapButton';
@@ -50,6 +51,7 @@ import { displayName, prettyNip05 } from '@/lib/format';
 import { compactCount, contentWarning, isReply, NOTE, postRoute, replyInfo, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { ZAP_GOAL } from '@/lib/social/goals';
+import { isDrawnKind } from '@/lib/social/drawnKinds';
 import { imetaMedia, mediaPostText } from '@/lib/social/media';
 import { PollView } from '@/components/social/Poll';
 import { GoalView } from '@/components/social/Goal';
@@ -239,6 +241,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
           {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
 
+          {focus && <PostLabels event={event} />}
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
               <RelativeTime seconds={event.created_at} />
@@ -433,6 +436,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const [reporting, setReporting] = useState(false);
   const [reminding, setReminding] = useState(false);
   const [listing, setListing] = useState(false);
+  const [labeling, setLabeling] = useState(false);
   const reminder = useReminder(user?.pubkey, event.id);
   const mine = user?.pubkey === event.pubkey;
   // A thread is named by its first post, so muting works from any reply in it.
@@ -478,6 +482,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
               {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
             </DropdownMenuItem>
           )}
+          {user && <DropdownMenuItem onSelect={() => setLabeling(true)}><Tag /> {t('Labels')}</DropdownMenuItem>}
           {user && event.kind === NOTE && (
             <DropdownMenuItem onSelect={() => muteThread(threadId, !quiet)}>
               {quiet ? <Bell /> : <BellOff />} {quiet ? t('Unmute thread') : t('Mute thread')}
@@ -507,6 +512,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
       </DropdownMenu>
 
       {confirmDelete && <DeletePostDialog targets={[event]} relayHints={relayHints} onClose={() => setConfirmDelete(false)} />}
+      {labeling && <LabelDialog event={event} onClose={() => setLabeling(false)} />}
       {listing && <AddToListDialog pubkey={event.pubkey} onClose={() => setListing(false)} />}
       {reminding && user && (
         <RemindMeDialog owner={user.pubkey} target={event.id} body={event.content} url={postRoute(event)}
@@ -605,7 +611,8 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <SocialBlockMenu pubkey={event.pubkey} className="ms-auto -me-1.5 pointer-coarse:-my-2.5" />
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
-      <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+        : <p dir="auto" className="mt-1 line-clamp-3 text-sm text-muted-foreground">{event.tags.find(([name]) => name === 'alt')?.[1] ?? tf('Nostr event, kind {kind}', { kind: event.kind })}</p>}
       {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}
     </div>
   );
