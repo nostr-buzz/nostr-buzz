@@ -8,7 +8,8 @@ open tabs can still load their chunks, and switches `current` to it in one renam
 
 Usage: site-update.py [--force]   (--force reinstalls the branch head even if it is live)
 """
-import fcntl, gzip, json, os, shutil, subprocess, sys, tempfile
+import fcntl, filecmp, gzip, json, os, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 
 REPO = os.environ.get("SITE_REPO", "https://github.com/nostr-buzz/nostr-buzz.git")
 BRANCH = "site"
@@ -18,6 +19,7 @@ KEEP_RELEASES = 6        # folders kept on disk, the live one included
 CARRY_ASSETS_FROM = 3    # builds whose own /assets files stay reachable
 COMPRESS = (".js", ".css", ".html", ".json", ".svg", ".webmanifest", ".txt", ".xml", ".wasm", ".map")
 OWN_ASSETS = ".own-assets"
+WORKERS = 4              # files compressed at once; the other cores stay free for calls
 
 
 def log(message):
@@ -43,17 +45,35 @@ def live_sha():
         return None
 
 
+def compress(path):
+    # Under a temporary name first, so a run that is cut off never leaves half a file.
+    subprocess.run(["brotli", "-q", "11", "-f", "-o", path + ".br.tmp", path], check=True)
+    os.replace(path + ".br.tmp", path + ".br")
+    with open(path, "rb") as src, gzip.open(path + ".gz", "wb", compresslevel=9) as dst:
+        shutil.copyfileobj(src, dst)
+
+
 def precompress(root):
+    """Compress what the live build doesn't already hold, byte for byte, in compressed form."""
+    live = os.path.join(SITE, "current")
+    todo, reused = [], 0
     for folder, _, files in os.walk(root):
         for name in files:
             path = os.path.join(folder, name)
             if not name.endswith(COMPRESS) or os.path.getsize(path) < 1024:
                 continue
-            if not os.path.exists(path + ".br"):
-                subprocess.run(["brotli", "-q", "11", "-k", "-f", path], check=True)
-            if not os.path.exists(path + ".gz"):
-                with open(path, "rb") as src, gzip.open(path + ".gz", "wb", compresslevel=9) as dst:
-                    shutil.copyfileobj(src, dst)
+            old = os.path.join(live, os.path.relpath(path, root))
+            if all(os.path.isfile(old + end) for end in ("", ".br", ".gz")) and filecmp.cmp(path, old, shallow=False):
+                for end in (".br", ".gz"):
+                    os.link(old + end, path + end)
+                reused += 1
+            else:
+                todo.append(path)
+    # The largest first, so no long one is left alone at the end.
+    todo.sort(key=os.path.getsize, reverse=True)
+    with ThreadPoolExecutor(WORKERS) as pool:
+        list(pool.map(compress, todo))
+    return len(todo), reused
 
 
 def carry_assets(new_dir):
@@ -77,6 +97,7 @@ def carry_assets(new_dir):
 
 
 def install(sha):
+    started = time.monotonic()
     os.makedirs(GIT_DIR, exist_ok=True)
     if not os.path.exists(os.path.join(GIT_DIR, "HEAD")):
         subprocess.run(["git", "init", "-q", "--bare", GIT_DIR], check=True)
@@ -101,7 +122,7 @@ def install(sha):
         f.write("\n".join(own) + "\n")
     with open(os.path.join(tmp, ".commit"), "w") as f:
         f.write(sha + "\n")
-    precompress(tmp)
+    compressed, reused = precompress(tmp)
     carried = carry_assets(tmp) if own else 0
 
     name = f"{info.get('release') or info['version']}-{sha[:7]}"
@@ -116,7 +137,8 @@ def install(sha):
         os.remove(link)
     os.symlink(os.path.join("releases", name), link)
     os.replace(link, os.path.join(SITE, "current"))
-    log(f"live: {name} (version {info['version']}, {len(own)} assets, {carried} kept from earlier builds)")
+    log(f"live: {name} (version {info['version']}, {len(own)} assets, {carried} kept from earlier builds, "
+        f"{compressed} compressed, {reused} already were, {time.monotonic() - started:.0f}s)")
     prune(final)
 
 
