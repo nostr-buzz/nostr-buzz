@@ -36,6 +36,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      # No `cache: npm`: our runners keep npm's files, and fetching them from GitHub took minutes.
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: ${{ matrix.run }}
