@@ -4,12 +4,12 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Square, Trash2, Video, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
-import { AudioPlayer } from '@/components/media/AudioPlayer';
+import { VoiceRecordingBar, VoiceReviewBar } from '@/components/media/VoiceBars';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { VideoNoteRecorder } from '@/components/chat/VideoNoteRecorder';
 import { MentionSuggestions, PreviewText } from '@/components/chat/MentionSuggestions';
@@ -31,7 +31,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
-import { LIVE_BARS, MAX_VOICE_SECONDS, useVoiceRecorder, type VoiceRecording, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import { useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
@@ -44,7 +44,6 @@ import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { displayName, formatBytes, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
 import { editableMedia, videoCompressionSupported } from '@/lib/media/compress';
-import { decodeWaveform } from '@/lib/media/waveform';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
 import { foldText } from '@/lib/search';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
@@ -876,79 +875,5 @@ function PendingFiles({ files, onRemove, onReplace }: { files: File[]; onRemove:
       </Suspense>
     )}
     </>
-  );
-}
-
-/** The microphone's loudness right now, the newest bar at the end. */
-function LiveBars({ levels }: { levels: number[] }) {
-  const padded = [...Array.from({ length: Math.max(0, LIVE_BARS - levels.length) }, () => 0), ...levels.slice(-LIVE_BARS)];
-  return (
-    <span aria-hidden="true" className="flex h-7 min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
-      {padded.map((level, index) => (
-        <span
-          key={index}
-          className="w-[3px] shrink-0 rounded-full bg-red-500/80 transition-[height] duration-75 motion-reduce:transition-none"
-          style={{ height: `${Math.round(12 + 88 * level)}%` }}
-        />
-      ))}
-    </span>
-  );
-}
-
-function VoiceRecordingBar({
-  seconds,
-  live,
-  starting,
-  onCancel,
-  onStop,
-  onSend,
-}: {
-  seconds: number;
-  live: number[];
-  starting: boolean;
-  onCancel: () => void;
-  onStop: () => void;
-  onSend: () => void;
-}) {
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  const nearLimit = MAX_VOICE_SECONDS - seconds <= 15;
-  return (
-    <div className="flex items-center gap-1 md:gap-1.5">
-      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Cancel recording')} onClick={onCancel}>
-        <Trash2 className="size-5" />
-      </Button>
-      <div className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl border bg-card ps-4 pe-1 shadow-sm">
-        <span className="size-2.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" aria-hidden="true" />
-        <span role="status" aria-live="polite" className={cn('font-medium tabular-nums', nearLimit && 'text-destructive')}>
-          <span className="sr-only">{starting ? t('Starting…') : t('Recording')} </span>
-          {time}
-        </span>
-        {starting ? <span className="flex-1 truncate text-sm text-muted-foreground">{t('Starting…')}</span> : <LiveBars levels={live} />}
-        <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full" aria-label={t('Stop and listen')} disabled={starting} onClick={onStop}>
-          <Square className="size-3.5 fill-current" />
-        </Button>
-      </div>
-      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} disabled={starting} onClick={onSend}>
-        <SendHorizontal className="size-5" />
-      </Button>
-    </div>
-  );
-}
-
-/** Listen to a recording before sending it. */
-function VoiceReviewBar({ recording, onCancel, onSend }: { recording: VoiceRecording; onCancel: () => void; onSend: () => void }) {
-  const shape = decodeWaveform(recording.voice.waveform, String(recording.voice.duration));
-  return (
-    <div className="flex items-center gap-1 md:gap-1.5">
-      <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full text-destructive hover:text-destructive" aria-label={t('Delete recording')} onClick={onCancel}>
-        <Trash2 className="size-5" />
-      </Button>
-      <div className="min-w-0 flex-1 rounded-3xl border bg-card px-2 py-1.5 shadow-sm">
-        <AudioPlayer src={recording.url} waveform={shape} seed={recording.url} className="w-full" />
-      </div>
-      <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} onClick={onSend}>
-        <SendHorizontal className="size-5" />
-      </Button>
-    </div>
   );
 }

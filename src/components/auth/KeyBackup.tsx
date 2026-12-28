@@ -1,13 +1,15 @@
-import { Check, Copy, Download, Eye, EyeOff, KeyRound, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { Check, Copy, Download, Eye, EyeOff, KeyRound, Loader2, LockKeyhole, ShieldAlert } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 
 import { SetupPrompt } from '@/components/chat/SetupPrompt';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useToast } from '@/hooks/useToast';
 import { t } from '@/lib/i18n';
 import { downloadKeyFile } from '@/lib/keyBackup';
+import { encryptLoginKey } from '@/lib/loginInput';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,6 +21,7 @@ export function KeyBackupDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const { toast } = useToast();
   const [revealed, setRevealed] = useState(false);
   const [kept, setKept] = useState<'copied' | 'downloaded'>();
+  const [locking, setLocking] = useState(false);
   const nsec = backup.nsec;
   if (!nsec) return null;
 
@@ -26,6 +29,7 @@ export function KeyBackupDialog({ open, onOpenChange }: { open: boolean; onOpenC
     if (!next) {
       setRevealed(false);
       setKept(undefined);
+      setLocking(false);
     }
     onOpenChange(next);
   };
@@ -88,6 +92,13 @@ export function KeyBackupDialog({ open, onOpenChange }: { open: boolean; onOpenC
               </Button>
             )}
           </div>
+          {locking
+            ? <LockedCopy nsec={nsec} onSaved={() => { setKept('downloaded'); setLocking(false); }} />
+            : (
+              <Button variant="outline" className="h-11 w-full rounded-xl" onClick={() => setLocking(true)}>
+                <LockKeyhole /> {t('Lock with a password')}
+              </Button>
+            )}
           <p className="flex gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
             <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             {t('Never share it. Anyone with it can use your account.')}
@@ -100,6 +111,48 @@ export function KeyBackupDialog({ open, onOpenChange }: { open: boolean; onOpenC
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Shorter passwords are guessed too easily once someone has the file. */
+const MIN_PASSWORD = 8;
+
+/** A copy of the key that opens only with a password (NIP-49), saved as a file. */
+function LockedCopy({ nsec, onSaved }: { nsec: string; onSaved: () => void }) {
+  const { toast } = useToast();
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const mismatch = again.length > 0 && again !== password;
+  const ready = password.length >= MIN_PASSWORD && again === password && !busy;
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    try {
+      // Let the button show it is working: locking the key holds the page for a moment.
+      await new Promise(resolve => setTimeout(resolve, 50));
+      downloadKeyFile(nsec, await encryptLoginKey(nsec, password));
+      toast({ title: t('Locked key saved'), description: t('You need the password to open it.') });
+      onSaved();
+    } catch {
+      toast({ title: t('Download failed'), variant: 'destructive' });
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={event => void save(event)} className="space-y-2 rounded-xl border p-3">
+      <Input type="password" autoComplete="new-password" autoFocus value={password} onChange={event => setPassword(event.target.value)}
+        placeholder={t('Password (8 or more characters)')} aria-label={t('Password (8 or more characters)')} className="h-11 rounded-xl" />
+      <Input type="password" autoComplete="new-password" value={again} onChange={event => setAgain(event.target.value)}
+        placeholder={t('Password again')} aria-label={t('Password again')} aria-invalid={mismatch} className="h-11 rounded-xl" />
+      <p role="status" className={cn('text-xs', mismatch ? 'text-destructive' : 'text-muted-foreground')}>
+        {mismatch ? t("The passwords don't match.") : t('A lost password cannot be recovered.')}
+      </p>
+      <Button type="submit" variant="outline" className="h-11 w-full rounded-xl" disabled={!ready}>
+        {busy ? <Loader2 className="motion-safe:animate-spin" /> : <Download />} {t('Save locked key')}
+      </Button>
+    </form>
   );
 }
 

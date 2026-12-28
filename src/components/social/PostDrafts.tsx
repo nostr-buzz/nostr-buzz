@@ -38,8 +38,9 @@ export function ScheduleChip({ at, onEdit, onClear }: { at: number; onEdit: () =
 }
 
 function DraftText({ draft }: { draft: PostDraft }) {
-  return draft.text.trim()
-    ? <p dir="auto" className="line-clamp-3 text-[15px] break-words whitespace-pre-wrap">{draft.text.trim()}</p>
+  const words = [draft.title, draft.text].map(value => typeof value === 'string' ? value.trim() : '').filter(Boolean).join('\n');
+  return words
+    ? <p dir="auto" className="line-clamp-3 text-[15px] break-words whitespace-pre-wrap">{words}</p>
     : <p className="text-[15px] text-muted-foreground italic">{t('Photos or videos only')}</p>;
 }
 

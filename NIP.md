@@ -795,3 +795,8 @@ No new event kinds.
 - **Kinds this app doesn't draw** show their `alt` text and the web apps that open them, from kind `31989`
   recommendations by the account and people it follows, then kind `31990` announcements
   ([NIP-89](https://github.com/nostr-protocol/nips/blob/master/89.md)). The `client` tag can be turned off in Settings.
+
+## Notes on standard kinds
+
+- **Threads (NIP-7D):** an answer meant for another answer still sits under the thread (`E` and `e` name the root), and names the answer it is meant for with a `q` tag.
+- **Files (NIP-94):** kind 1063 events also carry a `name` tag with the file's own name, since upload servers name files by their hash.

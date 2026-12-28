@@ -32,6 +32,9 @@ function FeedRow({ service, added, full, onToggle }: { service: FeedService; add
           {service.personalized && (
             <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{t('For you')}</span>
           )}
+          {service.paid && (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{t('Paid')}</span>
+          )}
         </p>
         {service.about && <p className="line-clamp-2 text-sm text-muted-foreground" dir="auto">{service.about}</p>}
       </div>
@@ -52,7 +55,7 @@ function FeedRow({ service, added, full, onToggle }: { service: FeedService; add
   );
 }
 
-/** Pick custom feeds for Home: free feed services that answered requests in the last week. */
+/** Pick custom feeds for Home: feed services that answered requests in the last week. */
 export function FeedsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useCurrentUser();
   const { settings, updateSettings } = useChatSettings();
@@ -67,7 +70,7 @@ export function FeedsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     updateSettings({
       savedFeeds: added
         ? saved.filter((feed) => feed.a !== service.address)
-        : [...saved, { a: service.address, name: service.name, ...(service.personalized ? { personal: true } : {}) }],
+        : [...saved, { a: service.address, name: service.name, ...(service.personalized ? { personal: true, ...(service.encrypted ? { encrypted: true } : {}) } : {}) }],
     });
   };
 
@@ -76,7 +79,7 @@ export function FeedsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('Feeds')}</DialogTitle>
-          <DialogDescription>{t('Free feeds from services on Nostr')}</DialogDescription>
+          <DialogDescription>{t('Feeds from services on Nostr')}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {full && <p className="pb-2 text-sm text-muted-foreground">{tf('Up to {n} feeds on Home', { n: MAX_SAVED_FEEDS })}</p>}

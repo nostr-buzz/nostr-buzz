@@ -88,6 +88,12 @@ function useNetworkNotes(directAuthors: string[], widerAuthors: string[], tag?: 
   return { visible, isLoading: live.isLoading };
 }
 
+/** What a generic repost can be found by: a title, or the words of the post inside. */
+function repostWords(event: NostrEvent): string | undefined {
+  const original = genericRepost(event)?.embedded;
+  return original && ('title' in original ? original.title : original.event.content);
+}
+
 function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
   directAuthors: string[]; widerAuthors: string[]; tag?: string; needle: string; loading: boolean;
 }) {
@@ -102,7 +108,7 @@ function NetworkPosts({ directAuthors, widerAuthors, tag, needle, loading }: {
       if ((!direct.has(e.pubkey) && !wider.has(e.pubkey)) || isReply(e)) continue;
       if (!tag && needle) {
         const content = e.kind === REPOST ? repostedEvent(e)?.content
-          : e.kind === GENERIC_REPOST ? genericRepost(e)?.embedded?.title
+          : e.kind === GENERIC_REPOST ? repostWords(e)
           : e.kind === EMOJI_PACK_KIND ? feedPack(e)?.title : e.content;
         if (!content?.toLowerCase().includes(needle)) continue;
       }

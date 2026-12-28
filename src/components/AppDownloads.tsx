@@ -1,8 +1,9 @@
 import { Globe } from 'lucide-react';
 import { useState, type ComponentType } from 'react';
 
-import { AppleIcon, LinuxIcon, WindowsIcon } from '@/components/brand/PlatformIcons';
+import { AndroidIcon, AppleIcon, LinuxIcon, WindowsIcon } from '@/components/brand/PlatformIcons';
 import {
+  ANDROID_DOWNLOAD,
   DESKTOP_DOWNLOADS,
   DESKTOP_RELEASES_URL,
   desktopPlatform,
@@ -13,7 +14,7 @@ import { t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 interface Place {
-  id: DesktopPlatform | 'web';
+  id: DesktopPlatform | 'android' | 'web';
   name: string;
   detail: string;
   href: string;
@@ -24,16 +25,22 @@ const PLACES: Place[] = [
   { id: 'mac', name: 'Mac', detail: 'macOS 12+', href: DESKTOP_DOWNLOADS.mac, Icon: AppleIcon },
   { id: 'windows', name: 'Windows', detail: 'Windows 10+', href: DESKTOP_DOWNLOADS.windows, Icon: WindowsIcon },
   { id: 'linux', name: 'Linux', detail: 'AppImage', href: DESKTOP_DOWNLOADS.linux, Icon: LinuxIcon },
+  { id: 'android', name: 'Android', detail: 'APK', href: ANDROID_DOWNLOAD, Icon: AndroidIcon },
   { id: 'web', name: 'Web', detail: 'nostr.buzz', href: WEBSITE_URL, Icon: Globe },
 ];
 
+/** The one of these places this device is. */
+function thisDevice(): Place['id'] | undefined {
+  return desktopPlatform() ?? (/Android/i.test(navigator.userAgent) ? 'android' : undefined);
+}
+
 /**
- * Everywhere nostr.buzz runs, in one row: the desktop apps, each a direct download of its
- * latest version, and the site. On phones only the icons show. The one for this computer
+ * Everywhere nostr.buzz runs, in one row: the desktop and Android apps, each a direct download of its
+ * latest version, and the site. On phones only the icons show. The one for this device
  * stands out.
  */
 export function AppDownloads({ className, allDownloads = false }: { className?: string; allDownloads?: boolean }) {
-  const [here] = useState(desktopPlatform);
+  const [here] = useState(thisDevice);
 
   return (
     <div className={cn('flex flex-col items-center gap-2', className)}>

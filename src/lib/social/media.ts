@@ -4,6 +4,7 @@ import { nip19 } from 'nostr-tools';
 import { formatDim, type MediaSize, parseDim } from '@/lib/media/dimensions';
 import { isHls } from '@/lib/media/hls';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { FILE, parseSharedFile } from '@/lib/social/postKinds';
 
 /** NIP-68 picture post. */
 export const PICTURE = 20;
@@ -102,6 +103,13 @@ export function parseMediaPost(event: NostrEvent): MediaPost | undefined {
  * video links (spelled as its imeta tags spell them), which the note turns into media.
  */
 export function mediaPostText(event: NostrEvent): { title: string; text: string } | undefined {
+  const file = parseSharedFile(event);
+  if (file) {
+    // A shared photo or video reads as a post with that photo or video in it.
+    const url = event.tags.find(([name]) => name === 'url')?.[1] ?? '';
+    const shown = /^(?:image|video)\//.test(file.mime) && !event.content.includes(url);
+    return { title: '', text: [event.content.trim(), shown && url].filter(Boolean).join('\n') };
+  }
   const post = parseMediaPost(event);
   if (!post) return;
   const written = event.tags.filter(([name]) => name === 'imeta').flatMap((tag) => imetaFields(tag).get('url')?.[0] ?? []);
@@ -183,7 +191,9 @@ export function imetaMedia(event: Pick<NostrEvent, 'kind' | 'tags'>): PostMedia 
   const posters = new Map<string, string>();
   const sizes = new Map<string, MediaSize>();
   const alts = new Map<string, string>();
-  for (const tag of event.tags) {
+  // A shared file (NIP-94) says in its own tags what a post says in `imeta`.
+  const described = event.kind === FILE ? [['imeta', ...event.tags.map(([name, value]) => `${name} ${value}`)]] : event.tags;
+  for (const tag of described) {
     if (tag[0] !== 'imeta') continue;
     const fields = new Map(tag.slice(1).map((field) => [field.slice(0, field.indexOf(' ')), field.slice(field.indexOf(' ') + 1)]));
     const url = fields.get('url');

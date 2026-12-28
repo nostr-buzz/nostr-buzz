@@ -67,6 +67,7 @@ import { TIMER_OPTIONS } from '@/lib/dm/disappearing';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { DEFAULT_INBOX_RELAYS, MAX_INBOX_RELAYS } from '@/lib/dm/relays';
 import { displayName, shortNpub } from '@/lib/format';
+import { RelayInfoDialog } from '@/components/RelayInfoDialog';
 import { AppDownloads } from '@/components/AppDownloads';
 import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
 import { isAppleTouchDevice } from '@/lib/visualViewport';
@@ -1009,6 +1010,7 @@ function RelayEditor({
 }) {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string>();
+  const [about, setAbout] = useState<string>();
   const inputId = useId();
 
   const add = () => {
@@ -1039,6 +1041,9 @@ function RelayEditor({
           <li key={url} className="flex items-center gap-3 border-b px-4 py-2.5">
             <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate font-mono text-sm">{url.replace(/^wss:\/\//, '').replace(/\/$/, '')}</span>
+            <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={tf('About {name}', { name: url })} title={t('Details')} onClick={() => setAbout(url)}>
+              <Info />
+            </Button>
             {renderExtra?.(url)}
             <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={tf('Remove {name}', { name: url })} onClick={() => onChange(relays.filter((r) => r !== url))}>
               <X />
@@ -1073,6 +1078,7 @@ function RelayEditor({
         </Button>
       </div>
       {error && <p className="px-4 pb-3 text-sm text-destructive">{error}</p>}
+      {about && <RelayInfoDialog relay={about} onClose={() => setAbout(undefined)} />}
     </div>
   );
 }
@@ -1363,7 +1369,7 @@ function AboutSection() {
   );
 }
 
-/** Where else to use nostr.buzz: the desktop apps and the site. */
+/** Where else to use nostr.buzz: the desktop and Android apps, and the site. */
 function AppsSection() {
   return (
     <Section title={t('Apps')} description={t('On all your devices')}>

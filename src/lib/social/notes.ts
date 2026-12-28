@@ -5,7 +5,8 @@ import { nip19, verifyEvent } from 'nostr-tools';
 import { collectEmojiPacks, newerEmojiEvent, type EmojiPack } from '@/lib/emojiPacks';
 import { mentionedPubkeys } from '@/lib/mentions';
 import { ARTICLE_KIND, type Article, articleCoordinate, articleRelayHints, latestArticles, parseArticle } from '@/lib/social/articles';
-import { EMOJI_PACK_KIND, notificationTarget, revisionAddress, socialAddress, verifiedSocialEvent, type SocialAddress } from '@/lib/social/notificationTarget';
+import { FILE, THREAD, VOICE, VOICE_REPLY } from '@/lib/social/postKinds';
+import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, socialAddress, verifiedSocialEvent, type SocialAddress } from '@/lib/social/notificationTarget';
 
 /** Public posts: NIP-01 kind 1 notes, NIP-18 reposts, NIP-25 reactions, NIP-57 zap receipts. */
 export const NOTE = 1;
@@ -17,6 +18,16 @@ export const ZAP_RECEIPT = 9735;
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
+/** NIP-88 polls and NIP-75 goals, named here because their files build on this one. */
+const POLL_KIND = 1068;
+const GOAL_KIND = 9041;
+/** Posts that are not plain notes: a repost of one is a generic repost (NIP-18, kind 16). */
+const OTHER_POSTS: ReadonlySet<number> = new Set([POLL_KIND, GOAL_KIND, THREAD, VOICE, VOICE_REPLY, FILE]);
+/** What feeds draw as a post card. */
+export const isPostKind = (kind: number): boolean => kind === NOTE || OTHER_POSTS.has(kind);
+/** The `k` of generic reposts this app can show. */
+export const GENERIC_REPOST_KINDS = [...SOCIAL_REPOST_KINDS, ...[...OTHER_POSTS].map(String)];
+
 interface RepostPointer {
   pubkey: string;
   address?: SocialAddress;
@@ -27,6 +38,7 @@ interface RepostPointer {
 type GenericRepost = RepostPointer & (
   | { kind: typeof ARTICLE_KIND; embedded?: Article }
   | { kind: typeof EMOJI_PACK_KIND; embedded?: EmojiPack }
+  | { kind: number; post: true; embedded?: { event: NostrEvent } }
 );
 
 const noBlocks: ReadonlySet<string> = new Set();
@@ -90,6 +102,8 @@ function readGenericRepost(event: NostrEvent): GenericRepost | undefined {
   } else if (kind === EMOJI_PACK_KIND) {
     const embedded = original && feedPack(original);
     if (!original || embedded) return { ...pointer, kind, embedded };
+  } else if (OTHER_POSTS.has(kind) && !address && pointer.id) {
+    return { ...pointer, kind, post: true, embedded: original && { event: original } };
   }
 }
 
@@ -103,7 +117,7 @@ export function genericRepost(event: NostrEvent) {
 
 export function articleRepost(event: NostrEvent) {
   const target = genericRepost(event);
-  if (target?.kind === ARTICLE_KIND) return target;
+  if (target?.kind === ARTICLE_KIND && !('post' in target)) return target;
 }
 
 /** Batch by both kind and author to keep opaque d tags and immutable revision IDs scoped. */
@@ -130,13 +144,14 @@ export function resolveGenericReposts(targets: Map<string, GenericRepost>, fetch
   const originals = new Map<string, NostrEvent>();
   for (const { embedded } of targets.values()) if (embedded) originals.set(embedded.event.id, embedded.event);
   for (const event of fetched) {
-    if ((event.kind === ARTICLE_KIND || event.kind === EMOJI_PACK_KIND) && verifiedSocialEvent(event)) originals.set(event.id, event);
+    if ((event.kind === ARTICLE_KIND || event.kind === EMOJI_PACK_KIND || OTHER_POSTS.has(event.kind)) && verifiedSocialEvent(event)) originals.set(event.id, event);
   }
   const events = [...originals.values()];
   const latestArticlesByAddress = new Map(latestArticles(events).map(article => [articleCoordinate(article), article]));
   const latestPacks = new Map(latestFeedPacks(events, blocked).map(pack => [pack.address, pack]));
   const articles = new Map<string, Article>();
   const packs = new Map<string, EmojiPack>();
+  const posts = new Map<string, NostrEvent>();
   for (const [repostId, target] of targets) {
     if (blocked.has(target.pubkey)) continue;
     const version = target.id ? originals.get(target.id) : undefined;
@@ -144,7 +159,9 @@ export function resolveGenericReposts(targets: Map<string, GenericRepost>, fetch
     if (version && (version.pubkey !== target.pubkey || version.kind !== target.kind ||
       (target.address && version.tags.find(([name]) => name === 'd')?.[1] !== target.address.identifier))) continue;
     const address = target.address && `${target.kind}:${target.pubkey}:${target.address.identifier}`;
-    if (target.kind === ARTICLE_KIND) {
+    if ('post' in target) {
+      if (version) posts.set(repostId, version);
+    } else if (target.kind === ARTICLE_KIND) {
       const article = address ? latestArticlesByAddress.get(address) : target.embedded ?? (version && parseArticle(version));
       if (article) articles.set(repostId, { ...article, relays: target.relays });
     } else {
@@ -152,7 +169,7 @@ export function resolveGenericReposts(targets: Map<string, GenericRepost>, fetch
       if (pack) packs.set(repostId, pack);
     }
   }
-  return { articles, packs };
+  return { articles, packs, posts };
 }
 
 /** Link engagements to their addressable root only when the recipient and target tags agree. */
@@ -202,6 +219,11 @@ export function engagementTarget(event: NostrEvent, owner: string) {
 export function replyInfo(event: NostrEvent): { rootId?: string; parentId?: string } {
   const eTags = event.tags.filter(([name, value]) => name === 'e' && value && HEX64.test(value));
   if (eTags.length === 0) return {};
+  if (event.kind === COMMENT || event.kind === VOICE_REPLY) {
+    // NIP-22: capitals name the root, small letters what it answers.
+    const root = event.tags.find(([name, value]) => name === 'E' && value && HEX64.test(value))?.[1];
+    if (root) return { rootId: root, parentId: eTags[0][1] };
+  }
   const root = eTags.find((tag) => tag[3] === 'root');
   const reply = eTags.find((tag) => tag[3] === 'reply');
   if (root || reply) return { rootId: (root ?? reply)?.[1], parentId: (reply ?? root)?.[1] };

@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Bookmark, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Bot, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -24,6 +24,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { formatBirthday, profileExtras } from '@/lib/profileExtras';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
@@ -125,6 +126,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
   const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | 'badge' | null>(null);
 
   const metadata = author.data?.metadata;
+  const extras = profileExtras(author.data?.event);
   const name = displayName(pubkey, metadata);
   const npub = nip19.npubEncode(pubkey);
   const banner = sanitizeUrl(metadata?.banner);
@@ -210,6 +212,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
                 {verified && <BadgeCheck className="size-4 shrink-0 fill-amber-400 text-background" aria-label={t('Verified address')} />}
                 <Copy className="size-3.5 shrink-0 opacity-60" />
               </button>
+              {extras.bot && <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80"><Bot aria-hidden="true" className="size-3.5" />{t('Bot')}</span>}
               {followsYou && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{t('Follows you')}</span>}
               {(usesClient || madeWithOurClient(author.data?.event?.tags)) && (
                 <span title={t('Uses nostr.buzz')} className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-foreground/80">
@@ -231,7 +234,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
 
         {metadata?.about && <MessageText content={metadata.about} emojiTags={author.data?.event?.tags} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
 
-        {(website || lightning) && (
+        {(website || lightning || extras.birthday) && (
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
             {website && (
               <a
@@ -248,6 +251,12 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
               <span className="inline-flex min-w-0 items-center gap-1">
                 <Zap className="size-4 shrink-0" />
                 <span className="truncate">{lightning}</span>
+              </span>
+            )}
+            {extras.birthday && (
+              <span className="inline-flex items-center gap-1">
+                <Cake className="size-4 shrink-0" aria-label={t('Birthday')} />
+                {formatBirthday(extras.birthday)}
               </span>
             )}
           </div>

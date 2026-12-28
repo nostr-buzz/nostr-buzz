@@ -9,6 +9,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import type { Birthday } from '@/lib/profileExtras';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { tokenizeEmojiMessage } from '@/lib/messageParts';
@@ -16,6 +17,7 @@ import { tokenizeEmojiMessage } from '@/lib/messageParts';
 /**
  * Changes some profile fields (kind 0) and publishes the result. Starts from the newest
  * profile on the relays, so fields other apps added are kept. An empty value removes a field.
+ * Old names of fields (NIP-24) are dropped, and `name` is always there when there is any name.
  */
 export function useUpdateProfile() {
   const { nostr } = useNostr();
@@ -25,7 +27,7 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient();
 
   return useCallback(
-    async (patch: Record<string, string | undefined>, emojiPack?: readonly CustomEmoji[]): Promise<Record<string, unknown>> => {
+    async (patch: Record<string, string | boolean | Birthday | undefined>, emojiPack?: readonly CustomEmoji[]): Promise<Record<string, unknown>> => {
       if (!user) throw new Error(t('You need to be logged in.'));
       const relays = uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]);
       const events = await nostr.query([{ kinds: [0], authors: [user.pubkey], limit: 1 }], { signal: AbortSignal.timeout(6000), relays });
@@ -46,6 +48,11 @@ export function useUpdateProfile() {
         if (value) next[field] = value;
         else delete next[field];
       }
+      if (!next.display_name && typeof next.displayName === 'string' && !('display_name' in patch)) next.display_name = next.displayName;
+      if (!next.name && typeof next.username === 'string' && !('name' in patch)) next.name = next.username;
+      delete next.displayName;
+      delete next.username;
+      if (!next.name && next.display_name) next.name = next.display_name;
 
       let tags = latest?.tags ?? [];
       if (emojiPack) {

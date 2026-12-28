@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
-import { Bell, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { Bell, Loader2, Plus, RefreshCw, Zap } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -29,7 +29,9 @@ import type { SavedFeed } from '@/lib/social/dvmFeeds';
 import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
-import { t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
+import { invoiceSats } from '@/lib/wallet/bolt11';
+import { PayInvoiceDialog } from '@/components/wallet/PayInvoiceDialog';
 
 /**
  * Phones have no rail, so the activity counted on the Hive tab gets its own way in here. The
@@ -114,10 +116,17 @@ function TopicsTimeline({ tags }: { tags: string[] }) {
   );
 }
 
+/** An invoice's amount; one that can't be read shows 0 and is refused when opened. */
+function satsOf(invoice: string): number {
+  try { return invoiceSats(invoice); } catch { return 0; }
+}
+
 /** A custom feed: the posts its service picked, asked for again on Refresh. */
 function DvmTimeline({ feed }: { feed: SavedFeed }) {
   const result = useDvmFeed(feed);
   const busy = result.isFetching;
+  const [paying, setPaying] = useState<string>();
+  const invoice = result.error instanceof FeedProblem ? result.error.invoice : undefined;
   const refresh = (
     <Button type="button" variant="outline" className="rounded-full" disabled={busy} onClick={() => void result.refetch()}>
       {busy ? <Loader2 className="motion-safe:animate-spin" /> : <RefreshCw />}
@@ -125,6 +134,9 @@ function DvmTimeline({ feed }: { feed: SavedFeed }) {
     </Button>
   );
   return (
+    <>
+    {result.working && <p role="status" className="border-b px-4 py-3 text-sm text-muted-foreground">{t('The service is making your feed…')}</p>}
+    {paying && <PayInvoiceDialog key={paying} invoice={paying} onPaid={result.paid} onClose={() => setPaying(undefined)} />}
     <FeedList
       key={feed.a}
       events={result.events}
@@ -135,11 +147,15 @@ function DvmTimeline({ feed }: { feed: SavedFeed }) {
       empty={(
         <FeedEmpty>
           <p>{result.error instanceof FeedProblem ? result.error.message : result.error ? t("This feed didn't answer.") : t('This feed is empty right now.')}</p>
-          <div className="mt-4">{refresh}</div>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {invoice && !busy && <Button type="button" className="rounded-full" onClick={() => setPaying(invoice)}><Zap /> {tf('Pay {n} sats', { n: satsOf(invoice).toLocaleString(locale()) })}</Button>}
+            {refresh}
+          </div>
         </FeedEmpty>
       )}
       end={refresh}
     />
+    </>
   );
 }
 

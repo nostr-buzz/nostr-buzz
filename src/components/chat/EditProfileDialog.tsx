@@ -18,7 +18,11 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { profileExtras, readBirthday } from '@/lib/profileExtras';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useToast } from '@/hooks/useToast';
@@ -110,6 +114,7 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
 
 function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void; onSaved: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const { user, metadata } = useCurrentUser();
+  const author = useAuthor(user?.pubkey);
   const upload = useUploadFile();
   const updateProfile = useUpdateProfile();
   const emojiPack = useCustomEmoji();
@@ -126,6 +131,11 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     return values;
   });
   const [form, setForm] = useState<Form>(initial);
+  const [initialExtras] = useState(() => {
+    const { bot, birthday } = profileExtras(author.data?.event);
+    return { bot, year: String(birthday?.year ?? ''), month: String(birthday?.month ?? ''), day: String(birthday?.day ?? '') };
+  });
+  const [extras, setExtras] = useState(initialExtras);
   const [uploading, setUploading] = useState<Record<ImageField, boolean>>({ picture: false, banner: false });
   // Shown at once while the upload runs.
   const [previews, setPreviews] = useState<Partial<Record<ImageField, string>>>({});
@@ -135,7 +145,12 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
 
   useEffect(() => () => objectUrls.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
-  const dirty = FIELDS.some((field) => form[field].trim() !== initial[field].trim());
+  const born = extras.year || extras.month || extras.day;
+  const birthday = readBirthday({ year: Number(extras.year) || undefined, month: Number(extras.month) || undefined, day: Number(extras.day) || undefined });
+  // Every part written must be part of a real date.
+  const badBirthday = !!born && (['year', 'month', 'day'] as const).some((part) => !!extras[part] && birthday?.[part] !== Number(extras[part]));
+  const dirty = FIELDS.some((field) => form[field].trim() !== initial[field].trim())
+    || (['bot', 'year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   if (!user) return null;
@@ -146,7 +161,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     lud16: form.lud16.trim() && !ADDRESS.test(form.lud16.trim()) ? t('Use the form you@wallet.com') : undefined,
     nip05: form.nip05.trim() && !ADDRESS.test(form.nip05.trim()) ? t('Use the form you@yourdomain.com') : undefined,
   };
-  const hasErrors = Object.values(errors).some(Boolean);
+  const hasErrors = badBirthday || Object.values(errors).some(Boolean);
   const busy = saving || uploading.picture || uploading.banner;
 
   const set = (field: Field) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -187,7 +202,12 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     if (!dirty || hasErrors || busy) return;
     setSaving(true);
     try {
-      await updateProfile(Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])), emojiPack);
+      await updateProfile({
+        ...Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])),
+        // Left alone unless changed here: another app may keep more in them.
+        ...(extras.bot !== initialExtras.bot && { bot: extras.bot }),
+        ...((['year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) && { birthday }),
+      }, emojiPack);
       toast({ title: t('Profile saved') });
       onSaved();
     } catch (error) {
@@ -287,6 +307,20 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
               dir="ltr"
             />
             <Nip05Claim value={form.nip05} onUse={(nip05) => setForm((current) => ({ ...current, nip05 }))} />
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">{t('Birthday')}</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {([['day', t('Day'), 2], ['month', t('Month'), 2], ['year', t('Year'), 4]] as const).map(([part, label, length]) => (
+                  <Input key={part} inputMode="numeric" value={extras[part]} placeholder={label} aria-label={label} aria-invalid={badBirthday} maxLength={length} className="h-11 rounded-xl"
+                    onChange={(event) => { const digits = event.target.value.replace(/\D/g, ''); setExtras((current) => ({ ...current, [part]: digits })); }} />
+                ))}
+              </div>
+              <p className={cn('mt-1 text-xs', badBirthday ? 'text-destructive' : 'text-muted-foreground')}>{badBirthday ? t('This is not a date.') : t('Everyone can see it. The year is optional.')}</p>
+            </fieldset>
+            <label className="flex min-h-11 items-center justify-between gap-4 text-sm font-medium">
+              {t('This is a bot')}
+              <Switch checked={extras.bot} onCheckedChange={(bot) => setExtras((current) => ({ ...current, bot }))} />
+            </label>
           </div>
         </div>
       </ScrollArea>

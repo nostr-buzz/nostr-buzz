@@ -8,6 +8,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 
 import { COMMENT, NOTE, isReply } from '@/lib/social/notes';
+import { isProtected } from '@/lib/social/postKinds';
 import { sanitizeUrl } from '@/lib/sanitize';
 
 export const COMMUNITY = 34550;
@@ -118,7 +119,8 @@ export function communityReplyTags(address: string, parent: NostrEvent): string[
 export function approvalTemplate(community: Community, post: NostrEvent) {
   return {
     kind: COMMUNITY_APPROVAL,
-    content: JSON.stringify(post),
+    // A protected post (NIP-70) is named, never copied.
+    content: isProtected(post) ? '' : JSON.stringify(post),
     tags: [['a', community.address], ['e', post.id], ['p', post.pubkey], ['k', String(post.kind)]],
   };
 }
