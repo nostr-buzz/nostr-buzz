@@ -25,7 +25,7 @@ import webpush from 'web-push';
 import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { isNativeEndpoint, nativeNotice, openApns } from './apns.js';
-import { callData, isCallAddress, openFcm } from './fcm.js';
+import { appAddress, callData, isAppEndpoint, isCallAddress, noticeData, openFcm } from './fcm.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
@@ -176,12 +176,12 @@ const sendNative = (() => {
     return undefined;
   }
 })();
-/** Calls for the Android app. Off without Firebase's key (android/README.md). */
+/** Calls and notifications for the Android app. Off without Firebase's key (android/README.md). */
 const sendCall = (() => {
   try {
     return openFcm(process.env.FCM_KEY);
   } catch {
-    log("FCM_KEY can't be read: the Android app rings as web push.");
+    log("FCM_KEY can't be read: Android app notifications and calls are off.");
     return undefined;
   }
 })();
@@ -508,7 +508,7 @@ function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
       // The sender's app says this short-lived wrap is a call invitation (the server cannot
       // read it). Only then is a ready-made "Incoming call" safe to attach: a hang-up
       // travels the same way and must never ring.
-      const declarative = DECLARATIVE_PUSH_URL && urgent && hint === 'call-offer' && isApplePush(current.endpoint)
+      const declarative = DECLARATIVE_PUSH_URL && urgent && hint === 'call-offer' && (isApplePush(current.endpoint) || isAppEndpoint(current.endpoint))
         ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
       const push = () => deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
       const call = urgent && sendCall && current.calls ? callData(event) : undefined;
@@ -630,15 +630,18 @@ async function deliver(sub, payload, ttl = 60, trace) {
   const handedAt = Date.now();
   const urgent = trace?.kind === 'urgent';
   const done = (ok) => { if (trace) recordPush(trace.kind, handedAt - trace.receivedAt, Date.now() - handedAt, ok); };
-  const native = isNativeEndpoint(sub.endpoint);
+  const app = isAppEndpoint(sub.endpoint);
+  const native = app || isNativeEndpoint(sub.endpoint);
   const notice = native ? nativeNotice(payload, trace?.kind) : undefined;
   if (native && !notice) return true;
   for (let attempt = 0; ; attempt++) {
     try {
       const remaining = ttl - Math.floor((Date.now() - handedAt) / 1000);
       if (native) {
-        const status = sendNative ? await sendNative(sub.endpoint, notice, Math.max(1, remaining), urgent ? URGENT_ATTEMPT_MS : undefined) : 503;
-        if (status < 200 || status >= 300) throw Object.assign(new Error('Apple did not take it'), { statusCode: status });
+        const patience = urgent ? URGENT_ATTEMPT_MS : undefined;
+        const status = app ? await sendCall?.(appAddress(sub.endpoint), noticeData(notice), Math.max(1, remaining), patience) ?? 503
+          : await sendNative?.(sub.endpoint, notice, Math.max(1, remaining), patience) ?? 503;
+        if (status < 200 || status >= 300) throw Object.assign(new Error(`${app ? 'Google' : 'Apple'} did not take it`), { statusCode: status });
         done(true);
         return true;
       }
@@ -891,8 +894,9 @@ const routes = {
     if (typeof owner !== 'string' || !HEX64.test(owner)) throw new HttpError(400, 'Invalid owner');
     const endpoint = cleanEndpoint(subscription?.endpoint);
     if (!endpoint) throw new HttpError(400, 'Unsupported push endpoint');
-    const native = isNativeEndpoint(endpoint);
-    if (native && !sendNative) throw new HttpError(503, 'iPhone app notifications are off');
+    const app = isAppEndpoint(endpoint);
+    const native = app || isNativeEndpoint(endpoint);
+    if (native && !(app ? sendCall : sendNative)) throw new HttpError(503, `${app ? 'Android' : 'iPhone'} app notifications are off`);
     if (!native && (!isKey(subscription?.keys?.p256dh) || !isKey(subscription?.keys?.auth))) throw new HttpError(400, 'Invalid push keys');
 
     const watch = [...new Set((Array.isArray(body.watch) ? body.watch : []).filter((p) => HEX64.test(p)))].slice(0, MAX_WATCH);
@@ -929,7 +933,7 @@ const routes = {
       owner,
       endpoint,
       ...(!native && { keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } }),
-      ...(!native && sendCall && isCallAddress(body.calls) && { calls: body.calls }),
+      ...((app || !native) && sendCall && isCallAddress(body.calls) && { calls: body.calls }),
       watch,
       relays: relayList,
       legacy: body.legacy === true,
@@ -1031,7 +1035,7 @@ const routes = {
           const current = subs.get(sub.token);
           if (current?.owner === sub.owner && current.endpoint === sub.endpoint) {
             const payload = JSON.stringify({ t: 't', c: 1, id: body.id });
-            const declarative = DECLARATIVE_PUSH_URL && isApplePush(current.endpoint)
+            const declarative = DECLARATIVE_PUSH_URL && (isApplePush(current.endpoint) || isAppEndpoint(current.endpoint))
               ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
             void deliver(current, declarative || payload, ROOM_RING_SECONDS, { kind: 'urgent', receivedAt: Date.now() })
               .catch(error => log('Test call failed', error.message));

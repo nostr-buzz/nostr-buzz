@@ -24,6 +24,7 @@ import { useFloatingTile } from '@/hooks/useFloatingTile';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
+import { useBarColor } from '@/lib/barColor';
 import { PHONE_CALL_EVENT, phoneCallAddress, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
@@ -1154,6 +1155,7 @@ function CallScreen(props: CallScreenProps) {
   const collapsed = minimized && (canMinimize || phase === 'ended');
   // Back shrinks the call to a small window instead of leaving the page under it.
   useBackDismiss(canMinimize && !collapsed, () => props.onMinimize(true));
+  useBarColor(collapsed ? undefined : '#0c0a09');
   const tile = useFloatingTile(screenRef);
   useEffect(() => {
     if (!collapsed) screenRef.current?.focus({ preventScroll: true });

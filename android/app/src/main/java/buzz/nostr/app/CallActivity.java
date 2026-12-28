@@ -64,11 +64,12 @@ public class CallActivity extends Activity {
         if (intent.getBooleanExtra(ANSWER, false)) answer(call);
     }
 
-    /** The page needs an unlocked phone: Chrome doesn't show over the lock screen. */
+    /** A voice call goes on over the lock screen. Anything that needs the page itself unlocks the phone first. */
     private void answer(Calls.Call call) {
         KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        if (Build.VERSION.SDK_INT < 26 || !keyguard.isKeyguardLocked()) {
-            calls.answer(this, call);
+        boolean locked = keyguard.isKeyguardLocked();
+        if (Build.VERSION.SDK_INT < 26 || !locked || calls.canTalkLocked(call)) {
+            calls.answer(this, call, locked);
             finish();
             return;
         }
@@ -76,7 +77,7 @@ public class CallActivity extends Activity {
         keyguard.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
             @Override
             public void onDismissSucceeded() {
-                calls.answer(CallActivity.this, call);
+                calls.answer(CallActivity.this, call, false);
                 finish();
             }
         });

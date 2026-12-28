@@ -56,7 +56,12 @@ final class People {
     }
 
     String me() { return list.optString("me"); }
-    String language() { return list.optString("language", "en"); }
+    /** The page is locked with a PIN or a fingerprint, so a call has to wait for it. */
+    boolean locked() { return list.optBoolean("lock"); }
+    String language() { return store.getString("language", "en"); }
+    void speak(String language) {
+        if (language.matches("[a-z]{2}") && !language.equals(language())) store.edit().putString("language", language).apply();
+    }
 
     private JSONObject person(String pubkey) {
         JSONObject people = list.optJSONObject("people");

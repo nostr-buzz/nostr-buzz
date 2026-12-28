@@ -15,6 +15,7 @@ import { ProgressRing } from '@/components/media/BlobMedia';
 import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { type BlobMedia, useBlobUrl, usePictureKind } from '@/hooks/useBlobUrl';
+import { useBarColor } from '@/lib/barColor';
 import { fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
 
 import { cn } from '@/lib/utils';
@@ -84,6 +85,7 @@ function Preload({ item }: { item: ViewerItem }) {
 export function MediaViewer({ items, start, origin, onClose }: { items: ViewerItem[]; start: number; origin?: PictureOrigin; onClose: () => void }) {
   const [index, setIndex] = useState(start);
   const [fade, setFade] = useState(0);
+  useBarColor('#000000');
   // Only the first picture grows out of the page; the ones swiped to just appear.
   const [grow, setGrow] = useState(origin);
   const content = useRef<HTMLDivElement>(null);

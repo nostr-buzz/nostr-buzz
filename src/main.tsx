@@ -12,6 +12,7 @@ import '@fontsource/poppins/800.css';
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import vazirmatnArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url';
 
+import { setupAndroidApp } from '@/lib/androidApp';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { listenToPhoneApp } from '@/lib/calls/phoneApp';
 import { recoverFromMissingChunks } from '@/lib/appUpdate';
@@ -35,6 +36,7 @@ for (const href of isRtl() ? [vazirmatnArabic, interLatin] : [interLatin]) {
   document.head.append(link);
 }
 
+setupAndroidApp();
 // Notifications (and push with the app closed) run through the service worker.
 registerServiceWorker();
 listenToNativeApp();

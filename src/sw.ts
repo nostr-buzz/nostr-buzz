@@ -133,7 +133,7 @@ function notificationPeer(data: NotificationData | undefined, notification: Noti
 }
 
 async function findRingingNotification(owner: string, peer: string, id: string): Promise<Notification | undefined> {
-  return (await self.registration.getNotifications()).find(notification => {
+  return ((await self.registration.getNotifications?.()) ?? []).find(notification => {
     const data = notification.data as NotificationData | undefined;
     return data?.owner === owner && data.callId === id && notificationPeer(data, notification) === peer;
   });
@@ -388,11 +388,14 @@ self.addEventListener('push', (event) => {
 
 /** Counts notifications shown by this worker, to tell "handled quietly" from "showed one". */
 let notificationsShown = 0;
-const nativeShowNotification = self.registration.showNotification.bind(self.registration);
-self.registration.showNotification = (title, options) => {
-  notificationsShown++;
-  return nativeShowNotification(title, options);
-};
+// The phone apps' windows have no notifications of the web's own, and no push comes here then.
+const nativeShowNotification = self.registration.showNotification?.bind(self.registration);
+if (nativeShowNotification) {
+  self.registration.showNotification = (title, options) => {
+    notificationsShown++;
+    return nativeShowNotification(title, options);
+  };
+}
 
 function isDeclarative(event: PushEvent): boolean {
   try {

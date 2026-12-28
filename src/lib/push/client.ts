@@ -8,7 +8,7 @@ import { language } from '../i18n';
 import { sanitizeUrl } from '../sanitize';
 import { type PushLanguage, say } from './words';
 import { alreadyRead, exactIds, flushVisibleMessageReads, type MessageAlertRef, queueMessageReads, type ReadSession, roomReference, storedReadSession, suppressReadNotification, syncReadMarks } from './dmReads';
-import { askNativePush, hasNativePush, NATIVE_EVENT, nativePermission, type NativeNews, readNativePush } from './native';
+import { askNativePush, hasNativePush, listenToAndroidNotices, NATIVE_EVENT, nativePermission, type NativeNews, readNativePush } from './native';
 import { cacheConfirmedReactionReads, getReactionReadIds, subscribeReactionReads } from './reactionReads';
 import { base64UrlToBytes, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, followNotificationIds, isReceiptId, type PendingReply, type PushRegistration, pushGet, pushSet, type PushState, safeNotificationPath, splitReplies, type WorkerMessage } from './store';
 
@@ -83,7 +83,7 @@ export function isStandalone(): boolean {
   return (
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as { standalone?: boolean }).standalone === true ||
-    // The iPhone app (ios/), which is already installed.
+    // The iPhone and Android apps (ios/, android/), which are already installed.
     navigator.userAgent.includes('NostrBuzzApp')
   );
 }
@@ -113,9 +113,10 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 
 let registered = false;
 
-/** What the iPhone app passes on: a tapped notification, or a test that reached the phone. */
+/** What the iPhone or Android app passes on: a tapped notification, or a test that reached the phone. */
 export function listenToNativeApp(): void {
   if (!hasNativePush()) return;
+  listenToAndroidNotices();
   window.addEventListener(NATIVE_EVENT, (event) => {
     const news = (event as CustomEvent<NativeNews | undefined>).detail;
     if (news?.type === 'open') {
@@ -498,7 +499,7 @@ export async function sendTestCall(id: string): Promise<number> {
 }
 
 export async function sendTestPush(background: boolean): Promise<void> {
-  // The iPhone app stops the page in the background: there, every notification comes from the server.
+  // The phone apps stop the page in the background: there, every notification comes from the server.
   if (background || hasNativePush()) {
     const target = latestTarget;
     if (!target?.enabled || !target.push) throw new Error('Turn on background notifications for this account first.');
@@ -572,7 +573,7 @@ export async function showLocalNotification(title: string, body: string, tag: st
 export async function reconcileReadNotifications(session: ReadSession, offset: number, signal: AbortSignal): Promise<number> {
   const registration = await navigator.serviceWorker?.getRegistration('/');
   if (!registration) return offset;
-  const notices = await registration.getNotifications();
+  const notices = (await registration.getNotifications?.()) ?? [];
   const candidates = notices.filter(n => n.data?.owner === session.owner && !n.data.callId &&
     (Array.isArray(n.data.receiptIds) || n.tag === 'nostr-buzz-message' || completeMessageRefs(n.data).length || followNotificationIds(n, session.owner).length));
   const ids = [...new Set<string>(candidates.flatMap(n => {
@@ -604,7 +605,7 @@ export async function closeNotifications(tag?: string, until?: number, owner?: s
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.getRegistration('/');
-    const notifications = (await registration?.getNotifications()) ?? [];
+    const notifications = (await registration?.getNotifications?.()) ?? [];
     for (const notification of notifications) {
       const data = notification.data;
       if (tag && notification.tag !== tag && data?.callPeer !== tag) continue;

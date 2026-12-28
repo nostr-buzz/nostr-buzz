@@ -53,7 +53,7 @@ export function useRequestNotifications(owner: string, open: boolean, requests: 
       if (!registration) return;
       // A banner can predate this build or be present before the relay has returned its contact list.
       const ids: string[] = [];
-      const notices = await registration.getNotifications();
+      const notices = (await registration.getNotifications?.()) ?? [];
       if (!active || !isForeground()) return;
       for (const notice of notices) {
         const found = followNotificationIds(notice, owner);

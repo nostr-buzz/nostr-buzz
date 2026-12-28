@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 // zod's small build: this loads with the first screen, which should stay light.
 import * as z from 'zod/mini';
+import { setThemeBarColor } from '@/lib/barColor';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
 import { BACKGROUNDS, FACE_FILTERS, LOOKS, NO_VIDEO_EFFECTS } from '@/lib/calls/videoEffects';
@@ -151,9 +152,7 @@ export function AppProvider(props: AppProviderProps) {
  * background color, so the app runs edge to edge like a native one.
  */
 function syncThemeColor() {
-  const meta = document.querySelector('meta[name="theme-color"]');
-  const color = getComputedStyle(document.body).backgroundColor;
-  if (meta && color) meta.setAttribute('content', color);
+  setThemeBarColor(getComputedStyle(document.body).backgroundColor);
 }
 
 const systemDarkQuery = '(prefers-color-scheme: dark)';

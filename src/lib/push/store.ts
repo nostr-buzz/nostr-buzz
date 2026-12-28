@@ -432,7 +432,7 @@ export function notePreview(text: string, nameOf: (pubkey: string) => string, ma
 /** Only close notifications whose whole displayed content belongs to an exact read. */
 export async function closeExactNotifications(registration: ServiceWorkerRegistration, owner: string, ids: ReadonlySet<string>) {
   if (!ids.size) return;
-  for (const notification of await registration.getNotifications()) {
+  for (const notification of (await registration.getNotifications?.()) ?? []) {
     const data = notification.data;
     if (data?.owner !== owner || data.callId) continue;
     if (data.lines?.length > 1) {
