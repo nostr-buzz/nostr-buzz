@@ -17,6 +17,7 @@ import { CallsList } from '@/components/chat/CallsList';
 import { DeleteChatDialog } from '@/components/chat/ChatActions';
 import { ChatListItem } from '@/components/chat/ChatListItem';
 import { ChatFoldersDialog, FolderDialog } from '@/components/chat/FolderDialog';
+import { CallsReadyBanner } from '@/components/chat/CallsReadyBanner';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { MuteDialog } from '@/components/chat/MuteDialog';
@@ -317,6 +318,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         <KeyBackupBanner />
         <AndroidUpdateBanner />
         <InboxSetupBanner />
+        <CallsReadyBanner />
         <NotificationsBanner />
       </div>
 

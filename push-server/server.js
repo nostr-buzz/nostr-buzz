@@ -25,7 +25,7 @@ import webpush from 'web-push';
 import { declarativeCallPush, isApplePush } from './declarative-push.js';
 import { sendToProvider } from './web-push-delivery.js';
 import { isNativeEndpoint, nativeNotice, openApns } from './apns.js';
-import { appAddress, callData, isAppEndpoint, isCallAddress, noticeData, openFcm } from './fcm.js';
+import { appAddress, callData, callReceipts, isAppEndpoint, isCallAddress, noticeData, openFcm } from './fcm.js';
 import { COMMENT_LIMIT, MAX_REFS, openReceivedMessages } from './received-messages.js';
 import { openDmReads, ReadCapacityError } from './dm-reads.js';
 import { QuietWebSocket, SUPPORTER_OWNER, syncSupporterHistory } from './supporters.js';
@@ -185,6 +185,9 @@ const sendCall = (() => {
     return undefined;
   }
 })();
+
+/** Which phones said they got a call (POST /call-seen). */
+const receipts = callReceipts();
 
 /**
  * Device token -> owner, push endpoint and keys, DM watches, optional zap issuers
@@ -512,7 +515,7 @@ function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
         ? declarativeCallPush(payload, DECLARATIVE_PUSH_URL) : undefined;
       const push = () => deliver(current, declarative ?? payload, ttl, { kind: urgent ? 'urgent' : 'message', receivedAt });
       const call = urgent && sendCall && current.calls ? callData(event) : undefined;
-      if (call) void ringApp(current, call, ttl, receivedAt).then(rang => { if (!rang) void push(); });
+      if (call) void ringApp(current, call, ttl, receivedAt, hint === 'call-offer').then(rang => { if (!rang) void push(); });
       else void push();
     };
     if (urgent) dispatch();
@@ -610,11 +613,33 @@ function pushStats() {
 const URGENT_ATTEMPT_MS = 5000;
 const URGENT_RETRY_AFTER_MS = [300, 1000];
 
+/** When each phone was last told that someone is calling. */
+const offeredAt = new Map();
+setInterval(() => {
+  for (const [address, at] of offeredAt) if (at < Date.now() - 60_000) offeredAt.delete(address);
+}, 60_000).unref();
+
 /** Hands a call to the Android app, which rings by itself. False: the browser has to tell the user. */
-async function ringApp(sub, data, ttl, receivedAt) {
+async function ringApp(sub, data, ttl, receivedAt, offer) {
   const handedAt = Date.now();
-  const status = await sendCall(sub.calls, data, ttl);
+  // Answered, declined or over: only urgent for a phone that may be ringing now.
+  const quiet = !offer && !(offeredAt.get(sub.calls) > handedAt - ROOM_RING_SECONDS * 1000);
+  if (offer) offeredAt.set(sub.calls, handedAt);
+  else receipts.settle(sub.calls);
+  const message = offer ? { ...data, offer: '1' } : data;
+  let status;
+  for (let attempt = 0; ; attempt++) {
+    status = await sendCall(sub.calls, message, ttl, URGENT_ATTEMPT_MS, quiet);
+    const pause = URGENT_RETRY_AFTER_MS[attempt];
+    if (pause === undefined || !(status === 0 || status === 429 || status >= 500)) break;
+    await new Promise(resolve => setTimeout(resolve, pause));
+  }
   const ok = status >= 200 && status < 300;
+  if (ok && offer) {
+    receipts.expect(sub.calls, data.id, ttl, (left) => {
+      if (subs.get(sub.token)?.calls === sub.calls) void sendCall(sub.calls, { ...message, now: String(Date.now()) }, left);
+    });
+  }
   recordPush('app-call', handedAt - receivedAt, Date.now() - handedAt, ok);
   if (ok) return true;
   log('App call failed', status);
@@ -869,7 +894,7 @@ const delayedCallTests = new Map();
 const CALL_TEST_DELAY_SECONDS = 10;
 
 const routes = {
-  'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats(), started: STARTED_AT, crashes }),
+  'GET /health': () => ({ ok: true, subscriptions: subs.size, relays: relays.size, push: pushStats(), appCalls: receipts.counts(), started: STARTED_AT, crashes }),
 
   'GET /vapid': () => ({ key: vapid.publicKey }),
 
@@ -951,6 +976,27 @@ const routes = {
     saveSubs();
     scheduleRefresh();
     return { ok: true, watching: watch.length, relays: relayList.length };
+  },
+
+  /** The Android app has a call, and says what became of it. Only the app knows its own address. */
+  'POST /call-seen': (body) => {
+    if (!isCallAddress(body.address) || typeof body.id !== 'string' || !HEX64.test(body.id)) throw new HttpError(400, 'Invalid receipt');
+    return { ok: receipts.got(body.address, body.id, body.result) };
+  },
+
+  /** Google gave the app a new address while its page was closed. Knowing the old one proves it is the same phone. */
+  'POST /call-address': (body) => {
+    if (!isCallAddress(body.from) || !isCallAddress(body.to)) throw new HttpError(400, 'Invalid address');
+    let moved = 0;
+    for (const sub of subs.values()) {
+      const app = isAppEndpoint(sub.endpoint) && appAddress(sub.endpoint) === body.from;
+      if (app) sub.endpoint = sub.endpoint.slice(0, -body.from.length) + body.to;
+      if (sub.calls === body.from) sub.calls = body.to;
+      else if (!app) continue;
+      moved++;
+    }
+    if (moved) saveSubs();
+    return { ok: true, moved };
   },
 
   'POST /unsubscribe': (body) => {

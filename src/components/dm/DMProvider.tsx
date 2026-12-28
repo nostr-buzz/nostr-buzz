@@ -2650,6 +2650,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     read: prefs.read,
     readIds: prefs.readIds,
     blocked: blockedList,
+    ready: status === 'ready' && follows.isSuccess,
     totalUnread,
   });
 

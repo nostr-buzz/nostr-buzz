@@ -3915,4 +3915,11 @@ export const tr: Record<string, string> = {
   "Voice note": "Sesli not",
   "Year": "Yıl",
   "You need the password to open it.": "Açmak için parola gerekir.",
+  "Never miss a call": "Hiçbir aramayı kaçırma",
+  "Allow it once, and calls always ring.": "Bir kez izin ver, aramalar hep çalsın.",
+  "Calls will ring on this phone 🐝": "Aramalar bu telefonda çalacak 🐝",
+  "Some calls may not ring.": "Bazı aramalar çalmayabilir.",
+  "Also turn on Autostart for nostr.buzz.": "nostr.buzz için otomatik başlatmayı da aç.",
+  "On. Rings like a phone call.": "Açık. Telefon araması gibi çalar.",
+  "Headphones": "Kulaklık",
 };

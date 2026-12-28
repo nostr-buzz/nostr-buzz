@@ -150,6 +150,15 @@ final class Page {
             case "ask":
                 calls.notices.ask(activity, (permission, endpoint) -> answer(message, Notices.state(permission, endpoint)));
                 break;
+            case "ready":
+                answer(message, new Ready(activity).state());
+                break;
+            case "prepare":
+                new Ready(activity).prepare(state -> answer(message, state));
+                break;
+            case "phone-settings":
+                new Ready(activity).settings(state -> answer(message, state));
+                break;
             case "awake":
                 activity.awake(message.optBoolean("on"));
                 break;

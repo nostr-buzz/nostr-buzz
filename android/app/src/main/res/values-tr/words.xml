@@ -32,4 +32,6 @@
     <string name="allow_camera">Telefon ayarlarından kameraya izin verin.</string>
     <string name="settings">Ayarlar</string>
     <string name="cancel">İptal</string>
+    <string name="while_using">“Uygulamayı kullanırken” seçeneğini seçin. Android bir daha sormaz.</string>
+    <string name="ok">Tamam</string>
 </resources>

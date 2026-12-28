@@ -3846,4 +3846,11 @@ export const de: Record<string, string> = {
   "Voice note": "Sprachnotiz",
   "Year": "Jahr",
   "You need the password to open it.": "Zum Öffnen brauchst du das Passwort.",
+  "Never miss a call": "Keinen Anruf verpassen",
+  "Allow it once, and calls always ring.": "Einmal erlauben, dann klingelt jeder Anruf.",
+  "Calls will ring on this phone 🐝": "Anrufe klingeln auf diesem Handy 🐝",
+  "Some calls may not ring.": "Manche Anrufe klingeln vielleicht nicht.",
+  "Also turn on Autostart for nostr.buzz.": "Schalte auch Autostart für nostr.buzz ein.",
+  "On. Rings like a phone call.": "An. Klingelt wie ein Telefonanruf.",
+  "Headphones": "Kopfhörer",
 };

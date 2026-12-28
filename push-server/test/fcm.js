@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import test from 'node:test';
 
-import { callData, isCallAddress, openFcm } from '../fcm.js';
+import { callData, callReceipts, isCallAddress, openFcm } from '../fcm.js';
 
 const token = `abc:${'x'.repeat(140)}`;
 const wrap = { kind: 1059, id: 'a'.repeat(64), pubkey: 'b'.repeat(64), content: 'ciphertext', created_at: 100, tags: [['p', 'c'.repeat(64)], ['expiration', '145'], ['ring', 'ab'.repeat(60)]] };
@@ -39,4 +39,26 @@ test('signs in once, sends, and reports apps that are gone', async () => {
   const [head, claims, signature] = seen[0].init.body.get('assertion').split('.');
   assert.ok(verify('sha256', Buffer.from(`${head}.${claims}`), createPublicKey(privateKey), Buffer.from(signature, 'base64url')));
   assert.equal(openFcm(undefined), undefined);
+});
+
+test('sends a call again until the phone says it has it', () => {
+  let timers = [];
+  const receipts = callReceipts({ again: [2500, 6000], wait: (run, ms) => { const timer = { run, ms }; timers.push(timer); return timer; }, stop: (timer) => { timers = timers.filter((other) => other !== timer); } });
+  const sent = [];
+  const pass = (ms) => { for (const timer of timers.filter((other) => other.ms <= ms)) { timers.splice(timers.indexOf(timer), 1); timer.run(); } };
+  receipts.expect('phone', 'one', 45, (left) => sent.push(left));
+  pass(2500);
+  assert.deepEqual(sent, [42.5]);
+  assert.equal(receipts.got('other', 'one', 'rang'), false);
+  assert.equal(receipts.got('phone', 'one', 'nonsense'), false);
+  assert.equal(receipts.got('phone', 'one', 'rang'), true);
+  pass(60_000);
+  assert.deepEqual(sent, [42.5]);
+  receipts.expect('phone', 'two', 45, (left) => sent.push(left));
+  receipts.settle('phone');
+  pass(60_000);
+  receipts.expect('phone', 'three', 45, () => {});
+  pass(60_000);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(receipts.counts(), { sent: 3, again: 3, rang: 1, settled: 1, noAnswer: 1 });
 });

@@ -1,10 +1,12 @@
-import { BellRing, Check, Inbox, Loader2 } from 'lucide-react';
+import { BellRing, Check, Inbox, Loader2, PhoneCall } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 
 import { InstallHelpDialog } from '@/components/InstallHelpDialog';
 import { Button } from '@/components/ui/button';
+import { usePhoneReady } from '@/hooks/usePhoneReady';
 import { type InboxSetup, type PushSetup, useInboxSetup, usePushSetup } from '@/hooks/useSetupStatus';
 import { useToast } from '@/hooks/useToast';
+import { openPhoneSettings } from '@/lib/calls/phoneReady';
 import { t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -42,12 +44,14 @@ export function SetupCard() {
   const { toast } = useToast();
   const inbox = useInboxSetup();
   const push = usePushSetup();
+  const { state: phone, ready: phoneReady } = usePhoneReady();
   const [installHelp, setInstallHelp] = useState(false);
   const titleId = useId();
 
   const inboxDone = inbox.state === 'on';
   const pushDone = push.state === 'on' || push.state === 'local';
-  const done = Number(inboxDone) + Number(pushDone);
+  const total = phone ? 3 : 2;
+  const done = Number(inboxDone) + Number(pushDone) + Number(!!phone && phoneReady);
   const attention = inboxTone(inbox.state) === 'attention' || pushTone(push.state) === 'attention';
 
   const enableInbox = () => inbox.enable({
@@ -81,10 +85,10 @@ export function SetupCard() {
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
         <div className="min-w-0 flex-1">
           <h3 id={titleId} className="font-display text-lg leading-tight font-bold">{t('Stay reachable')}</h3>
-          <p className="mt-0.5 text-sm text-muted-foreground">{done === 2 ? t('All set.') : t('Turn these on to get every message.')}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{done === total ? t('All set.') : t('Turn these on to get every message.')}</p>
         </div>
-        <div role="img" aria-label={tf('{done} of {total} on', { done, total: 2 })} className="flex shrink-0 gap-1">
-          {[0, 1].map((step) => (
+        <div role="img" aria-label={tf('{done} of {total} on', { done, total })} className="flex shrink-0 gap-1">
+          {[0, 1, 2].slice(0, total).map((step) => (
             <span key={step} className={cn('h-1.5 w-5 rounded-full motion-safe:transition-colors', step < done ? 'bg-emerald-500' : 'bg-muted-foreground/25')} />
           ))}
         </div>
@@ -94,9 +98,23 @@ export function SetupCard() {
           status={INBOX_TEXT[inbox.state]()} action={inboxAction} />
         <SetupRow icon={<BellRing className="size-5" />} tone={pushTone(push.state)} label={t('Push notifications')}
           status={PUSH_TEXT[push.state]()} action={pushAction} />
+        <CallsRow />
       </ul>
       <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
     </section>
+  );
+}
+
+/** In the Android app: everything the phone must allow so calls ring and connect. */
+function CallsRow() {
+  const { state, ready, asking, prepare } = usePhoneReady();
+  if (!state) return null;
+  const status = !ready ? t('Some calls may not ring.') : state.strict ? t('Also turn on Autostart for nostr.buzz.') : t('On. Rings like a phone call.');
+  return (
+    <SetupRow icon={<PhoneCall className="size-5" />} tone={ready ? 'on' : 'attention'} label={t('Calls')} status={status}
+      action={!ready ? <Button size="sm" className="min-w-24 rounded-full px-4" onClick={() => void prepare()} disabled={asking}>{t('Turn on')}</Button>
+        : state.strict ? <Button variant="outline" size="sm" className="rounded-full" onClick={() => void openPhoneSettings()}>{t('Open')}</Button>
+          : <OnBadge />} />
   );
 }
 

@@ -3890,4 +3890,11 @@ export const es: Record<string, string> = {
   "Voice note": "Nota de voz",
   "Year": "Año",
   "You need the password to open it.": "Necesitas la contraseña para abrirla.",
+  "Never miss a call": "No pierdas ninguna llamada",
+  "Allow it once, and calls always ring.": "Permítelo una vez y las llamadas siempre sonarán.",
+  "Calls will ring on this phone 🐝": "Las llamadas sonarán en este teléfono 🐝",
+  "Some calls may not ring.": "Puede que algunas llamadas no suenen.",
+  "Also turn on Autostart for nostr.buzz.": "Activa también el inicio automático de nostr.buzz.",
+  "On. Rings like a phone call.": "Activado. Suena como una llamada.",
+  "Headphones": "Auriculares",
 };

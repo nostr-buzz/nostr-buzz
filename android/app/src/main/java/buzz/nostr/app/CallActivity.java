@@ -54,7 +54,7 @@ public class CallActivity extends Activity {
         String name = calls.name(call);
         ((TextView) findViewById(R.id.initial)).setText(name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
         ((TextView) findViewById(R.id.name)).setText(name);
-        ((TextView) findViewById(R.id.kind)).setText(calls.words(call.video ? R.string.video_call : R.string.voice_call));
+        ((TextView) findViewById(R.id.kind)).setText(calls.kind(call));
         ((TextView) findViewById(R.id.decline_label)).setText(calls.words(R.string.decline));
         ((TextView) findViewById(R.id.answer_label)).setText(calls.words(R.string.answer));
         findViewById(R.id.decline).setContentDescription(calls.words(R.string.decline));

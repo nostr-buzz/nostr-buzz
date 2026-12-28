@@ -1,7 +1,7 @@
-import { AudioLines, Captions, ChevronDown, Gauge, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff, VolumeX } from 'lucide-react';
+import { AudioLines, Bluetooth, Captions, ChevronDown, Gauge, Headphones, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
-  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
 } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -25,7 +25,8 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { useBarColor } from '@/lib/barColor';
-import { PHONE_CALL_EVENT, phoneCallAddress, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
+import { inAndroidApp } from '@/lib/androidApp';
+import { PHONE_CALL_EVENT, phoneAudio, phoneCallAddress, subscribePhoneApp, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
 import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
@@ -102,19 +103,14 @@ function encryptedCallsSupported(): boolean {
 const CALL_BROKER = (import.meta.env.VITE_CALL_BROKER_URL?.trim() || 'https://push.nostr.buzz').replace(/\/+$/, '');
 
 /**
- * Open a connection to the call service while the phone rings, so answering does not start
- * with a DNS lookup and a TLS handshake. Only for the app's own service, which this device
- * already talks to for notifications: an invitation can name any server, and a server the
- * caller picked must not learn this device's address before the call is answered.
+ * The app's own call service, which this device already talks to for notifications. An
+ * invitation can name any server, and a server the caller picked must not learn this
+ * device's address before the call is answered.
  */
-function warmCallService(broker: string): void {
+function ownCallService(broker: string): boolean {
   try {
-    if (!PUSH_SERVER || new URL(broker).origin !== new URL(CALL_BROKER).origin || new URL(PUSH_SERVER).origin !== new URL(CALL_BROKER).origin) return;
-  } catch { return; }
-  // Same request mode as the access request that follows, so the browser reuses the connection.
-  void fetch(CALL_BROKER + '/.well-known/concord/av', {
-    credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000),
-  }).catch(() => undefined);
+    return !!PUSH_SERVER && new URL(broker).origin === new URL(CALL_BROKER).origin && new URL(PUSH_SERVER).origin === new URL(CALL_BROKER).origin;
+  } catch { return false; }
 }
 
 function mediaError(error: unknown, video: boolean): string {
@@ -461,7 +457,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       declineSession(incoming);
       return;
     }
-    if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    // In the Android app the phone's own call screen may still hold the focus.
+    if (document.visibilityState !== 'visible' || !(document.hasFocus() || inAndroidApp())) return;
     if (await updateCallWake(me, incoming.peer, incoming.callId, 'consume-answer') &&
         activeSession.current === incoming && activeId.current === incoming.callId) acceptSession(incoming);
   });
@@ -535,8 +532,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (crossing) { acceptSession(next); return; }
     if (offer.roomCall) {
       // Load our media client while ringing so pickup doesn't wait for the download.
-      void import('@/lib/calls/mediaRoom').catch(() => undefined);
-      warmCallService(offer.roomCall.broker);
+      const invite = offer.roomCall;
+      void import('@/lib/calls/mediaRoom').then(({ prepareGrant }) => {
+        if (activeSession.current === next && !accepting.current && ownCallService(invite.broker)) prepareGrant(invite);
+      }).catch(() => undefined);
       // Our own push server: asking it for the relay tells no one else about this device.
       void iceServers();
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
@@ -1440,6 +1439,7 @@ function CallScreen(props: CallScreenProps) {
             <RoundButton label={muted ? t('Unmute') : t('Mute')} caption={muted ? t('Unmute') : t('Mute')} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
+            <SoundButton />
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
                 <CallSettings audioRef={audioRef} inputDevice={props.inputDevice} microphoneTrack={localStream?.getAudioTracks()[0]}
@@ -1599,6 +1599,21 @@ function SelfView({ stream, mirrored, raised, onFlip, flipping, flipDisabled }: 
         </button>
       )}
     </div>
+  );
+}
+
+/** Ear, speaker or headphones, inside the Android app only: elsewhere the browser decides. */
+function SoundButton() {
+  const audio = useSyncExternalStore(subscribePhoneApp, phoneAudio);
+  if (!audio || audio.routes.length < 2) return null;
+  const { route, routes } = audio;
+  const next = routes[(routes.indexOf(route) + 1) % routes.length];
+  const headphones = route === 'bluetooth' || route === 'wired';
+  return (
+    <RoundButton label={t('Speaker')} caption={headphones ? t('Headphones') : t('Speaker')} active={route === 'speaker'}
+      onClick={() => tellPhone({ do: 'route', to: next })}>
+      {route === 'bluetooth' ? <Bluetooth className="size-6" /> : route === 'wired' ? <Headphones className="size-6" /> : <Volume2 className="size-6" />}
+    </RoundButton>
   );
 }
 

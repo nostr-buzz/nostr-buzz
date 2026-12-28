@@ -4108,4 +4108,11 @@ export const fa: Record<string, string> = {
   "Voice note": "یادداشت صوتی",
   "Year": "سال",
   "You need the password to open it.": "برای باز کردنش رمز لازم است.",
+  "Never miss a call": "هیچ تماسی را از دست ندهید",
+  "Allow it once, and calls always ring.": "یک بار اجازه بدهید تا تماس‌ها همیشه زنگ بخورند.",
+  "Calls will ring on this phone 🐝": "تماس‌ها روی این گوشی زنگ می‌خورند 🐝",
+  "Some calls may not ring.": "شاید بعضی تماس‌ها زنگ نخورند.",
+  "Also turn on Autostart for nostr.buzz.": "Autostart را هم برای nostr.buzz روشن کنید.",
+  "On. Rings like a phone call.": "روشن است. مثل تماس تلفنی زنگ می‌خورد.",
+  "Headphones": "هدفون",
 };

@@ -32,4 +32,6 @@
     <string name="allow_camera">Permite la cámara en los ajustes.</string>
     <string name="settings">Ajustes</string>
     <string name="cancel">Cancelar</string>
+    <string name="while_using">Elige «Mientras se usa la app» y Android no volverá a preguntar.</string>
+    <string name="ok">OK</string>
 </resources>

@@ -25,8 +25,14 @@ unlock first.
   signalled to this phone; who calls stays sealed in the `ring` tag (`NIP.md`).
 - The page tells the app who may ring, with a name and a call key each (`Page.java`, `src/lib/calls/phoneApp.ts`).
   The account's key never leaves the page.
-- Without the app's file, the server's key, or a caller whose app makes `ring` tags (extension and remote
-  signers can't), a call arrives as a plain "Incoming call" notification.
+  Until all chats and follows are loaded, the app keeps the people it knew.
+- The app tells the push server that it has a call (`Net.java`). Until then the server sends it again. The server's
+  `/health` counts what became of the calls (`appCalls`), without saying whose.
+- A caller whose app can't make `ring` tags (extension and remote signers) rings too, as "nostr.buzz". The page
+  finds out who it is.
+- `Ready.java` asks for everything a call needs in one go: notifications, microphone, camera, full screen, and
+  no battery saving. Xiaomi, Oppo, Vivo, Huawei and others also need Autostart, which only the user can turn on.
+- A voice call starts at the ear and a video call out loud (`CallLine.java`). The page's Speaker button changes it.
 - Declining with the page closed silences this phone. The caller hears it ring until it stops by itself.
 - Calling back from the phone's call list doesn't work: Android offers no way for an app like this.
 
@@ -59,5 +65,5 @@ browser name it sends (`NostrBuzzApp/<version>`).
 4. Run `./setup-github.sh` again with the fingerprint of Google's signing key, then release the site. It publishes
    both fingerprints in `/.well-known/assetlinks.json`; until then nostr.buzz links
    don't open in the app by themselves, and passkeys don't work in it.
-5. Play Console: declare the full-screen notifications (the app is for calls), screenshots, a privacy page's address, the content rating, the data safety form, and the rules on
+5. Play Console: declare the full-screen notifications and the battery exemption (the app is for calls), screenshots, a privacy page's address, the content rating, the data safety form, and the rules on
    user content (the app has reports and blocking) and on payments.

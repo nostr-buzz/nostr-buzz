@@ -4108,4 +4108,11 @@ export const ar: Record<string, string> = {
   "Voice note": "ملاحظة صوتية",
   "Year": "السنة",
   "You need the password to open it.": "تحتاج إلى كلمة المرور لفتحه.",
+  "Never miss a call": "لا تفوّت أي مكالمة",
+  "Allow it once, and calls always ring.": "اسمح مرة واحدة لترنّ المكالمات دائمًا.",
+  "Calls will ring on this phone 🐝": "سترنّ المكالمات على هذا الهاتف 🐝",
+  "Some calls may not ring.": "قد لا ترنّ بعض المكالمات.",
+  "Also turn on Autostart for nostr.buzz.": "فعّل أيضًا التشغيل التلقائي لـ nostr.buzz.",
+  "On. Rings like a phone call.": "مفعّل. يرنّ كمكالمة هاتفية.",
+  "Headphones": "سماعات",
 };

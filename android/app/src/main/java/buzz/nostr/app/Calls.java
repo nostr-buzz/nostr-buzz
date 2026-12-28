@@ -1,5 +1,4 @@
 package buzz.nostr.app;
-
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -21,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.telecom.Connection;
 import android.telecom.DisconnectCause;
 import android.telecom.PhoneAccount;
@@ -46,6 +46,7 @@ import java.util.function.Consumer;
 final class Calls {
     static final class Call {
         String id;
+        /** Null while only the page can tell who it is. */
         String peer;
         /** The gift wrap that brought the call, which the page can open at once. */
         String wrap;
@@ -55,6 +56,11 @@ final class Calls {
         boolean answered;
         boolean active;
         long activeAt;
+        long answeredAt;
+        /** What the ringing screen knows it by, since before the page said who it is. */
+        String alias;
+        /** Only a test of the ringing. */
+        boolean test;
         /** The phone rings for it now, or did. */
         boolean rung;
         /** Answered without unlocking the phone. */
@@ -67,7 +73,11 @@ final class Calls {
 
     private static final int RINGING = 1;
     static final long RING_MS = 45_000;
+    private static final long JUST_MS = 10_000;
+    private static final long LONGEST_CALL_MS = 6 * 60 * 60 * 1000;
     private static final long SILENT_PAGE_MS = 60_000;
+    /** An answered call that has not begun by then doesn't keep the next one from ringing. */
+    private static final long STUCK_MS = 20_000;
     private static final String LOUD = "calls";
     private static final String QUIET = "calls-silent";
     private static final String MISSED = "missed";
@@ -88,7 +98,9 @@ final class Calls {
     /** Calls that are over, by id, with whether the user declined them here: news can arrive late or twice. */
     private final Map<String, Boolean> over = new LinkedHashMap<>();
     private Call call;
+    private long pageEndedAt;
     private Activity screen;
+    private PowerManager.WakeLock nearEar;
     /** Where the page starts for the call that was just answered. */
     private Uri starting;
 
@@ -121,7 +133,25 @@ final class Calls {
             send(json("type", "address"));
             return;
         }
-        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(address -> send(json("type", "address", "address", address)));
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(address -> {
+            if (send(json("type", "address", "address", address))) people.address(address);
+        });
+    }
+
+    /** Google gave this phone another address. With the page closed, no one else would tell the server. */
+    void moved(String address) {
+        String before = people.address();
+        if (!before.isEmpty() && !before.equals(address)) Net.post(people.server() + "/call-address", json("from", before, "to", address));
+        people.address(address);
+        sendAddress();
+    }
+
+    /** Until the server hears this, it sends the call again. */
+    private void seen(Map<String, String> data, String result) {
+        String id = data.get("id");
+        if (id != null && data.containsKey("offer") && !people.address().isEmpty()) {
+            Net.post(people.server() + "/call-seen", json("address", people.address(), "id", id, "result", result));
+        }
     }
 
     /** The page closed, and its call with it. */
@@ -148,7 +178,11 @@ final class Calls {
                 sendAddress();
                 break;
             case "hello":
+                people.server(message.optString("server"));
                 sendAddress();
+                break;
+            case "route":
+                if (call != null && call.line != null && Build.VERSION.SDK_INT >= 28) call.line.route(message.optString("to"));
                 break;
             case "call":
                 if (Build.VERSION.SDK_INT >= 28) pageCall(message);
@@ -177,6 +211,7 @@ final class Calls {
             if (ringing && Boolean.TRUE.equals(over.get(id))) choose("decline", id, message.optString("peer"));
             return;
         }
+        if (nameless() && ringing && !message.optBoolean("out")) named(id, message.optString("peer"), message.optBoolean("video"));
         if (call != null && !call.id.equals(id)) end(DisconnectCause.OTHER, false);
         if (call == null) {
             Call next = new Call();
@@ -192,7 +227,7 @@ final class Calls {
         main.postDelayed(listen, SILENT_PAGE_MS);
         if (ringing && !call.out) {
             if (call.answered) choose("answer", id, call.peer);
-            else if (message.optBoolean("visible")) {
+            else if (message.optBoolean("visible") && seen()) {
                 call.rung = false;
                 hideRinging();
             } else {
@@ -206,6 +241,39 @@ final class Calls {
             changed();
             if (call.line != null) call.line.setActive();
         }
+    }
+
+    /* ------------------------------ without a name ------------------------------- */
+
+    /** The caller's app can't make a note this phone can read, or this is a test. The page finds out who it is. */
+    boolean ringNameless(boolean test) {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        if (stuck()) end(DisconnectCause.OTHER, false);
+        // The page has it already, or just had it.
+        if (call != null || !test && System.currentTimeMillis() - pageEndedAt < JUST_MS) return true;
+        Call next = new Call();
+        next.id = "nameless-" + System.currentTimeMillis();
+        next.test = test;
+        call = next;
+        ring(next, test ? RING_MS / 3 : RING_MS);
+        return true;
+    }
+
+    private boolean nameless() { return call != null && call.peer == null && !call.test; }
+
+    private void named(String id, String peer, boolean video) {
+        call.alias = call.id;
+        call.id = id;
+        call.peer = peer;
+        call.video = video;
+        // Shown again, with the name.
+        call.rung = false;
+        begin(call);
+    }
+
+    /** An old call that never got going, or a test, doesn't keep the next one from ringing. */
+    private boolean stuck() {
+        return call != null && (call.test || call.answered && !call.active && System.currentTimeMillis() - call.answeredAt > STUCK_MS);
     }
 
     private void choose(String action, String id, String peer) {
@@ -222,7 +290,10 @@ final class Calls {
     void fromServer(Map<String, String> data) {
         if (Build.VERSION.SDK_INT < 28) return;
         People.News news = people.open(data.get("ring"), data.get("at"), data.get("until"));
-        if (news == null) return;
+        if (news == null) {
+            seen(data, "unknown");
+            return;
+        }
         if (!news.phase.equals("offer")) {
             if (call == null || !call.id.equals(news.id)) forget(news.id, false);
             // This phone's own answer comes back too.
@@ -232,9 +303,21 @@ final class Calls {
             }
             return;
         }
-        if (over.containsKey(news.id) || people.muted(news.peer)) return;
+        if (over.containsKey(news.id) || people.muted(news.peer)) {
+            seen(data, "silent");
+            return;
+        }
+        if (nameless() && !call.answered) end(DisconnectCause.OTHER, false);
+        if (call != null && !call.id.equals(news.id)) {
+            if (!stuck()) {
+                missed(news.peer);
+                seen(data, "busy");
+                return;
+            }
+            end(DisconnectCause.OTHER, false);
+        }
         if (call != null) {
-            if (!call.id.equals(news.id)) missed(news.peer);
+            seen(data, "rang");
             return;
         }
         long sent = number(data.get("now"));
@@ -242,7 +325,10 @@ final class Calls {
         // Time on the way, unless this phone's clock is plainly wrong.
         long late = System.currentTimeMillis() - sent;
         if (late > 0 && late < RING_MS) left -= late;
-        if (left <= 0) return;
+        if (left <= 0) {
+            seen(data, "late");
+            return;
+        }
         Call next = new Call();
         next.id = news.id;
         next.peer = news.peer;
@@ -250,6 +336,7 @@ final class Calls {
         next.video = news.video;
         begin(next);
         ring(next, Math.min(left, RING_MS));
+        seen(data, !notices.allowed() ? "blocked" : people.sound() ? "rang" : "silent");
     }
 
     private void ring(Call next, long forMs) {
@@ -257,7 +344,7 @@ final class Calls {
         next.rung = true;
         showRinging(next, people.sound(), forMs);
         main.postDelayed(() -> {
-            if (call == next && next.rung && !next.answered) end(DisconnectCause.MISSED, true);
+            if (call == next && next.rung && !next.answered) end(DisconnectCause.MISSED, !next.test);
         }, forMs);
     }
 
@@ -278,7 +365,7 @@ final class Calls {
     /* ---------------------------------- the user --------------------------------- */
 
     Call ringing(String id) {
-        return call != null && !call.out && !call.answered && call.id.equals(id) ? call : null;
+        return call != null && !call.out && !call.answered && (call.id.equals(id) || id.equals(call.alias)) ? call : null;
     }
 
     void openCall(Call answered) {
@@ -287,7 +374,7 @@ final class Calls {
 
     /** Whether this call can be taken with the phone locked: nothing to see, and nothing left to ask. */
     boolean canTalkLocked(Call ringing) {
-        return !ringing.video && !people.locked() && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return !ringing.video && ringing.peer != null && !people.locked() && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
     boolean starts(Uri link) {
@@ -299,8 +386,14 @@ final class Calls {
     void answer(Activity from, Call answered, boolean overLock) {
         if (call != answered || answered.answered) return;
         answered.answered = true;
+        answered.answeredAt = System.currentTimeMillis();
         answered.overLock = overLock;
         hideRinging();
+        if (answered.test) {
+            end(DisconnectCause.LOCAL, false);
+            from.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         main.postDelayed(() -> {
             if (call == answered && !answered.active) end(DisconnectCause.ERROR, false);
         }, SILENT_PAGE_MS);
@@ -309,8 +402,9 @@ final class Calls {
             // Already ringing in there: loading it again would drop the call.
             choose("answer", answered.id, answered.peer);
         } else {
+            // Without a name the page finds the call by itself, once it is open.
             // The page tells when it has the call, and is told then that it was answered (pageCall).
-            starting = chat(answered.peer);
+            starting = answered.peer == null ? Page.HOME : chat(answered.peer);
             if (answered.wrap != null) starting = starting.buildUpon().appendQueryParameter("callWrap", answered.wrap).build();
             open.setAction(Intent.ACTION_VIEW).setData(starting);
         }
@@ -322,9 +416,9 @@ final class Calls {
     void decline(String id) {
         Call declined = ringing(id);
         if (declined == null) return;
-        if (declined.inPage) choose("decline", id, declined.peer);
+        if (declined.inPage) choose("decline", declined.id, declined.peer);
         end(DisconnectCause.REJECTED, false);
-        forget(id, !declined.inPage);
+        forget(declined.id, !declined.inPage);
     }
 
     void hangUp(Call ended) {
@@ -335,6 +429,29 @@ final class Calls {
         }
         if (ended.inPage) choose("hangup", ended.id, ended.peer);
         end(DisconnectCause.LOCAL, false);
+    }
+
+    /* ------------------------------------ sound ---------------------------------- */
+
+    /** Where the call sounds now, and where it could, for the page's speaker button. */
+    void sounds(Call from, String route, String routes) {
+        if (call != from) return;
+        near(route.equals("earpiece"));
+        send(json("type", "audio", "id", from.id, "route", route, "routes", routes));
+    }
+
+    /** At the ear the screen goes dark, so the cheek presses nothing. */
+    private void near(boolean ear) {
+        if (ear == (nearEar != null)) return;
+        if (!ear) {
+            nearEar.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);
+            nearEar = null;
+            return;
+        }
+        PowerManager power = context.getSystemService(PowerManager.class);
+        if (!power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return;
+        nearEar = power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "nostr.buzz:call");
+        nearEar.acquire(LONGEST_CALL_MS);
     }
 
     private static Uri chat(String peer) { return Uri.parse("https://nostr.buzz/chat/" + Npub.of(peer)); }
@@ -389,6 +506,8 @@ final class Calls {
         Call ended = call;
         if (ended == null) return;
         call = null;
+        if (ended.inPage) pageEndedAt = System.currentTimeMillis();
+        near(false);
         main.removeCallbacks(listen);
         forget(ended.id, false);
         hideRinging();
@@ -404,7 +523,11 @@ final class Calls {
 
     /* -------------------------------- notifications ------------------------------ */
 
-    String name(Call call) { return people.name(call.peer); }
+    String name(Call call) { return call.peer == null ? "nostr.buzz" : people.name(call.peer); }
+
+    String kind(Call call) {
+        return words(call.test ? R.string.test_call : call.peer == null ? R.string.incoming_call : call.video ? R.string.video_call : R.string.voice_call);
+    }
 
     /** A text in the page's language, which can differ from the phone's. */
     String words(int id) {
@@ -427,7 +550,7 @@ final class Calls {
         Notification.Builder builder = new Notification.Builder(context, sound ? LOUD : QUIET)
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(name(ringing))
-            .setContentText(words(ringing.video ? R.string.video_call : R.string.voice_call))
+            .setContentText(kind(ringing))
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
@@ -455,13 +578,13 @@ final class Calls {
     private void missed(String peer) {
         if (Build.VERSION.SDK_INT < 28) return;
         channels();
-        notifications.notify(peer, 0, new Notification.Builder(context, MISSED)
+        notifications.notify(peer == null ? "missed" : peer, 0, new Notification.Builder(context, MISSED)
             .setSmallIcon(R.drawable.notification)
-            .setContentTitle(people.name(peer))
+            .setContentTitle(peer == null ? "nostr.buzz" : people.name(peer))
             .setContentText(words(R.string.missed_call))
             .setCategory(Build.VERSION.SDK_INT >= 31 ? Notification.CATEGORY_MISSED_CALL : Notification.CATEGORY_CALL)
             .setAutoCancel(true)
-            .setContentIntent(open(new Intent(Intent.ACTION_VIEW, chat(peer), context, MainActivity.class), 4))
+            .setContentIntent(open(new Intent(Intent.ACTION_VIEW, peer == null ? Page.HOME : chat(peer), context, MainActivity.class), 4))
             .build());
     }
 

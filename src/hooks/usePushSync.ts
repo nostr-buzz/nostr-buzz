@@ -69,6 +69,8 @@ interface PushSyncInput {
   readIds?: Record<string, string[]>;
   /** Pubkeys the user blocked: never notify about them. */
   blocked: string[];
+  /** Chats and follows are all loaded. */
+  ready: boolean;
   totalUnread: number;
 }
 
@@ -77,7 +79,7 @@ interface PushSyncInput {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, mutedUntil, groups, relays, read, readIds, blocked, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, mutedUntil, groups, relays, read, readIds, blocked, ready, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const { config } = useAppContext();
   const { data: issuers } = useZapIssuers();
@@ -218,7 +220,8 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     const allowed = Object.entries(callKeys).filter(([pubkey]) => !muted.includes(pubkey) || mutedUntil?.[pubkey]);
     const profile = (pubkey: string) => cachedAuthor(queryClient, pubkey)?.metadata;
     const send = () => tellPhone({
-      do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null, lock: !!lock,
+      do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null, lock: !!lock, whole: ready,
+      gone: [...blocked, ...muted.filter((id) => !mutedUntil?.[id])],
       people: Object.fromEntries(allowed.map(([pubkey, key]) => [pubkey, {
         key, name: displayName(pubkey, profile(pubkey)),
         ...(muted.includes(pubkey) && { mutedUntil: mutedUntil?.[pubkey] }),
@@ -234,7 +237,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       }).catch(() => undefined);
     }
     return () => { live = false; };
-  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, muted, mutedUntil, quietKey, settings.notificationSound, queryClient, nostr, discoveryRelays]);
+  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, ready, blocked, muted, mutedUntil, quietKey, settings.notificationSound, queryClient, nostr, discoveryRelays]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {
