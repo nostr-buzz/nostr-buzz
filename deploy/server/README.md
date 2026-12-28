@@ -70,9 +70,12 @@ defaults would be an open relay.
 
 The Release workflow pushes each website build as one commit on the repository's `site`
 branch. `nostr-buzz-site.timer` runs `bin/site-update.py` every minute: it checks the branch with
-`git ls-remote`, installs a new build into `releases/`, precompresses it (brotli and gzip), keeps
+`git ls-remote`, installs a new build into `releases/`, precompresses it (brotli and gzip; files the live build
+already has are reused), keeps
 the hashed `/assets` files of the last 3 builds so open tabs still load their chunks, and switches
 `current` in one rename. Six builds stay on disk.
+
+The workflow's "Website live" job ends only when https://nostr.buzz/version.json names the commit.
 
 - Watch: `journalctl -u nostr-buzz-site -n 20`
 - Reinstall the newest build: `python3 /opt/nostr-buzz/bin/site-update.py --force`

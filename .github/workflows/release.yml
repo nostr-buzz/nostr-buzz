@@ -79,6 +79,19 @@ jobs:
           fi
           echo "Last release: ${released:-none}. To build: desktop $desktop, Android $android."
           { echo "released=$released"; echo "desktop=$desktop"; echo "android=$android"; } >> "$GITHUB_OUTPUT"
+          # On the run's page, so a skipped app says why.
+          row() {
+            if [ "$2" = true ]; then echo "| $1 | Built in this run |"
+            elif changed "$3"; then echo "| $1 | **Its code changed since $released.** Start this workflow by hand to build it |"
+            else echo "| $1 | Up to date: its code is the same as in $released, and it shows the live site |"; fi
+          }
+          {
+            echo "| Part | This run |"
+            echo "| --- | --- |"
+            echo "| Website | Updated |"
+            row "Android" "$android" android
+            row "Mac, Windows, Linux" "$desktop" desktop
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # The tag holds the number for this push; the release itself, if any, comes in Publish.
       - name: Tag the version
@@ -182,6 +195,7 @@ jobs:
     name: Website live
     needs: site
     runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
     permissions:
       pages: write
       id-token: write
@@ -189,8 +203,24 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # The spare copy on GitHub Pages.
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      # Visitors get the site from nostr.buzz's own server, which installs the build by itself
+      # (deploy/server/site-update.py). Until it answers with this commit, this is not live.
+      - name: Wait for nostr.buzz to show this version
+        run: |
+          for _ in $(seq 1 90); do
+            live=$(curl -fsS --max-time 10 https://nostr.buzz/version.json | jq -r '.commit // empty' || true)
+            if [ -n "$live" ] && [[ "$GITHUB_SHA" == "$live"* ]]; then
+              echo "Live: $live"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::nostr.buzz still shows ${live:-nothing}. See journalctl -u nostr-buzz-site on the server."
+          exit 1
 
   server:
     name: Server live
@@ -218,7 +248,8 @@ jobs:
           exit 1
 
   apps:
-    name: ${{ matrix.name }}
+    # No matrix value here: GitHub shows the raw text of it when the job is skipped.
+    name: Desktop app
     needs: version
     if: needs.version.outputs.desktop == 'true'
     strategy:
