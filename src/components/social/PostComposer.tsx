@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, CirclePlus, Eye, FileText, Hash, Heading, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Mic, Paperclip, Pencil, RotateCcw, ShieldCheck, Smile, Split, Target, Trash2, X } from 'lucide-react';
+import { CalendarClock, Check, CirclePlus, Cpu, Eye, FileText, Hash, Heading, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Mic, Paperclip, Pencil, RotateCcw, ShieldCheck, Smile, Split, Target, Trash2, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, type RefObject, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -29,10 +29,11 @@ import { useComposerEmoji } from '@/hooks/useComposerEmoji';
 import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { useSlashCommands } from '@/hooks/useSlashCommands';
 import { decodePostMentions, encodePostMentions, mentionLabel, useMentionSuggestions } from '@/hooks/useMentionSuggestions';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useDeliverSubscriberPost, useSubscribers, useTiers } from '@/hooks/useSubscriptions';
-import { contentTags, NOTE, postRoute } from '@/lib/social/notes';
+import { COMMENT, contentTags, NOTE, postRoute } from '@/lib/social/notes';
 import { isActive, OWN_TIER_D } from '@/lib/social/subscriptions';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { useToast } from '@/hooks/useToast';
@@ -43,7 +44,8 @@ import { Input } from '@/components/ui/input';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
-import { MentionList } from '@/components/social/MentionList';
+import { tagOf } from '@/lib/social/library';
+import { CommandList, MentionList } from '@/components/social/MentionList';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { DraftsDialog, ScheduleChip } from '@/components/social/PostDrafts';
 import { GoalEditor } from '@/components/social/Goal';
@@ -53,7 +55,7 @@ import { type GoalDraft, MAX_NEW_GOAL_SATS, NEW_GOAL } from '@/lib/social/goals'
 import { MIN_POLL_OPTIONS, NEW_POLL, newPollTags, type PollDraft } from '@/lib/social/polls';
 import { type SplitDraft, zapSplitTags } from '@/lib/social/zapSplits';
 import { type Community, postCommunity } from '@/lib/social/communities';
-import { MAX_VOICE_NOTE_SECONDS } from '@/lib/social/postKinds';
+import { MAX_VOICE_NOTE_SECONDS, THREAD } from '@/lib/social/postKinds';
 import { readCustomEmoji } from '@/lib/customEmoji';
 import {
   type DraftMedia,
@@ -75,6 +77,7 @@ import { editableMedia, prepareUpload } from '@/lib/media/compress';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { displayName, formatBytes } from '@/lib/format';
 import { activeMentionQuery, type Mention } from '@/lib/mentions';
+import { askForWork } from '@/lib/proofOfWork';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
@@ -207,7 +210,15 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const [mentionIndex, setMentionIndex] = useState(0);
   const mentionListId = useId();
   const suggestions = useMentionSuggestions(mentionAt?.query || undefined);
-  const activeSuggestion = Math.min(mentionIndex, Math.max(0, suggestions.length - 1));
+  /** A thread's title (NIP-7D); unset makes a plain post. */
+  const [title, setTitle] = useState<string | null>(restored?.title ?? null);
+  const commandKind = replyTo ? (replyTo.kind === NOTE ? NOTE : COMMENT) : title !== null ? THREAD : NOTE;
+  const slash = useSlashCommands(text, commandKind);
+  /** The start of a command that was closed with Escape or left. */
+  const [closedSlash, setClosedSlash] = useState<string>();
+  const commands = closedSlash === text ? [] : slash.matches;
+  const choices = commands.length || suggestions.length;
+  const activeSuggestion = Math.min(mentionIndex, Math.max(0, choices - 1));
   const characterCount = useMemo(() => {
     if (!graphemes) return Array.from(text).length;
     return Array.from(graphemes.segment(text), (part) => part.segment).length;
@@ -229,12 +240,12 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const [splitting, setSplitting] = useState(false);
   // Where the people in a split can be found: a relay that holds profiles.
   const splitRelay = useDiscoveryRelays()[0] ?? '';
-  /** A thread's title (NIP-7D); unset makes a plain post. */
-  const [title, setTitle] = useState<string | null>(restored?.title ?? null);
   /** A file being shared (NIP-94), with its tags once it is uploaded. */
   const [shared, setShared] = useState<{ name: string; size: number; tags?: string[][] } | null>(null);
   /** NIP-70: relays take the post only from its author. */
   const [guarded, setGuarded] = useState(false);
+  /** NIP-13: spends computing time on the post, which some relays ask for. */
+  const [worked, setWorked] = useState(false);
   /** A voice note on its way out, kept to try again if it does not get there. */
   const [voiceNote, setVoiceNote] = useState<{ file: File; info: VoiceInfo }>();
   const [canRecord] = useState(voiceRecordingSupported);
@@ -523,6 +534,15 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     });
   };
 
+  const pickCommand = (command: NostrEvent) => {
+    const next = `/${tagOf(command, 'command')} `;
+    setText(next);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(next.length, next.length);
+    });
+  };
+
   /** What is written, with each "@Name" as the `nostr:npub…` reference that tags and notifies them. */
   const written = encodePostMentions(text.trim(), mentions);
 
@@ -532,7 +552,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
     const content = [written, ...uploads.map(item => item.url)].filter(Boolean).join('\n');
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
     const split = splits && allowDrafts ? zapSplitTags(splits, splitRelay) : [];
-    const guard = guarded && allowDrafts ? [['-']] : [];
+    const guard = [...(guarded && allowDrafts ? [['-']] : []), ...(worked ? [askForWork()] : [])];
     const tags = [...imeta, ...emoji.tags(text), ...split, ...guard];
     let sent: NostrEvent | undefined;
     try {
@@ -565,6 +585,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       else if (quote) sent = await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) sent = await actions.reply(replyTo, content, tags);
       else sent = await actions.post(content, tags);
+      if (sent) void slash.deliver(sent);
       if (scheduleAt === undefined && !exclusive) {
         // A way straight to what was just sent, as on X.
         const path = sent ? postRoute(sent) : undefined;
@@ -591,6 +612,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       setTitle(null);
       setShared(null);
       setGuarded(false);
+      setWorked(false);
       setSplits(null);
       setExclusive(false);
       onDone?.();
@@ -623,16 +645,17 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     const chord = event.metaKey || event.ctrlKey || event.altKey;
-    if (suggestions.length > 0 && !chord) {
+    if (choices > 0 && !chord) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const step = event.key === 'ArrowDown' ? 1 : -1;
-        setMentionIndex((activeSuggestion + step + suggestions.length) % suggestions.length);
+        setMentionIndex((activeSuggestion + step + choices) % choices);
         return;
       }
       if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Tab' && !event.shiftKey)) {
         event.preventDefault();
-        pickMention(suggestions[activeSuggestion]);
+        if (commands.length) pickCommand(commands[activeSuggestion]);
+        else pickMention(suggestions[activeSuggestion]);
         return;
       }
       if (event.key === 'Escape') {
@@ -640,6 +663,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         event.preventDefault();
         event.stopPropagation();
         setMentionAt(undefined);
+        setClosedSlash(text);
         return;
       }
     }
@@ -722,12 +746,13 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                   trackMention(event.target.value, event.target.selectionStart);
                 }}
                 onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
-                onBlur={() => setMentionAt(undefined)}
+                onBlur={() => { setMentionAt(undefined); setClosedSlash(text); }}
+                onFocus={() => setClosedSlash(undefined)}
                 onKeyDown={onKeyDown}
                 aria-autocomplete="list"
-                data-mention-open={suggestions.length > 0 || undefined}
-                aria-controls={suggestions.length > 0 ? mentionListId : undefined}
-                aria-activedescendant={suggestions.length > 0 ? `${mentionListId}-${activeSuggestion}` : undefined}
+                data-mention-open={choices > 0 || undefined}
+                aria-controls={choices > 0 ? mentionListId : undefined}
+                aria-activedescendant={choices > 0 ? `${mentionListId}-${activeSuggestion}` : undefined}
                 onPaste={(event) => {
                   const files = [...event.clipboardData.files];
                   if (files.length > 0) {
@@ -759,7 +784,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 )}
               </div>
             )}
-            {!preview && <MentionList id={mentionListId} people={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />}
+            {!preview && <CommandList id={mentionListId} commands={commands} activeIndex={activeSuggestion} onPick={pickCommand} />}
+            {!preview && !commands.length && <MentionList id={mentionListId} people={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />}
 
             {editingMedia && (
               <Suspense fallback={null}>
@@ -844,6 +870,12 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             {guarded && allowDrafts && (
               <p role="status" className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
                 <ShieldCheck aria-hidden="true" className="size-4 shrink-0" /> {t('Relays take it only from you.')}
+              </p>
+            )}
+
+            {worked && (
+              <p role="status" className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Cpu aria-hidden="true" className="size-4 shrink-0" /> {busy ? t('Working on it. This can take a minute.') : t('Sending takes longer, but strict relays accept it.')}
               </p>
             )}
 
@@ -956,19 +988,20 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                   disabled={attachments.length > 1 || scheduleAt !== undefined || poll !== null || title !== null || shared !== null || exclusive}
                   onSelect={() => setGoal(goal ? null : NEW_GOAL)} />
                 <ToolItem icon={CalendarClock} label={t('Schedule post')} on={scheduleAt !== undefined}
-                  disabled={special || guarded || exclusive}
+                  disabled={special || guarded || worked || exclusive}
                   onSelect={() => setScheduling(true)} />
                 <ToolItem icon={Split} label={t('Split zaps')} on={splits !== null} disabled={exclusive} onSelect={() => setSplitting(true)} />
                 <ToolItem icon={ShieldCheck} label={t('Protected')} on={guarded} disabled={exclusive || scheduleAt !== undefined}
                   onSelect={() => setGuarded(!guarded)} />
                 {tiers.length > 0 && (
                   <ToolItem icon={Lock} label={t('Subscribers only')} on={exclusive}
-                    disabled={special || guarded || scheduleAt !== undefined || splits !== null}
+                    disabled={special || guarded || worked || scheduleAt !== undefined || splits !== null}
                     onSelect={() => setExclusive(!exclusive)} />
                 )}
                 <DropdownMenuSeparator className="mx-1" />
               </>
             )}
+            <ToolItem icon={Cpu} label={t('Proof of work')} on={worked} disabled={exclusive || scheduleAt !== undefined} onSelect={() => setWorked(!worked)} />
             <ToolItem icon={Hash} label={t('Insert hashtag')} disabled={preview}
               onSelect={() => {
                 keepFocus.current = true;

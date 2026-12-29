@@ -14,13 +14,14 @@ export const FIRST_REPLIES = 20;
 export const NESTED_REPLIES = 2;
 
 /** Replies grouped under the post they answer, in the order given. */
-export function repliesByParent(events: readonly NostrEvent[]): Map<string, NostrEvent[]> {
+export function repliesByParent(events: readonly NostrEvent[], item?: { id: string; address: string }): Map<string, NostrEvent[]> {
   const byParent = new Map<string, NostrEvent[]>();
   const seen = new Set<string>();
   for (const event of events) {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
-    const { parentId } = replyInfo(event);
+    // An answer to an earlier version of an addressable item, or to its address alone, answers the item.
+    const parentId = item && event.tags.some(([name, value]) => name === 'a' && value === item.address) ? item.id : replyInfo(event).parentId;
     if (!parentId || parentId === event.id) continue;
     const list = byParent.get(parentId);
     if (list) list.push(event);

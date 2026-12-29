@@ -218,6 +218,8 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
+      // In the package, but not among what it exports.
+      "nostr-tools/nip77": path.resolve(import.meta.dirname, "./node_modules/nostr-tools/lib/esm/nip77.js"),
     },
   },
 }));

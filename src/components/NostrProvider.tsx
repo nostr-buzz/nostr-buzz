@@ -1,3 +1,5 @@
+import { inAndroidApp } from '@/lib/androidApp';
+import { androidSigner } from '@/lib/androidSigner';
 import { t } from '@/lib/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type NostrSigner, NostrEvent, NostrFilter, type NPool } from '@nostrify/nostrify';
@@ -119,7 +121,7 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
         case 'bunker':
           return NUser.fromBunkerLogin(currentLogin, pool).signer;
         case 'extension':
-          return NUser.fromExtensionLogin(currentLogin).signer;
+          return inAndroidApp() ? androidSigner(currentLogin.pubkey) : NUser.fromExtensionLogin(currentLogin).signer;
         default:
           return undefined;
       }

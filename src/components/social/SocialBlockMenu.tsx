@@ -1,8 +1,9 @@
-import { Ban, Flag, ListPlus, MoreHorizontal } from 'lucide-react';
+import { Ban, Flag, ListPlus, Megaphone, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { AddToListDialog } from '@/components/social/Lists';
+import { PublicMessageDialog } from '@/components/social/PublicMessageDialog';
 import { ReportDialog } from '@/components/social/ReportDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -16,6 +17,7 @@ export function SocialBlockMenu({ pubkey, className }: { pubkey: string; classNa
   const { user } = useCurrentUser();
   const [confirm, setConfirm] = useState(false);
   const [listing, setListing] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [reporting, setReporting] = useState(false);
   if (!user || user.pubkey === pubkey) return null;
   return (
@@ -38,6 +40,9 @@ export function SocialBlockMenu({ pubkey, className }: { pubkey: string; classNa
           <DropdownMenuItem onSelect={() => setListing(true)}>
             <ListPlus /> {t('Add to list')}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setWriting(true)}>
+            <Megaphone /> {t('Public message')}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setReporting(true)}>
             <Flag /> {t('Report')}
@@ -49,6 +54,7 @@ export function SocialBlockMenu({ pubkey, className }: { pubkey: string; classNa
       </DropdownMenu>
       <BlockDialog key={user.pubkey + pubkey} pubkey={pubkey} open={confirm} onOpenChange={setConfirm} />
       {listing && <AddToListDialog pubkey={pubkey} onClose={() => setListing(false)} />}
+      {writing && <PublicMessageDialog pubkey={pubkey} onClose={() => setWriting(false)} />}
       {reporting && <ReportDialog pubkey={pubkey} onClose={() => setReporting(false)} />}
     </>
   );

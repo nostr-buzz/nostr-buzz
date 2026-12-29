@@ -3,7 +3,7 @@ import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
 import { ExternalLink, MoreVertical, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 import { pageScrollSurface } from '@/lib/keptPages';
@@ -24,12 +24,15 @@ import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { entityOf } from '@/lib/social/appHandlers';
 import { ARTICLE_KIND, articleRelayHints, articleRoute, parseArticle } from '@/lib/social/articles';
 import { isDrawnKind } from '@/lib/social/drawnKinds';
+import { addressOf, isLibraryKind, parseLibraryItem } from '@/lib/social/library';
 import { CHAT_CREATE, CHAT_MESSAGE, chatOf, publicChatRoute } from '@/lib/social/publicChats';
 import { EMOJI_PACK_KIND, notificationTarget, revisionAddress } from '@/lib/social/notificationTarget';
 import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes';
 import { ancestorsOf, FIRST_REPLIES, repliesByParent, replyTree, treeEvents } from '@/lib/social/thread';
 
 import { locale, t, tf } from '@/lib/i18n';
+
+const LibraryRelated = lazy(() => import('@/components/social/library/LibraryRelated'));
 
 /** Longer chains above a post show their first post and the last two until opened. */
 const CHAIN_FOLD = 4;
@@ -102,7 +105,9 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
   const parent = useNote(parentId, relays);
   // The first post never names itself, so it is asked for on its own.
   const root = useNote(rootId !== parentId ? rootId : undefined, relays);
-  const thread = useThread(repost ? undefined : event?.id, rootId, relays);
+  const address = event && isLibraryKind(event.kind) ? addressOf(event) : undefined;
+  const item = useMemo(() => event && address ? { id: event.id, address } : undefined, [event, address]);
+  const thread = useThread(repost ? undefined : event?.id, rootId, relays, address);
   const blocked = useBlockedSet();
   const me = useCurrentUser().user?.pubkey;
   const follows = useFollows(me).data;
@@ -132,12 +137,12 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
   const { outside, checking } = useOutsiders(repliers);
   const [showOutside, setShowOutside] = useState(false);
   const kept = useMemo(() => showOutside || !outside.size ? thread.events : thread.events.filter(item => !outside.has(item.pubkey)), [showOutside, outside, thread.events]);
-  const byParent = useMemo(() => repliesByParent(kept), [kept]);
+  const byParent = useMemo(() => repliesByParent(kept, item), [kept, item]);
   const hiddenReplies = useMemo(() => {
     if (!event || !outside.size) return 0;
-    const unfiltered = repliesByParent(thread.events);
-    return countBelow(event.id, unfiltered) - countBelow(event.id, repliesByParent(thread.events.filter(item => !outside.has(item.pubkey))));
-  }, [event, outside, thread.events]);
+    const unfiltered = repliesByParent(thread.events, item);
+    return countBelow(event.id, unfiltered) - countBelow(event.id, repliesByParent(thread.events.filter(reply => !outside.has(reply.pubkey)), item));
+  }, [event, outside, thread.events, item]);
   const replies = useMemo(() => event && !repost ? replyTree(event.id, byParent, shown, rank) : { nodes: [], hidden: 0 }, [event, repost, byParent, shown, rank]);
   const showMore = (id: string) => setShown(current => {
     const next = new Map(current);
@@ -151,7 +156,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
     ...treeEvents(replies.nodes).map(reply => reply.id),
   ], true, relays);
 
-  useSeoMeta({ title: repost ? t('Repost · nostr.buzz') : event ? `${event.content.slice(0, 60)} · nostr.buzz` : t('Post · nostr.buzz') });
+  useSeoMeta({ title: repost ? t('Repost · nostr.buzz') : event ? `${(parseLibraryItem(event)?.title ?? event.content).slice(0, 60)} · nostr.buzz` : t('Post · nostr.buzz') });
 
   // The post it answers can arrive after the post itself. It goes in above, and the page keeps
   // the opened post where the reader already sees it.
@@ -173,7 +178,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
           <HeaderBack onClick={back} />
-          <h1 className="font-display text-xl font-bold">{t('Post')}</h1>
+          <h1 className="font-display text-xl font-bold">{event ? parseLibraryItem(event)?.type ?? t('Post') : t('Post')}</h1>
         </div>
       </SocialHeader>
 
@@ -221,6 +226,7 @@ function NoteThread({ id, relays, note }: { id: string; relays: string[]; note: 
           <div ref={focus} className="md:scroll-mt-[calc(3.5rem+env(safe-area-inset-top))]">
             <PostCard event={event} stats={stats} relayHints={relays} variant="focus" />
           </div>
+          {isLibraryKind(event.kind) && <Suspense fallback={null}><LibraryRelated key={event.id} event={event} /></Suspense>}
           <PostComposer replyTo={event} className="border-b" />
           {thread.isLoading && !replies.nodes.length
             ? <PostSkeleton />

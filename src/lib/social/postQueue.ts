@@ -48,7 +48,7 @@ const autosaveKey = (owner: string) => `${PREFIX}post-autosave:${owner}`;
 const SCHEDULED_PREFIX = `${PREFIX}scheduled-posts:`;
 
 /** At most this many drafts per account; the oldest go first. */
-const MAX_DRAFTS = 50;
+export const MAX_DRAFTS = 50;
 
 const snapshots = new Map<string, { raw: string | null; value: unknown }>();
 const listeners = new Set<() => void>();

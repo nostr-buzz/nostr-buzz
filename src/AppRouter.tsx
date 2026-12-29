@@ -72,6 +72,7 @@ const pages = {
   media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
   events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
+  library: () => import("./pages/social/LibraryPage").then(module => ({ default: module.LibraryPage })),
   more: () => import("./pages/MorePage").then(module => ({ default: module.MorePage })),
   wrapped: () => import("./pages/social/WrappedPage"),
   insights: () => import("./pages/social/InsightsPage").then(module => ({ default: module.InsightsPage })),
@@ -110,6 +111,7 @@ const AudioRoomsPage = lazy(pages.rooms);
 const MediaPage = lazy(pages.media);
 const EventsPage = lazy(pages.events);
 const MarketPage = lazy(pages.market);
+const LibraryPage = lazy(pages.library);
 const MorePage = lazy(pages.more);
 const WrappedPage = lazy(pages.wrapped);
 const InsightsPage = lazy(pages.insights);
@@ -117,7 +119,7 @@ const SubscriptionsPage = lazy(pages.subscriptions);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.library, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode, shell = false) {
   return <Suspense fallback={<PageLoading shell={shell} />}>{page}</Suspense>;
@@ -178,6 +180,8 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/media" element={loading(<MediaPage />)} />
           <Route path="/social/events" element={loading(<EventsPage />)} />
           <Route path="/social/market" element={loading(<MarketPage />)} />
+          <Route path="/social/library" element={loading(<LibraryPage />)} />
+          <Route path="/social/library/:section" element={loading(<LibraryPage />)} />
           <Route path="/social/wrapped" element={loading(<WrappedPage />)} />
           <Route path="/social/insights" element={loading(<InsightsPage />)} />
           <Route path="/social/subscriptions" element={loading(<SubscriptionsPage />)} />

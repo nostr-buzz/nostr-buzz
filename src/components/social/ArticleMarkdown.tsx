@@ -10,6 +10,7 @@ import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { articleRelayHints } from '@/lib/social/articles';
+import { wikiRoute } from '@/lib/social/library';
 
 import { t } from '@/lib/i18n';
 const linkStyle = 'rounded-sm font-semibold text-amber-800 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300';
@@ -76,6 +77,16 @@ function ArticleImage({ src, alt, inLink }: { src: string; alt: string; inLink: 
 }
 
 // Lexer.lex below uses only Marked's built-in tokens, with no custom token extensions.
+/** The page a `wiki:` link names (see `wikiMarkdown`). */
+function readWikiName(target: string): string {
+  const name = target.slice('wiki:'.length);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
 function renderTokens(tokens: Token[], tags: string[][], inLink = false): ReactNode {
   return tokens.map((token, i) => <Fragment key={i}>{renderToken(token as MarkedToken, tags, inLink)}</Fragment>);
 }
@@ -118,6 +129,7 @@ function renderToken(token: MarkedToken, tags: string[][], inLink: boolean): Rea
       const label = renderTokens(token.tokens, tags, true);
       const target = token.autolink ? token.href : decodeText(token.href);
       const route = nostrRoute(target);
+      if (target.startsWith('wiki:')) return <Link to={wikiRoute(readWikiName(target))} className={linkStyle}>{label}</Link>;
       if (route) return <Link to={route} title={token.title ?? undefined} className={linkStyle}>{label}</Link>;
       const safe = sanitizeUrl(target);
       return safe ? <a href={safe} target="_blank" rel="noopener noreferrer" title={token.title ?? undefined} className={linkStyle}>{label}</a> : label;

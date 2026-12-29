@@ -7,6 +7,7 @@ import {
   useNostrLogin,
 } from '@nostrify/react/login';
 import { useAppContext } from '@/hooks/useAppContext';
+import { connectAndroidSigner } from '@/lib/androidSigner';
 import { APP_RELAYS } from '@/lib/appRelays';
 
 // NOTE: This file should not be edited except for adding new login methods.
@@ -44,6 +45,10 @@ export function useLoginActions() {
     async extension(): Promise<void> {
       const login = await NLogin.fromExtension();
       addAndActivate(login);
+    },
+    // Login with a signer app on the same Android phone (NIP-55)
+    async androidSigner(): Promise<void> {
+      addAndActivate(new NLogin('extension', await connectAndroidSigner(), null));
     },
     // Login via nostrconnect:// (client-initiated NIP-46)
     // The client displays a QR code and waits for the remote signer to connect.

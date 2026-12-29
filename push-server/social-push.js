@@ -342,12 +342,12 @@ class SocialChannel {
       const recipients = owners.slice(i, i + 256);
       const main = this.request([
         { kinds: [7], '#p': recipients, since: this.started, limit: 0 },
-        // Notes that mention or answer an owner, and reposts of an owner's notes.
-        { kinds: [1, 6], '#p': recipients, since: this.started, limit: 0 },
+        // Notes that mention or answer an owner, public messages to them (NIP-A4), and reposts of an owner's notes.
+        { kinds: [1, 6, 24], '#p': recipients, since: this.started, limit: 0 },
         { kinds: [3], '#p': recipients, limit: 64 },
       ], (event, live) => {
         if (event?.kind === 7 && live) this.reaction(event);
-        if (event?.kind === 1 && live) this.mention(event);
+        if ((event?.kind === 1 || event?.kind === 24) && live) this.mention(event);
         if (event?.kind === 6 && live) this.repost(event);
         if (event?.kind === 3) this.contacts(event, live);
       }, () => {
