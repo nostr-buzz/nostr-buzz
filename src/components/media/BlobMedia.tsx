@@ -10,6 +10,7 @@ import { type BlobKind, fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/medi
 import { useMediaSize } from '@/hooks/useMediaSize';
 import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
 import { formatBytes } from '@/lib/format';
+import { pauseOffscreen } from '@/lib/media/offscreen';
 import { viewable } from '@/lib/media/verifiedFile';
 import type { Waveform } from '@/lib/media/waveform';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -255,6 +256,7 @@ export function BlobVideo({ src, poster, size: given, fullMedia, fill, lazy, onE
     return (
       <div ref={box} className={cn('group relative overflow-hidden rounded-xl bg-black', filled, className)} style={style}>
         <video
+          ref={pauseOffscreen}
           src={media.src}
           controls
           autoPlay

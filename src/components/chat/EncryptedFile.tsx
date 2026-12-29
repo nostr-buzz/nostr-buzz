@@ -19,6 +19,7 @@ import { useFileProgress } from '@/lib/dm/fileProgress';
 import type { ChatMessage } from '@/lib/dm/types';
 import { formatBytes } from '@/lib/format';
 import { fileNameFor } from '@/lib/media/blobs';
+import { pauseOffscreen } from '@/lib/media/offscreen';
 import { parseDim } from '@/lib/media/dimensions';
 import { decodeWaveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
@@ -236,7 +237,7 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
   if (isVideo) {
     return (
       <div className="group relative max-w-full" style={boxStyle}>
-        <video src={src} controls playsInline preload="metadata" className="size-full rounded-xl bg-black object-contain" />
+        <video ref={pauseOffscreen} src={src} controls playsInline preload="metadata" className="size-full rounded-xl bg-black object-contain" />
         {uploading && <SendingBadge progress={message.compressing} />}
         <button
           type="button"
