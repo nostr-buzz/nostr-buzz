@@ -1,4 +1,4 @@
-import { Award, Settings2 } from 'lucide-react';
+import { Award, ChevronRight, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -20,18 +20,17 @@ export function ProfileBadges({ pubkey, mine }: { pubkey: string; mine: boolean 
   const [showcase, setShowcase] = useState(false);
   if (!shown.length && !(mine && pending.length)) return null;
   return (
-    <section aria-label={t('Badges')} className="mt-3 flex flex-wrap items-center gap-2">
+    <section aria-label={t('Badges')} className="mt-3 flex flex-wrap items-center gap-1.5">
       {shown.slice(0, VISIBLE).map(({ badge, coordinate }) => (
         <Link key={coordinate} to={badgeRoute(badge)} title={badge.name} aria-label={badge.name}
           className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-transform motion-safe:hover:scale-110">
-          <BadgeImage badge={badge} className="size-10 rounded-xl" />
+          <BadgeImage badge={badge} className="size-9 rounded-xl" />
         </Link>
       ))}
       {shown.length > 0 && (
-        <button type="button" onClick={() => setShowcase(true)} aria-haspopup="dialog"
-          className="inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors">
-          <Award aria-hidden="true" className="size-4 text-amber-500" />
-          {badgeCount(shown.length)}
+        <button type="button" onClick={() => setShowcase(true)} aria-haspopup="dialog" aria-label={badgeCount(shown.length)} title={badgeCount(shown.length)}
+          className="relative inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-1">
+          {shown.length > VISIBLE ? `+${shown.length - VISIBLE}` : <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />}
         </button>
       )}
       {mine && pending.length > 0 && (

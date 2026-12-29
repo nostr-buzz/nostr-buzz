@@ -1,4 +1,4 @@
-import { AtSign, BadgeCheck, Cake, Copy, Pencil, Wallet, Zap } from 'lucide-react';
+import { AtSign, BadgeCheck, Cake, ChevronRight, Copy, Pencil, Wallet, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -13,32 +13,31 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useProfileLinks } from '@/hooks/useProfileLinks';
-import { useProfileFeed } from '@/hooks/useSocial';
+import { useProfileMedia } from '@/hooks/useProfileMedia';
 import { useToast } from '@/hooks/useToast';
 import { prettyLink, prettyNip05 } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { formatBirthday, profileExtras } from '@/lib/profileExtras';
 import { sanitizeUrl } from '@/lib/sanitize';
-import { mediaTiles } from '@/lib/social/mediaTiles';
 import { contentWarning } from '@/lib/social/notes';
 
 const TILES = 9;
 
+const CARD = 'rounded-2xl border bg-card p-4 text-card-foreground shadow-sm';
+
+/** Their newest photos and videos, square, three in a row. */
 function MediaCollage({ pubkey }: { pubkey: string }) {
-  // The page's own feed: nothing more is asked of the relays.
-  const feed = useProfileFeed(pubkey);
-  const tiles = useMemo(() => mediaTiles(feed.events)
-    .filter((tile) => (!tile.video || tile.poster) && contentWarning(tile.event) === undefined).slice(0, TILES), [feed.events]);
-  if (!tiles.length && !feed.isLoading) return null;
+  const media = useProfileMedia(pubkey);
+  const tiles = useMemo(() => media.tiles.filter((tile) => (!tile.video || tile.poster) && contentWarning(tile.event) === undefined).slice(0, TILES), [media.tiles]);
+  if (!tiles.length && !media.isLoading) return null;
   return (
-    <section aria-label={t('Media')}>
-      {tiles.length ? <MediaTiles tiles={tiles} row={5} /> : <MediaTilesSkeleton row={5} />}
-      {tiles.length === TILES && (
-        <Link to={`/${nip19.npubEncode(pubkey)}?tab=media`} replace preventScrollReset
-          className="mt-2 flex min-h-9 items-center justify-center rounded-full text-sm font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11">
-          {t('Show more')}
+    <section aria-label={t('Media')} className={CARD}>
+      <h2 className="mb-3 font-display text-base font-bold">
+        <Link to={`/${nip19.npubEncode(pubkey)}?tab=media`} replace preventScrollReset className="group flex items-center justify-between rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          {t('Media')}<ChevronRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-foreground rtl:rotate-180" />
         </Link>
-      )}
+      </h2>
+      {tiles.length ? <MediaTiles tiles={tiles} square /> : <MediaTilesSkeleton square />}
     </section>
   );
 }
@@ -83,7 +82,7 @@ function Details({ pubkey, mine }: { pubkey: string; mine: boolean }) {
   const empty = !website && !metadata?.nip05 && !metadata?.lud16 && !birthday && !links.accounts.length && !links.payments.length && !fields.length;
   if (empty && !mine) return null;
   return (
-    <section aria-label={t('Details')} className="rounded-2xl border bg-card p-4 text-card-foreground shadow-sm">
+    <section aria-label={t('Details')} className={CARD}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="font-display text-base font-bold">{t('Details')}</h2>
         {mine && links.ready && (

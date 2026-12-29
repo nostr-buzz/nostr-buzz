@@ -20,8 +20,8 @@ export const SYNC_D = 'nostr.buzz/settings';
 export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
   'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
-  'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds',
-  'autoRenew', 'chatWallpaper', 'currency', 'accent', 'quietHours', 'quietFrom', 'quietTo',
+  'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'sideWidgets',
+  'autoRenew', 'chatWallpaper', 'currency', 'accent', 'look', 'profileThemes', 'quietHours', 'quietFrom', 'quietTo',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
@@ -89,6 +89,8 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
     if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;
     if (key === 'messageTone' && !TONES.includes(item as string)) continue;
     if (key === 'chatWallpaper' && !(CHAT_WALLPAPERS as readonly string[]).includes(item as string)) continue;
+    if (key === 'look' && (item as string).length > 4000) continue;
+    if (key === 'sideWidgets' && (item as string).length > 200) continue;
     if (key === 'accent' && !(ACCENTS as readonly string[]).includes(item as string)) continue;
     if (key === 'currency' && !(FIAT_CURRENCIES as readonly string[]).includes(item as string)) continue;
     const range = LIMITS[key];

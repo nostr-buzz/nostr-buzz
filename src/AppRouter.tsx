@@ -57,6 +57,7 @@ const pages = {
   explore: () => import("./pages/social/ExplorePage").then(module => ({ default: module.ExplorePage })),
   reads: () => import("./pages/social/ReadsPage").then(module => ({ default: module.ReadsPage })),
   write: () => import("./pages/social/WriteArticlePage").then(module => ({ default: module.WriteArticlePage })),
+  themes: () => import("./pages/social/ThemesPage"),
   badges: () => import("./pages/social/BadgesPage").then(module => ({ default: module.BadgesPage })),
   standing: () => import("./pages/social/StandingPage").then(module => ({ default: module.StandingPage })),
   bookmarks: () => import("./pages/social/BookmarksPage").then(module => ({ default: module.BookmarksPage })),
@@ -84,6 +85,7 @@ const SocialHome = lazy(pages.feed);
 const SocialLayout = lazy(pages.socialLayout);
 const NotificationsPage = lazy(pages.notifications);
 const NIP19Page = lazy(pages.nip19);
+const ThemesPage = lazy(pages.themes);
 const EmojiPacksPage = lazy(pages.emojis);
 const SettingsPage = lazy(pages.settings);
 const WalletPage = lazy(pages.wallet);
@@ -163,6 +165,7 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/reads/write" element={loading(<WriteArticlePage />)} />
           <Route path="/social/emojis" element={loading(<EmojiPacksPage />)} />
           <Route path="/social/explore" element={loading(<ExplorePage />)} />
+          <Route path="/social/themes" element={loading(<ThemesPage />)} />
           <Route path="/social/badges" element={loading(<BadgesPage />)} />
           <Route path="/social/standing" element={loading(<StandingPage />)} />
           <Route path="/social/people" element={loading(<PeoplePage />)} />

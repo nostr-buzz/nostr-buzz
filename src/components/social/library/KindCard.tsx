@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
+import { LookCard } from '@/components/themes/LookCard';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,6 +17,7 @@ import { saveBlobUrl } from '@/lib/media/blobs';
 import { highlightCode } from '@/lib/social/highlightCode';
 import { APP, type LibraryCard, mapLink, parseLibraryItem } from '@/lib/social/library';
 import { topicRoute } from '@/lib/social/notes';
+import { THEME_DEFINITION } from '@/lib/social/themes';
 import { cn } from '@/lib/utils';
 
 const PgnBoard = lazy(() => import('@/components/social/library/PgnBoard').then((module) => ({ default: module.PgnBoard })));
@@ -107,6 +109,7 @@ function Hint({ text }: { text: string }) {
 
 /** A Library item: code, a wiki page, a podcast, an app, ... `focus` is its own page, with everything. */
 export default function KindCard({ event, focus, className }: { event: NostrEvent; focus?: boolean; className?: string }) {
+  if (event.kind === THEME_DEFINITION) return <LookCard event={event} focus={focus} className={className} />;
   const card = parseLibraryItem(event);
   if (!card) return null;
   const long = focus && card.body?.trim();

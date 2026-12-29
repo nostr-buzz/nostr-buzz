@@ -2,6 +2,7 @@ import { useNostr } from '@nostrify/react';
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
+import { askAuthor } from '@/lib/authorBatch';
 import { authorKey, cachedAuthor, rememberAuthor, storedAuthor } from '@/lib/authorCache';
 
 export function authorOptions(client: QueryClient, nostr: ReturnType<typeof useNostr>['nostr'], pubkey: string, relays: string[]) {
@@ -12,12 +13,11 @@ export function authorOptions(client: QueryClient, nostr: ReturnType<typeof useN
     initialDataUpdatedAt: 0,
     queryFn: async ({ signal }) => {
       const previous = cachedAuthor(client, pubkey);
-      const events = await nostr.query(
-        [{ kinds: [0], authors: [pubkey], limit: 1, ...(previous && { since: previous.event.created_at + 1 }) }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(2500)]), relays },
-      );
+      await askAuthor(nostr, relays, pubkey, previous && previous.event.created_at + 1, (event) => {
+        // Also puts a newer version from a slower relay in place, after the first has been shown.
+        rememberAuthor(client, pubkey, event);
+      });
       signal.throwIfAborted();
-      for (const event of events) rememberAuthor(client, pubkey, event);
       const latest = cachedAuthor(client, pubkey);
       if (!latest) throw new Error('No profile found');
       return latest;

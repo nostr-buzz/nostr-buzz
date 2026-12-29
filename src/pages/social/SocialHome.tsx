@@ -14,6 +14,7 @@ import { HiveIcon } from '@/components/brand/HiveIcon';
 import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
 import { FeedsDialog } from '@/components/social/FeedsDialog';
 import { GetStartedCard } from '@/components/social/GetStartedCard';
+import { GuestWelcome } from '@/components/social/GuestWelcome';
 import { PostComposer } from '@/components/social/PostComposer';
 import { TodayCard } from '@/components/social/TodayCard';
 import { WhoToFollow } from '@/components/social/WhoToFollow';
@@ -24,6 +25,7 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { FeedProblem, useDvmFeed } from '@/hooks/useDvmFeeds';
 import { useFollowedTopics } from '@/hooks/useLists';
+import { useSortedFeed } from '@/hooks/useSortedFeed';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
 import type { SavedFeed } from '@/lib/social/dvmFeeds';
@@ -55,7 +57,7 @@ function NotificationsButton() {
   );
 }
 
-/** 'following', 'global', 'topics', or a saved custom feed's address. */
+/** 'following', 'popular', 'global', 'topics', or a saved custom feed's address. */
 type HomeMode = string;
 const HOLD_NEW = 'under-top-bar [--under:3.25rem] top-[3.25rem] md:top-[calc(env(safe-area-inset-top)+6.75rem)]';
 
@@ -81,7 +83,7 @@ function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }
             <p className="font-semibold text-foreground">{t('Your timeline is empty')}</p>
             <p className="mt-1">{t('Follow people to see their posts here.')}</p>
             <Button className="mt-4 rounded-full" onClick={onExplore}>
-              {t('Explore Global')}
+              {t('See popular posts')}
             </Button>
           </FeedEmpty>
         ) : (
@@ -92,6 +94,23 @@ function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }
           </FeedEmpty>
         )
       }
+    />
+  );
+}
+
+/** What everyone is reacting to, talk and pictures together. */
+function PopularTimeline() {
+  const feed = useSortedFeed('hot');
+  return (
+    <FeedList
+      events={feed.events}
+      loading={feed.isLoading}
+      hasMore={false}
+      loadingMore={false}
+      onMore={() => undefined}
+      onRefresh={() => feed.refetch()}
+      failed={feed.isError}
+      empty={<FeedEmpty><p>{t('No posts yet. Check your relays or try again in a moment.')}</p><RetryButton onRetry={() => feed.refetch()} /></FeedEmpty>}
     />
   );
 }
@@ -170,14 +189,16 @@ export default function SocialHome() {
   const [params, setParams] = useSearchParams();
   const asked = params.get('feed');
   const savedFeed = feeds.find((feed) => feed.a === asked);
-  const chosen: HomeMode = (asked === 'global' || asked === 'topics' || savedFeed) && asked ? asked : 'following';
+  // A visitor follows nobody yet: the posts everyone likes come first.
+  const home = user ? 'following' : 'popular';
+  const chosen: HomeMode = (asked === 'popular' || asked === 'global' || asked === 'topics' || savedFeed) && asked ? asked : home;
   const setChosen = (next: HomeMode) => setParams((current) => {
     const value = new URLSearchParams(current);
-    if (next === 'following') value.delete('feed');
+    if (next === home) value.delete('feed');
     else value.set('feed', next);
     return value;
   }, { replace: true, preventScrollReset: true });
-  const mode: HomeMode = savedFeed ? chosen : !user ? 'global' : chosen === 'topics' && !topics.length ? 'following' : chosen;
+  const mode: HomeMode = chosen === 'topics' && (!user || !topics.length) ? home : chosen;
   const current = feeds.find((feed) => feed.a === mode);
 
   // Many feeds scroll sideways: keep the open one in view.
@@ -190,6 +211,7 @@ export default function SocialHome() {
   const tabs: { key: HomeMode; label: string }[] = [
     ...(user ? [{ key: 'following' as const, label: t('Following') }] : []),
     ...(user && topics.length ? [{ key: 'topics' as const, label: t('Topics') }] : []),
+    { key: 'popular', label: t('Popular') },
     { key: 'global', label: t('Global') },
     ...feeds.map((feed) => ({ key: feed.a, label: feed.name })),
   ];
@@ -209,8 +231,10 @@ export default function SocialHome() {
         </div>
       </SocialHeader>
 
+      {!user && <GuestWelcome />}
+
       <Tabs.Root value={mode} onValueChange={(value) => {
-        if (value === 'following' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value)) {
+        if (value === 'following' || value === 'popular' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value)) {
           setChosen(value);
           pageScrollSurface().scrollTo({ top: 0 });
         }
@@ -254,6 +278,7 @@ export default function SocialHome() {
           id={HOME_COMPOSER_ID}
           aria-label={t('New post')}
           tabIndex={-1}
+          hidden={!user}
           className="border-b max-md:hidden md:scroll-mt-[calc(7rem+env(safe-area-inset-top))] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <PostComposer
@@ -276,7 +301,8 @@ export default function SocialHome() {
             ? <DvmTimeline feed={current} />
             : mode === 'topics'
               ? <TopicsTimeline tags={topics} />
-              : <Timeline mode={mode === 'global' ? 'global' : 'following'} onExplore={() => setChosen('global')} />}
+              : mode === 'popular' ? <PopularTimeline />
+              : <Timeline mode={mode === 'global' ? 'global' : 'following'} onExplore={() => setChosen('popular')} />}
         </Tabs.Content>
       </Tabs.Root>
       <FeedsDialog open={picking} onOpenChange={setPicking} />

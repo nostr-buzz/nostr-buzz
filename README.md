@@ -29,6 +29,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 📞 **Voice and video calls** use end-to-end encrypted LiveKit rooms with encrypted Nostr invitations. The Calls tab keeps the history.
 - 🔔 **Push notifications**: messages and buzzes reach you even with the app closed, decrypted on your device
 - 🔄 **Updates itself**: open tabs and installed apps move to each new release on their own, without losing drafts
+- 🎨 **Looks**: colours, fonts and a picture for the whole app or for your profile; ready ones, ones other people share, and your own
 - ⚡ **Wallet**: connect any Nostr Wallet Connect wallet (Alby Hub, Primal, Coinos…) or create a built-in, self-custodial wallet on Spark with a recovery phrase; send, receive and zap in one tap
 - 🪪 **Free name@nostr.buzz addresses** (NIP-05), served by the push server
 - 📷 **Scan to chat**: scan someone's QR code with the in-app camera (or from a photo), and show your own

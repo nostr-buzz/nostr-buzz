@@ -19,6 +19,8 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   readReceipts: true,
   shareTyping: true,
   accent: 'honey',
+  look: '',
+  profileThemes: true,
   trueBlack: false,
   appIcon: 'classic',
   shareMetrics: false,
@@ -49,6 +51,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   quickZap: true,
   quickZapSats: 21,
   savedFeeds: [],
+  sideWidgets: '',
   autoRenew: true,
 };
 

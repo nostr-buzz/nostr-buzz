@@ -800,5 +800,6 @@ No new event kinds.
 
 - **Threads (NIP-7D):** an answer meant for another answer still sits under the thread (`E` and `e` name the root), and names the answer it is meant for with a `q` tag.
 - **Files (NIP-94):** kind 1063 events also carry a `name` tag with the file's own name, since upload servers name files by their hash.
+- **Looks (Ditto's profile themes):** kind 16767 is the look someone's profile wears and kind 36767 one shared for others to use. Both hold three `c` tags (`["c","#rrggbb","background"]`, `"text"`, `"primary"`), optional `f` tags (`["f",<family>,<font file url>,"body" or "title"]`) and an optional `bg` tag with `url`, `mode` (`cover` or `tile`), `m` and `blurhash` entries. A kind 16767 taken from a shared look names it with `a` and its author with `p`. Fonts load only over https, up to 2 MB; colours are moved apart when text would be hard to read.
 - **Profile walls (NIP-22):** a post on someone's wall is a kind 1111 comment on their profile, whose address is `0:<pubkey>:` (`A` and `a` hold it, `K` and `k` are `0`, `P` and `p` the owner). It also goes to the owner's inbox relays.
 - **Profile lines:** kind 0 content may hold `fields`, up to 12 pairs `["Label", "value"]`, as Ditto writes them. A value that is an `https:` address is shown as a link.

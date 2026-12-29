@@ -19,6 +19,7 @@ import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints, latestArticles } from '@/lib/social/articles';
 import { type Community, communityPostTags, communityReplyTags, postCommunity } from '@/lib/social/communities';
+import { THEME_DEFINITION } from '@/lib/social/themes';
 import { loadStoredFeed, saveStoredFeed, storedTail } from '@/lib/social/feedStore';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
@@ -167,7 +168,7 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
     // Files, pictures, videos and articles come from people one chose or looks at: from everyone they are mostly machine output.
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE, PICTURE, VIDEO, SHORT_VIDEO, ARTICLE_KIND] : []), REPOST, EMOJI_PACK_KIND] },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE, PICTURE, VIDEO, SHORT_VIDEO, ARTICLE_KIND, THEME_DEFINITION] : []), REPOST, EMOJI_PACK_KIND] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS },
   ]);
 }
@@ -185,6 +186,7 @@ export function useFeed(mode: FeedMode) {
     [mode, follows.data, user],
   );
 
+  const { early, onEvents } = useEarlyPosts(`${mode}:${user?.pubkey ?? ''}`);
   const query = useInfiniteQuery({
     queryKey: ['social', 'feed', mode, user?.pubkey ?? '', authors, mode === 'global' ? GLOBAL_RELAYS : relays],
     enabled: mode === 'global' || followsKnown,
@@ -193,7 +195,7 @@ export function useFeed(mode: FeedMode) {
       // Global asks for more, since some are filtered out below.
       const filters = feedFilters({ limit: authors ? PAGE_SIZE : PAGE_SIZE * 3, until }, authors);
       if (!filters.length) return { events: [], next: undefined };
-      const events = await queryRelays(nostr, authors ? relays : GLOBAL_RELAYS, filters, signal);
+      const events = await queryRelays(nostr, authors ? relays : GLOBAL_RELAYS, filters, signal, { onEvents: until ? undefined : onEvents });
       const posts = newestFirst(events.filter(event => matchFilters(filters, event)));
       // Page below the window actually consumed, including posts hidden by Global's filters.
       const window = mode === 'global' ? posts : feedWindow(posts, PAGE_SIZE);
@@ -212,10 +214,10 @@ export function useFeed(mode: FeedMode) {
   const stored = useMemo(() => loadStoredFeed(storeName), [storeName]);
   const merged = useMemo(() => {
     const pages = query.data?.pages ?? [];
-    const head = newestFirst([...live.events, ...(pages[0]?.events ?? [])]);
+    const head = newestFirst([...live.events, ...(pages[0]?.events ?? early)]);
     const tail = storedTail(stored, pages.flatMap(page => page.events));
     return mergeFeedPages([head, ...pages.slice(1).map(page => page.events), tail], mode === 'global');
-  }, [live.events, query.data, mode, stored]);
+  }, [live.events, query.data, early, mode, stored]);
   const events = useVisible(useUndeleted(merged, liveRelays));
   const fresh = !!query.data && !query.isPlaceholderData;
   useEffect(() => {
@@ -223,20 +225,34 @@ export function useFeed(mode: FeedMode) {
     const timer = setTimeout(() => saveStoredFeed(storeName, merged), 1000);
     return () => clearTimeout(timer);
   }, [fresh, merged, storeName]);
-  return { ...query, events, followsCount: follows.data?.length ?? 0 };
+  return { ...query, isLoading: query.isLoading && !events.length, isPending: query.isPending && !events.length, events, followsCount: follows.data?.length ?? 0 };
 }
+
+/**
+ * The first relays' posts while the slower ones are still being asked, so a feed opens with the
+ * quickest answer. `key` tells one feed's from another's.
+ */
+export function useEarlyPosts(key: string) {
+  const [early, setEarly] = useState<{ key: string; events: NostrEvent[] }>({ key, events: [] });
+  return {
+    early: early.key === key ? early.events : NO_POSTS,
+    onEvents: (events: NostrEvent[]) => setEarly((current) => ({ key, events: current.key === key ? [...current.events, ...events] : events })),
+  };
+}
+const NO_POSTS: NostrEvent[] = [];
 
 /** One person's posts and reposts. */
 export function useProfileFeed(pubkey: string, repostsOnly = false) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const relays = useSocialRelays(pubkey === user?.pubkey);
+  const { early, onEvents } = useEarlyPosts(`${pubkey}:${repostsOnly}`);
   const query = useInfiniteQuery({
     queryKey: ['social', 'profile-feed', pubkey, repostsOnly, relays],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
       const filters = feedFilters({ limit: 30, until }, [pubkey], repostsOnly);
-      const events = await queryRelays(nostr, relays, filters, signal);
+      const events = await queryRelays(nostr, relays, filters, signal, { onEvents: until ? undefined : onEvents });
       return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), 30);
     },
     getNextPageParam: (last) => pageParam(last),
@@ -244,9 +260,9 @@ export function useProfileFeed(pubkey: string, repostsOnly = false) {
   });
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 60);
   const live = useLiveSocialEvents(relays, feedFilters({ since, limit: 40 }, [pubkey], repostsOnly), 200);
-  const merged = useMemo(() => mergeFeedPages([live.events, ...(query.data?.pages ?? [])]), [live.events, query.data]);
+  const merged = useMemo(() => mergeFeedPages([live.events, ...(query.data?.pages ?? [early.filter((event) => event.pubkey === pubkey)])]), [live.events, query.data, early, pubkey]);
   const events = useVisible(useUndeleted(merged, relays));
-  return { ...query, events };
+  return { ...query, isLoading: query.isLoading && !merged.length, events };
 }
 
 /** Posts and reposts by a set of people, such as a list. */

@@ -31,6 +31,7 @@ import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/rela
 import { LIVE_EVENT } from '@/lib/social/live';
 import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { isPack, latestByAddress, PEOPLE_LIST } from '@/lib/social/lists';
+import { PROFILE_THEME } from '@/lib/social/themes';
 import { queryRelays } from '@/lib/social/queryRelays';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
@@ -114,6 +115,7 @@ export function NIP19Page() {
       if (decoded.data.kind === LISTING) {
         return <SocialLayout><Suspense fallback={<PageLoading />}><ListingPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
+      if (decoded.data.kind === PROFILE_THEME) return <ProfilePage pubkey={decoded.data.pubkey} />;
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }

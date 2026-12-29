@@ -28,9 +28,10 @@ import { useLikedPosts } from '@/hooks/useLikedPosts';
 import { useNote, usePostStats, useProfileFeed } from '@/hooks/useSocial';
 import { usePinnedId } from '@/hooks/useLists';
 import { useTiers } from '@/hooks/useSubscriptions';
+import { useProfileMedia } from '@/hooks/useProfileMedia';
+import { useProfileTheme, useVisitTheme } from '@/hooks/useThemes';
 import { useWall } from '@/hooks/useWall';
 import { displayName, shortNpub } from '@/lib/format';
-import { mediaTiles } from '@/lib/social/mediaTiles';
 import { isReply } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
@@ -112,28 +113,32 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   const pinnedNote = useNote(blocked ? undefined : pinnedId).data;
   const pinned = pinnedNote && pinnedNote.pubkey === pubkey && tab === 'posts' ? pinnedNote : undefined;
   const events = useMemo(() => feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event)) && event.id !== pinned?.id), [feed.events, tab, pinned?.id]);
-  const tiles = useMemo(() => tab === 'media' ? mediaTiles(feed.events) : [], [feed.events, tab]);
-  const found = tab === 'media' ? tiles.length : events.length;
+  // Drawn in the look they chose, like the rest of the page around them.
+  useVisitTheme(useProfileTheme(blocked ? undefined : pubkey).theme);
+  const media = useProfileMedia(pubkey, tab === 'media' && !blocked);
+  const { tiles } = media;
+  const found = events.length;
 
   // Someone who mostly replies can fill a page with no posts (or the other way round): fetch on a
   // few more pages so the tab isn't empty while there is more to load.
-  const ownFeed = tab === 'posts' || tab === 'replies' || tab === 'reposts' || tab === 'media';
+  const ownFeed = tab === 'posts' || tab === 'replies' || tab === 'reposts';
   const pages = feed.data?.pages.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isLoading, fetchNextPage } = feed;
   useEffect(() => {
-    if (ownFeed && found < (tab === 'media' ? 12 : 5) && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
+    if (ownFeed && found < 5 && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
   }, [found, tab, ownFeed, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
   // The media grid asks for older posts as its end nears.
+  const { hasNextPage: moreMedia, isFetchingNextPage: loadingMedia, fetchNextPage: nextMedia } = media;
   const gridEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = gridEnd.current;
-    if (!element || tab !== 'media' || !hasNextPage || typeof IntersectionObserver === 'undefined') return;
+    if (!element || tab !== 'media' || !moreMedia || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+      if (entries.some(entry => entry.isIntersecting) && !loadingMedia) void nextMedia();
     }, { rootMargin: '600px', scrollMargin: '600px' });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [tab, hasNextPage, isFetchingNextPage, fetchNextPage, tiles.length]);
+  }, [tab, moreMedia, loadingMedia, nextMedia, tiles.length]);
 
   // Once the name under the banner has gone up, the bar shows their photo beside it.
   const nameLine = useRef<HTMLHeadingElement>(null);
@@ -229,12 +234,12 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
           /> : tab === 'media' ? (
             blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
               : tiles.length ? <><MediaTiles tiles={tiles} row={9} className="p-1" /><div ref={gridEnd} className="h-px" /></>
-              : feed.isLoading || feed.isFetchingNextPage ? (
+              : media.isLoading ? (
                 <MediaTilesSkeleton row={9} className="p-1" />
               ) : (
                 <FeedEmpty>
-                  <p>{feed.isError ? t('Could not load') : t('No media yet.')}</p>
-                  <RetryButton onRetry={() => feed.refetch()} />
+                  <p>{media.isError ? t('Could not load') : t('No media yet.')}</p>
+                  <RetryButton onRetry={() => media.refetch()} />
                 </FeedEmpty>
               )
           ) : <FeedList

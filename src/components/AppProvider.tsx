@@ -5,6 +5,8 @@ import { setThemeBarColor } from '@/lib/barColor';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { AppContext, type AppConfig, type AppContextType, type Theme, type RelayMetadata, type BlossomServerMetadata, type ChatSettings } from '@/contexts/AppContext';
 import { BACKGROUNDS, FACE_FILTERS, LOOKS, NO_VIDEO_EFFECTS } from '@/lib/calls/videoEffects';
+import { readTheme } from '@/lib/social/themes';
+import { isStagedDark, setOwnTheme, stagedTheme, watchStage } from '@/lib/themeStage';
 import { CAPTION_LANGUAGE_CODES } from '@/lib/captions/languages';
 import { ACCENTS, TEXT_SCALE, TEXT_SIZES } from '@/lib/appearance';
 import { APP_ICONS, applyAppIcon } from '@/lib/appIcon';
@@ -55,6 +57,8 @@ const ChatSettingsSchema = z.partial(z.object({
   readReceipts: z.boolean(),
   shareTyping: z.boolean(),
   accent: z.catch(z.enum(ACCENTS), 'honey'),
+  look: z.string().check(z.maxLength(4000)),
+  profileThemes: z.boolean(),
   trueBlack: z.boolean(),
   appIcon: z.catch(z.enum(APP_ICONS), 'classic'),
   shareMetrics: z.boolean(),
@@ -83,6 +87,7 @@ const ChatSettingsSchema = z.partial(z.object({
   quickZap: z.boolean(),
   quickZapSats: z.int().check(z.gte(1), z.lte(1_000_000)),
   savedFeeds: z.array(z.custom<SavedFeed>(isSavedFeed)).check(z.maxLength(MAX_SAVED_FEEDS)),
+  sideWidgets: z.string().check(z.maxLength(200)),
   autoRenew: z.boolean(),
 })) satisfies z.ZodMiniType<Partial<ChatSettings>>;
 
@@ -123,7 +128,7 @@ export function AppProvider(props: AppProviderProps) {
   const config = { ...defaultConfig, ...rawConfig };
 
   const resolvedTheme = useApplyTheme(config.theme);
-  const { accent = 'honey', trueBlack = false, textSize = 'normal', appIcon = 'classic', shareMetrics = false } = config.chat ?? {};
+  const { accent = 'honey', trueBlack = false, textSize = 'normal', look = '', appIcon = 'classic', shareMetrics = false } = config.chat ?? {};
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (accent === 'honey') delete root.dataset.accent;
@@ -132,6 +137,7 @@ export function AppProvider(props: AppProviderProps) {
     root.style.fontSize = TEXT_SCALE[textSize];
     syncThemeColor();
   }, [accent, trueBlack, textSize]);
+  useLayoutEffect(() => setOwnTheme(savedLook(look)), [look]);
   useLayoutEffect(() => applyAppIcon(appIcon), [appIcon]);
   useEffect(() => setMetricsSharing(shareMetrics), [shareMetrics]);
   const appContextValue: AppContextType = {
@@ -185,17 +191,31 @@ function systemTheme(): 'dark' | 'light' {
 
 const noSubscription = () => () => {};
 
+/** The app's own look as kept in the settings. */
+function savedLook(look: string) {
+  if (!look) return undefined;
+  try {
+    const tags: unknown = JSON.parse(look);
+    return Array.isArray(tags) && tags.every((tag) => Array.isArray(tag) && tag.every((part) => typeof part === 'string')) ? readTheme(tags) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function useApplyTheme(theme: Theme) {
-  const resolved = useSyncExternalStore(
+  // A look (the app's own, or the profile's being read) is light or dark by itself.
+  const look = useSyncExternalStore(watchStage, stagedTheme);
+  const usual = useSyncExternalStore(
     theme === 'system' ? watchSystemTheme : noSubscription,
     () => theme === 'system' ? systemTheme() : theme,
   );
+  const resolved = look ? (isStagedDark() ? 'dark' as const : 'light' as const) : usual;
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('light', resolved === 'light');
     root.classList.toggle('dark', resolved === 'dark');
     document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', resolved === 'dark' ? 'dark' : 'only light');
     syncThemeColor();
-  }, [resolved]);
+  }, [resolved, look]);
   return resolved;
 }

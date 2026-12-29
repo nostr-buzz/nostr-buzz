@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Bookmark, Bot, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Bot, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type Ref, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/User
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { GoalView } from '@/components/social/Goal';
+import { ProfileLookButton } from '@/components/social/ProfileLookButton';
 import { ProfileLinks, ProfileStatus } from '@/components/social/ProfileLinks';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
@@ -178,22 +179,18 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
 
   return (
     <div>
-      <div
-        className={cn(
-          'w-full overflow-hidden bg-amber-400',
-          page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]',
-        )}
-      >
-        {banner && (
-          <button
-            type="button"
-            aria-label={t('Open banner')}
-            onClick={() => viewer.open([{ kind: 'image', src: banner }])}
-            className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-          >
-            <BlobImage src={banner} lazy={false} className="size-full" fallback={<span />} />
-          </button>
-        )}
+      <div className="relative">
+        <div className={cn('w-full overflow-hidden bg-primary', page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]')}>
+          {banner ? (
+            <button type="button" aria-label={t('Open banner')} onClick={() => viewer.open([{ kind: 'image', src: banner }])}
+              className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
+              <BlobImage src={banner} lazy={false} className="size-full" fallback={<span />} />
+            </button>
+          ) : <span aria-hidden="true" className="block size-full bg-[size:3.5rem] opacity-80" style={{ backgroundImage: 'var(--comb-pattern)' }} />}
+        </div>
+        {page && !blocked && <ProfileLookButton pubkey={pubkey} mine={isMe} className="absolute end-3 top-3" />}
+        {/* What they are up to, said from their photo. */}
+        {page && !blocked && <ProfileStatus pubkey={pubkey} mine={isMe} className="absolute start-[6.75rem] end-3 bottom-2 z-[1] sm:start-[10.5rem] sm:bottom-4" />}
       </div>
 
       <div className="px-4 sm:px-5">
@@ -234,11 +231,11 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
         )}
         </div>
 
-        {!blocked && <ProfileStatus pubkey={pubkey} mine={isMe && page} className="mt-2" />}
+        {!page && !blocked && <ProfileStatus pubkey={pubkey} mine={false} className="mt-2" />}
 
         <div className="mt-2 flex items-center gap-3">
           <div className="min-w-0 flex-1 text-left rtl:text-right">
-            <h2 ref={nameRef} className="font-display text-xl leading-tight font-extrabold break-words sm:text-2xl" dir="auto">
+            <h2 ref={nameRef} className="font-display text-2xl leading-tight font-extrabold break-words" style={{ fontFamily: 'var(--font-name, var(--font-display))' }} dir="auto">
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
@@ -265,6 +262,15 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
           </div>
           {!page && primary}
         </div>
+
+        <nav aria-label={t('Profile connections')} className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[15px]">
+          {([['following', t('Following'), theirFollows.data?.length], ['followers', t('Followers'), followerCount || undefined]] as const).map(([list, label, count]) => (
+            <Link key={list} to={`/${npub}?list=${list}`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              {count !== undefined && <strong className="font-bold text-amber-700 tabular-nums dark:text-amber-400">{compactCount(count)}</strong>}
+              <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{label}</span>
+            </Link>
+          ))}
+        </nav>
 
         {metadata?.about && <MessageText content={metadata.about} emojiTags={author.data?.event?.tags} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
 
@@ -297,21 +303,8 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
           </div>
         )}
 
-        {!blocked && <ProfileLinks pubkey={pubkey} mine={isMe && page} className={cn(page && 'lg:hidden')} />}
         {!blocked && <ProfileBadges pubkey={pubkey} mine={isMe} />}
-
-        <nav aria-label={t('Profile connections')} className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-          <Link to={`/${npub}?list=following`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <UserCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {theirFollows.data && <strong className="font-bold tabular-nums">{compactCount(theirFollows.data.length)}</strong>}
-            <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{t('Following')}</span>
-          </Link>
-          <Link to={`/${npub}?list=followers`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <UsersRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {!!followerCount && <strong className="font-bold tabular-nums">{compactCount(followerCount)}</strong>}
-            <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{t('Followers')}</span>
-          </Link>
-        </nav>
+        {!blocked && <ProfileLinks pubkey={pubkey} mine={isMe && page} className={cn(page && 'lg:hidden')} />}
 
         {/* In the profile panel of a chat, and on phones, where these have no room by the photo. */}
         {(!page || reachable) && (

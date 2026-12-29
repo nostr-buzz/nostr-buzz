@@ -25,7 +25,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const POLL_KIND = 1068;
 const GOAL_KIND = 9041;
 /** NIP-68 pictures and NIP-71 videos, for the same reason. */
-const MEDIA_POSTS = [20, 21, 22];
+export const MEDIA_POSTS = [20, 21, 22];
 /** Posts that are not plain notes: a repost of one is a generic repost (NIP-18, kind 16). */
 const OTHER_POSTS: ReadonlySet<number> = new Set([POLL_KIND, GOAL_KIND, THREAD, VOICE, VOICE_REPLY, FILE, ...MEDIA_POSTS]);
 /** What feeds draw as a post card. */

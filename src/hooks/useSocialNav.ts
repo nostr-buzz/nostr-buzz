@@ -1,4 +1,4 @@
-import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, HeartHandshake, Home, Images, LibraryBig, List, type LucideIcon, MessageCircle, MessagesSquare, Package, Radio, Settings, Sticker, Store, Sun, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, HeartHandshake, Home, Images, LibraryBig, List, type LucideIcon, MessageCircle, MessagesSquare, Package, Palette, Radio, Settings, Sticker, Store, Sun, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -49,6 +49,7 @@ export function useSocialNav(): SocialNavItem[] {
     { to: '/', href: sectionHref('messenger'), label: t('Messages'), icon: MessageCircle, badge: user ? totalUnread : undefined },
     { to: '/meeting', label: t('Meeting'), icon: Video },
     { to: '/wallet', label: t('Wallet'), icon: Wallet },
+    { to: '/social/themes', label: t('Looks'), icon: Palette },
     { to: '/social/emojis', label: t('Emoji packs'), icon: Sticker },
     ...(user ? [{ to: `/${nip19.npubEncode(user.pubkey)}`, label: t('Profile'), icon: User }] : []),
     { to: '/settings', label: t('Settings'), icon: Settings },

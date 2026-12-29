@@ -56,6 +56,10 @@ export interface ChatSettings {
   shareTyping: boolean;
   /** The app's main colour. */
   accent: Accent;
+  /** The app's own look (lib/social/themes), as its tags in JSON; '' for the usual one. */
+  look: string;
+  /** Draw people's profiles in the look they chose. */
+  profileThemes: boolean;
   /** Pure black surfaces in the dark theme, for OLED screens (this device only). */
   trueBlack: boolean;
   /** The app's icon (this device only). */
@@ -114,6 +118,8 @@ export interface ChatSettings {
   quickZapSats: number;
   /** Custom feeds (NIP-90 feed services) shown as tabs on Home, in order. */
   savedFeeds: SavedFeed[];
+  /** The parts of the column beside Home, in order (lib/social/widgets). Empty: the usual ones. */
+  sideWidgets: string;
   /** Pay monthly subscriptions from the connected wallet when they come due, while the app is open. */
   autoRenew: boolean;
 }

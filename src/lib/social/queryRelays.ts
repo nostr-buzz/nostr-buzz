@@ -15,7 +15,11 @@ export function queryRelays(
   relays: string[],
   filters: NostrFilter[],
   signal: AbortSignal,
-  { grace = 1500, max = 8000, onAnswer }: { grace?: number; max?: number; onAnswer?: (relay: string) => void } = {},
+  { grace = 1500, max = 8000, onAnswer, onEvents }: {
+    grace?: number; max?: number; onAnswer?: (relay: string) => void;
+    /** What each relay sent, as it comes. */
+    onEvents?: (events: NostrEvent[]) => void;
+  } = {},
 ): Promise<NostrEvent[]> {
   return new Promise((resolve) => {
     const events = new Map<string, NostrEvent>();
@@ -47,6 +51,7 @@ export function queryRelays(
           (list) => {
             if (!done) onAnswer?.(url);
             for (const event of list) events.set(event.id, event);
+            if (list.length > 0 && !done) onEvents?.(list);
             if (list.length > 0 && !graceTimer) graceTimer = setTimeout(finish, grace);
           },
           () => undefined,

@@ -1,4 +1,4 @@
-import { ChevronRight, Flame, RefreshCw, Sparkles, UserPlus, X } from 'lucide-react';
+import { Flame, RefreshCw, Sparkles, TrendingUp, UserPlus, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,13 +6,14 @@ import { Link } from 'react-router-dom';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { RelativeTime } from '@/components/RelativeTime';
 import { FollowButton } from '@/components/social/FollowButton';
+import { WidgetCard } from '@/components/social/WidgetCard';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useTrendingTopics } from '@/hooks/useDiscover';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useSortedFeed } from '@/hooks/useSortedFeed';
 import { useSuggestedFollows } from '@/hooks/useSuggestedFollows';
 import { locale, t, tf } from '@/lib/i18n';
-import { postRoute, topicRoute } from '@/lib/social/notes';
+import { NOTE, postRoute, topicRoute } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 const SHOWN = 3;
@@ -85,15 +86,12 @@ function Sparkline({ values }: { values: readonly number[] }) {
 }
 
 /** The posts everyone is reacting to now, for the side column. */
-export function HotPosts({ className }: { className?: string }) {
-  const { events } = useSortedFeed('hot');
-  const posts = events.filter(event => prose(event.content)).slice(0, 4);
+export function HotPosts({ sort = 'hot', className }: { sort?: 'hot' | 'rising'; className?: string }) {
+  const { events } = useSortedFeed(sort);
+  const posts = events.filter(event => event.kind === NOTE && prose(event.content)).slice(0, 4);
   if (!posts.length) return null;
   return (
-    <section aria-label={t('Hot')} className={cn(CARD, className)}>
-      <h2 className="mb-2 flex items-center gap-2.5 font-display text-base font-bold">
-        <span aria-hidden="true" className={CHIP}><Sparkles className="size-4" /></span>{t('Hot')}
-      </h2>
+    <WidgetCard title={sort === 'hot' ? t('Hot') : t('Rising')} icon={sort === 'hot' ? Sparkles : TrendingUp} more={`/social/explore?view=${sort}`} className={className}>
       <ul className="-mx-2">
         {posts.map(event => (
           <li key={event.id}>
@@ -108,22 +106,12 @@ export function HotPosts({ className }: { className?: string }) {
           </li>
         ))}
       </ul>
-      <MoreLink to="/social/explore?view=hot" />
-    </section>
+    </WidgetCard>
   );
 }
 
 /** A post's words alone: links, pictures and codes of people and posts are left out. */
 const prose = (text: string): string => text.replace(/(?:https?:\/\/|nostr:)\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-
-function MoreLink({ to }: { to: string }) {
-  return (
-    <Link to={to} className="group mt-2 flex min-h-9 items-center justify-center gap-1 rounded-full text-sm font-medium text-muted-foreground no-underline motion-safe:transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11">
-      {t('Show more')}
-      <ChevronRight aria-hidden="true" className="size-4 motion-safe:transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
-    </Link>
-  );
-}
 
 /** The trending hashtags, ranked, for the side column. */
 export function TrendingNow({ className }: { className?: string }) {
@@ -131,10 +119,7 @@ export function TrendingNow({ className }: { className?: string }) {
   if (!topics.length) return null;
   const number = new Intl.NumberFormat(locale());
   return (
-    <section aria-label={t('Trending')} className={cn(CARD, className)}>
-      <h2 className="mb-2 flex items-center gap-2.5 font-display text-base font-bold">
-        <span aria-hidden="true" className={CHIP}><Flame className="size-4" /></span>{t('Trending')}
-      </h2>
+    <WidgetCard title={t('Trending')} icon={Flame} more="/social/explore?view=topics" className={className}>
       <ol className="-mx-2">
         {topics.map((item, index) => (
           <li key={item.topic}>
@@ -151,7 +136,6 @@ export function TrendingNow({ className }: { className?: string }) {
           </li>
         ))}
       </ol>
-      <MoreLink to="/social/explore?view=topics" />
-    </section>
+    </WidgetCard>
   );
 }

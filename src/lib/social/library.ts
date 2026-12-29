@@ -9,6 +9,7 @@ import { formatBytes } from '@/lib/format';
 import { decodeGeohash, type LatLon, osmLink } from '@/lib/geohash';
 import { locale, t, tf } from '@/lib/i18n';
 import { normalizeSecureRelayUrl, sanitizeUrl } from '@/lib/sanitize';
+import { readTheme, THEME_DEFINITION } from '@/lib/social/themes';
 
 export const REPO = 30617;
 export const PATCH = 1617;
@@ -117,6 +118,7 @@ export const addressRoute = ({ kind, pubkey, identifier }: Address): string => `
 
 /** Relays known to keep a kind, besides the reader's own. */
 export function relaysForKind(kind: number): string[] {
+  if (kind === THEME_DEFINITION) return ['wss://relay.ditto.pub/'];
   return librarySections().find((section) => section.kinds.includes(kind))?.relays ?? [];
 }
 
@@ -371,6 +373,7 @@ const PARSERS: Record<number, (event: NostrEvent) => LibraryCard> = {
     summary: tagOf(event, 'description'), image: sanitizeUrl(tagOf(event, 'image')), body: event.content,
     audio: [...new Set(tagsOf(event, 'audio').map((url) => sanitizeUrl(url)).filter((url) => url !== undefined))].slice(0, 3), topics: topicsOf(event),
   }),
+  [THEME_DEFINITION]: (event) => card(t('Look'), readTheme(event.tags)?.title),
   [APP]: (event) => card(t('App'), tagOf(event, 'name') ?? tagOf(event, 'd'), {
     summary: tagOf(event, 'summary') ?? event.content.slice(0, 220),
     image: sanitizeUrl(tagOf(event, 'icon')),
