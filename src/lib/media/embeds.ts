@@ -29,7 +29,7 @@ function youtube(url: URL): Embed | undefined {
   const start = seconds(url.searchParams.get('t') ?? url.searchParams.get('start'));
   return {
     provider: 'YouTube', url: url.href,
-    player: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0${start ? `&start=${start}` : ''}`,
+    player: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&enablejsapi=1${start ? `&start=${start}` : ''}`,
     ratio: path[0] === 'shorts' && !short ? 9 / 16 : 16 / 9,
     cover: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
   };

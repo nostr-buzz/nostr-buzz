@@ -1,16 +1,17 @@
 import { ProcessorWrapper, type VideoTrackTransformer, type VideoTransformerInitOptions } from '@livekit/track-processors';
-import { FaceDetector, ImageSegmenter } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, ImageSegmenter } from '@mediapipe/tasks-vision';
 import type { LocalTrack, ProcessorOptions, Track } from 'livekit-client';
 // MediaPipe's WebAssembly, served from our own site. The package doesn't export these paths, so they're reached directly.
 import loaderUrl from '../../../../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url';
 import wasmUrl from '../../../../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url';
-// Google's MediaPipe models (Apache 2.0): who is the person in the picture, and where faces are up close.
-import faceUrl from './models/blaze_face_short_range.tflite?url';
+// Google's MediaPipe models (Apache 2.0): the person in the picture (one for upright and one for wide frames), and the face in 3D.
+import faceUrl from './models/face_landmarker.task?url';
 import segmenterUrl from './models/selfie_segmenter.tflite?url';
-import type { FaceFilter, LookName, VideoEffects } from '../videoEffects';
-import { FaceTracker, type Region } from './faceTracker';
+import wideSegmenterUrl from './models/selfie_segmenter_landscape.tflite?url';
+import { isScene, type LookName, type SceneName, type VideoEffects } from '../videoEffects';
+import { FaceTracker } from './faceTracker';
+import type { FaceProps } from './props';
 import { EffectsRenderer, type LookParams } from './renderer';
-import { buildAtlas, placeSprites, type Atlas } from './stickers';
 
 export const EFFECTS_PROCESSOR = 'nostr-buzz-effects';
 
@@ -20,15 +21,24 @@ type Options = { [K in keyof VideoEffects]: VideoEffects[K] };
 type Fileset = Parameters<typeof ImageSegmenter.createFromOptions>[0];
 const fileset: Fileset = { wasmLoaderPath: loaderUrl, wasmBinaryPath: wasmUrl };
 
-const PLAIN: LookParams = { gain: [1, 1, 1], lift: [0, 0, 0], sepia: 0, saturation: 1, contrast: 1, fade: 0, vignette: 0 };
-const LOOK_PARAMS: Record<LookName, LookParams> = {
-  none: PLAIN,
-  warm: { ...PLAIN, gain: [1.07, 1, 0.88], lift: [0.02, 0.01, 0], saturation: 1.08, contrast: 1.03 },
-  cool: { ...PLAIN, gain: [0.92, 1, 1.07], lift: [0, 0.01, 0.03], contrast: 1.03 },
-  vivid: { ...PLAIN, saturation: 1.35, contrast: 1.1, vignette: 0.15 },
-  dream: { ...PLAIN, gain: [1.04, 0.97, 1.02], lift: [0.04, 0.02, 0.04], saturation: 1.1, contrast: 0.94, fade: 0.04 },
-  retro: { ...PLAIN, sepia: 0.45, saturation: 0.85, contrast: 0.95, fade: 0.07, vignette: 0.35 },
-  mono: { ...PLAIN, saturation: 0, contrast: 1.15, vignette: 0.2 },
+// Photos from Poly Haven (CC0), slightly out of focus like a room behind someone.
+const SCENE_URLS = import.meta.glob<string>('./scenes/*.webp', { query: '?url', import: 'default', eager: true });
+const sceneUrl = (scene: SceneName) => SCENE_URLS[`./scenes/${scene}.webp`];
+
+const PLAIN: LookParams = { gain: [1, 1, 1], shadows: [0, 0, 0], highlights: [0, 0, 0], saturation: 1, contrast: 0, fade: 0, vignette: 0, bloom: 0, grain: 0, special: 'none' };
+export const LOOK_PARAMS: Record<LookName, LookParams | undefined> = {
+  none: undefined,
+  warm: { ...PLAIN, gain: [1.05, 1, 0.9], shadows: [0.03, 0.01, 0], highlights: [0.05, 0.02, -0.04], saturation: 1.12, contrast: 0.25, bloom: 0.12 },
+  cool: { ...PLAIN, gain: [0.93, 1, 1.07], shadows: [-0.02, 0.01, 0.06], highlights: [-0.02, 0.01, 0.03], contrast: 0.3 },
+  vivid: { ...PLAIN, saturation: 1.42, contrast: 0.45, vignette: 0.12 },
+  cinema: { ...PLAIN, shadows: [-0.05, 0.03, 0.08], highlights: [0.08, 0.02, -0.07], saturation: 1.05, contrast: 0.55, vignette: 0.35 },
+  dream: { ...PLAIN, gain: [1.03, 0.98, 1.02], shadows: [0.05, 0.01, 0.06], highlights: [0.04, 0, 0.02], saturation: 1.08, fade: 0.05, contrast: 0.2, bloom: 0.55 },
+  retro: { ...PLAIN, gain: [1.04, 1, 0.9], shadows: [0.05, 0.02, 0.05], highlights: [0.05, 0.03, -0.08], saturation: 0.72, contrast: 0.35, fade: 0.13, vignette: 0.35, grain: 0.11 },
+  mono: { ...PLAIN, saturation: 0, contrast: 0.7, vignette: 0.3, grain: 0.08 },
+  leak: { ...PLAIN, gain: [1.03, 1, 0.96], saturation: 1.05, contrast: 0.2, fade: 0.05, grain: 0.05, special: 'leak' },
+  prism: { ...PLAIN, saturation: 1.18, contrast: 0.25, bloom: 0.2, special: 'prism' },
+  duo: { ...PLAIN, contrast: 0.35, special: 'duo' },
+  tv: { ...PLAIN, gain: [1.02, 1.05, 1], saturation: 1.15, contrast: 0.35, fade: 0.04, vignette: 0.45, bloom: 0.25, grain: 0.1, special: 'tv' },
 };
 
 let loading: Promise<unknown> = Promise.resolve();
@@ -42,15 +52,19 @@ function create<T>(make: (delegate: 'GPU' | 'CPU') => Promise<T>): Promise<T> {
   return made;
 }
 
-let detector: Promise<FaceDetector> | undefined;
-/** One face detector for the page: it draws in a canvas of its own, so any camera can use it. */
-function faceDetector() {
-  return (detector ??= create(delegate => FaceDetector.createFromOptions(fileset, {
+let landmarker: Promise<FaceLandmarker> | undefined;
+/** One face model for the page: it draws in a canvas of its own, so any camera can use it. */
+function faceLandmarker() {
+  return (landmarker ??= create(delegate => FaceLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: faceUrl, delegate },
     runningMode: 'VIDEO',
-    minDetectionConfidence: 0.4,
+    numFaces: 1,
+    minFaceDetectionConfidence: 0.4,
+    minFacePresenceConfidence: 0.4,
+    minTrackingConfidence: 0.4,
+    outputFacialTransformationMatrixes: true,
   })).catch((error: unknown) => {
-    detector = undefined;
+    landmarker = undefined;
     throw error;
   }));
 }
@@ -67,10 +81,12 @@ class EffectsTransformer implements VideoTrackTransformer<Options> {
   /** Draws in this transformer's canvas, so its masks are textures the renderer can read directly. */
   private segmenter?: ImageSegmenter;
   private segmenterLoading = false;
-  private detector?: FaceDetector;
+  private landmarker?: FaceLandmarker;
   private readonly tracker = new FaceTracker();
-  private atlas?: Atlas;
-  private atlasFilter: FaceFilter = 'none';
+  /** What the person wears; its 3D code loads with the first thing they put on. */
+  private props?: FaceProps;
+  private propsLoading = false;
+  private scene?: SceneName;
   /** Changes on every start and stop, so work that finishes late knows it's stale. */
   private generation = 0;
   private frames = 0;
@@ -104,8 +120,10 @@ class EffectsTransformer implements VideoTrackTransformer<Options> {
     this.renderer?.dispose();
     this.renderer = undefined;
     this.canvas = undefined;
-    this.atlas = undefined;
-    this.atlasFilter = 'none';
+    this.props?.dispose();
+    this.props = undefined;
+    this.propsLoading = false;
+    this.scene = undefined;
   }
 
   update(effects: Options) {
@@ -113,34 +131,52 @@ class EffectsTransformer implements VideoTrackTransformer<Options> {
     this.prepare();
   }
 
-  /** Loads what the chosen effects need. Until the person is found, a blurred background blurs the whole picture. */
+  /** Loads what the chosen effects need. Until the person is found, a changed background blurs the whole picture. */
   private prepare() {
-    const { effects, canvas, renderer } = this;
-    if (!canvas || !renderer) return;
-    if (effects.background !== 'off' && !this.segmenter && !this.segmenterLoading) {
-      this.segmenterLoading = true;
-      const generation = this.generation;
-      void create(delegate => ImageSegmenter.createFromOptions(fileset, {
-        canvas,
-        baseOptions: { modelAssetPath: segmenterUrl, delegate },
-        runningMode: 'VIDEO',
-        outputConfidenceMasks: true,
-        outputCategoryMask: false,
-      })).then(segmenter => {
-        if (generation === this.generation) this.segmenter = segmenter;
-        else segmenter.close();
-      }, () => undefined).finally(() => {
-        if (generation === this.generation) this.segmenterLoading = false;
+    const { effects, renderer, generation } = this;
+    if (!renderer) return;
+    if ((effects.touchUp || effects.face !== 'none') && !this.landmarker) {
+      faceLandmarker().then(found => { this.landmarker = found; }, () => undefined);
+    }
+    if (effects.face !== 'none' && !this.props && !this.propsLoading) {
+      this.propsLoading = true;
+      void import('./props').then(({ FaceProps }) => {
+        if (generation === this.generation) this.props = new FaceProps();
+      }).catch(() => undefined).finally(() => {
+        if (generation === this.generation) this.propsLoading = false;
       });
     }
-    if ((effects.touchUp || effects.face !== 'none') && !this.detector) {
-      faceDetector().then(found => { this.detector = found; }, () => undefined);
+    const scene = isScene(effects.background) ? effects.background : undefined;
+    if (scene !== this.scene) {
+      this.scene = scene;
+      renderer.setScene(undefined);
+      if (scene) void this.loadScene(scene, generation).catch(() => undefined);
     }
-    if (effects.face !== this.atlasFilter) {
-      this.atlasFilter = effects.face;
-      this.atlas = buildAtlas(effects.face);
-      renderer.setAtlas(this.atlas?.canvas);
-    }
+  }
+
+  private async loadScene(scene: SceneName, generation: number) {
+    const picture = await createImageBitmap(await (await fetch(sceneUrl(scene))).blob());
+    if (generation === this.generation && scene === this.scene) this.renderer?.setScene(picture);
+    picture.close();
+  }
+
+  /** The model that finds the person, for this shape of frame. */
+  private loadSegmenter(wide: boolean) {
+    const { canvas, generation } = this;
+    if (!canvas || this.segmenter || this.segmenterLoading) return;
+    this.segmenterLoading = true;
+    void create(delegate => ImageSegmenter.createFromOptions(fileset, {
+      canvas,
+      baseOptions: { modelAssetPath: wide ? wideSegmenterUrl : segmenterUrl, delegate },
+      runningMode: 'VIDEO',
+      outputConfidenceMasks: true,
+      outputCategoryMask: false,
+    })).then(segmenter => {
+      if (generation === this.generation) this.segmenter = segmenter;
+      else segmenter.close();
+    }, () => undefined).finally(() => {
+      if (generation === this.generation) this.segmenterLoading = false;
+    });
   }
 
   transform(frame: VideoFrame, controller: TransformStreamDefaultController<VideoFrame>) {
@@ -158,6 +194,7 @@ class EffectsTransformer implements VideoTrackTransformer<Options> {
       // On a slow device the models run every second or third frame; the picture keeps every frame.
       const stride = this.cost > 40 ? 3 : this.cost > 22 ? 2 : 1;
       const turn = this.frames++ % stride;
+      if (effects.background !== 'off') this.loadSegmenter(width > height);
       if (effects.background !== 'off' && this.segmenter && turn === 0) {
         this.segmenter.segmentForVideo(frame, stamp(), result => {
           const mask = result.confidenceMasks?.[0];
@@ -166,14 +203,21 @@ class EffectsTransformer implements VideoTrackTransformer<Options> {
         });
       }
       const wantsFace = effects.touchUp || effects.face !== 'none';
-      if (wantsFace && this.detector && turn === stride - 1) this.detectFace(this.detector, frame, width, height, started);
-      const face = wantsFace ? this.tracker.current(started) : undefined;
+      if (wantsFace && this.landmarker && turn === stride - 1) this.findFace(this.landmarker, frame, width, height, started);
+      const pose = wantsFace ? this.tracker.current(started) : undefined;
+      const worn = effects.face !== 'none' && !!pose && !!this.props;
+      if (worn) {
+        this.props?.wear(effects.face);
+        this.props?.draw(pose.head, width, height, started);
+        if (this.props) renderer.setProps(this.props.canvas);
+      }
       renderer.render({
-        background: effects.background,
+        background: isScene(effects.background) ? 'scene' : effects.background,
         touchUp: effects.touchUp,
         look: LOOK_PARAMS[effects.look],
-        face,
-        sprites: face && this.atlas ? placeSprites(effects.face, face, started / 1000, this.atlas) : undefined,
+        face: pose?.face,
+        props: worn,
+        seconds: started / 1000,
       });
       controller.enqueue(new VideoFrame(canvas, { timestamp: frame.timestamp }));
       this.failures = 0;
@@ -186,23 +230,19 @@ class EffectsTransformer implements VideoTrackTransformer<Options> {
     }
   }
 
-  /** Looks in a crop when it can: around the face while it's followed, else the middle square every other try. */
-  private detectFace(detector: FaceDetector, frame: VideoFrame, width: number, height: number, now: number) {
-    let region: Region | undefined = this.tracker.region(now, width, height);
-    if (!region && this.frames % 2 === 0 && width !== height) {
-      const side = Math.floor(Math.min(width, height) / 2) * 2;
-      region = { x: Math.floor((width - side) / 4) * 2, y: Math.floor((height - side) / 4) * 2, width: side, height: side };
-    }
-    // A crop is cut in the frame's own pixels: only when they are the ones shown.
-    if (!region || frame.codedWidth !== width || frame.codedHeight !== height) {
-      this.tracker.update(detector.detectForVideo(frame, stamp()).detections, { x: 0, y: 0, width, height }, now);
+  private findFace(landmarker: FaceLandmarker, frame: VideoFrame, width: number, height: number, now: number) {
+    // A part is cut in the frame's own pixels: only when they are the ones shown.
+    const whole = frame.codedWidth !== width || frame.codedHeight !== height;
+    const region = this.tracker.look(width, height, now, whole);
+    if (region.width === width && region.height === height) {
+      this.tracker.update(landmarker.detectForVideo(frame, stamp()), region, now);
       return;
     }
-    const crop = new VideoFrame(frame, { visibleRect: region });
+    const part = new VideoFrame(frame, { visibleRect: region });
     try {
-      this.tracker.update(detector.detectForVideo(crop, stamp()).detections, region, now);
+      this.tracker.update(landmarker.detectForVideo(part, stamp()), region, now);
     } finally {
-      crop.close();
+      part.close();
     }
   }
 }

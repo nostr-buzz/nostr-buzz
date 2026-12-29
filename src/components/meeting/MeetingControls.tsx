@@ -97,7 +97,7 @@ function MeetingDevices({ room }: { room: Room }) {
   );
 }
 
-/** Background, touch up, look and face stickers on your camera, while the meeting goes on. */
+/** Background, touch up, look and things to wear on your camera, while the meeting goes on. */
 function MeetingEffects() {
   const { settings: { videoEffects }, updateSettings } = useChatSettings();
   const on = hasVideoEffects(videoEffects);
@@ -111,7 +111,7 @@ function MeetingEffects() {
           {t('Effects')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Effects')} className="w-80 max-w-[calc(100vw-1.5rem)]">
+      <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Effects')} className="w-88 max-w-[calc(100vw-1.5rem)]">
         <ScrollArea className="max-h-[65dvh]">
           <PopoverTitle className="mb-3">{t('Effects')}</PopoverTitle>
           <EffectsPanel effects={videoEffects} onChange={next => updateSettings({ videoEffects: next })} />

@@ -1,11 +1,12 @@
 import { ExternalLink, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { BlobImage } from '@/components/media/BlobMedia';
 import { useLinkPreviewState } from '@/hooks/useLinkPreview';
 import { tf } from '@/lib/i18n';
 import { previewImageUrl } from '@/lib/linkPreview';
 import type { Embed } from '@/lib/media/embeds';
+import { pauseEmbedOffscreen } from '@/lib/media/offscreen';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,6 +20,8 @@ export function EmbedCard({ embed, className }: { embed: Embed; className?: stri
   useEffect(() => () => setPlaying(false), []);
 
   const { provider, ratio, height } = embed;
+  // A video stops when it's scrolled past; a song plays on.
+  const watch = useCallback((frame: HTMLIFrameElement | null) => frame ? pauseEmbedOffscreen(frame, provider) : undefined, [provider]);
   const title = data?.title ?? provider;
   const by = data?.description;
   const cover = previewImageUrl(embed.cover ?? data?.image);
@@ -27,6 +30,7 @@ export function EmbedCard({ embed, className }: { embed: Embed; className?: stri
 
   const player = playing && (
     <iframe
+      ref={watch}
       src={embed.player}
       title={`${title} · ${provider}`}
       allow="autoplay; encrypted-media; fullscreen; picture-in-picture"

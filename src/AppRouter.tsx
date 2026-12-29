@@ -76,6 +76,7 @@ const pages = {
   media: () => import("./pages/social/MediaPage").then(module => ({ default: module.MediaPage })),
   events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
+  music: () => import("./pages/social/MusicPage").then(module => ({ default: module.MusicPage })),
   library: () => import("./pages/social/LibraryPage").then(module => ({ default: module.LibraryPage })),
   source: () => import("./pages/social/SourcePage").then(module => ({ default: module.SourcePage })),
   more: () => import("./pages/MorePage").then(module => ({ default: module.MorePage })),
@@ -120,6 +121,7 @@ const AudioRoomsPage = lazy(pages.rooms);
 const MediaPage = lazy(pages.media);
 const EventsPage = lazy(pages.events);
 const MarketPage = lazy(pages.market);
+const MusicPage = lazy(pages.music);
 const LibraryPage = lazy(pages.library);
 const SourcePage = lazy(pages.source);
 const AboutPage = lazy(pages.about);
@@ -132,7 +134,7 @@ const SubscriptionsPage = lazy(pages.subscriptions);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.library, pages.about, pages.letters, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.music, pages.library, pages.about, pages.letters, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode, shell = false) {
   return <Suspense fallback={<PageLoading shell={shell} />}>{page}</Suspense>;
@@ -194,6 +196,8 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/media" element={loading(<MediaPage />)} />
           <Route path="/social/events" element={loading(<EventsPage />)} />
           <Route path="/social/market" element={loading(<MarketPage />)} />
+          <Route path="/social/music" element={loading(<MusicPage />)} />
+          <Route path="/social/music/:list" element={loading(<MusicPage />)} />
           <Route path="/social/library" element={loading(<LibraryPage />)} />
           <Route path="/social/library/:section" element={loading(<LibraryPage />)} />
           <Route path="/social/from/:type/:value" element={loading(<SourcePage />)} />

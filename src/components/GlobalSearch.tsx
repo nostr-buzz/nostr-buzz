@@ -1,6 +1,6 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Search, Settings, Video, Wallet, X, type LucideIcon } from 'lucide-react';
+import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Music, Search, Settings, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -43,6 +43,7 @@ const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/social/explore', label: 'Explore', icon: Compass },
   { to: '/social/notifications', label: 'Notifications', icon: Bell },
   { to: '/social/reads', label: 'Reads', icon: BookOpen },
+  { to: '/social/music', label: 'Music', icon: Music },
   { to: '/social/badges', label: 'Badges', icon: Award },
   { to: '/meeting', label: 'Meeting', icon: Video },
   { to: '/wallet', label: 'Wallet', icon: Wallet },
