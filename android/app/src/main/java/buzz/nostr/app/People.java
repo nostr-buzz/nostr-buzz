@@ -90,6 +90,9 @@ final class People {
         return people == null ? null : people.optJSONObject(pubkey);
     }
 
+    /** Whether someone the page didn't name may ring. Off until a page that knows the setting says so. */
+    boolean strangers() { return !me().isEmpty() && list.optBoolean("strangers"); }
+
     boolean knows(String pubkey) { return person(pubkey) != null; }
 
     String name(String pubkey) {

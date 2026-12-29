@@ -35,6 +35,8 @@ export interface CallOffer {
   sdp: string;
   /** Unix seconds the caller started ringing. */
   createdAt: number;
+  /** Not someone the user follows or chats with. */
+  stranger?: boolean;
 }
 
 export interface CallSignal {
@@ -53,6 +55,8 @@ const tagValue = (rumor: Pick<Rumor, 'tags'>, name: string) => rumor.tags.find((
 export function isCallOffer(rumor: Pick<Rumor, 'kind'>): boolean {
   return rumor.kind === CALL_OFFER_KIND;
 }
+
+export const callIdOf = (rumor: Pick<Rumor, 'tags'>): string => tagValue(rumor, 'call-id') ?? '';
 
 /** True for video calls. */
 export function isVideoCall(rumor: Pick<Rumor, 'tags'>): boolean {
@@ -113,7 +117,7 @@ export function roomCallPeer(rumor: Rumor, me: string): string | undefined {
   if (to === me) return rumor.pubkey;
 }
 
-export function parseRoomCall(rumor: Rumor, me: string): CallEvent | undefined {
+export function parseRoomCall(rumor: Rumor, me: string): Exclude<CallEvent, { kind: 'quiet-offer' }> | undefined {
   if (rumor.kind !== ROOM_CALL_KIND) return;
   const peer = roomCallPeer(rumor, me);
   const callId = tagValue(rumor, 'call') ?? '';
@@ -149,7 +153,11 @@ export function roomCallHistory(offer: CallOffer, recipient: string, expiration?
 /* ---------------------------------- bus ----------------------------------- */
 
 /** What the messaging engine hands to the call screen. */
-export type CallEvent = { kind: 'offer'; offer: CallOffer } | { kind: 'signal'; signal: CallSignal };
+export type CallEvent =
+  | { kind: 'offer'; offer: CallOffer }
+  /** A live call that must not ring (from a stranger or a muted chat). Calling back answers it. */
+  | { kind: 'quiet-offer'; offer: CallOffer }
+  | { kind: 'signal'; signal: CallSignal };
 
 const listeners = new Set<(event: CallEvent) => void>();
 

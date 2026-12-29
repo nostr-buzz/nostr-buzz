@@ -40,7 +40,7 @@ import { qualityRank, weakLink, type LinkQuality } from '@/lib/calls/linkQuality
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
-import { pushGet, updateCallWake, type WorkerMessage } from '@/lib/push/store';
+import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
@@ -69,6 +69,8 @@ interface Session {
   answerUntil?: number;
   /** When the two sides connected (ms). */
   connectedAt?: number;
+  /** The caller is not someone the user follows or chats with. */
+  stranger?: boolean;
   /** Why the call ended, shown briefly. */
   ended?: string;
 }
@@ -177,6 +179,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** The call the async setup steps belong to; a different id means "this call is over". */
   const activeId = useRef<string | undefined>(undefined);
   const accepting = useRef(false);
+  /** The latest live call that arrived without ringing. */
+  const quietOffer = useRef<CallOffer | undefined>(undefined);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timers = useRef<{ ring?: number; close?: number; lost?: number }>({});
@@ -354,8 +358,33 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [finish, sendRoomSignal]);
 
+  const answerRoom = useCallback((next: Session) => {
+    const { callId, peer } = next;
+    accepting.current = true;
+    window.clearTimeout(timers.current.ring);
+    setPhase('connecting');
+    timers.current.ring = window.setTimeout(() => {
+      void sendRoomSignal(peer, callId, 'end');
+      finish(t('Could not connect'));
+    }, CONNECT_MS);
+    void sendRoomSignal(peer, callId, 'answer');
+    void connectRoom(next);
+  }, [sendRoomSignal, connectRoom, finish]);
+
   const startCall = useCallback((peer: string, video: boolean, options?: { small?: boolean }) => {
     if (!supported || !me || peer === me || activeId.current) return;
+    // They are calling right now, without ringing here. A second call would cross with theirs,
+    // and each side could wait for the other: answer the one they started.
+    const waiting = quietOffer.current;
+    const answerUntil = waiting ? (waiting.createdAt + ROOM_RING_SECONDS) * 1000 : 0;
+    if (waiting?.from === peer) quietOffer.current = undefined;
+    if (waiting?.from === peer && waiting.roomCall && Date.now() < answerUntil) {
+      const incoming: Session = { callId: waiting.callId, peer, incoming: true, video: video && waiting.video, roomCall: waiting.roomCall, answerUntil };
+      beginSession(incoming);
+      if (options?.small) setMinimized(true);
+      answerRoom(incoming);
+      return;
+    }
     const { callId, secret } = mintRoomCall();
     const broker = CALL_BROKER;
     const invite = { secret, broker };
@@ -382,7 +411,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (sent) void connectRoom(next);
       else finish(t('Could not deliver the call invitation'));
     });
-  }, [supported, me, beginSession, sendRoomSignal, connectRoom, finish]);
+  }, [supported, me, beginSession, answerRoom, sendRoomSignal, connectRoom, finish]);
 
   const acceptSession = (next: Session) => {
     const { callId, peer, video, offerSdp, roomCall } = next;
@@ -391,19 +420,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
       finish(t('Missed call'));
       return;
     }
+    if (roomCall) { answerRoom(next); return; }
     accepting.current = true;
     window.clearTimeout(timers.current.ring);
     setPhase('connecting');
     timers.current.ring = window.setTimeout(() => {
-      if (roomCall) void sendRoomSignal(peer, callId, 'end');
-      else void sendCallSignal(peer, callId, 'hangup');
+      void sendCallSignal(peer, callId, 'hangup');
       finish(t('Could not connect'));
     }, CONNECT_MS);
-    if (roomCall) {
-      void sendRoomSignal(peer, callId, 'answer');
-      void connectRoom(next);
-      return;
-    }
     if (!offerSdp) { finish(t('Invalid call invitation')); return; }
     void (async () => {
       try {
@@ -511,6 +535,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (previous?.callId === offer.callId) return;
     const crossing = previous?.roomCall && offer.roomCall && previous.peer === offer.from && !previous.incoming && phase === 'outgoing';
     if (previous && !crossing) {
+      void saveCallResult(me, offer.callId, { end: 'missed' });
       if (offer.roomCall) {
         if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'busy');
       } else void sendCallSignal(offer.from, offer.callId, 'busy');
@@ -528,6 +553,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       offerSdp: offer.sdp,
       roomCall: offer.roomCall,
       answerUntil,
+      stranger: offer.stranger,
     };
     beginSession(next);
     if (crossing) { acceptSession(next); return; }
@@ -546,7 +572,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }, remaining);
   });
 
+  const onQuietOffer = useEffectEvent((offer: CallOffer) => {
+    const current = activeSession.current;
+    // The user is already calling them: the two calls meet as usual.
+    if (current?.peer === offer.from && !current.incoming) onOffer(offer);
+    else quietOffer.current = offer;
+  });
+
   const onSignal = useEffectEvent((signal: CallSignal) => {
+    // They gave up, or it was answered on another device.
+    if (signal.callId === quietOffer.current?.callId) quietOffer.current = undefined;
     const session = activeSession.current;
     if (!session || signal.callId !== session.callId || !!signal.roomCall !== !!session.roomCall) return;
     if (signal.from === me) {
@@ -599,6 +634,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     () =>
       onCallEvent((event: CallEvent) => {
         if (event.kind === 'offer') onOffer(event.offer);
+        else if (event.kind === 'quiet-offer') onQuietOffer(event.offer);
         else onSignal(event.signal);
       }),
     [],
@@ -654,6 +690,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `session` changes with every small update.
   }, [phase, callId, outcome]);
+
+  // How it went, for the call's row in the chat and in Calls. Noted once they are connected,
+  // so closing the page in the middle doesn't leave it looking missed.
+  const connectedAt = session?.connectedAt;
+  const noteResult = useEffectEvent(() => {
+    if (!me || !session) return;
+    if (connectedAt) {
+      void saveCallResult(me, session.callId, { end: 'answered', ...(phase === 'ended' && { seconds: Math.round((Date.now() - connectedAt) / 1000) }) });
+    } else if (phase === 'ended') {
+      const end = session.ended === t('Declined') ? 'declined'
+        : session.incoming ? (outcome === 'elsewhere' ? 'answered' : 'missed')
+        : session.ended === t('Busy') ? 'busy' : 'unanswered';
+      void saveCallResult(me, session.callId, { end });
+    }
+  });
+  useEffect(() => { noteResult(); }, [callId, connectedAt, phase]);
 
   // Ring while waiting for someone to pick up.
   useEffect(() => {
@@ -1402,6 +1454,9 @@ function CallScreen(props: CallScreenProps) {
           </p>
           {phase === 'active' && !reconnecting && shownQuality && <SignalBars quality={shownQuality} side={weakSide} />}
         </div>
+        {session.stranger && phase === 'incoming' && (
+          <p className="mt-3 rounded-full bg-white/10 px-3 py-1 text-sm text-white/85">{t('Not in your contacts')}</p>
+        )}
         {session.roomCall && !showRemoteVideo && phase !== 'ended' && (
           <p className="mt-2 flex items-center gap-1.5 text-sm text-white/60">
             <Lock aria-hidden="true" className="size-3.5" />

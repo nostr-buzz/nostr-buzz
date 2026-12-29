@@ -200,7 +200,9 @@ gift-wrapped like any other private message. Two custom rumor kinds are used:
   app can turn its "incoming call" notification into "missed call".
 - If the media path drops, the caller sends `restart` with a fresh SDP offer (ICE restart) and the callee
   replies with `restart-answer`. Clients keep trying for 30 seconds before ending the call.
-- Clients only ring for people the user follows or has chatted with. Offers in groups are ignored.
+- Anyone who is not blocked or muted can ring. With "Silence unknown callers" on, only people the user follows or has
+  chatted with do; other calls are listed without ringing. Offers in groups are ignored.
+- Calling back while a call that did not ring is still waiting answers that call instead of starting a second one.
 - Clients that don't know these kinds ignore them: nothing is shown as text.
 - Media flows directly between the two devices (DTLS-SRTP), or through a TURN relay when a direct
   path is not possible. A relay only forwards encrypted packets.

@@ -81,6 +81,8 @@ export interface ChatSettings {
   legacyDMs: boolean;
   /** Let people you don't follow (message requests) shake your app. */
   buzzFromStrangers: boolean;
+  /** Calls from people the user doesn't follow or chat with don't ring; they are only listed. */
+  silenceUnknownCallers: boolean;
   /** Installed iPhone app: stretch the layout over the strip iOS leaves at the bottom. Off by default. */
   edgeToEdge: boolean;
   /** Enter sends, Shift+Enter adds a new line (desktop). */

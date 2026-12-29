@@ -310,6 +310,13 @@ final class Calls {
         if (Build.VERSION.SDK_INT < 28) return;
         People.News news = people.open(data.get("ring"), data.get("at"), data.get("until"));
         if (news == null) {
+            boolean offer = data.containsKey("offer");
+            if (offer && people.strangers()) {
+                ringNameless(false, data);
+                return;
+            }
+            // The stranger gave up, or another device answered. Only the page could read which.
+            if (!offer && nameless() && !call.answered) end(DisconnectCause.MISSED, true);
             seen(data, "unknown");
             return;
         }

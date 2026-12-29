@@ -956,6 +956,7 @@ function SafetySection() {
 function ChatsSection() {
   const [enterToSend, setEnterToSend] = useSetting('enterToSend');
   const [strangers, setStrangers] = useSetting('buzzFromStrangers');
+  const [silenceUnknown, setSilenceUnknown] = useSetting('silenceUnknownCallers');
   const [legacy, setLegacy] = useSetting('legacyDMs');
   const [shareTyping, setShareTyping] = useSetting('shareTyping');
   const [wallpaper, setWallpaper] = useSetting('chatWallpaper');
@@ -1000,6 +1001,12 @@ function ChatsSection() {
         description={t('Smaller and quicker to send, in chats and posts')}
         checked={compressVideos}
         onCheckedChange={setCompressVideos}
+      />
+      <SettingSwitch
+        label={t('Silence unknown callers')}
+        description={t('Their calls don’t ring, but stay in your calls')}
+        checked={silenceUnknown}
+        onCheckedChange={setSilenceUnknown}
       />
       <SettingSwitch
         label={t('Use less data for calls')}

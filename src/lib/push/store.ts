@@ -4,6 +4,7 @@ import { shortNpub } from '@/lib/format';
 import { readableMentions } from '@/lib/mentions';
 import { advanceRead, covers } from '../dm/readCursor';
 import { isQuiet, type QuietHours } from '@/lib/quietHours';
+import { type CallResult, type CallResults, withCallResult } from '@/lib/calls/results';
 import type { ReadSession } from './dmReads';
 import { type PushLanguage, say } from './words';
 import type { ZapNotification } from '@/lib/social/zapNotification';
@@ -40,6 +41,8 @@ export interface PushState {
   /** Hours when notifications make no sound, even with `sound` on. Absent when off. */
   quiet?: QuietHours;
   buzzFromStrangers: boolean;
+  /** Calls from people not in `known` don't ring. */
+  silenceUnknownCallers?: boolean;
   /** Muted conversation ids. */
   muted: string[];
   /** Conversation id -> unix seconds when its timed mute ends. A muted chat without one stays muted. */
@@ -447,6 +450,50 @@ export async function closeExactNotifications(registration: ServiceWorkerRegistr
       notification.close();
     }
   }
+}
+
+/** Whether a call from this person may ring, as far as who they are goes (not mutes or blocks). */
+export const mayRing = (state: Pick<PushState, 'known' | 'silenceUnknownCallers'>, peer: string) =>
+  !state.silenceUnknownCallers || state.known.includes(peer);
+
+const callResultListeners = new Set<() => void>();
+const CALL_RESULTS = 'call-results';
+
+/** Hears of results noted by this page. Those of the service worker are there on the next read. */
+export function onCallResults(listener: () => void): () => void {
+  callResultListeners.add(listener);
+  return () => { callResultListeners.delete(listener); };
+}
+
+export async function readCallResults(owner: string): Promise<CallResults> {
+  const db = await openDb();
+  if (!db) return {};
+  return new Promise((resolve) => {
+    try {
+      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get([CALL_RESULTS, owner]);
+      request.onsuccess = () => resolve(request.result ?? {});
+      request.onerror = () => resolve({});
+    } catch {
+      resolve({});
+    }
+  });
+}
+
+export async function saveCallResult(owner: string, callId: string, result: CallResult): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const request = store.get([CALL_RESULTS, owner]);
+      request.onsuccess = () => { store.put(withCallResult(request.result ?? {}, callId, result), [CALL_RESULTS, owner]); };
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+  for (const listener of callResultListeners) listener();
 }
 
 type CallWake = { peer: string; id: string; until: number; closed: boolean; notified: boolean; answerBefore?: number; declineBefore?: number };

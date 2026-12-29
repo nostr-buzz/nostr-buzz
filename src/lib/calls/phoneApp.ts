@@ -19,6 +19,8 @@ type ToPhone =
     /** False while the page is still loading: the app keeps the people it knows, except `gone`. */
     whole: boolean;
     gone: string[];
+    /** People not in the list may ring too, without a name until the page opens. */
+    strangers: boolean;
     people: Record<string, { key: string; name: string; mutedUntil?: number }>;
   }
   /** No call may ring: signed out, or notifications are off. */
