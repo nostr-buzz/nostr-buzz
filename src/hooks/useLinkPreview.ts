@@ -19,6 +19,11 @@ export function useLinkPreview(url: string | undefined) {
   return enabled ? query.data : undefined;
 }
 
+/** Links may draw cards: the setting is on and there is a server to ask. */
+export function useLinkPreviewsOn(): boolean {
+  return useChatSettings().settings.linkPreviews && linkPreviewsAvailable();
+}
+
 /** Same, with whether a preview is still being looked up (to hold its place). */
 export function useLinkPreviewState(url: string | undefined) {
   const { settings } = useChatSettings();

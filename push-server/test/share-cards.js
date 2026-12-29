@@ -18,7 +18,7 @@ const relay = (...events) => {
 test('a post shows its author, words and picture, with nothing from it read as HTML', async () => {
   const post = sign(1, 'Look <script>alert(1)</script> https://pics.example/bee.png');
   const { ask, asked } = relay(post);
-  const card = openShareCards(ask);
+  const { page: card } = openShareCards(ask);
   const html = await card(`/${noteEncode(post.id)}`);
   assert.match(html, /og:title" content="Ann &#34;&#60;b&#62; on nostr\.buzz"/);
   assert.match(html, /og:description" content="Look &#60;script&#62;alert\(1\)&#60;\/script&#62;"/);
@@ -31,7 +31,7 @@ test('a post shows its author, words and picture, with nothing from it read as H
 
 test('a profile and an article show their own names', async () => {
   const article = sign(30023, 'Long text', [['d', 'bees'], ['title', 'On bees'], ['summary', 'Short'], ['image', 'javascript:alert(1)']]);
-  const card = openShareCards(relay(article).ask);
+  const { page: card } = openShareCards(relay(article).ask);
   assert.match(await card(`/${npubEncode(pubkey)}`), /og:description" content="Bees &#38; honey"/);
   const html = await card(`/${naddrEncode({ kind: 30023, pubkey, identifier: 'bees' })}`);
   assert.match(html, /og:title" content="On bees"/);
@@ -42,7 +42,7 @@ test('sensitive, forged and unknown things show nothing of theirs', async () => 
   const hidden = sign(1, 'Private parts https://pics.example/x.png', [['content-warning', '']]);
   // Through JSON, as from a relay: a plain copy would keep the mark of having been checked.
   const forged = { ...JSON.parse(JSON.stringify(sign(1, 'Real'))), content: 'Forged' };
-  const card = openShareCards(relay(hidden, forged).ask);
+  const { page: card } = openShareCards(relay(hidden, forged).ask);
   assert.doesNotMatch(await card(`/${noteEncode(hidden.id)}`), /Private parts|x\.png/);
   assert.match(await card(`/${noteEncode(forged.id)}`), /og:title" content="nostr\.buzz"/);
   const secret = nsecEncode(key);

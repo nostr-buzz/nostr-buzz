@@ -102,7 +102,8 @@ function watchRightColumn(notify: () => void) {
   return () => media.removeEventListener('change', notify);
 }
 
-export function SocialLayout({ children }: { children?: ReactNode }) {
+/** `aside` takes the place of the usual side column on wide screens. */
+export function SocialLayout({ children, aside }: { children?: ReactNode; aside?: ReactNode }) {
   const { user } = useCurrentUser();
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   // Phones never show the rail: leaving it out spares its menus every render and every switch.
@@ -224,7 +225,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
             </div>
           )}
         </main>
-        {wide && <SocialSidebar />}
+        {wide && (aside ?? <SocialSidebar />)}
       </div>
 
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} />

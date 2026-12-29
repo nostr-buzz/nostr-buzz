@@ -1,9 +1,10 @@
 import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AvatarImage } from '@/components/ui/avatar';
 import { useBlobUrl, useNearViewport, usePictureKind } from '@/hooks/useBlobUrl';
+import { drawBlurhash, knownBlurhash } from '@/lib/media/blurhash';
 import { type BlobKind, fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
 import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
@@ -55,9 +56,30 @@ export function ProgressRing({ progress, className }: { progress?: number; class
 export type PictureVariant = 'photo' | 'avatar' | 'original';
 const VARIANT_KINDS: Record<PictureVariant, BlobKind> = { photo: 'photo', avatar: 'avatar', original: 'image' };
 
+/** How long a picture takes to appear over its blurred preview. */
+const FADE_MS = 300;
+
+/**
+ * A soft version of a picture that is still on its way: drawn from the letters its post carries
+ * (blurhash), else a tiny copy from our server.
+ */
+function BlurredPreview({ src, near }: { src: string; near: boolean }) {
+  const hash = knownBlurhash(src);
+  const tiny = useBlobUrl(src, 'tiny', near && !hash);
+  const [shown, setShown] = useState(false);
+  const draw = useCallback((canvas: HTMLCanvasElement | null) => {
+    if (canvas && hash) drawBlurhash(canvas, hash);
+  }, [hash]);
+  if (hash) return <canvas ref={draw} aria-hidden="true" className="absolute inset-0 size-full" />;
+  return tiny.src ? (
+    <img src={tiny.src} alt="" draggable={false} onLoad={() => setShown(true)}
+      className={cn('absolute inset-0 size-full scale-110 object-cover blur-lg', shown ? 'motion-safe:animate-in motion-safe:fade-in-0' : 'opacity-0')} />
+  ) : null;
+}
+
 /**
  * A picture shown from memory (blob:), downloaded when it comes near the screen. The original
- * address never reaches the page.
+ * address never reaches the page. Until then a photo shows blurred.
  */
 export function BlobImage({
   src,
@@ -91,6 +113,14 @@ export function BlobImage({
   const [broken, setBroken] = useState<string>();
   const ready = !!media.src && (cached || decoded === media.src);
   const failed = !!media.error || (!!media.src && broken === media.src);
+  // The preview stays under the picture until that has faded in, so nothing shows through.
+  const [faded, setFaded] = useState<string>();
+  const covered = ready && (cached || faded === media.src);
+  useEffect(() => {
+    if (!ready || covered) return;
+    const timer = setTimeout(() => setFaded(media.src), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [ready, covered, media.src]);
 
   return (
     <div ref={box} className={cn('relative overflow-hidden', className)}>
@@ -112,7 +142,12 @@ export function BlobImage({
       ) : (
         <>
           {/* The placeholder keeps the room until the picture is decoded, so nothing collapses or jumps. */}
-          {!ready && <div className="size-full min-h-24 animate-pulse bg-muted motion-reduce:animate-none" aria-hidden="true" />}
+          {!covered && (
+            <div className={cn('overflow-hidden bg-muted', ready ? 'absolute inset-0' : 'relative size-full min-h-24')} aria-hidden="true">
+              {!ready && <div className="absolute inset-0 animate-pulse bg-foreground/5 motion-reduce:animate-none" />}
+              {kind === 'photo' && <BlurredPreview src={src} near={!lazy || near} />}
+            </div>
+          )}
           {media.src && (
             <img
               src={media.src}
@@ -126,7 +161,7 @@ export function BlobImage({
               onError={(event) => setBroken(event.currentTarget.getAttribute('src') ?? undefined)}
               className={cn(
                 imgClassName,
-                !ready && 'absolute inset-0 opacity-0',
+                !ready ? 'absolute inset-0 opacity-0' : !covered && 'relative',
                 ready && !cached && 'animate-in fade-in-0 duration-300 motion-reduce:animate-none',
               )}
             />

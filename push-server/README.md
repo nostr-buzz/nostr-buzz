@@ -253,6 +253,8 @@ All bodies are JSON. `token` is a random 64-hex secret made by the device.
 | `POST /test` | `{ token, call?, lockScreen?, id? }` | Send a test notification. With `call: true`, `lockScreen: true` and a 32-hex-digit test ID, schedule it in 10 seconds and return `delaySeconds`. |
 | `GET /preview?url=` | | `{ url, title?, description?, site?, image? }` for a link, so the app never contacts the site itself |
 | `GET /preview/image?url=` | | The preview image (PNG, JPEG, GIF, WebP or AVIF, at most 3 MB) |
+| `GET /favicon/<host>` | | A site's small icon, read from its front page and kept a week, so the app never contacts the site itself |
+| `GET /card/<link>.png` | | The picture of a shared link (`npub1…`, `nevent1…`, `naddr1…`, `name@site`): author, words and logo, 1200 x 630 |
 
 ## Free NIP-05 names
 
@@ -426,3 +428,15 @@ log and downstream collectors. In staging, repeat with the upstream unavailable 
 - Relay URLs must be public `wss://` hosts.
 - Link previews only fetch public `http(s)` hosts on ports 80 and 443. Every connection and redirect is checked
   against private addresses, pages are read up to 512 KB, and each fetch stops after 6 seconds.
+
+## Shared links
+
+Apps that show a preview of a nostr.buzz link get a small page with its title, words and picture
+(`share-cards.js`), for posts, articles, profiles and Nostr addresses (`/name@site`). A link without
+a picture of its own gets one drawn here (`card-image.js`, with `rsvg-convert` and the Noto fonts).
+
+A site changed and its old preview is still shown? Previews are kept for a while. Forget one with:
+
+```sh
+docker compose exec push node forget-preview.js https://example.com/page
+```

@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 
+import { rememberBlurhash } from '@/lib/media/blurhash';
 import { formatDim, type MediaSize, parseDim } from '@/lib/media/dimensions';
 import { isHls } from '@/lib/media/hls';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -61,12 +62,14 @@ function parseItem(tag: string[], video: boolean): MediaItem | undefined {
   const mime = fields.get('m')?.[0]?.toLowerCase();
   if (video ? (mime ? !VIDEO_TYPES.test(mime) : false) : (mime ? !IMAGE_TYPES.test(mime) : false)) return;
   const duration = Number(fields.get('duration')?.[0]);
+  const poster = fields.get('image')?.map((value) => sanitizeUrl(value)).find((value): value is string => !!value);
+  rememberBlurhash(poster ?? url, fields.get('blurhash')?.[0]);
   return {
     url,
     mime,
     size: parseDim(fields.get('dim')?.[0]),
     alt: fields.get('alt')?.[0]?.slice(0, 2000) || undefined,
-    poster: fields.get('image')?.map((value) => sanitizeUrl(value)).find((value): value is string => !!value),
+    poster,
     duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
   };
 }
@@ -139,6 +142,8 @@ export interface UploadedMedia {
   alt?: string;
   poster?: string;
   duration?: number;
+  /** A blurred preview of the photo, or of the video's cover. */
+  blurhash?: string;
 }
 
 function imeta(item: UploadedMedia): string[] {
@@ -147,6 +152,7 @@ function imeta(item: UploadedMedia): string[] {
     `m ${item.mime}`,
     item.size && `dim ${formatDim(item.size)}`,
     item.hash && `x ${item.hash}`,
+    item.blurhash && `blurhash ${item.blurhash}`,
     item.alt && `alt ${item.alt}`,
     item.poster && `image ${item.poster}`,
     item.duration && `duration ${item.duration.toFixed(3)}`,
@@ -208,7 +214,11 @@ export function imetaMedia(event: Pick<NostrEvent, 'kind' | 'tags'>): PostMedia 
       videos.add(url);
       const poster = sanitizeUrl(fields.get('image'));
       if (poster) posters.set(url, poster);
-    } else if (!mime || mime.startsWith('image/')) images.add(url);
+      rememberBlurhash(poster, fields.get('blurhash'));
+    } else if (!mime || mime.startsWith('image/')) {
+      images.add(url);
+      rememberBlurhash(sanitizeUrl(url), fields.get('blurhash'));
+    }
   }
   return { images, videos, posters, sizes, alts };
 }

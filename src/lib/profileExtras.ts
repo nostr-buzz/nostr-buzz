@@ -24,19 +24,36 @@ export function readBirthday(value: unknown): Birthday | undefined {
   return { ...(year !== undefined && { year }), ...(month !== undefined && { month }), ...(day !== undefined && { day }) };
 }
 
-const parsed = new WeakMap<NostrEvent, { bot: boolean; birthday?: Birthday }>();
+/** A line someone added to their profile: a label, and a text or link. */
+export interface ProfileField { label: string; value: string }
+export const MAX_FIELDS = 12;
+
+/** `fields` of the profile, as other apps write it: `[["Label", "value"], ...]`. */
+function readFields(value: unknown): ProfileField[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row: unknown): ProfileField[] => {
+    if (!Array.isArray(row)) return [];
+    const [label, text] = row as unknown[];
+    if (typeof label !== 'string' || typeof text !== 'string' || !label.trim() || !text.trim()) return [];
+    return [{ label: label.trim().slice(0, 60), value: text.trim().slice(0, 500) }];
+  }).slice(0, MAX_FIELDS);
+}
+
+interface ProfileExtras { bot: boolean; birthday?: Birthday; fields: ProfileField[] }
+
+const parsed = new WeakMap<NostrEvent, ProfileExtras>();
 
 /** Profile fields of NIP-24 that the common metadata type leaves out or loosens. */
-export function profileExtras(event: NostrEvent | undefined): { bot: boolean; birthday?: Birthday } {
-  if (!event) return { bot: false };
+export function profileExtras(event: NostrEvent | undefined): ProfileExtras {
+  if (!event) return { bot: false, fields: [] };
   const known = parsed.get(event);
   if (known) return known;
-  let extras: { bot: boolean; birthday?: Birthday } = { bot: false };
+  let extras: ProfileExtras = { bot: false, fields: [] };
   try {
     const content: unknown = JSON.parse(event.content);
     if (content && typeof content === 'object') {
-      const { bot, birthday } = content as Record<string, unknown>;
-      extras = { bot: bot === true, birthday: readBirthday(birthday) };
+      const { bot, birthday, fields } = content as Record<string, unknown>;
+      extras = { bot: bot === true, birthday: readBirthday(birthday), fields: readFields(fields) };
     }
   } catch { /* Not JSON: nothing said. */ }
   parsed.set(event, extras);

@@ -800,3 +800,5 @@ No new event kinds.
 
 - **Threads (NIP-7D):** an answer meant for another answer still sits under the thread (`E` and `e` name the root), and names the answer it is meant for with a `q` tag.
 - **Files (NIP-94):** kind 1063 events also carry a `name` tag with the file's own name, since upload servers name files by their hash.
+- **Profile walls (NIP-22):** a post on someone's wall is a kind 1111 comment on their profile, whose address is `0:<pubkey>:` (`A` and `a` hold it, `K` and `k` are `0`, `P` and `p` the owner). It also goes to the owner's inbox relays.
+- **Profile lines:** kind 0 content may hold `fields`, up to 12 pairs `["Label", "value"]`, as Ditto writes them. A value that is an `https:` address is shown as a link.

@@ -30,6 +30,7 @@ services:
     env_file: ./secrets/push.env
     environment:
       LIVE_API: http://live:9997
+      PICTURES_URL: http://imgcache:8080
     stop_grace_period: 15s
     ports: ["127.0.0.1:8787:8787"]
     volumes: ["./data/push:/data"]
@@ -199,8 +200,8 @@ services:
       - ./data/status:/data
 
   # Pictures, smaller (README.md, "Pictures"): https://push.nostr.buzz/img/* resizes avatars and
-  # feed photos to the two sizes the app asks for, as WebP. imgproxy only fetches public https
-  # addresses (never this server or its network) and only makes those two sizes.
+  # feed photos to the sizes the app asks for, as WebP. imgproxy only fetches public https
+  # addresses (never this server or its network) and only makes those sizes.
   imgproxy:
     <<: *hardened
     image: darthsim/imgproxy:v4.0.27
@@ -208,7 +209,7 @@ services:
     tmpfs: [/tmp]
     environment:
       IMGPROXY_ONLY_PRESETS: "true"
-      IMGPROXY_PRESETS: "avatar=rs:fill:256:256:0/g:sm,photo=rs:fit:1280:2560:0"
+      IMGPROXY_PRESETS: "avatar=rs:fill:256:256:0/g:sm,photo=rs:fit:1280:2560:0,tiny=rs:fit:32:64:0/q:40"
       IMGPROXY_ALLOWED_SOURCES: "https://"
       IMGPROXY_ALLOW_PRIVATE_SOURCE_ADDRESSES: "false"
       IMGPROXY_ALLOW_LOOPBACK_SOURCE_ADDRESSES: "false"

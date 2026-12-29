@@ -25,7 +25,7 @@ function ReplyBranch({ node, depth, stats, onMore }: { node: ThreadNode; depth: 
   const nested = node.children.length > 0 || node.hidden > 0 || node.continues;
   return (
     <div className="relative">
-      <PostCard event={node.event} stats={stats} threadLine={nested} />
+      <PostCard event={node.event} stats={stats} threadLine={nested} inThread />
       {nested && (
         <>
           {/* Centered under the 40px avatar, from just below it to the end of the branch. */}

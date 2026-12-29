@@ -1,6 +1,5 @@
-import { Link2 } from 'lucide-react';
-
 import { FramedImage } from '@/components/media/BlobMedia';
+import { SiteIcon } from '@/components/media/SiteIcon';
 import { useLinkPreviewState } from '@/hooks/useLinkPreview';
 import { previewImageUrl } from '@/lib/linkPreview';
 import { cn } from '@/lib/utils';
@@ -50,11 +49,11 @@ export function LinkPreviewCard({ url }: { url: string; fullMedia?: boolean }) {
         {image ? (
           <FramedImage src={image} ratio={1} fit="cover" className="absolute inset-0 size-full" />
         ) : (
-          <Link2 aria-hidden="true" className="absolute inset-0 m-auto size-6 opacity-50" />
+          <SiteIcon url={url} className="absolute inset-0 m-auto size-8" />
         )}
       </span>
       <span className="grid min-w-0 flex-1 content-center gap-0.5 px-3 [overflow-wrap:anywhere]">
-        <span dir="auto" className="truncate text-xs font-medium opacity-75">{site}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">{image && <SiteIcon url={url} className="size-3.5" />}<span dir="auto" className="truncate opacity-75">{site}</span></span>
         {data.title && <span dir="auto" className={cn('text-sm leading-5 font-semibold', data.description ? 'truncate' : 'line-clamp-2')}>{data.title}</span>}
         {data.description && <span dir="auto" className="line-clamp-1 text-sm leading-5 opacity-80">{data.description}</span>}
       </span>

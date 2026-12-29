@@ -11,6 +11,7 @@ import { PacksEntry } from '@/components/social/FollowPacks';
 import { SocialHeader } from '@/components/social/SocialLayout';
 import { TopicHeader, TrendingTopics } from '@/components/social/Topics';
 import { TrustBadge } from '@/components/social/TrustBadge';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { LoadingRows } from '@/components/loading/ContentSkeletons';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -18,6 +19,7 @@ import { type NetworkPerson, useExploreNetwork } from '@/hooks/useExploreNetwork
 import { useLiveSocialEvents, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { feedFilters, mergeFeedPages, useFeed, useRecentNotes, useSocialRelays, useVisible } from '@/hooks/useSocial';
 import { usePostSearch } from '@/hooks/usePostSearch';
+import { useSortedFeed } from '@/hooks/useSortedFeed';
 import { useProfileSearch } from '@/hooks/useProfileSearch';
 import { displayName } from '@/lib/format';
 import { tokenize } from '@/lib/messageParts';
@@ -26,7 +28,7 @@ import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { t, tf } from '@/lib/i18n';
 // Posts are listed newest first, so the tab is named as on X. Its address stays `posts`.
-const views = { posts: t('Latest'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
+const views = { posts: t('Latest'), hot: t('Hot'), rising: t('Rising'), people: t('People'), media: t('Media'), topics: t('Topics') } as const;
 
 function PeopleResults({ people }: { people: ContactProfile[] }) {
   return <ul className="divide-y">{people.map(person =>
@@ -57,6 +59,14 @@ function SearchPosts({ query }: { query: string }) {
       <p>{search.isError ? t('Couldn’t reach the search relays.') : t('No matching posts found.')}</p>
       {search.isError && <RetryButton onRetry={() => search.refetch()} />}
     </FeedEmpty>} />;
+}
+
+/** What everyone on Nostr is reacting to, not only the reader's network. */
+function SortedPosts({ sort }: { sort: 'hot' | 'rising' }) {
+  const feed = useSortedFeed(sort);
+  return <FeedList events={feed.events} loading={feed.isLoading} hasMore={false} loadingMore={false} onMore={() => {}}
+    onRefresh={() => feed.refetch()} failed={feed.isError}
+    empty={<FeedEmpty><p>{t('No posts yet.')}</p><RetryButton onRetry={() => feed.refetch()} /></FeedEmpty>} />;
 }
 
 function NetworkPeople({ suggestions }: { suggestions: NetworkPerson[] }) {
@@ -188,6 +198,8 @@ export function ExplorePage() {
   const needle = query.toLowerCase();
   const tag = /^#[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(query) ? needle.slice(1) : undefined;
   const { user } = useCurrentUser();
+  // These two are lists made by a relay: they can't be searched. Words typed there look through the latest posts.
+  const worldwide = !query && (selected === 'hot' || selected === 'rising') ? selected : undefined;
 
   return <>
     <SocialHeader>
@@ -195,19 +207,22 @@ export function ExplorePage() {
       <div className="px-4 sm:px-6">
         <DiscoverySearch key={query + selected} initial={query} section={params.has('view') ? selected : undefined} />
       </div>
-      <nav aria-label={t('Explore categories')} className="page-tabs mt-2 px-4 pb-2 sm:px-6">
+      <ScrollArea axis="x" className="mt-2">
+      <nav aria-label={t('Explore categories')} className="page-tabs w-full min-w-max px-2 sm:px-4 [&>a]:px-2.5 [&>a]:whitespace-nowrap">
         {Object.entries(views).map(([key, label]) => {
           const next = new URLSearchParams(params);
           next.set('view', key);
           return <Link key={key} to={{ pathname: '/social/explore', search: next.toString() }} aria-current={key === selected ? 'page' : undefined}>{label}</Link>;
         })}
       </nav>
+      </ScrollArea>
     </SocialHeader>
     <section key={selected} aria-label={views[selected as keyof typeof views]} className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
-      {tag && selected !== 'topics' && <TopicHeader tag={tag} />}
-      {selected === 'media' || selected === 'topics' ? <PublicDiscovery selected={selected} tag={tag} needle={needle} />
+      {tag && !worldwide && selected !== 'topics' && <TopicHeader tag={tag} />}
+      {worldwide ? <SortedPosts sort={worldwide} />
+        : selected === 'media' || selected === 'topics' ? <PublicDiscovery selected={selected} tag={tag} needle={needle} />
         : selected === 'people' && query && !tag ? <SearchPeople query={query} />
-        : selected === 'posts' && query && !tag ? <SearchPosts key={query} query={query} />
+        : selected !== 'people' && query && !tag ? <SearchPosts key={query} query={query} />
         : user ? <NetworkDiscovery key={user.pubkey} owner={user.pubkey} people={selected === 'people'} tag={tag} needle={needle} />
         : <FeedEmpty><p className="mb-3">{t('Sign in to discover posts and people from your network.')}</p><LoginArea /></FeedEmpty>}
     </section>

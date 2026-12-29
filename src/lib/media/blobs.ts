@@ -14,7 +14,7 @@ export type MediaKind = 'image' | 'video' | 'audio' | 'file';
 /**
  * Emoji downloads have a separate cache namespace and never use the preview server.
  * 'avatar' and 'photo' are pictures made smaller by our server first (lib/media/pictures.ts);
- * 'image' is always the original.
+ * 'tiny' is its blurred preview, and 'image' is always the original.
  */
 export type BlobKind = MediaKind | 'emoji' | 'thumbnail' | 'original-avatar' | PictureSize;
 
@@ -29,7 +29,7 @@ function plainKind(url: string, kind: BlobKind): BlobKind {
 export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 const SAFE_TYPES: Record<MediaKind, RegExp> = {
-  image: /^image\/(?:jpeg|png|gif|webp|avif|bmp)$/,
+  image: /^image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/,
   video: /^video\/(?:mp4|webm|ogg|quicktime|x-m4v|x-matroska)$/,
   audio: /^audio\/(?:mpeg|mp3|mp4|aac|ogg|opus|wav|x-wav|webm|flac|x-m4a)$/,
   file: /^$/,
@@ -62,7 +62,7 @@ export class EmojiNetworkError extends Error {}
 
 type Progress = (loaded: number, total?: number) => void;
 
-const RASTER = /^image\/(?:jpeg|png|gif|webp|avif|bmp)$/;
+const RASTER = /^image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 /** An SVG file? By its type, its name, or its first bytes (servers often send it as text). */
 async function isSvg(blob: Blob, type: string, url?: string): Promise<boolean> {
@@ -239,7 +239,12 @@ export function unwrappedImageUrl(url: string): string | undefined {
  * the real picture behind another site's resizer (emoji), or the original through our server.
  */
 async function download(url: string, kind: BlobKind, signal: AbortSignal, report: Progress): Promise<Blob> {
-  const resized = kind === 'avatar' || kind === 'photo' ? resizedPictureUrl(url, kind) : undefined;
+  const resized = kind === 'avatar' || kind === 'photo' || kind === 'tiny' ? resizedPictureUrl(url, kind) : undefined;
+  if (kind === 'tiny') {
+    // Only worth having small: never the original instead.
+    if (!resized) throw new Error(t("This picture can't be shown."));
+    return downloadBlob(resized, kind, signal, report);
+  }
   if (resized) {
     try {
       return await downloadBlob(resized, kind, signal, report);

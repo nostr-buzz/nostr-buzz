@@ -45,6 +45,12 @@ export async function fetchLinkPreview(url: string, signal?: AbortSignal): Promi
   return parsed.data;
 }
 
+/** The icon of a link's site, found and passed on by the server. */
+export function siteIconUrl(url: string): string | undefined {
+  const safe = sanitizeUrl(url);
+  return safe && PUSH_SERVER ? `${PUSH_SERVER}/favicon/${new URL(safe).hostname}` : undefined;
+}
+
 /** The preview image, loaded through the server (only https images are shown). */
 export function previewImageUrl(image: string | undefined): string | undefined {
   const safe = sanitizeUrl(image);

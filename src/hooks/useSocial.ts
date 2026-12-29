@@ -17,13 +17,14 @@ import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
-import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
+import { ARTICLE_KIND, articleRelayHints, latestArticles } from '@/lib/social/articles';
 import { type Community, communityPostTags, communityReplyTags, postCommunity } from '@/lib/social/communities';
 import { loadStoredFeed, saveStoredFeed, storedTail } from '@/lib/social/feedStore';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
 import { addressOf, isLibraryKind, TORRENT, TORRENT_COMMENT } from '@/lib/social/library';
+import { PICTURE, SHORT_VIDEO, VIDEO } from '@/lib/social/media';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { withClientTag } from '@/lib/clientTag';
@@ -51,6 +52,8 @@ import {
   repostedEvent,
   repostedId,
   targetId,
+  wallAddress,
+  wallTags,
   ZAP_RECEIPT,
 } from '@/lib/social/notes';
 
@@ -140,11 +143,12 @@ function pageParam(events: NostrEvent[]): number | undefined {
   return events.length === 0 ? undefined : Math.min(...events.map((event) => event.created_at)) - 1;
 }
 
-/** Collapse pack revisions across live data and all pages before applying the per-page author quota. */
+/** Collapse pack and article revisions across live data and all pages before applying the per-page author quota. */
 export function mergeFeedPages(pages: NostrEvent[][], global = false): NostrEvent[] {
-  const current = new Set(latestFeedPacks(pages.flat()).map(pack => pack.event));
+  const all = pages.flat();
+  const current = new Set([...latestFeedPacks(all).map(pack => pack.event), ...latestArticles(all.filter(event => event.kind === ARTICLE_KIND)).map(article => article.event)]);
   return newestFirst(pages.flatMap(page => {
-    const rows = page.filter(event => event.kind !== EMOJI_PACK_KIND || current.has(event));
+    const rows = page.filter(event => (event.kind !== EMOJI_PACK_KIND && event.kind !== ARTICLE_KIND) || current.has(event));
     return global ? tidyGlobal(rows) : rows;
   }));
 }
@@ -162,8 +166,8 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    // Files come from people one chose or looks at: from everyone they are mostly machine output.
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE] : []), REPOST, EMOJI_PACK_KIND] },
+    // Files, pictures, videos and articles come from people one chose or looks at: from everyone they are mostly machine output.
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE, PICTURE, VIDEO, SHORT_VIDEO, ARTICLE_KIND] : []), REPOST, EMOJI_PACK_KIND] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS },
   ]);
 }
@@ -640,7 +644,8 @@ export function useSocialNotifications() {
           // Under a thread, voice note, file or community post. Claims about articles and packs
           // that did not check out stay out.
           const { parentId } = replyInfo(event);
-          if (parentId && !event.tags.some(([name, value]) => name === 'A' && SOCIAL_REPOST_KINDS.some(kind => value?.startsWith(kind + ':')))) {
+          if (!parentId && event.tags.some(([name, value]) => name === 'A' && value === wallAddress(owner))) items.push({ event, type: 'mention', actor: event.pubkey });
+          else if (parentId && !event.tags.some(([name, value]) => name === 'A' && SOCIAL_REPOST_KINDS.some(kind => value?.startsWith(kind + ':')))) {
             items.push({ event, type: answered ? 'reply' : 'mention', actor: event.pubkey, targetId: parentId });
           }
         } else items.push({ event, type: 'reply', actor: event.pubkey, addressTarget, comment: contentWarning(event) ? undefined : event.content });
@@ -722,10 +727,15 @@ export function useSocialActions() {
       kind: PUBLIC_MESSAGE, content,
       tags: [...to.map((pubkey) => ['p', pubkey]), ...mentions, ...extraTags, ['expiration', String(Math.floor(Date.now() / 1000) + PUBLIC_MESSAGE_LIFETIME)]],
     });
-    const inboxes = await Promise.all(to.map((pubkey) => queryClient.fetchQuery(dmRelayInfoQueryOptions(nostr, pubkey, discovery)).then((info) => info.nip65Read, () => [])));
+    await sendToInboxes(event, to);
+    return event;
+  }
+
+  /** Also to the relays these people read (NIP-65), where their apps look for it. */
+  async function sendToInboxes(event: NostrEvent, people: string[]) {
+    const inboxes = await Promise.all(people.map((pubkey) => queryClient.fetchQuery(dmRelayInfoQueryOptions(nostr, pubkey, discovery)).then((info) => info.nip65Read, () => [])));
     const relays = uniqueRelays(inboxes.flat()).slice(0, 20);
     if (relays.length) await nostr.event(event, { relays, signal: AbortSignal.timeout(6000) }).catch(() => undefined);
-    return event;
   }
 
   async function publishPost(kind: number, content: string, tags: string[][]) {
@@ -808,6 +818,13 @@ export function useSocialActions() {
       const scope = communityPostTags(community);
       const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === community.pubkey));
       return publish({ kind: COMMENT, content, tags: [...scope, ...mentions, ...extraTags] });
+    },
+    /** A post on someone's wall: a NIP-22 comment on their profile, sent to where they read too. */
+    async wallPost(pubkey: string, content: string, extraTags: string[][] = []) {
+      const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === pubkey));
+      const event = await publish({ kind: COMMENT, content, tags: [...wallTags(pubkey), ...mentions, ...extraTags] });
+      if (pubkey !== user?.pubkey) await sendToInboxes(event, [pubkey]);
+      return event;
     },
     react,
     like: (target: NostrEvent) => react(target, '+', []),

@@ -10,7 +10,7 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
+import { HotPosts, TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
 import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
@@ -171,7 +171,7 @@ function SupporterBoard({ discover = false }: { discover?: boolean }) {
     </div>}
     <div id={turns ? `${tabs}-panel` : undefined} role={turns ? 'tabpanel' : undefined} aria-labelledby={turns ? `${tabs}-${view}` : undefined}
       className={cn('space-y-5 motion-safe:transition-opacity motion-safe:duration-300', fading ? 'opacity-0' : 'opacity-100')}>
-    {view === 'discover' ? <><WhoToFollow /><TrendingNow /></> : <section aria-label={t('Top 100 supporters')}>
+    {view === 'discover' ? <><WhoToFollow /><HotPosts /><TrendingNow /></> : <section aria-label={t('Top 100 supporters')}>
       <h2 className="mb-2 flex items-center gap-2 px-1.5 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
       {board.isError && <div role="status" className="flex items-center justify-between gap-2 px-1.5 text-sm text-muted-foreground">
         {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
@@ -211,12 +211,17 @@ function SupporterBoard({ discover = false }: { discover?: boolean }) {
   </div>;
 }
 
-export function SocialSidebar() {
+/** The column beside a page on wide screens, scrolling on its own. */
+export function SideColumn({ label, children }: { label: string; children: ReactNode }) {
   // The rail fits in the aside's padding. Changing its content width here can
   // resize the QR and repeatedly switch the ranking between fitting and overflowing.
   return <ScrollArea asChild className="overlay-rail sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
-    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5"><SupporterBoard discover /></aside>
+    <aside aria-label={label} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5">{children}</aside>
   </ScrollArea>;
+}
+
+export function SocialSidebar() {
+  return <SideColumn label={t('Supporters')}><SupporterBoard discover /></SideColumn>;
 }
 
 /** The supporters board in a sheet. `children` is what opens it; a round trophy button by default. */

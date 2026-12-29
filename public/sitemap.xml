@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://nostr.buzz/</loc></url>
+  <url><loc>https://nostr.buzz/social</loc></url>
+  <url><loc>https://nostr.buzz/social/explore</loc></url>
+  <url><loc>https://nostr.buzz/social/reads</loc></url>
+  <url><loc>https://nostr.buzz/social/media</loc></url>
+  <url><loc>https://nostr.buzz/social/live</loc></url>
+  <url><loc>https://nostr.buzz/social/rooms</loc></url>
+  <url><loc>https://nostr.buzz/social/communities</loc></url>
+  <url><loc>https://nostr.buzz/social/groups</loc></url>
+  <url><loc>https://nostr.buzz/social/chats</loc></url>
+  <url><loc>https://nostr.buzz/social/packs</loc></url>
+  <url><loc>https://nostr.buzz/social/events</loc></url>
+  <url><loc>https://nostr.buzz/social/market</loc></url>
+  <url><loc>https://nostr.buzz/social/library</loc></url>
+  <url><loc>https://nostr.buzz/social/emojis</loc></url>
+  <url><loc>https://nostr.buzz/social/badges</loc></url>
+</urlset>
