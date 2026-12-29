@@ -1,10 +1,10 @@
 import { useSeoMeta } from '@unhead/react';
 import { HeaderBack } from '@/components/HeaderBack';
 import { Award, Eye, EyeOff, Link2, Loader2, Pencil, Trash2, Users } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AwardBadgeDialog } from '@/components/badges/AwardBadgeDialog';
 import { BadgeEditorDialog } from '@/components/badges/BadgeEditorDialog';
 import { BadgeImage } from '@/components/badges/BadgeImage';
@@ -49,11 +49,11 @@ function Holders({ badge }: { badge: Badge }) {
           <ul className="pb-2">
             {holders.slice(0, count).map(({ pubkey, award }) => (
               <li key={pubkey}>
-                <Link to={`/${nip19.npubEncode(pubkey)}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6">
+                <ProfileLink pubkey={pubkey} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6">
                   <UserAvatar pubkey={pubkey} className="size-10 shrink-0" />
                   <AuthorName pubkey={pubkey} className="block min-w-0 flex-1 truncate font-medium" />
                   <RelativeTime seconds={award.event.created_at} className="shrink-0 text-sm text-muted-foreground" />
-                </Link>
+                </ProfileLink>
               </li>
             ))}
           </ul>
@@ -112,11 +112,11 @@ function Details({ badge }: { badge: Badge }) {
         </div>
         <h1 id="badge-name" dir="auto" className="mt-5 max-w-full font-display text-3xl leading-tight font-bold tracking-tight text-balance wrap-anywhere sm:text-[2.5rem]">{badge.name}</h1>
         {badge.description && <p dir="auto" className="mt-2 max-w-prose text-lg leading-relaxed wrap-anywhere text-muted-foreground">{badge.description}</p>}
-        <Link to={`/${nip19.npubEncode(badge.pubkey)}`} className="mt-4 flex max-w-full items-center gap-2 rounded-full bg-muted py-1 ps-1 pe-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <ProfileLink pubkey={badge.pubkey} className="mt-4 flex max-w-full items-center gap-2 rounded-full bg-muted py-1 ps-1 pe-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <UserAvatar pubkey={badge.pubkey} className="size-7" />
           <span className="text-muted-foreground">{t('By')}</span>
           <AuthorName pubkey={badge.pubkey} className="min-w-0 truncate font-semibold" />
-        </Link>
+        </ProfileLink>
 
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           {mine && <Button className="rounded-full" onClick={() => setDialog('award')}><Award aria-hidden="true" /> {t('Award badge')}</Button>}

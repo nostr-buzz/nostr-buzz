@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { t, tf } from '@/lib/i18n';
@@ -21,15 +22,19 @@ function hiveHref(inHive: boolean) {
   return left === '/social' ? keptPageHref(left) : left;
 }
 
-/** The persistent mobile bar, also available on the lightweight signed-out landing. */
+/** The phone's three sections: a pane of glass over the page, with a drop that flows to the open one. */
 export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number; social?: number }) {
   const path = pathKey(useLocation().pathname);
   const selected = currentTab(path);
+  const place = sectionDestinations.findIndex(({ to }) => to === selected);
 
   return (
-    <nav aria-label={t('Sections')}
-      className="mobile-section-nav safe-sides relative z-30 shrink-0 h-[var(--mobile-nav-height)] bg-background pb-[var(--safe-bottom)] md:hidden">
-      <div className="mx-auto grid h-full max-w-lg grid-cols-3 items-stretch px-2">
+    <nav aria-label={t('Sections')} className="mobile-section-nav safe-sides md:hidden">
+      <div className="dock-glass">
+        <span aria-hidden="true" className="dock-drop" style={{ '--place': place } as CSSProperties}>
+          {/* A new drop each time, so its stretch plays again. */}
+          <span key={place} />
+        </span>
         {sectionDestinations.map(({ to, label, icon: Icon }) => {
           const active = to === selected;
           const count = to === '/' ? messenger : to === '/social' ? social : 0;
@@ -44,17 +49,17 @@ export function SectionDock({ messenger = 0, social = 0 }: { messenger?: number;
                 scrollPageToTop(inbox ?? undefined);
               }}
               className={cn(
-                'group flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-xs leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors',
-                active ? 'font-semibold text-foreground dark:text-white' : 'text-muted-foreground hover:text-foreground dark:text-neutral-400',
+                'relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-xs leading-tight select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-[color,scale] motion-safe:duration-200 motion-safe:active:scale-92',
+                active ? 'font-bold text-primary-foreground' : 'font-medium text-foreground/80',
               )}>
-              <span className={cn('relative grid h-8 w-14 place-items-center rounded-full motion-safe:transition-colors',
-                active ? 'bg-foreground/10 dark:bg-neutral-800' : 'group-active:bg-muted')}>
-                <Icon aria-hidden="true" className={cn('size-5', active && 'stroke-[2.5]')} />
-                {count > 0 && <span aria-hidden="true" className="absolute -top-px end-0 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-bold text-primary-foreground">
+              <span className="relative">
+                <Icon aria-hidden="true" className={cn('size-5.5', active && 'stroke-[2.5]')} />
+                {count > 0 && <span aria-hidden="true" className={cn('absolute -top-1.5 start-3.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-bold',
+                  active ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground')}>
                   {count > 99 ? '99+' : count}
                 </span>}
               </span>
-              <span>{t(label)}</span>
+              <span className="max-w-full truncate px-1">{t(label)}</span>
             </Link>
           );
         })}

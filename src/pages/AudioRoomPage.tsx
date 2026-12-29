@@ -2,7 +2,6 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import {
   ArrowLeft, AudioLines, ChevronDown, Hand, Headphones, Loader2, LogOut, Mic, MicOff, PhoneOff, UserMinus, UserPlus, UserRound, Volume2,
 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -34,6 +33,7 @@ import { AUDIO_ROOM_REFRESH_MS, audioRoomLink, audioRoomPath, audioRoomTemplate 
 import { displayName } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { getMeeting, type MeetingInfo, meetingError, meetingPath, validSlug } from '@/lib/meetings/api';
+import { profilePath } from '@/lib/profilePath';
 import { cn } from '@/lib/utils';
 
 const ROOMS = '/social/rooms';
@@ -289,7 +289,7 @@ function Stage({ slug, title, room, canEnd, onEnd }: {
         )}
       </div>
 
-      <footer className="sticky bottom-0 border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
+      <footer className="over-dock sticky bottom-0 border-t bg-card/95 py-3 text-card-foreground backdrop-blur-md md:pb-[max(0.75rem,var(--safe-bottom))]">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4">
           <Button variant="outline" className="h-11 rounded-full" onClick={leave}><LogOut />{t('Leave')}</Button>
           {canEnd && (
@@ -373,7 +373,7 @@ function PersonTile({ person, manage, large }: { person: RoomPerson; manage: boo
     </>
   );
   const tile = 'flex w-full flex-col items-center rounded-2xl p-2';
-  const profile = person.pubkey ? '/' + nip19.npubEncode(person.pubkey) : undefined;
+  const profile = person.pubkey ? profilePath(person.pubkey) : undefined;
   const canManage = manage && !person.isLocal;
   if (!profile && !canManage) return <div className={tile}>{face}</div>;
 

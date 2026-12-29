@@ -1,8 +1,7 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Eye, EyeOff, Plus } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useContext, useId, useMemo } from 'react';
-import { Link } from 'react-router-dom';
 
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
@@ -72,10 +71,10 @@ export function StoryRail() {
           const name = displayName(pubkey, person?.metadata);
           return <li key={pubkey} className="social-story-tile">
             <StoryAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} railAuthors={railAuthors} className="size-12" />
-            <Link to={'/' + nip19.npubEncode(pubkey)} aria-label={tf("{name}'s profile", { name })}
+            <ProfileLink pubkey={pubkey} aria-label={tf("{name}'s profile", { name })}
               className="block w-full truncate rounded text-center hover:underline focus-visible:outline-2 focus-visible:outline-ring" dir="auto">
               {pubkey === account ? t('Your profile') : <ProfileEmojiText text={name} tags={person?.emojiTags} />}
-            </Link>
+            </ProfileLink>
           </li>;
         })}
         {stories.isLoading && !authors.length && <li aria-label={t('Loading stories')} aria-busy="true" className="social-story-tile">

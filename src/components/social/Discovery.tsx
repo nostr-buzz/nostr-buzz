@@ -1,8 +1,8 @@
 import { Clock, Hash, Search, X } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { ProfileEmojiText, ProfileAvatar } from '@/components/chat/UserAvatar';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { useMutedTerms } from '@/hooks/useBlockList';
@@ -18,11 +18,11 @@ import { forgetSearch, readRecentSearches, rememberSearch, subscribeRecentSearch
 import { t } from '@/lib/i18n';
 export function ProfileSearchLink({ pubkey, metadata, emojiTags, reason, reasonTags }: ContactProfile & { reason?: string; reasonTags?: readonly string[][] }) {
   return <>
-    <Link to={`/${nip19.npubEncode(pubkey)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-ring">
+    <ProfileLink pubkey={pubkey} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-ring">
       <ProfileAvatar pubkey={pubkey} metadata={metadata} emojiTags={emojiTags} className="size-9 shrink-0" />
       <span className="min-w-0"><bdi className="block truncate font-semibold"><ProfileEmojiText text={displayName(pubkey, metadata)} tags={emojiTags} /></bdi>
         <bdi className="block truncate text-sm text-muted-foreground">{reason ? <ProfileEmojiText text={reason} tags={reasonTags} /> : metadata?.nip05 || shortNpub(pubkey)}</bdi></span>
-    </Link>
+    </ProfileLink>
     <SocialBlockMenu pubkey={pubkey} />
   </>;
 }

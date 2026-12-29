@@ -1,11 +1,11 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Award, Bell, BookOpen, ChevronRight, Compass, LayoutGrid, Link2, MessageCircle, Search, Settings, Video, Wallet, X, type LucideIcon } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { ProfileLink } from '@/components/ProfileLink';
 import { HiveIcon } from '@/components/brand/HiveIcon';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { AuthorName, ConversationAvatar, ConversationTitle, ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
@@ -37,7 +37,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: '/', label: 'Messages', icon: MessageCircle },
+  { to: '/', label: 'Chats', icon: MessageCircle },
   { to: '/social', label: 'Hive', icon: HiveIcon },
   { to: MORE_PATH, label: 'More', icon: LayoutGrid },
   { to: '/social/explore', label: 'Explore', icon: Compass },
@@ -50,7 +50,7 @@ const PLACES: { to: string; label: string; icon: LucideIcon }[] = [
 ];
 
 function placeNames(place: typeof PLACES[number]) {
-  const labels = place.to === '/' ? [place.label, 'Messenger'] : [place.label];
+  const labels = place.to === '/' ? [place.label, 'Messages', 'Messenger'] : [place.label];
   return labels.flatMap(label => [foldText(t(label)), foldText(label)]);
 }
 
@@ -124,13 +124,13 @@ function Results({ query, close }: { query: string; close: () => void }) {
       <Group title={t('People')}>
         {term === query && people.data?.length ? (
           <ul>{people.data.slice(0, 5).map(person => (
-            <li key={person.pubkey}><Link to={`/${nip19.npubEncode(person.pubkey)}`} onClick={close} className={rowClass}>
+            <li key={person.pubkey}><ProfileLink pubkey={person.pubkey} onClick={close} className={rowClass}>
               <ProfileAvatar {...person} className="size-10 shrink-0" />
               <span className="min-w-0">
                 <bdi className="block truncate font-semibold"><ProfileEmojiText text={displayName(person.pubkey, person.metadata)} tags={person.emojiTags} /></bdi>
                 <bdi className="block truncate text-sm text-muted-foreground">{person.metadata?.nip05 || shortNpub(person.pubkey)}</bdi>
               </span>
-            </Link></li>
+            </ProfileLink></li>
           ))}</ul>
         ) : (
           <p role="status" className="px-3 py-2 text-sm text-muted-foreground">

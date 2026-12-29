@@ -220,7 +220,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         {/* Three round buttons on a phone. Scan is in New chat there. */}
         <h1 className="me-auto flex min-w-0 items-center gap-2 ps-1 font-display text-xl font-bold md:hidden">
           <MessageCircle aria-hidden="true" className="size-6 shrink-0 text-amber-700 dark:text-amber-400" />
-          <span className="truncate">{t('Messenger')}</span>
+          <span className="truncate">{t('Chats')}</span>
         </h1>
         <HeaderSearchButton />
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
@@ -265,7 +265,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           {tabs.map((value) => (
             <Tabs.Trigger key={value} value={value}>
               {value === 'chats'
-                ? t('Chats')
+                ? t('All')
                 : value === 'calls'
                   ? t('Calls')
                   : value === 'requests'

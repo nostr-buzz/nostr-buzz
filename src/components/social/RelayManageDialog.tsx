@@ -6,6 +6,7 @@ import { nip19, verifyEvent } from 'nostr-tools';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -167,7 +168,7 @@ function readRows(subject: Subject, result: unknown): Row[] {
 
 function SubjectName({ subject, value }: { subject: Subject; value: string | number }) {
   if (subject === 'pubkey') {
-    return <Link to={`/${nip19.npubEncode(String(value))}`} className="flex min-w-0 items-center gap-2 hover:underline"><UserAvatar pubkey={String(value)} className="size-7 shrink-0" /><AuthorName pubkey={String(value)} className="truncate" /></Link>;
+    return <ProfileLink pubkey={String(value)} className="flex min-w-0 items-center gap-2 hover:underline"><UserAvatar pubkey={String(value)} className="size-7 shrink-0" /><AuthorName pubkey={String(value)} className="truncate" /></ProfileLink>;
   }
   if (subject === 'id') return <Link to={`/${nip19.neventEncode({ id: String(value) })}`} dir="ltr" className="block truncate font-mono text-sm hover:underline">{nip19.noteEncode(String(value))}</Link>;
   return <span dir="ltr" className="block truncate font-mono text-sm">{value}</span>;

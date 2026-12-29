@@ -1,10 +1,10 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { GroupChatSkeleton as ChatSkeleton } from '@/components/loading/ContentSkeletons';
 import { HeaderBack } from '@/components/HeaderBack';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useSeoMeta } from '@unhead/react';
 import { Link2, Loader2, Lock, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useState } from 'react';
-import { nip19 } from 'nostr-tools';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -363,7 +363,7 @@ export function GroupPage() {
         <div ref={end} className="scroll-mb-20" />
       </div>
 
-      <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
+      <div className="over-dock sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
         {!user ? (
           <div className="flex justify-center py-1"><LoginArea /></div>
         ) : canWrite ? (
@@ -428,7 +428,7 @@ function MembersDialog({ group, details, admin, onClose }: { group: GroupRef; de
               {people.slice(0, 500).map((pubkey) => (
                 <li key={pubkey} className="flex min-h-14 items-center gap-3">
                   <UserAvatar pubkey={pubkey} className="size-9 shrink-0" />
-                  <Link to={`/${nip19.npubEncode(pubkey)}`} className="min-w-0 flex-1 truncate font-medium hover:underline"><AuthorName pubkey={pubkey} /></Link>
+                  <ProfileLink pubkey={pubkey} className="min-w-0 flex-1 truncate font-medium hover:underline"><AuthorName pubkey={pubkey} /></ProfileLink>
                   {details.admins.includes(pubkey) ? <span className="shrink-0 text-sm text-muted-foreground">{t('admin')}</span> : admin && (
                     <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Remove from group')} disabled={manage.isPending}
                       onClick={() => manage.mutate({ type: 'person', pubkey, add: false }, {

@@ -5,6 +5,7 @@ import type { CaptionLanguage } from "@/lib/captions/languages";
 import type { AppIcon } from '@/lib/appIcon';
 import type { Accent, TextSize } from "@/lib/appearance";
 import type { ChatWallpaper, FiatCurrency } from "@/lib/chatWallpaper";
+import type { OwnFeed } from '@/lib/social/feedFilter';
 import type { SavedFeed } from "@/lib/social/dvmFeeds";
 
 export type Theme = "dark" | "light" | "system";
@@ -118,8 +119,24 @@ export interface ChatSettings {
   quickZapSats: number;
   /** Custom feeds (NIP-90 feed services) shown as tabs on Home, in order. */
   savedFeeds: SavedFeed[];
+  /** Feeds the person made for Home (lib/social/feedFilter), after the ones from services. */
+  ownFeeds: OwnFeed[];
+  /** What Home leaves out, "reposts,polls" (lib/social/feedFilter). */
+  hiddenPosts: string;
+  /** Cover photos and videos from people one doesn't follow until they are asked for. */
+  coverStrangerMedia: boolean;
+  /** Cover posts that people one follows have reported. */
+  coverReported: boolean;
+  /** The pages beside Hive in the person's own order, by path; the others follow (hooks/useSocialNav). */
+  navOrder: string;
+  /** The ones left out of it. They stay on the More page. */
+  navHidden: string;
   /** The parts of the column beside Home, in order (lib/social/widgets). Empty: the usual ones. */
   sideWidgets: string;
+  /** Keep a public count of days in a row with a post (kind 13473). */
+  postingStreak: boolean;
+  /** The weather station shown in the side column, by its public key. Empty: none chosen. */
+  weatherStation: string;
   /** Pay monthly subscriptions from the connected wallet when they come due, while the app is open. */
   autoRenew: boolean;
 }

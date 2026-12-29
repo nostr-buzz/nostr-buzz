@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { nip19 } from 'nostr-tools';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -12,6 +11,7 @@ import { useToast } from '@/hooks/useToast';
 import { useWallet } from '@/hooks/useWallet';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { t, tf } from '@/lib/i18n';
+import { profilePath } from '@/lib/profilePath';
 import { readHistoryInvoice } from '@/lib/wallet/bolt11';
 import { NwcPaymentRejectedError } from '@/lib/wallet/nwc';
 import { DailyLimitError } from '@/lib/wallet/paymentActivity';
@@ -101,7 +101,7 @@ export function SubscriptionsRunner() {
         }
         if (now - tried.at < RETRY_AFTER) continue;
       }
-      const open = () => navigate(`/${nip19.npubEncode(member.creator)}`);
+      const open = () => navigate(profilePath(member.creator));
       try {
         if (!stillDue(member) || !noteTry(subscription.id, member.paidUntil, now)) continue;
         const outcome = await quick.send(subscription.event, subscription.sats, '', member.creator, invoice => {

@@ -148,6 +148,15 @@ export function nip05Owner(address: string): Promise<string | null> {
   return PUSH_SERVER && /^[a-z0-9._-]+@[a-z0-9.-]+$/.test(identifier) ? askServer(identifier) : Promise.resolve(null);
 }
 
+/** Everyone a site gives a Nostr address to, as far as it says. */
+export async function peopleAtSite(domain: string, signal?: AbortSignal): Promise<string[]> {
+  if (!PUSH_SERVER) return [];
+  const response = await fetch(`${PUSH_SERVER}/nip05/people?domain=${encodeURIComponent(domain)}`, { credentials: 'omit', signal: deadline(signal) });
+  if (!response.ok) throw new Error(t("Couldn't load. Try again."));
+  const { people } = (await response.json()) as { people?: unknown };
+  return Array.isArray(people) ? people.filter((key): key is string => typeof key === 'string' && /^[0-9a-f]{64}$/.test(key)) : [];
+}
+
 const waiting = new Map<string, ((pubkey: string | null) => void)[]>();
 let flushing: ReturnType<typeof setTimeout> | undefined;
 

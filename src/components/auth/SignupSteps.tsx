@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useLoginActions } from '@/hooks/useLoginActions';
 import { toast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { openPhoto } from '@/lib/media/compress';
 import { withClientTag } from '@/lib/clientTag';
 import { DEFAULT_INBOX_RELAYS, DISCOVERY_RELAYS } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
@@ -51,9 +52,10 @@ export function ProfileStep({ secret, profile, onChange, onNext }: {
   }, [preview]);
 
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const chosen = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!chosen) return;
+    const file = await openPhoto(chosen);
     if (!file.type.startsWith('image/')) {
       toast({ title: t('Please select an image.'), variant: 'destructive' });
       return;
@@ -124,7 +126,7 @@ export function ProfileStep({ secret, profile, onChange, onNext }: {
               </button>
             )}
           </div>
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void pick(event)} />
+          <input ref={fileRef} type="file" accept="image/*,.heic,.heif" hidden onChange={(event) => void pick(event)} />
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {uploading ? t('Uploading…') : preview ? t('Looking good!') : t('Add a photo')}
           </p>

@@ -1,10 +1,10 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { EventsSkeleton as ListSkeleton } from '@/components/loading/ContentSkeletons';
 import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
 import {
   CalendarDays, CalendarPlus, Check, CircleHelp, Clock, Globe, ImageOff, ImagePlus, Link2, Loader2, MapPin, Pencil, Plus, Trash2, Users, X,
 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -36,6 +36,7 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { isPhoto } from '@/lib/media/heic';
 import { osmLink } from '@/lib/geohash';
 import { locale, t, tf } from '@/lib/i18n';
 import { MAX_MEDIA_BYTES, saveBlobUrl } from '@/lib/media/blobs';
@@ -48,7 +49,6 @@ import {
 import { cn } from '@/lib/utils';
 
 const number = (value: number) => new Intl.NumberFormat(locale()).format(value);
-const profilePath = (pubkey: string) => '/' + nip19.npubEncode(pubkey);
 const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const ANSWERS: { status: RsvpStatus; label: () => string; icon: typeof Check }[] = [
@@ -280,13 +280,13 @@ function PeopleList({ title, people, roles }: { title: string; people: string[];
       <ul className="mt-2 grid gap-1 sm:grid-cols-2">
         {people.slice(0, 24).map((pubkey) => (
           <li key={pubkey}>
-            <Link to={profilePath(pubkey)} className="flex items-center gap-3 rounded-xl p-2 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring">
+            <ProfileLink pubkey={pubkey} className="flex items-center gap-3 rounded-xl p-2 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring">
               <UserAvatar pubkey={pubkey} className="size-9 shrink-0" />
               <span className="min-w-0">
                 <AuthorName pubkey={pubkey} className="block truncate font-medium" />
                 {roles?.get(pubkey) && <span dir="auto" className="block truncate text-sm text-muted-foreground">{roles.get(pubkey)}</span>}
               </span>
-            </Link>
+            </ProfileLink>
           </li>
         ))}
       </ul>
@@ -340,10 +340,10 @@ function EventView({ event, hints }: { event: CalendarEvent; hints?: string[] })
           <DateTile event={event} large />
           <div className="min-w-0 flex-1">
             <h2 dir="auto" className="font-display text-2xl leading-tight font-bold break-words sm:text-3xl">{event.title}</h2>
-            <Link to={profilePath(event.author)} className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <ProfileLink pubkey={event.author} className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               <UserAvatar pubkey={event.author} className="size-6 shrink-0" />
               <span className="truncate">{t('Hosted by')} <AuthorName pubkey={event.author} className="font-semibold text-foreground" /></span>
-            </Link>
+            </ProfileLink>
           </div>
         </div>
 
@@ -533,7 +533,7 @@ function EventDialog({ base, onOpenChange }: { base?: CalendarEvent; onOpenChang
 
   const addCover = async (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
+    if (!isPhoto(file)) {
       toast({ title: t('Choose a photo or a supported video file') });
       return;
     }
@@ -591,7 +591,7 @@ function EventDialog({ base, onOpenChange }: { base?: CalendarEvent; onOpenChang
             <DialogDescription>{tf('Times in {zone}.', { zone: ownZone().replace(/_/g, ' ') })}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <input ref={cover} type="file" accept="image/*" hidden onChange={(event) => {
+            <input ref={cover} type="file" accept="image/*,.heic,.heif" hidden onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = '';
               void addCover(file);

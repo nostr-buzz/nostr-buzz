@@ -94,7 +94,7 @@ export function ThemeEditor({ theme, onChange, children }: { theme: LookTheme; o
             ))}
           </div>
         </ScrollArea>
-        <input ref={picker} type="file" accept="image/*" hidden onChange={(event) => {
+        <input ref={picker} type="file" accept="image/*,.heic,.heif" hidden onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
           if (file) void pick(file);

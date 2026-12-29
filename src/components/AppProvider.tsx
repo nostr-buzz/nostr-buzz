@@ -13,6 +13,7 @@ import { APP_ICONS, applyAppIcon } from '@/lib/appIcon';
 import { setMetricsSharing } from '@/lib/metrics';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 import { isSavedFeed, MAX_SAVED_FEEDS, type SavedFeed } from '@/lib/social/dvmFeeds';
+import { isOwnFeed, MAX_OWN_FEEDS, type OwnFeed } from '@/lib/social/feedFilter';
 
 interface AppProviderProps {
   children: ReactNode;
@@ -87,7 +88,15 @@ const ChatSettingsSchema = z.partial(z.object({
   quickZap: z.boolean(),
   quickZapSats: z.int().check(z.gte(1), z.lte(1_000_000)),
   savedFeeds: z.array(z.custom<SavedFeed>(isSavedFeed)).check(z.maxLength(MAX_SAVED_FEEDS)),
+  ownFeeds: z.array(z.custom<OwnFeed>(isOwnFeed)).check(z.maxLength(MAX_OWN_FEEDS)),
+  hiddenPosts: z.string().check(z.maxLength(300)),
+  coverStrangerMedia: z.boolean(),
+  coverReported: z.boolean(),
+  navOrder: z.string().check(z.maxLength(1000)),
+  navHidden: z.string().check(z.maxLength(1000)),
   sideWidgets: z.string().check(z.maxLength(200)),
+  postingStreak: z.boolean(),
+  weatherStation: z.string().check(z.regex(/^(?:[0-9a-f]{64})?$/)),
   autoRenew: z.boolean(),
 })) satisfies z.ZodMiniType<Partial<ChatSettings>>;
 

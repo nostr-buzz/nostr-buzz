@@ -1,28 +1,28 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellOff, BellRing, Bot, ChartNoAxesColumn, Clapperboard, Copy, FileText, Flag, Image as ImageIcon, ListPlus, type LucideIcon, MessageCircle, MessagesSquare, MessageSquare, Mic, MoreHorizontal, Quote, Repeat2, Share, Tag, Target, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
+import { Ban, Bell, BellOff, BellRing, Bot, Braces, ChartNoAxesColumn, Clapperboard, Copy, FileText, Flag, Image as ImageIcon, ListPlus, type LucideIcon, MessageCircle, MessagesSquare, MessageSquare, Mic, MoreHorizontal, Quote, Repeat2, Share, Tag, Target, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { RelativeTime } from '@/components/RelativeTime';
 import { JoinToastAction } from '@/components/auth/SignInHost';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
-import { LikeButton } from '@/components/social/LikeButton';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ProfileHoverCard } from '@/components/social/ProfileHoverCard';
 import { PostShareSheet } from '@/components/social/ShareSheet';
 import { EngagementSummary } from '@/components/social/EngagementSummary';
 import { FeedLine } from '@/components/social/FeedLine';
-import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
+import { AddReactionButton, LikeWithReactions, SocialReactions } from '@/components/social/SocialReactions';
 import { ExternalIds } from '@/components/social/ExternalId';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { AddToListDialog, BookmarkMenuItem, PinMenuItem } from '@/components/social/Lists';
 import { LabelDialog, PostLabels } from '@/components/social/PostLabels';
+import { RawEventDialog } from '@/components/social/RawEventDialog';
 import { ReportDialog } from '@/components/social/ReportDialog';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapButton } from '@/components/social/ZapButton';
@@ -38,6 +38,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useIsBlocked, useMuteThread, useMutedThreads } from '@/hooks/useBlockList';
 import { useNip05Verified } from '@/hooks/useNip05';
+import { useChatSettings } from '@/hooks/useChatSettings';
+import { useCoversMedia } from '@/hooks/useCovers';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsFollowing, useSetFollowing } from '@/hooks/useFollowActions';
 import { useSocialChatReference } from '@/hooks/useSocialChatReference';
@@ -60,6 +62,7 @@ import { provenWork } from '@/lib/proofOfWork';
 import { isLibraryKind } from '@/lib/social/library';
 import { imetaMedia, mediaPostText, PICTURE, SHORT_VIDEO, VIDEO } from '@/lib/social/media';
 import { FILE, isProtected, parseVoiceNote, THREAD, threadAnswerTo, threadTitle, VOICE } from '@/lib/social/postKinds';
+import { appOf, placeOf, sourceRoute } from '@/lib/social/sources';
 import { PostAttachment } from '@/components/social/PostAttachment';
 import { PollView } from '@/components/social/Poll';
 import { GoalView } from '@/components/social/Goal';
@@ -168,12 +171,15 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
   const postStats = useMemo(() => forPost(event, issuer), [forPost, event, issuer]);
   const metadata = author.data?.metadata;
   const verified = useNip05Verified(metadata?.nip05, event.pubkey);
-  const npub = nip19.npubEncode(event.pubkey);
   const media = useMemo(() => imetaMedia(event), [event]);
   // Photo and video posts (NIP-68, NIP-71) keep their media in tags, not in the text.
   const mediaPost = useMemo(() => mediaPostText(event), [event]);
-  const warning = contentWarning(event);
+  const { settings: { coverReported } } = useChatSettings();
+  const reports = coverReported ? postStats.reportedBy.length : 0;
+  const warning = contentWarning(event) ?? (reports === 1 ? t('Reported by someone you follow') : reports ? tf('Reported by {n} people you follow', { n: reports }) : undefined);
   const [revealed, setRevealed] = useState(false);
+  const [uncovered, setUncovered] = useState(false);
+  const cover = useCoversMedia()(event.pubkey) && !uncovered ? { label: t("From someone you don't follow"), onShow: () => setUncovered(true) } : undefined;
   // In a thread, the answer someone meant to answer names its author on the `q` tag.
   const meant = threadAnswerTo(event) ? event.tags.find(([name]) => name === 'q')?.[3] : undefined;
   const replyTo = meant && HEX64.test(meant) ? meant
@@ -201,12 +207,14 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
   // The replies of a thread keep their text beside the avatar; everywhere else it goes below.
   const beside = !focus && (!!threadLine || !!inThread);
   const address = verified && metadata?.nip05 ? prettyNip05(metadata.nip05) : undefined;
+  const app = focus ? appOf(event) : undefined;
+  const place = focus ? placeOf(event) : undefined;
   const avatar = <StoryAvatar pubkey={event.pubkey} metadata={metadata} emojiTags={author.data?.event?.tags} className={focus ? 'size-12' : 'size-10'} />;
   const authorName = (
     <ProfileHoverCard pubkey={event.pubkey}>
-      <Link to={`/${npub}`} className="min-w-0 shrink truncate font-bold hover:underline" dir="auto">
+      <ProfileLink pubkey={event.pubkey} className="min-w-0 shrink truncate font-bold hover:underline" dir="auto">
         <ProfileEmojiText text={displayName(event.pubkey, metadata)} tags={author.data?.event?.tags ?? []} />
-      </Link>
+      </ProfileLink>
     </ProfileHoverCard>
   );
   const bot = profileExtras(author.data?.event).bot && <Bot className="size-4 shrink-0 text-muted-foreground" aria-label={t('Bot')} />;
@@ -220,9 +228,9 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
       {replyTo && (
         <p className="text-sm text-muted-foreground">
           {t('Replying to')}{' '}
-          <Link to={`/${nip19.npubEncode(replyTo)}`} className="text-amber-700 hover:underline dark:text-amber-400">
+          <ProfileLink pubkey={replyTo} className="text-amber-700 hover:underline dark:text-amber-400">
             @<AuthorName pubkey={replyTo} />
-          </Link>
+          </ProfileLink>
         </p>
       )}
 
@@ -245,6 +253,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
           mediaSizes={media.sizes}
           mediaAlts={media.alts}
           mediaLayout="grid"
+          cover={cover}
           hashtags
           clamp={!focus}
           renderQuote={(quote) => <QuoteCard quote={quote} />}
@@ -262,7 +271,8 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
       {focus && (
         <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
           <RelativeTime seconds={event.created_at} />
-          {madeWithOurClient(event.tags) && <> · {tf('via {client}', { client: 'nostr.buzz' })}</>}
+          {app && <> · <Link to={sourceRoute({ type: 'app', value: app })} className="hover:underline">{tf('via {client}', { client: madeWithOurClient(event.tags) ? 'nostr.buzz' : app })}</Link></>}
+          {place && <> · <Link to={sourceRoute({ type: 'place', value: place })} className="hover:underline">{t('Nearby posts')}</Link></>}
           {isProtected(event) && <> · {t('Protected')}</>}
           {bridged && <> · <a href={bridged.href} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">{tf('From {name}', { name: bridged.network })}</a></>}
           {work > 0 && <> · <span title={t('This post took computing time to make, which keeps spam away.')}>{tf('Proof of work {n}', { n: work })}</span></>}
@@ -467,9 +477,9 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <LikeButton ref={likeRef} data-post-action="like" signedIn={!!user} aria-label={tf('Like ({n})', { n: likes })} liked={isLiked} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
+      <LikeWithReactions ref={likeRef} events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} data-post-action="like" signedIn={!!user} aria-label={tf('Like ({n})', { n: likes })} liked={isLiked} className={cn(button, 'hover:bg-pink-500/10 hover:text-pink-600 dark:hover:text-pink-400', isLiked && 'text-pink-600 dark:text-pink-400')} onClick={toggleLike}>
         {count(likes)}
-      </LikeButton>
+      </LikeWithReactions>
 
       {focus && <AddReactionButton events={stats.reactions} viewer={user?.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions}
         onNeedLogin={needLogin} className={cn(button, 'hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400')} />}
@@ -514,6 +524,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
   const [reminding, setReminding] = useState(false);
   const [listing, setListing] = useState(false);
   const [labeling, setLabeling] = useState(false);
+  const [source, setSource] = useState(false);
   const reminder = useReminder(user?.pubkey, event.id);
   const mine = user?.pubkey === event.pubkey;
   // A thread is named by its first post, so muting works from any reply in it.
@@ -566,6 +577,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
             </DropdownMenuItem>
           )}
           {user && !mine && <MessageAuthorMenuItem event={event} relayHints={relayHints} viewer={user.pubkey} />}
+          <DropdownMenuItem onSelect={() => setSource(true)}><Braces /> {t('View source')}</DropdownMenuItem>
           {user && (
             <>
               <DropdownMenuSeparator />
@@ -589,6 +601,7 @@ function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHi
       </DropdownMenu>
 
       {confirmDelete && <DeletePostDialog targets={[event]} relayHints={relayHints} onClose={() => setConfirmDelete(false)} />}
+      {source && <RawEventDialog event={event} onClose={() => setSource(false)} />}
       {labeling && <LabelDialog event={event} onClose={() => setLabeling(false)} />}
       {listing && <AddToListDialog pubkey={event.pubkey} onClose={() => setListing(false)} />}
       {reminding && user && (
@@ -651,6 +664,8 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   const navigate = useNavigate();
   const event = note.data;
   const blocked = useIsBlocked(event?.pubkey);
+  const covers = useCoversMedia();
+  const [uncovered, setUncovered] = useState(false);
   if (blocked) return null;
   if (note.isLoading) {
     // Shaped like the quote it stands for: author line and two lines of text.
@@ -668,6 +683,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('Post not found')}</p>;
   const media = imetaMedia(event);
   const thing = isLibraryKind(event.kind);
+  const cover = covers(event.pubkey) && !uncovered ? { label: t("From someone you don't follow"), onShow: () => setUncovered(true) } : undefined;
   const title = thing ? undefined : threadTitle(event);
   const voice = parseVoiceNote(event);
   return (
@@ -692,7 +708,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
       {title && <p dir="auto" className="mt-1 text-sm font-semibold break-words">{title}</p>}
-      {voice || thing ? null : isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? postText(event)} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {voice || thing ? null : isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? postText(event)} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} cover={cover} className="mt-1 text-sm [&>p]:line-clamp-6" />
         : <p dir="auto" className="mt-1 line-clamp-3 text-sm text-muted-foreground">{event.tags.find(([name]) => name === 'alt')?.[1] ?? tf('Nostr event, kind {kind}', { kind: event.kind })}</p>}
       {!contentWarning(event) && <PostAttachment event={event} />}
       {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}

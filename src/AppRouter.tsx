@@ -12,6 +12,7 @@ import { AndroidUpdate } from "./components/AndroidUpdate";
 import { DesktopUpdate } from "./components/DesktopUpdate";
 import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
+import { StreakRunner } from "./components/social/StreakRunner";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
 import { RemindersRunner } from "./components/RemindersRunner";
@@ -30,6 +31,8 @@ import { KeyboardShortcuts } from "./components/KeyboardShortcuts";
 import { SignInHost } from "./components/auth/SignInHost";
 import { IncomingZaps } from "./components/social/IncomingZaps";
 import { MeetingDock } from "./components/meeting/MeetingDock";
+import { PlayerDock } from "@/components/media/PlayerDock";
+import { isPersonPath } from '@/lib/profilePath';
 import { AudioRoomDock } from "./components/audio/AudioRoomDock";
 import { BroadcastDock } from "./components/social/BroadcastDock";
 import { PageLoading } from "./components/PageLoading";
@@ -74,7 +77,11 @@ const pages = {
   events: () => import("./pages/social/EventsPage").then(module => ({ default: module.EventsPage })),
   market: () => import("./pages/social/MarketPage").then(module => ({ default: module.MarketPage })),
   library: () => import("./pages/social/LibraryPage").then(module => ({ default: module.LibraryPage })),
+  source: () => import("./pages/social/SourcePage").then(module => ({ default: module.SourcePage })),
   more: () => import("./pages/MorePage").then(module => ({ default: module.MorePage })),
+  about: () => import("./pages/social/AboutPage").then(module => ({ default: module.AboutPage })),
+  letters: () => import("./pages/social/LettersPage").then(module => ({ default: module.LettersPage })),
+  help: () => import("./pages/social/HelpPage").then(module => ({ default: module.HelpPage })),
   wrapped: () => import("./pages/social/WrappedPage"),
   insights: () => import("./pages/social/InsightsPage").then(module => ({ default: module.InsightsPage })),
   subscriptions: () => import("./pages/social/SubscriptionsPage").then(module => ({ default: module.SubscriptionsPage })),
@@ -114,6 +121,10 @@ const MediaPage = lazy(pages.media);
 const EventsPage = lazy(pages.events);
 const MarketPage = lazy(pages.market);
 const LibraryPage = lazy(pages.library);
+const SourcePage = lazy(pages.source);
+const AboutPage = lazy(pages.about);
+const LettersPage = lazy(pages.letters);
+const HelpPage = lazy(pages.help);
 const MorePage = lazy(pages.more);
 const WrappedPage = lazy(pages.wrapped);
 const InsightsPage = lazy(pages.insights);
@@ -121,7 +132,7 @@ const SubscriptionsPage = lazy(pages.subscriptions);
 const MeetingHub = lazy(pages.meeting);
 
 /** Pages reached from the bars, fetched ahead once the app is idle. */
-const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.library, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
+const AHEAD = [pages.chat, pages.notifications, pages.nip19, pages.more, pages.reads, pages.explore, pages.people, pages.packs, pages.communities, pages.groups, pages.publicChats, pages.live, pages.rooms, pages.media, pages.events, pages.market, pages.library, pages.about, pages.letters, pages.bookmarks, pages.lists, pages.badges, pages.emojis, pages.meeting, pages.wallet, pages.settings];
 
 function loading(page: ReactNode, shell = false) {
   return <Suspense fallback={<PageLoading shell={shell} />}>{page}</Suspense>;
@@ -134,7 +145,7 @@ function fetchOpeningPage(pathname: string) {
     : pathname === "/social" || pathname === "/social/" ? [pages.socialLayout, pages.feed]
     : sectionOf(pathname) === "more" || pathname === "/social/more" ? [pages.more]
     : pathname.startsWith("/social/") ? [pages.socialLayout]
-    : /^\/(npub1|nprofile1|note1|nevent1|naddr1)/.test(pathname) ? [pages.nip19]
+    : /^\/(note1|nevent1|naddr1)/.test(pathname) || isPersonPath(pathname) ? [pages.nip19]
     : [];
   for (const page of opening) void page().catch(() => undefined);
 }
@@ -185,6 +196,11 @@ const SECTIONS: Record<Section, ReactNode> = {
           <Route path="/social/market" element={loading(<MarketPage />)} />
           <Route path="/social/library" element={loading(<LibraryPage />)} />
           <Route path="/social/library/:section" element={loading(<LibraryPage />)} />
+          <Route path="/social/from/:type/:value" element={loading(<SourcePage />)} />
+          <Route path="/social/about" element={loading(<AboutPage />)} />
+          <Route path="/social/about/:type/*" element={loading(<AboutPage />)} />
+          <Route path="/social/letters" element={loading(<LettersPage />)} />
+          <Route path="/social/help" element={loading(<HelpPage />)} />
           <Route path="/social/wrapped" element={loading(<WrappedPage />)} />
           <Route path="/social/insights" element={loading(<InsightsPage />)} />
           <Route path="/social/subscriptions" element={loading(<SubscriptionsPage />)} />
@@ -315,6 +331,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <DesktopUpdate />
             <AndroidUpdate />
             <ScheduledPostsRunner />
+            {/* Days in a row with a post, for those who keep count. */}
+            <StreakRunner />
             {/* Chat messages set to send later, for the logged-in account. */}
             <ScheduledMessagesRunner />
             {/* "Remind me" on messages and posts, when their time comes with the app open. */}
@@ -342,6 +360,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <MeetingDock />
             {/* An audio room this device is in: its page, or a small player over the others. */}
             <AudioRoomDock />
+            {/* A song or a podcast episode plays on over every page. */}
+            <PlayerDock />
             {/* Live video sent from this device: a way back to it from other pages. */}
             <BroadcastDock />
             {/* A PIN (or face or fingerprint) before anything shows, when the app lock is on. */}

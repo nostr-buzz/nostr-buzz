@@ -1,3 +1,4 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { HeaderBack } from '@/components/HeaderBack';
 import { MarketSkeleton as GridSkeleton } from '@/components/loading/ContentSkeletons';
@@ -6,7 +7,6 @@ import {
   ChevronLeft, ChevronRight, ImageOff, ImagePlus, Link2, Loader2, MapPin, MessageCircle, Pencil, Plus, Search, ShoppingBag,
   Store, Tag, Trash2, Undo2, X, Zap,
 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -38,6 +38,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type MarketScope, useDeleteListing, useListing, useListings, useSaveListing } from '@/hooks/useMarket';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { isPhoto } from '@/lib/media/heic';
 import { setSocialReplyDraft } from '@/lib/drafts';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { osmLink } from '@/lib/geohash';
@@ -51,7 +52,6 @@ import {
 import { cn } from '@/lib/utils';
 
 const number = (value: number) => new Intl.NumberFormat(locale()).format(value);
-const profilePath = (pubkey: string) => '/' + nip19.npubEncode(pubkey);
 const now = () => Math.floor(Date.now() / 1000);
 const PAGE = 30;
 
@@ -340,14 +340,14 @@ function ListingView({ listing, hints }: { listing: Listing; hints?: string[] })
           <span>{tf('Listed {date}', { date: new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(listing.publishedAt * 1000) })}</span>
         </p>
 
-        <Link to={profilePath(listing.author)}
+        <ProfileLink pubkey={listing.author}
           className="mt-5 flex items-center gap-3 rounded-2xl border p-3 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring">
           <UserAvatar pubkey={listing.author} className="size-11 shrink-0" />
           <span className="min-w-0">
             <span className="block text-xs font-medium text-muted-foreground">{t('Seller')}</span>
             <AuthorName pubkey={listing.author} className="block truncate font-semibold" />
           </span>
-        </Link>
+        </ProfileLink>
 
         <section aria-label={t('Actions')} className="mt-4 flex flex-wrap gap-2">
           {!user ? (
@@ -487,7 +487,7 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
   const room = MAX_LISTING_PHOTOS - form.images.length - uploading;
 
   const addPhotos = async (files: File[]) => {
-    const picked = files.filter((file) => file.type.startsWith('image/')).slice(0, Math.max(0, room));
+    const picked = files.filter(isPhoto).slice(0, Math.max(0, room));
     if (!picked.length) {
       if (files.length) toast({ title: t('Choose a photo or a supported video file') });
       return;
@@ -544,7 +544,7 @@ function ListingDialog({ base, onOpenChange }: { base?: Listing; onOpenChange: (
             <DialogDescription>{t('Anyone on Nostr can see it.')}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(event) => {
+            <input ref={picker} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = '';
               void addPhotos(files);

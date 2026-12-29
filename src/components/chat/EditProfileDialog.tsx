@@ -1,7 +1,8 @@
-import { Camera, Loader2, Plus, X } from 'lucide-react';
+import { Camera, Loader2, Plus, Shapes, X } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { ImageCropDialog } from '@/components/profile/ImageCropDialog';
@@ -20,6 +21,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { readShape, shapeStyle } from '@/lib/avatarShape';
+import { openPhoto } from '@/lib/media/compress';
 import { MAX_FIELDS, profileExtras, readBirthday } from '@/lib/profileExtras';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -136,6 +139,8 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     return { bot, year: String(birthday?.year ?? ''), month: String(birthday?.month ?? ''), day: String(birthday?.day ?? '') };
   });
   const [extras, setExtras] = useState(initialExtras);
+  const [initialShape] = useState(() => readShape((metadata as { shape?: unknown } | undefined)?.shape) ?? '');
+  const [shape, setShape] = useState(initialShape);
   const [initialLines] = useState(() => profileExtras(author.data?.event).fields.map((line, id) => ({ ...line, id })));
   const [lines, setLines] = useState(initialLines);
   const nextLine = useRef(initialLines.length);
@@ -157,7 +162,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
   // Every part written must be part of a real date.
   const badBirthday = !!born && (['year', 'month', 'day'] as const).some((part) => !!extras[part] && birthday?.[part] !== Number(extras[part]));
   const dirty = FIELDS.some((field) => form[field].trim() !== initial[field].trim())
-    || (['bot', 'year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) || linesChanged;
+    || (['bot', 'year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) || linesChanged || shape !== initialShape;
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   if (!user) return null;
@@ -192,10 +197,11 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     }
   };
 
-  const onPick = (field: ImageField, event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const onPick = async (field: ImageField, event: ChangeEvent<HTMLInputElement>) => {
+    const chosen = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!chosen) return;
+    const file = await openPhoto(chosen);
     if (!file.type.startsWith('image/')) {
       toast({ title: t('Choose an image'), variant: 'destructive' });
       return;
@@ -214,6 +220,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         // Left alone unless changed here: another app may keep more in them.
         ...(extras.bot !== initialExtras.bot && { bot: extras.bot }),
         ...((['year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) && { birthday }),
+        ...(shape !== initialShape && { shape }),
         ...(linesChanged && { fields: written.filter(([label]) => label) }),
       }, emojiPack);
       toast({ title: t('Profile saved') });
@@ -265,7 +272,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         </div>
 
         <div className="px-4 sm:px-5">
-          <div className="relative -mt-12 size-24 rounded-full ring-4 ring-background sm:-mt-14 sm:size-28">
+          <div className="relative -mt-12 size-24 rounded-full ring-4 ring-background sm:-mt-14 sm:size-28" style={shapeStyle(shape)}>
             {picture ? (
               <BlobImage
                 key={picture}
@@ -287,6 +294,16 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
             >
               {uploading.picture ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
             </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <EmojiPicker sheetOnMobile onSelect={(emoji, custom) => {
+              if (!custom && shapeStyle(emoji)) setShape(emoji);
+              else toast({ title: t('This emoji makes no shape') });
+            }}>
+              <Button type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11"><Shapes /> {t('Photo shape')} {shape && <span className="text-base leading-none">{shape}</span>}</Button>
+            </EmojiPicker>
+            {shape && <Button type="button" variant="ghost" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => setShape('')}>{t('Circle')}</Button>}
           </div>
 
           <div className="space-y-4 py-5">
@@ -353,8 +370,8 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         </div>
       </ScrollArea>
 
-      <input ref={pictureInput} type="file" accept="image/*" className="hidden" tabIndex={-1} onChange={(event) => onPick('picture', event)} />
-      <input ref={bannerInput} type="file" accept="image/*" className="hidden" tabIndex={-1} onChange={(event) => onPick('banner', event)} />
+      <input ref={pictureInput} type="file" accept="image/*,.heic,.heif" className="hidden" tabIndex={-1} onChange={(event) => void onPick('picture', event)} />
+      <input ref={bannerInput} type="file" accept="image/*,.heic,.heif" className="hidden" tabIndex={-1} onChange={(event) => void onPick('banner', event)} />
 
       <ImageCropDialog
         file={crop?.file ?? null}

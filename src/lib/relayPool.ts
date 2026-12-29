@@ -1,9 +1,24 @@
 import { NPool, NRelay1, type NRelay1Opts, type NostrEvent, type NostrFilter } from '@nostrify/nostrify';
 
+import { keepVersion } from '@/lib/versions';
+
+const published = new Set<(event: NostrEvent) => void>();
+/** Calls back with each event this app has sent to the account's relays. */
+export function onPublished(tell: (event: NostrEvent) => void): () => void {
+  published.add(tell);
+  return () => void published.delete(tell);
+}
+
 /** Use the browser's endpoint identity, including the full path and query string. */
 export class RelayPool extends NPool {
   override relay(url: string) {
     return super.relay(new URL(url).href);
+  }
+
+  override event(event: NostrEvent, opts?: Parameters<NPool['event']>[1]) {
+    // So the profile and lists can go back to how they were (Settings, Earlier versions).
+    void keepVersion(event);
+    return super.event(event, opts).then(() => { for (const tell of published) tell(event); });
   }
 }
 

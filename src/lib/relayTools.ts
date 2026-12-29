@@ -157,7 +157,14 @@ export async function copyToRelays(nostr: Pool, relays: string[], targets: strin
   }
   const events = copyable(known.values(), Math.floor(Date.now() / 1000));
   const work = targets.filter((relay) => has.has(relay)).map((relay) => ({ relay, missing: events.filter((event) => !has.get(relay)!.has(event.id)) }));
+  const { sent, refused } = await sendTo(nostr, work, signal, onProgress);
+  return { found: events.length, sent, failed: [...failed, ...refused] };
+}
+
+/** Sends each relay its events, in order. A relay that refuses ten in a row is left alone. */
+async function sendTo(nostr: Pool, work: { relay: string; missing: NostrEvent[] }[], signal: AbortSignal, onProgress: (progress: CopyProgress) => void) {
   const total = work.reduce((sum, { missing }) => sum + missing.length, 0);
+  const refused: string[] = [];
   let done = 0;
   let sent = 0;
   onProgress({ stage: 'sending', done, total });
@@ -173,15 +180,58 @@ export async function copyToRelays(nostr: Pool, relays: string[], targets: strin
         signal.throwIfAborted();
         // One it does not want is skipped; one after another means it takes nothing from here now.
         if (++refusals >= 10) {
-          failed.add(relay);
+          refused.push(relay);
           return;
         }
       }
       onProgress({ stage: 'sending', done: ++done, total });
     }
   }));
-  return { found: events.length, sent, failed: [...failed] };
+  return { sent, refused };
 }
+
+/** Everything the account published and still stands, one event a line, oldest first. */
+export async function accountLines(nostr: Pool, relays: string[], me: string, signal: AbortSignal, onProgress: (progress: CopyProgress) => void): Promise<{ text: string; count: number }> {
+  const known = new Map<string, NostrEvent>();
+  for (const [index, relay] of relays.entries()) {
+    onProgress({ stage: 'reading', done: index, total: relays.length });
+    try {
+      for (const event of await fetchAll(nostr, relay, { authors: [me] }, signal)) if (event.pubkey === me && !known.has(event.id) && verifyEvent(event)) known.set(event.id, event);
+    } catch {
+      signal.throwIfAborted();
+      // This relay does not answer: the others may have it all.
+    }
+  }
+  const events = copyable(known.values(), Math.floor(Date.now() / 1000));
+  return { text: events.map(({ id, pubkey, created_at, kind, tags, content, sig }) => JSON.stringify({ id, pubkey, created_at, kind, tags, content, sig })).join('\n'), count: events.length };
+}
+
+/** The account's own signed events in a file: one a line, or a JSON list. Anything else in it is left out. */
+export function readAccountFile(text: string, me: string): NostrEvent[] {
+  const rows: unknown[] = [];
+  try {
+    const all: unknown = JSON.parse(text);
+    rows.push(...Array.isArray(all) ? all : [all]);
+  } catch {
+    for (const line of text.split('\n')) {
+      try {
+        if (line.trim()) rows.push(JSON.parse(line));
+      } catch {
+        // Not an event.
+      }
+    }
+  }
+  const events = rows.filter((row): row is NostrEvent => {
+    if (!row || typeof row !== 'object') return false;
+    const { id, pubkey, sig, content, kind, tags, created_at } = row as Record<string, unknown>;
+    return typeof id === 'string' && pubkey === me && typeof sig === 'string' && typeof content === 'string' && Number.isInteger(kind) && Number.isInteger(created_at)
+      && Array.isArray(tags) && tags.every((tag) => Array.isArray(tag) && tag.every((value) => typeof value === 'string'));
+  }).slice(0, MAX_EVENTS * 5).map(({ id, pubkey, sig, content, kind, tags, created_at }) => ({ id, pubkey, sig, content, kind, tags, created_at }));
+  return copyable(events.filter((event) => verifyEvent(event)), Math.floor(Date.now() / 1000));
+}
+
+export const putBack = (nostr: Pool, events: NostrEvent[], relays: string[], signal: AbortSignal, onProgress: (progress: CopyProgress) => void) =>
+  sendTo(nostr, relays.map((relay) => ({ relay, missing: events })), signal, onProgress);
 
 /** Asks one relay, or every relay, to erase all the account ever put there (NIP-62). It cannot be taken back. */
 export async function requestToVanish(nostr: Pool, signer: NostrSigner, relays: string[], everywhere: boolean, reason: string): Promise<string[]> {

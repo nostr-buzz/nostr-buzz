@@ -1,10 +1,9 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ReaderSkeleton } from '@/components/loading/ContentSkeletons';
 import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
 import { Clock3, Link2 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -43,10 +42,10 @@ function Reader({ article, relays }: { article: Article; relays: string[] }) {
         <h1 id="article-title" dir="auto" className="font-display text-[2.5rem] leading-[1.12] font-bold tracking-tight text-balance wrap-anywhere sm:text-5xl"><CustomEmojiText text={title} tags={event.tags} /></h1>
         {summary && (!warning || revealed) && <p dir="auto" className="mt-4 text-xl leading-relaxed wrap-anywhere text-muted-foreground"><CustomEmojiText text={summary} tags={event.tags} /></p>}
         <div className="my-6 flex min-w-0 items-center gap-3">
-          <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="flex min-w-0 items-center gap-3 rounded-lg hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <ProfileLink pubkey={event.pubkey} className="flex min-w-0 items-center gap-3 rounded-lg hover:underline focus-visible:ring-2 focus-visible:ring-ring">
             <ProfileAvatar pubkey={event.pubkey} metadata={author?.metadata} emojiTags={author?.event?.tags} className="size-11 shrink-0" />
             <bdi className="truncate font-semibold"><ProfileEmojiText text={displayName(event.pubkey, author?.metadata)} tags={author?.event?.tags ?? []} /></bdi>
-          </Link>
+          </ProfileLink>
           <div className="ms-auto"><SocialBlockMenu pubkey={event.pubkey} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t py-4 text-sm text-muted-foreground">

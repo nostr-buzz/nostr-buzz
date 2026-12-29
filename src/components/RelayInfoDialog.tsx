@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Server, SlidersHorizontal } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
+import { ExternalLink, Newspaper, Server, SlidersHorizontal } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { RelayManageDialog, RelayMembership } from '@/components/social/RelayManageDialog';
@@ -12,6 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { t } from '@/lib/i18n';
+import { sourceRoute } from '@/lib/social/sources';
 import { relayInfoQuery } from '@/lib/relayInfo';
 
 const linkClass = 'inline-flex min-w-0 items-center gap-1 text-amber-700 hover:underline dark:text-amber-400';
@@ -76,9 +77,9 @@ export function RelayInfoDialog({ relay, onClose }: { relay: string; onClose: ()
                 {info.admission && <Row label={t('Joining fee')}><span dir="ltr">{info.admission}</span></Row>}
                 {info.pubkey && (
                   <Row label={t('Run by')}>
-                    <Link to={`/${nip19.npubEncode(info.pubkey)}`} onClick={onClose} className={linkClass}>
+                    <ProfileLink pubkey={info.pubkey} onClick={onClose} className={linkClass}>
                       <UserAvatar pubkey={info.pubkey} className="size-5" /><AuthorName pubkey={info.pubkey} className="truncate" />
-                    </Link>
+                    </ProfileLink>
                   </Row>
                 )}
                 {info.contact && <Row label={t('Contact')}><span dir="ltr">{info.contact.replace(/^mailto:/i, '')}</span></Row>}
@@ -89,6 +90,9 @@ export function RelayInfoDialog({ relay, onClose }: { relay: string; onClose: ()
                 )}
                 {pages.length > 0 && <Row label={t('Pages')}><span className="flex flex-wrap justify-end gap-x-3 gap-y-1">{pages.map(([href, name]) => <Outside key={name} href={href}>{name}</Outside>)}</span></Row>}
               </dl>
+              <div className="border-t py-3">
+                <Button asChild variant="secondary" size="sm" className="rounded-full pointer-coarse:h-11"><Link to={sourceRoute({ type: 'relay', value: relay })} onClick={onClose}><Newspaper /> {t('See its posts')}</Link></Button>
+              </div>
               {info.nips.includes(43) && <RelayMembership relay={relay} info={info} />}
               {user && info.nips.includes(86) && (
                 <div className="flex items-center justify-between gap-3 border-t py-3">

@@ -1,9 +1,9 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { HeaderBack } from '@/components/HeaderBack';
 import { StreamCardsSkeleton as CardsSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { Eye, Link2, Loader2, Plus, Radio, RotateCcw, SendHorizontal, Video, Zap } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -394,13 +394,13 @@ function StreamView({ stream }: { stream: LiveStream }) {
           )}
         </div>
         <div className="flex items-center gap-3">
-          <Link to={`/${nip19.npubEncode(stream.host)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <ProfileLink pubkey={stream.host} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             <UserAvatar pubkey={stream.host} className="size-11 shrink-0" />
             <span className="min-w-0">
               <AuthorName pubkey={stream.host} className="block truncate font-semibold" />
               {!stream.hostConfirmed && <span className="block truncate text-xs text-muted-foreground">{t('Posted by')} <AuthorName pubkey={stream.author} /></span>}
             </span>
-          </Link>
+          </ProfileLink>
           {user && user.pubkey !== stream.host && (
             <Button className="shrink-0 rounded-full" onClick={() => setZapping(true)}><Zap aria-hidden="true" className="fill-current" /> {t('Zap')}</Button>
           )}
@@ -479,7 +479,7 @@ function LiveChat({ stream, items, loading }: { stream: LiveStream; items: ChatI
           )}
         </div>
       </ScrollArea>
-      <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
+      <div className="over-dock sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
         {user ? <ChatComposer stream={stream} /> : <div className="flex justify-center py-1"><LoginArea /></div>}
       </div>
     </section>

@@ -1,14 +1,15 @@
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
-import { BadgeCheck, Loader2, Pencil, Plus } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
+import { BadgeCheck, Loader2, Newspaper, Pencil, Plus } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import KindCard from '@/components/social/library/KindCard';
 import { AddRelayButton } from '@/components/settings/RelayTools';
 import { LibraryDialog } from '@/components/social/library/LibraryDialog';
+import { AddToPlaylist, PlaylistSongs } from '@/components/social/library/MusicRelated';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -19,9 +20,10 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { t, tf } from '@/lib/i18n';
 import {
-  addressOf, APP, APP_ASSET, APP_RELEASE, APP_SET, CASHU_MINT, COMMAND, EPISODE, FEDIMINT, GEOCACHE, GEOCACHE_FOUND, ISSUE, itemRoute, MINT_REVIEW, NAMED_SITE, parseAddress, parseLibraryItem,
-  checkedRelay, PATCH, PODCAST, PODCAST_AUTHOR, PULL_REQUEST, PULL_UPDATE, RELAY_CHECK, REPO, ROOT_SITE, SITE_SNAPSHOT, STALL, STALL_PRODUCT, STATUS_KINDS, statusLabel, tagOf, tagsOf, WIKI, WIKI_MERGE,
+  addressOf, APP, APP_ASSET, APP_RELEASE, APP_SET, CASHU_MINT, COMMAND, EPISODE, FEDIMINT, GEOCACHE, GEOCACHE_FOUND, ISSUE, itemRoute, MINT_REVIEW, MUSIC_TRACK, NAMED_SITE, parseAddress, parseLibraryItem,
+  checkedRelay, PATCH, PLAYLIST, PODCAST, PODCAST_AUTHOR, PULL_REQUEST, PULL_UPDATE, RELAY_CHECK, REPO, ROOT_SITE, SITE_SNAPSHOT, STALL, STALL_PRODUCT, STATUS_KINDS, statusLabel, tagOf, tagsOf, WIKI, WIKI_MERGE,
 } from '@/lib/social/library';
+import { sourceRoute } from '@/lib/social/sources';
 import {
   editForm, geocacheLogForm, isVerifiedFind, issueForm, type LibraryForm, mergeForm, mintReviewForm, patchForm, pullForm, statusTemplate, type Values, wikiForm,
 } from '@/lib/social/libraryForms';
@@ -44,6 +46,7 @@ function filtersFor(event: NostrEvent): NostrFilter[] {
     }
     case WIKI: return [{ kinds: [WIKI], '#d': [name], limit: 60 }, { kinds: [WIKI_MERGE], '#a': [address!], limit: 30 }];
     case PODCAST: return [{ kinds: [EPISODE], authors: [event.pubkey], limit: 100 }, { kinds: [PODCAST_AUTHOR], '#p': [event.pubkey], limit: 20 }];
+    case MUSIC_TRACK: return [{ kinds: [PLAYLIST], '#a': [address!], limit: 30 }];
     case EPISODE: return [{ kinds: [PODCAST], authors: [event.pubkey], limit: 2 }];
     case APP: return [{ kinds: [APP_RELEASE], authors: [event.pubkey], '#i': [name], limit: 20 }, { kinds: [APP_SET], '#a': [address!], limit: 10 }];
     case APP_RELEASE: return tagsOf(event, 'e').length ? [{ kinds: [APP_ASSET], ids: tagsOf(event, 'e').slice(0, 30) }] : [];
@@ -150,6 +153,7 @@ export default function LibraryRelated({ event }: { event: NostrEvent }) {
     { title: t('Suggested edits'), list: of(WIKI_MERGE) },
     { title: t('Episodes'), list: of(EPISODE) },
     { title: t('Podcast'), list: event.kind === EPISODE ? of(PODCAST) : [] },
+    { title: t('Albums and playlists'), list: of(PLAYLIST).filter((item) => tagOf(item, 'private') !== 'true') },
     { title: t('Versions'), list: of(APP_RELEASE) },
     { title: t('In collections'), list: of(APP_SET) },
     { title: t('Recommended by'), list: of(MINT_REVIEW) },
@@ -165,8 +169,10 @@ export default function LibraryRelated({ event }: { event: NostrEvent }) {
 
   return (
     <>
+      {event.kind === PLAYLIST && <PlaylistSongs event={event} />}
+      {event.kind === MUSIC_TRACK && <AddToPlaylist event={event} />}
       {event.kind === COMMAND && me && <div className="border-b px-4 py-3 sm:px-6"><CommandButton event={event} /></div>}
-      {relay && <div className="border-b px-4 py-3 sm:px-6"><AddRelayButton relay={relay} /></div>}
+      {relay && <div className="flex flex-wrap gap-2 border-b px-4 py-3 sm:px-6"><AddRelayButton relay={relay} /><Button asChild variant="secondary" size="sm" className="rounded-full pointer-coarse:h-11"><Link to={sourceRoute({ type: 'relay', value: relay })}><Newspaper /> {t('See its posts')}</Link></Button></div>}
       {(actions.length > 0 || (work && (maintains || status !== undefined))) && (
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:px-6">
           {work && status !== undefined && (maintains ? (
@@ -193,9 +199,9 @@ export default function LibraryRelated({ event }: { event: NostrEvent }) {
         <Rows title={t('Hosts')} count={hosts.length}>
           {hosts.map((pubkey) => (
             <li key={pubkey}>
-              <Link to={`/${nip19.npubEncode(pubkey)}`} className="flex items-center gap-3 px-4 py-2 hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6">
+              <ProfileLink pubkey={pubkey} className="flex items-center gap-3 px-4 py-2 hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6">
                 <UserAvatar pubkey={pubkey} className="size-9" /><AuthorName pubkey={pubkey} className="truncate font-medium" />
-              </Link>
+              </ProfileLink>
             </li>
           ))}
         </Rows>

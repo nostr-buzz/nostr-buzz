@@ -1,9 +1,8 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { SubscriptionSkeleton as ListSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { HeartHandshake, Loader2 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
@@ -38,16 +37,15 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 function Person({ pubkey, detail, action }: { pubkey: string; detail: ReactNode; action?: ReactNode }) {
-  const npub = nip19.npubEncode(pubkey);
   return (
     <li className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
-      <Link to={`/${npub}`} className="shrink-0 rounded-full" tabIndex={-1} aria-hidden="true">
+      <ProfileLink pubkey={pubkey} className="shrink-0 rounded-full" tabIndex={-1} aria-hidden="true">
         <UserAvatar pubkey={pubkey} className="size-10" />
-      </Link>
+      </ProfileLink>
       <div className="min-w-0 flex-1">
-        <Link to={`/${npub}`} className="block truncate rounded font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <ProfileLink pubkey={pubkey} className="block truncate rounded font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <AuthorName pubkey={pubkey} />
-        </Link>
+        </ProfileLink>
         <p className="truncate text-sm text-muted-foreground">{detail}</p>
       </div>
       {action}

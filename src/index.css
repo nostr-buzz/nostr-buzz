@@ -3,6 +3,8 @@
 @import "overlayscrollbars/overlayscrollbars.css" layer(base);
 
 @custom-variant dark (&:is(.dark *));
+/* A phone on its side: wide, with hardly any height. */
+@custom-variant low (@media (max-height: 30rem) and (orientation: landscape));
 
 /* Focus borders and rings for keyboard navigation only, text fields included. Browsers ring a
  * control that code focuses after a click or a tap (a dialog's first field, the button a menu gives
@@ -684,6 +686,14 @@ article[data-kbd-current] {
   70% { transform: rotate(12deg) scale(1.12); opacity: 1; }
   100% { transform: none; }
 }
+/* Balloons on a birthday: up once, and gone. */
+@keyframes birthday-rise {
+  from { transform: translateY(105vh) rotate(-8deg); opacity: 1; }
+  80% { opacity: 1; }
+  to { transform: translateY(-20vh) rotate(10deg); opacity: 0; }
+}
+.birthday-piece { top: 0; transform: translateY(105vh); animation: birthday-rise 5s ease-in both; }
+
 @keyframes turn-glow {
   50% { box-shadow: 0 0 0 4px hsl(38 92% 50% / 0.28); }
 }
@@ -1062,9 +1072,121 @@ body[data-scroll-locked] > .os-scrollbar,
   }
 
   :root:has(.mobile-section-nav) {
-    --mobile-nav-height: calc(max(56px, 4rem) + var(--safe-bottom));
+    /* The pane floats a little above the edge, closer to it on phones with a home indicator. */
+    --dock-gap: max(0.625rem, calc(var(--safe-bottom) - 0.625rem));
+    --mobile-nav-height: calc(4.25rem + var(--dock-gap));
     background-color: var(--background);
     scroll-padding-bottom: var(--mobile-nav-offset);
+  }
+
+  /* Glass over the page: what is read passes under it, and the page ends above it. */
+  .mobile-section-nav {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 30;
+    height: var(--mobile-nav-height);
+    padding-bottom: var(--dock-gap);
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .page-frame:has(> .mobile-section-nav) .page-viewport {
+    padding-bottom: var(--mobile-nav-height);
+    scroll-padding-bottom: var(--mobile-nav-height);
+  }
+
+  /* The chat list has a scroller of its own, so it runs to the edge and ends above the glass itself. */
+  .page-frame:has(> .mobile-section-nav) .page-viewport .app-viewport {
+    height: calc(var(--page-height, 100dvh) + var(--mobile-nav-height));
+    margin-bottom: calc(-1 * var(--mobile-nav-height));
+  }
+
+  .page-frame:has(> .mobile-section-nav) [data-messenger-inbox] {
+    padding-bottom: calc(var(--mobile-nav-height) + 0.5rem);
+  }
+
+  /* A bar that writes at the bottom of a page: its own colour goes on under the glass, not the messages. */
+  .over-dock::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--mobile-nav-height);
+    background: var(--card);
+  }
+
+  .dock-glass {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(24rem, calc(100% - 2rem));
+    height: 3.75rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    pointer-events: auto;
+    background: color-mix(in oklab, var(--card) 68%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    backdrop-filter: blur(22px) saturate(190%);
+    /* The rim of the glass: light from above, a hairline all round, and a soft shadow on the page. */
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.75),
+      inset 0 0 0 1px rgb(255 255 255 / 0.28),
+      inset 0 -6px 12px -8px rgb(0 0 0 / 0.12),
+      0 0 0 0.5px rgb(0 0 0 / 0.12),
+      0 10px 30px -8px rgb(0 0 0 / 0.28);
+  }
+
+  .dark .dock-glass {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 0 0 0.5px rgb(0 0 0 / 0.6),
+      0 10px 30px -8px rgb(0 0 0 / 0.7);
+  }
+
+  /* The drop moves on a spring, and stretches on its way as liquid does. */
+  .dock-drop {
+    position: absolute;
+    inset-block: 0.25rem;
+    inset-inline-start: 0.25rem;
+    width: calc((100% - 0.5rem) / 3);
+    transform: translateX(calc(var(--place) * 100%));
+    transition: transform 0.52s linear(0, 0.09 6%, 0.32 13%, 0.77 26%, 0.94 33%, 1.03 41%, 1.055 49%, 1.035 60%, 1.005 75%, 1);
+  }
+
+  .dock-drop:dir(rtl) {
+    transform: translateX(calc(var(--place) * -100%));
+  }
+
+  .dock-drop > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -4px 8px -5px rgb(0 0 0 / 0.25), 0 2px 8px -2px rgb(0 0 0 / 0.25);
+    animation: dock-drop 0.52s ease-out;
+  }
+
+  @keyframes dock-drop {
+    0% { transform: scale(1); }
+    28% { transform: scale(1.16, 0.86); }
+    58% { transform: scale(0.96, 1.04); }
+    100% { transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dock-drop { transition: none; }
+    .dock-drop > span { animation: none; }
+  }
+
+  /* Without the blur the glass is nearly solid, so the words on it stay easy to read. */
+  :root[data-lite] .dock-glass {
+    background: color-mix(in oklab, var(--card) 95%, transparent);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .dock-glass { background: var(--card); }
   }
 
   :root[data-keyboard]:has(.mobile-section-nav) {

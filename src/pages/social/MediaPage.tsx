@@ -1,10 +1,10 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PhotoSkeleton, VideoSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import {
   ChevronDown, ChevronUp, Clapperboard, EyeOff, ImageOff, ImagePlus, Images, Loader2, MessageCircle, Play, Plus, RotateCcw, Volume2, VolumeX, X,
 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import {
   type ComponentProps, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
@@ -36,7 +36,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { useBarColor } from '@/lib/barColor';
 import { t, tf } from '@/lib/i18n';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
-import { prepareUpload } from '@/lib/media/compress';
+import { openPhoto, prepareUpload } from '@/lib/media/compress';
 import { measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { attachVideoSource } from '@/lib/media/hls';
 import { makeBlurhash } from '@/lib/media/blurhash';
@@ -62,10 +62,6 @@ function formatDuration(seconds: number): string {
 /** What a post is called when read aloud: its title, else its words, else what it is. */
 function describe(post: MediaPost): string {
   return post.title || post.items[0]?.alt || post.description.slice(0, 120) || (post.video ? t('Video') : t('Photo'));
-}
-
-function profilePath(pubkey: string): string {
-  return '/' + nip19.npubEncode(pubkey);
 }
 
 function SensitiveMark() {
@@ -466,11 +462,11 @@ function VideoSlide({ post, index, active, near, muted, relays, onLeave }: {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/55 px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
         <div className="mx-auto flex max-w-2xl flex-col items-start">
-          <Link to={profilePath(post.event.pubkey)} tabIndex={focusable} onClick={onLeave}
+          <ProfileLink pubkey={post.event.pubkey} tabIndex={focusable} onClick={onLeave}
             className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
             <UserAvatar pubkey={post.event.pubkey} className="size-9 shrink-0" />
             <AuthorName pubkey={post.event.pubkey} className="truncate" />
-          </Link>
+          </ProfileLink>
           {post.title && <p dir="auto" className="mt-2 line-clamp-2 text-lg font-semibold">{post.title}</p>}
           {post.description && post.description !== post.title && <p dir="auto" className="mt-1 line-clamp-2 text-sm text-white/85">{post.description}</p>}
           <Link to={mediaRoute(post, relays)} tabIndex={focusable} onClick={onLeave}
@@ -566,8 +562,11 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
     return { ...result, size: facts.size, duration: facts.duration, poster, blurhash };
   };
 
-  const addFiles = async (files: File[]) => {
-    if (busy || !files.length) return;
+  const addFiles = async (chosen: File[]) => {
+    if (busy || !chosen.length) return;
+    setBusy(true);
+    const files = await Promise.all(chosen.map(openPhoto));
+    setBusy(false);
     const fitting = files.filter((file) => video ? safeMediaType(file.type, 'video') !== 'application/octet-stream' : file.type.startsWith('image/'));
     if (fitting.length < files.length) toast({ title: t('Choose a photo or a supported video file') });
     const small = fitting.filter((file) => file.size <= MAX_MEDIA_BYTES[video ? 'video' : 'image']);
@@ -652,7 +651,7 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
             <DialogDescription>{video ? t('Vertical videos post as shorts.') : tf('Up to {n} photos.', { n: MAX_PHOTOS })}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <input ref={input} type="file" hidden multiple={!video} accept={video ? 'video/*' : 'image/*'} onChange={(event) => {
+            <input ref={input} type="file" hidden multiple={!video} accept={video ? 'video/*' : 'image/*,.heic,.heif'} onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = '';
               void addFiles(files);

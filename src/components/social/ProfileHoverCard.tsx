@@ -1,4 +1,3 @@
-import { nip19 } from 'nostr-tools';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -11,6 +10,7 @@ import { useFollowerCount } from '@/hooks/useFollowerCount';
 import { useFollows } from '@/hooks/useFollows';
 import { prettyNip05, shortNpub } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { useProfilePath } from '@/lib/profilePath';
 import { compactCount } from '@/lib/social/notes';
 
 /**
@@ -33,7 +33,7 @@ function Summary({ pubkey }: { pubkey: string }) {
   const metadata = useAuthor(pubkey).data?.metadata;
   const following = useFollows(pubkey).data?.length;
   const followers = useFollowerCount(pubkey);
-  const profile = `/${nip19.npubEncode(pubkey)}`;
+  const profile = useProfilePath(pubkey);
   const count = (value: number | undefined, label: string) => value !== undefined && (
     <span><b className="font-bold text-foreground tabular-nums">{compactCount(value)}</b> {label}</span>
   );

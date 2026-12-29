@@ -1,7 +1,7 @@
 import { Loader2, Play, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { PLAY_EVENT } from '@/components/media/AudioPlayer';
+import { PLAY_EVENT } from '@/lib/media/player';
 import { formatClock as clock } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';

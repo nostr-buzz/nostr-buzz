@@ -1,6 +1,7 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
-import { AtSign, Award, CheckCheck, Flag, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon } from 'lucide-react';
+import { AtSign, Award, CheckCheck, Flag, Heart, HeartHandshake, MessageCircle, PhoneMissed, Repeat2, UserPlus, UserRound, UsersRound, Zap, type LucideIcon, Mail } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -22,6 +23,7 @@ import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFollows } from '@/hooks/useFollows';
+import { useLetters } from '@/hooks/useLetters';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useReportsAboutMe } from '@/hooks/useReports';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,6 +35,7 @@ import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
 import { conversationRoute } from '@/lib/dm/conversation';
 import { nowSeconds } from '@/lib/dm/nip17';
+import { profilePath } from '@/lib/profilePath';
 import { badgeRoute } from '@/lib/social/badges';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 import { postRoute } from '@/lib/social/notes';
@@ -246,7 +249,7 @@ function BundleRow({ items, owner, unread }: { items: SocialNotification[]; owne
   const about = first.addressTarget?.kind === EMOJI_PACK_KIND ? 'pack' : first.addressTarget ? 'article' : 'post';
   const [one, many] = type === 'follow' ? ['and 1 other followed you', 'and {n} others followed you'] : BUNDLE_TEXT[type][about];
   const open = () => {
-    if (type === 'follow') navigate(`/${nip19.npubEncode(owner)}?list=followers`);
+    if (type === 'follow') navigate(`${profilePath(owner)}?list=followers`);
     else if (first.addressTarget) navigate(first.addressTarget.path);
     else if (target.data) navigate(postRoute(target.data));
     else if (first.targetId) navigate(`/${nip19.neventEncode({ id: first.targetId })}`);
@@ -259,9 +262,9 @@ function BundleRow({ items, owner, unread }: { items: SocialNotification[]; owne
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center -space-x-2 rtl:space-x-reverse">
             {items.slice(0, FACES).map(item => (
-              <Link key={item.actor} to={`/${nip19.npubEncode(item.actor)}`} aria-label={t('Open sender profile')} className="relative z-10 rounded-full ring-2 ring-background">
+              <ProfileLink key={item.actor} pubkey={item.actor} aria-label={t('Open sender profile')} className="relative z-10 rounded-full ring-2 ring-background">
                 <UserAvatar pubkey={item.actor} className="size-8" />
-              </Link>
+              </ProfileLink>
             ))}
             {items.length > FACES && (
               <span className="relative z-10 grid h-8 min-w-8 place-items-center rounded-full bg-muted px-1.5 text-xs font-bold ring-2 ring-background">
@@ -299,6 +302,7 @@ function useElsewhere(owner: string | undefined): Entry[] {
   const { pending } = usePersonBadges(owner);
   const subscriptions = useMySubscriptions(!!owner);
   const { reports } = useReportsAboutMe();
+  const { unread: letters } = useLetters();
   return useMemo(() => {
     if (!owner) return [];
     const now = nowSeconds();
@@ -325,7 +329,7 @@ function useElsewhere(owner: string | undefined): Entry[] {
           key: `subscription:${member.subscription.id}:${member.paidUntil}`,
           time,
           node: (
-            <ElsewhereRow icon={HeartHandshake} iconClassName="text-amber-500" to={`/${nip19.npubEncode(member.creator)}`} time={time}
+            <ElsewhereRow icon={HeartHandshake} iconClassName="text-amber-500" to={profilePath(member.creator)} time={time}
               avatar={<UserAvatar pubkey={member.creator} className="size-8" />}>
               <AuthorName pubkey={member.creator} className="font-bold" />{': '}
               {member.paidUntil > now ? tf('subscription ends {date}', { date: formatDay(member.paidUntil) }) : t('subscription ended')}
@@ -363,8 +367,17 @@ function useElsewhere(owner: string | undefined): Entry[] {
         </ElsewhereRow>
       ),
     }));
-    return [...chats, ...badges, ...renewals, ...reported];
-  }, [owner, conversations, isMuted, isArchived, pending, subscriptions.data, reports]);
+    const sealed = letters.map((event): Entry => ({
+      key: `letter:${event.id}`,
+      time: event.created_at,
+      node: (
+        <ElsewhereRow icon={Mail} iconClassName="text-amber-500" to="/social/letters" time={event.created_at} avatar={<UserAvatar pubkey={event.pubkey} className="size-8" />}>
+          <AuthorName pubkey={event.pubkey} className="font-bold" /> {t('sent you a letter')}
+        </ElsewhereRow>
+      ),
+    }));
+    return [...sealed, ...chats, ...badges, ...renewals, ...reported];
+  }, [owner, conversations, isMuted, isArchived, pending, subscriptions.data, reports, letters]);
 }
 
 function ElsewhereRow({ icon: Icon, iconClassName, to, time, avatar, children }: {
@@ -417,7 +430,7 @@ function NotificationRow({ item, owner, unread }: { item: SocialNotification; ow
     else if (target.data) navigate(postRoute(target.data));
     else if (item.targetId) navigate(`/${nip19.neventEncode({ id: item.targetId })}`);
     else if (item.anonymous) navigate('/wallet');
-    else navigate(`/${nip19.npubEncode(item.actor)}`);
+    else navigate(profilePath(item.actor));
   };
 
   return (
@@ -430,9 +443,9 @@ function NotificationRow({ item, owner, unread }: { item: SocialNotification; ow
           {item.anonymous ? (
             <span className="grid size-8 place-items-center rounded-full bg-muted"><UserRound aria-hidden="true" className="size-4" /></span>
           ) : (
-            <Link to={`/${nip19.npubEncode(item.actor)}`} aria-label={t('Open sender profile')} className="relative z-10 rounded-full">
+            <ProfileLink pubkey={item.actor} aria-label={t('Open sender profile')} className="relative z-10 rounded-full">
               <UserAvatar pubkey={item.actor} className="size-8" />
-            </Link>
+            </ProfileLink>
           )}
           <div className="flex items-center gap-2">
             <button type="button" role="link" aria-label={t('Open notification')} onClick={open}

@@ -1,8 +1,7 @@
 import { Image } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useCallback, useContext } from 'react';
-import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { ConversationAvatar, ProfileAvatar } from '@/components/chat/UserAvatar';
 import { StoriesContext } from '@/contexts/StoriesContext';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -50,9 +49,9 @@ export function StoryAvatar({ pubkey, metadata, emojiTags, className, profilePho
       {avatar}
     </button>;
   } else {
-    control = <Link to={'/' + nip19.npubEncode(pubkey)} className="social-story-photo" aria-label={tf("{name}'s profile", { name })}>
+    control = <ProfileLink pubkey={pubkey} className="social-story-photo" aria-label={tf("{name}'s profile", { name })}>
       {avatar}
-    </Link>;
+    </ProfileLink>;
   }
   return <span ref={watch} className="social-story-avatar" data-story-author={pubkey} data-story-surface={surface}>
     {control}

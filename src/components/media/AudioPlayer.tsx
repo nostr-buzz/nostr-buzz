@@ -4,6 +4,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPoi
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Slider } from '@/components/ui/slider';
 import { saveBlobUrl } from '@/lib/media/blobs';
+import { PLAY_EVENT } from '@/lib/media/player';
 import { loadWaveform, placeholderPeaks, type Waveform } from '@/lib/media/waveform';
 import { cn } from '@/lib/utils';
 
@@ -11,11 +12,6 @@ import { formatClock } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 const RATES = [1, 1.5, 2, 0.75];
 const RATE_KEY = 'nostr-buzz:audio-rate';
-/**
- * Players announce when they start (the detail is their media element), so only one plays at a
- * time. Video messages playing with sound announce too.
- */
-export const PLAY_EVENT = 'nostr-buzz:audio-play';
 /**
  * A voice message that played to its end hands over to the next one below it in the same chat:
  * sent to that player's root, with the speed to go on at.

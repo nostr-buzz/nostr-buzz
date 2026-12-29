@@ -1,8 +1,8 @@
 import { tf } from '@/lib/i18n';
 import { Clock3, EyeOff } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
@@ -29,9 +29,9 @@ export function ArticleCard({ article }: { article: Article }) {
         <span className="relative z-10 inline-flex shrink-0">
           <StoryAvatar pubkey={pubkey} metadata={data?.metadata} emojiTags={data?.event?.tags} className="size-6 text-xs" />
         </span>
-        <Link to={`/${nip19.npubEncode(pubkey)}`} className="relative z-10 min-w-0 truncate rounded-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+        <ProfileLink pubkey={pubkey} className="relative z-10 min-w-0 truncate rounded-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-ring">
           <span dir="auto" className="truncate"><ProfileEmojiText text={displayName(pubkey, data?.metadata)} tags={data?.event?.tags ?? []} /></span>
-        </Link>
+        </ProfileLink>
         <RelativeTime seconds={article.publishedAt} className="relative z-10 shrink-0 text-muted-foreground" />
         <div className="relative z-10 ms-auto"><SocialBlockMenu pubkey={pubkey} /></div>
       </div>

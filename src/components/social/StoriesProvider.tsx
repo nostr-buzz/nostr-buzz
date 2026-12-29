@@ -1,8 +1,9 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Eye, UserRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { lazy, type ReactNode, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useMatch } from 'react-router-dom';
+import { useLocation, useMatch } from 'react-router-dom';
 
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { HighlightToggle } from '@/components/social/StoryHighlights';
@@ -13,6 +14,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useStoryFeed, useStoryHighlights } from '@/hooks/useStories';
 import { t, tf } from '@/lib/i18n';
+import { addressOf, isPersonPath, useAddressOwner } from '@/lib/profilePath';
 import type { StorySlide } from '@/lib/social/stories';
 
 // Loads when a story is being made: the app starts without it.
@@ -77,7 +79,7 @@ export function StoriesProvider({ children }: { children: ReactNode }) {
   const social = useMatch('/social/*');
   const identifier = useMatch('/:nip19')?.params.nip19;
   const messenger = pathname === '/' || !!chat;
-  const permalink = /^(?:npub|nprofile|note|nevent|naddr)1/i.test(identifier ?? '');
+  const permalink = /^(?:note|nevent|naddr)1/i.test(identifier ?? '') || isPersonPath(pathname);
   if (!social && !permalink && !(user && (messenger || settings))) return children;
   return <AccountStories key={user?.pubkey ?? 'guest'} account={user?.pubkey} messenger={messenger} identifier={identifier}>
     {children}
@@ -88,10 +90,11 @@ function AccountStories({ account, messenger, identifier, children }: {
   account?: string; messenger: boolean; identifier?: string; children: ReactNode;
 }) {
   const { key: route, search } = useLocation();
+  const named = useAddressOwner(addressOf(identifier));
   const profile = useMemo(() => {
     const list = new URLSearchParams(search).get('list');
-    if (list !== 'following' && list !== 'followers') return profileAuthor(identifier);
-  }, [identifier, search]);
+    if (list !== 'following' && list !== 'followers') return named ?? profileAuthor(identifier);
+  }, [identifier, named, search]);
   const blocked = useBlockedSet();
   const { data: followList } = useFollows(account);
   const follows = useMemo(() => new Set(followList), [followList]);
@@ -165,9 +168,9 @@ function LiveStoryDialog({ account, initialId, stories, markSeen, viewers, block
   }, [stories, markSeen]);
   return <StoryViewer stories={stories} initialId={initialId} onSeen={onSeen} onClose={onClose}
     renderActions={slide => <>
-      <Link className="social-story-action" to={'/' + nip19.npubEncode(slide.pubkey)} onClick={onClose}>
+      <ProfileLink className="social-story-action" pubkey={slide.pubkey} onClick={onClose}>
         <UserRound aria-hidden="true" />{t('View profile')}
-      </Link>
+      </ProfileLink>
       {slide.pubkey === account && <>
         <HighlightToggle slide={slide} account={account} highlights={highlights} />
         <StoryViewers viewers={viewers.get(slide.id)} blocked={blocked} />

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { isPhoto } from '@/lib/media/heic';
 import { sanitizeUrl } from '@/lib/sanitize';
 
 import { t } from '@/lib/i18n';
@@ -104,13 +105,13 @@ export function ArticleEditorInsert({ kind, initialLabel, disabled, capture, onI
           <Button type="button" variant="outline" disabled={disabled || uploading} onClick={() => picker.current?.click()}>
             <Upload aria-hidden="true" />{image ? t('Choose image') : t('Choose file')}
           </Button>
-          <input ref={picker} type="file" hidden accept={image ? 'image/*' : undefined} aria-label={image ? t('Choose image to upload') : t('Choose file to upload')}
+          <input ref={picker} type="file" hidden accept={image ? 'image/*,.heic,.heif' : undefined} aria-label={image ? t('Choose image to upload') : t('Choose file to upload')}
             disabled={disabled || uploading} onChange={event => {
               const chosen = event.target.files?.[0];
               event.target.value = '';
               if (!chosen) return;
               upload.reset();
-              if (image && !chosen.type.startsWith('image/')) {
+              if (image && !isPhoto(chosen)) {
                 setError(t('Choose an image file.'));
                 return;
               }

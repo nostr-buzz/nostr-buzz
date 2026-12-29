@@ -51,7 +51,15 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   quickZap: true,
   quickZapSats: 21,
   savedFeeds: [],
+  ownFeeds: [],
+  hiddenPosts: '',
+  coverStrangerMedia: false,
+  coverReported: true,
+  navOrder: '',
+  navHidden: '',
   sideWidgets: '',
+  postingStreak: false,
+  weatherStation: '',
   autoRenew: true,
 };
 

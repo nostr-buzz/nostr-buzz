@@ -10,6 +10,7 @@ import { verifyEvent } from 'nostr-tools/pure';
  */
 
 const SITE = 'https://nostr.buzz';
+const OWN_DOMAIN = 'nostr.buzz';
 /** Pictures drawn here for links that have none of their own (card-image.js). */
 const DRAWN = 'https://push.nostr.buzz/card';
 const LOGO = `${SITE}/icons/icon-512.png`;
@@ -21,6 +22,8 @@ const MAX_ASKING = 24;
 const PATH = /^\/(?:npub|nprofile|note|nevent|naddr)1[02-9ac-hj-np-z]{20,1500}$/;
 /** A person by their Nostr address (NIP-05): /name@site.com */
 const ADDRESS = /^\/([a-z0-9._-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i;
+/** One of our own names: /milad is milad@nostr.buzz */
+const NAME = /^\/([a-z0-9][a-z0-9_-]{1,29})$/i;
 const PICTURE = /https:\/\/[^\s"'<>]+\.(?:png|jpe?g|gif|webp|avif)(?=[\s?#]|$)[^\s"'<>]*/i;
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -114,7 +117,7 @@ export function openShareCards(ask, { resolve = async () => null, now = Date.now
       const { known, name, about, picture: avatar, address } = await profileOf(target.pubkey);
       const own = `/${npubEncode(target.pubkey)}`;
       return known ? {
-        html: page(own, { title: `${name} on nostr.buzz`, text: about, image: drawn(own), large: true, type: 'profile' }),
+        html: page(path, { title: `${name} on nostr.buzz`, text: about, image: drawn(own), large: true, type: 'profile' }),
         art: { name, address, text: about, avatar },
       } : undefined;
     }
@@ -148,9 +151,11 @@ export function openShareCards(ask, { resolve = async () => null, now = Date.now
   }
 
   async function look(path) {
-    const address = ADDRESS.exec(path)?.[1].toLowerCase();
+    const name = NAME.exec(path)?.[1].toLowerCase();
+    const address = ADDRESS.exec(path)?.[1].toLowerCase() ?? (name && `${name}@${OWN_DOMAIN}`);
     const target = address ? undefined : targetOf(path);
-    const plain = { html: page(target ? path : '/', { title: 'nostr.buzz' }) };
+    // A word that is nobody's name is a page of the app, which has a card of its own.
+    const plain = { html: name ? undefined : page(target ? path : '/', { title: 'nostr.buzz' }) };
     if (!target && !address) return plain;
     const kept = cache.get(path);
     if (kept && kept.until > now()) return kept;
@@ -174,7 +179,7 @@ export function openShareCards(ask, { resolve = async () => null, now = Date.now
   }
 
   return {
-    /** The page for a path. A link that can't be found gets the app's own card. */
+    /** The page for a path. A link that can't be found gets the app's own card; undefined for a word that is no one's name. */
     page: async (path) => (await look(path)).html,
     /** What to draw for a path (card-image.js), or undefined when there is nothing to say. */
     art: async (path) => (await look(path)).art,

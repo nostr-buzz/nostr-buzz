@@ -8,6 +8,7 @@
 import type { ChatSettings } from '@/contexts/AppContext';
 import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
 import { isSavedFeed, MAX_SAVED_FEEDS } from '@/lib/social/dvmFeeds';
+import { isOwnFeed, MAX_OWN_FEEDS } from '@/lib/social/feedFilter';
 
 import { ACCENTS } from '@/lib/appearance';
 import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
@@ -20,7 +21,8 @@ export const SYNC_D = 'nostr.buzz/settings';
 export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
   'legacyDMs', 'buzzFromStrangers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
-  'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'sideWidgets',
+  'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'ownFeeds', 'hiddenPosts',
+  'coverStrangerMedia', 'coverReported', 'navOrder', 'navHidden', 'sideWidgets', 'postingStreak', 'weatherStation',
   'autoRenew', 'chatWallpaper', 'currency', 'accent', 'look', 'profileThemes', 'quietHours', 'quietFrom', 'quietTo',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
@@ -86,11 +88,18 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
       if (Array.isArray(item) && item.length <= MAX_SAVED_FEEDS && item.every(isSavedFeed)) clean[key] = item;
       continue;
     }
+    if (key === 'ownFeeds') {
+      if (Array.isArray(item) && item.length <= MAX_OWN_FEEDS && item.every(isOwnFeed)) clean[key] = item;
+      continue;
+    }
     if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;
     if (key === 'messageTone' && !TONES.includes(item as string)) continue;
     if (key === 'chatWallpaper' && !(CHAT_WALLPAPERS as readonly string[]).includes(item as string)) continue;
     if (key === 'look' && (item as string).length > 4000) continue;
+    if (key === 'weatherStation' && !/^(?:[0-9a-f]{64})?$/.test(item as string)) continue;
     if (key === 'sideWidgets' && (item as string).length > 200) continue;
+    if (key === 'hiddenPosts' && (item as string).length > 300) continue;
+    if ((key === 'navOrder' || key === 'navHidden') && (item as string).length > 1000) continue;
     if (key === 'accent' && !(ACCENTS as readonly string[]).includes(item as string)) continue;
     if (key === 'currency' && !(FIAT_CURRENCIES as readonly string[]).includes(item as string)) continue;
     const range = LIMITS[key];

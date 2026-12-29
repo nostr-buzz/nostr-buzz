@@ -9,6 +9,7 @@ import { HeaderAction } from '@/components/HeaderAction';
 import { LoadingRows } from '@/components/loading/ContentSkeletons';
 import { FeedEmpty } from '@/components/social/FeedList';
 import { FollowsOnlyToggle } from '@/components/social/FollowsOnlyToggle';
+import { PlayQueue } from '@/hooks/useTrack';
 import KindCard from '@/components/social/library/KindCard';
 import { LibraryDialog } from '@/components/social/library/LibraryDialog';
 import { SocialHeader } from '@/components/social/SocialLayout';
@@ -20,6 +21,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLibrary } from '@/hooks/useLibrary';
 import { t, tf } from '@/lib/i18n';
 import { itemRoute, librarySections, parseLibraryItem, wikiName } from '@/lib/social/library';
+import { trackOf } from '@/lib/social/music';
 import { type LibraryForm, sectionForms } from '@/lib/social/libraryForms';
 import { cn } from '@/lib/utils';
 
@@ -74,6 +76,8 @@ function Section({ section, sections }: { section: ReturnType<typeof librarySect
     const timer = setTimeout(() => tab.current?.scrollIntoView({ block: 'nearest', inline: 'center' }), 60);
     return () => clearTimeout(timer);
   }, []);
+  // One song after another, as they stand in the list.
+  const queue = useMemo(() => library.items?.slice(0, count).flatMap((event) => trackOf(event) ?? []), [library.items, count]);
   const missing = section.id === 'wiki' && !!wikiName(search);
 
   return (
@@ -120,7 +124,7 @@ function Section({ section, sections }: { section: ReturnType<typeof librarySect
           {!search && followsOnly && <Button variant="outline" className="mt-4 rounded-full" onClick={() => setFollowsOnly(false)}>{t('Show everyone')}</Button>}
         </FeedEmpty>
       ) : (
-        <>
+        <PlayQueue value={queue}>
           <ul>
             {library.items.slice(0, count).map((event) => (
               <li key={event.id} className="relative border-b px-4 py-4 hover:bg-accent/30 sm:px-6">
@@ -137,7 +141,7 @@ function Section({ section, sections }: { section: ReturnType<typeof librarySect
           {library.items.length > count && (
             <div className="flex justify-center p-6"><Button variant="outline" className="rounded-full" onClick={() => setCount(count + PAGE)}>{t('Show more')}</Button></div>
           )}
-        </>
+        </PlayQueue>
       )}
       {form && (
         <LibraryDialog form={form} initial={missing && form.id === 'wiki' ? { title: search } : undefined} onClose={() => setForm(undefined)} onSaved={(event) => navigate(itemRoute(event))} />
