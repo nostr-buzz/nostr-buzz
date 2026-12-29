@@ -53,9 +53,12 @@ To build with calls yourself: `FIREBASE_ANDROID="$(cat ~/nostr-buzz-android/goog
 
 ## Updates
 
-Android updates only apps from a store, so the site tells older copies about a new one, with its download
-(`src/lib/androidUpdate.ts`). `/version.json` names the newest app, and the app gives its own version in the
-browser name it sends (`NostrBuzzApp/<version>`).
+Android updates only apps from a store, so this one does it itself (`Update.java`). The page shows that a new version
+is out, and "Update" downloads it and hands it to Android, which installs only a file signed with the app's own key.
+The first time, Android asks the user to allow it. Android 12 and later doesn't ask again. With the app closed, a
+notification tells about the new version. Copies up to 1.0.141 can only open the download
+(`src/lib/androidUpdate.ts`). `/version.json` names the newest app, and the app gives its own version in the browser
+name it sends (`NostrBuzzApp/<version>`).
 
 ## Before Google Play
 
@@ -66,5 +69,7 @@ browser name it sends (`NostrBuzzApp/<version>`).
 4. Run `./setup-github.sh` again with the fingerprint of Google's signing key, then release the site. It publishes
    both fingerprints in `/.well-known/assetlinks.json`; until then nostr.buzz links
    don't open in the app by themselves, and passkeys don't work in it.
-5. Play Console: declare the full-screen notifications and the battery exemption (the app is for calls), screenshots, a privacy page's address, the content rating, the data safety form, and the rules on
+5. Take `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and `Update.java` out of the `.aab`: Play
+   forbids apps that update themselves.
+6. Play Console: declare the full-screen notifications and the battery exemption (the app is for calls), screenshots, a privacy page's address, the content rating, the data safety form, and the rules on
    user content (the app has reports and blocking) and on payments.

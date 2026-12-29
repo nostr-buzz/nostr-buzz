@@ -95,6 +95,7 @@ final class Calls {
     private final NotificationManager notifications;
     private final People people;
     final Notices notices;
+    final Update update;
     /** Calls that are over, by id, with whether the user declined them here: news can arrive late or twice. */
     private final Map<String, Boolean> over = new LinkedHashMap<>();
     private Call call;
@@ -109,10 +110,12 @@ final class Calls {
         notifications = context.getSystemService(NotificationManager.class);
         people = new People(context);
         notices = new Notices(context, this);
+        update = new Update(context, this);
     }
 
     Call current() { return call; }
 
+    void later(Runnable work, long ms) { main.postDelayed(work, ms); }
     void onMain(Consumer<Calls> work) { main.post(() -> work.accept(this)); }
 
     static boolean supported(Context context) {

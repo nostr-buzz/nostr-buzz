@@ -34,4 +34,8 @@
     <string name="cancel">لغو</string>
     <string name="while_using">«هنگام استفاده از برنامه» را انتخاب کنید تا اندروید دوباره نپرسد.</string>
     <string name="ok">باشه</string>
+    <string name="new_version">نسخهٔ تازه</string>
+    <string name="tap_to_update">برای به‌روزرسانی بزنید</string>
+    <string name="updated">nostr.buzz به‌روز شد</string>
+    <string name="tap_to_open">برای باز کردن بزنید</string>
 </resources>

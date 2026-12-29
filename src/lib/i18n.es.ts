@@ -3897,4 +3897,5 @@ export const es: Record<string, string> = {
   "Also turn on Autostart for nostr.buzz.": "Activa también el inicio automático de nostr.buzz.",
   "On. Rings like a phone call.": "Activado. Suena como una llamada.",
   "Headphones": "Auriculares",
+  "Update to {version}. It takes a moment.": "Actualiza a la {version}. Solo tarda un momento.",
 };

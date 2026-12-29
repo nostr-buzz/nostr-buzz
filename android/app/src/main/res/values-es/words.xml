@@ -34,4 +34,8 @@
     <string name="cancel">Cancelar</string>
     <string name="while_using">Elige «Mientras se usa la app» y Android no volverá a preguntar.</string>
     <string name="ok">OK</string>
+    <string name="new_version">Nueva versión</string>
+    <string name="tap_to_update">Toca para actualizar</string>
+    <string name="updated">nostr.buzz se actualizó</string>
+    <string name="tap_to_open">Toca para abrir</string>
 </resources>

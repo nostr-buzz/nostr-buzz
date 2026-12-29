@@ -135,6 +135,15 @@ final class Notices {
         if (test != null) shown(test);
     }
 
+    /** Something the app itself has to say. */
+    void tell(String tag, String title, String text, Uri path) {
+        channels();
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, calls.sound() ? MESSAGES : QUIET) : older(false);
+        manager.notify(tag, NOTICE, builder.setSmallIcon(R.drawable.notification).setContentTitle(title).setContentText(text).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 10, new Intent(Intent.ACTION_VIEW, path, context, MainActivity.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
+    }
+
     private void shown(String test) {
         store.edit().putString("test", test).apply();
         tellTest();

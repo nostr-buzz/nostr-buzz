@@ -3853,4 +3853,5 @@ export const de: Record<string, string> = {
   "Also turn on Autostart for nostr.buzz.": "Schalte auch Autostart für nostr.buzz ein.",
   "On. Rings like a phone call.": "An. Klingelt wie ein Telefonanruf.",
   "Headphones": "Kopfhörer",
+  "Update to {version}. It takes a moment.": "Aktualisiere auf {version}. Es dauert nur kurz.",
 };

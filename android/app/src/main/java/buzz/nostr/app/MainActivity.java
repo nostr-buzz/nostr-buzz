@@ -234,7 +234,7 @@ public class MainActivity extends Activity {
 
     /* ----------------------------------- calls ----------------------------------- */
 
-    private boolean talking() {
+    boolean talking() {
         Calls.Call call = calls.current();
         return microphone || call != null && (call.answered || call.out);
     }

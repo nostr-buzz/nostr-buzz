@@ -1,18 +1,8 @@
-import { Download, Loader2 } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { NoticePortal } from '@/components/NoticeStack';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
+import { UpdateDialog } from '@/components/UpdateDialog';
 import { useCalls } from '@/hooks/useCalls';
 import {
   canUpdateDesktopApp,
@@ -21,7 +11,7 @@ import {
   installDesktopUpdate,
   subscribeDesktopUpdate,
 } from '@/lib/desktopUpdate';
-import { t, tf } from '@/lib/i18n';
+import { tf } from '@/lib/i18n';
 
 /** How often the app asks GitHub for a new version of itself. */
 const CHECK_EVERY_MS = 30 * 60 * 1000;
@@ -71,7 +61,6 @@ export function DesktopUpdate() {
   if (!state || !version || state.stage === 'none') return null;
 
   const busy = state.stage === 'downloading' || state.stage === 'installing';
-  const failed = state.stage === 'failed';
   const open = busy || (later !== version && phase === 'idle');
   const percent = state.progress === null ? undefined : Math.round(state.progress * 100);
   const update = () => {
@@ -81,52 +70,14 @@ export function DesktopUpdate() {
 
   return (
     <>
-      <AlertDialog
+      <UpdateDialog
         open={open}
-        onOpenChange={(next) => {
-          if (!next && !busy) setLater(version);
-        }}
-      >
-        {/* Focus lands on the dialog itself once its buttons give way to the progress. */}
-        <AlertDialogContent size="sm" className="outline-none">
-          <AlertDialogHeader>
-            <AlertDialogMedia className="rounded-2xl bg-amber-400/15 text-amber-600 dark:text-amber-400">
-              {busy ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Download />}
-            </AlertDialogMedia>
-            <AlertDialogTitle>{t('New version available')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {failed
-                ? t("The update didn't finish. Try again.")
-                : tf('Version {version} is ready. The app restarts to install it.', { version })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          {busy && (
-            <div className="space-y-2" role="status" aria-live="polite">
-              <Progress
-                value={state.stage === 'installing' ? 100 : (percent ?? 0)}
-                aria-label={t('Download progress')}
-              />
-              <p className="text-center text-xs text-muted-foreground tabular-nums">
-                {state.stage === 'installing'
-                  ? t('Installing…')
-                  : percent === undefined
-                    ? t('Downloading…')
-                    : tf('Downloading… {percent}%', { percent })}
-              </p>
-            </div>
-          )}
-
-          {!busy && (
-            <AlertDialogFooter>
-              <Button variant="outline" onClick={() => setLater(version)}>
-                {t('Later')}
-              </Button>
-              <Button onClick={update}>{failed ? t('Try again') : t('Update')}</Button>
-            </AlertDialogFooter>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
+        text={tf('Version {version} is ready. The app restarts to install it.', { version })}
+        stage={state.stage}
+        percent={percent}
+        onLater={() => setLater(version)}
+        onUpdate={update}
+      />
 
       {!open && phase === 'idle' && (
         <NoticePortal>

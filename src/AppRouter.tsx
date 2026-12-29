@@ -8,6 +8,7 @@ import { CallProvider } from "./components/calls/CallProvider";
 import { AppShell } from "./components/chat/AppShell";
 import { DMProvider } from "./components/dm/DMProvider";
 import { UpdateManager } from "./components/UpdateManager";
+import { AndroidUpdate } from "./components/AndroidUpdate";
 import { DesktopUpdate } from "./components/DesktopUpdate";
 import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
@@ -305,6 +306,7 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <UpdateManager />
             {/* In the desktop app: its own new versions, downloaded and installed from here. */}
             <DesktopUpdate />
+            <AndroidUpdate />
             <ScheduledPostsRunner />
             {/* Chat messages set to send later, for the logged-in account. */}
             <ScheduledMessagesRunner />

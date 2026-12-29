@@ -4115,4 +4115,5 @@ export const fa: Record<string, string> = {
   "Also turn on Autostart for nostr.buzz.": "Autostart را هم برای nostr.buzz روشن کنید.",
   "On. Rings like a phone call.": "روشن است. مثل تماس تلفنی زنگ می‌خورد.",
   "Headphones": "هدفون",
+  "Update to {version}. It takes a moment.": "به {version} به‌روز کنید. فقط چند لحظه طول می‌کشد.",
 };
