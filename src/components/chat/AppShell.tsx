@@ -83,8 +83,12 @@ export function AppShell() {
   };
 
   // Slide panes only for taps inside the app: the system back gesture animates on its own.
-  const [slide, setSlide] = useState({ key: location.key, animate: navigationType === 'PUSH' });
-  if (slide.key !== location.key) setSlide({ key: location.key, animate: navigationType === 'PUSH' || wasInAppBack() });
+  const [slide, setSlide] = useState({ key: location.key, path: location.pathname, animate: navigationType === 'PUSH' });
+  if (slide.key !== location.key) setSlide({
+    key: location.key, path: location.pathname,
+    // An open chat that takes its Nostr address in place of its code goes on sliding in.
+    animate: navigationType === 'REPLACE' && slide.path !== '/' && location.pathname !== '/' ? slide.animate : navigationType === 'PUSH' || wasInAppBack(),
+  });
   const animate = slide.animate;
 
   if (!user) return <Landing />;

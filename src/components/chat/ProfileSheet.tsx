@@ -65,7 +65,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
-import { conversationIdFromParticipants, conversationRoute, jumpToMessage } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants, jumpToMessage } from '@/lib/dm/conversation';
 import { type Conversation, DM_KIND } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
@@ -233,7 +234,7 @@ function GroupInfo({ conversation, onNavigate, onJump }: { conversation: Convers
             {members.map((pubkey) => (
               <li key={pubkey}>
                 <Link
-                  to={conversationRoute(conversationIdFromParticipants([pubkey], me))}
+                  to={chatPath(conversationIdFromParticipants([pubkey], me))}
                   onClick={onNavigate}
                   className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-accent"
                 >
@@ -352,7 +353,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
             {group.members.map((pubkey) => (
               <li key={pubkey} className="flex items-center gap-1">
                 <Link
-                  to={conversationRoute(conversationIdFromParticipants([pubkey], me))}
+                  to={chatPath(conversationIdFromParticipants([pubkey], me))}
                   onClick={onClose}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-accent"
                 >

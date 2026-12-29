@@ -37,7 +37,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 💌 **Letters**: sealed letters on paper you choose, with stickers
 - 💛 **Fuller profiles**: Top 8, love list, posting streak, birthday and a picture in any emoji's shape
 - ⚡ **Wallet**: connect any Nostr Wallet Connect wallet (Alby Hub, Primal, Coinos…) or create a built-in, self-custodial wallet on Spark with a recovery phrase; send, receive and zap in one tap
-- 🪪 **Free name@nostr.buzz addresses** (NIP-05), served by the push server; a checked address is also the link to the profile: `nostr.buzz/name`, or `nostr.buzz/name@site.com` for an address elsewhere
+- 🪪 **Free name@nostr.buzz addresses** (NIP-05), served by the push server; a checked address is also the link to the profile (`nostr.buzz/name`, or `nostr.buzz/name@site.com` for an address elsewhere) and to the chat (`nostr.buzz/chat/name`)
 - 📷 **Scan to chat**: scan someone's QR code with the in-app camera (or from a photo), and show your own
 - 📱 **Feels native on phones**: swipe a chat to pin, mute or mark it read, swipe a message to reply, app icon badge
 - 🌍 **RTL friendly**: Persian/Arabic messages render right-to-left with the Vazirmatn font

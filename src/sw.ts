@@ -518,11 +518,18 @@ async function onPush(event: PushEvent): Promise<void> {
   const focused = windows.find(client => client.visibilityState === 'visible' && client.focused);
   if (focused && alert.encryptedInvite) {
     if (await passCallToWindow(focused, state.me, alert.encryptedInvite)) return;
-  } else if (focused && (alert.callId || alert.quietUpdate ||
-      (!alert.receiptIds && new URL(focused.url).pathname === alert.url))) return;
+  } else if (focused && (alert.callId || alert.quietUpdate || (!alert.receiptIds && await showsChat(focused.url, alert.url)))) return;
   const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id,
     room: alert.at && !alert.receiptIds ? alert.tag : undefined, at: alert.at, receiptIds: alert.receiptIds };
   await showAlert({ ...alert, sound: state.sound !== false }, ref);
+}
+
+/** Whether a window has this chat open, by its own path or under the person's Nostr address. */
+async function showsChat(address: string, url: string): Promise<boolean> {
+  const { pathname } = new URL(address);
+  if (pathname === url) return true;
+  const open = await pushGet('openChat');
+  return !!open && open.path === pathname && conversationRoute(open.chat) === url;
 }
 
 /** A visible window can still be starting up. Fall back to a system notification until it can handle calls. */

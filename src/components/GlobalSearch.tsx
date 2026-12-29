@@ -14,7 +14,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useArticles } from '@/hooks/useArticles';
 import { useDM } from '@/hooks/useDM';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { displayName, shortNpub } from '@/lib/format';
 import { GLOBAL_SEARCH_EVENT } from '@/lib/globalSearch';
 import { t, tf } from '@/lib/i18n';
@@ -113,7 +113,7 @@ function Results({ query, close }: { query: string; close: () => void }) {
       {chats.length > 0 && (
         <Group title={t('Chats')}>
           <ul>{chats.map(conversation => (
-            <li key={conversation.id}><Link to={conversationRoute(conversation.id)} onClick={close} className={rowClass}>
+            <li key={conversation.id}><Link to={chatPath(conversation.id)} onClick={close} className={rowClass}>
               <ConversationAvatar conversation={conversation} className="size-10 shrink-0" />
               <ConversationTitle conversation={conversation} className="min-w-0 flex-1 truncate font-semibold" />
             </Link></li>

@@ -40,7 +40,7 @@ import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { isPhoto } from '@/lib/media/heic';
 import { setSocialReplyDraft } from '@/lib/drafts';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { osmLink } from '@/lib/geohash';
 import { locale, t, tf } from '@/lib/i18n';
 import { MAX_MEDIA_BYTES } from '@/lib/media/blobs';
@@ -304,7 +304,7 @@ function ListingView({ listing, hints }: { listing: Listing; hints?: string[] })
   const message = () => {
     if (!user) return;
     setSocialReplyDraft(user.pubkey, listing.author, 'nostr:' + listingRoute(listing, hints).slice(1));
-    navigate(conversationRoute(listing.author));
+    navigate(chatPath(listing.author));
   };
 
   const toggleSold = () => save.mutate({ draft: draftOf(listing, { sold: !listing.sold }), base: listing.event }, {

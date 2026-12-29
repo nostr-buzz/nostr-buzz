@@ -18,7 +18,8 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { ToastAction } from '@/components/ui/toast';
 import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/useSwipe';
-import { chatEffect, conversationRoute, type EffectName, effectMark, isBuzz, messagePreview } from '@/lib/dm/conversation';
+import { useChatPath } from '@/lib/chatPath';
+import { chatEffect, type EffectName, effectMark, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
 import { useDraft } from '@/lib/drafts';
 import { stripFormatting } from '@/lib/messageParts';
@@ -86,6 +87,7 @@ export function ChatListItem({ conversation, active, onMute, onFolders, onDelete
   const typist = conversation.isRequest ? undefined : typingIn[conversation.id];
   const { toast } = useToast();
   const archived = isArchived(conversation.id);
+  const path = useChatPath(conversation.id);
   const last = conversation.lastMessage;
   const mine = !!last && last.pubkey === user?.pubkey;
   const muted = isMuted(conversation.id);
@@ -287,7 +289,7 @@ export function ChatListItem({ conversation, active, onMute, onFolders, onDelete
                 !active && 'group-not-last/conversation:shadow-[inset_0_-1px_var(--border)]',
               )}>
                 <div className="flex items-center gap-1.5">
-                  <Link to={conversationRoute(conversation.id)} aria-current={active ? 'page' : undefined} draggable={false}
+                  <Link to={path} aria-current={active ? 'page' : undefined} draggable={false}
                     aria-describedby={unread > 0 || marked ? `${previewId} ${unreadId}` : previewId}
                     className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                     {/* Right-to-left names read correctly but stay lined up with every other row. */}

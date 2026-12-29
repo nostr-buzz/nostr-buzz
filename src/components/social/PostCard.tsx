@@ -47,7 +47,7 @@ import { noteQueryKey, type PostStats, usePostStats, useNote, useSocialRelays, u
 import { useToast } from '@/hooks/useToast';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { setSocialReplyDraft } from '@/lib/drafts';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
@@ -651,7 +651,7 @@ function MessageAuthorMenuItem({ event, relayHints, viewer }: { event: NostrEven
   return (
     <DropdownMenuItem onSelect={() => {
       if (reference) setSocialReplyDraft(viewer, event.pubkey, reference);
-      navigate(conversationRoute(event.pubkey));
+      navigate(chatPath(event.pubkey));
     }}>
       <MessageSquare /> {t('Message')}
     </DropdownMenuItem>

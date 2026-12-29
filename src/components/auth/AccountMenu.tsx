@@ -38,7 +38,7 @@ import { SwitchIndicator } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { lockNow } from '@/lib/appLock';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { displayName, shortNpub } from '@/lib/format';
 import { isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
@@ -133,7 +133,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
           </div>
 
           <div className="mt-1.5">
-            <AccountMenuItem className={row} onSelect={() => navigate(conversationRoute(user.pubkey))}>
+            <AccountMenuItem className={row} onSelect={() => navigate(chatPath(user.pubkey))}>
               <Bookmark /> {t('Saved messages')}
             </AccountMenuItem>
             <AccountMenuItem className={row} onSelect={() => setStarredOpen(true)}>

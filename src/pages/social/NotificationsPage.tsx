@@ -33,7 +33,7 @@ import { useIsUnseen, useMarkAllNotificationsRead, useMarkNotificationsSeen } fr
 import { useMySubscriptions } from '@/hooks/useSubscriptions';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { isCallOffer } from '@/lib/calls/protocol';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { profilePath } from '@/lib/profilePath';
 import { badgeRoute } from '@/lib/social/badges';
@@ -348,7 +348,7 @@ function useElsewhere(owner: string | undefined): Entry[] {
           time: last?.created_at ?? conversation.lastActivity,
           node: (
             <ElsewhereRow icon={missed ? PhoneMissed : MessageCircle} iconClassName={missed ? 'text-red-500' : 'text-amber-500'}
-              to={conversationRoute(conversation.id)} time={last?.created_at ?? conversation.lastActivity}
+              to={chatPath(conversation.id)} time={last?.created_at ?? conversation.lastActivity}
               avatar={<ConversationAvatar conversation={conversation} className="size-8" />}>
               <ConversationTitle conversation={conversation} className="font-bold" />{' '}
               {missed ? t('Missed call') : conversation.unreadCount === 1 ? t('1 new message') : tf('{n} new messages', { n: conversation.unreadCount.toLocaleString(locale()) })}

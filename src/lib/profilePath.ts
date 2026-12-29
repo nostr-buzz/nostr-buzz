@@ -108,8 +108,8 @@ export function profilePath(pubkey: string): string {
   return `/${domain === NIP05_DOMAIN && canBeShort(name) ? name : entry.address}`;
 }
 
-const watch = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const watchAddresses = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 /** The same, kept current while it shows: for links people copy and for the page itself. */
-export const useProfilePath = (pubkey: string): string => useSyncExternalStore(watch, () => pubkey && profilePath(pubkey));
-export const useAddressOwner = (address: string | undefined): string | undefined => useSyncExternalStore(watch, () => addressOwner(address));
+export const useProfilePath = (pubkey: string): string => useSyncExternalStore(watchAddresses, () => pubkey && profilePath(pubkey));
+export const useAddressOwner = (address: string | undefined): string | undefined => useSyncExternalStore(watchAddresses, () => addressOwner(address));

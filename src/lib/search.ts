@@ -1,4 +1,5 @@
-import { conversationRoute, isBuzz } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { isBuzz } from '@/lib/dm/conversation';
 import { isTimerMessage } from '@/lib/dm/disappearing';
 import { type ChatMessage, type Conversation, DM_KIND } from '@/lib/dm/types';
 import { isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
@@ -7,7 +8,7 @@ const MAX_HITS = 60;
 
 /** Link to a chat that opens at the given message. */
 export function messageRoute(conversationId: string, messageId: string): string {
-  return `${conversationRoute(conversationId)}?m=${messageId}`;
+  return `${chatPath(conversationId)}?m=${messageId}`;
 }
 
 export interface MessageHit {

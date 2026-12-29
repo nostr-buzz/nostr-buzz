@@ -46,7 +46,8 @@ import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useReportedByFollows } from '@/hooks/useReports';
 import { useToast } from '@/hooks/useToast';
-import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants } from '@/lib/dm/conversation';
 import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
 import { displayName, prettyLink, prettyNip05, shortNpub } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -222,7 +223,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
               </SocialBlockMenu>
             ) : shareButton}
             {user && isMe && (
-              <Button variant="outline" size="icon" className={round} aria-label={t('Saved')} title={t('Saved')} onClick={() => navigate(conversationRoute(user.pubkey))}><Bookmark /></Button>
+              <Button variant="outline" size="icon" className={round} aria-label={t('Saved')} title={t('Saved')} onClick={() => navigate(chatPath(user.pubkey))}><Bookmark /></Button>
             )}
             {reachable && (
               <div className="contents max-sm:hidden">
@@ -233,7 +234,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
               </div>
             )}
             {reachable && chatId && (
-              <Button variant="outline" size="icon" className={round} aria-label={t('Message')} title={t('Message')} onClick={() => navigate(conversationRoute(chatId))}><MessageCircle /></Button>
+              <Button variant="outline" size="icon" className={round} aria-label={t('Message')} title={t('Message')} onClick={() => navigate(chatPath(chatId))}><MessageCircle /></Button>
             )}
             {primary}
           </div>

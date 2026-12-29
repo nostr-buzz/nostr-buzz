@@ -65,6 +65,7 @@ import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import { type CustomEmoji, emojiTagsForText } from '@/lib/customEmoji';
 import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
 import { flashQuote } from '@/components/chat/quoteFlash';
+import { chatPath } from '@/lib/chatPath';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getReplyQuote, getTagValue, isBuzz, isVideoNote, messagePreview, quoteOf } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
@@ -621,7 +622,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           </span>
           {invite && (
             <Link
-              to={conversationRoute(invite.groupId)}
+              to={chatPath(invite.groupId)}
               className="shrink-0 rounded-full bg-primary px-3 py-0.5 font-semibold text-primary-foreground hover:bg-primary/90"
             >
               {t('Open')}

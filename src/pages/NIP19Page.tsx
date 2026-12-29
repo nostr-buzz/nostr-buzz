@@ -1,18 +1,17 @@
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
-import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 
 import { PageLoading } from '@/components/PageLoading';
 import { OpenWith, UnknownEvent } from '@/components/social/OpenWith';
 import { FeedEmpty, RetryButton } from '@/components/social/FeedList';
 import { PostSkeleton } from '@/components/social/PostCard';
 import { SocialLayout } from '@/components/social/SocialLayout';
-import { useAuthor } from '@/hooks/useAuthor';
 import { useLibraryItem } from '@/hooks/useLibrary';
-import { useNip05Verified } from '@/hooks/useNip05';
+import { usePersonAddress } from '@/hooks/usePersonAddress';
 import { noteQueryKey, useSocialRelays } from '@/hooks/useSocial';
 import { PostFrame, PostPage } from './social/PostPage';
 import { ArticlePage } from './social/ArticlePage';
@@ -23,8 +22,7 @@ import { ProfilePage } from './ProfilePage';
 
 import { uniqueRelays } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
-import { nip05Owner } from '@/lib/nip05';
-import { addressOf, addressOwner, cleanAddress, dropAddress, profilePath } from '@/lib/profilePath';
+import { addressOf } from '@/lib/profilePath';
 import { articleRelayHints } from '@/lib/social/articles';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
@@ -126,48 +124,16 @@ export function NIP19Page() {
   }
 }
 
-/**
- * Someone's page, by their key or their Nostr address. The page's own address is the Nostr one when
- * its site confirms it, and the key otherwise: an old or shared link changes in place.
- */
+/** Someone's page, by their key or their Nostr address. */
 function PersonPage({ code, address, short = false }: { code?: string; address?: string; short?: boolean }) {
-  const client = useQueryClient();
-  const navigate = useNavigate();
-  const { pathname, search, hash, state } = useLocation();
-  const list = new URLSearchParams(search).get('list');
-  const known = addressOwner(address);
-  const owner = useQuery({
-    queryKey: ['nip05-owner', address ?? ''], enabled: !!address, staleTime: 5 * 60_000,
-    // Shown at once for someone met before, and asked again in case the address changed hands.
-    initialData: known, initialDataUpdatedAt: 0,
-    queryFn: async () => {
-      const kept = addressOwner(address);
-      const found = await nip05Owner(address!);
-      if (found && kept && kept !== found) dropAddress(kept);
-      // A site that is away for a moment does not take the page with it.
-      return found ?? kept ?? null;
-    },
-  });
-  const pubkey = code ?? owner.data ?? undefined;
-  const metadata = useAuthor(pubkey).data?.metadata;
-  const claimed = cleanAddress(metadata?.nip05);
-  const verified = useNip05Verified(pubkey ? metadata?.nip05 : undefined, pubkey ?? '');
-
-  useEffect(() => {
-    if (!pubkey || !metadata) return;
-    // Their profile names another address by now, or none.
-    if (address && claimed !== address && addressOwner(address) === pubkey) dropAddress(pubkey);
-    const home = verified && claimed ? profilePath(pubkey) : address && claimed !== address ? `/${nip19.npubEncode(pubkey)}` : undefined;
-    if (!home || home === pathname) return;
-    client.setQueryData(['nip05-owner', claimed], pubkey);
-    navigate({ pathname: home, search, hash }, { replace: true, preventScrollReset: true, state });
-  }, [pubkey, metadata, address, claimed, verified, pathname, search, hash, state, client, navigate]);
+  const list = new URLSearchParams(useLocation().search).get('list');
+  const { pubkey, pending, retry } = usePersonAddress(code, address);
 
   if (!pubkey) {
-    if (owner.isPending) return <SocialLayout><PageLoading /></SocialLayout>;
+    if (pending) return <SocialLayout><PageLoading /></SocialLayout>;
     // One word that is nobody's name is just a wrong address.
     if (short) return <NotFound />;
-    return <SocialLayout><FeedEmpty><p>{t('Could not resolve this Nostr address.')}</p><RetryButton onRetry={() => owner.refetch()} /></FeedEmpty></SocialLayout>;
+    return <SocialLayout><FeedEmpty><p>{t('Could not resolve this Nostr address.')}</p><RetryButton onRetry={retry} /></FeedEmpty></SocialLayout>;
   }
   return list === 'following' || list === 'followers'
     ? <SocialLayout><PeoplePage pubkey={pubkey} /></SocialLayout>

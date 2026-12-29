@@ -19,7 +19,8 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/hooks/useToast';
-import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { hapticTick } from '@/lib/haptics';
 import { useProfilePath } from '@/lib/profilePath';
@@ -82,7 +83,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
 
   const openChat = (pubkey: string) => {
     if (!user) return;
-    navigate(conversationRoute(conversationIdFromParticipants([pubkey], user.pubkey)));
+    navigate(chatPath(conversationIdFromParticipants([pubkey], user.pubkey)));
     onDone();
   };
 
