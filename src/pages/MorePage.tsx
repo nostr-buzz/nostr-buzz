@@ -1,6 +1,9 @@
 import { useSeoMeta } from '@unhead/react';
-import { type LucideIcon, ScanLine, Settings, Network, Trophy, UserPlus } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useState } from 'react';
+import {
+  AppWindow, BookMarked, CloudSun, Code, Coins, Crown, Download, Gamepad2, Globe, Handshake, Landmark, Link2, ListChecks, type LucideIcon, MapPin, Network, Palette, Podcast, Radio, ScanLine,
+  Settings, Shapes, Store, Terminal, Trophy, UserPlus,
+} from 'lucide-react';
+import { Fragment, lazy, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -11,6 +14,7 @@ import { MobileSupporters } from '@/components/social/SocialSidebar';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { t } from '@/lib/i18n';
+import { librarySections } from '@/lib/social/library';
 import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
 
@@ -70,7 +74,6 @@ const CATALOG: Record<string, Entry> = {
   '/social/rooms': { group: 'discover', tone: TONE.orange },
   '/social/events': { group: 'discover', tone: TONE.violet },
   '/social/market': { group: 'discover', tone: TONE.emerald },
-  '/social/library': { group: 'discover', tone: TONE.fuchsia },
   '/social/about': { group: 'discover', tone: TONE.cyan },
   '/social/letters': { group: 'personal', tone: TONE.pink },
   '/social/help': { group: 'apps', tone: TONE.slate },
@@ -83,10 +86,36 @@ const CATALOG: Record<string, Entry> = {
   '/social/lists': { group: 'personal', tone: TONE.slate },
   '/social/badges': { group: 'personal', tone: TONE.amber },
   '/social/insights': { group: 'personal', tone: TONE.sky },
+  '/social/subscriptions': { group: 'personal', tone: TONE.rose },
+  '/social/themes': { group: 'personal', tone: TONE.violet },
   '/social/emojis': { group: 'personal', tone: TONE.fuchsia },
   '/': { group: 'apps', tone: TONE.green },
   '/meeting': { group: 'apps', tone: TONE.cyan },
   '/wallet': { group: 'apps', tone: TONE.orange },
+};
+
+/** The Library's own sections, by their id. Music has a page and a tile of its own. */
+const SECTIONS: Record<string, { icon: LucideIcon; tone: string }> = {
+  podcasts: { icon: Podcast, tone: TONE.violet },
+  books: { icon: BookMarked, tone: TONE.amber },
+  miniapps: { icon: Gamepad2, tone: TONE.emerald },
+  quizzes: { icon: ListChecks, tone: TONE.pink },
+  chess: { icon: Crown, tone: TONE.slate },
+  colors: { icon: Palette, tone: TONE.fuchsia },
+  weather: { icon: CloudSun, tone: TONE.sky },
+  geocaches: { icon: MapPin, tone: TONE.red },
+  wiki: { icon: Landmark, tone: TONE.blue },
+  apps: { icon: AppWindow, tone: TONE.indigo },
+  shops: { icon: Store, tone: TONE.orange },
+  sites: { icon: Globe, tone: TONE.teal },
+  links: { icon: Link2, tone: TONE.cyan },
+  torrents: { icon: Download, tone: TONE.green },
+  trades: { icon: Handshake, tone: TONE.lime },
+  mints: { icon: Coins, tone: TONE.yellow },
+  code: { icon: Code, tone: TONE.slate },
+  snippets: { icon: Shapes, tone: TONE.rose },
+  commands: { icon: Terminal, tone: TONE.emerald },
+  relays: { icon: Radio, tone: TONE.blue },
 };
 
 /** One look for every tile, link or button, in the theme's own colours. `border!`: links have no border
@@ -130,10 +159,36 @@ function Tile({ item, entry }: { item: SocialNavItem; entry: Entry }) {
 }
 
 const SHORTCUTS = [
-  '/wallet', '/meeting', '/social/explore', '/social/media', '/social/music', '/social/events',
+  '/social/music', '/wallet', '/meeting', '/social/explore', '/social/media', '/social/events',
   '/social/reads', '/social/people', '/social/notifications', '/social/bookmarks',
   '/social/rooms', '/social/market',
 ];
+
+/** Every section of the Library, small enough that all of them fit on a phone's screen. */
+function LibraryTiles() {
+  const [sections] = useState(() => {
+    const byId = new Map(librarySections().map((section) => [section.id, section.label]));
+    return Object.entries(SECTIONS).flatMap(([id, look]) => (byId.has(id) ? [{ id, label: byId.get(id)!, ...look }] : []));
+  });
+  return (
+    <section aria-labelledby="more-library">
+      <div className="mb-3 flex items-center justify-between gap-3 px-1">
+        <h2 id="more-library" className="text-lg font-semibold">{t('Library')}</h2>
+        <Link to="/social/library" className="flex min-h-9 items-center rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11">{t('See all')}</Link>
+      </div>
+      <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 md:gap-4">
+        {sections.map(({ id, label, icon: Icon, tone }) => (
+          <li key={id} className="min-w-0">
+            <Link to={`/social/library/${id}`} className={cn(tile, 'min-h-24 items-center justify-center gap-2 p-2 text-center')}>
+              <span aria-hidden="true" className={cn('grid size-10 place-items-center rounded-2xl', tone)}><Icon className="size-5 stroke-[2.2]" /></span>
+              <span className="w-full text-sm leading-tight font-medium break-words">{label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function MorePage() {
   useSeoMeta({ title: t('More · nostr.buzz') });
@@ -145,7 +200,8 @@ export function MorePage() {
     const item = nav.find(link => link.to === to);
     return item ? [{ ...item, label: t(label), icon }] : [];
   });
-  const pages = nav.filter(item => item.to !== '/settings' && !apps.some(app => app.to === item.to));
+  // The Library shows its sections instead of one tile.
+  const pages = nav.filter(item => item.to !== '/settings' && item.to !== '/social/library' && !apps.some(app => app.to === item.to));
   const placed = [...apps, ...pages]
     .map(item => ({ item, entry: CATALOG[item.to] ?? { group: 'personal', tone: TONE.slate } }));
   const tiles = SHORTCUTS.flatMap(path => placed.filter(({ item }) => item.to === path)).slice(0, user ? 6 : 7);
@@ -188,12 +244,15 @@ export function MorePage() {
             const rows = rest.filter(({ entry }) => entry.group === group);
             if (!rows.length) return null;
             return (
-              <section key={group} aria-labelledby={`more-${group}`}>
+              <Fragment key={group}>
+                <section aria-labelledby={`more-${group}`}>
                 <h2 id={`more-${group}`} className="mb-3 px-1 text-lg font-semibold">{groupTitle(group)}</h2>
                 <ul className={grid}>
                   {rows.map(({ item, entry }) => <Tile key={item.to} item={item} entry={entry} />)}
                 </ul>
               </section>
+              {group === 'discover' && <LibraryTiles />}
+              </Fragment>
             );
           })}
         </div>
