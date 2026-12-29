@@ -11,8 +11,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // Our runners (deploy/runners/) are slower than a developer's computer.
   workers: process.env.CI ? 2 : 4,
-  timeout: process.env.CI ? 90_000 : 45_000,
-  expect: { timeout: 15_000 },
+  timeout: process.env.CI ? 150_000 : 45_000,
+  // A busy runner needs about 20 s to open the app and fill the feed.
+  expect: { timeout: process.env.CI ? 45_000 : 15_000 },
   reporter: process.env.CI ? 'github' : 'line',
   use: {
     baseURL: 'http://127.0.0.1:4173',
