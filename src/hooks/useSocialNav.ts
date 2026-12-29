@@ -1,4 +1,4 @@
-import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, HeartHandshake, Home, Images, LibraryBig, LifeBuoy, List, type LucideIcon, Mail, MessageCircle, MessagesSquare, Package, Palette, Radio, Search, Settings, Sticker, Store, Sun, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, HeartHandshake, Home, Images, LibraryBig, LifeBuoy, List, type LucideIcon, Mail, MessageCircle, MessagesSquare, Music, Package, Palette, Radio, Search, Settings, Sticker, Store, Sun, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -53,6 +53,7 @@ export function useSocialNav(): SocialNavItem[] {
     { to: '/social/communities', label: t('Communities'), icon: UsersRound },
     { to: '/social/groups', label: t('Groups'), icon: MessagesSquare },
     { to: '/social/media', label: t('Media'), icon: Images },
+    { to: '/social/music', label: t('Music'), icon: Music },
     { to: '/social/live', label: t('Live'), icon: Radio },
     { to: '/social/rooms', label: t('Audio rooms'), icon: AudioLines },
     { to: '/social/events', label: t('Events'), icon: CalendarDays },

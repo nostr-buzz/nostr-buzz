@@ -65,6 +65,7 @@ const CATALOG: Record<string, Entry> = {
   '/social/reads': { group: 'discover', tone: TONE.amber },
   '/social/explore': { group: 'discover', tone: TONE.sky },
   '/social/media': { group: 'discover', tone: TONE.pink },
+  '/social/music': { group: 'discover', tone: TONE.rose },
   '/social/live': { group: 'discover', tone: TONE.red },
   '/social/rooms': { group: 'discover', tone: TONE.orange },
   '/social/events': { group: 'discover', tone: TONE.violet },
@@ -129,7 +130,7 @@ function Tile({ item, entry }: { item: SocialNavItem; entry: Entry }) {
 }
 
 const SHORTCUTS = [
-  '/wallet', '/meeting', '/social/explore', '/social/media', '/social/events',
+  '/wallet', '/meeting', '/social/explore', '/social/media', '/social/music', '/social/events',
   '/social/reads', '/social/people', '/social/notifications', '/social/bookmarks',
   '/social/rooms', '/social/market',
 ];
