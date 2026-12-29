@@ -3922,4 +3922,5 @@ export const tr: Record<string, string> = {
   "Also turn on Autostart for nostr.buzz.": "nostr.buzz için otomatik başlatmayı da aç.",
   "On. Rings like a phone call.": "Açık. Telefon araması gibi çalar.",
   "Headphones": "Kulaklık",
+  "Update to {version}. It takes a moment.": "{version} sürümüne güncelle. Kısa sürer.",
 };

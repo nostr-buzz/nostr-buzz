@@ -34,4 +34,8 @@
     <string name="cancel">İptal</string>
     <string name="while_using">“Uygulamayı kullanırken” seçeneğini seçin. Android bir daha sormaz.</string>
     <string name="ok">Tamam</string>
+    <string name="new_version">Yeni sürüm</string>
+    <string name="tap_to_update">Güncellemek için dokun</string>
+    <string name="updated">nostr.buzz güncellendi</string>
+    <string name="tap_to_open">Açmak için dokun</string>
 </resources>

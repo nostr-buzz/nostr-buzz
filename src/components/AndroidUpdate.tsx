@@ -4,8 +4,11 @@ import { useState } from 'react';
 import { SetupPrompt } from '@/components/chat/SetupPrompt';
 import { SettingInline } from '@/components/settings/SettingInline';
 import { Button } from '@/components/ui/button';
+import { UpdateDialog } from '@/components/UpdateDialog';
 import { useAndroidUpdate } from '@/hooks/useAndroidUpdate';
-import { type AndroidApp, putOff, putOffVersion } from '@/lib/androidUpdate';
+import { useCalls } from '@/hooks/useCalls';
+import { installAndroidUpdate } from '@/lib/androidUpdater';
+import { type AndroidApp, putOff, putOffForToday, putOffToday, putOffVersion } from '@/lib/androidUpdate';
 import { ANDROID_DOWNLOAD } from '@/lib/desktop';
 import { t, tf } from '@/lib/i18n';
 
@@ -18,9 +21,9 @@ function download(app: AndroidApp | undefined) {
 
 /** At the top of the chat list and Home, in an Android app older than the newest one. */
 export function AndroidUpdateBanner() {
-  const { app, newer } = useAndroidUpdate();
+  const { app, newer, updater } = useAndroidUpdate();
   const [later, setLater] = useState(putOffVersion);
-  if (!newer || later === newer) return null;
+  if (!newer || later === newer || updater) return null;
   return (
     <SetupPrompt
       icon={<Download className="size-5" />}
@@ -32,14 +35,35 @@ export function AndroidUpdateBanner() {
   );
 }
 
+/** In an app that can update itself: offers the new version, and once put off, again the next day. Never over a call. */
+export function AndroidUpdate() {
+  const { newer, updater } = useAndroidUpdate();
+  const { phase } = useCalls();
+  const [later, setLater] = useState(putOffToday);
+  if (!newer || !updater) return null;
+  const busy = updater.stage === 'downloading' || updater.stage === 'installing';
+  // Started from Settings after "Later": its end shows here too.
+  if (busy && later) setLater(false);
+  return (
+    <UpdateDialog
+      open={!later && phase === 'idle'}
+      text={tf('Update to {version}. It takes a moment.', { version: newer })}
+      stage={updater.stage}
+      percent={updater.percent}
+      onLater={() => { putOffForToday(); setLater(true); }}
+      onUpdate={installAndroidUpdate}
+    />
+  );
+}
+
 /** In Settings, About: the installed app, and the newer one. */
 export function AndroidAppRow() {
-  const { app, newer } = useAndroidUpdate();
+  const { app, newer, updater } = useAndroidUpdate();
   if (!app || (!newer && !app.version)) return null;
   return (
     <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
       <SettingInline label={t('Android app')} description={newer ? tf('Version {version} is out', { version: newer }) : app.version} />
-      {newer && <Button size="sm" className="shrink-0 rounded-full" onClick={() => download(app)}><Download /> {t('Download')}</Button>}
+      {newer && <Button size="sm" className="shrink-0 rounded-full" onClick={() => updater ? installAndroidUpdate() : download(app)}><Download /> {updater ? t('Update') : t('Download')}</Button>}
     </div>
   );
 }

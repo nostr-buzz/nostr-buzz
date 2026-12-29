@@ -4115,4 +4115,5 @@ export const ar: Record<string, string> = {
   "Also turn on Autostart for nostr.buzz.": "فعّل أيضًا التشغيل التلقائي لـ nostr.buzz.",
   "On. Rings like a phone call.": "مفعّل. يرنّ كمكالمة هاتفية.",
   "Headphones": "سماعات",
+  "Update to {version}. It takes a moment.": "حدّث إلى {version}. لن يستغرق سوى لحظات.",
 };

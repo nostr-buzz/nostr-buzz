@@ -34,4 +34,8 @@
     <string name="cancel">إلغاء</string>
     <string name="while_using">اختر «أثناء استخدام التطبيق» كي لا يسألك أندرويد مجددًا.</string>
     <string name="ok">حسنًا</string>
+    <string name="new_version">إصدار جديد</string>
+    <string name="tap_to_update">انقر للتحديث</string>
+    <string name="updated">تم تحديث nostr.buzz</string>
+    <string name="tap_to_open">انقر للفتح</string>
 </resources>

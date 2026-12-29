@@ -45,3 +45,23 @@ export function putOff(version: string): void {
     // Storage blocked: it is offered again next time.
   }
 }
+
+const DAY_KEY = 'nostr-buzz:android-later-at';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whether the app that updates itself was told "Later" in the last day. */
+export function putOffToday(): boolean {
+  try {
+    return Number(localStorage.getItem(DAY_KEY)) > Date.now() - DAY_MS;
+  } catch {
+    return false;
+  }
+}
+
+export function putOffForToday(): void {
+  try {
+    localStorage.setItem(DAY_KEY, String(Date.now()));
+  } catch {
+    // Storage blocked: it is offered again next time.
+  }
+}

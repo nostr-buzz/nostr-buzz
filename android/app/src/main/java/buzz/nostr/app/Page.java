@@ -159,6 +159,12 @@ final class Page {
             case "phone-settings":
                 new Ready(activity).settings(state -> answer(message, state));
                 break;
+            case "update":
+                calls.update.start();
+                break;
+            case "update-state":
+                answer(message, calls.update.state());
+                break;
             case "awake":
                 activity.awake(message.optBoolean("on"));
                 break;
