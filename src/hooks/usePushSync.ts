@@ -39,6 +39,8 @@ import { subscribeNativePermission } from '@/lib/push/native';
 import type { PushState } from '@/lib/push/store';
 
 const MAX_NAMES = 400;
+/** The latest blocks the phone knows, so a long list leaves room for the people who may ring. */
+const MAX_BLOCKED = 300;
 /** A mute without an end, for the Android app (unix seconds, year 2100). */
 const FOREVER = 4_102_444_800;
 /** The push server accepts at most this many relays per device. */
@@ -107,7 +109,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   const callers = useMemo(() => {
     const people = new Set<string>();
     if (!lock && !phoneRings) return people;
-    for (const pubkey of blocked) people.add(pubkey);
+    for (const pubkey of blocked.slice(-MAX_BLOCKED)) people.add(pubkey);
     for (const conversation of conversations) if (!conversation.isRequest && !conversation.group) for (const pubkey of conversation.participants) people.add(pubkey);
     for (const pubkey of follows) people.add(pubkey);
     return people;

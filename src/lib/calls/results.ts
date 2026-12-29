@@ -3,8 +3,11 @@
  * in the store the service worker shares, so a call missed with the app closed counts too.
  */
 export interface CallResult {
-  /** `silenced`: a stranger called while unknown callers don't ring. */
-  end: 'answered' | 'missed' | 'silenced' | 'declined' | 'busy' | 'unanswered';
+  /**
+   * `silenced`: a stranger called while unknown callers don't ring.
+   * `merged`: both called each other at once, and the other call carried on. It has no row.
+   */
+  end: 'answered' | 'merged' | 'missed' | 'silenced' | 'declined' | 'busy' | 'unanswered';
   /** How long they talked. Absent while the call goes on. */
   seconds?: number;
 }

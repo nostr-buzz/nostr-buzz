@@ -542,7 +542,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (crossing) {
-      if (me < offer.from) return;
+      const merged = me < offer.from ? offer.callId : previous.callId;
+      void saveCallResult(me, merged, { end: 'merged' });
+      if (merged === offer.callId) return;
       release();
     }
     const next: Session = {

@@ -97,7 +97,12 @@ final class People {
 
     String name(String pubkey) {
         JSONObject person = person(pubkey);
-        String name = person == null ? "" : person.optString("name");
+        if (person == null) {
+            // A stranger: the short npub, as in the page.
+            String npub = Npub.of(pubkey);
+            return npub.substring(0, 10) + "…" + npub.substring(npub.length() - 4);
+        }
+        String name = person.optString("name");
         return name.isEmpty() ? "nostr.buzz" : name;
     }
 

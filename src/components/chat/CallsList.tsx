@@ -23,7 +23,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
 
   return (
     <ul className="space-y-0.5">
-      {entries.map(({ message, peer, outgoing, video, callId }) => {
+      {entries.filter(({ callId }) => results[callId]?.end !== 'merged').map(({ message, peer, outgoing, video, callId }) => {
         const { title, detail, missed } = describeCall({ outgoing, video }, results[callId]);
         return (
         <li key={message.id} className="flex items-center gap-1 rounded-xl pe-1 hover:bg-accent/70">

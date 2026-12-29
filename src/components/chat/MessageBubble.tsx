@@ -61,7 +61,7 @@ import { useQuickReactions } from '@/hooks/useQuickReactions';
 import { useSwipe } from '@/hooks/useSwipe';
 import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
-import { CallRowText } from '@/components/chat/CallRowText';
+import { CallRowText, UnlessMerged } from '@/components/chat/CallRowText';
 import { callIdOf, isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import { type CustomEmoji, emojiTagsForText } from '@/lib/customEmoji';
 import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
@@ -574,6 +574,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     const video = isVideoCall(message);
     const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
     return (
+      <UnlessMerged callId={callIdOf(message)}>
       <CenteredEvent message={message}>
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
           <CallRowText outgoing={mine} video={video} callId={callIdOf(message)} />
@@ -588,6 +589,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           )}
         </div>
       </CenteredEvent>
+      </UnlessMerged>
     );
   }
 

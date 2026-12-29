@@ -1,8 +1,14 @@
 import { Phone, PhoneMissed, Video } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { useCallResults } from '@/hooks/useCallResults';
 import { describeCall } from '@/lib/calls/describeCall';
 import { cn } from '@/lib/utils';
+
+/** Two people who call each other at once make two calls, and one goes on: the other has no row. */
+export function UnlessMerged({ callId, children }: { callId: string; children: ReactNode }) {
+  return useCallResults()[callId]?.end === 'merged' ? null : children;
+}
 
 /** A call's icon and words in a chat: which way it went, and how it ended. */
 export function CallRowText({ outgoing, video, callId }: { outgoing: boolean; video: boolean; callId: string }) {
