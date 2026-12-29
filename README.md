@@ -41,7 +41,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 
 ## Supported NIPs
 
-nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the shared rules that let Nostr apps work together.
+nostr.buzz speaks **92 [NIPs](https://github.com/nostr-protocol/nips)**, the shared rules that let Nostr apps work together.
 
 ### 🧱 Core and identity
 
@@ -50,13 +50,19 @@ nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 | ✅ | [01](https://github.com/nostr-protocol/nips/blob/master/01.md) | **Basic protocol** | Signed events, profiles and live subscriptions |
 | ✅ | [02](https://github.com/nostr-protocol/nips/blob/master/02.md) | **Follow list** | Follow people and see who follows you |
 | ✅ | [05](https://github.com/nostr-protocol/nips/blob/master/05.md) | **Internet identifiers** | Free `name@nostr.buzz` addresses, and a check of everyone else's |
+| ✅ | [08](https://github.com/nostr-protocol/nips/blob/master/08.md) | **Old mentions** | The old `#[0]` form in posts shows as a real mention |
 | ✅ | [09](https://github.com/nostr-protocol/nips/blob/master/09.md) | **Event deletion** | Delete your posts, reactions and messages |
 | ✅ | [11](https://github.com/nostr-protocol/nips/blob/master/11.md) | **Relay information** | Details, rules and supported NIPs of every relay |
 | ✅ | [19](https://github.com/nostr-protocol/nips/blob/master/19.md) | **bech32 entities** | `npub`, `nprofile`, `note`, `nevent` and `naddr` links open at `nostr.buzz/…` |
 | ✅ | [21](https://github.com/nostr-protocol/nips/blob/master/21.md) | **`nostr:` links** | The desktop and Android apps open them; browsers can too |
 | ✅ | [24](https://github.com/nostr-protocol/nips/blob/master/24.md) | **Extra metadata** | Display names, banners, websites, birthdays and bot accounts |
 | ✅ | [31](https://github.com/nostr-protocol/nips/blob/master/31.md) | **Unknown events** | A readable `alt` text on the app's own kinds, shown for kinds it does not draw |
+| ✅ | [39](https://github.com/nostr-protocol/nips/blob/master/39.md) | **Outside identities** | Link and prove your accounts on GitHub, X, Bluesky, Mastodon and Telegram |
+| ✅ | [62](https://github.com/nostr-protocol/nips/blob/master/62.md) | **Request to vanish** | Ask one relay, or all of them, to erase you |
 | ✅ | [65](https://github.com/nostr-protocol/nips/blob/master/65.md) | **Relay list** | Your relays follow you to every device |
+| ✅ | [66](https://github.com/nostr-protocol/nips/blob/master/66.md) | **Relay discovery** | Find relays that answer now, and add them |
+| ✅ | [67](https://github.com/nostr-protocol/nips/blob/master/67.md) | **Complete answers** | Reads everything a relay has when copying your posts |
+| ✅ | [77](https://github.com/nostr-protocol/nips/blob/master/77.md) | **Negentropy sync** | Compares relays quickly, and copies what each one lacks |
 | ✅ | [78](https://github.com/nostr-protocol/nips/blob/master/78.md) | **App data** | Settings synced between devices, encrypted |
 | ✅ | [89](https://github.com/nostr-protocol/nips/blob/master/89.md) | **App handlers** | "Open with" offers other apps for kinds shown elsewhere |
 
@@ -64,13 +70,18 @@ nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 
 | | NIP | Name | In nostr.buzz |
 |:-:|:-:|:--|:--|
+| ✅ | [06](https://github.com/nostr-protocol/nips/blob/master/06.md) | **Seed words** | Sign in with 12 to 24 words |
 | ✅ | [07](https://github.com/nostr-protocol/nips/blob/master/07.md) | **Browser extensions** | Sign in with a `window.nostr` extension |
+| ✅ | [13](https://github.com/nostr-protocol/nips/blob/master/13.md) | **Proof of work** | Post with work that strict relays ask for, and see it on posts |
 | ✅ | [42](https://github.com/nostr-protocol/nips/blob/master/42.md) | **Relay authentication** | Signs in to relays that ask for it |
+| ✅ | [43](https://github.com/nostr-protocol/nips/blob/master/43.md) | **Relay membership** | Join a relay with an invite code, invite others, or leave |
 | ✅ | [44](https://github.com/nostr-protocol/nips/blob/master/44.md) | **Encrypted payloads** | Version 2 encryption for chats, calls and synced settings |
 | ✅ | [46](https://github.com/nostr-protocol/nips/blob/master/46.md) | **Remote signing** | Sign in with Amber, nsec.app and other signers, or let nostr.buzz sign for other apps |
 | ✅ | [49](https://github.com/nostr-protocol/nips/blob/master/49.md) | **Encrypted keys** | Sign in with an `ncryptsec` key, and back yours up behind a password |
+| ✅ | [55](https://github.com/nostr-protocol/nips/blob/master/55.md) | **Android signer** | Sign in with Amber or another signer app on the same phone |
 | ✅ | [59](https://github.com/nostr-protocol/nips/blob/master/59.md) | **Gift wrap** | Hides who writes to whom |
 | ✅ | [70](https://github.com/nostr-protocol/nips/blob/master/70.md) | **Protected events** | Protected posts, and reposts that never copy them |
+| ✅ | [86](https://github.com/nostr-protocol/nips/blob/master/86.md) | **Relay management** | Run your relay from the app: people, posts, kinds, roles and invite codes |
 | ✅ | [98](https://github.com/nostr-protocol/nips/blob/master/98.md) | **HTTP auth** | Signed requests for addresses, wallet and calls |
 
 ### 💬 Chats and groups
@@ -82,6 +93,7 @@ nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 | ✅ | [28](https://github.com/nostr-protocol/nips/blob/master/28.md) | **Public chat** | Open rooms anyone can join |
 | ✅ | [29](https://github.com/nostr-protocol/nips/blob/master/29.md) | **Relay-based groups** | Join, reply, invite, and manage members |
 | ✅ | [40](https://github.com/nostr-protocol/nips/blob/master/40.md) | **Expiration** | Disappearing messages and stories |
+| ✅ | [A4](https://github.com/nostr-protocol/nips/blob/master/A4.md) | **Public messages** | Write to someone in the open, outside any thread |
 | ✅ | [C7](https://github.com/nostr-protocol/nips/blob/master/C7.md) | **Chats** | Group messages with quoted replies |
 
 ### 📰 Posts and reading
@@ -89,6 +101,7 @@ nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 | | NIP | Name | In nostr.buzz |
 |:-:|:-:|:--|:--|
 | ✅ | [10](https://github.com/nostr-protocol/nips/blob/master/10.md) | **Text notes and threads** | Posts and full conversations |
+| ✅ | [14](https://github.com/nostr-protocol/nips/blob/master/14.md) | **Subjects** | Titles of notes, kept in replies |
 | ✅ | [18](https://github.com/nostr-protocol/nips/blob/master/18.md) | **Reposts** | Repost and quote |
 | ✅ | [22](https://github.com/nostr-protocol/nips/blob/master/22.md) | **Comments** | Comments on articles, media and more |
 | ✅ | [23](https://github.com/nostr-protocol/nips/blob/master/23.md) | **Long-form content** | Write and read articles, with drafts |
@@ -97,36 +110,53 @@ nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 | ✅ | [30](https://github.com/nostr-protocol/nips/blob/master/30.md) | **Custom emoji** | Emoji packs and stickers |
 | ✅ | [32](https://github.com/nostr-protocol/nips/blob/master/32.md) | **Labeling** | Label posts and see their labels |
 | ✅ | [36](https://github.com/nostr-protocol/nips/blob/master/36.md) | **Sensitive content** | Marked posts stay folded until you open them |
+| ✅ | [37](https://github.com/nostr-protocol/nips/blob/master/37.md) | **Drafts** | Drafts on all your devices, encrypted |
+| ✅ | [38](https://github.com/nostr-protocol/nips/blob/master/38.md) | **Statuses** | What you are doing or listening to, on your profile |
+| ✅ | [48](https://github.com/nostr-protocol/nips/blob/master/48.md) | **Bridged posts** | Says where a post from Mastodon, Bluesky or the web came from |
+| ✅ | [54](https://github.com/nostr-protocol/nips/blob/master/54.md) | **Wiki** | Read, write and improve wiki pages |
+| ✅ | [73](https://github.com/nostr-protocol/nips/blob/master/73.md) | **Outside content** | Links comments to books, films, places and web pages |
 | ✅ | [7D](https://github.com/nostr-protocol/nips/blob/master/7D.md) | **Threads** | Titled threads and their replies |
 | ✅ | [84](https://github.com/nostr-protocol/nips/blob/master/84.md) | **Highlights** | Highlight passages in articles |
 | ✅ | [88](https://github.com/nostr-protocol/nips/blob/master/88.md) | **Polls** | Ask and vote |
+| ✅ | [CD](https://github.com/nostr-protocol/nips/blob/master/CD.md) | **Slash commands** | Offers the commands you added while you write |
 
 ### 🖼️ Media and live
 
 | | NIP | Name | In nostr.buzz |
 |:-:|:-:|:--|:--|
+| ✅ | [35](https://github.com/nostr-protocol/nips/blob/master/35.md) | **Torrents** | Find and share torrents |
 | ✅ | [53](https://github.com/nostr-protocol/nips/blob/master/53.md) | **Live streams and spaces** | Watch streams with live chat, and join audio rooms |
+| ✅ | [5A](https://github.com/nostr-protocol/nips/blob/master/5A.md) | **Static websites** | Publish a folder as a site, and open others |
 | ✅ | [68](https://github.com/nostr-protocol/nips/blob/master/68.md) | **Pictures** | A picture-first feed |
 | ✅ | [71](https://github.com/nostr-protocol/nips/blob/master/71.md) | **Videos** | Long and short videos |
 | ✅ | [92](https://github.com/nostr-protocol/nips/blob/master/92.md) | **Media attachments** | Sizes, previews and descriptions travel with each file |
 | ✅ | [94](https://github.com/nostr-protocol/nips/blob/master/94.md) | **File metadata** | Share any file, with its hash checked on download |
 | ✅ | [A0](https://github.com/nostr-protocol/nips/blob/master/A0.md) | **Voice messages** | Voice notes and voice replies |
 | ✅ | [B7](https://github.com/nostr-protocol/nips/blob/master/B7.md) | **Blossom** | Uploads to the media servers you choose |
+| ✅ | [F4](https://github.com/nostr-protocol/nips/blob/master/F4.md) | **Podcasts** | Listen to podcasts, and publish your own |
 
 ### 🧭 Discovery and community
 
 | | NIP | Name | In nostr.buzz |
 |:-:|:-:|:--|:--|
+| ✅ | [15](https://github.com/nostr-protocol/nips/blob/master/15.md) | **Marketplace** | Shows the shops and products of the older marketplace |
+| ✅ | [34](https://github.com/nostr-protocol/nips/blob/master/34.md) | **Git** | Repositories, issues, patches and pull requests |
 | ✅ | [45](https://github.com/nostr-protocol/nips/blob/master/45.md) | **Counting** | Follower counts without downloading the lists |
 | ✅ | [50](https://github.com/nostr-protocol/nips/blob/master/50.md) | **Search** | Search for people and posts |
 | ✅ | [51](https://github.com/nostr-protocol/nips/blob/master/51.md) | **Lists** | Bookmarks, pins, blocks, interests, people lists and follow packs |
 | ✅ | [52](https://github.com/nostr-protocol/nips/blob/master/52.md) | **Calendar events** | Events with answers from guests |
 | ✅ | [56](https://github.com/nostr-protocol/nips/blob/master/56.md) | **Reporting** | Report posts and people |
 | ✅ | [58](https://github.com/nostr-protocol/nips/blob/master/58.md) | **Badges** | Collect, award and wear badges |
+| ✅ | [64](https://github.com/nostr-protocol/nips/blob/master/64.md) | **Chess** | Replay and share games |
+| ✅ | [69](https://github.com/nostr-protocol/nips/blob/master/69.md) | **Peer-to-peer trades** | Open offers to buy and sell bitcoin |
 | ✅ | [72](https://github.com/nostr-protocol/nips/blob/master/72.md) | **Moderated communities** | Post in communities, with moderator approval |
+| ✅ | [82](https://github.com/nostr-protocol/nips/blob/master/82.md) | **Apps** | Apps with their versions and files |
 | ✅ | [85](https://github.com/nostr-protocol/nips/blob/master/85.md) | **Trusted assertions** | Trust scores from the provider you choose |
 | ✅ | [90](https://github.com/nostr-protocol/nips/blob/master/90.md) | **Data vending machines** | Custom feeds from feed services, free or paid |
 | ✅ | [99](https://github.com/nostr-protocol/nips/blob/master/99.md) | **Classified listings** | A market to buy and sell |
+| ✅ | [B0](https://github.com/nostr-protocol/nips/blob/master/B0.md) | **Web bookmarks** | Save links and see what others save |
+| ✅ | [C0](https://github.com/nostr-protocol/nips/blob/master/C0.md) | **Code snippets** | Share code, with colours |
+| ✅ | [CC](https://github.com/nostr-protocol/nips/blob/master/CC.md) | **Geocaching** | Hide boxes, find them and prove it |
 
 ### ⚡ Bitcoin
 
@@ -137,6 +167,8 @@ nostr.buzz speaks **60 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 | ✅ | [60](https://github.com/nostr-protocol/nips/blob/master/60.md) | **Cashu wallet** | An ecash wallet kept on your relays |
 | ✅ | [61](https://github.com/nostr-protocol/nips/blob/master/61.md) | **Nutzaps** | Send and receive zaps in ecash |
 | ✅ | [75](https://github.com/nostr-protocol/nips/blob/master/75.md) | **Zap goals** | Raise sats for a goal |
+| ✅ | [87](https://github.com/nostr-protocol/nips/blob/master/87.md) | **Mint discovery** | Find ecash mints, with recommendations |
+| ✅ | [A3](https://github.com/nostr-protocol/nips/blob/master/A3.md) | **Payment addresses** | Show other ways to pay you on your profile |
 
 Protocol details of nostr.buzz's own formats, such as the BUZZ, calls and games, are in [NIP.md](NIP.md).
 For public slides, encrypted close-friends stories and profile highlights, see the [Stories guide](docs/stories-nip.md).

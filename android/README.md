@@ -9,6 +9,8 @@ Android asks for them in the app's name. `nostr:` links, nostr.buzz links and sh
   Its other end is `src/lib/androidApp.ts`.
 - `Files.java`: choosing, saving and sharing files. `Notices.java`: notifications.
 - `CallService.java`: keeps a call's microphone and camera on behind other apps.
+- `Signer.java`: login with a signer app on the phone, such as Amber (NIP-55). The key stays there; the page's half is
+  `src/lib/androidSigner.ts`.
 
 Every release has it, signed (`.github/workflows/release.yml`):
 https://github.com/nostr-buzz/nostr-buzz/releases/latest/download/nostr.buzz-android.apk To build it yourself: JDK 17, the

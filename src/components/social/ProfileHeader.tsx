@@ -13,6 +13,7 @@ import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/User
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { GoalView } from '@/components/social/Goal';
+import { ProfileLinks } from '@/components/social/ProfileLinks';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { TrustBadge } from '@/components/social/TrustBadge';
@@ -262,6 +263,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
           </div>
         )}
 
+        {!blocked && <ProfileLinks pubkey={pubkey} mine={isMe && page} />}
         {!blocked && <ProfileBadges pubkey={pubkey} mine={isMe} />}
 
         <nav aria-label={t('Profile connections')} className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">

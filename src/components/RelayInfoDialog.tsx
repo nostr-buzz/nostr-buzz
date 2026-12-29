@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Server } from 'lucide-react';
+import { ExternalLink, Server, SlidersHorizontal } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
+import { RelayManageDialog, RelayMembership } from '@/components/social/RelayManageDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { t } from '@/lib/i18n';
 import { relayInfoQuery } from '@/lib/relayInfo';
 
@@ -30,6 +32,8 @@ function Outside({ href, children }: { href: string; children: ReactNode }) {
 /** What a relay says about itself: who runs it, what it asks for and what it supports (NIP-11). */
 export function RelayInfoDialog({ relay, onClose }: { relay: string; onClose: () => void }) {
   const query = useQuery(relayInfoQuery(relay));
+  const { user } = useCurrentUser();
+  const [managing, setManaging] = useState(false);
   const info = query.data;
   const host = relay.replace(/^wss?:\/\//, '').replace(/\/$/, '');
   const rules = info ? [
@@ -85,6 +89,14 @@ export function RelayInfoDialog({ relay, onClose }: { relay: string; onClose: ()
                 )}
                 {pages.length > 0 && <Row label={t('Pages')}><span className="flex flex-wrap justify-end gap-x-3 gap-y-1">{pages.map(([href, name]) => <Outside key={name} href={href}>{name}</Outside>)}</span></Row>}
               </dl>
+              {info.nips.includes(43) && <RelayMembership relay={relay} info={info} />}
+              {user && info.nips.includes(86) && (
+                <div className="flex items-center justify-between gap-3 border-t py-3">
+                  <span className="text-sm text-muted-foreground">{t('Is this relay yours?')}</span>
+                  <Button variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => setManaging(true)}><SlidersHorizontal /> {t('Manage')}</Button>
+                </div>
+              )}
+              {managing && <RelayManageDialog relay={relay} info={info} onClose={() => setManaging(false)} />}
               {info.nips.length > 0 && (
                 <section className="border-t pt-3">
                   <h3 className="text-sm text-muted-foreground">{t('Supported NIPs')}</h3>

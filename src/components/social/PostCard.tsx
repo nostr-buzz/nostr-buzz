@@ -17,6 +17,7 @@ import { ProfileHoverCard } from '@/components/social/ProfileHoverCard';
 import { PostShareSheet } from '@/components/social/ShareSheet';
 import { EngagementSummary } from '@/components/social/EngagementSummary';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
+import { ExternalIds } from '@/components/social/ExternalId';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { DeletePostDialog } from '@/components/social/DeletePostDialog';
 import { AddToListDialog, BookmarkMenuItem, PinMenuItem } from '@/components/social/Lists';
@@ -49,10 +50,13 @@ import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { profileExtras } from '@/lib/profileExtras';
 import { displayName, prettyNip05 } from '@/lib/format';
-import { compactCount, contentWarning, isReply, NOTE, postRoute, replyInfo, shareUrl } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, NOTE, postRoute, postSubject, postText, PUBLIC_MESSAGE, replyInfo, shareUrl } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { ZAP_GOAL } from '@/lib/social/goals';
 import { isDrawnKind } from '@/lib/social/drawnKinds';
+import { bridgedFrom } from '@/lib/social/externalIds';
+import { provenWork } from '@/lib/proofOfWork';
+import { isLibraryKind } from '@/lib/social/library';
 import { imetaMedia, mediaPostText } from '@/lib/social/media';
 import { isProtected, parseVoiceNote, threadAnswerTo, threadTitle } from '@/lib/social/postKinds';
 import { PostAttachment } from '@/components/social/PostAttachment';
@@ -153,9 +157,13 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
   const replyTo = meant && HEX64.test(meant) ? meant
     : isReply(event) || event.tags.some(([name]) => name === 'E') ? event.tags.find(([name, value]) => name === 'p' && HEX64.test(value ?? ''))?.[1] : undefined;
   const voice = parseVoiceNote(event);
-  const title = mediaPost?.title || threadTitle(event);
+  // Drawn whole by its own card: the text may be code, JSON or a page of Markdown.
+  const thing = isLibraryKind(event.kind);
+  const title = thing ? undefined : mediaPost?.title || threadTitle(event) || (/^re:/i.test(postSubject(event)) ? '' : postSubject(event));
   const community = postCommunity(event);
   const focus = variant === 'focus';
+  const bridged = focus ? bridgedFrom(event) : undefined;
+  const work = focus ? provenWork(event) : 0;
 
   const hints = articleRelayHints(relayHints);
   const path = postRoute(event, hints);
@@ -213,6 +221,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           </div>
 
           {!hideCommunity && community && <CommunityTag address={community} />}
+          {event.kind === PUBLIC_MESSAGE && <p className="text-sm text-muted-foreground">{t('Public message')}</p>}
           {replyTo && (
             <p className="text-sm text-muted-foreground">
               {t('Replying to')}{' '}
@@ -233,8 +242,8 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           ) : (
             <>
             {title && <p dir="auto" className={cn('mt-0.5 font-semibold break-words', focus ? 'text-xl' : 'text-base')}>{title}</p>}
-            {!voice && <MessageText
-              content={mediaPost?.text ?? event.content} emojiTags={event.tags}
+            {!voice && !thing && <MessageText
+              content={mediaPost?.text ?? postText(event)} emojiTags={event.tags}
               imageUrls={media.images}
               videoUrls={media.videos}
               posters={media.posters}
@@ -246,19 +255,22 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
               renderQuote={(quote) => <QuoteCard quote={quote} />}
               className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
             />}
-            <PostAttachment event={event} />
+            <PostAttachment event={event} focus={focus} />
+            {!thing && <ExternalIds event={event} />}
             </>
           )}
-          {(!warning || revealed) && !voice && <PostTranslation text={event.content} />}
+          {(!warning || revealed) && !voice && !thing && <PostTranslation text={postText(event)} />}
           {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
           {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
 
-          {focus && <PostLabels event={event} />}
+          {focus && !thing && <PostLabels event={event} />}
           {focus && (
             <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
               <RelativeTime seconds={event.created_at} />
               {madeWithOurClient(event.tags) && <> · {tf('via {client}', { client: 'nostr.buzz' })}</>}
               {isProtected(event) && <> · {t('Protected')}</>}
+              {bridged && <> · <a href={bridged.href} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">{tf('From {name}', { name: bridged.network })}</a></>}
+              {work > 0 && <> · <span title={t('This post took computing time to make, which keeps spam away.')}>{tf('Proof of work {n}', { n: work })}</span></>}
             </p>
           )}
           {focus && <EngagementSummary stats={postStats} />}
@@ -603,7 +615,8 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
   }
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('Post not found')}</p>;
   const media = imetaMedia(event);
-  const title = threadTitle(event);
+  const thing = isLibraryKind(event.kind);
+  const title = thing ? undefined : threadTitle(event);
   const voice = parseVoiceNote(event);
   return (
     <div
@@ -627,7 +640,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
       </div>
       {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
       {title && <p dir="auto" className="mt-1 text-sm font-semibold break-words">{title}</p>}
-      {voice ? null : isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? event.content} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
+      {voice || thing ? null : isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? postText(event)} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} className="mt-1 text-sm [&>p]:line-clamp-6" />
         : <p dir="auto" className="mt-1 line-clamp-3 text-sm text-muted-foreground">{event.tags.find(([name]) => name === 'alt')?.[1] ?? tf('Nostr event, kind {kind}', { kind: event.kind })}</p>}
       {!contentWarning(event) && <PostAttachment event={event} />}
       {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}

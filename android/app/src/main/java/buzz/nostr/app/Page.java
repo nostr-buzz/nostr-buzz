@@ -165,6 +165,12 @@ final class Page {
             case "update-state":
                 answer(message, calls.update.state());
                 break;
+            case "signer-there":
+                answer(message, Calls.json("there", activity.signer.there()));
+                break;
+            case "signer":
+                activity.signer.ask(message, given -> answer(message, given));
+                break;
             case "awake":
                 activity.awake(message.optBoolean("on"));
                 break;

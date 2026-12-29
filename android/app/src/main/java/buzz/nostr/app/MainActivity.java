@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     Page page;
     private static final int VISIT = 77;
     private Files files;
+    Signer signer;
     private FrameLayout root;
     private View opening;
     private View cover;
@@ -84,6 +85,7 @@ public class MainActivity extends Activity {
         calls = Calls.of(this);
         allowed = getSharedPreferences("allowed", MODE_PRIVATE);
         files = new Files(this);
+        signer = new Signer(this);
         page = new Page(this, files);
         setContentView(R.layout.main);
         root = findViewById(R.id.root);
@@ -169,6 +171,7 @@ public class MainActivity extends Activity {
         CallService.stop(this);
         root.removeView(page.view);
         page.close();
+        signer.close();
         super.onDestroy();
     }
 
@@ -438,6 +441,10 @@ public class MainActivity extends Activity {
             Runnable then = back;
             back = null;
             if (then != null) then.run();
+            return;
+        }
+        if (number == Signer.NUMBER) {
+            signer.result(result == RESULT_OK, data);
             return;
         }
         files.result(number, result == RESULT_OK, data);

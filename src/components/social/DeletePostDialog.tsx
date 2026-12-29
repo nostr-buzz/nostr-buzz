@@ -5,14 +5,14 @@ import { AlertDialog, AlertDialogAction, AlertDialogBody, AlertDialogCancel, Ale
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
-import { NOTE } from '@/lib/social/notes';
+import { GENERIC_REPOST, REPOST } from '@/lib/social/notes';
 
 import { t } from '@/lib/i18n';
 export function DeletePostDialog({ targets, relayHints, onClose }: { targets: readonly NostrEvent[]; relayHints?: string[]; onClose: () => void }) {
   const actions = useSocialActions();
   const { toast } = useToast();
   const [pending, setPending] = useState(false);
-  const repost = targets[0]?.kind !== NOTE;
+  const repost = targets[0]?.kind === REPOST || targets[0]?.kind === GENERIC_REPOST;
   async function remove() {
     if (pending) return;
     setPending(true);

@@ -6,6 +6,7 @@ export type LoginInput =
   | { kind: 'empty' }
   | { kind: 'nsec'; nsec: string; pubkey: string }
   | { kind: 'encrypted'; ncryptsec: string }
+  | { kind: 'words'; words: string }
   | { kind: 'bunker'; uri: string }
   | { kind: 'public' }
   | { kind: 'invalid' };
@@ -14,7 +15,7 @@ const HEX_KEY = /^[0-9a-f]{64}$/i;
 
 /**
  * Reads a secret key in any form people keep one: nsec, 64 hex characters, an encrypted key
- * (ncryptsec, NIP-49) or a bunker link. A public key (npub) is told apart so the error can say so.
+ * (ncryptsec, NIP-49), seed words (NIP-06) or a bunker link. A public key (npub) is told apart so the error can say so.
  */
 export function readLoginInput(raw: string): LoginInput {
   const value = raw.trim().replace(/^nostr:/i, '');
@@ -24,6 +25,9 @@ export function readLoginInput(raw: string): LoginInput {
   const lower = value.toLowerCase();
   if (lower.startsWith('ncryptsec1')) return { kind: 'encrypted', ncryptsec: lower };
   if (lower.startsWith('npub1') || lower.startsWith('nprofile1')) return { kind: 'public' };
+
+  const words = lower.split(/\s+/);
+  if (words.length >= 12 && words.length <= 24 && words.length % 3 === 0 && words.every((word) => /^[a-z]+$/.test(word))) return { kind: 'words', words: words.join(' ') };
 
   try {
     if (lower.startsWith('nsec1')) {
@@ -39,6 +43,13 @@ export function readLoginInput(raw: string): LoginInput {
     return { kind: 'invalid' };
   }
   return { kind: 'invalid' };
+}
+
+/** The key that seed words stand for (NIP-06). Throws when they are not real seed words. */
+export async function keyFromWords(words: string): Promise<string> {
+  const { privateKeyFromSeedWords, validateWords } = await import('nostr-tools/nip06');
+  if (!validateWords(words)) throw new Error('Not seed words');
+  return nip19.nsecEncode(privateKeyFromSeedWords(words));
 }
 
 /** Opens an encrypted key with its password. Throws when the password is wrong. */

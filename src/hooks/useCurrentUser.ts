@@ -2,6 +2,8 @@ import { type NLoginType, NUser, useNostrLogin } from '@nostrify/react/login';
 import { useNostr } from '@nostrify/react';
 import { useCallback, useMemo } from 'react';
 
+import { androidSigner } from '@/lib/androidSigner';
+import { inAndroidApp } from '@/lib/androidApp';
 import { useAuthor } from './useAuthor.ts';
 
 export function useCurrentUser() {
@@ -15,7 +17,8 @@ export function useCurrentUser() {
       case 'bunker': // Nostr login with NIP-46 "bunker://" URI
         return NUser.fromBunkerLogin(login, nostr);
       case 'extension': // Nostr login with NIP-07 browser extension
-        return NUser.fromExtensionLogin(login);
+        // On Android a signer app on the phone takes its place (NIP-55).
+        return inAndroidApp() ? new NUser(login.type, login.pubkey, androidSigner(login.pubkey)) : NUser.fromExtensionLogin(login);
       // Other login types can be defined here
       default:
         throw new Error(`Unsupported login type: ${login.type}`);

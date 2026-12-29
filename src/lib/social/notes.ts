@@ -5,10 +5,13 @@ import { nip19, verifyEvent } from 'nostr-tools';
 import { collectEmojiPacks, newerEmojiEvent, type EmojiPack } from '@/lib/emojiPacks';
 import { mentionedPubkeys } from '@/lib/mentions';
 import { ARTICLE_KIND, type Article, articleCoordinate, articleRelayHints, latestArticles, parseArticle } from '@/lib/social/articles';
+import { isLibraryKind } from '@/lib/social/library';
 import { FILE, THREAD, VOICE, VOICE_REPLY } from '@/lib/social/postKinds';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, socialAddress, verifiedSocialEvent, type SocialAddress } from '@/lib/social/notificationTarget';
 
 /** Public posts: NIP-01 kind 1 notes, NIP-18 reposts, NIP-25 reactions, NIP-57 zap receipts. */
+/** A public message to someone, outside any thread (NIP-A4). */
+export const PUBLIC_MESSAGE = 24;
 export const NOTE = 1;
 export const REPOST = 6;
 export const REACTION = 7;
@@ -217,6 +220,8 @@ export function engagementTarget(event: NostrEvent, owner: string) {
 
 /** Where a reply sits in its thread (NIP-10, with the older positional form as a fallback). */
 export function replyInfo(event: NostrEvent): { rootId?: string; parentId?: string } {
+  // A Library item stands on its own: its `e` tags name files, versions or earlier work.
+  if (isLibraryKind(event.kind)) return {};
   const eTags = event.tags.filter(([name, value]) => name === 'e' && value && HEX64.test(value));
   if (eTags.length === 0) return {};
   if (event.kind === COMMENT || event.kind === VOICE_REPLY) {
@@ -244,7 +249,7 @@ export function replyTags(parent: NostrEvent, me: string): string[][] {
   const people = new Set([parent.pubkey, ...parent.tags.filter(([name, value]) => name === 'p' && value && HEX64.test(value)).map(([, value]) => value)]);
   people.delete(me);
   for (const pubkey of people) tags.push(['p', pubkey]);
-  return tags;
+  return [...tags, ...replySubject(parent)];
 }
 
 /** The post inside a repost, if it is included and its signature checks out. */
@@ -275,6 +280,17 @@ export function contentTags(content: string): string[][] {
   for (const hashtag of hashtags) tags.push(['t', hashtag]);
   for (const pubkey of mentionedPubkeys(content)) tags.push(['p', pubkey]);
   return tags;
+}
+
+/** What a plain post is about (NIP-14). */
+export function postSubject(event: Pick<NostrEvent, 'kind' | 'tags'>): string {
+  return event.kind === NOTE ? (event.tags.find(([name, value]) => name === 'subject' && value)?.[1] ?? '').trim().slice(0, 200) : '';
+}
+
+/** A reply keeps the subject of what it answers, marked once. */
+function replySubject(parent: NostrEvent): string[][] {
+  const subject = postSubject(parent);
+  return subject ? [['subject', /^re:/i.test(subject) ? subject : `Re: ${subject}`]] : [];
 }
 
 /** NIP-36: posts marked sensitive are folded until the reader opens them. */
@@ -364,3 +380,13 @@ export function trendingTopics(events: NostrEvent[]): TrendingTopic[] {
     .sort((a, b) => b.people - a.people || a.topic.localeCompare(b.topic));
 }
 
+
+/** A post's text, with the old way of naming someone or something by the number of its tag, `#[0]` (NIP-08), as today's links. */
+export function postText(event: Pick<NostrEvent, 'content' | 'tags'>): string {
+  if (!event.content.includes('#[')) return event.content;
+  return event.content.replace(/#\[(\d{1,4})\]/g, (written, index: string) => {
+    const [name, value = ''] = event.tags[Number(index)] ?? [];
+    if (!HEX64.test(value)) return written;
+    return name === 'p' ? `nostr:${nip19.npubEncode(value)}` : name === 'e' ? `nostr:${nip19.noteEncode(value)}` : written;
+  });
+}

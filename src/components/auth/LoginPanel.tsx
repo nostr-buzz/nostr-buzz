@@ -20,10 +20,11 @@ import {
   type NostrConnectStatus,
   useLoginActions,
 } from '@/hooks/useLoginActions';
+import { hasAndroidSigner } from '@/lib/androidSigner';
 import { displayName } from '@/lib/format';
 import { direction, t } from '@/lib/i18n';
 import { markKeySaved, nsecPubkey } from '@/lib/keyBackup';
-import { decryptLoginKey, findKeyInText, readLoginInput } from '@/lib/loginInput';
+import { decryptLoginKey, findKeyInText, keyFromWords, readLoginInput } from '@/lib/loginInput';
 import { cn } from '@/lib/utils';
 
 const QrScanner = lazy(() => import('@/components/QrScanner').then((module) => ({ default: module.QrScanner })));
@@ -62,6 +63,12 @@ function ErrorLine({ children }: { children: ReactNode }) {
 /** Every way back into an account: a browser extension, a key, or a signer app. */
 export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) {
   const [extension] = useState(hasExtension);
+  const [signerApp, setSignerApp] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    void hasAndroidSigner().then((there) => { if (!gone) setSignerApp(there); });
+    return () => { gone = true; };
+  }, []);
 
   const tabs: { value: Method; label: string; icon: typeof KeyRound }[] = [
     { value: 'key', label: t('Secret key'), icon: KeyRound },
@@ -71,9 +78,9 @@ export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) 
   return (
     <Tabs.Root defaultValue="key" dir={direction()} className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="shrink-0 space-y-4 pt-1">
-        {extension && (
+        {(extension || signerApp) && (
           <>
-            <ExtensionLogin onDone={onDone} />
+            <ExtensionLogin app={signerApp} onDone={onDone} />
             <Or />
           </>
         )}
@@ -98,7 +105,7 @@ export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) 
   );
 }
 
-function ExtensionLogin({ onDone }: { onDone(): void }) {
+function ExtensionLogin({ app, onDone }: { app: boolean; onDone(): void }) {
   const login = useLoginActions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -107,10 +114,10 @@ function ExtensionLogin({ onDone }: { onDone(): void }) {
     setBusy(true);
     setError('');
     try {
-      await login.extension();
+      await (app ? login.androidSigner() : login.extension());
       onDone();
     } catch {
-      setError(t('The extension did not allow it.'));
+      setError(app ? t('The signer app did not allow it.') : t('The extension did not allow it.'));
       setBusy(false);
     }
   };
@@ -118,8 +125,8 @@ function ExtensionLogin({ onDone }: { onDone(): void }) {
   return (
     <div className="space-y-2">
       <Button type="button" variant="outline" disabled={busy} onClick={() => void go()} className="h-12 w-full rounded-full text-base">
-        {busy ? <Loader2 className="animate-spin" /> : <Puzzle />}
-        {t('Log in with extension')}
+        {busy ? <Loader2 className="animate-spin" /> : app ? <Smartphone /> : <Puzzle />}
+        {app ? t('Log in with your signer app') : t('Log in with extension')}
       </Button>
       {error && <ErrorLine>{error}</ErrorLine>}
     </div>
@@ -205,6 +212,15 @@ function KeyLogin({ onDone }: { onDone(): void }) {
           logIn(await decryptLoginKey(input.ncryptsec, password));
         } catch {
           setError(t('Wrong password.'));
+          setBusy(false);
+        }
+        return;
+      case 'words':
+        setBusy(true);
+        try {
+          logIn(await keyFromWords(input.words));
+        } catch {
+          setError(t('Check the words: one is wrong or missing.'));
           setBusy(false);
         }
         return;
@@ -331,6 +347,8 @@ function KeyLogin({ onDone }: { onDone(): void }) {
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <Link2 aria-hidden="true" className="size-4" /> {t('Signer link. Your key stays in your signer.')}
             </p>
+          ) : input.kind === 'words' ? (
+            <p className="text-sm text-muted-foreground">{t('Seed words. They stay on this device.')}</p>
           ) : input.kind === 'empty' ? (
             <p className="text-sm text-muted-foreground">{t('Starts with nsec1. It stays on this device.')}</p>
           ) : null}

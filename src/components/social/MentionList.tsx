@@ -6,7 +6,9 @@ import type { ContactProfile } from '@/hooks/useContactProfiles';
 import { mentionHandle } from '@/hooks/useMentionSuggestions';
 import { displayName } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { commandUsage, tagOf } from '@/lib/social/library';
 import { cn } from '@/lib/utils';
+import type { NostrEvent } from '@nostrify/nostrify';
 
 /**
  * People matching the `@query` being typed in a post, right under the text. It never takes
@@ -56,6 +58,38 @@ export function MentionList({ id, people, activeIndex, onPick }: {
               </span>
               <span dir="ltr" className="block truncate text-start text-xs text-muted-foreground">{mentionHandle(person)}</span>
             </span>
+          </li>
+        ))}
+      </ul>
+    </ScrollArea>
+  );
+}
+
+/** Slash commands matching what is typed at the start of a post (NIP-CD). Like the list of people, it never takes focus. */
+export function CommandList({ id, commands, activeIndex, onPick }: {
+  id: string;
+  commands: readonly NostrEvent[];
+  activeIndex: number;
+  onPick: (command: NostrEvent) => void;
+}) {
+  if (commands.length === 0) return null;
+  return (
+    <ScrollArea asChild className="mt-1 w-full max-w-sm">
+      <ul id={id} role="listbox" aria-label={t('Commands')} className="max-h-[max(7rem,calc(var(--vv-height,100dvh)*0.3))] overscroll-contain rounded-2xl border bg-popover p-1 text-popover-foreground shadow-md">
+        {commands.map((command, index) => (
+          <li
+            key={command.id}
+            id={`${id}-${index}`}
+            role="option"
+            aria-selected={index === activeIndex}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              onPick(command);
+            }}
+            className={cn('flex min-h-12 cursor-pointer flex-col justify-center rounded-xl px-3 py-1.5', index === activeIndex ? 'bg-accent' : 'hover:bg-accent/60')}
+          >
+            <span dir="ltr" className="block truncate text-start text-sm font-bold">{commandUsage(command) || `/${tagOf(command, 'command')}`}</span>
+            <span dir="auto" className="block truncate text-xs text-muted-foreground">{tagOf(command, 'title')}</span>
           </li>
         ))}
       </ul>

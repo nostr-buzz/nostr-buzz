@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNostr } from '@nostrify/react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDraftSync } from '@/hooks/useDraftSync';
 import { useAppContext } from '@/hooks/useAppContext';
 import { parseBlossomServerList } from '@/lib/appBlossom';
 
@@ -11,11 +12,13 @@ import { parseBlossomServerList } from '@/lib/appBlossom';
  * Currently syncs:
  * - NIP-65 relay list (kind 10002)
  * - BUD-03 Blossom server list (kind 10063)
+ * - Post drafts, when turned on (NIP-37)
  */
 export function NostrSync() {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const { config, updateConfig } = useAppContext();
+  useDraftSync();
 
   useEffect(() => {
     if (!user) return;

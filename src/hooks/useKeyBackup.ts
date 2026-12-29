@@ -1,6 +1,7 @@
 import { useNostrLogin } from '@nostrify/react/login';
 import { useSyncExternalStore } from 'react';
 
+import { inAndroidApp } from '@/lib/androidApp';
 import { keyBackupSnapshot, markKeySaved, snoozeKeyBackup, subscribeKeyBackup } from '@/lib/keyBackup';
 
 /**
@@ -19,7 +20,7 @@ export function useKeyBackup() {
   return {
     nsec,
     /** What holds the key when this app doesn't. */
-    keptBy: login?.type === 'extension' ? 'extension' as const : 'signer' as const,
+    keptBy: login?.type === 'extension' && !inAndroidApp() ? 'extension' as const : 'signer' as const,
     savedAt,
     /** The key is only in this app, with no copy anywhere the person said they keep. */
     needed,

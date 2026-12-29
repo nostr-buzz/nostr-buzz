@@ -16,6 +16,7 @@ import { MutedWordsDialog } from '@/components/social/MutedWords';
 import { EditProfileDialog } from '@/components/chat/EditProfileDialog';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { RelayTools } from '@/components/settings/RelayTools';
 import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
@@ -128,7 +129,7 @@ const SECTIONS: SettingsSection[] = [
   { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Quiet hours', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
   { id: 'chats', group: 'Messenger', title: 'Chats', icon: MessageCircle, words: ['Chat background', 'Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
   { id: 'inbox', group: 'Messenger', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
-  { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay'], render: () => <NetworkRelaysSection /> },
+  { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay', 'Find a relay', 'Copy my posts to my relays', 'Erase me from a relay'], render: () => <NetworkRelaysSection /> },
   {
     id: 'connected-apps', group: 'Account', title: 'Connected apps', icon: Link2, words: [],
     render: () => (
@@ -1218,6 +1219,7 @@ function NetworkRelaysSection() {
           </Button>
         </div>
       )}
+      {!draft && <RelayTools />}
     </Section>
   );
 }

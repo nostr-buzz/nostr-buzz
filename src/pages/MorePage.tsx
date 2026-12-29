@@ -69,6 +69,7 @@ const CATALOG: Record<string, Entry> = {
   '/social/rooms': { group: 'discover', tone: TONE.orange },
   '/social/events': { group: 'discover', tone: TONE.violet },
   '/social/market': { group: 'discover', tone: TONE.emerald },
+  '/social/library': { group: 'discover', tone: TONE.fuchsia },
   '/social/people': { group: 'people', tone: TONE.blue },
   '/social/packs': { group: 'people', tone: TONE.lime },
   '/social/communities': { group: 'people', tone: TONE.teal },

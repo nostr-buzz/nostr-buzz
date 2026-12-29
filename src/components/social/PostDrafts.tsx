@@ -1,15 +1,19 @@
 import { useNostr } from '@nostrify/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, ImageIcon, Loader2, Pencil, Send, Trash2, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDraftSyncOn } from '@/hooks/useDraftSync';
 import { acceptSocialEvent } from '@/hooks/useLiveSocialEvents';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
+import { setDraftSync } from '@/lib/social/draftSync';
 import {
   formatPostTime,
   type PostDraft,
@@ -58,6 +62,9 @@ export function DraftsDialog({ onOpenChange, owner, onOpen }: {
 }) {
   const drafts = usePostDrafts(owner);
   const scheduled = useScheduledPosts(owner);
+  const synced = useDraftSyncOn(owner);
+  const encrypts = !!useCurrentUser().user?.signer.nip44;
+  const syncId = useId();
   const [tab, setTab] = useState(drafts.length === 0 && scheduled.length > 0 ? 'scheduled' : 'drafts');
 
   return (
@@ -65,7 +72,7 @@ export function DraftsDialog({ onOpenChange, owner, onOpen }: {
       <DialogContent className="sm:max-w-lg" onClick={(event) => event.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>{t('Drafts')}</DialogTitle>
-          <DialogDescription>{t('Saved on this device.')}</DialogDescription>
+          <DialogDescription>{synced ? t('Encrypted, on all your devices.') : t('Saved on this device.')}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <Tabs value={tab} onValueChange={setTab}>
@@ -74,6 +81,12 @@ export function DraftsDialog({ onOpenChange, owner, onOpen }: {
               <TabsTrigger value="scheduled" className="flex-1">{t('Scheduled')}<Count n={scheduled.length} /></TabsTrigger>
             </TabsList>
             <TabsContent value="drafts" className="mt-0">
+              {encrypts && (
+                <div className="mb-3 flex min-h-11 items-center justify-between gap-4 px-1">
+                  <label htmlFor={syncId} className="text-[15px] font-medium">{t('Keep drafts on all my devices')}</label>
+                  <Switch id={syncId} checked={synced} onCheckedChange={(on) => setDraftSync(owner, on)} />
+                </div>
+              )}
               {drafts.length === 0 ? <Empty>{t('No drafts yet.')}</Empty> : (
                 <ul className="space-y-2">
                   {drafts.map(draft => (

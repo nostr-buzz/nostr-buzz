@@ -1,5 +1,5 @@
 import { useNostr } from '@nostrify/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -7,9 +7,11 @@ import { lazy, Suspense } from 'react';
 
 import { PageLoading } from '@/components/PageLoading';
 import { OpenWith, UnknownEvent } from '@/components/social/OpenWith';
+import { FeedEmpty } from '@/components/social/FeedList';
 import { PostSkeleton } from '@/components/social/PostCard';
 import { SocialLayout } from '@/components/social/SocialLayout';
-import { useSocialRelays } from '@/hooks/useSocial';
+import { useLibraryItem } from '@/hooks/useLibrary';
+import { noteQueryKey, useSocialRelays } from '@/hooks/useSocial';
 import { PostFrame, PostPage } from './social/PostPage';
 import { ArticlePage } from './social/ArticlePage';
 import { BadgePage } from './social/BadgePage';
@@ -22,6 +24,7 @@ import { t } from '@/lib/i18n';
 import { articleRelayHints } from '@/lib/social/articles';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
+import { isLibraryKind } from '@/lib/social/library';
 import { LISTING } from '@/lib/social/market';
 import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/relayGroups';
 import { LIVE_EVENT } from '@/lib/social/live';
@@ -110,11 +113,28 @@ export function NIP19Page() {
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }
+      if (isLibraryKind(decoded.data.kind)) {
+        return <SocialLayout><LibraryItemPage key={identifier} {...decoded.data} /></SocialLayout>;
+      }
       return <ExternalContent {...decoded.data} code={identifier} />;
 
     default:
       return <NotFound />;
   }
+}
+
+/** A Library item by its address: its newest version, with the talk around it. */
+function LibraryItemPage({ kind, pubkey, identifier, relays }: { kind: number; pubkey: string; identifier: string; relays?: string[] }) {
+  const item = useLibraryItem({ kind, pubkey, identifier }, relays);
+  const client = useQueryClient();
+  const social = useSocialRelays();
+  const event = item.data;
+  if (item.isPending) return <PostFrame title={t('Library')}><PostSkeleton /></PostFrame>;
+  if (!event) return <PostFrame title={t('Library')}><FeedEmpty>{t('Not found on your relays.')}</FeedEmpty></PostFrame>;
+  // The post page finds it by id; it is here already.
+  const key = noteQueryKey(event.id, uniqueRelays([...articleRelayHints(relays ?? []), ...social]));
+  if (!client.getQueryData(key)) client.setQueryData(key, event);
+  return <PostPage key={event.id} id={event.id} relays={relays} />;
 }
 
 /** Other addressable kinds: what they say about themselves, and the apps that open them. */

@@ -12,6 +12,7 @@ import { useBlockedSet, useMuteMatcher, useMutedThreads } from '@/hooks/useBlock
 import { acceptSocialEvent, useLiveSocialEvents, useSteadySnapshot, useUndeleted } from '@/hooks/useLiveSocialEvents';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
+import { dmRelayInfoQueryOptions, useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
@@ -22,6 +23,7 @@ import { loadStoredFeed, saveStoredFeed, storedTail } from '@/lib/social/feedSto
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
+import { addressOf, isLibraryKind, TORRENT, TORRENT_COMMENT } from '@/lib/social/library';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { withClientTag } from '@/lib/clientTag';
@@ -41,6 +43,7 @@ import {
   isReply,
   latestFeedPacks,
   NOTE,
+  PUBLIC_MESSAGE,
   REACTION,
   replyInfo,
   replyTags,
@@ -464,14 +467,16 @@ export function useNote(id: string | undefined, hints: string[] = []) {
  * The conversation around a post, oldest first: replies to it and everything else that names its
  * first post (NIP-10 root), so replies to replies and the posts above it come in one request.
  */
-export function useThread(id: string | undefined, rootId: string | undefined, hints: string[] = []) {
+export function useThread(id: string | undefined, rootId: string | undefined, hints: string[] = [], address?: string) {
   const relays = uniqueRelays([...hints, ...useSocialRelays()]);
   const ids = id ? [...new Set([id, ...(rootId ? [rootId] : [])])] : [];
   // Answers inside a community, and to anything but a plain post, are NIP-22 comments: those name
   // the first post with `E`.
   const live = useLiveSocialEvents(relays, ids.length ? [
-    { kinds: [NOTE, COMMENT, VOICE_REPLY], '#e': ids, limit: 500 },
+    { kinds: [NOTE, COMMENT, VOICE_REPLY, TORRENT_COMMENT], '#e': ids, limit: 500 },
     { kinds: [COMMENT, VOICE_REPLY], '#E': ids, limit: 500 },
+    // What was said about an earlier version still belongs to it.
+    ...(address ? [{ kinds: [COMMENT, VOICE_REPLY], '#A': [address], limit: 500 }] : []),
   ] : [], 2000);
   const oldestFirst = useMemo(() => [...live.events].reverse(), [live.events]);
   const events = useVisible(useUndeleted(oldestFirst, relays));
@@ -605,7 +610,7 @@ export function useSocialNotifications() {
   [zaps.data, blocked, user, issuers]);
   const owner = user?.pubkey;
   const live = useLiveSocialEvents(relays, owner ? [
-    { kinds: [NOTE, THREAD, REPOST, REACTION], '#p': [owner], limit: 150 },
+    { kinds: [NOTE, THREAD, REPOST, REACTION, PUBLIC_MESSAGE], '#p': [owner], limit: 150 },
     { kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS, '#p': [owner], limit: 150 },
     { kinds: [COMMENT, VOICE_REPLY], '#p': [owner], limit: 150 },
     { kinds: [COMMENT], '#P': [owner], '#K': SOCIAL_REPOST_KINDS, limit: 150 },
@@ -655,7 +660,7 @@ export function useSocialNotifications() {
   const items = useMemo(
     () => [...notifications, ...(followers.data ?? []), ...visibleZaps]
       .filter((item) => !blocked.has(item.actor) && !(item.addressTarget && blocked.has(item.addressTarget.pubkey))
-        && !([NOTE, COMMENT, THREAD].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
+        && !([NOTE, COMMENT, THREAD, PUBLIC_MESSAGE].includes(item.event.kind) && (isProbablySpam(item.event, trusted) || muted?.(item.event))))
       // A muted thread: its replies and mentions stay out (likes and zaps of one's own posts still show).
       .filter((item) => !quiet.size || (item.type !== 'mention' && item.type !== 'reply') || !inThread(item.event, quiet))
       // The same choice as for push alerts: mentions and replies only from people the user follows.
@@ -681,11 +686,15 @@ export function useSocialNotifications() {
 /** Notifications the spam filter looks at: words a stranger sent you. */
 const screened = (item: SocialNotification) => item.type === 'reply' || item.type === 'mention';
 
+/** With no conversation to look back on, an old one means little: relays may drop it after 90 days. */
+const PUBLIC_MESSAGE_LIFETIME = 90 * 86_400;
+
 /** Post, reply, like, repost, quote and delete. */
 export function useSocialActions() {
   const { user } = useCurrentUser();
   const { nostr } = useNostr();
   const { config } = useAppContext();
+  const discovery = useDiscoveryRelays();
   const { mutateAsync } = useNostrPublish();
   const publish = async (template: Parameters<typeof mutateAsync>[0]) => {
     const event = await mutateAsync(template);
@@ -702,6 +711,22 @@ export function useSocialActions() {
 
   /** A relay of the author's where others can find what a tag points at. */
   const writeHint = () => articleRelayHints(config.relayMetadata.relays.filter(r => r.write).map(r => r.url))[0] ?? SOCIAL_RELAYS[0];
+
+  /** A public message (NIP-A4): it goes to where each of these people reads. */
+  async function publicMessage(people: string[], content: string, extraTags: string[][] = []) {
+    if (!user) throw new Error(t('You need to be logged in.'));
+    const to = [...new Set(people)].filter((pubkey) => /^[0-9a-f]{64}$/.test(pubkey) && pubkey !== user.pubkey).slice(0, 20);
+    if (!to.length) throw new Error(t('No one to send it to.'));
+    const mentions = contentTags(content).filter(([name, value]) => name !== 'p' || !to.includes(value));
+    const event = await publish({
+      kind: PUBLIC_MESSAGE, content,
+      tags: [...to.map((pubkey) => ['p', pubkey]), ...mentions, ...extraTags, ['expiration', String(Math.floor(Date.now() / 1000) + PUBLIC_MESSAGE_LIFETIME)]],
+    });
+    const inboxes = await Promise.all(to.map((pubkey) => queryClient.fetchQuery(dmRelayInfoQueryOptions(nostr, pubkey, discovery)).then((info) => info.nip65Read, () => [])));
+    const relays = uniqueRelays(inboxes.flat()).slice(0, 20);
+    if (relays.length) await nostr.event(event, { relays, signal: AbortSignal.timeout(6000) }).catch(() => undefined);
+    return event;
+  }
 
   async function publishPost(kind: number, content: string, tags: string[][]) {
     const event = await publish({ kind, content, tags });
@@ -760,13 +785,19 @@ export function useSocialActions() {
       void queryClient.invalidateQueries({ queryKey: ['open-goal', event.pubkey] });
       return event;
     },
+    publicMessage,
     async reply(parent: NostrEvent, content: string, extraTags: string[][] = []) {
       if (!user) throw new Error(t('You need to be logged in.'));
+      // These have no threads (NIP-A4): the answer is a new message to the same people.
+      if (parent.kind === PUBLIC_MESSAGE) {
+        return publicMessage([parent.pubkey, ...parent.tags.filter(([name]) => name === 'p').map(([, value]) => value)], content, extraTags);
+      }
       const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === parent.pubkey));
       // Inside a community a reply stays in it: a NIP-22 comment under the community (NIP-72).
       const community = postCommunity(parent);
       if (community) return publish({ kind: COMMENT, content, tags: [...communityReplyTags(community, parent), ...mentions, ...extraTags] });
       // Only plain posts take plain replies (NIP-10); everything else takes comments.
+      if (parent.kind === TORRENT || parent.kind === TORRENT_COMMENT) return publish({ kind: TORRENT_COMMENT, content, tags: [...replyTags(parent, user.pubkey), ...mentions, ...extraTags] });
       if (parent.kind !== NOTE) return publish({ kind: COMMENT, content, tags: [...commentTags(parent, writeHint()), ...mentions, ...extraTags] });
       const tags = [...replyTags(parent, user.pubkey), ...mentions, ...extraTags];
       const event = await publish({ kind: NOTE, content, tags });
@@ -797,11 +828,12 @@ export function useSocialActions() {
       return event;
     },
     async remove(targets: readonly NostrEvent[], hints: string[] = []) {
-      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || ![NOTE, POLL, ZAP_GOAL, THREAD, VOICE, VOICE_REPLY, FILE, COMMENT, REPOST, GENERIC_REPOST].includes(e.kind))) {
+      if (!user || !targets.length || targets.some(e => e.pubkey !== user.pubkey || !([NOTE, POLL, ZAP_GOAL, THREAD, VOICE, VOICE_REPLY, FILE, COMMENT, REPOST, GENERIC_REPOST, TORRENT_COMMENT].includes(e.kind) || isLibraryKind(e.kind)))) {
         throw new Error(t('You can only delete your own posts and reposts.'));
       }
       const tags = [...new Set(targets.map(e => e.id))].map(id => ['e', id]);
       for (const kind of new Set(targets.map(e => e.kind))) tags.push(['k', String(kind)]);
+      for (const target of targets) if (addressOf(target)) tags.push(['a', addressOf(target)!]);
       const deletion = await signInteraction(user, { kind: 5, created_at: Math.floor(Date.now() / 1000), content: '', tags });
       // A cached copy may have come from a read-only feed relay outside the current outbox.
       const configured = config.relayMetadata.relays.filter(r => r.read || r.write).map(r => r.url);
