@@ -1,7 +1,7 @@
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { finalizeEvent, generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
-import { NPool } from '@nostrify/nostrify';
+import { NPool, type NRelay1 } from '@nostrify/nostrify';
 import { AuthorName } from './components/chat/UserAvatar';
 import { storedAuthor } from './lib/authorCache';
 import QRCode from 'qrcode';
@@ -327,7 +327,8 @@ test('chat restores the last valid author on the first render and requests only 
   const event = (created_at: number, content: string) => finalizeEvent({ kind: 0, tags: [], created_at, content }, key);
   const original = event(100, JSON.stringify({ name: 'Old name', picture: 'https://example.org/old.png' }));
   const updated = event(104, JSON.stringify({ name: 'New name', picture: 'https://example.org/new.png' }));
-  const query = vi.spyOn(NPool.prototype, 'query').mockResolvedValue([original]);
+  const query = vi.fn<NRelay1['query']>().mockResolvedValue([original]);
+  const relay = vi.spyOn(NPool.prototype, 'relay').mockReturnValue({ query } as unknown as NRelay1);
   const open = () => render(<AuthorName pubkey={pubkey} />, { wrapper: TestApp });
   let view = open();
   try {
@@ -348,6 +349,6 @@ test('chat restores the last valid author on the first render and requests only 
     await waitFor(() => expect(storedAuthor(pubkey)?.metadata.picture).toBe('https://example.org/new.png'));
   } finally {
     view.unmount();
-    query.mockRestore();
+    relay.mockRestore();
   }
 });

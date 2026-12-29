@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
-import { ArrowUp, Loader2, Repeat2, Undo2 } from 'lucide-react';
+import { ArrowUp, BookOpen, Loader2, Repeat2, Smile, Undo2 } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { pageViewport } from '@/lib/keptPages';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
 import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
+import { FeedLine } from '@/components/social/FeedLine';
 import { FeedSkeleton } from '@/components/loading/ContentSkeletons';
 import { PostCard, PostSkeleton } from '@/components/social/PostCard';
 import { PullToRefresh } from '@/components/social/PullToRefresh';
@@ -72,8 +73,8 @@ function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAu
     );
   };
   const [before, after = ''] = t('{name} reposted').split('{name}');
-  return <div className="mx-4 flex min-h-8 items-center gap-2 pt-2 ps-7">
-    <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2.5 rounded-sm text-[13px] font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+  return <div className="mx-4 flex min-h-8 items-center gap-2 pt-2">
+    <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-[13px] font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">{before}<AuthorName pubkey={event.pubkey} />{after}</span>
     </Link>
@@ -171,15 +172,14 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   return (
     <div ref={element} style={!visible && height ? { contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${height}px` } : undefined}>
       {events.map(event => {
-        if (isPostKind(event.kind)) return <PostCard key={event.id} event={event} stats={stats} />;
+        if (isPostKind(event.kind)) return <PostCard key={event.id} event={event} stats={stats} labelled />;
         if (event.kind === EMOJI_PACK_KIND) {
           const pack = !blocked.has(event.pubkey) && feedPack(event);
-          return pack ? <EmojiPackFeedCard key={pack.address} pack={pack} /> : null;
+          return pack ? <div key={pack.address}><FeedLine icon={<Smile />}>{t('Emoji pack')}</FeedLine><EmojiPackFeedCard pack={pack} /></div> : null;
         }
-        // Articles themselves come only from custom feeds (others show them as reposts).
         if (event.kind === ARTICLE_KIND) {
           const article = !blocked.has(event.pubkey) && parseArticle(event);
-          return article ? <ArticleCard key={event.id} article={article} /> : null;
+          return article ? <div key={event.id}><FeedLine icon={<BookOpen />}>{t('Article')}</FeedLine><ArticleCard article={article} /></div> : null;
         }
         if (event.kind !== REPOST && event.kind !== GENERIC_REPOST) return null;
         const article = reposts.articles.get(event.id);

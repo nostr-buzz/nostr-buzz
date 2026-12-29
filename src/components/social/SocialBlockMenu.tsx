@@ -1,5 +1,5 @@
 import { Ban, Flag, ListPlus, Megaphone, MoreHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { AddToListDialog } from '@/components/social/Lists';
@@ -13,7 +13,11 @@ import { cn } from '@/lib/utils';
 import { t, tf } from '@/lib/i18n';
 
 /** A quiet "…" menu with Add to list, Report and Block, for rows that show someone (reposts, zaps, people, cards). */
-export function SocialBlockMenu({ pubkey, className }: { pubkey: string; className?: string }) {
+export function SocialBlockMenu({ pubkey, className, children }: {
+  pubkey: string; className?: string;
+  /** More items, above the usual ones. */
+  children?: ReactNode;
+}) {
   const { user } = useCurrentUser();
   const [confirm, setConfirm] = useState(false);
   const [listing, setListing] = useState(false);
@@ -37,6 +41,7 @@ export function SocialBlockMenu({ pubkey, className }: { pubkey: string; classNa
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {children}
           <DropdownMenuItem onSelect={() => setListing(true)}>
             <ListPlus /> {t('Add to list')}
           </DropdownMenuItem>

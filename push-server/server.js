@@ -39,6 +39,8 @@ import { addReminder, cancelReminder, reminderPayload, takeDue } from './reminde
 import { openInvites } from './invites.js';
 import { openLive } from './live.js';
 import { openMetrics } from './metrics.js';
+import { drawCard } from './card-image.js';
+import { iconLinks, oembedLink, oembedOf, readOembed } from './link-sites.js';
 import { openShareCards } from './share-cards.js';
 
 /* --------------------------------- settings -------------------------------- */
@@ -1309,11 +1311,35 @@ function readMeta(html) {
   return meta;
 }
 
+/** What a site answers about a link of its own (oEmbed), for sites whose pages tell servers little. */
+async function askSite(url, { ask, ...known }) {
+  const address = cleanPreviewUrl(ask);
+  if (!address) return undefined;
+  const answer = await withPreviewSlot(() => fetchPublic(address, { maxBytes: 256 * 1024, truncate: false, accept: 'application/json' }));
+  const found = answer.status >= 200 && answer.status < 300 ? readOembed(answer.body.toString('utf8'), known) : undefined;
+  return found && {
+    url, title: clip(found.title, 200), description: clip(found.description, 300),
+    site: clip(found.site, 80) ?? new URL(url).hostname.replace(/^www\./, ''), image: found.image && cleanPreviewUrl(found.image),
+  };
+}
+
+function keepPreview(url, preview) {
+  previewCache.set(url, { at: Date.now(), value: preview });
+  if (previewCache.size > MAX_PREVIEW_CACHE) previewCache.delete(previewCache.keys().next().value);
+  return preview;
+}
+
 async function linkPreview(value) {
   const url = cleanPreviewUrl(value);
   if (!url) throw new HttpError(400, 'Bad link');
   const cached = previewCache.get(url);
   if (cached && Date.now() - cached.at < PREVIEW_TTL_MS) return cached.value;
+
+  const site = oembedOf(url);
+  if (site) {
+    const preview = await askSite(url, site).catch(() => undefined);
+    if (preview?.title) return keepPreview(url, preview);
+  }
 
   const result = await withPreviewSlot(() =>
     fetchPublic(url, { maxBytes: MAX_PREVIEW_HTML, truncate: true, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' }),
@@ -1336,11 +1362,15 @@ async function linkPreview(value) {
       }
     }
     if (title || description) preview = { url, title, description, site, image };
+    // Some pages say more, or their only picture, in the oEmbed answer they point at.
+    const more = (!title || !image) && oembedLink(html);
+    if (more) {
+      const answer = await askSite(url, { ask: new URL(more, result.url).href, site }).catch(() => undefined);
+      if (answer?.title) preview = { url, title: title ?? answer.title, description: description ?? answer.description, site, image: image ?? answer.image };
+    }
   }
 
-  previewCache.set(url, { at: Date.now(), value: preview });
-  if (previewCache.size > MAX_PREVIEW_CACHE) previewCache.delete(previewCache.keys().next().value);
-  return preview;
+  return keepPreview(url, preview);
 }
 
 /**
@@ -1392,6 +1422,99 @@ async function sendPreviewImage(value, response, baseHeaders) {
     'Cross-Origin-Resource-Policy': 'cross-origin',
   });
   response.end(result.body);
+}
+
+/**
+ * A site's small icon (`/favicon/<host>`), found on its front page and passed on, so the site
+ * never sees who looks at a link to it.
+ */
+const ICON_TYPES = /^image\/(?:png|jpeg|gif|webp|avif|svg\+xml|x-icon|vnd\.microsoft\.icon)$/;
+const MAX_ICON_BYTES = 200 * 1024;
+const MAX_ICONS = 400;
+/** host -> { until, type, body }; without a body the site has none. */
+const icons = new Map();
+
+async function findIcon(host) {
+  const home = `https://${host}/`;
+  const page = await withPreviewSlot(() => fetchPublic(home, { maxBytes: MAX_PREVIEW_HTML, truncate: true, accept: 'text/html' })).catch(() => undefined);
+  const html = page?.body && /text\/html|application\/xhtml/i.test(String(page.headers?.['content-type'] ?? '')) ? decodeHtml(page.body, page.headers['content-type']) : '';
+  for (const url of iconLinks(html, page?.url ?? home)) {
+    const icon = await withPreviewSlot(() => fetchPublic(url, { maxBytes: MAX_ICON_BYTES, truncate: false, accept: 'image/*' })).catch(() => undefined);
+    const type = String(icon?.headers?.['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (icon?.status === 200 && ICON_TYPES.test(type) && icon.body.length) return { type, body: icon.body };
+  }
+  return undefined;
+}
+
+async function sendIcon(host, response, baseHeaders) {
+  if (!/^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+$/.test(host) || !cleanPreviewUrl(`https://${host}/`)) throw new HttpError(400, 'Bad host');
+  let icon = icons.get(host);
+  if (!icon || icon.until < Date.now()) {
+    if (previewFetches >= MAX_PREVIEW_FETCHES) throw new HttpError(503, 'Busy');
+    const found = await findIcon(host);
+    icon = { ...found, until: Date.now() + (found ? 7 * DAY_MS : 60 * 60_000) };
+    icons.delete(host);
+    icons.set(host, icon);
+    if (icons.size > MAX_ICONS) icons.delete(icons.keys().next().value);
+  }
+  if (!icon.body) throw new HttpError(404, 'No icon');
+  response.writeHead(200, {
+    ...baseHeaders, 'Content-Type': icon.type, 'Content-Length': icon.body.length, 'Cache-Control': 'public, max-age=604800',
+    'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Cross-Origin-Resource-Policy': 'cross-origin',
+  });
+  response.end(icon.body);
+}
+
+/** Where pictures are made small (deploy/server/README.md, "Pictures"), asked from inside. */
+const PICTURES_URL = process.env.PICTURES_URL ?? 'https://push.nostr.buzz/img';
+const MAX_DRAWN = 100;
+const MAX_DRAWING = 4;
+/** path -> { until, png } */
+const drawnCards = new Map();
+let drawing = 0;
+
+/** A picture as a data: address for the card, or undefined: the card is drawn without it. */
+async function cardPicture(url) {
+  if (!url) return undefined;
+  try {
+    const answer = await fetch(`${PICTURES_URL}/unsafe/avatar/${Buffer.from(url).toString('base64url')}.png`, { signal: AbortSignal.timeout(3000) });
+    if (!answer.ok || answer.headers.get('content-type') !== 'image/png') return undefined;
+    return `data:image/png;base64,${Buffer.from(await answer.arrayBuffer()).toString('base64')}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The picture of a shared link (`/card/<code>.png`). */
+async function sendCardImage(path, response, baseHeaders) {
+  let card = drawnCards.get(path);
+  if (!card || card.until < Date.now()) {
+    const art = await shareCards.art(path);
+    if (!art) throw new HttpError(404, 'Not found');
+    if (drawing >= MAX_DRAWING) throw new HttpError(503, 'Busy');
+    drawing++;
+    try {
+      const [avatar, logo] = await Promise.all([cardPicture(art.avatar), cardPicture('https://nostr.buzz/icons/icon-512.png')]);
+      card = { until: Date.now() + 60 * 60_000, png: await drawCard({ ...art, avatar, logo }) };
+    } finally {
+      drawing--;
+    }
+    drawnCards.delete(path);
+    drawnCards.set(path, card);
+    if (drawnCards.size > MAX_DRAWN) drawnCards.delete(drawnCards.keys().next().value);
+  }
+  response.writeHead(200, { ...baseHeaders, 'Content-Type': 'image/png', 'Content-Length': card.png.length, 'Cache-Control': 'public, max-age=3600', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+  response.end(card.png);
+}
+
+/** Forgets what was kept about a link, so it is read again. Only from inside this container. */
+function forgetPreview(request, value) {
+  const inside = /^(?:127\.|::1$|::ffff:127\.)/.test(request.socket.remoteAddress ?? '') && !request.headers['x-real-ip'] && !request.headers['x-forwarded-for'];
+  if (!inside) throw new HttpError(404, 'Not found');
+  const url = cleanPreviewUrl(value);
+  if (!url) throw new HttpError(400, 'Bad link');
+  icons.delete(new URL(url).hostname);
+  return { forgotten: previewCache.delete(url) };
 }
 
 /* ---------------------------------- NIP-05 ---------------------------------- */
@@ -2307,7 +2430,7 @@ if (live) setInterval(() => live.sweep().catch(() => {}), 60_000).unref();
 
 const CARD_RELAYS = [...new Set([...GAME_RELAYS, ...ZAP_RELAYS])];
 /** What the relays have, without waiting for the slow ones: apps give up on a card after a few seconds. */
-const shareCard = openShareCards((filter) => new Promise((resolve) => {
+const shareCards = openShareCards((filter) => new Promise((resolve) => {
   const found = [];
   let settling;
   let subscription;
@@ -2323,7 +2446,7 @@ const shareCard = openShareCards((filter) => new Promise((resolve) => {
     onevent: (event) => { found.push(event); settling ??= setTimeout(finish, filter.ids ? 0 : 400); },
     oneose: finish,
   });
-}));
+}), { resolve: resolveNip05 });
 
 async function handleExtras(request, pathname, searchParams, headers, send) {
   const network = networkOf(clientAddress(request));
@@ -2417,7 +2540,7 @@ const server = http.createServer(async (request, response) => {
     if (await handleExtras(request, pathname, searchParams, headers, send)) return;
     // What a nostr.buzz link shows in other apps. Caddy sends only their preview fetchers here.
     if ((request.method === 'GET' || request.method === 'HEAD') && pathname.startsWith('/share-card/')) {
-      const html = await shareCard(pathname.slice('/share-card'.length));
+      const html = await shareCards.page(pathname.slice('/share-card'.length));
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=600', 'Content-Security-Policy': "default-src 'none'" });
       response.end(request.method === 'HEAD' ? undefined : html);
       return;
@@ -2436,6 +2559,18 @@ const server = http.createServer(async (request, response) => {
       const preview = await linkPreview(searchParams.get('url'));
       headers['Cache-Control'] = 'public, max-age=3600';
       send(200, preview);
+      return;
+    }
+    if (request.method === 'GET' && pathname.startsWith('/favicon/')) {
+      await sendIcon(pathname.slice('/favicon/'.length).toLowerCase(), response, corsHeaders(request));
+      return;
+    }
+    if (request.method === 'GET' && /^\/card\/[^/]+\.png$/.test(pathname)) {
+      await sendCardImage(pathname.slice('/card'.length, -'.png'.length), response, corsHeaders(request));
+      return;
+    }
+    if (request.method === 'POST' && pathname === '/preview/forget') {
+      send(200, forgetPreview(request, searchParams.get('url')));
       return;
     }
     if (request.method === 'GET' && pathname === '/preview/image') {

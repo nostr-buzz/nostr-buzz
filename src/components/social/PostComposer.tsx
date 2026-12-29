@@ -74,6 +74,8 @@ import {
 import { altTextOf, withAltText } from '@/lib/media/altText';
 import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { editableMedia, prepareUpload } from '@/lib/media/compress';
+import { makeBlurhash } from '@/lib/media/blurhash';
+import { readVideoFacts } from '@/lib/media/poster';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { displayName, formatBytes } from '@/lib/format';
 import { activeMentionQuery, type Mention } from '@/lib/mentions';
@@ -181,14 +183,16 @@ interface PostComposerProps {
   draftRef?: RefObject<(() => PostDraft) | null>;
   /** Post in this community (NIP-72) instead of the home timeline. */
   community?: Community;
+  /** Write on this person's wall instead. */
+  wall?: { pubkey: string; name: string };
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', initialFiles, replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community }: PostComposerProps) {
+export function PostComposer({ initialText = '', initialFiles, replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community, wall }: PostComposerProps) {
   const { user } = useCurrentUser();
   const owner = user?.pubkey;
   // New posts can be saved and scheduled. The home composer also keeps what is typed.
-  const allowDrafts = !replyTo && !quote && !community;
+  const allowDrafts = !replyTo && !quote && !community && !wall;
   const autosaveOwner = allowDrafts && !inDialog && !initialText ? owner : undefined;
   // A reply or quote keeps what is typed too, per post, so closing the window by mistake loses nothing.
   const replySlot = owner && !initialText && !community ? (replyTo ? `r:${replyTo.id}` : quote ? `q:${quote.id}` : undefined) : undefined;
@@ -379,7 +383,15 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             },
           });
           controller.signal.throwIfAborted();
-          const [tags, size] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready)]);
+          // A video also gets a cover, a frame of its own. Without one it posts all the same.
+          const facts = ready.type.startsWith('video/') ? await readVideoFacts(ready) : undefined;
+          controller.signal.throwIfAborted();
+          const cover = facts?.poster
+            ? upload.mutateAsync(facts.poster).then(tags => sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]), () => undefined)
+            : undefined;
+          const [tags, size, blurhash, poster] = await Promise.all([
+            upload.mutateAsync(ready), facts?.size ?? measureMediaFile(ready), makeBlurhash(facts ? facts.poster : ready), cover,
+          ]);
           const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
           if (!url) throw new Error(t('The upload server returned an invalid media link.'));
           // Keep the content URL and imeta URL identical, including for extensionless uploads.
@@ -387,6 +399,9 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
           const metadata = [['url', url], ['m', ready.type], ...tags.filter(([name]) => name !== 'url' && name !== 'm')];
           if (size && !metadata.some(([name]) => name === 'dim')) metadata.push(['dim', formatDim(size)]);
           if (size) rememberMediaSize(url, size);
+          if (blurhash && !metadata.some(([name]) => name === 'blurhash')) metadata.push(['blurhash', blurhash]);
+          if (poster) metadata.push(['image', poster]);
+          if (facts?.duration) metadata.push(['duration', facts.duration.toFixed(3)]);
           setAttachments(current => current.some(item => item.uploaded?.url === url)
             ? current.filter(item => item.id !== id)
             : current.map(item => item.id === id ? { ...item, name: ready.name, type: ready.type, uploaded: { url, tags: metadata } } : item));
@@ -582,6 +597,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         putScheduled(user.pubkey, { id: draft.id, event, draft });
         toast({ title: t('Scheduled'), description: formatPostTime(scheduleAt) });
       } else if (community) await actions.communityPost(community, content, tags);
+      else if (wall) await actions.wallPost(wall.pubkey, content, tags);
       else if (quote) sent = await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) sent = await actions.reply(replyTo, content, tags);
       else sent = await actions.post(content, tags);
@@ -762,7 +778,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 }}
                 rows={open ? 2 : 1}
                 dir="auto"
-                placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
+                placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : wall ? (wall.pubkey === owner ? t('Write on your wall') : tf("Write on {name}'s wall", { name: wall.name })) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
                 aria-label={replyTo ? t('Reply') : t('Post')}
                 className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />

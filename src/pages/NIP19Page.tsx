@@ -21,6 +21,7 @@ import { ProfilePage } from './ProfilePage';
 
 import { uniqueRelays } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
+import { nip05Owner } from '@/lib/nip05';
 import { articleRelayHints } from '@/lib/social/articles';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
@@ -30,6 +31,7 @@ import { GROUP_META, groupRelay, groupRoute, isGroupId } from '@/lib/social/rela
 import { LIVE_EVENT } from '@/lib/social/live';
 import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { isPack, latestByAddress, PEOPLE_LIST } from '@/lib/social/lists';
+import { PROFILE_THEME } from '@/lib/social/themes';
 import { queryRelays } from '@/lib/social/queryRelays';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
@@ -39,6 +41,9 @@ const LiveStreamPage = lazy(() => import('./social/LivePage').then(module => ({ 
 const AddressableVideoPage = lazy(() => import('./social/MediaPage').then(module => ({ default: module.AddressableVideoPage })));
 const CalendarEventPage = lazy(() => import('./social/EventsPage').then(module => ({ default: module.CalendarEventPage })));
 const ListingPage = lazy(() => import('./social/MarketPage').then(module => ({ default: module.ListingPage })));
+
+/** A Nostr address (NIP-05) in place of a code: /name@site.com */
+const NOSTR_ADDRESS = /^[a-z0-9._-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
@@ -52,7 +57,7 @@ export function NIP19Page() {
   try {
     decoded = nip19.decode(identifier);
   } catch {
-    return <NotFound />;
+    return NOSTR_ADDRESS.test(identifier) ? <AddressProfile key={identifier} address={identifier.toLowerCase()} /> : <NotFound />;
   }
 
   switch (decoded.type) {
@@ -110,6 +115,7 @@ export function NIP19Page() {
       if (decoded.data.kind === LISTING) {
         return <SocialLayout><Suspense fallback={<PageLoading />}><ListingPage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></Suspense></SocialLayout>;
       }
+      if (decoded.data.kind === PROFILE_THEME) return <ProfilePage pubkey={decoded.data.pubkey} />;
       if (decoded.data.kind === 30009) {
         return <SocialLayout><BadgePage pubkey={decoded.data.pubkey} identifier={decoded.data.identifier} relays={decoded.data.relays} /></SocialLayout>;
       }
@@ -121,6 +127,13 @@ export function NIP19Page() {
     default:
       return <NotFound />;
   }
+}
+
+/** The profile a Nostr address belongs to, as the address's own site says. */
+function AddressProfile({ address }: { address: string }) {
+  const owner = useQuery({ queryKey: ['nip05-owner', address], queryFn: () => nip05Owner(address), staleTime: 5 * 60_000 });
+  if (owner.isPending) return <SocialLayout><PageLoading /></SocialLayout>;
+  return owner.data ? <ProfilePage pubkey={owner.data} /> : <NotFound />;
 }
 
 /** A Library item by its address: its newest version, with the talk around it. */

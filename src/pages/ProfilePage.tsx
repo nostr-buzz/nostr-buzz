@@ -1,72 +1,80 @@
 import { useSeoMeta } from '@unhead/react';
 import { HeaderBack } from '@/components/HeaderBack';
-import type { NostrEvent } from '@nostrify/nostrify';
-import { Pin, Play } from 'lucide-react';
+import { Loader2, Pin } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { useEffect, useMemo, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
-import { ProfileEmojiText } from '@/components/chat/UserAvatar';
-import { BlobImage } from '@/components/media/BlobMedia';
+import { ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
+import { ArticleListSkeleton, FeedSkeleton } from '@/components/loading/ContentSkeletons';
+import { ArticleCard } from '@/components/social/ArticleCard';
 import { FeedEmpty, FeedList, RetryButton } from '@/components/social/FeedList';
+import { MediaTiles, MediaTilesSkeleton } from '@/components/social/MediaTiles';
 import { PostCard } from '@/components/social/PostCard';
+import { PostComposer } from '@/components/social/PostComposer';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
+import { ProfileSidebar } from '@/components/social/ProfileSidebar';
 import { SocialHeader, SocialLayout } from '@/components/social/SocialLayout';
 import { SubscriberPosts } from '@/components/social/Subscriptions';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useArticles } from '@/hooks/useArticles';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useLikedPosts } from '@/hooks/useLikedPosts';
-import { useNote, useProfileFeed } from '@/hooks/useSocial';
+import { useNote, usePostStats, useProfileFeed } from '@/hooks/useSocial';
 import { usePinnedId } from '@/hooks/useLists';
 import { useTiers } from '@/hooks/useSubscriptions';
+import { useProfileMedia } from '@/hooks/useProfileMedia';
+import { useProfileTheme, useVisitTheme } from '@/hooks/useThemes';
+import { useWall } from '@/hooks/useWall';
 import { displayName, shortNpub } from '@/lib/format';
-import { tokenize } from '@/lib/messageParts';
-import { imetaMedia } from '@/lib/social/media';
-import { contentWarning, isReply, NOTE, postRoute } from '@/lib/social/notes';
+import { isReply } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
-type Tab = 'posts' | 'replies' | 'reposts' | 'media' | 'likes' | 'exclusive';
-const isTab = (value: string | null): value is Tab => value === 'posts' || value === 'replies' || value === 'reposts' || value === 'media' || value === 'likes' || value === 'exclusive';
+const TABS = ['posts', 'replies', 'media', 'articles', 'likes', 'wall', 'reposts', 'exclusive'] as const;
+type Tab = (typeof TABS)[number];
+const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab === value);
 
-interface MediaTile { event: NostrEvent; url: string; video: boolean; poster?: string }
+const LABELS: Record<Tab, string> = {
+  posts: t('Posts'), replies: t('Replies'), media: t('Media'), articles: t('Articles'), likes: t('Likes'), wall: t('Wall'), reposts: t('Reposts'), exclusive: t('Exclusive'),
+};
 
-/** The photos and videos in someone's posts, newest first, each leading back to its post. */
-function mediaTiles(events: readonly NostrEvent[]): MediaTile[] {
-  return events.flatMap(event => {
-    if (event.kind !== NOTE) return [];
-    const media = imetaMedia(event);
-    return tokenize(event.content, media.images, media.videos).flatMap((part): MediaTile[] =>
-      part.type === 'url' && part.safe && (part.media === 'image' || part.media === 'video')
-        ? [{ event, url: part.safe, video: part.media === 'video', poster: media.posters.get(part.value) }]
-        : []);
-  });
+/** The articles someone wrote, newest first. */
+function ArticlesTab({ pubkey }: { pubkey: string }) {
+  const { articles, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = useArticles(pubkey);
+  if (isLoading) return <ArticleListSkeleton />;
+  if (!articles.length) return <FeedEmpty><p>{isError ? t('Could not load') : t('No articles yet.')}</p><RetryButton onRetry={() => refetch()} /></FeedEmpty>;
+  return (
+    <>
+      {articles.map((article) => <ArticleCard key={article.event.id} article={article} />)}
+      {hasNextPage && (
+        <div className="flex justify-center py-6">
+          <Button variant="ghost" className="rounded-full" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+            {isFetchingNextPage && <Loader2 className="motion-safe:animate-spin" />}{t('Show more')}
+          </Button>
+        </div>
+      )}
+    </>
+  );
 }
 
-function MediaGrid({ tiles }: { tiles: readonly MediaTile[] }) {
+/** What people wrote on this profile, with a place to write. */
+function WallTab({ pubkey, name }: { pubkey: string; name: string }) {
+  const { user } = useCurrentUser();
+  const wall = useWall(pubkey);
+  const stats = usePostStats(wall.events.map((event) => event.id));
   return (
-    <ul aria-label={t('Media')} className="grid grid-cols-3 gap-0.5 sm:gap-1">
-      {tiles.map(tile => {
-        const hidden = contentWarning(tile.event) !== undefined;
-        const picture = tile.video ? tile.poster : tile.url;
-        return (
-          <li key={tile.event.id + tile.url} className="min-w-0">
-            <Link to={postRoute(tile.event)} aria-label={tile.video ? t('Video') : t('Photo')}
-              className="group relative block aspect-square overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-              {picture && <BlobImage src={picture} fallback={<span />} className={cn('size-full', hidden ? 'scale-110 blur-xl' : 'motion-safe:transition-transform motion-safe:group-hover:scale-105')} />}
-              {tile.video && (
-                <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
-                  <span className="grid size-10 place-items-center rounded-full bg-black/55 text-white"><Play className="size-5 fill-current" /></span>
-                </span>
-              )}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      {user && <PostComposer wall={{ pubkey, name }} className="border-b" />}
+      {wall.isLoading && !wall.events.length ? <FeedSkeleton />
+        : wall.events.length ? wall.events.map((event) => <PostCard key={event.id} event={event} stats={stats} />)
+        : <FeedEmpty>{t('Nothing on the wall yet.')}</FeedEmpty>}
+    </>
   );
 }
 
@@ -82,7 +90,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   const tab: Tab = isTab(chosen) ? chosen : 'posts';
   // Posts for subscribers have their own tab on the page of a creator who offers a subscription.
   const { tiers } = useTiers(blocked ? undefined : pubkey);
-  const tabs: Tab[] = ['posts', 'replies', 'reposts', 'media', 'likes', ...(tiers.length || tab === 'exclusive' ? ['exclusive' as const] : [])];
+  const tabs = TABS.filter((key) => key !== 'exclusive' || tiers.length > 0 || tab === 'exclusive');
   const setTab = (next: Tab) => setParams((current) => {
     const value = new URLSearchParams(current);
     if (next === 'posts') value.delete('tab');
@@ -105,32 +113,63 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   const pinnedNote = useNote(blocked ? undefined : pinnedId).data;
   const pinned = pinnedNote && pinnedNote.pubkey === pubkey && tab === 'posts' ? pinnedNote : undefined;
   const events = useMemo(() => feed.events.filter((event) => (tab === 'replies' ? isReply(event) : !isReply(event)) && event.id !== pinned?.id), [feed.events, tab, pinned?.id]);
-  const tiles = useMemo(() => tab === 'media' ? mediaTiles(feed.events) : [], [feed.events, tab]);
-  const found = tab === 'media' ? tiles.length : events.length;
+  // Drawn in the look they chose, like the rest of the page around them.
+  useVisitTheme(useProfileTheme(blocked ? undefined : pubkey).theme);
+  const media = useProfileMedia(pubkey, tab === 'media' && !blocked);
+  const { tiles } = media;
+  const found = events.length;
 
   // Someone who mostly replies can fill a page with no posts (or the other way round): fetch on a
   // few more pages so the tab isn't empty while there is more to load.
+  const ownFeed = tab === 'posts' || tab === 'replies' || tab === 'reposts';
   const pages = feed.data?.pages.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isLoading, fetchNextPage } = feed;
   useEffect(() => {
-    if (tab !== 'likes' && found < (tab === 'media' ? 12 : 5) && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
-  }, [found, tab, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
+    if (ownFeed && found < 5 && hasNextPage && !isFetchingNextPage && !isLoading && pages < 6) void fetchNextPage();
+  }, [found, tab, ownFeed, hasNextPage, isFetchingNextPage, isLoading, pages, fetchNextPage]);
   // The media grid asks for older posts as its end nears.
+  const { hasNextPage: moreMedia, isFetchingNextPage: loadingMedia, fetchNextPage: nextMedia } = media;
   const gridEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = gridEnd.current;
-    if (!element || tab !== 'media' || !hasNextPage || typeof IntersectionObserver === 'undefined') return;
+    if (!element || tab !== 'media' || !moreMedia || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+      if (entries.some(entry => entry.isIntersecting) && !loadingMedia) void nextMedia();
     }, { rootMargin: '600px', scrollMargin: '600px' });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [tab, hasNextPage, isFetchingNextPage, fetchNextPage, tiles.length]);
+  }, [tab, moreMedia, loadingMedia, nextMedia, tiles.length]);
+
+  // Once the name under the banner has gone up, the bar shows their photo beside it.
+  const nameLine = useRef<HTMLHeadingElement>(null);
+  const [nameGone, setNameGone] = useState(false);
+  const headerShown = !(author.isLoading && !metadata && author.failureCount === 0);
+  useEffect(() => {
+    const element = nameLine.current;
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setNameGone(!entry.isIntersecting && entry.boundingClientRect.height > 0 && entry.boundingClientRect.top < 100), { rootMargin: '-56px 0px 0px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [headerShown, pubkey]);
+  // On a narrow screen the tabs scroll: the open one is brought into view.
+  const tabList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const open = tabList.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    const viewport = open?.closest('[data-scroll-viewport]');
+    if (!open || !viewport) return;
+    const box = viewport.getBoundingClientRect();
+    const item = open.getBoundingClientRect();
+    if (item.left < box.left || item.right > box.right) viewport.scrollBy({ left: item.left + item.width / 2 - box.left - box.width / 2 });
+  }, [tab]);
+
   return (
-    <SocialLayout>
+    <SocialLayout aside={<ProfileSidebar pubkey={pubkey} />}>
       <SocialHeader>
         <div className="flex h-14 items-center gap-2 px-2">
           <HeaderBack onClick={back} />
+          <div aria-hidden="true" className={cn('shrink-0 overflow-hidden motion-safe:transition-[width,margin,opacity] motion-safe:duration-200', nameGone ? 'w-9 opacity-100' : '-me-2 w-0 opacity-0')}>
+            <UserAvatar pubkey={pubkey} className="size-9" />
+          </div>
           <div className="min-w-0">
             <h1 className="truncate font-display text-xl leading-tight font-bold" dir="auto">
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
@@ -141,7 +180,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
       </SocialHeader>
 
       {/* Only while the first try runs: someone with no profile yet (every new user) gets the header at once after that. */}
-      {author.isLoading && !metadata && author.failureCount === 0 ? (
+      {!headerShown ? (
         <div>
           <Skeleton className="aspect-[3/1] w-full rounded-none" />
           <div className="space-y-3 px-4 pb-4">
@@ -152,19 +191,19 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
           </div>
         </div>
       ) : (
-        <ProfileHeader pubkey={pubkey} variant="page" />
+        <ProfileHeader pubkey={pubkey} variant="page" nameRef={nameLine} />
       )}
 
       <Tabs.Root value={tab} onValueChange={(value) => {
         if (isTab(value)) setTab(value);
       }}>
-        <Tabs.List aria-label={t('Profile')} className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] page-tabs mt-4 border-b bg-card/95 px-4 pb-2 backdrop-blur-md sm:px-6">
-          {tabs.map((key) => (
-            <Tabs.Trigger key={key} value={key}>
-              {key === 'posts' ? t('Posts') : key === 'replies' ? t('Replies') : key === 'reposts' ? t('Reposts') : key === 'media' ? t('Media') : key === 'likes' ? t('Likes') : t('Exclusive')}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
+        <div className="sticky top-0 z-[9] mt-4 border-b bg-card/95 backdrop-blur-md md:top-[calc(3.5rem+env(safe-area-inset-top))]">
+          <ScrollArea axis="x">
+            <Tabs.List ref={tabList} aria-label={t('Profile')} className="page-tabs w-full min-w-max px-2 sm:px-4">
+              {tabs.map((key) => <Tabs.Trigger key={key} value={key} className="px-2.5 whitespace-nowrap">{LABELS[key]}</Tabs.Trigger>)}
+            </Tabs.List>
+          </ScrollArea>
+        </div>
 
         <Tabs.Content value={tab} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           {pinned && (
@@ -173,7 +212,11 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
               <PostCard event={pinned} />
             </section>
           )}
-          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} /> : tab === 'likes' ? <FeedList
+          {tab === 'exclusive' ? <SubscriberPosts pubkey={pubkey} />
+            : blocked && (tab === 'articles' || tab === 'wall') ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
+            : tab === 'articles' ? <ArticlesTab key={pubkey} pubkey={pubkey} />
+            : tab === 'wall' ? <WallTab key={pubkey} pubkey={pubkey} name={name} />
+            : tab === 'likes' ? <FeedList
             key="likes"
             events={likes.events}
             loading={likes.isLoading}
@@ -190,15 +233,13 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
             </FeedEmpty>}
           /> : tab === 'media' ? (
             blocked ? <FeedEmpty>{t('You blocked this person.')}</FeedEmpty>
-              : tiles.length ? <><MediaGrid tiles={tiles} /><div ref={gridEnd} className="h-px" /></>
-              : feed.isLoading || feed.isFetchingNextPage ? (
-                <div aria-hidden="true" className="grid grid-cols-3 gap-0.5 sm:gap-1">
-                  {Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="aspect-square rounded-none" />)}
-                </div>
+              : tiles.length ? <><MediaTiles tiles={tiles} row={9} className="p-1" /><div ref={gridEnd} className="h-px" /></>
+              : media.isLoading ? (
+                <MediaTilesSkeleton row={9} className="p-1" />
               ) : (
                 <FeedEmpty>
-                  <p>{feed.isError ? t('Could not load') : t('No media yet.')}</p>
-                  <RetryButton onRetry={() => feed.refetch()} />
+                  <p>{media.isError ? t('Could not load') : t('No media yet.')}</p>
+                  <RetryButton onRetry={() => media.refetch()} />
                 </FeedEmpty>
               )
           ) : <FeedList

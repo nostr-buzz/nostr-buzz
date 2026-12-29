@@ -17,13 +17,15 @@ import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
 import { uniqueRelays } from '@/lib/dm/relays';
-import { ARTICLE_KIND, articleRelayHints } from '@/lib/social/articles';
+import { ARTICLE_KIND, articleRelayHints, latestArticles } from '@/lib/social/articles';
 import { type Community, communityPostTags, communityReplyTags, postCommunity } from '@/lib/social/communities';
+import { THEME_DEFINITION } from '@/lib/social/themes';
 import { loadStoredFeed, saveStoredFeed, storedTail } from '@/lib/social/feedStore';
 import { rememberDeleted } from '@/lib/social/localDeletions';
 import { newFollowers, noteFollowers, readFollowerRecord, writeFollowerRecord } from '@/lib/social/newFollowers';
 import { EMOJI_PACK_KIND, SOCIAL_REPOST_KINDS, notificationTarget, revisionAddress, verifiedSocialEvent, type NotificationTarget } from '@/lib/social/notificationTarget';
 import { addressOf, isLibraryKind, TORRENT, TORRENT_COMMENT } from '@/lib/social/library';
+import { PICTURE, SHORT_VIDEO, VIDEO } from '@/lib/social/media';
 import { queryRelays } from '@/lib/social/queryRelays';
 import { signInteraction } from '@/lib/social/signInteraction';
 import { withClientTag } from '@/lib/clientTag';
@@ -51,6 +53,8 @@ import {
   repostedEvent,
   repostedId,
   targetId,
+  wallAddress,
+  wallTags,
   ZAP_RECEIPT,
 } from '@/lib/social/notes';
 
@@ -140,11 +144,12 @@ function pageParam(events: NostrEvent[]): number | undefined {
   return events.length === 0 ? undefined : Math.min(...events.map((event) => event.created_at)) - 1;
 }
 
-/** Collapse pack revisions across live data and all pages before applying the per-page author quota. */
+/** Collapse pack and article revisions across live data and all pages before applying the per-page author quota. */
 export function mergeFeedPages(pages: NostrEvent[][], global = false): NostrEvent[] {
-  const current = new Set(latestFeedPacks(pages.flat()).map(pack => pack.event));
+  const all = pages.flat();
+  const current = new Set([...latestFeedPacks(all).map(pack => pack.event), ...latestArticles(all.filter(event => event.kind === ARTICLE_KIND)).map(article => article.event)]);
   return newestFirst(pages.flatMap(page => {
-    const rows = page.filter(event => event.kind !== EMOJI_PACK_KIND || current.has(event));
+    const rows = page.filter(event => (event.kind !== EMOJI_PACK_KIND && event.kind !== ARTICLE_KIND) || current.has(event));
     return global ? tidyGlobal(rows) : rows;
   }));
 }
@@ -162,8 +167,8 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   if (!authors) scopes.push(window);
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
-    // Files come from people one chose or looks at: from everyone they are mostly machine output.
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE] : []), REPOST, EMOJI_PACK_KIND] },
+    // Files, pictures, videos and articles come from people one chose or looks at: from everyone they are mostly machine output.
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE, PICTURE, VIDEO, SHORT_VIDEO, ARTICLE_KIND, THEME_DEFINITION] : []), REPOST, EMOJI_PACK_KIND] },
     { ...scope, kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS },
   ]);
 }
@@ -181,6 +186,7 @@ export function useFeed(mode: FeedMode) {
     [mode, follows.data, user],
   );
 
+  const { early, onEvents } = useEarlyPosts(`${mode}:${user?.pubkey ?? ''}`);
   const query = useInfiniteQuery({
     queryKey: ['social', 'feed', mode, user?.pubkey ?? '', authors, mode === 'global' ? GLOBAL_RELAYS : relays],
     enabled: mode === 'global' || followsKnown,
@@ -189,7 +195,7 @@ export function useFeed(mode: FeedMode) {
       // Global asks for more, since some are filtered out below.
       const filters = feedFilters({ limit: authors ? PAGE_SIZE : PAGE_SIZE * 3, until }, authors);
       if (!filters.length) return { events: [], next: undefined };
-      const events = await queryRelays(nostr, authors ? relays : GLOBAL_RELAYS, filters, signal);
+      const events = await queryRelays(nostr, authors ? relays : GLOBAL_RELAYS, filters, signal, { onEvents: until ? undefined : onEvents });
       const posts = newestFirst(events.filter(event => matchFilters(filters, event)));
       // Page below the window actually consumed, including posts hidden by Global's filters.
       const window = mode === 'global' ? posts : feedWindow(posts, PAGE_SIZE);
@@ -208,10 +214,10 @@ export function useFeed(mode: FeedMode) {
   const stored = useMemo(() => loadStoredFeed(storeName), [storeName]);
   const merged = useMemo(() => {
     const pages = query.data?.pages ?? [];
-    const head = newestFirst([...live.events, ...(pages[0]?.events ?? [])]);
+    const head = newestFirst([...live.events, ...(pages[0]?.events ?? early)]);
     const tail = storedTail(stored, pages.flatMap(page => page.events));
     return mergeFeedPages([head, ...pages.slice(1).map(page => page.events), tail], mode === 'global');
-  }, [live.events, query.data, mode, stored]);
+  }, [live.events, query.data, early, mode, stored]);
   const events = useVisible(useUndeleted(merged, liveRelays));
   const fresh = !!query.data && !query.isPlaceholderData;
   useEffect(() => {
@@ -219,20 +225,34 @@ export function useFeed(mode: FeedMode) {
     const timer = setTimeout(() => saveStoredFeed(storeName, merged), 1000);
     return () => clearTimeout(timer);
   }, [fresh, merged, storeName]);
-  return { ...query, events, followsCount: follows.data?.length ?? 0 };
+  return { ...query, isLoading: query.isLoading && !events.length, isPending: query.isPending && !events.length, events, followsCount: follows.data?.length ?? 0 };
 }
+
+/**
+ * The first relays' posts while the slower ones are still being asked, so a feed opens with the
+ * quickest answer. `key` tells one feed's from another's.
+ */
+export function useEarlyPosts(key: string) {
+  const [early, setEarly] = useState<{ key: string; events: NostrEvent[] }>({ key, events: [] });
+  return {
+    early: early.key === key ? early.events : NO_POSTS,
+    onEvents: (events: NostrEvent[]) => setEarly((current) => ({ key, events: current.key === key ? [...current.events, ...events] : events })),
+  };
+}
+const NO_POSTS: NostrEvent[] = [];
 
 /** One person's posts and reposts. */
 export function useProfileFeed(pubkey: string, repostsOnly = false) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const relays = useSocialRelays(pubkey === user?.pubkey);
+  const { early, onEvents } = useEarlyPosts(`${pubkey}:${repostsOnly}`);
   const query = useInfiniteQuery({
     queryKey: ['social', 'profile-feed', pubkey, repostsOnly, relays],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam: until, signal }) => {
       const filters = feedFilters({ limit: 30, until }, [pubkey], repostsOnly);
-      const events = await queryRelays(nostr, relays, filters, signal);
+      const events = await queryRelays(nostr, relays, filters, signal, { onEvents: until ? undefined : onEvents });
       return feedWindow(newestFirst(events.filter(event => matchFilters(filters, event))), 30);
     },
     getNextPageParam: (last) => pageParam(last),
@@ -240,9 +260,9 @@ export function useProfileFeed(pubkey: string, repostsOnly = false) {
   });
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 60);
   const live = useLiveSocialEvents(relays, feedFilters({ since, limit: 40 }, [pubkey], repostsOnly), 200);
-  const merged = useMemo(() => mergeFeedPages([live.events, ...(query.data?.pages ?? [])]), [live.events, query.data]);
+  const merged = useMemo(() => mergeFeedPages([live.events, ...(query.data?.pages ?? [early.filter((event) => event.pubkey === pubkey)])]), [live.events, query.data, early, pubkey]);
   const events = useVisible(useUndeleted(merged, relays));
-  return { ...query, events };
+  return { ...query, isLoading: query.isLoading && !merged.length, events };
 }
 
 /** Posts and reposts by a set of people, such as a list. */
@@ -640,7 +660,8 @@ export function useSocialNotifications() {
           // Under a thread, voice note, file or community post. Claims about articles and packs
           // that did not check out stay out.
           const { parentId } = replyInfo(event);
-          if (parentId && !event.tags.some(([name, value]) => name === 'A' && SOCIAL_REPOST_KINDS.some(kind => value?.startsWith(kind + ':')))) {
+          if (!parentId && event.tags.some(([name, value]) => name === 'A' && value === wallAddress(owner))) items.push({ event, type: 'mention', actor: event.pubkey });
+          else if (parentId && !event.tags.some(([name, value]) => name === 'A' && SOCIAL_REPOST_KINDS.some(kind => value?.startsWith(kind + ':')))) {
             items.push({ event, type: answered ? 'reply' : 'mention', actor: event.pubkey, targetId: parentId });
           }
         } else items.push({ event, type: 'reply', actor: event.pubkey, addressTarget, comment: contentWarning(event) ? undefined : event.content });
@@ -722,10 +743,15 @@ export function useSocialActions() {
       kind: PUBLIC_MESSAGE, content,
       tags: [...to.map((pubkey) => ['p', pubkey]), ...mentions, ...extraTags, ['expiration', String(Math.floor(Date.now() / 1000) + PUBLIC_MESSAGE_LIFETIME)]],
     });
-    const inboxes = await Promise.all(to.map((pubkey) => queryClient.fetchQuery(dmRelayInfoQueryOptions(nostr, pubkey, discovery)).then((info) => info.nip65Read, () => [])));
+    await sendToInboxes(event, to);
+    return event;
+  }
+
+  /** Also to the relays these people read (NIP-65), where their apps look for it. */
+  async function sendToInboxes(event: NostrEvent, people: string[]) {
+    const inboxes = await Promise.all(people.map((pubkey) => queryClient.fetchQuery(dmRelayInfoQueryOptions(nostr, pubkey, discovery)).then((info) => info.nip65Read, () => [])));
     const relays = uniqueRelays(inboxes.flat()).slice(0, 20);
     if (relays.length) await nostr.event(event, { relays, signal: AbortSignal.timeout(6000) }).catch(() => undefined);
-    return event;
   }
 
   async function publishPost(kind: number, content: string, tags: string[][]) {
@@ -808,6 +834,13 @@ export function useSocialActions() {
       const scope = communityPostTags(community);
       const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === community.pubkey));
       return publish({ kind: COMMENT, content, tags: [...scope, ...mentions, ...extraTags] });
+    },
+    /** A post on someone's wall: a NIP-22 comment on their profile, sent to where they read too. */
+    async wallPost(pubkey: string, content: string, extraTags: string[][] = []) {
+      const mentions = contentTags(content).filter(([name, value]) => !(name === 'p' && value === pubkey));
+      const event = await publish({ kind: COMMENT, content, tags: [...wallTags(pubkey), ...mentions, ...extraTags] });
+      if (pubkey !== user?.pubkey) await sendToInboxes(event, [pubkey]);
+      return event;
     },
     react,
     like: (target: NostrEvent) => react(target, '+', []),

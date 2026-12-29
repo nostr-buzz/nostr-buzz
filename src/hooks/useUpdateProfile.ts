@@ -27,7 +27,7 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient();
 
   return useCallback(
-    async (patch: Record<string, string | boolean | Birthday | undefined>, emojiPack?: readonly CustomEmoji[]): Promise<Record<string, unknown>> => {
+    async (patch: Record<string, string | boolean | Birthday | string[][] | undefined>, emojiPack?: readonly CustomEmoji[]): Promise<Record<string, unknown>> => {
       if (!user) throw new Error(t('You need to be logged in.'));
       const relays = uniqueRelays([...config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url), ...discovery]);
       const events = await nostr.query([{ kinds: [0], authors: [user.pubkey], limit: 1 }], { signal: AbortSignal.timeout(6000), relays });
@@ -45,7 +45,7 @@ export function useUpdateProfile() {
       }
       const next: Record<string, unknown> = { ...base };
       for (const [field, value] of Object.entries(patch)) {
-        if (value) next[field] = value;
+        if (Array.isArray(value) ? value.length : value) next[field] = value;
         else delete next[field];
       }
       if (!next.display_name && typeof next.displayName === 'string' && !('display_name' in patch)) next.display_name = next.displayName;

@@ -1,6 +1,6 @@
-import { Compass, Copy, MessageSquareText, Trophy, UserRound, X, Zap } from 'lucide-react';
+import { Compass, Copy, MessageSquareText, SlidersHorizontal, Trophy, UserRound, X, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { lazy, type ReactElement, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { pageScrollSurface, pageScrollTop } from '@/lib/keptPages';
@@ -10,17 +10,23 @@ import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
+import { HotPosts, TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
 import { SupportInvoiceDialog } from '@/components/wallet/SupportInvoiceDialog';
 import { useBlockedSet } from '@/hooks/useBlockList';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
 import { useHasDiscover } from '@/hooks/useDiscover';
 import { useSupporters } from '@/hooks/useSupporters';
 import { useToast } from '@/hooks/useToast';
 import { SUPPORT_ADDRESS, type Supporter } from '@/lib/social/supporters';
+import { readWidgets } from '@/lib/social/widgets';
 import { displayName } from '@/lib/format';
 import { locale, t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+
+// Most people keep the usual column: the other parts come when asked for.
+const Widget = lazy(() => import('@/components/social/Widgets').then((module) => ({ default: module.Widget })));
+const WidgetsDialog = lazy(() => import('@/components/social/Widgets').then((module) => ({ default: module.WidgetsDialog })));
 
 const number = new Intl.NumberFormat(locale());
 /** Rows shown at first, and added by each "Show more". */
@@ -124,16 +130,60 @@ function SupporterRow({ rank, entry, name, avatar, href, open, onToggle }: {
   </li>;
 }
 
-function SupporterBoard({ discover = false }: { discover?: boolean }) {
+/** The ranking. `opened` is the supporter whose message is open. */
+function SupporterRanking({ opened, setOpened }: { opened?: string; setOpened: (key: string | undefined) => void }) {
   const board = useSupporters();
   const entries = board.data?.supporters ?? [];
   const blocked = useBlockedSet();
   const profiles = useContactProfiles(entries.flatMap(({ pubkey }) => pubkey && !blocked.has(pubkey) ? [pubkey] : []));
   const byKey = new Map(profiles.data?.map(person => [person.pubkey, person]));
   const [shown, setShown] = useState(PAGE);
+  return <section aria-label={t('Top 100 supporters')}>
+      <h2 className="mb-2 flex items-center gap-2 px-1.5 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
+      {board.isError && <div role="status" className="flex items-center justify-between gap-2 px-1.5 text-sm text-muted-foreground">
+        {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
+      </div>}
+      {board.isPending ? <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-1">
+        {[1, 2, 3].map(row => <div key={row} className="flex min-h-14 items-center gap-2.5 px-1.5">
+          <Skeleton className="size-6 rounded-full" /><Skeleton className="size-9 rounded-full" />
+          <div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3 w-16" /></div>
+        </div>)}
+      </div> : board.data && !entries.length ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+        {t('No supporters yet.')}
+      </p> : <>
+        <ol className="space-y-0.5">
+          {entries.slice(0, shown).map((entry, i) => {
+            const { pubkey, sats } = entry;
+            const key = pubkey === null ? 'anon:' + entry.id : pubkey;
+            if (pubkey && blocked.has(pubkey)) return <li key={key} className="flex min-h-12 items-center gap-2.5 px-1.5 text-xs text-muted-foreground">
+              <span className="w-6 text-center tabular-nums">{number.format(i + 1)}</span>
+              <span className="flex-1">{t('Blocked')}</span><span className="tabular-nums">{tf('{n} sats', { n: number.format(sats) })}</span>
+            </li>;
+            const person = pubkey ? byKey.get(pubkey) : undefined;
+            return <SupporterRow key={key} rank={i + 1} entry={entry}
+              open={opened === key} onToggle={() => setOpened(opened === key ? undefined : key)}
+              href={pubkey ? '/' + nip19.npubEncode(pubkey) : undefined}
+              name={pubkey ? <ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /> : t('Anonymous')}
+              avatar={pubkey
+                ? <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-9" />
+                : <span className="grid size-9 place-items-center rounded-full bg-muted text-muted-foreground"><UserRound aria-hidden="true" className="size-4" /></span>} />;
+          })}
+        </ol>
+        {entries.length > shown && <Button variant="ghost" size="sm" className="mt-1 w-full rounded-full text-muted-foreground" onClick={() => setShown(shown + MORE)}>
+          {t('Show more')}
+        </Button>}
+      </>}
+    </section>;
+}
+
+function SupporterBoard({ discover = false }: { discover?: boolean }) {
+  const board = useSupporters();
   const [opened, setOpened] = useState<string>();
   // The side column shows the ranking and the suggestions in turn, a minute each.
-  const turns = useHasDiscover() && discover;
+  const widgets = readWidgets(useChatSettings().settings.sideWidgets);
+  const hasDiscover = useHasDiscover();
+  const turns = discover && !widgets.length && hasDiscover;
+  const [choosing, setChoosing] = useState(false);
   const [chosen, setChosen] = useState<View>('supporters');
   const [fading, setFading] = useState(false);
   const fade = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -169,54 +219,31 @@ function SupporterBoard({ discover = false }: { discover?: boolean }) {
           className="h-full origin-left rounded-full bg-primary/70 motion-safe:animate-[board-turn_60s_linear_both] group-hover/turn:[animation-play-state:paused] group-has-[:focus-visible]/turn:[animation-play-state:paused] data-paused:[animation-play-state:paused] rtl:origin-right" />
       </div>
     </div>}
-    <div id={turns ? `${tabs}-panel` : undefined} role={turns ? 'tabpanel' : undefined} aria-labelledby={turns ? `${tabs}-${view}` : undefined}
+    {discover && widgets.length > 0 ? widgets.map((id) => id === 'supporters'
+      ? <SupporterRanking key={id} opened={opened} setOpened={setOpened} />
+      : <Suspense key={id} fallback={<Skeleton className="h-40 w-full rounded-2xl" />}><Widget id={id} /></Suspense>)
+    : <div id={turns ? `${tabs}-panel` : undefined} role={turns ? 'tabpanel' : undefined} aria-labelledby={turns ? `${tabs}-${view}` : undefined}
       className={cn('space-y-5 motion-safe:transition-opacity motion-safe:duration-300', fading ? 'opacity-0' : 'opacity-100')}>
-    {view === 'discover' ? <><WhoToFollow /><TrendingNow /></> : <section aria-label={t('Top 100 supporters')}>
-      <h2 className="mb-2 flex items-center gap-2 px-1.5 font-display text-base font-bold"><Trophy aria-hidden="true" className="size-4 text-amber-700 dark:text-amber-400" />{t('Top 100 supporters')}</h2>
-      {board.isError && <div role="status" className="flex items-center justify-between gap-2 px-1.5 text-sm text-muted-foreground">
-        {t('Could not update the ranking.')}<Button size="sm" variant="ghost" onClick={() => void board.refetch()}>{t('Try again')}</Button>
-      </div>}
-      {board.isPending ? <div role="group" aria-busy="true" aria-label={t('Loading')} className="space-y-1">
-        {[1, 2, 3].map(row => <div key={row} className="flex min-h-14 items-center gap-2.5 px-1.5">
-          <Skeleton className="size-6 rounded-full" /><Skeleton className="size-9 rounded-full" />
-          <div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3 w-16" /></div>
-        </div>)}
-      </div> : board.data && !entries.length ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-        {t('No supporters yet.')}
-      </p> : <>
-        <ol className="space-y-0.5">
-          {entries.slice(0, shown).map((entry, i) => {
-            const { pubkey, sats } = entry;
-            const key = pubkey === null ? 'anon:' + entry.id : pubkey;
-            if (pubkey && blocked.has(pubkey)) return <li key={key} className="flex min-h-12 items-center gap-2.5 px-1.5 text-xs text-muted-foreground">
-              <span className="w-6 text-center tabular-nums">{number.format(i + 1)}</span>
-              <span className="flex-1">{t('Blocked')}</span><span className="tabular-nums">{tf('{n} sats', { n: number.format(sats) })}</span>
-            </li>;
-            const person = pubkey ? byKey.get(pubkey) : undefined;
-            return <SupporterRow key={key} rank={i + 1} entry={entry}
-              open={opened === key} onToggle={() => setOpened(opened === key ? undefined : key)}
-              href={pubkey ? '/' + nip19.npubEncode(pubkey) : undefined}
-              name={pubkey ? <ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /> : t('Anonymous')}
-              avatar={pubkey
-                ? <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-9" />
-                : <span className="grid size-9 place-items-center rounded-full bg-muted text-muted-foreground"><UserRound aria-hidden="true" className="size-4" /></span>} />;
-          })}
-        </ol>
-        {entries.length > shown && <Button variant="ghost" size="sm" className="mt-1 w-full rounded-full text-muted-foreground" onClick={() => setShown(shown + MORE)}>
-          {t('Show more')}
-        </Button>}
-      </>}
-    </section>}
-    </div>
+    {view === 'discover' ? <><WhoToFollow /><HotPosts /><TrendingNow /></> : <SupporterRanking opened={opened} setOpened={setOpened} />}
+    </div>}
+    {discover && <>
+      <Button type="button" variant="ghost" size="sm" className="w-full rounded-full text-muted-foreground" onClick={() => setChoosing(true)}><SlidersHorizontal aria-hidden="true" /> {t('Customize')}</Button>
+      {choosing && <Suspense fallback={null}><WidgetsDialog open onOpenChange={setChoosing} /></Suspense>}
+    </>}
   </div>;
 }
 
-export function SocialSidebar() {
+/** The column beside a page on wide screens, scrolling on its own. */
+export function SideColumn({ label, children }: { label: string; children: ReactNode }) {
   // The rail fits in the aside's padding. Changing its content width here can
   // resize the QR and repeatedly switch the ranking between fitting and overflowing.
   return <ScrollArea asChild className="overlay-rail sticky top-[env(safe-area-inset-top)] max-h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-64 shrink-0 self-start xl:w-80">
-    <aside aria-label={t('Supporters')} className="space-y-5 overscroll-y-contain px-4 py-5 xl:px-5"><SupporterBoard discover /></aside>
+    <aside aria-label={label} className="look-panel space-y-5 overscroll-y-contain px-4 py-5 xl:px-5">{children}</aside>
   </ScrollArea>;
+}
+
+export function SocialSidebar() {
+  return <SideColumn label={t('Supporters')}><SupporterBoard discover /></SideColumn>;
 }
 
 /** The supporters board in a sheet. `children` is what opens it; a round trophy button by default. */

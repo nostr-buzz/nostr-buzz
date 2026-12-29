@@ -155,10 +155,11 @@ To update one, put a newer commit there.
 [imgproxy](https://github.com/imgproxy/imgproxy) fetches the original, resizes it and turns it
 into WebP (animated pictures stay animated), and nginx (`imgcache`) keeps each result for 30 days
 in `data/imgcache` (4 GB at most, oldest dropped first). The app asks for
-`/img/unsafe/<preset>/<base64url of the original link>.webp` with one of two presets:
+`/img/unsafe/<preset>/<base64url of the original link>.webp` with one of these presets:
 
 - `avatar`: 256 x 256, cropped to fill.
 - `photo`: fits in 1280 x 2560, never enlarged.
+- `tiny`: fits in 32 x 64, one frame. Shown blurred while the photo loads.
 
 Only these presets work, and only `https://` links to public addresses: private, loopback and
 link-local addresses are refused, as are files over 30 MB or 50 megapixels (all frames of an

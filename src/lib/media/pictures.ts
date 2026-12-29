@@ -2,11 +2,11 @@ import { PUSH_SERVER } from '@/lib/push/client';
 
 /**
  * Smaller pictures from our own server (deploy/server/README.md, "Pictures"): it fetches the
- * original, resizes it to one of two sizes and sends WebP (animations stay animated), so a feed
- * downloads tens of kilobytes instead of whole camera photos. When it can't, the app loads the
- * original (lib/media/blobs.ts).
+ * original, resizes it and sends WebP (animations stay animated), so a feed downloads tens of
+ * kilobytes instead of whole camera photos. 'tiny' is a still of a few hundred bytes, shown
+ * blurred meanwhile. When it can't, the app loads the original (lib/media/blobs.ts).
  */
-export type PictureSize = 'avatar' | 'photo';
+export type PictureSize = 'avatar' | 'photo' | 'tiny';
 
 /** KLIPY's rules forbid copies of its GIFs, so they always load from KLIPY itself. */
 const KLIPY = /^static\d*\.klipy\.com$/i;
@@ -29,5 +29,5 @@ export function resizedPictureUrl(url: string, size: PictureSize): string | unde
     return undefined;
   }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || KLIPY.test(parsed.hostname)) return undefined;
-  return `${PUSH_SERVER}/img/unsafe/${size}/${base64url(parsed.href)}.webp`;
+  return `${PUSH_SERVER}/img/unsafe/${size}/${base64url(parsed.href)}.${size === 'tiny' ? 'jpg' : 'webp'}`;
 }

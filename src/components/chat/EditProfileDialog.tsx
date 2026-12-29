@@ -1,4 +1,4 @@
-import { Camera, Loader2, X } from 'lucide-react';
+import { Camera, Loader2, Plus, X } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -20,7 +20,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { profileExtras, readBirthday } from '@/lib/profileExtras';
+import { MAX_FIELDS, profileExtras, readBirthday } from '@/lib/profileExtras';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -136,6 +136,13 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     return { bot, year: String(birthday?.year ?? ''), month: String(birthday?.month ?? ''), day: String(birthday?.day ?? '') };
   });
   const [extras, setExtras] = useState(initialExtras);
+  const [initialLines] = useState(() => profileExtras(author.data?.event).fields.map((line, id) => ({ ...line, id })));
+  const [lines, setLines] = useState(initialLines);
+  const nextLine = useRef(initialLines.length);
+  const written = lines.map(({ label, value }) => [label.trim(), value.trim()]);
+  const linesChanged = JSON.stringify(written) !== JSON.stringify(initialLines.map(({ label, value }) => [label, value]));
+  // A line needs both parts; one with neither is left out.
+  const badLines = written.some(([label, value]) => !label !== !value);
   const [uploading, setUploading] = useState<Record<ImageField, boolean>>({ picture: false, banner: false });
   // Shown at once while the upload runs.
   const [previews, setPreviews] = useState<Partial<Record<ImageField, string>>>({});
@@ -150,7 +157,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
   // Every part written must be part of a real date.
   const badBirthday = !!born && (['year', 'month', 'day'] as const).some((part) => !!extras[part] && birthday?.[part] !== Number(extras[part]));
   const dirty = FIELDS.some((field) => form[field].trim() !== initial[field].trim())
-    || (['bot', 'year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]);
+    || (['bot', 'year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) || linesChanged;
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   if (!user) return null;
@@ -161,7 +168,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     lud16: form.lud16.trim() && !ADDRESS.test(form.lud16.trim()) ? t('Use the form you@wallet.com') : undefined,
     nip05: form.nip05.trim() && !ADDRESS.test(form.nip05.trim()) ? t('Use the form you@yourdomain.com') : undefined,
   };
-  const hasErrors = badBirthday || Object.values(errors).some(Boolean);
+  const hasErrors = badBirthday || badLines || Object.values(errors).some(Boolean);
   const busy = saving || uploading.picture || uploading.banner;
 
   const set = (field: Field) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -207,6 +214,7 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         // Left alone unless changed here: another app may keep more in them.
         ...(extras.bot !== initialExtras.bot && { bot: extras.bot }),
         ...((['year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) && { birthday }),
+        ...(linesChanged && { fields: written.filter(([label]) => label) }),
       }, emojiPack);
       toast({ title: t('Profile saved') });
       onSaved();
@@ -316,6 +324,26 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
                 ))}
               </div>
               <p className={cn('mt-1 text-xs', badBirthday ? 'text-destructive' : 'text-muted-foreground')}>{badBirthday ? t('This is not a date.') : t('Everyone can see it. The year is optional.')}</p>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">{t('More about you')}</legend>
+              <div className="space-y-2">
+                {lines.map((line) => {
+                  const change = (part: 'label' | 'value') => (event: ChangeEvent<HTMLInputElement>) =>
+                    setLines((current) => current.map((other) => other.id === line.id ? { ...other, [part]: event.target.value } : other));
+                  const missing = !line.label.trim() !== !line.value.trim();
+                  return (
+                    <div key={line.id} className="flex gap-2">
+                      <Input value={line.label} maxLength={60} dir="auto" placeholder={t('Label')} aria-label={t('Label')} aria-invalid={missing && !line.label.trim()} className="h-11 w-1/3 rounded-xl" onChange={change('label')} />
+                      <Input value={line.value} maxLength={500} dir="auto" placeholder={t('Text or link')} aria-label={t('Text or link')} aria-invalid={missing && !line.value.trim()} className="h-11 min-w-0 flex-1 rounded-xl" onChange={change('value')} />
+                      <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Remove')} onClick={() => setLines((current) => current.filter((other) => other.id !== line.id))}><X /></Button>
+                    </div>
+                  );
+                })}
+                {lines.length < MAX_FIELDS && (
+                  <Button type="button" variant="outline" className="h-11 rounded-full" onClick={() => setLines((current) => [...current, { id: nextLine.current++, label: '', value: '' }])}><Plus /> {t('Add a line')}</Button>
+                )}
+              </div>
             </fieldset>
             <label className="flex min-h-11 items-center justify-between gap-4 text-sm font-medium">
               {t('This is a bot')}

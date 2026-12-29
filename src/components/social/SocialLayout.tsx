@@ -102,7 +102,8 @@ function watchRightColumn(notify: () => void) {
   return () => media.removeEventListener('change', notify);
 }
 
-export function SocialLayout({ children }: { children?: ReactNode }) {
+/** `aside` takes the place of the usual side column on wide screens. */
+export function SocialLayout({ children, aside }: { children?: ReactNode; aside?: ReactNode }) {
   const { user } = useCurrentUser();
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   // Phones never show the rail: leaving it out spares its menus every render and every switch.
@@ -179,15 +180,15 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
   };
 
   return (
-    <div className="safe-sides min-h-dvh bg-background text-foreground">
+    <div className="look-through safe-sides min-h-dvh bg-background text-foreground">
       <div className="mx-auto flex max-w-7xl justify-center">
         {/* The logo, the post button and the account stay put; only the links between them scroll. */}
-        {showRail && <aside aria-label={t('Hive sidebar')} className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
+        {showRail && <aside aria-label={t('Hive sidebar')} className="look-panel sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top)-var(--safe-bottom))] w-20 shrink-0 self-start flex-col py-4 md:flex xl:w-60">
           <button type="button" onClick={() => content.current?.focus({ preventScroll: true })}
             className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:start-2 focus-visible:top-2 focus-visible:z-20 focus-visible:w-max focus-visible:rounded-xl focus-visible:bg-background focus-visible:px-4 focus-visible:py-3 focus-visible:ring-2 focus-visible:ring-ring">
             {t('Skip to content')}
           </button>
-          <AppSwitcher current="social" compactBelow="xl" className="mx-3 mb-4 min-h-11 shrink-0 justify-center xl:mx-4 xl:self-start" />
+          <AppSwitcher current="social" compactBelow="xl" className="mx-3 mb-4 min-h-11 shrink-0 justify-center rounded-xl xl:mx-4 xl:self-start" />
           <ScrollArea asChild className="overlay-rail flex-1">
             <nav ref={navList} aria-label={t('Hive')} className="scroll-fade-y overscroll-y-contain px-3 xl:px-4">
               {/* One highlight that slides to the current section, in place of a background per link. */}
@@ -224,7 +225,7 @@ export function SocialLayout({ children }: { children?: ReactNode }) {
             </div>
           )}
         </main>
-        {wide && <SocialSidebar />}
+        {wide && (aside ?? <SocialSidebar />)}
       </div>
 
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} />

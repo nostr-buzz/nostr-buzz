@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellOff, BellRing, Bot, Copy, Flag, ListPlus, MessageCircle, MessageSquare, MoreHorizontal, Quote, Repeat2, Share, Tag, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
+import { Ban, Bell, BellOff, BellRing, Bot, ChartNoAxesColumn, Clapperboard, Copy, FileText, Flag, Image as ImageIcon, ListPlus, type LucideIcon, MessageCircle, MessagesSquare, MessageSquare, Mic, MoreHorizontal, Quote, Repeat2, Share, Tag, Target, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -16,6 +16,7 @@ import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ProfileHoverCard } from '@/components/social/ProfileHoverCard';
 import { PostShareSheet } from '@/components/social/ShareSheet';
 import { EngagementSummary } from '@/components/social/EngagementSummary';
+import { FeedLine } from '@/components/social/FeedLine';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { ExternalIds } from '@/components/social/ExternalId';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
@@ -57,8 +58,8 @@ import { isDrawnKind } from '@/lib/social/drawnKinds';
 import { bridgedFrom } from '@/lib/social/externalIds';
 import { provenWork } from '@/lib/proofOfWork';
 import { isLibraryKind } from '@/lib/social/library';
-import { imetaMedia, mediaPostText } from '@/lib/social/media';
-import { isProtected, parseVoiceNote, threadAnswerTo, threadTitle } from '@/lib/social/postKinds';
+import { imetaMedia, mediaPostText, PICTURE, SHORT_VIDEO, VIDEO } from '@/lib/social/media';
+import { FILE, isProtected, parseVoiceNote, THREAD, threadAnswerTo, threadTitle, VOICE } from '@/lib/social/postKinds';
 import { PostAttachment } from '@/components/social/PostAttachment';
 import { PollView } from '@/components/social/Poll';
 import { GoalView } from '@/components/social/Goal';
@@ -91,6 +92,10 @@ interface PostCardProps {
   variant?: 'feed' | 'focus';
   /** Draw a line down from the avatar to the next post (thread context). */
   threadLine?: boolean;
+  /** Among replies: the text stays beside the avatar, so the lines between posts read as a tree. */
+  inThread?: boolean;
+  /** Say above the card what kind of post it is, when it is not a plain one. */
+  labelled?: boolean;
   relayHints?: string[];
   /** Leave out the community a post was made in (on that community's own page). */
   hideCommunity?: boolean;
@@ -110,6 +115,23 @@ function StandalonePost(props: PostCardProps) {
   return <PostContent {...props} stats={stats} />;
 }
 
+const KIND_LINES: Record<number, { Icon: LucideIcon; label: string }> = {
+  [POLL]: { Icon: ChartNoAxesColumn, label: t('Poll') },
+  [ZAP_GOAL]: { Icon: Target, label: t('Zap goal') },
+  [THREAD]: { Icon: MessagesSquare, label: t('Thread') },
+  [VOICE]: { Icon: Mic, label: t('Voice note') },
+  [FILE]: { Icon: FileText, label: t('File') },
+  [PICTURE]: { Icon: ImageIcon, label: t('Photos') },
+  [VIDEO]: { Icon: Clapperboard, label: t('Video') },
+  [SHORT_VIDEO]: { Icon: Clapperboard, label: t('Video') },
+};
+
+/** A small line above a post that is not a plain one: a poll, a voice note, photos. */
+function PostKindLine({ event }: { event: NostrEvent }) {
+  const line = KIND_LINES[event.kind];
+  return line ? <FeedLine icon={<line.Icon />}>{line.label}</FeedLine> : null;
+}
+
 /** The community a post was made in, linked to its page. */
 function CommunityTag({ address }: { address: string }) {
   const part = parseCommunityAddress(address);
@@ -126,7 +148,7 @@ function CommunityTag({ address }: { address: string }) {
   );
 }
 
-function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = [], hideCommunity }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
+function PostContent({ event, stats, variant = 'feed', threadLine, inThread, labelled, relayHints = [], hideCommunity }: PostCardProps & { stats: ReturnType<typeof usePostStats> }) {
   const navigate = useNavigate();
   const author = useAuthor(event.pubkey);
   const client = useQueryClient();
@@ -176,6 +198,84 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
     else navigate(path);
   };
 
+  // The replies of a thread keep their text beside the avatar; everywhere else it goes below.
+  const beside = !focus && (!!threadLine || !!inThread);
+  const address = verified && metadata?.nip05 ? prettyNip05(metadata.nip05) : undefined;
+  const avatar = <StoryAvatar pubkey={event.pubkey} metadata={metadata} emojiTags={author.data?.event?.tags} className={focus ? 'size-12' : 'size-10'} />;
+  const authorName = (
+    <ProfileHoverCard pubkey={event.pubkey}>
+      <Link to={`/${npub}`} className="min-w-0 shrink truncate font-bold hover:underline" dir="auto">
+        <ProfileEmojiText text={displayName(event.pubkey, metadata)} tags={author.data?.event?.tags ?? []} />
+      </Link>
+    </ProfileHoverCard>
+  );
+  const bot = profileExtras(author.data?.event).bot && <Bot className="size-4 shrink-0 text-muted-foreground" aria-label={t('Bot')} />;
+  const time = <RelativeTime seconds={event.created_at} short className="shrink-0 text-muted-foreground hover:underline" />;
+  const menu = <PostMenu event={event} relayHints={relayHints} className="ms-auto shrink-0" />;
+
+  const body = (
+    <>
+      {!hideCommunity && community && <CommunityTag address={community} />}
+      {event.kind === PUBLIC_MESSAGE && <p className="text-sm text-muted-foreground">{t('Public message')}</p>}
+      {replyTo && (
+        <p className="text-sm text-muted-foreground">
+          {t('Replying to')}{' '}
+          <Link to={`/${nip19.npubEncode(replyTo)}`} className="text-amber-700 hover:underline dark:text-amber-400">
+            @<AuthorName pubkey={replyTo} />
+          </Link>
+        </p>
+      )}
+
+      {warning && !revealed ? (
+        <button
+          type="button"
+          onClick={() => setRevealed(true)}
+          className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-start text-sm text-muted-foreground hover:bg-accent/50"
+        >
+          <span className="font-semibold text-foreground">{warning}</span> {t('· Show')}
+        </button>
+      ) : (
+        <>
+        {title && <p dir="auto" className={cn('mt-0.5 font-semibold break-words', focus ? 'text-xl' : 'text-base')}>{title}</p>}
+        {!voice && !thing && <MessageText
+          content={mediaPost?.text ?? postText(event)} emojiTags={event.tags}
+          imageUrls={media.images}
+          videoUrls={media.videos}
+          posters={media.posters}
+          mediaSizes={media.sizes}
+          mediaAlts={media.alts}
+          mediaLayout="grid"
+          hashtags
+          clamp={!focus}
+          renderQuote={(quote) => <QuoteCard quote={quote} />}
+          className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
+        />}
+        <PostAttachment event={event} focus={focus} />
+        {!thing && <ExternalIds event={event} />}
+        </>
+      )}
+      {(!warning || revealed) && !voice && !thing && <PostTranslation text={postText(event)} />}
+      {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
+      {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
+
+      {focus && !thing && <PostLabels event={event} />}
+      {focus && (
+        <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
+          <RelativeTime seconds={event.created_at} />
+          {madeWithOurClient(event.tags) && <> · {tf('via {client}', { client: 'nostr.buzz' })}</>}
+          {isProtected(event) && <> · {t('Protected')}</>}
+          {bridged && <> · <a href={bridged.href} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">{tf('From {name}', { name: bridged.network })}</a></>}
+          {work > 0 && <> · <span title={t('This post took computing time to make, which keeps spam away.')}>{tf('Proof of work {n}', { n: work })}</span></>}
+        </p>
+      )}
+      {focus && <EngagementSummary stats={postStats} />}
+
+      {/* Unknown (undefined) until the author's profile arrives. */}
+      <PostActions event={event} path={path} focus={focus} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event) || (author.isPending ? undefined : false)} />
+      {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
+    </>
+  );
+
   return (
     <article
       onClick={open}
@@ -192,94 +292,46 @@ function PostContent({ event, stats, variant = 'feed', threadLine, relayHints = 
           className="pointer-events-none absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
         />
       )}
-      <div className="flex gap-3 px-4 py-3">
-        <div className="flex shrink-0 flex-col items-center">
-          <StoryAvatar pubkey={event.pubkey} metadata={metadata} emojiTags={author.data?.event?.tags} className={focus ? 'size-12' : 'size-10'} />
-          {threadLine && <span className="mt-1 w-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
-            {/* The name keeps its room; the address gives way first. */}
-            <ProfileHoverCard pubkey={event.pubkey}>
-              <Link to={`/${npub}`} className="min-w-0 shrink truncate font-bold hover:underline" dir="auto">
-                <ProfileEmojiText text={displayName(event.pubkey, metadata)} tags={author.data?.event?.tags ?? []} />
-              </Link>
-            </ProfileHoverCard>
-            {verified && metadata?.nip05 && (
-              <span className="min-w-0 shrink-[4] truncate text-muted-foreground" dir="ltr">{prettyNip05(metadata.nip05)}</span>
-            )}
-            {profileExtras(author.data?.event).bot && <Bot className="size-4 shrink-0 text-muted-foreground" aria-label={t('Bot')} />}
-            {!focus && (
-              <>
-                <span className="shrink-0 text-muted-foreground" aria-hidden="true">
-                  ·
-                </span>
-                <RelativeTime seconds={event.created_at} short className="shrink-0 text-muted-foreground hover:underline" />
-              </>
-            )}
-            <PostMenu event={event} relayHints={relayHints} className="ms-auto shrink-0" />
+      {labelled && <PostKindLine event={event} />}
+      {beside ? (
+        <div className="flex gap-3 px-4 py-3">
+          <div className="flex shrink-0 flex-col items-center">
+            {avatar}
+            {threadLine && <span className="mt-1 w-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
           </div>
-
-          {!hideCommunity && community && <CommunityTag address={community} />}
-          {event.kind === PUBLIC_MESSAGE && <p className="text-sm text-muted-foreground">{t('Public message')}</p>}
-          {replyTo && (
-            <p className="text-sm text-muted-foreground">
-              {t('Replying to')}{' '}
-              <Link to={`/${nip19.npubEncode(replyTo)}`} className="text-amber-700 hover:underline dark:text-amber-400">
-                @<AuthorName pubkey={replyTo} />
-              </Link>
-            </p>
-          )}
-
-          {warning && !revealed ? (
-            <button
-              type="button"
-              onClick={() => setRevealed(true)}
-              className="mt-2 w-full rounded-xl border border-dashed px-4 py-3 text-start text-sm text-muted-foreground hover:bg-accent/50"
-            >
-              <span className="font-semibold text-foreground">{warning}</span> {t('· Show')}
-            </button>
-          ) : (
-            <>
-            {title && <p dir="auto" className={cn('mt-0.5 font-semibold break-words', focus ? 'text-xl' : 'text-base')}>{title}</p>}
-            {!voice && !thing && <MessageText
-              content={mediaPost?.text ?? postText(event)} emojiTags={event.tags}
-              imageUrls={media.images}
-              videoUrls={media.videos}
-              posters={media.posters}
-              mediaSizes={media.sizes}
-              mediaAlts={media.alts}
-              mediaLayout="grid"
-              hashtags
-              clamp={!focus}
-              renderQuote={(quote) => <QuoteCard quote={quote} />}
-              className={cn('mt-0.5 leading-normal', focus ? 'text-lg' : 'text-[15px]')}
-            />}
-            <PostAttachment event={event} focus={focus} />
-            {!thing && <ExternalIds event={event} />}
-            </>
-          )}
-          {(!warning || revealed) && !voice && !thing && <PostTranslation text={postText(event)} />}
-          {event.kind === POLL && (!warning || revealed) && <PollView event={event} />}
-          {event.kind === ZAP_GOAL && (!warning || revealed) && <GoalView event={event} live={focus} />}
-
-          {focus && !thing && <PostLabels event={event} />}
-          {focus && (
-            <p className="mt-3 border-b pb-3 text-sm text-muted-foreground">
-              <RelativeTime seconds={event.created_at} />
-              {madeWithOurClient(event.tags) && <> · {tf('via {client}', { client: 'nostr.buzz' })}</>}
-              {isProtected(event) && <> · {t('Protected')}</>}
-              {bridged && <> · <a href={bridged.href} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">{tf('From {name}', { name: bridged.network })}</a></>}
-              {work > 0 && <> · <span title={t('This post took computing time to make, which keeps spam away.')}>{tf('Proof of work {n}', { n: work })}</span></>}
-            </p>
-          )}
-          {focus && <EngagementSummary stats={postStats} />}
-
-          {/* Unknown (undefined) until the author's profile arrives. */}
-          <PostActions event={event} path={path} focus={focus} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event) || (author.isPending ? undefined : false)} />
-          {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
+              {/* The name keeps its room; the address gives way first. */}
+              {authorName}
+              {address && <span className="min-w-0 shrink-[4] truncate text-muted-foreground" dir="ltr">{address}</span>}
+              {bot}
+              <span className="shrink-0 text-muted-foreground" aria-hidden="true">·</span>
+              {time}
+              {menu}
+            </div>
+            {body}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="px-4 py-3">
+          {/* Two lines beside the photo; the text and pictures below have the card's whole width. */}
+          <div className="mb-2 flex items-center gap-3">
+            {avatar}
+            <div className="min-w-0 flex-1 leading-5">
+              <div className="flex min-w-0 items-center gap-1 text-[15px]">{authorName}{bot}</div>
+              {(address || !focus) && (
+                <div className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+                  {address && <span className="min-w-0 truncate" dir="ltr">{address}</span>}
+                  {address && !focus && <span className="shrink-0" aria-hidden="true">·</span>}
+                  {!focus && time}
+                </div>
+              )}
+            </div>
+            {menu}
+          </div>
+          {body}
+        </div>
+      )}
     </article>
   );
 }

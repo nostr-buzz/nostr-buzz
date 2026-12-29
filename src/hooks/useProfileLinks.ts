@@ -22,7 +22,7 @@ export function useProfileLinks(pubkey: string) {
     queryFn: async ({ signal }) => newestVersions((await queryRelays(nostr, relays, [
       { kinds: [LINKED_ACCOUNTS, PAYMENT_TARGETS], authors: [pubkey], limit: 4 },
       { kinds: [USER_STATUS], authors: [pubkey], '#d': ['general', 'music'], limit: 4 },
-    ], signal)).filter((event) => event.pubkey === pubkey && verifyEvent(event))),
+    ], signal, { grace: 600 })).filter((event) => event.pubkey === pubkey && verifyEvent(event))),
   });
   const events = query.data ?? [];
   const now = nowSeconds();

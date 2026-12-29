@@ -136,6 +136,7 @@
   /* The app has its own dark theme: `only` keeps phone browsers from darkening the light one. */
   color-scheme: only light;
   --radius: 0.75rem;
+  --comb-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34' fill='none' stroke='%23fff' stroke-opacity='0.45' stroke-width='2'/%3E%3C/svg%3E");
 
   --background: hsl(40 33% 98%);
   --foreground: hsl(24 10% 10%);
@@ -295,6 +296,12 @@
   --bubble-meta: oklch(0.8 0.03 var(--hue));
 }
 
+/* A look with a picture (lib/themeStage): the page is clear, the column people read is covered with the
+   look's own colour, and what stands beside it keeps a panel of its own. */
+:root[data-backdrop] :is(body, .look-through) { background-color: transparent; }
+:root[data-backdrop] .social-viewport { background-color: color-mix(in oklab, var(--background) var(--look-surface, 86%), transparent); }
+:root[data-backdrop] .look-panel { background-color: color-mix(in oklab, var(--background) 90%, transparent); }
+
 /* Pure black in the dark theme: an OLED screen switches those pixels off. */
 :root[data-true-black].dark {
   --background: hsl(0 0% 0%);
@@ -351,7 +358,7 @@
 
 @layer components {
   .page-tabs {
-    @apply flex min-w-0 shrink-0 items-stretch gap-1;
+    @apply relative flex min-w-0 shrink-0 items-stretch gap-1;
   }
 
   .page-tabs > :is(a, button) {
@@ -370,6 +377,30 @@
 
   .page-tabs > :is([aria-current="page"], [aria-selected="true"], [aria-checked="true"])::after {
     @apply opacity-100;
+  }
+
+  /* Where the browser can (CSS anchors), one line slides between the tabs instead. */
+  @supports (anchor-name: --tab) and (anchor-scope: --tab) {
+    .page-tabs {
+      anchor-scope: --tab;
+    }
+
+    .page-tabs > :is(a, button)::after {
+      content: none;
+    }
+
+    .page-tabs > :is([aria-current="page"], [aria-selected="true"], [aria-checked="true"]) {
+      anchor-name: --tab;
+    }
+
+    .page-tabs::after {
+      @apply pointer-events-none absolute h-0.5 rounded-full bg-foreground motion-safe:transition-[left,width] motion-safe:duration-200;
+      content: "";
+      position-anchor: --tab;
+      bottom: anchor(bottom, -100px);
+      left: anchor(left, 0px);
+      width: anchor-size(width, 0px);
+    }
   }
 
   /* The article being written looks like the article being read (ArticleMarkdown). */

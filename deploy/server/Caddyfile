@@ -62,8 +62,8 @@ nostr.buzz {
 	# People get the app, and so do these if the push server can't answer.
 	@card {
 		method GET HEAD
-		path_regexp ^/(npub|nprofile|note|nevent|naddr)1[02-9ac-hj-np-z]+$
-		header_regexp User-Agent (?i)(telegrambot|twitterbot|facebookexternalhit|facebot|whatsapp|slackbot|discordbot|linkedinbot|skypeuripreview|redditbot|pinterestbot|vkshare|viber|mastodon|cardyb|embedly|iframely)
+		path_regexp ^/((npub|nprofile|note|nevent|naddr)1[02-9ac-hj-np-z]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+)$
+		header_regexp User-Agent (?i)(telegrambot|twitterbot|facebookexternalhit|facebot|whatsapp|slackbot|discordbot|linkedinbot|skypeuripreview|redditbot|pinterestbot|vkshare|viber|mastodon|cardyb|embedly|iframely|google-pagerenderer|synapse|applebot|duckduckbot|snapchat|flipboard|tumblr|bitlybot|nuzzel|xing-contenttabreceiver)
 	}
 	handle @card {
 		rewrite * /share-card{uri}

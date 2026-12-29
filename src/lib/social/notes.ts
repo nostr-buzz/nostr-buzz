@@ -24,8 +24,10 @@ const HEX64 = /^[0-9a-f]{64}$/;
 /** NIP-88 polls and NIP-75 goals, named here because their files build on this one. */
 const POLL_KIND = 1068;
 const GOAL_KIND = 9041;
+/** NIP-68 pictures and NIP-71 videos, for the same reason. */
+export const MEDIA_POSTS = [20, 21, 22];
 /** Posts that are not plain notes: a repost of one is a generic repost (NIP-18, kind 16). */
-const OTHER_POSTS: ReadonlySet<number> = new Set([POLL_KIND, GOAL_KIND, THREAD, VOICE, VOICE_REPLY, FILE]);
+const OTHER_POSTS: ReadonlySet<number> = new Set([POLL_KIND, GOAL_KIND, THREAD, VOICE, VOICE_REPLY, FILE, ...MEDIA_POSTS]);
 /** What feeds draw as a post card. */
 export const isPostKind = (kind: number): boolean => kind === NOTE || OTHER_POSTS.has(kind);
 /** The `k` of generic reposts this app can show. */
@@ -238,6 +240,15 @@ export function replyInfo(event: NostrEvent): { rootId?: string; parentId?: stri
   return { rootId: positional[0][1], parentId: positional.at(-1)?.[1] };
 }
 
+/** Someone's profile (kind 0) as comments name it: what is written there is their wall. */
+export const wallAddress = (pubkey: string): string => `0:${pubkey}:`;
+
+/** Tags of a new post on someone's wall (NIP-22). */
+export function wallTags(pubkey: string): string[][] {
+  const address = wallAddress(pubkey);
+  return [['A', address], ['K', '0'], ['P', pubkey], ['a', address], ['k', '0'], ['p', pubkey]];
+}
+
 export const isReply = (event: NostrEvent): boolean => event.kind === NOTE && replyInfo(event).parentId !== undefined;
 
 /** Tags for a reply to `parent` (NIP-10 marked form): root, reply, and everyone in the conversation. */
@@ -380,6 +391,18 @@ export function trendingTopics(events: NostrEvent[]): TrendingTopic[] {
     .sort((a, b) => b.people - a.people || a.topic.localeCompare(b.topic));
 }
 
+/**
+ * How a hashtag did over time: the recent posts, oldest first, in `parts` groups of equal size, and how
+ * many of each group have it. Relays send far more of the newest posts, so spans of time would always rise.
+ */
+export function topicActivity(events: readonly NostrEvent[], topic: string, parts: number): number[] {
+  const posts = events.filter(event => !isReply(event)).sort((a, b) => a.created_at - b.created_at);
+  const counts = new Array<number>(parts).fill(0);
+  posts.forEach((event, index) => {
+    if (event.tags.some(([key, value]) => key === 't' && value?.toLowerCase() === topic)) counts[Math.floor((index * parts) / posts.length)]++;
+  });
+  return counts;
+}
 
 /** A post's text, with the old way of naming someone or something by the number of its tag, `#[0]` (NIP-08), as today's links. */
 export function postText(event: Pick<NostrEvent, 'content' | 'tags'>): string {

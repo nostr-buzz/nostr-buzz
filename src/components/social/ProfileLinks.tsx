@@ -1,23 +1,29 @@
-import { AtSign, Copy, Loader2, Music, Plus, SmilePlus, Trash2, Wallet } from 'lucide-react';
+import { AtSign, Copy, Loader2, Music, Pencil, Plus, SmilePlus, Trash2, Wallet } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { SiteIcon } from '@/components/media/SiteIcon';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAuthor } from '@/hooks/useAuthor';
 import { useProfileLinks, usePublishProfileLink } from '@/hooks/useProfileLinks';
 import { useToast } from '@/hooks/useToast';
 import { nowSeconds } from '@/lib/dm/nip17';
+import { prettyLink } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
+import { profileExtras } from '@/lib/profileExtras';
 import { sanitizeUrl } from '@/lib/sanitize';
 import {
   type LinkedAccount, LINKED_ACCOUNTS, parseProof, PAYMENT_OPTIONS, PAYMENT_TARGETS, type PaymentTarget, proofText, readAccounts, readPayments, USER_STATUS, type UserStatus,
 } from '@/lib/social/profileLinks';
+import { cn } from '@/lib/utils';
 
 type Links = ReturnType<typeof useProfileLinks>;
-const chip = 'inline-flex min-h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11';
+const row = 'flex min-h-8 w-fit max-w-full min-w-0 items-center gap-2 rounded text-[15px] focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10 [a&]:hover:underline';
+const value = 'min-w-0 truncate font-medium text-amber-700 dark:text-amber-400';
 const accountTag = (item: LinkedAccount) => ['i', `${item.network}:${item.identity}`, item.proof];
 const paymentTag = (item: PaymentTarget) => ['payto', item.type, item.address];
 
@@ -28,55 +34,86 @@ function useCopy() {
 }
 
 function StatusText({ status }: { status: UserStatus }) {
-  const text = <bdi className="min-w-0 wrap-anywhere"><CustomEmojiText text={status.text} tags={status.emojiTags} /></bdi>;
+  const text = <bdi className="line-clamp-2 min-w-0 wrap-anywhere"><CustomEmojiText text={status.text} tags={status.emojiTags} /></bdi>;
   return status.href ? <a href={status.href} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 hover:underline">{text}</a> : text;
 }
 
-/** Under someone's bio: what they are doing, their accounts elsewhere and where to pay them. */
-export function ProfileLinks({ pubkey, mine }: { pubkey: string; mine: boolean }) {
+/** What someone is doing now, as a speech bubble from their photo. On one's own page it is also where to change it. */
+export function ProfileStatus({ pubkey, mine, className }: { pubkey: string; mine: boolean; className?: string }) {
+  const links = useProfileLinks(pubkey);
+  const [editing, setEditing] = useState(false);
+  const { status, music } = links;
+  const editable = mine && links.ready;
+  if (!status && !music && !editable) return null;
+  return (
+    <div className={cn('flex', className)}>
+      <div className="relative max-w-full min-w-0 rounded-[1.25rem] bg-popover px-3.5 py-1.5 text-[15px] font-medium text-popover-foreground shadow-md shadow-black/15 motion-safe:animate-in motion-safe:zoom-in-90 motion-safe:fade-in-0 motion-safe:origin-bottom-left rtl:motion-safe:origin-bottom-right">
+        {/* The tail, toward the photo. */}
+        <svg aria-hidden="true" viewBox="0 0 16 14" className="absolute start-1 -bottom-2 h-3.5 w-4 fill-popover rtl:-scale-x-100"><path d="M4 0C5 6 4 10 0 13.5 7 13 12 9 14 2Z" /></svg>
+        {status && (
+          <p className="flex min-w-0 items-center gap-1.5">
+            <span className="sr-only">{t('Status')}: </span><StatusText status={status} />
+            {editable && (
+              <button type="button" aria-label={t('Edit status')} title={t('Edit status')} onClick={() => setEditing(true)}
+                className="-my-1 -me-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11"><Pencil aria-hidden="true" className="size-3.5" /></button>
+            )}
+          </p>
+        )}
+        {!status && editable && (
+          <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-7 items-center gap-1.5 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-9">
+            <SmilePlus aria-hidden="true" className="size-4" />{t('Set status')}
+          </button>
+        )}
+        {music && <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"><Music role="img" aria-label={t('Listening to')} className="size-4 shrink-0" /><StatusText status={music} /></p>}
+      </div>
+      {editing && <StatusDialog links={links} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** Under someone's bio: their accounts elsewhere, where to pay them and the lines they added. */
+export function ProfileLinks({ pubkey, mine, className }: { pubkey: string; mine: boolean; className?: string }) {
   const links = useProfileLinks(pubkey);
   const copy = useCopy();
-  const [dialog, setDialog] = useState<'status' | 'links'>();
-  const { status, music, accounts, payments } = links;
+  const { fields } = profileExtras(useAuthor(pubkey).data?.event);
+  const [editing, setEditing] = useState(false);
+  const { accounts, payments } = links;
   return (
     <>
-      {(status || music) && (
-        <div className="mt-3 space-y-1 text-[15px]">
-          {status && <p className="min-w-0"><span className="sr-only">{t('Status')}: </span><StatusText status={status} /></p>}
-          {music && <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground"><Music role="img" aria-label={t('Listening to')} className="size-4 shrink-0" /><StatusText status={music} /></p>}
-        </div>
-      )}
-      {(accounts.length > 0 || payments.length > 0 || (mine && links.ready)) && (
-        <ul className="mt-3 flex flex-wrap gap-2" aria-label={t('Links')}>
+      {(accounts.length > 0 || payments.length > 0 || fields.length > 0 || (mine && links.ready)) && (
+        <ul className={cn('mt-2.5', className)} aria-label={t('Links')}>
           {accounts.map((account) => {
-            const content = <><span className="shrink-0 text-muted-foreground">{account.name}</span><bdi className="min-w-0 truncate font-medium">{account.label}</bdi></>;
+            const content = <>{account.href ? <SiteIcon url={account.href} /> : <AtSign aria-hidden="true" className="size-4 text-muted-foreground" />}<span className="shrink-0 text-muted-foreground">{account.name}</span><bdi className={value}>{account.label}</bdi></>;
             return (
               <li key={account.network + account.identity} className="max-w-full min-w-0">
                 {account.href
-                  ? <a href={account.href} target="_blank" rel="noopener noreferrer nofollow" className={chip} title={account.proven ? t('Open proof') : undefined}>{content}</a>
-                  : <span className={chip}>{content}</span>}
+                  ? <a href={account.href} target="_blank" rel="noopener noreferrer nofollow" className={row} title={account.proven ? t('Open proof') : undefined}>{content}</a>
+                  : <span className={row}>{content}</span>}
               </li>
             );
           })}
           {payments.map((target) => (
-            <li key={target.type + target.address} className="inline-flex max-w-full min-w-0 items-center rounded-full bg-muted">
-              <a href={target.href} rel="noopener noreferrer nofollow" target={target.href.startsWith('https:') ? '_blank' : undefined} className={chip}>
-                <Wallet aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><bdi className="min-w-0 truncate font-medium">{target.name}</bdi>
+            <li key={target.type + target.address} className="flex max-w-full min-w-0 items-center">
+              <a href={target.href} rel="noopener noreferrer nofollow" target={target.href.startsWith('https:') ? '_blank' : undefined} className={row}>
+                <Wallet aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><bdi className={value}>{target.name}</bdi>
               </a>
               <button type="button" aria-label={tf('Copy {name}', { name: target.name })} onClick={() => copy(target.address)}
                 className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11"><Copy className="size-3.5" /></button>
             </li>
           ))}
-          {mine && links.ready && (
-            <>
-              <li><button type="button" className={chip} onClick={() => setDialog('status')}><SmilePlus aria-hidden="true" className="size-4" />{status ? t('Edit status') : t('Set status')}</button></li>
-              <li><button type="button" className={chip} onClick={() => setDialog('links')}><AtSign aria-hidden="true" className="size-4" />{t('Accounts and payments')}</button></li>
-            </>
-          )}
+          {fields.map(({ label, value: text }, index) => {
+            const href = sanitizeUrl(text);
+            const content = <>{href && <SiteIcon url={href} />}<span className="shrink-0 text-muted-foreground">{label}</span><bdi className={value}>{href ? prettyLink(text) : text}</bdi></>;
+            return (
+              <li key={index} className="max-w-full min-w-0">
+                {href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={row}>{content}</a> : <span className={row}>{content}</span>}
+              </li>
+            );
+          })}
+          {mine && links.ready && <li><button type="button" className={row} onClick={() => setEditing(true)}><AtSign aria-hidden="true" className="size-4" />{t('Accounts and payments')}</button></li>}
         </ul>
       )}
-      {dialog === 'status' && <StatusDialog links={links} onClose={() => setDialog(undefined)} />}
-      {dialog === 'links' && <LinksDialog pubkey={pubkey} links={links} onClose={() => setDialog(undefined)} />}
+      {editing && <LinksDialog pubkey={pubkey} links={links} onClose={() => setEditing(false)} />}
     </>
   );
 }
@@ -146,7 +183,7 @@ function Row({ name, value, onRemove }: { name: string; value: string; onRemove:
   );
 }
 
-function LinksDialog({ pubkey, links, onClose }: { pubkey: string; links: Links; onClose: () => void }) {
+export function LinksDialog({ pubkey, links, onClose }: { pubkey: string; links: Links; onClose: () => void }) {
   // As they were when the window opened, so a refresh behind it changes nothing here.
   const [start] = useState(links);
   const [accounts, setAccounts] = useState(start.accounts);

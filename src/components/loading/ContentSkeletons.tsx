@@ -80,13 +80,16 @@ export function MessagesSkeleton() {
 
 export function PostSkeleton() {
   return (
-    <div className="flex gap-3 border-b px-4 py-3">
-      <Skeleton className="size-10 shrink-0 rounded-full" />
-      <div className="flex-1 space-y-2 pt-1">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-3/4" />
+    <div className="border-b px-4 py-3">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-10 shrink-0 rounded-full" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="h-3 w-24" />
+        </div>
       </div>
+      <Skeleton className="mt-3 h-4 w-full" />
+      <Skeleton className="mt-2 h-4 w-3/4" />
     </div>
   );
 }

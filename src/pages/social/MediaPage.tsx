@@ -39,6 +39,7 @@ import { MAX_MEDIA_BYTES, safeMediaType } from '@/lib/media/blobs';
 import { prepareUpload } from '@/lib/media/compress';
 import { measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
 import { attachVideoSource } from '@/lib/media/hls';
+import { makeBlurhash } from '@/lib/media/blurhash';
 import { readVideoFacts } from '@/lib/media/poster';
 import {
   type MediaPost, mediaRoute, PICTURE, pictureTags, SHORT_VIDEO, type UploadedMedia, VIDEO, videoTags,
@@ -544,10 +545,10 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
   const sendPhoto = async (file: File, signal: AbortSignal): Promise<UploadedMedia> => {
     const ready = await prepareUpload(file, { signal });
     signal.throwIfAborted();
-    const [tags, size] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready)]);
+    const [tags, size, blurhash] = await Promise.all([upload.mutateAsync(ready), measureMediaFile(ready), makeBlurhash(ready)]);
     const result = placed(tags, ready, 'image');
     if (size) rememberMediaSize(result.url, size);
-    return { ...result, size };
+    return { ...result, size, blurhash };
   };
 
   const sendVideo = async (file: File, signal: AbortSignal, onProgress: (fraction: number) => void): Promise<UploadedMedia> => {
@@ -559,10 +560,10 @@ function PostMediaDialog({ video, onOpenChange }: { video: boolean; onOpenChange
     const cover = facts.poster
       ? upload.mutateAsync(facts.poster).then((tags) => sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]), () => undefined)
       : Promise.resolve(undefined);
-    const [tags, poster] = await Promise.all([upload.mutateAsync(ready), cover]);
+    const [tags, poster, blurhash] = await Promise.all([upload.mutateAsync(ready), cover, makeBlurhash(facts.poster)]);
     const result = placed(tags, ready, 'video');
     if (facts.size) rememberMediaSize(result.url, facts.size);
-    return { ...result, size: facts.size, duration: facts.duration, poster };
+    return { ...result, size: facts.size, duration: facts.duration, poster, blurhash };
   };
 
   const addFiles = async (files: File[]) => {

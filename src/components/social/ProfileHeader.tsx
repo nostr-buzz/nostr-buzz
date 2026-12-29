@@ -1,6 +1,6 @@
-import { Award, BadgeCheck, Bookmark, Bot, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap, UserCheck, UsersRound } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Bot, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { type ComponentType, useState } from 'react';
+import { type ComponentType, type Ref, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -13,7 +13,8 @@ import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/User
 import { BlobImage } from '@/components/media/BlobMedia';
 import { FollowButton } from '@/components/social/FollowButton';
 import { GoalView } from '@/components/social/Goal';
-import { ProfileLinks } from '@/components/social/ProfileLinks';
+import { ProfileLookButton } from '@/components/social/ProfileLookButton';
+import { ProfileLinks, ProfileStatus } from '@/components/social/ProfileLinks';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
 import { TrustBadge } from '@/components/social/TrustBadge';
@@ -22,6 +23,7 @@ import { ProfileSubscription } from '@/components/social/Subscriptions';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -39,7 +41,7 @@ import { useNip05Verified } from '@/hooks/useNip05';
 import { useReportedByFollows } from '@/hooks/useReports';
 import { useToast } from '@/hooks/useToast';
 import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
-import { displayName, prettyNip05, shortNpub } from '@/lib/format';
+import { displayName, prettyLink, prettyNip05, shortNpub } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { REASON_LABEL } from '@/lib/social/reports';
 import { cn } from '@/lib/utils';
@@ -108,11 +110,13 @@ function ReportedChip({ pubkey }: { pubkey: string }) {
  * Banner, avatar, name with the Follow button opposite it, bio, links, and quick actions.
  * Used on the full profile page and in the profile panel of a chat.
  */
-export function ProfileHeader({ pubkey, variant, usesClient = false }: {
+export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: {
   pubkey: string;
   variant: 'page' | 'sheet';
   /** Known from elsewhere (a chat message) that this person uses nostr.buzz. */
   usesClient?: boolean;
+  /** The name on the page, for a bar that takes over once it is scrolled away. */
+  nameRef?: Ref<HTMLHeadingElement>;
 }) {
   const { user } = useCurrentUser();
   const author = useAuthor(pubkey);
@@ -167,28 +171,31 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
     <LoginArea className="max-w-32" />
   ) : null;
 
+  const reachable = !!user && !isMe && !blocked;
+  const round = 'size-9 rounded-full pointer-coarse:size-11 [&_svg]:size-[18px]';
+  const shareButton = (
+    <Button variant="outline" size="icon" className={round} aria-label={t('Share')} title={t('Share')} onClick={() => setDialog('share')}><Share2 /></Button>
+  );
+
   return (
     <div>
-      <div
-        className={cn(
-          'w-full overflow-hidden bg-amber-400',
-          page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]',
-        )}
-      >
-        {banner && (
-          <button
-            type="button"
-            aria-label={t('Open banner')}
-            onClick={() => viewer.open([{ kind: 'image', src: banner }])}
-            className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-          >
-            <BlobImage src={banner} lazy={false} className="size-full" fallback={<span />} />
-          </button>
-        )}
+      <div className="relative">
+        <div className={cn('w-full overflow-hidden bg-primary', page ? 'aspect-[3/1]' : 'h-[calc(7.5rem+env(safe-area-inset-top))]')}>
+          {banner ? (
+            <button type="button" aria-label={t('Open banner')} onClick={() => viewer.open([{ kind: 'image', src: banner }])}
+              className="block size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
+              <BlobImage src={banner} lazy={false} className="size-full" fallback={<span />} />
+            </button>
+          ) : <span aria-hidden="true" className="block size-full bg-[size:3.5rem] opacity-80" style={{ backgroundImage: 'var(--comb-pattern)' }} />}
+        </div>
+        {page && !blocked && <ProfileLookButton pubkey={pubkey} mine={isMe} className="absolute end-3 top-3" />}
+        {/* What they are up to, said from their photo. */}
+        {page && !blocked && <ProfileStatus pubkey={pubkey} mine={isMe} className="absolute start-[6.75rem] end-3 bottom-2 z-[1] sm:start-[10.5rem] sm:bottom-4" />}
       </div>
 
       <div className="px-4 sm:px-5">
-        <div className={cn('relative flex w-fit', page ? '-mt-[11%]' : '-mt-10')}>
+        <div className="flex items-start justify-between gap-2">
+        <div className={cn('relative flex w-fit shrink-0', page ? '-mt-[11%]' : '-mt-10')}>
           {page && !blocked ? <StoryAvatar pubkey={pubkey} metadata={metadata} emojiTags={author.data?.event?.tags}
             profilePhoto={{ open: openPhoto }} className="size-20 text-3xl ring-4 ring-background sm:size-32 sm:text-5xl" />
             : <button type="button" aria-label={t('Open profile photo')} disabled={!picture} onClick={openPhoto}
@@ -196,10 +203,39 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
                 <UserAvatar pubkey={pubkey} className={cn('size-20 text-3xl ring-4 ring-background', page && 'sm:size-32 sm:text-5xl')} />
               </button>}
         </div>
+        {/* Opposite the photo: the main button last, the quieter ones before it. */}
+        {page && (
+          <div className="flex min-w-0 items-center gap-2 pt-2 sm:pt-3">
+            {reachable ? (
+              <SocialBlockMenu pubkey={pubkey} className={cn(round, 'my-0 border bg-background text-foreground shadow-xs pointer-coarse:my-0')}>
+                <DropdownMenuItem onSelect={() => setDialog('share')}><Share2 /> {t('Share')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog('badge')}><Award /> {t('Give a badge')}</DropdownMenuItem>
+              </SocialBlockMenu>
+            ) : shareButton}
+            {user && isMe && (
+              <Button variant="outline" size="icon" className={round} aria-label={t('Saved')} title={t('Saved')} onClick={() => navigate(conversationRoute(user.pubkey))}><Bookmark /></Button>
+            )}
+            {reachable && (
+              <div className="contents max-sm:hidden">
+                {chatId && <BuzzButton conversationId={chatId} variant="icon" className={cn(round, 'border bg-background shadow-xs')} />}
+                <Button variant="outline" size="icon" className={round} aria-label={t('Call')} title={t('Call')} onClick={() => calls.startCall(pubkey, false)}><Phone /></Button>
+                <Button variant="outline" size="icon" className={round} aria-label={t('Video')} title={t('Video')} onClick={() => calls.startCall(pubkey, true)}><Video /></Button>
+                {zappable && <Button variant="outline" size="icon" className={round} aria-label={t('Zap')} title={t('Zap')} onClick={() => setDialog('zap')}><Zap className="fill-amber-400 text-amber-500" /></Button>}
+              </div>
+            )}
+            {reachable && chatId && (
+              <Button variant="outline" size="icon" className={round} aria-label={t('Message')} title={t('Message')} onClick={() => navigate(conversationRoute(chatId))}><MessageCircle /></Button>
+            )}
+            {primary}
+          </div>
+        )}
+        </div>
+
+        {!page && !blocked && <ProfileStatus pubkey={pubkey} mine={false} className="mt-2" />}
 
         <div className="mt-2 flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-xl leading-tight font-extrabold break-words sm:text-2xl" dir="auto">
+          <div className="min-w-0 flex-1 text-left rtl:text-right">
+            <h2 ref={nameRef} className="font-display text-2xl leading-tight font-extrabold break-words" style={{ fontFamily: 'var(--font-name, var(--font-display))' }} dir="auto">
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
@@ -224,19 +260,23 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
               {!isMe && <ReportedChip pubkey={pubkey} />}
             </div>
           </div>
-          {/* The main button and the menu: one row, one height, one outline. */}
-          <div className="flex shrink-0 items-center gap-2">
-            {primary}
-            {page && !blocked && (
-              <SocialBlockMenu pubkey={pubkey} className="my-0 size-9 border bg-background text-foreground shadow-xs pointer-coarse:my-0 pointer-coarse:size-11 [&_svg]:size-5" />
-            )}
-          </div>
+          {!page && primary}
         </div>
+
+        <nav aria-label={t('Profile connections')} className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[15px]">
+          {([['following', t('Following'), theirFollows.data?.length], ['followers', t('Followers'), followerCount || undefined]] as const).map(([list, label, count]) => (
+            <Link key={list} to={`/${npub}?list=${list}`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              {count !== undefined && <strong className="font-bold text-amber-700 tabular-nums dark:text-amber-400">{compactCount(count)}</strong>}
+              <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{label}</span>
+            </Link>
+          ))}
+        </nav>
 
         {metadata?.about && <MessageText content={metadata.about} emojiTags={author.data?.event?.tags} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
 
+        {/* On wide screens the side column has these (ProfileSidebar). */}
         {(website || lightning || extras.birthday) && (
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
+          <div className={cn('mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground', page && 'lg:hidden')}>
             {website && (
               <a
                 href={website}
@@ -245,7 +285,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
                 className="inline-flex min-w-0 items-center gap-1 text-amber-700 hover:underline dark:text-amber-400"
               >
                 <Link2 className="size-4 shrink-0" />
-                <span className="truncate">{website.replace(/^https:\/\//, '').replace(/\/$/, '')}</span>
+                <span className="truncate">{prettyLink(website)}</span>
               </a>
             )}
             {lightning && (
@@ -263,42 +303,19 @@ export function ProfileHeader({ pubkey, variant, usesClient = false }: {
           </div>
         )}
 
-        {!blocked && <ProfileLinks pubkey={pubkey} mine={isMe && page} />}
         {!blocked && <ProfileBadges pubkey={pubkey} mine={isMe} />}
+        {!blocked && <ProfileLinks pubkey={pubkey} mine={isMe && page} className={cn(page && 'lg:hidden')} />}
 
-        <nav aria-label={t('Profile connections')} className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-          <Link to={`/${npub}?list=following`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <UserCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {theirFollows.data && <strong className="font-bold tabular-nums">{theirFollows.data.length.toLocaleString()}</strong>}
-            <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{t('Following')}</span>
-          </Link>
-          <Link to={`/${npub}?list=followers`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <UsersRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {!!followerCount && <strong className="font-bold tabular-nums">{compactCount(followerCount)}</strong>}
-            <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{t('Followers')}</span>
-          </Link>
-        </nav>
-
-        {/* Someone else's page has six or seven actions: two even rows on a phone, one row from sm up. */}
-        <div
-          className={cn(
-            'mt-4 grid gap-2',
-            page && user && !isMe && !blocked
-              ? cn(zappable ? 'grid-cols-4' : 'grid-cols-3', 'sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none')
-              : 'auto-cols-fr grid-flow-col',
-          )}
-        >
-          {page && user && !isMe && !blocked && chatId && (
-            <Tile icon={MessageCircle} label={t('Message')} onClick={() => navigate(conversationRoute(chatId))} />
-          )}
-          {page && user && !isMe && !blocked && <Tile icon={Phone} label={t('Call')} onClick={() => calls.startCall(pubkey, false)} />}
-          {page && user && !isMe && !blocked && <Tile icon={Video} label={t('Video')} onClick={() => calls.startCall(pubkey, true)} />}
-          {page && user && isMe && <Tile icon={Bookmark} label={t('Saved')} onClick={() => navigate(conversationRoute(user.pubkey))} />}
-          {user && !isMe && !blocked && chatId && <BuzzButton conversationId={chatId} variant="tile" className="min-w-0 flex-1" />}
-          {zappable && <Tile icon={Zap} label={t('Zap')} iconClassName="fill-amber-400 text-amber-500" onClick={() => setDialog('zap')} />}
-          {page && user && !isMe && !blocked && <Tile icon={Award} label={t('Badge')} onClick={() => setDialog('badge')} />}
-          <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />
-        </div>
+        {/* In the profile panel of a chat, and on phones, where these have no room by the photo. */}
+        {(!page || reachable) && (
+          <div className={cn('mt-4 grid auto-cols-fr grid-flow-col gap-2', page && 'sm:hidden')}>
+            {reachable && chatId && <BuzzButton conversationId={chatId} variant="tile" className="min-w-0 flex-1" />}
+            {page && <Tile icon={Phone} label={t('Call')} onClick={() => calls.startCall(pubkey, false)} />}
+            {page && <Tile icon={Video} label={t('Video')} onClick={() => calls.startCall(pubkey, true)} />}
+            {zappable && <Tile icon={Zap} label={t('Zap')} iconClassName="fill-amber-400 text-amber-500" onClick={() => setDialog('zap')} />}
+            {!page && <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />}
+          </div>
+        )}
         {page && !blocked && <ProfileSubscription pubkey={pubkey} mine={isMe} />}
         {page && !blocked && <ProfileGoal pubkey={pubkey} />}
         {page && !blocked && <ProfileStoryHighlights key={pubkey} pubkey={pubkey} mine={isMe} />}

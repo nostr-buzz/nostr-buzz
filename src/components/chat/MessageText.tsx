@@ -4,6 +4,7 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'reac
 import { Link } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { EmbedCard } from '@/components/chat/EmbedCard';
 import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
 import { LocationCard } from '@/components/chat/LocationCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
@@ -14,7 +15,9 @@ import type { ViewerItem } from '@/contexts/MediaViewerContext';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
 import type { MediaKind } from '@/lib/media/blobs';
 import { useMediaSize } from '@/hooks/useMediaSize';
+import { useLinkPreviewsOn } from '@/hooks/useLinkPreview';
 import { mapLinkPlace } from '@/lib/location';
+import { type Embed, parseEmbed } from '@/lib/media/embeds';
 import { frameRatio, type MediaSize, naturalBoxWidth } from '@/lib/media/dimensions';
 import { type Part, type QuoteRef, tokenize, tokenizeEmojiMessage, tokenizeFormatted, type UrlPart } from '@/lib/messageParts';
 import { Marked } from '@/components/chat/MessageMarks';
@@ -66,7 +69,10 @@ interface MessageTextProps {
 }
 
 /** Photos and videos a post in a grid hands to the viewer; four show, the rest are behind "+N". */
-const GRID_MEDIA_LIMIT = 20;
+const GRID_MEDIA_LIMIT = 60;
+
+/** Videos and songs from other sites that one post plays. */
+const MAX_EMBEDS = 3;
 
 /** Shorter text than this never needs measuring: it cannot fill twelve lines. */
 const CLAMP_MIN_CHARS = 280;
@@ -138,14 +144,27 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   // A map link in a chat is a shared place: drawn as a location card, without fetching the page.
   const spot = inChat && previews ? findPlace(parts, shared) : undefined;
 
+  // YouTube, Spotify and the like play in place.
+  const embedding = useLinkPreviewsOn() && previews;
+  const embeds = new Map<(typeof parts)[number], Embed>();
+  if (embedding) {
+    for (const part of parts) {
+      if (part.type !== 'url' || part.media || !part.safe || shared.has(part)) continue;
+      const embed = parseEmbed(part.safe);
+      if (!embed || [...embeds.values()].some(({ player }) => player === embed.player)) continue;
+      embeds.set(part, embed);
+      if (embeds.size === MAX_EMBEDS) break;
+    }
+  }
+
   /** Parts drawn below the text (media, cards, quotes) leave no trace in it. */
-  const movedOut = (part: (typeof parts)[number]) => shown.has(part) || part === spot?.part || (part.type !== 'code' && cards.has(part)) || (part.type === 'quote' && !!renderQuote);
+  const movedOut = (part: (typeof parts)[number]) => shown.has(part) || part === spot?.part || embeds.has(part) || (part.type !== 'code' && cards.has(part)) || (part.type === 'quote' && !!renderQuote);
   const onlyMedia =
-    (shown.size > 0 || cards.size > 0 || !!spot) &&
+    (shown.size > 0 || cards.size > 0 || embeds.size > 0 || !!spot) &&
     parts.every((part) => movedOut(part) || (part.type === 'text' && !part.value.trim()));
   const texts = tidyText(parts, movedOut);
   // One card for the first web link (not media), like other messengers.
-  const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part) && part !== spot?.part)?.safe : undefined;
+  const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part) && !embeds.has(part) && part !== spot?.part)?.safe : undefined;
 
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
@@ -189,7 +208,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
     }
     if (!part.safe) return part.value;
     // Media and places shown below aren't repeated as an address in the text.
-    if (shown.has(part) || part === spot?.part) return null;
+    if (shown.has(part) || embeds.has(part) || part === spot?.part) return null;
     if (part.media === 'image' || part.media === 'video') {
       // Without inline previews, pictures and videos still open in the app, never in a new tab.
       const safe = part.safe;
@@ -276,6 +295,9 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         </div>
       )}
       {spot && <LocationCard place={spot.place} url={spot.url} className={cn(!onlyMedia && 'mt-1.5')} />}
+      {[...embeds.values()].map((embed, index) => (
+        <EmbedCard key={embed.player} embed={embed} className={cn((index > 0 || !onlyMedia) && 'mt-2', compact && 'w-72 max-w-full')} />
+      ))}
       {linkCard && <LinkPreviewCard url={linkCard} fullMedia={fullMedia} />}
       {[...cards.values()].map((reference, i) => (
         <div key={i} className={cn((i > 0 || !onlyMedia) && 'mt-2')}>{renderShared?.(reference)}</div>
