@@ -23,7 +23,7 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { t, tf } from '@/lib/i18n';
-import { type Badge, badgeCoordinate, badgeRoute } from '@/lib/social/badges';
+import { type Badge, badgeCoordinate, badgeRoute, withBadge, withoutBadge } from '@/lib/social/badges';
 
 const HOLDERS_PAGE = 30;
 
@@ -93,11 +93,10 @@ function Details({ badge }: { badge: Badge }) {
       setBusy(false);
     }
   }
-  const pairs = (items: typeof my.shown) => items.map(item => ({ coordinate: item.coordinate, awardId: item.award.event.id }));
   const show = () => run(async () => {
-    if (pending) await actions.saveShown(pairs([...my.shown, pending]), my.list, my.legacy);
+    if (pending) await actions.changeShown(withBadge({ coordinate, awardId: pending.award.event.id }));
   }, t('Could not update your badges'));
-  const hide = () => run(() => actions.saveShown(pairs(my.shown.filter(item => item.coordinate !== coordinate)), my.list, my.legacy), t('Could not update your badges'));
+  const hide = () => run(() => actions.changeShown(withoutBadge(coordinate)), t('Could not update your badges'));
   const remove = () => run(async () => {
     await actions.remove(badge);
     toast({ title: t('Badge deleted') });
