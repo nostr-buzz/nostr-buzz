@@ -90,11 +90,19 @@ final class People {
         return people == null ? null : people.optJSONObject(pubkey);
     }
 
+    /** Whether someone the page didn't name may ring. Off until a page that knows the setting says so. */
+    boolean strangers() { return !me().isEmpty() && list.optBoolean("strangers"); }
+
     boolean knows(String pubkey) { return person(pubkey) != null; }
 
     String name(String pubkey) {
         JSONObject person = person(pubkey);
-        String name = person == null ? "" : person.optString("name");
+        if (person == null) {
+            // A stranger: the short npub, as in the page.
+            String npub = Npub.of(pubkey);
+            return npub.substring(0, 10) + "…" + npub.substring(npub.length() - 4);
+        }
+        String name = person.optString("name");
         return name.isEmpty() ? "nostr.buzz" : name;
     }
 

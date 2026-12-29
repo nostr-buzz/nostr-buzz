@@ -32,6 +32,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   currency: 'USD',
   legacyDMs: true,
   buzzFromStrangers: false,
+  silenceUnknownCallers: false,
   edgeToEdge: false,
   enterToSend: true,
   linkPreviews: true,

@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom';
 import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import type { CallEntry } from '@/hooks/useCallHistory';
+import { useCallResults } from '@/hooks/useCallResults';
 import { useCalls } from '@/hooks/useCalls';
+import { describeCall } from '@/lib/calls/describeCall';
 import { chatPath } from '@/lib/chatPath';
 import { cn } from '@/lib/utils';
 
@@ -12,6 +14,7 @@ import { t } from '@/lib/i18n';
 /** The app's own call log: who, which way, when, and a button to call again. */
 export function CallsList({ entries }: { entries: CallEntry[] }) {
   const calls = useCalls();
+  const results = useCallResults();
   const canCall = calls.supported && calls.phase === 'idle';
 
   if (entries.length === 0) {
@@ -20,7 +23,9 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
 
   return (
     <ul className="space-y-0.5">
-      {entries.map(({ message, peer, outgoing, video }) => (
+      {entries.filter(({ callId }) => results[callId]?.end !== 'merged').map(({ message, peer, outgoing, video, callId }) => {
+        const { title, detail, missed } = describeCall({ outgoing, video }, results[callId]);
+        return (
         <li key={message.id} className="flex items-center gap-1 rounded-xl pe-1 hover:bg-accent/70">
           <Link
             to={chatPath(peer)}
@@ -28,17 +33,15 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
           >
             <UserAvatar pubkey={peer} className="size-13" />
             <span className="min-w-0 flex-1">
-              <AuthorName pubkey={peer} className="block truncate font-semibold" />
+              <AuthorName pubkey={peer} className={cn('block truncate font-semibold', missed && 'text-red-600 dark:text-red-400')} />
               <span className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
                 {outgoing ? (
                   <ArrowUpRight className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 ) : (
-                  <ArrowDownLeft className="size-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                  <ArrowDownLeft className={cn('size-4 shrink-0', missed ? 'text-red-600 dark:text-red-400' : 'text-sky-600 dark:text-sky-400')} aria-hidden="true" />
                 )}
                 <span className="truncate">
-                  {outgoing
-                    ? (video ? t('Outgoing video call') : t('Outgoing voice call'))
-                    : (video ? t('Incoming video call') : t('Incoming voice call'))}
+                  {title}{detail && <> · <span className="tabular-nums">{detail}</span></>}
                 </span>
               </span>
             </span>
@@ -57,7 +60,8 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
             {video ? <Video className="size-5" /> : <Phone className="size-5" />}
           </button>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

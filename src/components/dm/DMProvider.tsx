@@ -34,7 +34,7 @@ import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { atTableWith } from '@/lib/games/table';
 import { replyToken } from '@/lib/calls/callReply';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
-import { pushGet, updateCallWake, type WorkerMessage } from '@/lib/push/store';
+import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import {
   roomCallHistory, roomCallPeer, roomCallTags, freshRoomCall, parseRoomCall,
   CALL_SIGNAL_KIND,
@@ -994,10 +994,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const attending = document.visibilityState === 'visible' && document.hasFocus();
 
     if (message.kind === DM_KIND.call) {
-      // Only people the user knows can make the app ring, and only while the call is live.
+      // Only a live call rings, and one from a stranger only when they aren't silenced.
       const offer = parseCallOffer(message);
-      if (!offer || (!isKnown && !atTableWith(message.pubkey)) || message.via || conversation?.isGroup || now - message.created_at > RING_SECONDS) return;
-      emitCallEvent({ kind: 'offer', offer });
+      const stranger = !isKnown && !atTableWith(message.pubkey);
+      if (!offer || (stranger && settings.silenceUnknownCallers) || message.via || conversation?.isGroup || now - message.created_at > RING_SECONDS) return;
+      emitCallEvent({ kind: 'offer', offer: { ...offer, stranger } });
       if (!attending && settings.notifications) {
         const label = offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call');
         void showLocalNotification(name, label, message.conversationId, route, silentAlerts());
@@ -1038,12 +1039,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>) => {
     const peer = event.offer.from;
-    if (!me || peer === me || blocked.has(peer) || isMutedAt(prefs, peer, nowSeconds()) || !freshRoomCall(rumor, nowSeconds())) return;
+    if (!me || peer === me || blocked.has(peer) || !freshRoomCall(rumor, nowSeconds())) return;
     const conversation = conversationMap.get(peer);
     const following = queryClient.getQueryData<string[]>(['nostr', 'follows', me]);
-    // Known people ring, and so does someone the user is playing a game with right now.
-    if (!following?.includes(peer) && (!conversation || conversation.isRequest) && !atTableWith(peer)) return;
-    emitCallEvent(event);
+    // Like a phone, anyone can ring unless the user silenced unknown callers. Someone they are
+    // playing a game with right now is not one.
+    const known = following?.includes(peer) || (conversation && !conversation.isRequest) || atTableWith(peer);
+    const silenced = !known && settings.silenceUnknownCallers;
+    if (silenced || isMutedAt(prefs, peer, nowSeconds())) {
+      void saveCallResult(me, event.offer.callId, { end: silenced ? 'silenced' : 'missed' });
+      emitCallEvent({ kind: 'quiet-offer', offer: event.offer });
+      return;
+    }
+    emitCallEvent({ kind: 'offer', offer: { ...event.offer, stranger: !known } });
     if (settings.notifications && (document.visibilityState !== 'visible' || !document.hasFocus())) {
       const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', peer]);
       void showLocalNotification(displayName(peer, author?.metadata), event.offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call'),

@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, Video, X } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
 import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -61,7 +61,8 @@ import { useQuickReactions } from '@/hooks/useQuickReactions';
 import { useSwipe } from '@/hooks/useSwipe';
 import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
-import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
+import { CallRowText, UnlessMerged } from '@/components/chat/CallRowText';
+import { callIdOf, isCallOffer, isVideoCall } from '@/lib/calls/protocol';
 import { type CustomEmoji, emojiTagsForText } from '@/lib/customEmoji';
 import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
 import { flashQuote } from '@/components/chat/quoteFlash';
@@ -573,14 +574,10 @@ export function MessageBubble(props: MessageBubbleProps) {
     const video = isVideoCall(message);
     const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
     return (
+      <UnlessMerged callId={callIdOf(message)}>
       <CenteredEvent message={message}>
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl border bg-background/90 px-3 py-1.5 text-sm">
-          {video ? <Video className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> : <Phone className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />}
-          <span className="min-w-0 truncate">
-            {mine
-              ? (video ? t('Outgoing video call') : t('Outgoing voice call'))
-              : (video ? t('Incoming video call') : t('Incoming voice call'))}
-          </span>
+          <CallRowText outgoing={mine} video={video} callId={callIdOf(message)} />
           {other && calls.supported && (
             <button
               type="button"
@@ -592,6 +589,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           )}
         </div>
       </CenteredEvent>
+      </UnlessMerged>
     );
   }
 

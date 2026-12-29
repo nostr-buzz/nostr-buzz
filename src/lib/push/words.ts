@@ -49,6 +49,7 @@ const WORDS: Record<string, [fa: string, ar: string, de: string, tr: string, es:
   'Missed call': ['تماس بی‌پاسخ', 'مكالمة فائتة', 'Verpasster Anruf', 'Cevapsız arama', 'Llamada perdida'],
   'Missed video call': ['تماس تصویری بی‌پاسخ', 'مكالمة فيديو فائتة', 'Verpasster Videoanruf', 'Cevapsız görüntülü arama', 'Videollamada perdida'],
   'Missed voice call': ['تماس صوتی بی‌پاسخ', 'مكالمة صوتية فائتة', 'Verpasster Anruf', 'Cevapsız sesli arama', 'Llamada de voz perdida'],
+  'Silenced unknown caller': ['تماس ناشناس بی‌صدا شد', 'تم كتم متصل مجهول', 'Unbekannter Anrufer stummgeschaltet', 'Bilinmeyen arayan sessize alındı', 'Llamada de desconocido silenciada'],
   'Group': ['گروه', 'مجموعة', 'Gruppe', 'Grup', 'Grupo'],
   'Group chat': ['گفتگوی گروهی', 'محادثة جماعية', 'Gruppenchat', 'Grup sohbeti', 'Chat de grupo'],
   'Zap received': ['زپ دریافت شد', 'تم استلام زاب', 'Zap erhalten', 'Zap alındı', 'Zap recibido'],

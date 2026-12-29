@@ -49,6 +49,7 @@ const ChatSettingsSchema = z.partial(z.object({
   notificationPreviews: z.boolean(),
   legacyDMs: z.boolean(),
   buzzFromStrangers: z.boolean(),
+  silenceUnknownCallers: z.boolean(),
   enterToSend: z.boolean(),
   messageTone: z.enum(['pop', 'chime', 'ding', 'drop']),
   pushNotifications: z.boolean(),

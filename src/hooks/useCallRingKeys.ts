@@ -4,7 +4,7 @@ import { callRingKey } from '@/lib/calls/ringTag';
 import { pushGet } from '@/lib/push/store';
 
 /** Each key takes about a millisecond to make, and the worker tries them one by one. */
-const MAX_PEOPLE = 500;
+const MAX_PEOPLE = 1000;
 /** Time spent making keys before the page gets a turn (ms). */
 const SLICE = 6;
 

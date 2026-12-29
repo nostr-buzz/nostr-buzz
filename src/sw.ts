@@ -37,7 +37,7 @@ import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { openRing } from '@/lib/calls/ringTag';
 import { exactIds, flushExactReads, queueMessageReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
-import { base64UrlToBytes, claimZapAlert, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, EXACT_READ_TTL, updateCallWake, formatZapAlert, markNotificationRead, mergeSocialGroup, notePreview, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, socialGroupTag, type SocialItem, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
+import { base64UrlToBytes, claimZapAlert, closeExactNotifications, completeMessageRefs, exactReads, EXACT_READ_SYNC, EXACT_READ_TTL, mayRing, saveCallResult, updateCallWake, formatZapAlert, markNotificationRead, mergeSocialGroup, notePreview, pushGet, type PushPayload, pushSet, type PushState, safeNotificationPath, socialAlertAllowed, socialGroupTag, type SocialItem, type SocialPush, withReply, type WorkerMessage } from '@/lib/push/store';
 import { normalizeRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { parseZapNotification } from '@/lib/social/zapNotification';
 import { type PushLanguage, say } from '@/lib/push/words';
@@ -852,7 +852,12 @@ async function callNews(peer: string, callId: string, news: { video: boolean } |
   if (state.blocked?.includes(peer)) return;
   const url = conversationRoute(peer);
   if ('video' in news) {
-    if (!state.known.includes(peer) || state.muted.includes(peer)) return;
+    if (state.muted.includes(peer)) return;
+    if (!mayRing(state, peer)) {
+      await saveCallResult(state.me, callId, { end: 'silenced' });
+      return { tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer), line: say(state.language, 'Silenced unknown caller'),
+        url, quietUpdate: true, missedCallId: callId, at };
+    }
     return {
       tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer),
       line: say(state.language, news.video ? '📹 Incoming video call' : '📞 Incoming voice call'),
@@ -861,6 +866,7 @@ async function callNews(peer: string, callId: string, news: { video: boolean } |
     };
   }
   await updateCallWake(state.me, peer, callId, 'close');
+  if (news.ended) await saveCallResult(state.me, callId, { end: 'missed' });
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of windows) {
     client.postMessage({ type: 'call-wake', owner: state.me, envelope } satisfies WorkerMessage);
@@ -1083,7 +1089,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     return showAlert({ ...genericAlert(latest), sound: latest.sound }, { owner: ref.owner, envelope: ref.envelope });
   }
   if (alert.ringUntil && alert.callId && (nowSeconds() >= alert.ringUntil || latest.blocked?.includes(alert.tag) ||
-      latest.muted.includes(alert.tag) || !latest.known.includes(alert.tag) ||
+      latest.muted.includes(alert.tag) || !mayRing(latest, alert.tag) ||
       !await updateCallWake(ref.owner, alert.tag, alert.callId, 'notify'))) return;
   const lines = alert.line ? [...previous.map(m => m.line), alert.line.slice(0, 240)] : [];
   const messageRefs = checkRead && ref.room && ref.at && alert.line
@@ -1161,6 +1167,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
       return;
     }
     if (Date.now() >= deadline) {
+      if (alert.ringUntil) await saveCallResult(ref.owner, alert.callId, { end: 'missed' });
       if (alert.ringUntil) await showAlert({ ...alert, missedCallId: alert.callId, callId: undefined, ringUntil: undefined,
         url: conversationRoute(alert.tag), line: say(state.language, 'Missed call'), quietUpdate: true }, ref);
       return;
@@ -1257,7 +1264,7 @@ self.addEventListener('notificationclick', (event) => {
       const state = action ? await pushGet('state') : undefined;
       const peer = notificationPeer(data, event.notification);
       const decision = action && state?.enabled && (state.secret || state.callKeys) && data?.owner === state.me && data.callId && deadline > Date.now() &&
-        state.known.includes(peer) && !state.muted.includes(peer) && !state.blocked?.includes(peer) &&
+        mayRing(state, peer) && !state.muted.includes(peer) && !state.blocked?.includes(peer) &&
         (data.roomCall ? fresh && await matchesCallOffer(invite, data, peer, state) : !decline) &&
         await updateCallWake(state.me, peer, data.callId, action, deadline);
       if (decline && !decision) return;
