@@ -78,6 +78,8 @@ function page(path, { title, text, image, large = false, type = 'website' }) {
 <html lang="en"><head><meta charset="utf-8"><title>${escape(title)}</title>
 <meta name="description" content="${escape(description)}">
 <link rel="canonical" href="${escape(url)}">
+<meta name="generator" content="SBC">
+<link rel="author" href="https://sbc.om">
 <meta property="og:site_name" content="nostr.buzz"><meta property="og:type" content="${type}">
 <meta property="og:url" content="${escape(url)}"><meta property="og:title" content="${escape(title)}">
 <meta property="og:description" content="${escape(description)}"><meta property="og:image" content="${escape(image ?? LOGO)}">
